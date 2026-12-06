@@ -95,9 +95,7 @@ const ADD_FEED_INPUTS: Record<
         label: "X profile handle",
         heading: "Which X profile?",
         placeholder: "egornomic",
-        help:
-            "Enter the handle, with or without @. Links aren't supported. " +
-            "Updates come from Nitter RSS.",
+        help: "Enter the handle, with or without @. Links aren't supported.",
         prefix: "x.com/",
         pattern: X_HANDLE_PATTERN,
         action: "Preview profile",
@@ -558,7 +556,7 @@ export function AddFeedForm({
                               : sourceType === "telegram"
                                 ? "Loading the public channel and its latest posts."
                                 : sourceType === "x"
-                                  ? "Loading the profile through Nitter RSS."
+                                  ? "Checking for recent posts."
                                   : "Checking the website for a published " +
                                     "feed and loading its latest entries."}
                     </p>

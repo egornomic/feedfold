@@ -241,13 +241,13 @@ export function LoginDialog({
                     <>
                         <div className="login-heading">
                             <h2 id="auth-heading">{actionLabel}</h2>
-                            <p>
-                                {registering
-                                    ? registrationMode === "invite"
+                            {registering ? (
+                                <p>
+                                    {registrationMode === "invite"
                                         ? "Create your account with an invite."
-                                        : "Create the account that will own this reading queue."
-                                    : "Sign in to open your reading queue."}
-                            </p>
+                                        : "Create the account that will own this reading queue."}
+                                </p>
+                            ) : null}
                         </div>
                         <form
                             className="login-form"

@@ -689,12 +689,10 @@ function FeedSourceIcon({
     feed,
     sourceUrl,
     status,
-    statusLabel,
 }: {
     feed: Feed;
     sourceUrl: string;
-    status: VisibleFeedStatus;
-    statusLabel: string;
+    status?: VisibleFeedStatus;
 }) {
     const faviconUrl = new URL("/favicon.ico", sourceUrl).toString();
     const [failedFavicon, setFailedFavicon] = useState<string | null>(null);
@@ -722,12 +720,14 @@ function FeedSourceIcon({
                     />
                 ) : null}
             </span>
-            <span
-                className="feed-health-dot"
-                data-status={status}
-                role="img"
-                aria-label={statusLabel}
-            />
+            {status && status !== "healthy" ? (
+                <span
+                    className="feed-health-dot"
+                    data-status={status}
+                    role="img"
+                    aria-label={feedStatusLabel(feed, status)}
+                />
+            ) : null}
         </span>
     );
 }
@@ -748,17 +748,11 @@ function FeedRow({
     const pollInterval = feed.pollIntervalMinutes;
     const status = visibleFeedStatus(feed);
     const sourceUrl = feed.siteUrl ?? feed.feedUrl;
-    const statusLabel = feedStatusLabel(feed, status);
 
     return (
         <li className="feed-management-row" data-feed-status={status}>
             <div className="feed-row-identity">
-                <FeedSourceIcon
-                    feed={feed}
-                    sourceUrl={sourceUrl}
-                    status={status}
-                    statusLabel={statusLabel}
-                />
+                <FeedSourceIcon feed={feed} sourceUrl={sourceUrl} />
                 <div>
                     <span className="feed-row-title">
                         <strong>{feed.title}</strong>
@@ -781,23 +775,20 @@ function FeedRow({
                     {folderPathLabel(feed.folderId, folders)}
                 </span>
                 <div className="feed-health" data-status={status}>
-                    <span className="feed-health-label">
-                        {status === "needs_attention" ? (
-                            <AlertTriangle aria-hidden="true" size={14} />
-                        ) : status === "refreshing" ? (
-                            <LoaderCircle
-                                className="spin"
-                                aria-hidden="true"
-                                size={14}
-                            />
-                        ) : (
-                            <span
-                                className="feed-health-mini-dot"
-                                aria-hidden="true"
-                            />
-                        )}
-                        {statusLabel}
-                    </span>
+                    {status !== "healthy" ? (
+                        <span className="feed-health-label">
+                            {status === "needs_attention" ? (
+                                <AlertTriangle aria-hidden="true" size={14} />
+                            ) : status === "refreshing" ? (
+                                <LoaderCircle
+                                    className="spin"
+                                    aria-hidden="true"
+                                    size={14}
+                                />
+                            ) : null}
+                            {feedStatusLabel(feed, status)}
+                        </span>
+                    ) : null}
                     {feed.lastError ? (
                         <small title={feed.lastError}>{feed.lastError}</small>
                     ) : null}
@@ -888,7 +879,6 @@ function FolderFeedRow({
     onAction: (action: FeedManagementAction, origin: AnimationOrigin) => void;
 }) {
     const status = visibleFeedStatus(feed);
-    const statusLabel = feedStatusLabel(feed, status);
     const sourceUrl = feed.siteUrl ?? feed.feedUrl;
     const { ref: dragRef, isDragging: dragging } = useFeedDraggable(feed);
     const moving = feedDrag.movingFeedId === feed.id;
@@ -921,7 +911,6 @@ function FolderFeedRow({
                     feed={feed}
                     sourceUrl={sourceUrl}
                     status={status}
-                    statusLabel={statusLabel}
                 />
                 <span className="folder-feed-copy">
                     <strong>{feed.title}</strong>
