@@ -236,7 +236,6 @@
     height: 9px;
     border: 2px solid var(--surface);
     border-radius: 50%;
-    background: var(--accent);
 }
 
 .feed-health-dot[data-status="needs_attention"] {
@@ -328,13 +327,6 @@
 .feed-health[data-status="needs_attention"] .feed-health-label {
     color: var(--warning);
     font-weight: var(--weight-semibold);
-}
-
-.feed-health-mini-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: currentColor;
 }
 
 .feed-health > small {
@@ -668,7 +660,6 @@
         background: var(--surface-hover);
     }
 
-    .feed-management-row:hover .feed-health-dot,
     .folder-feed-row:hover .feed-health-dot {
         border-color: var(--surface-hover);
     }
@@ -1056,8 +1047,7 @@
 }
 
 @media (forced-colors: active) {
-    .feed-health-dot,
-    .feed-health-mini-dot {
+    .feed-health-dot {
         border: 1px solid CanvasText;
     }
 }

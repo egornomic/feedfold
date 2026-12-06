@@ -58,7 +58,7 @@ export function Homepage({
                                     aria-hidden="true"
                                 />
                             ) : null}
-                            i'm in
+                            Sign in
                         </button>
                     </header>
                     <ul

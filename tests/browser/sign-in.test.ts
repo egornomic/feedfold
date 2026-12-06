@@ -7,7 +7,7 @@ it("shows a failed sign-in and signs in after a retry", async () => {
     const page = await visitor.newPage();
     page.setDefaultTimeout(3000);
     await page.goto("/");
-    await page.getByRole("button", { name: "i'm in", exact: true }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Sign in", exact: true });
     await dialog.getByRole("textbox", { name: "Username", exact: true }).fill("virtual-reader");
     await dialog.locator("#auth-password").fill("not-the-password");

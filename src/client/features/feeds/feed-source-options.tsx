@@ -54,7 +54,7 @@ export const ADD_FEED_SOURCE_OPTIONS = [
     {
         value: "x",
         label: "X profile",
-        description: "Follow a public X profile through Nitter RSS.",
+        description: "Follow posts from a public X profile.",
         detail: "Public profiles only",
         recommended: false,
         icon: XLogo,
