@@ -1,6 +1,7 @@
 import { AlertTriangle, Keyboard, X } from "lucide-react";
+import { useRef } from "react";
 import { Kbd } from "../../ui/controls";
-import { Modal, useDialog } from "../../ui/dialog";
+import { Modal } from "../../ui/dialog";
 import type { AnimationOrigin } from "../../ui/motion";
 import "./shortcut-help.css";
 
@@ -94,21 +95,24 @@ export function ShortcutReference({
 }
 
 function ShortcutHelp({
+    open,
     enabled,
     manualRefreshEnabled,
-    onClose,
+    onOpenChange,
     origin,
 }: {
+    open: boolean;
     enabled: boolean;
     manualRefreshEnabled: boolean;
-    onClose: () => void;
+    onOpenChange: (open: boolean) => void;
     origin?: AnimationOrigin | undefined;
 }) {
-    const dialog = useDialog(onClose);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const close = () => onOpenChange(false);
 
     return (
         <Modal
-            dialog={dialog}
+            dialog={{ isOpen: open, setIsOpen: onOpenChange, dialogRef }}
             origin={origin}
             className="shortcut-dialog"
             aria-labelledby="shortcut-dialog-title"
@@ -123,7 +127,7 @@ function ShortcutHelp({
                 <button
                     className="icon-button"
                     type="button"
-                    onClick={dialog.close}
+                    onClick={close}
                     aria-label="Close shortcuts"
                 >
                     <X aria-hidden="true" size={18} />
@@ -146,7 +150,7 @@ function ShortcutHelp({
                 <button
                     className="primary-button"
                     type="button"
-                    onClick={dialog.close}
+                    onClick={close}
                 >
                     Close
                 </button>

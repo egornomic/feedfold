@@ -16,7 +16,6 @@ import {
     UserRound,
     X,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
 import type {
@@ -195,7 +194,7 @@ function SidebarContent({
         [],
     );
 
-    const drawerSwipe = useDrawerSwipe(drawerOpen && !draggedFeed, onClose);
+    const drawerSwipe = useDrawerSwipe(drawerOpen, !draggedFeed, onClose);
     const { drawerRef } = drawerSwipe;
     useLayoutEffect(() => {
         if (drawerOpen) {
@@ -213,20 +212,21 @@ function SidebarContent({
 
     return (
         <>
-            <motion.aside
+            <aside
                 ref={drawerRef}
-                onPanStart={drawerSwipe.onPanStart}
-                onPan={drawerSwipe.onPan}
-                onPanEnd={drawerSwipe.onPanEnd}
+                onPointerDown={drawerSwipe.onPointerDown}
+                onPointerMove={drawerSwipe.onPointerMove}
+                onPointerUp={drawerSwipe.onPointerUp}
+                onPointerCancel={drawerSwipe.onPointerCancel}
                 className={
                     `sidebar${drawerOpen ? " is-open" : ""}` +
                     `${collapsed ? " is-collapsed" : ""}` +
                     `${draggedFeed ? " is-dragging-feed" : ""}`
                 }
-                role={drawerOpen ? "dialog" : undefined}
                 aria-label="Primary navigation"
-                aria-modal={drawerOpen || undefined}
-                inert={compact && !drawerOpen}
+                {...(drawerOpen
+                    ? { role: "dialog", "aria-modal": true }
+                    : { inert: compact })}
                 onKeyDown={(event) => {
                     if (!drawerOpen || event.defaultPrevented || draggedFeed) {
                         return;
@@ -566,7 +566,7 @@ function SidebarContent({
                         }}
                     />
                 ) : null}
-            </motion.aside>
+            </aside>
             <button
                 ref={drawerSwipe.scrimRef}
                 className={`nav-scrim${drawerOpen ? " is-open" : ""}`}

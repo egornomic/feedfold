@@ -28,10 +28,12 @@ async function openTouchReader(
     type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
     x = 0,
     y = 450,
+    timestamp?: number,
   ) => {
     await session.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y, id: 1 }],
+      ...(timestamp === undefined ? {} : { timestamp }),
     });
   };
   return {
@@ -550,14 +552,19 @@ it("closes the phone navigation drawer when it is dragged back toward its edge",
     await expect.poll(() => page.locator(".nav-scrim.is-open").count()).toBe(0);
     await expect.poll(drawerX).toBeLessThan(-290);
 
-    // A quick short flick also closes it.
+    // A quick short flick closes it even when the browser delivers movement slowly.
     await page.locator(".reader-toolbar").getByRole("button", { name: "Open navigation" }).click();
     await expect.poll(drawerX).toBe(0);
-    await drag(220, 160, 4, 300, 4);
-    await touch("touchEnd");
+    const flickStart = Date.now() / 1000;
+    await touch("touchStart", 220, 300, flickStart);
+    for (let step = 1; step <= 4; step++) {
+      await page.waitForTimeout(45);
+      await touch("touchMove", 220 - step * 15, 300, flickStart + step * 0.015);
+    }
+    await touch("touchEnd", 0, 0, flickStart + 0.065);
     await expect.poll(() => page.locator(".nav-scrim.is-open").count()).toBe(0);
 
-    // A short swipe that starts on a navigation link stays open instead of following the link.
+    // A short slow swipe on a navigation link keeps the drawer and current page open.
     await page.locator(".reader-toolbar").getByRole("button", { name: "Open navigation" }).click();
     await expect.poll(drawerX).toBe(0);
     const saved = await page
@@ -566,7 +573,7 @@ it("closes the phone navigation drawer when it is dragged back toward its edge",
       .boundingBox();
     if (!saved) throw new Error("Saved link is not visible");
     const path = new URL(page.url()).pathname;
-    await drag(saved.x + 150, saved.x + 110, 4, saved.y + saved.height / 2);
+    await drag(saved.x + 150, saved.x + 110, 4, saved.y + saved.height / 2, 35);
     await touch("touchEnd");
     await expect.poll(drawerX).toBe(0);
     await page.waitForTimeout(300);

@@ -44,10 +44,13 @@ export function Homepage({
                             aria-busy={loginPending}
                             disabled={loginPending}
                             onClick={(event) => {
+                                event.currentTarget.focus({
+                                    preventScroll: true,
+                                });
                                 setLoginOrigin(
                                     triggerCenter(event.currentTarget),
                                 );
-                                setLoginPending(true);
+                                setLoginPending(!loginOpen);
                                 setLoginOpen(true);
                             }}
                         >

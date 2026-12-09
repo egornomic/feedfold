@@ -174,7 +174,8 @@ describe("adaptive feed scheduling", () => {
       refresh(database, feed.id, [article("one", earlier(60)), article("two", completedAt)]);
       const intervalMinutes = database.feeds.getFeed(1, feed.id)?.pollIntervalMinutes as number;
       const minutesUntilRetry: number[] = [];
-      for (let failure = 0; failure < 10; failure += 1) {
+      // Allow the backoff to reach its cap even when every retry gets the shortest delay.
+      for (let failure = 0; failure < 16; failure += 1) {
         const nextPollAt = Date.parse(database.feeds.getFeed(1, feed.id)?.nextPollAt as string);
         vi.setSystemTime(nextPollAt);
         failFeedRefresh(database.feeds, feed.id, {

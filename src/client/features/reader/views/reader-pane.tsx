@@ -23,6 +23,7 @@ import { useDelayedPending } from "../../../ui/loading";
 import {
     type AnimationOrigin,
     interactionMotionIsInstant,
+    swipeSpring,
 } from "../../../ui/motion";
 import type { FeedActionHandler } from "../../feeds/feed-management";
 import { ArticleActions } from "../article/article-action-bar";
@@ -48,16 +49,6 @@ const ARTICLE_SWIPE_TARGETS =
 const ARTICLE_SWIPE_SURFACE =
     "video, [data-article-swipe-surface], [data-image-lightbox-trigger]";
 const NATIVE_VIDEO_CONTROL_INSET = 64;
-// Match the existing critically damped spring's 0.32 s response.
-const SWIPE_OMEGA = (2 * Math.PI) / 0.32;
-const SWIPE_SPRING = {
-    type: "spring",
-    stiffness: SWIPE_OMEGA ** 2,
-    damping: 2 * SWIPE_OMEGA,
-    mass: 1,
-    restDelta: 0.5,
-    restSpeed: 5,
-} as const;
 
 type ArticleNavigationHandler = () => boolean | Promise<boolean>;
 
@@ -275,7 +266,7 @@ export function ReaderPane({
                           onComplete: finish,
                       })
                     : animate(startX, 0, {
-                          ...SWIPE_SPRING,
+                          ...swipeSpring,
                           velocity,
                           onUpdate: update,
                           onComplete: finish,

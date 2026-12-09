@@ -1047,7 +1047,7 @@ function ContextManagementDialog({
         });
     }, [onClose, request]);
 
-    const dialog = useDialog(finishClose);
+    const dialog = useDialog(finishClose, { openRequest: request });
 
     const close = dialog.close;
     const isRule =
@@ -1128,7 +1128,6 @@ function ContextManagementDialog({
                             ? { feedId: request.feedId }
                             : { folderId: request.folderId }
                     }
-                    motionState="open"
                     mutations={mutations}
                     onCancel={close}
                     onSaved={(rule) => {

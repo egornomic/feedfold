@@ -624,18 +624,15 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 )}
             </main>
 
-            {shortcutHelpOpen ? (
-                <Suspense fallback={null}>
-                    <ShortcutHelp
-                        origin={shortcutHelpOrigin}
-                        enabled={bootstrap.settings.singleKeyShortcuts}
-                        manualRefreshEnabled={
-                            bootstrap.capabilities.manualRefresh
-                        }
-                        onClose={() => setShortcutHelpOpen(false)}
-                    />
-                </Suspense>
-            ) : null}
+            <Suspense fallback={null}>
+                <ShortcutHelp
+                    open={shortcutHelpOpen}
+                    origin={shortcutHelpOrigin}
+                    enabled={bootstrap.settings.singleKeyShortcuts}
+                    manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
+                    onOpenChange={setShortcutHelpOpen}
+                />
+            </Suspense>
             {managementRequest ? (
                 <Suspense fallback={null}>
                     <ContextManagementDialog
