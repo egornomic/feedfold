@@ -1,7 +1,18 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 const MOTION_EXIT_MS = 140;
 const REDUCED_MOTION_EXIT_MS = 200;
+
+// A critically damped spring with a 0.32 s response for swipe releases.
+const SWIPE_OMEGA = (2 * Math.PI) / 0.32;
+export const swipeSpring = {
+    type: "spring",
+    stiffness: SWIPE_OMEGA ** 2,
+    damping: 2 * SWIPE_OMEGA,
+    mass: 1,
+    restDelta: 0.5,
+    restSpeed: 5,
+} as const;
 
 export type MotionState = "open" | "closed";
 
@@ -54,13 +65,11 @@ export function motionExitDuration(): number {
         : MOTION_EXIT_MS;
 }
 
-export function useMotionPresence(visible: boolean): {
-    present: boolean;
-    state: MotionState;
-} {
+export function useMotionPresence(visible: boolean) {
     const [retained, setRetained] = useState(visible);
+    const ref = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (visible) {
             setRetained(true);
             return;
@@ -69,16 +78,32 @@ export function useMotionPresence(visible: boolean): {
             return;
         }
 
-        const timer = window.setTimeout(
-            () => setRetained(false),
-            motionExitDuration(),
-        );
-        return () => window.clearTimeout(timer);
+        const transitions = ref.current
+            ?.getAnimations({ subtree: true })
+            .filter((animation) => animation instanceof CSSTransition);
+        if (!transitions?.length) {
+            setRetained(false);
+            return;
+        }
+
+        let current = true;
+        void Promise.allSettled(
+            transitions.map((animation) => animation.finished),
+        ).then(() => {
+            if (current) {
+                setRetained(false);
+            }
+        });
+        return () => {
+            current = false;
+        };
     }, [retained, visible]);
 
+    const state: MotionState = visible ? "open" : "closed";
     return {
         present: visible || retained,
-        state: visible ? "open" : "closed",
+        ref,
+        state,
     };
 }
 

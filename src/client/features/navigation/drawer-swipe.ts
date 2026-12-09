@@ -1,5 +1,16 @@
-import type { PanInfo } from "motion/react";
-import { useCallback, useRef } from "react";
+import {
+    animate,
+    type PanInfo,
+    useMotionValue,
+    useReducedMotion,
+} from "motion/react";
+import {
+    type PointerEvent as ReactPointerEvent,
+    useCallback,
+    useLayoutEffect,
+    useRef,
+} from "react";
+import { swipeSpring } from "../../ui/motion.js";
 import {
     type ArticleSwipeIntent,
     articleSwipeIntent,
@@ -35,89 +46,206 @@ export function drawerSwipeDismisses(
 }
 
 interface DrawerGesture {
+    pointerId: number;
     intent: ArticleSwipeIntent;
     base: number;
+    baseOpacity: number;
     offset: number;
 }
 
-// While the finger is down the drawer and scrim follow it directly; on release the
-// inline styles are dropped so the open/closed CSS transitions continue from where it was.
-export function useDrawerSwipe(enabled: boolean, onDismiss: () => void) {
+export function useDrawerSwipe(
+    open: boolean,
+    enabled: boolean,
+    onDismiss: () => void,
+) {
     const drawerRef = useRef<HTMLElement>(null);
     const scrimRef = useRef<HTMLButtonElement>(null);
     const gesture = useRef<DrawerGesture | null>(null);
+    const springTarget = useRef<boolean | null>(null);
+    const position = useMotionValue(0);
+    const reduced = useReducedMotion();
 
-    const release = useCallback(() => {
-        gesture.current = null;
+    const clearStyles = useCallback(() => {
         drawerRef.current?.style.removeProperty("transform");
         drawerRef.current?.style.removeProperty("transition");
         scrimRef.current?.style.removeProperty("opacity");
         scrimRef.current?.style.removeProperty("transition");
     }, []);
 
-    const onPanStart = useCallback(
-        (event: PointerEvent) => {
-            const drawer = drawerRef.current;
-            if (!enabled || event.pointerType !== "touch" || !drawer) {
-                return;
-            }
-            gesture.current = {
-                intent: "pending",
-                base: new DOMMatrixReadOnly(getComputedStyle(drawer).transform)
-                    .m41,
-                offset: 0,
-            };
-        },
-        [enabled],
-    );
-
-    const onPan = useCallback((_event: PointerEvent, info: PanInfo) => {
-        const current = gesture.current;
+    const renderPosition = useCallback((x: number, opacity: number) => {
         const drawer = drawerRef.current;
-        if (!current || !drawer) {
-            return;
-        }
-        if (current.intent === "pending") {
-            current.intent = articleSwipeIntent(info.offset.x, info.offset.y);
-        }
-        if (current.intent !== "horizontal") {
-            return;
-        }
-        const width = drawer.offsetWidth;
-        current.offset = drawerSwipeOffset(current.base, info.offset.x, width);
-        drawer.style.transition = "none";
-        drawer.style.transform = `translateX(${current.offset}px)`;
         const scrim = scrimRef.current;
-        if (scrim) {
+        if (drawer && scrim) {
+            drawer.style.transition = "none";
+            drawer.style.transform = `translateX(${x}px)`;
             scrim.style.transition = "none";
-            scrim.style.opacity = String(
-                Math.min(1, 1 + current.offset / width),
-            );
+            scrim.style.opacity = String(Math.max(0, Math.min(1, opacity)));
         }
     }, []);
+
+    const settle = useCallback(
+        (targetOpen: boolean, velocity: number) => {
+            const drawer = drawerRef.current;
+            const scrim = scrimRef.current;
+            gesture.current = null;
+            if (!drawer || !scrim || !drawer.style.transform) {
+                return;
+            }
+            const start = new DOMMatrixReadOnly(
+                getComputedStyle(drawer).transform,
+            ).m41;
+            const opacity = Number(getComputedStyle(scrim).opacity);
+            const end = targetOpen ? 0 : -drawer.offsetWidth;
+            position.jump(start);
+            if (reduced || start === end) {
+                springTarget.current = null;
+                clearStyles();
+                return;
+            }
+            springTarget.current = targetOpen;
+            void animate(position, end, {
+                ...swipeSpring,
+                velocity,
+                onUpdate: (x) => {
+                    const progress = (x - start) / (end - start);
+                    renderPosition(
+                        x,
+                        opacity + ((targetOpen ? 1 : 0) - opacity) * progress,
+                    );
+                },
+                onComplete: () => {
+                    springTarget.current = null;
+                    clearStyles();
+                },
+            });
+        },
+        [clearStyles, position, reduced, renderPosition],
+    );
+
+    useLayoutEffect(() => {
+        if (
+            springTarget.current !== null &&
+            (reduced || springTarget.current !== open)
+        ) {
+            settle(open, position.getVelocity());
+        } else if (gesture.current && (!open || !enabled)) {
+            settle(open, 0);
+        }
+    }, [enabled, open, position, reduced, settle]);
+
+    const onPointerDown = useCallback(
+        (event: ReactPointerEvent<HTMLElement>) => {
+            const drawer = drawerRef.current;
+            const scrim = scrimRef.current;
+            if (
+                !enabled ||
+                !open ||
+                !event.isPrimary ||
+                event.pointerType !== "touch" ||
+                !drawer ||
+                !scrim
+            ) {
+                return;
+            }
+            const base = new DOMMatrixReadOnly(
+                getComputedStyle(drawer).transform,
+            ).m41;
+            const baseOpacity = Number(getComputedStyle(scrim).opacity);
+            position.stop();
+            springTarget.current = null;
+            if (base !== 0 || baseOpacity !== 1) {
+                renderPosition(base, baseOpacity);
+            }
+            gesture.current = {
+                pointerId: event.pointerId,
+                intent: "pending",
+                base,
+                baseOpacity,
+                offset: base,
+            };
+        },
+        [enabled, open, position, renderPosition],
+    );
+
+    const onPan = useCallback(
+        (event: PointerEvent, info: PanInfo) => {
+            const current = gesture.current;
+            const drawer = drawerRef.current;
+            if (!current || !drawer || current.pointerId !== event.pointerId) {
+                return;
+            }
+            if (current.intent === "pending") {
+                current.intent = articleSwipeIntent(
+                    info.offset.x,
+                    info.offset.y,
+                );
+                if (current.intent === "vertical") {
+                    settle(true, 0);
+                }
+            }
+            if (current.intent !== "horizontal") {
+                return;
+            }
+            const width = drawer.offsetWidth;
+            current.offset = drawerSwipeOffset(
+                current.base,
+                info.offset.x,
+                width,
+            );
+            renderPosition(
+                current.offset,
+                current.baseOpacity + (current.offset - current.base) / width,
+            );
+        },
+        [renderPosition, settle],
+    );
 
     const onPanEnd = useCallback(
         (event: PointerEvent, info: PanInfo) => {
             const current = gesture.current;
             const drawer = drawerRef.current;
-            if (!current || !drawer) {
+            if (!current || !drawer || current.pointerId !== event.pointerId) {
                 return;
             }
-            if (
+            const dismiss =
                 current.intent === "horizontal" &&
                 event.type !== "pointercancel" &&
                 drawerSwipeDismisses(
                     current.offset,
                     info.velocity.x,
                     drawer.offsetWidth,
-                )
-            ) {
+                );
+            settle(!dismiss, info.velocity.x);
+            if (dismiss) {
                 onDismiss();
             }
-            release();
         },
-        [onDismiss, release],
+        [onDismiss, settle],
     );
 
-    return { drawerRef, scrimRef, onPanStart, onPan, onPanEnd };
+    const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
+        const current = gesture.current;
+        if (
+            current?.pointerId === event.pointerId &&
+            current.intent !== "horizontal"
+        ) {
+            settle(true, 0);
+        }
+    };
+
+    const onPointerCancel = (event: ReactPointerEvent<HTMLElement>) => {
+        if (gesture.current?.pointerId === event.pointerId) {
+            settle(true, 0);
+        }
+    };
+
+    return {
+        drawerRef,
+        scrimRef,
+        onPointerDown,
+        onPointerUp,
+        onPointerCancel,
+        onPan,
+        onPanEnd,
+    };
 }

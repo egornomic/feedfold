@@ -134,6 +134,7 @@ export function LoginDialog({
         },
         {
             autoOpen: configLoaded,
+            openRequest: origin,
         },
     );
 

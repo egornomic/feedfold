@@ -196,6 +196,7 @@ export function ReaderToolbar({
                     <div
                         className="search-presence"
                         data-motion-state={searchPresence.state}
+                        ref={searchPresence.ref}
                     >
                         <form
                             id="article-search-form"
@@ -335,12 +336,13 @@ export function ReaderToolbar({
                     />
                     <IconButton
                         label="Open keyboard shortcut reference (?)"
-                        onClick={(event) =>
+                        onClick={(event) => {
+                            event.currentTarget.focus({ preventScroll: true });
                             setShortcutHelpOpen(
                                 true,
                                 triggerCenter(event.currentTarget),
-                            )
-                        }
+                            );
+                        }}
                         className="help-action"
                         tooltip
                     >

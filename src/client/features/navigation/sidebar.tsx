@@ -195,7 +195,7 @@ function SidebarContent({
         [],
     );
 
-    const drawerSwipe = useDrawerSwipe(drawerOpen && !draggedFeed, onClose);
+    const drawerSwipe = useDrawerSwipe(drawerOpen, !draggedFeed, onClose);
     const { drawerRef } = drawerSwipe;
     useLayoutEffect(() => {
         if (drawerOpen) {
@@ -215,7 +215,9 @@ function SidebarContent({
         <>
             <motion.aside
                 ref={drawerRef}
-                onPanStart={drawerSwipe.onPanStart}
+                onPointerDown={drawerSwipe.onPointerDown}
+                onPointerUp={drawerSwipe.onPointerUp}
+                onPointerCancel={drawerSwipe.onPointerCancel}
                 onPan={drawerSwipe.onPan}
                 onPanEnd={drawerSwipe.onPanEnd}
                 className={

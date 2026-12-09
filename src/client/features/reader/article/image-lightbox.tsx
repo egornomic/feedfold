@@ -1,5 +1,5 @@
 import { ExternalLink, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Modal, useDialog } from "../../../ui/dialog.js";
 
 export interface ImageLightboxItem {
@@ -60,11 +60,12 @@ export function ImageLightbox({
     const imageRef = useRef<HTMLImageElement>(null);
     const wheelDelta = useRef(0);
     const pinch = useRef<Pinch | null>(null);
+    const displayedRequest = useRef(state);
     const finishClose = useCallback(() => {
         onClose();
         window.requestAnimationFrame(() => state.returnFocus?.focus());
     }, [onClose, state.returnFocus]);
-    const dialog = useDialog(finishClose);
+    const dialog = useDialog(finishClose, { openRequest: state });
     const image = state.images[index] ?? state.images[0];
     const multiple = state.images.length > 1;
 
@@ -127,6 +128,13 @@ export function ImageLightbox({
         },
         [index, resetView, state.images],
     );
+
+    useLayoutEffect(() => {
+        if (state !== displayedRequest.current) {
+            displayedRequest.current = state;
+            showImage(state.index);
+        }
+    }, [showImage, state]);
 
     const changeZoom = useCallback(
         (direction: number) => {

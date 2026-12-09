@@ -68,9 +68,6 @@ const TOAST_STYLE: CSSProperties = {
     fontFamily: "var(--font-ui)",
     fontSize: "var(--type-body)",
     fontWeight: "var(--weight-semibold)",
-    transition:
-        "transform var(--duration-surface) var(--ease-out), opacity " +
-        "var(--duration-surface) var(--ease-out)",
 };
 let lastMousePosition: { x: number; y: number } | null = null;
 

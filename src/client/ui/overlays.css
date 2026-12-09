@@ -94,15 +94,38 @@ body {
     inset: 0;
     height: fit-content;
     margin: auto;
+    --dialog-start-transform: scale(0.96);
+    opacity: 1;
+    transform: scale(1);
     transform-origin: var(--trigger-origin, center);
+    transition:
+        opacity var(--duration-surface) var(--ease-out),
+        transform var(--duration-surface) var(--ease-out);
 }
 
-.dialog-backdrop[data-starting-style],
-.dialog-backdrop[data-ending-style] {
+.dialog-backdrop[data-closed],
+.dialog-popup[data-closed] {
     opacity: 0;
+    pointer-events: none;
+}
+
+.dialog-popup[data-closed] {
+    transform: var(--dialog-start-transform);
+}
+
+@starting-style {
+    .dialog-backdrop[data-open],
+    .dialog-popup[data-open] {
+        opacity: 0;
+    }
+
+    .dialog-popup[data-open] {
+        transform: var(--dialog-start-transform);
+    }
 }
 
 .dialog-popup.image-lightbox {
+    --dialog-start-transform: none;
     height: 100dvh;
     margin: 0;
     transform: none;
@@ -110,8 +133,15 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
     .overlay-menu,
-    .dialog-backdrop {
+    .dialog-backdrop,
+    .dialog-popup {
         transition: opacity var(--duration-reduced) ease;
+    }
+
+    .dialog-popup,
+    .dialog-popup[data-closed] {
+        --dialog-start-transform: none;
+        transform: none;
     }
 
     .overlay-menu,
@@ -121,6 +151,7 @@ body {
     }
 }
 
-:root[data-input-modality="keyboard"] :is(.overlay-menu, .dialog-backdrop) {
+:root[data-input-modality="keyboard"]
+    :is(.overlay-menu, .dialog-backdrop, .dialog-popup) {
     transition: none;
 }
