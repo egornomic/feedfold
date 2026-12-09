@@ -1,9 +1,4 @@
-import {
-    animate,
-    type PanInfo,
-    useMotionValue,
-    useReducedMotion,
-} from "motion/react";
+import { animate, useMotionValue, useReducedMotion } from "motion/react";
 import {
     type PointerEvent as ReactPointerEvent,
     useCallback,
@@ -19,6 +14,8 @@ import {
 
 const DISMISS_DISTANCE_RATIO = 0.4;
 const DISMISS_VELOCITY = 500;
+const RELEASE_VELOCITY_WINDOW_MS = 60;
+const VELOCITY_SAMPLE_WINDOW_MS = 100;
 
 /** Where the drawer sits for a drag that starts at `base` and has moved `distance`. */
 export function drawerSwipeOffset(
@@ -51,6 +48,9 @@ interface DrawerGesture {
     base: number;
     baseOpacity: number;
     offset: number;
+    startX: number;
+    startY: number;
+    samples: { x: number; time: number }[];
 }
 
 export function useDrawerSwipe(
@@ -138,7 +138,6 @@ export function useDrawerSwipe(
             const drawer = drawerRef.current;
             const scrim = scrimRef.current;
             if (
-                !enabled ||
                 !open ||
                 !event.isPrimary ||
                 event.pointerType !== "touch" ||
@@ -151,33 +150,45 @@ export function useDrawerSwipe(
                 getComputedStyle(drawer).transform,
             ).m41;
             const baseOpacity = Number(getComputedStyle(scrim).opacity);
-            position.stop();
-            springTarget.current = null;
-            if (base !== 0 || baseOpacity !== 1) {
-                renderPosition(base, baseOpacity);
+            if (enabled) {
+                position.stop();
+                springTarget.current = null;
+                if (base !== 0 || baseOpacity !== 1) {
+                    renderPosition(base, baseOpacity);
+                }
             }
+            // Record the contact even if the previous feed drag is still clearing.
             gesture.current = {
                 pointerId: event.pointerId,
                 intent: "pending",
                 base,
                 baseOpacity,
                 offset: base,
+                startX: event.clientX,
+                startY: event.clientY,
+                samples: [{ x: event.clientX, time: event.timeStamp }],
             };
         },
         [enabled, open, position, renderPosition],
     );
 
-    const onPan = useCallback(
-        (event: PointerEvent, info: PanInfo) => {
+    const onPointerMove = useCallback(
+        (event: ReactPointerEvent<HTMLElement>) => {
             const current = gesture.current;
             const drawer = drawerRef.current;
-            if (!current || !drawer || current.pointerId !== event.pointerId) {
+            if (
+                !enabled ||
+                !current ||
+                !drawer ||
+                current.pointerId !== event.pointerId
+            ) {
                 return;
             }
+            const distance = event.clientX - current.startX;
             if (current.intent === "pending") {
                 current.intent = articleSwipeIntent(
-                    info.offset.x,
-                    info.offset.y,
+                    distance,
+                    event.clientY - current.startY,
                 );
                 if (current.intent === "vertical") {
                     settle(true, 0);
@@ -186,52 +197,58 @@ export function useDrawerSwipe(
             if (current.intent !== "horizontal") {
                 return;
             }
+            // Use the time of the input, even if the browser paints the move later.
+            const samples = current.samples;
+            if (samples.at(-1)?.x !== event.clientX) {
+                const cutoff = event.timeStamp - VELOCITY_SAMPLE_WINDOW_MS;
+                while (
+                    samples.length > 1 &&
+                    (samples[0]?.time ?? Infinity) < cutoff
+                ) {
+                    samples.shift();
+                }
+                samples.push({ x: event.clientX, time: event.timeStamp });
+            }
             const width = drawer.offsetWidth;
-            current.offset = drawerSwipeOffset(
-                current.base,
-                info.offset.x,
-                width,
-            );
+            current.offset = drawerSwipeOffset(current.base, distance, width);
             renderPosition(
                 current.offset,
                 current.baseOpacity + (current.offset - current.base) / width,
             );
         },
-        [renderPosition, settle],
+        [enabled, renderPosition, settle],
     );
 
-    const onPanEnd = useCallback(
-        (event: PointerEvent, info: PanInfo) => {
+    const onPointerUp = useCallback(
+        (event: ReactPointerEvent<HTMLElement>) => {
             const current = gesture.current;
             const drawer = drawerRef.current;
             if (!current || !drawer || current.pointerId !== event.pointerId) {
                 return;
             }
+            const first = current.samples[0];
+            const last = current.samples.at(-1);
+            const velocity =
+                first &&
+                last &&
+                last.time > first.time &&
+                event.timeStamp - last.time <= RELEASE_VELOCITY_WINDOW_MS
+                    ? ((last.x - first.x) * 1000) / (last.time - first.time)
+                    : 0;
             const dismiss =
                 current.intent === "horizontal" &&
-                event.type !== "pointercancel" &&
                 drawerSwipeDismisses(
                     current.offset,
-                    info.velocity.x,
+                    velocity,
                     drawer.offsetWidth,
                 );
-            settle(!dismiss, info.velocity.x);
+            settle(!dismiss, velocity);
             if (dismiss) {
                 onDismiss();
             }
         },
         [onDismiss, settle],
     );
-
-    const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
-        const current = gesture.current;
-        if (
-            current?.pointerId === event.pointerId &&
-            current.intent !== "horizontal"
-        ) {
-            settle(true, 0);
-        }
-    };
 
     const onPointerCancel = (event: ReactPointerEvent<HTMLElement>) => {
         if (gesture.current?.pointerId === event.pointerId) {
@@ -243,9 +260,8 @@ export function useDrawerSwipe(
         drawerRef,
         scrimRef,
         onPointerDown,
+        onPointerMove,
         onPointerUp,
         onPointerCancel,
-        onPan,
-        onPanEnd,
     };
 }
