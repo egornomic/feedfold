@@ -337,16 +337,12 @@
         inset: 0;
         z-index: var(--z-scrim);
         display: block;
-        visibility: hidden;
         background: oklch(0 0 0 / 0.58);
         opacity: 0;
         pointer-events: none;
-        transition:
-            opacity 150ms var(--ease-out),
-            visibility 150ms;
+        transition: opacity 150ms var(--ease-out);
     }
     .nav-scrim.is-open {
-        visibility: visible;
         opacity: 1;
         pointer-events: auto;
         transition-duration: 200ms;
@@ -967,9 +963,7 @@
     }
 
     .nav-scrim {
-        transition:
-            opacity var(--duration-reduced) ease,
-            visibility var(--duration-reduced);
+        transition: opacity var(--duration-reduced) ease;
     }
 
     .inline-state.empty-state,
