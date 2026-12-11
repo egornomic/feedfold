@@ -19,7 +19,6 @@ import { LoginDialog } from "../../src/client/features/auth/auth.js";
 import { createApp } from "../../src/server/app.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationRuntime } from "../../src/server/runtime/application-runtime.js";
-import { runtimeConfiguration } from "../../src/server/runtime/configuration.js";
 import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
 
 it.each(["logout", "account switch", "a failed default Shorts rule"])(
@@ -27,7 +26,6 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
   async (scenario) => {
     const runtime = createApplicationRuntime({
       databasePath: ":memory:",
-      configuration: runtimeConfiguration({}),
       credentialCipher: null,
     });
     const app = await createApp({

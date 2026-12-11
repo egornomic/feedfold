@@ -17,15 +17,12 @@ import {
 } from "../service-policy.js";
 import { TelegramMediaService } from "../telegram-media.js";
 import { XMediaService } from "../x-media.js";
-import {
-    type RuntimeConfiguration,
-    runtimeConfiguration,
-} from "./configuration.js";
+import { RUNTIME_CONFIGURATION } from "./configuration.js";
 
 export interface ApplicationServicesOptions {
     database: AppDatabase;
     credentialCipher: CredentialCipherLike | null;
-    configuration?: RuntimeConfiguration;
+    configuration?: typeof RUNTIME_CONFIGURATION;
     webFeed?: Omit<WebFeedServiceOptions, "quotas" | "timeoutMs">;
     extractionQueue?: ExtractionQueue;
     refreshService?: FeedRefreshService;
@@ -40,7 +37,7 @@ export interface ApplicationServicesOptions {
 export function createApplicationServices({
     database,
     credentialCipher,
-    configuration = runtimeConfiguration({}),
+    configuration = RUNTIME_CONFIGURATION,
     extractionQueue = new ExtractionQueue(
         database.extractions,
         2,
@@ -63,7 +60,6 @@ export function createApplicationServices({
     ),
     aiService = new AiService(database, {
         credentialCipher,
-        requestTimeoutMs: configuration.aiRequestTimeoutMs,
     }),
     feedDiscoveryTimeoutMs = configuration.feedFetchTimeoutMs,
     telegramMediaService = new TelegramMediaService(
@@ -91,7 +87,7 @@ export function createApplicationServices({
 
 export interface ApplicationRuntimeOptions {
     databasePath: string;
-    configuration: RuntimeConfiguration;
+    configuration?: typeof RUNTIME_CONFIGURATION;
     credentialCipher: CredentialCipherLike | null;
     servicePolicy?: ServicePolicy;
     webFeed?: Omit<WebFeedServiceOptions, "quotas" | "timeoutMs">;
@@ -100,7 +96,7 @@ export interface ApplicationRuntimeOptions {
 /** Owns the application services and their process lifetime in either host. */
 export function createApplicationRuntime({
     databasePath,
-    configuration,
+    configuration = RUNTIME_CONFIGURATION,
     credentialCipher,
     servicePolicy = DEFAULT_SERVER_POLICY,
     webFeed,

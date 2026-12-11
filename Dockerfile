@@ -6,7 +6,6 @@ WORKDIR /app
 RUN npm install --global npm@12.1.0 --ignore-scripts && test "$(npm --version)" = 12.1.0
 
 FROM toolchain AS web
-ARG FEEDFOLD_BASE_PATH=/
 COPY .npmrc ./
 COPY environments/web/package.json environments/web/package-lock.json ./
 COPY scripts/verify-dependencies.mjs ./scripts/
@@ -41,9 +40,7 @@ RUN npm install --prefix /opt/browser --ignore-scripts --no-package-lock playwri
     && chown -R node:node /ms-playwright
 
 FROM browser-runtime AS runtime
-ARG FEEDFOLD_BASE_PATH=/
 ENV NODE_ENV=production \
-    FEEDFOLD_BASE_PATH=$FEEDFOLD_BASE_PATH \
     HOST=0.0.0.0 \
     PORT=3000 \
     DATABASE_PATH=/data/feedfold.db

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedFeed } from "../../src/server/features/shared.js";
-import { serverPolicy } from "../../src/server/service-policy.js";
+import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
 
@@ -56,11 +56,10 @@ describe("web feed persistence", () => {
   it.each([10, 2])(
     "limits web subscriptions to %i per account, including paused and shared feeds",
     async (limit) => {
-      const database = new AppDatabase(
-        ":memory:",
-        20,
-        serverPolicy({ FEEDFOLD_MAX_WEB_FEEDS_PER_ACCOUNT: String(limit) }),
-      );
+      const database = new AppDatabase(":memory:", 20, {
+        ...DEFAULT_SERVER_POLICY,
+        maxWebFeedsPerAccount: limit,
+      });
       const desktopDatabase = new AppDatabase(":memory:");
       try {
         const auth = new AuthService(database.auth, 20, {

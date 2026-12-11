@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 describe("feed subscription workflow", () => {
-  it("accepts the tenth web feed over HTTP and rejects the eleventh before fetching", async () => {
+  it("accepts the third web feed over HTTP and rejects the fourth before fetching", async () => {
     let pageLoads = 0;
     const publisher = createServer((_request, response) => {
       pageLoads += 1;
@@ -87,7 +87,7 @@ describe("feed subscription workflow", () => {
         image: null,
       },
     });
-    for (let index = 0; index < 9; index += 1) {
+    for (let index = 0; index < 2; index += 1) {
       database.feeds.createWebFeed(1, {
         title: "Updates",
         pageUrl: config(index).pageUrl,
@@ -121,20 +121,18 @@ describe("feed subscription workflow", () => {
           webConfig: config(index),
         }),
       });
-    const tenth = await subscribe(9);
-    expect(tenth.status).toBe(200);
-    expect(((await tenth.json()) as Feed).sourceKind).toBe("web");
+    const third = await subscribe(2);
+    expect(third.status).toBe(200);
+    expect(((await third.json()) as Feed).sourceKind).toBe("web");
     expect(pageLoads).toBeGreaterThan(0);
-    const loadsAfterTenth = pageLoads;
-    const eleventh = await subscribe(10);
-    expect(eleventh.status).toBe(400);
-    expect(await eleventh.json()).toEqual({
-      error: "This account can subscribe to up to 10 web feeds.",
+    const loadsAfterThird = pageLoads;
+    const fourth = await subscribe(3);
+    expect(fourth.status).toBe(400);
+    expect(await fourth.json()).toEqual({
+      error: "This account can subscribe to up to 3 web feeds.",
     });
-    expect(pageLoads).toBe(loadsAfterTenth);
-    expect(database.feeds.listFeeds(1).filter((feed) => feed.sourceKind === "web")).toHaveLength(
-      10,
-    );
+    expect(pageLoads).toBe(loadsAfterThird);
+    expect(database.feeds.listFeeds(1).filter((feed) => feed.sourceKind === "web")).toHaveLength(3);
   });
 
   it.each(["web", "desktop"] as const)(

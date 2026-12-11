@@ -47,7 +47,9 @@ if [[ ${1:-} == export ]]; then
     docker image inspect --format '{{.Id}}' "$image" >"$staging/image-id"
     docker save "$image" | gzip -1 >"$staging/image.tar.gz"
     ln -- "$backup" "$staging/feedfold.db.gz"
-    cp /etc/feedfold/feedfold.env "$staging/feedfold.env"
+    docker compose --file /srv/feedfold/app/compose.yaml config --format json \
+        | jq -er '.services.feedfold.environment | to_entries[] | "\(.key)=\(.value)"' \
+        >"$staging/feedfold.env"
     tar -cf - -C "$staging" feedfold.db.gz feedfold.env revision image-id image.tar.gz \
         | age --recipients-file /etc/feedfold/backup-recipient.txt
 fi

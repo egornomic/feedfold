@@ -65,7 +65,7 @@ container=$(docker run --detach --network none --read-only --init \
     --env-file "$destination/feedfold.env" \
     --env DATABASE_PATH=/data/feedfold.db --env HOST=127.0.0.1 --env PORT=3000 \
     "${secrets[@]}" --mount "type=bind,src=$probe,dst=/data" "$image")
-for attempt in {1..60}; do
+for _ in {1..60}; do
     if docker exec "$container" node -e \
         "fetch('http://127.0.0.1:3000/health')
         .then(response => process.exit(response.ok ? 0 : 1))

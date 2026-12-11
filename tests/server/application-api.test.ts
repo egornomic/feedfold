@@ -15,7 +15,7 @@ import {
   type ApplicationRuntimeOptions,
   createApplicationRuntime,
 } from "../../src/server/runtime/application-runtime.js";
-import { runtimeConfiguration } from "../../src/server/runtime/configuration.js";
+import { RUNTIME_CONFIGURATION } from "../../src/server/runtime/configuration.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import type { ApiInput, ApiOperation, ApiOutput } from "../../src/shared/api/operations.js";
 import type { ArticlePage, BootstrapData, Folder, Rule } from "../../src/shared/types.js";
@@ -33,11 +33,12 @@ function applicationServices(
   const runtime = createApplicationRuntime({
     servicePolicy: DESKTOP_POLICY,
     databasePath: ":memory:",
-    configuration: runtimeConfiguration({
-      FEED_FETCH_TIMEOUT_MS: "1000",
-      ARTICLE_FETCH_TIMEOUT_MS: "1000",
-      WEB_FEED_LOAD_TIMEOUT_MS: "4000",
-    }),
+    configuration: {
+      ...RUNTIME_CONFIGURATION,
+      feedFetchTimeoutMs: 1_000,
+      articleFetchTimeoutMs: 1_000,
+      webFeedLoadTimeoutMs: 4_000,
+    },
     credentialCipher: null,
     ...options,
   });

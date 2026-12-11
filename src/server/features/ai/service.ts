@@ -66,7 +66,6 @@ export interface AiServiceOptions {
     credentialCipher: CredentialCipherLike | null;
     currentDate?: () => Date;
     providers?: ReadonlyMap<AiProvider, AiProviderAdapter>;
-    requestTimeoutMs?: number | undefined;
 }
 
 interface FeatureGenerationRequest {
@@ -298,10 +297,9 @@ export class AiService {
                 model,
                 ...request,
                 signal: AbortSignal.timeout(
-                    this.options.requestTimeoutMs ??
-                        (request.videoUrl
-                            ? VIDEO_REQUEST_TIMEOUT_MS
-                            : DEFAULT_REQUEST_TIMEOUT_MS),
+                    request.videoUrl
+                        ? VIDEO_REQUEST_TIMEOUT_MS
+                        : DEFAULT_REQUEST_TIMEOUT_MS,
                 ),
             }),
         );

@@ -12,7 +12,6 @@ exec 9>/run/lock/feedfold-deploy.lock
 flock 9
 compose=(
     docker compose --project-name feedfold
-    --env-file /etc/feedfold/feedfold.env
     --file /srv/feedfold/app/compose.yaml
 )
 image="feedfold:$revision"
