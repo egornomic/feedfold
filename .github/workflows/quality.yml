@@ -46,13 +46,13 @@ jobs:
         run: npm run typecheck && npm run lint && npm run build && npm run build:demo
 
   tests:
-    name: Tests (${{ matrix.shard }}/3)
+    name: Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Check out repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -98,7 +98,7 @@ jobs:
               --env \
               PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
               "$image" \
-              npm run test:coverage -- --shard=${{ matrix.shard }}/3 --maxWorkers=1 \
+              npm run test:coverage -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=1 \
               --reporter=default --reporter=blob \
               --outputFile.blob=coverage/shard-${{ matrix.shard }}.json
 
@@ -112,8 +112,44 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  desktop-changes:
+    name: Check desktop inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      affected: ${{ steps.changes.outputs.affected }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Detect desktop changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Compare the PR merge commit with its base, or the full push with its previous tip.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "affected=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changes=$(git diff --name-only --no-renames "$BASE" HEAD -- \
+            src/client src/desktop src/server src/shared public build-resources \
+            environments/desktop environments/packaging 'scripts/*.mjs' \
+            package.json package-lock.json .npmrc .node-version index.html \
+            tsconfig.base.json tsconfig.desktop.json tsconfig.json vite.config.ts \
+            .github/workflows/quality.yml)
+          if [[ -n "$changes" ]]; then
+            echo "affected=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "affected=false" >> "$GITHUB_OUTPUT"
+          fi
+
   desktop:
     name: Desktop development and unsigned packaging
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.affected == 'true'
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -144,11 +180,19 @@ jobs:
           npm run install:profile -- packaging
           npm audit signatures --prefix environments/packaging
           npm audit --audit-level=high --prefix environments/packaging
-          npm run desktop:package
+          if [[ "$GITHUB_REF" == refs/heads/master ]]; then
+            npm run desktop:package
+          else
+            npm run desktop:package:dir
+          fi
           npm run desktop:smoke:packaged
+      - name: Record installer checksums
+        if: github.ref == 'refs/heads/master'
+        run: |
           cd release
           shasum -a 256 ./*.dmg ./*.zip > SHA256SUMS
       - name: Upload tested unsigned desktop artifacts
+        if: github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: unsigned-desktop
@@ -211,6 +255,7 @@ jobs:
           '
 
       - name: Export production image and record identity
+        if: github.event_name != 'pull_request'
         id: identity
         run: |
           docker save "feedfold:$GITHUB_SHA" | gzip -1 > "$RUNNER_TEMP/feedfold-image.tar.gz"
@@ -222,6 +267,7 @@ jobs:
           )" >> "$GITHUB_OUTPUT"
 
       - name: Upload production image
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: production-image
@@ -272,7 +318,7 @@ jobs:
 
   quality:
     name: Quality
-    needs: [checks, tests, coverage, image, desktop]
+    needs: [checks, tests, coverage, image, desktop-changes, desktop]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 1
@@ -283,13 +329,16 @@ jobs:
           TESTS_RESULT: ${{ needs.tests.result }}
           COVERAGE_RESULT: ${{ needs.coverage.result }}
           IMAGE_RESULT: ${{ needs.image.result }}
+          DESKTOP_CHANGES_RESULT: ${{ needs.desktop-changes.result }}
+          EXPECTED_DESKTOP_RESULT: ${{ needs.desktop-changes.outputs.affected == 'true' && 'success' || 'skipped' }}
           DESKTOP_RESULT: ${{ needs.desktop.result }}
         run: |
           test "$CHECKS_RESULT" = success \
               && test "$TESTS_RESULT" = success \
               && test "$COVERAGE_RESULT" = success \
               && test "$IMAGE_RESULT" = success \
-              && test "$DESKTOP_RESULT" = success
+              && test "$DESKTOP_CHANGES_RESULT" = success \
+              && test "$DESKTOP_RESULT" = "$EXPECTED_DESKTOP_RESULT"
 
   deploy:
     name: Deploy to DigitalOcean
