@@ -1,7 +1,37 @@
+import { relative } from "node:path";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
 const coverageShard = process.env.FEEDFOLD_COVERAGE_SHARD === "true";
+
+// Approximate seconds from 18 GitHub PR runs, including per-file startup.
+// The remaining files averaged 1.5 seconds.
+const suiteSeconds: Record<string, number> = {
+    "tests/browser/reader-navigation.test.ts": 70,
+    "tests/browser/reader-state.test.ts": 69,
+    "tests/browser/reader-virtualization.test.ts": 65,
+    "tests/browser/reader-motion.test.ts": 46,
+    "tests/browser/feed-drag-folders.test.ts": 45,
+    "tests/browser/feed-drag-sidebar.test.ts": 45,
+    "tests/browser/reader-appearance.test.ts": 35,
+    "tests/server/web-feed-browser.test.ts": 25,
+    "tests/browser/settings.test.ts": 23,
+    "tests/browser/reader-content.test.ts": 22,
+    "tests/browser/reader-sync.test.ts": 20,
+    "tests/browser/reader-ai-actions.test.ts": 19,
+    "tests/server/application-api.test.ts": 15,
+    "tests/server/web-feed-api.test.ts": 15,
+    "tests/browser/pwa-update.test.ts": 14,
+    "tests/client/article-navigation.test.ts": 14,
+    "tests/client/reader-events.test.ts": 14,
+    "tests/server/publisher-polling.test.ts": 11,
+    "tests/browser/web-feed-repair.test.ts": 9,
+    "tests/browser/youtube-settings.test.ts": 7,
+    "tests/browser/sign-in.test.ts": 7,
+    "tests/server/manage-accounts.test.ts": 6,
+    "tests/server/feed-subscription.test.ts": 6,
+    "tests/client/article-delivery.test.ts": 5,
+};
 
 class DistributedSequencer extends BaseSequencer {
     override async sort(files: TestSpecification[]) {
@@ -20,10 +50,25 @@ class DistributedSequencer extends BaseSequencer {
         if (!shard) {
             return files;
         }
-        // Spread adjacent browser suites across runners instead of hashing them into one shard.
-        return [...files]
-            .sort((a, b) => a.moduleId.localeCompare(b.moduleId))
-            .filter((_, index) => index % shard.count === shard.index - 1);
+        const suites = files.map((file) => {
+            const path = relative(this.ctx.config.root, file.moduleId);
+            return { file, path, seconds: suiteSeconds[path] ?? 1.5 };
+        });
+        // All runners must assign equal-duration files in the same order.
+        suites.sort(
+            (a, b) => b.seconds - a.seconds || a.path.localeCompare(b.path),
+        );
+        const totals = Array<number>(shard.count).fill(0);
+        const assigned: TestSpecification[] = [];
+        for (const { file, seconds } of suites) {
+            const shortest = Math.min(...totals);
+            const index = totals.indexOf(shortest);
+            totals[index] = shortest + seconds;
+            if (index === shard.index - 1) {
+                assigned.push(file);
+            }
+        }
+        return assigned;
     }
 }
 
