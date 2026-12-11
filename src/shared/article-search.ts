@@ -47,6 +47,23 @@ export function normalizeSearchText(text: string): string {
     return text.replace(/\s+/gu, " ").trim();
 }
 
+// SQLite LIKE folds ASCII letters and stops at the first NUL.
+function foldSearchText(text: string): string {
+    return (text.split("\0", 1)[0] ?? "").replace(/[A-Z]/g, (letter) =>
+        letter.toLowerCase(),
+    );
+}
+
+export function articleTextMatcher(search: string) {
+    const pattern = foldSearchText(normalizeSearchText(search));
+    // A NUL cuts off the trailing wildcard, so the pattern must match a suffix.
+    const suffix = search.includes("\0");
+    return (text: string) => {
+        const value = foldSearchText(text);
+        return suffix ? value.endsWith(pattern) : value.includes(pattern);
+    };
+}
+
 export function articleSearchText(html: string | null): string {
     const text: string[] = [];
     let ignoredDepth = 0;

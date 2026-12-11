@@ -5,11 +5,14 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../shared/api/operations.js";
-import { articleMatchesRule } from "../shared/article-rules.js";
+import {
+    articleMatchesRule,
+    type RuleArticle,
+} from "../shared/article-rules.js";
 import {
     articleSearchColumns,
     articleSearchText,
-    normalizeSearchText,
+    articleTextMatcher,
 } from "../shared/article-search.js";
 import { folderBranchIds, validFolderParent } from "../shared/folder-tree.js";
 import {
@@ -39,6 +42,21 @@ const DEMO_USER: SessionUser = {
     username: "demo",
     hasPassword: false,
 };
+
+function searchableArticle(article: Article): RuleArticle {
+    return {
+        title: article.title,
+        author: article.author ?? "",
+        summary: article.summary,
+        media: article.media,
+        get feed_text() {
+            return articleSearchText(article.feedContentHtml);
+        },
+        get content_text() {
+            return articleSearchText(article.contentHtml);
+        },
+    };
+}
 
 function clone<T>(value: T): T {
     return structuredClone(value);
@@ -687,15 +705,7 @@ export class DemoStore {
             query.folderId === undefined
                 ? null
                 : this.folderBranchIds(query.folderId);
-        // A NUL ends SQLite's LIKE pattern before the trailing wildcard, requiring a suffix match.
-        const fold = (text: string) =>
-            (text.split("\0", 1)[0] ?? "").replace(/[A-Z]/g, (letter) =>
-                letter.toLowerCase(),
-            );
-        const pattern = query.search
-            ? fold(normalizeSearchText(query.search))
-            : null;
-        const suffixSearch = query.search?.includes("\0");
+        const contains = query.search ? articleTextMatcher(query.search) : null;
         return this.data.articles.filter((article) => {
             if (query.state !== "saved" && article.feedId === null) {
                 return false;
@@ -712,6 +722,7 @@ export class DemoStore {
             if (article.id === query.anchorId) {
                 return true;
             }
+            const values = searchableArticle(article);
             if (query.state !== "saved") {
                 const rules = this.data.rules.filter(
                     (rule) => rule.enabled && this.ruleInScope(rule, article),
@@ -720,7 +731,7 @@ export class DemoStore {
                     rules.some(
                         (rule) =>
                             rule.action === "hide" &&
-                            articleMatchesRule(article, rule),
+                            articleMatchesRule(values, rule),
                     )
                 ) {
                     return false;
@@ -730,7 +741,7 @@ export class DemoStore {
                 );
                 if (
                     keepRules.length &&
-                    !keepRules.some((rule) => articleMatchesRule(article, rule))
+                    !keepRules.some((rule) => articleMatchesRule(values, rule))
                 ) {
                     return false;
                 }
@@ -744,25 +755,12 @@ export class DemoStore {
             if (query.state === "saved" && !article.isSaved) {
                 return false;
             }
-            if (pattern === null) {
+            if (!contains) {
                 return true;
             }
-            const values: Record<
-                (typeof articleSearchColumns)[number],
-                string
-            > = {
-                title: article.title,
-                author: article.author ?? "",
-                summary: article.summary,
-                feed_text: articleSearchText(article.feedContentHtml),
-                content_text: articleSearchText(article.contentHtml),
-            };
-            return articleSearchColumns.some((column) => {
-                const value = fold(values[column]);
-                return suffixSearch
-                    ? value.endsWith(pattern)
-                    : value.includes(pattern);
-            });
+            return articleSearchColumns.some((column) =>
+                contains(values[column]),
+            );
         });
     }
 
@@ -786,7 +784,7 @@ export class DemoStore {
             matchedCount: this.data.articles.filter(
                 (article) =>
                     this.ruleInScope(rule, article) &&
-                    articleMatchesRule(article, rule),
+                    articleMatchesRule(searchableArticle(article), rule),
             ).length,
         });
     }
@@ -798,7 +796,7 @@ export class DemoStore {
         for (const article of articles) {
             if (
                 this.ruleInScope(rule, article) &&
-                articleMatchesRule(article, rule)
+                articleMatchesRule(searchableArticle(article), rule)
             ) {
                 article.isRead = true;
             }

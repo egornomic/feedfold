@@ -1,30 +1,38 @@
-import type { Article, Rule, RuleField } from "./types.js";
+import { articleSearchColumns, articleTextMatcher } from "./article-search.js";
+import type { Article, Rule, RuleCondition } from "./types.js";
 
-export type RuleArticle = Pick<
-    Article,
-    "title" | "author" | "summary" | "feedContentHtml" | "contentHtml" | "media"
->;
+export type RuleArticle = Record<
+    (typeof articleSearchColumns)[number],
+    string
+> &
+    Pick<Article, "media">;
 
 export function articleMatchesRule(
     article: RuleArticle,
     rule: Pick<Rule, "conditions" | "conditionOperator">,
 ): boolean {
-    const media = article.media
-        ? `${article.media.provider} ${article.media.type}`
-        : "article";
-    const content = `${article.feedContentHtml ?? ""} ${article.contentHtml ?? ""}`;
-    const values: Record<RuleField, string> = {
-        title: article.title,
-        author: article.author ?? "",
-        summary: article.summary,
-        content,
-        media,
-        any: `${article.title} ${article.author ?? ""} ${article.summary} ${content} ${media}`,
+    const matches = ({ field, pattern }: RuleCondition) => {
+        const contains = articleTextMatcher(pattern);
+        switch (field) {
+            case "any":
+                return articleSearchColumns.some((column) =>
+                    contains(article[column]),
+                );
+            case "content":
+                return (
+                    contains(article.feed_text) ||
+                    contains(article.content_text)
+                );
+            case "media":
+                return contains(
+                    article.media
+                        ? `${article.media.provider} ${article.media.type}`
+                        : "article",
+                );
+            default:
+                return contains(article[field]);
+        }
     };
-    const matches = (condition: Rule["conditions"][number]) =>
-        values[condition.field]
-            .toLocaleLowerCase()
-            .includes(condition.pattern.toLocaleLowerCase());
     return rule.conditionOperator === "and"
         ? rule.conditions.every(matches)
         : rule.conditions.some(matches);

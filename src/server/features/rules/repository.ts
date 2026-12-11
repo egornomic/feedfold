@@ -186,7 +186,20 @@ export class RuleRepository {
         }
     }
 
-    private reapplyRule(ruleId: number): void {
+    rebuildMatches(): void {
+        const ids = this.sqlite
+            .prepare("SELECT id FROM rules")
+            .pluck()
+            .all() as number[];
+        for (const id of ids) {
+            this.reapplyRule(id, "matchesOnly");
+        }
+    }
+
+    private reapplyRule(
+        ruleId: number,
+        mode: "apply" | "matchesOnly" = "apply",
+    ): void {
         this.sqlite
             .prepare("DELETE FROM article_rule_matches WHERE rule_id = ?")
             .run(ruleId);
@@ -201,7 +214,7 @@ export class RuleRepository {
             )
             .all(ruleId) as Array<{ id: number; feedId: number }>;
         for (const row of rows) {
-            this.applyRuleToArticle(ruleId, row.feedId, row.id);
+            this.applyRuleToArticle(ruleId, row.feedId, row.id, mode);
         }
     }
 
@@ -310,9 +323,11 @@ export class RuleRepository {
     ): RuleArticle | null {
         const article = this.sqlite
             .prepare(
-                `SELECT articles.*, feeds.id AS feedId, feeds.folder_id, feeds.user_id AS userId
+                `SELECT article_search.*, articles.media_json, feeds.id AS feedId,
+                feeds.folder_id, feeds.user_id AS userId
          FROM feed_articles
          JOIN articles ON articles.id = feed_articles.article_id
+         JOIN article_search ON article_search.rowid = articles.id
          JOIN feeds ON feeds.id = feed_articles.feed_id
          WHERE articles.id = ? AND feeds.id = ?`,
             )
@@ -354,8 +369,8 @@ export class RuleRepository {
             title: String(article.title ?? ""),
             author: String(article.author ?? ""),
             summary: String(article.summary ?? ""),
-            feedContentHtml: String(article.feed_content_html ?? ""),
-            contentHtml: String(article.content_html ?? ""),
+            feed_text: String(article.feed_text),
+            content_text: String(article.content_text),
             media: parseArticleMedia(article.media_json),
         };
     }
@@ -364,6 +379,7 @@ export class RuleRepository {
         ruleId: number,
         feedId: number,
         articleId: number,
+        mode: "apply" | "matchesOnly" = "apply",
     ): void {
         const rule = this.sqlite
             .prepare("SELECT * FROM rules WHERE id = ?")
@@ -390,7 +406,7 @@ export class RuleRepository {
          VALUES (?, ?, ?)`,
             )
             .run(feedId, articleId, ruleId);
-        if (inserted.changes === 0) {
+        if (inserted.changes === 0 || mode === "matchesOnly") {
             return;
         }
         if (rule.enabled === 1 && rule.action === "mark_read") {

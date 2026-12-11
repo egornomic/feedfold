@@ -201,8 +201,8 @@ export function RuleForm({
                     <div className="rule-form-section-heading">
                         <h3 id="rule-conditions-heading">Conditions</h3>
                         <p id="rule-conditions-description">
-                            Text matching ignores case. Choose whether every
-                            condition or any condition must match.
+                            Like search, rules ignore case for A–Z. Choose
+                            whether every condition or any condition must match.
                         </p>
                     </div>
                     <fieldset

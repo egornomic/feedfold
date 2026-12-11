@@ -44,7 +44,8 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
       title: ["Alpha Rust École", "Alpha only", "Rust report", "Plain"][index] ?? "",
       author: index % 2 === 0 ? "Avery" : "Someone",
       summary: "Summaryneedle raw  spaces",
-      feedContentHtml: "<p>Bodyneedle <strong>visible</strong> 50%_done</p>",
+      feedContentHtml:
+        '<p>Bodyneedle&nbsp;<strong>visible</strong> <a href="https://hidden.test">50%_done</a></p>',
       contentHtml: null,
       media: null,
       isRead: false,
@@ -234,12 +235,34 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
     expect((await api.rules()).find((item) => item.id === created.id)?.matchedCount).toBe(3);
     for (const condition of [
       { field: "summary", pattern: "summaryneedle" },
-      { field: "content", pattern: "<strong>" },
+      { field: "content", pattern: "bodyneedle visible" },
       { field: "media", pattern: "article" },
       { field: "any", pattern: "bodyneedle" },
     ] as RuleCondition[]) {
       const updated = await api.updateRule(created.id, { conditions: [condition] });
       expect(updated.matchedCount).toBe(4);
+    }
+  });
+
+  it("matches the same readable phrases in search, Full content and Any text", async () => {
+    for (const [pattern, count, contentCount = count] of [
+      ["BODYNEEDLE  visible\n50%_done", 4],
+      ["École", 1, 0],
+      ["école", 0],
+      ["<strong>", 0],
+      ["href", 0],
+      ["hidden.test", 0],
+      ["&nbsp;", 0],
+      ["article", 0],
+      ["only Someone", 0],
+    ] as const) {
+      expect(await titles({ state: "all", search: pattern }), pattern).toHaveLength(count);
+      for (const field of ["content", "any"] as const) {
+        const created = await api.createRule({ ...rule([{ field, pattern }]), enabled: false });
+        expect(created.matchedCount, `${field}: ${pattern}`).toBe(
+          field === "content" ? contentCount : count,
+        );
+      }
     }
   });
 

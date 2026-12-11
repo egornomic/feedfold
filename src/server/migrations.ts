@@ -22,6 +22,7 @@ import {
     sourcePollInterval,
     staggeredPollAt,
 } from "./features/feeds/schedule.js";
+import { RuleRepository } from "./features/rules/repository.js";
 import { removeTelegramFeedImages } from "./telegram-feed.js";
 import { xContentHtml, xContentUrl } from "./x-feed.js";
 
@@ -1933,6 +1934,11 @@ const migrations: Migration[] = [
     },
     {
         sql: "ALTER TABLE feed_sources DROP COLUMN health_status;",
+    },
+    {
+        sql: "",
+        // Rebuild from visible text without replaying mark-as-read actions.
+        after: (database) => new RuleRepository(database).rebuildMatches(),
     },
 ];
 
