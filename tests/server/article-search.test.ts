@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { ArticleRepository } from "../../src/server/features/articles/repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionRepository } from "../../src/server/features/extraction/repository.js";
+import { RuleRepository } from "../../src/server/features/rules/repository.js";
 import type { ParsedArticle } from "../../src/server/features/shared.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import type { ArticlePage, ArticleQuery } from "../../src/shared/types.js";
@@ -153,18 +153,25 @@ describe("indexed article search", () => {
     ]);
     const [entry] = (await search({ state: "all", search: "Oldbody" })).articles;
     if (!entry) throw new Error("Article missing");
-    const extraction = new ExtractionRepository(database.connection);
+    const rule = database.rules.createRule(userId, {
+      name: "Extracted text",
+      conditions: [{ field: "content", pattern: "Extractedneedle" }],
+      conditionOperator: "and",
+      action: "hide",
+      enabled: false,
+    });
+    expect(rule.matchedCount).toBe(0);
+    const extraction = database.extractions;
     expect(extraction.requestExtraction(userId, entry.id)).toBe(true);
     expect(extraction.markExtractionProcessing(entry.id)).toBe(true);
-    expect(
-      extraction.completeExtraction(entry.id, {
-        contentHtml: "<p>Extractedneedle</p>",
-        imageUrl: null,
-        contentSource: "article",
-        status: "complete",
-        error: null,
-      }),
-    ).toBe(true);
+    extraction.completeExtraction(entry.id, {
+      contentHtml: "<p>Extracted<strong>needle</strong></p>",
+      imageUrl: null,
+      contentSource: "article",
+      status: "complete",
+      error: null,
+    });
+    expect(database.rules.getRule(userId, rule.id)?.matchedCount).toBe(1);
     expect(
       (await search({ state: "all", search: "Extractedneedle" })).articles.map(({ id }) => id),
     ).toEqual([entry.id]);
@@ -176,6 +183,7 @@ describe("indexed article search", () => {
         feedContentHtml: "<p>Newbody</p>",
       }),
     ]);
+    expect(database.rules.getRule(userId, rule.id)?.matchedCount).toBe(0);
     for (const searchText of [
       "Oldtitle",
       "Oldauthor",
@@ -276,6 +284,36 @@ describe("indexed article search", () => {
     database.articles.updateArticleState(userId, anchor.id, { isSaved: false });
     expect((await search({ state: "saved", search: "Sharedneedle" })).articles).toEqual([]);
     indexIsConsistent(database);
+  });
+
+  it("corrects stored rule matches without marking existing articles as read on upgrade", () => {
+    const connection = new Sqlite(":memory:");
+    cleanups.push(() => {
+      connection.close();
+    });
+    migrateDatabase(connection, 180, 60);
+    connection.exec(`
+      INSERT INTO feed_sources(id, feed_url, source_kind, title, created_at, updated_at)
+        VALUES(1, 'https://example.test/feed', 'published', 'Existing', '2026-10-01', '2026-10-01');
+      INSERT INTO feeds(id, user_id, source_id, title, created_at, updated_at)
+        VALUES(1, 1, 1, 'Existing', '2026-10-01', '2026-10-01');
+      INSERT INTO articles(id, source_id, external_id, title, discovered_at, content_html)
+        VALUES(1, 1, 'old', 'Existing title', '2026-10-01', '<p>heard&nbsp;the <strong>news</strong></p>');
+      INSERT INTO feed_articles(feed_id, article_id, delivered_at) VALUES(1, 1, '2026-10-01');
+      INSERT INTO rules(id, user_id, name, conditions_json, condition_operator, action, created_at, updated_at)
+        VALUES(1, 1, 'Markup', '[{"field":"any","pattern":"<strong>"}]', 'and', 'hide', '2026-10-01', '2026-10-01'),
+              (2, 1, 'Phrase', '[{"field":"content","pattern":"heard the news"}]', 'and', 'mark_read', '2026-10-01', '2026-10-01');
+      INSERT INTO article_rule_matches(feed_id, article_id, rule_id) VALUES(1, 1, 1);
+    `);
+    const articles = new ArticleRepository(connection);
+    expect(articles.listArticlePage(1, { state: "all" }).articles).toHaveLength(0);
+    migrateDatabase(connection, 180);
+    const rules = new RuleRepository(connection);
+    expect(rules.getRule(1, 1)?.matchedCount).toBe(0);
+    expect(rules.getRule(1, 2)?.matchedCount).toBe(1);
+    expect(
+      articles.listArticlePage(1, { state: "unread", search: "heard the news" }).articles,
+    ).toHaveLength(1);
   });
 
   it("backfills existing text and maintains the index after reopening the database", async () => {
