@@ -63,9 +63,11 @@ Use Node.js 24.18.0 and npm 12.1.0. Install the pinned npm once with `npm instal
 | Desktop development | `npm run install:profile -- desktop` | `npm run typecheck:desktop`, `npm run dev:desktop`, `npm run build:desktop` |
 | Desktop packaging | `npm run install:profile -- packaging` | `npm run desktop:package`, `npm run desktop:smoke:packaged` |
 
-Each installation uses a committed lockfile. The profile command links the selected dependencies at the project root; application source stays in place. Switch profiles with the same command. Server and browser installs exclude Electron tools. Desktop development includes Electron and the native rebuild tool. Packaging includes the packager and consumes files built with the desktop installation.
+To switch profiles, run the install command for the new profile. It uses the profile's committed lockfile and makes its dependencies available at the project root. It also checks the profile and direct dependency versions. To repeat the check, run `npm run verify:dependencies -- main`. Replace `main` with the active profile name.
 
-npm blocks unreviewed dependency lifecycle scripts. The exact reviewed versions of Argon2, SQLite, and esbuild are approved in each manifest. File-watcher scripts and the Windows installer hook are denied. A new install hook makes the install fail until it is reviewed. Electron's separate runtime installer checks the checksums supplied by its pinned package. CI checks registry signatures and vulnerability advisories. Docker installs server build, browser build, and production dependencies in separate stages.
+The main, server, and web profiles exclude Electron tools. The desktop profile includes Electron. The packaging profile includes Electron and the packager. It uses the files built with the desktop profile. Docker installs server build, browser build, and production dependencies in separate stages. The production check rejects development dependencies.
+
+npm allows install scripts for the pinned versions of Argon2 and esbuild in profiles that use them. It blocks the SQLite, file-watcher, and Windows installer scripts. SQLite uses prebuilt binaries. A new install hook makes the install fail until it is reviewed. Electron's separate installer verifies the runtime against the checksums in its pinned package. CI checks registry signatures and vulnerability advisories.
 
 Desktop data is stored at `~/Library/Application Support/feedfold/feedfold.db`. Provider API keys are encrypted using secure storage in macOS before they enter SQLite. Feed refreshes continue while the app is running; use **feedfold → Quit feedfold** or <kbd>⌘Q</kbd> to stop it completely.
 
