@@ -23,6 +23,7 @@ import {
     staggeredPollAt,
 } from "./features/feeds/schedule.js";
 import { RuleRepository } from "./features/rules/repository.js";
+import { incompleteSnapshot } from "./features/shared.js";
 import { removeTelegramFeedImages } from "./telegram-feed.js";
 import { xContentHtml, xContentUrl } from "./x-feed.js";
 
@@ -1953,6 +1954,12 @@ const migrations: Migration[] = [
                     ORDER BY COALESCE(published_at, discovered_at) DESC, id DESC LIMIT 500
                 )
             );`,
+    },
+    {
+        // Existing subscribers also need a full response if an earlier cleanup
+        // removed entries while the source still had a valid publisher ETag.
+        sql: `UPDATE feed_sources SET etag = NULL, last_modified = NULL
+              WHERE ${incompleteSnapshot}`,
     },
 ];
 

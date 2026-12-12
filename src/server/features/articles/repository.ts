@@ -133,19 +133,23 @@ export class ArticleRepository {
             where.push(`((${queueWhere.join(" AND ")}) OR articles.id = ?)`);
             values.push(...queueValues, query.anchorId);
         }
+        // Saved has one entry per article, even if several feeds delivered it.
+        // Pick a stable feed label from the deliveries that match the filters.
         const orderColumns = savedOrder
-            ? `feed_articles.saved_at AS sortAt, 0 AS "group", 'newest' AS direction`
-            : `${articleDateSql} AS sortAt,
+            ? `MIN(feed_articles.feed_id) AS feedId,
+               feed_articles.saved_at AS sortAt, 0 AS "group", 'newest' AS direction`
+            : `feed_articles.feed_id AS feedId, ${articleDateSql} AS sortAt,
                CASE WHEN feeds.sort_direction IS NULL THEN COALESCE(feeds.folder_id, 0)
                     ELSE -feeds.id END AS "group",
                COALESCE(feeds.sort_direction, folders.sort_direction, 'newest') AS direction`;
         const positions = this.sqlite
             .prepare(
-                `SELECT articles.id, feed_articles.feed_id AS feedId, ${orderColumns}
+                `SELECT articles.id, ${orderColumns}
              FROM ${articleSource(savedOrder)}
              JOIN articles ON articles.id = feed_articles.article_id
              LEFT JOIN folders ON folders.id = feeds.folder_id
-             WHERE ${where.join(" AND ")}`,
+             WHERE ${where.join(" AND ")}
+             ${savedOrder ? "GROUP BY articles.id" : ""}`,
             )
             .all(...values) as Array<
             Omit<QueueEntry, "sortAt"> & {
@@ -300,14 +304,9 @@ export class ArticleRepository {
                         "DELETE FROM saved_articles WHERE user_id = ? AND article_id = ?",
                     )
                     .run(userId, id);
-                this.sqlite
-                    .prepare(
-                        `DELETE FROM articles WHERE id = ?
-             AND NOT EXISTS (SELECT 1 FROM feed_articles WHERE article_id = articles.id)
-             AND NOT EXISTS (SELECT 1 FROM saved_articles WHERE article_id = articles.id)`,
-                    )
-                    .run(id);
-                deleteOrphanSources(this.sqlite);
+                if (existing.feedId === null) {
+                    deleteOrphanSources(this.sqlite);
+                }
             }
             return { ...existing, isRead, isSaved };
         })();

@@ -82,10 +82,37 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
 }
 
 describe("account-owned Saved", () => {
-  it("updates both deliveries after resubscribing without changing another reader's copy", async () => {
-    const { database, reader, stranger, feed, request, articles } = await savedReader();
+  it("keeps the full feed for a paused subscriber when another reader removes a save", async () => {
+    const { database, stranger, feed, articles, request } = await savedReader();
+    const paused = database.feeds.createFeed(stranger.user.id, {
+      feedUrl: feed.feedUrl,
+      paused: true,
+    });
     const article = articles[0];
     if (!article) throw new Error("No article delivered");
+    expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);
+    const detail = `/api/articles/${article.id}`;
+    expect((await request(`${detail}/state`, "PATCH", { isSaved: false })).status).toBe(200);
+    expect((await request(detail)).status).toBe(404);
+
+    database.feeds.updateFeed(stranger.user.id, paused.id, { paused: false });
+    completeFeedRefresh(database.feeds, paused.id, {
+      httpStatus: 304,
+      etag: null,
+      lastModified: null,
+    });
+    const response = await request("/api/articles?state=all", "GET", undefined, stranger.token);
+    expect((await response.json()).articles).toMatchObject(
+      articles.map(({ id }) => ({ id, isSaved: false })),
+    );
+  });
+
+  it("updates both deliveries after resubscribing without changing another reader's copy", async () => {
+    const { database, reader, stranger, feed, request, articles, saved } = await savedReader();
+    const article = articles[0];
+    if (!article) throw new Error("No article delivered");
+    const savedIds = async () => (await saved()).map(({ id }) => id);
+    const original = await savedIds();
     const subscription = { feedUrl: feed.feedUrl };
     database.feeds.createFeed(stranger.user.id, subscription);
     database.feeds.updateFeed(reader.user.id, feed.id, { feedUrl: "https://example.test/new" });
@@ -93,6 +120,11 @@ describe("account-owned Saved", () => {
       .prepare("UPDATE feed_articles SET delivered_at = '2000-01-01' WHERE feed_id = ?")
       .run(feed.id);
     const returned = database.feeds.createFeed(reader.user.id, subscription);
+    expect(await savedIds()).toEqual(original);
+    const filtered = await request(`/api/articles?state=saved&feedId=${returned.id}`);
+    expect((await filtered.json()).articles).toMatchObject(
+      original.map((id) => ({ id, feedId: returned.id })),
+    );
     for (const isRead of [true, false]) {
       const response = await request(`/api/articles/${article.id}/state`, "PATCH", { isRead });
       expect(response.status).toBe(200);
