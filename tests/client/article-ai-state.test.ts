@@ -102,8 +102,6 @@ describe("article AI state", () => {
       });
 
       const restoreBrowserGlobals = exposeBrowserGlobals(dom.window);
-      const previousActEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
       const container = dom.window.document.querySelector<HTMLElement>("#app");
       if (!container) throw new Error("The app fixture is incomplete");
       let current: HarnessState | null = null;
@@ -228,9 +226,6 @@ describe("article AI state", () => {
         if (root) await act(async () => root?.unmount());
         await new Promise((resolve) => setTimeout(resolve, 0));
         dom.window.close();
-        if (previousActEnvironment === undefined)
-          Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-        else Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", previousActEnvironment);
         restoreBrowserGlobals();
       }
     },

@@ -257,8 +257,6 @@ describe("live article delivery", () => {
     });
     dom.window.document.documentElement.dataset.inputModality = "keyboard";
     const restoreBrowserGlobals = exposeBrowserGlobals(dom.window);
-    const previousActEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     const container = dom.window.document.querySelector<HTMLElement>("#app");
     if (!container) throw new Error("The app fixture is incomplete");
     const root = createRoot(container);
@@ -599,7 +597,6 @@ describe("live article delivery", () => {
       await Promise.all([refresh.stop(), extraction.stop()]);
       await webFeeds.close();
       database.close();
-      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", previousActEnvironment);
       restoreBrowserGlobals();
       dom.window.close();
     }

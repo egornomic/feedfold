@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { assert, expect, it } from "vitest";
+import { AUTH_REQUIRED_EVENT } from "../../src/client/api/api-contract.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
@@ -68,19 +69,17 @@ it("shares navigation, preferences, and panel controls across the reader and man
       (button) => button.textContent === "Add folder",
     );
     assert(addFolder);
-    await act(async () => addFolder.click());
+    await act(async () => {
+      addFolder.focus();
+      addFolder.click();
+    });
     await waitFor("new folder dialog", () => document.querySelector('[role="dialog"]') !== null);
     const dialog = document.querySelector('[role="dialog"]');
     assert(dialog);
-    await act(async () =>
-      dialog.dispatchEvent(
-        new fixture.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      ),
-    );
-    await waitFor(
-      "dismissed folder dialog",
-      () => document.querySelector('[role="dialog"]') === null,
-    );
+    await waitFor("focus inside the folder dialog", () => dialog.contains(document.activeElement));
+    await key("Escape");
+    await waitFor("focus to return to Add folder", () => document.activeElement === addFolder);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(fixture.database.bootstrap.getBootstrap(1).folders).toEqual([]);
   } finally {
     await fixture.close();
@@ -93,7 +92,9 @@ it.each(["navigation", "shortcut help", "folder management"])(
     const fixture = readerFixture(panel === "folder management" ? "/feeds" : "/articles/unread");
     const { document } = fixture.dom.window;
     try {
-      await fixture.mount();
+      const modulePath: string = "../../src/client/app/app.js";
+      const { App } = await import(modulePath);
+      await fixture.mount(createElement(App));
       await waitFor("signed-in shell", () => document.querySelector(".app-shell") !== null);
       await click(document, '[aria-label="Hide sidebar"]');
       if (panel === "navigation") {
@@ -108,16 +109,14 @@ it.each(["navigation", "shortcut help", "folder management"])(
       await waitFor("open panel", () => document.querySelector('[role="dialog"]') !== null);
       const openPanel = document.querySelector('[role="dialog"]');
       assert(openPanel);
-      const { AUTH_REQUIRED_EVENT } = await import("../../src/client/api/api.js");
       await act(async () =>
         fixture.dom.window.dispatchEvent(new fixture.dom.window.Event(AUTH_REQUIRED_EVENT)),
       );
-      await waitFor("signed-out shell", () => document.querySelector(".app-shell") === null);
+      await waitFor("sign-in dialog", () => document.querySelector("#auth-heading") !== null);
+      expect(document.querySelector(".app-shell")).toBeNull();
       expect(openPanel.isConnected).toBe(false);
 
       // A new sign-in mounts a fresh App, while loaded modules and account storage remain alive.
-      const modulePath: string = "../../src/client/app/app.js";
-      const { App } = await import(modulePath);
       await fixture.mount(createElement(App, { key: "new-session" }));
       await waitFor("restored account", () => document.querySelector(".app-shell") !== null);
       expect(document.querySelector(".nav-scrim.is-open")).toBeNull();

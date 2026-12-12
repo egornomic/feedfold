@@ -1,5 +1,11 @@
 import type { JSDOM } from "jsdom";
 import { act } from "react";
+import { beforeEach, vi } from "vitest";
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  return () => vi.unstubAllGlobals();
+});
 
 export async function waitFor(description: string, condition: () => boolean): Promise<void> {
   const deadline = Date.now() + 2_000;

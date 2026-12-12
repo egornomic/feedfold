@@ -96,8 +96,6 @@ export function readerFixture(path = "/articles/unread", count = 10) {
   Object.defineProperty(dom.window.HTMLElement.prototype, "scrollIntoView", { value: () => {} });
   dom.window.document.documentElement.dataset.inputModality = "keyboard";
   const restore = exposeBrowserGlobals(dom.window);
-  const previousActEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   const container = dom.window.document.querySelector<HTMLElement>("#app");
   if (!container) throw new Error("The reader fixture is incomplete");
   const root = createRoot(container);
@@ -140,13 +138,13 @@ export function readerFixture(path = "/articles/unread", count = 10) {
     },
     async mount(element?: ReactElement) {
       const modulePath: string = "../../src/client/app/app.js";
-      const { App } = await import(modulePath);
+      const content = element ?? createElement((await import(modulePath)).App);
       await act(async () =>
         root.render(
           createElement(
             VirtuosoMockContext.Provider,
             { value: { viewportHeight: 40000, itemHeight: 146 } },
-            createElement(StrictMode, null, element ?? createElement(App)),
+            createElement(StrictMode, null, content),
           ),
         ),
       );
@@ -162,9 +160,6 @@ export function readerFixture(path = "/articles/unread", count = 10) {
       await new Promise((resolve) => setTimeout(resolve, 0));
       dom.window.close();
       restore();
-      if (previousActEnvironment === undefined)
-        Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-      else Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", previousActEnvironment);
     },
   };
 }

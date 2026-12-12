@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { ArticleHtml } from "../../src/client/features/reader/article/article-html.js";
 import { cleanArticleHtml } from "../../src/server/article-html.js";
-import { waitFor } from "./react-harness.js";
+import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
 
 describe("article HTML", () => {
   it.each([
@@ -18,8 +18,6 @@ describe("article HTML", () => {
   ])("renders %s after loading equation support", async (_name, sanitizedHtml, source) => {
     const container = document.createElement("div");
     const root = createRoot(container);
-    const previousActEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     try {
       await act(async () => root.render(createElement(ArticleHtml, { sanitizedHtml })));
       await waitFor(
@@ -29,15 +27,12 @@ describe("article HTML", () => {
       expect(container.querySelector("math")).not.toBeNull();
     } finally {
       await act(async () => root.unmount());
-      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", previousActEnvironment);
     }
   });
 
   it("renders sanitized article and translation math without changing prices or code", async () => {
     const container = document.createElement("div");
     const root = createRoot(container);
-    const previousActEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     const html = cleanArticleHtml(String.raw`<p>Inline \(E = mc^2\). Costs $5 or $10.</p>
       <p>\[\frac{1}{2}\]</p><p>$$\sqrt{x}$$</p>
       <pre><code>\(example\)</code></pre><p><code>$$code$$</code></p>
@@ -80,21 +75,12 @@ describe("article HTML", () => {
       expect(container.textContent).toBe("Next article.");
     } finally {
       await act(async () => root.unmount());
-      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", previousActEnvironment);
     }
   });
 
   it("keeps code intact and updates copy controls when the reader changes content", async () => {
     const dom = new JSDOM('<div id="app"></div>');
-    const previousWindow = globalThis.window;
-    const previousDocument = globalThis.document;
-    const previousActEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-    Object.defineProperty(globalThis, "window", { configurable: true, value: dom.window });
-    Object.defineProperty(globalThis, "document", {
-      configurable: true,
-      value: dom.window.document,
-    });
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    const restore = exposeBrowserGlobals(dom.window);
     const container = dom.window.document.getElementById("app");
     if (!container) throw new Error("Article fixture is incomplete");
     const root = createRoot(container);
@@ -117,21 +103,13 @@ describe("article HTML", () => {
       expect(container.textContent).toBe("Prose only");
     } finally {
       await act(async () => root.unmount());
-      Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
-      Object.defineProperty(globalThis, "document", {
-        configurable: true,
-        value: previousDocument,
-      });
-      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", previousActEnvironment);
+      restore();
       dom.window.close();
     }
   });
 
   it("opens article images in a keyboard-accessible lightbox", async () => {
     const dom = new JSDOM('<div id="app"></div>', { url: "https://feedfold.test/" });
-    const previousWindow = globalThis.window;
-    const previousDocument = globalThis.document;
-    const previousActEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
     let articleEscapeCount = 0;
     let articleNavigationCount = 0;
     const handleArticleShortcuts = (event: KeyboardEvent) => {
@@ -140,12 +118,7 @@ describe("article HTML", () => {
         articleNavigationCount += 1;
       }
     };
-    Object.defineProperty(globalThis, "window", { configurable: true, value: dom.window });
-    Object.defineProperty(globalThis, "document", {
-      configurable: true,
-      value: dom.window.document,
-    });
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    const restore = exposeBrowserGlobals(dom.window);
     dom.window.addEventListener("keydown", handleArticleShortcuts);
     Object.defineProperty(dom.window, "requestAnimationFrame", {
       configurable: true,
@@ -353,27 +326,14 @@ describe("article HTML", () => {
     } finally {
       dom.window.removeEventListener("keydown", handleArticleShortcuts);
       await act(async () => root.unmount());
-      Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
-      Object.defineProperty(globalThis, "document", {
-        configurable: true,
-        value: previousDocument,
-      });
-      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", previousActEnvironment);
+      restore();
       dom.window.close();
     }
   });
 
   it("keeps selected text visible when an article action renders", async () => {
     const dom = new JSDOM('<div id="app"></div>');
-    const previousWindow = globalThis.window;
-    const previousDocument = globalThis.document;
-    const previousActEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-    Object.defineProperty(globalThis, "window", { configurable: true, value: dom.window });
-    Object.defineProperty(globalThis, "document", {
-      configurable: true,
-      value: dom.window.document,
-    });
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    const restore = exposeBrowserGlobals(dom.window);
 
     const container = dom.window.document.querySelector<HTMLElement>("#app");
     if (!container) throw new Error("Article fixture is incomplete");
@@ -398,12 +358,7 @@ describe("article HTML", () => {
       expect(selection?.isCollapsed).toBe(false);
     } finally {
       await act(async () => root.unmount());
-      Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
-      Object.defineProperty(globalThis, "document", {
-        configurable: true,
-        value: previousDocument,
-      });
-      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", previousActEnvironment);
+      restore();
       dom.window.close();
     }
   });
