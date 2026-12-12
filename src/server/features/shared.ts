@@ -1,5 +1,4 @@
 import type Sqlite from "better-sqlite3";
-import { z } from "zod";
 import { telegramPostIdentity } from "../../shared/telegram.js";
 import type {
     AiArticleSourceKind,
@@ -12,7 +11,6 @@ import type {
     FeedSourceKind,
     WebFeedConfig,
 } from "../../shared/types.js";
-import { InvalidRequestError } from "../errors.js";
 
 interface FeedRecordBase {
     id: number;
@@ -97,54 +95,6 @@ export const feedPollIntervalSql = "feed_sources.poll_interval_minutes";
 
 export function now(): string {
     return new Date().toISOString();
-}
-
-interface ArticleCursorBoundary {
-    sortAt: string;
-    id: number;
-    consumed: number;
-}
-
-export type ArticleCursor = Map<string, ArticleCursorBoundary>;
-
-const cursorBoundaries = z.array(
-    z.tuple([
-        z.string(),
-        z.string(),
-        z.number().refine(Number.isInteger),
-        z.number().min(0).refine(Number.isInteger),
-    ]),
-);
-
-export function decodeArticleCursor(cursor: string): ArticleCursor {
-    try {
-        const value = cursorBoundaries.parse(
-            JSON.parse(Buffer.from(cursor, "base64url").toString()),
-        );
-        return new Map(
-            value.map(([bucket, sortAt, id, consumed]) => [
-                bucket,
-                { sortAt, id, consumed },
-            ]),
-        );
-    } catch {
-        throw new InvalidRequestError(
-            "This article page has expired. Reload the list.",
-        );
-    }
-}
-
-export function encodeArticleCursor(cursor: ArticleCursor): string {
-    return Buffer.from(
-        JSON.stringify(
-            [...cursor].map(([bucket, boundary]) => [
-                bucket,
-                boundary.sortAt,
-                boundary.id,
-                boundary.consumed,
-            ]),
-        ),
-    ).toString("base64url");
 }
 
 export function toBoolean(value: unknown): boolean {

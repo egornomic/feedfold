@@ -1940,6 +1940,20 @@ const migrations: Migration[] = [
         // Rebuild from visible text without replaying mark-as-read actions.
         after: (database) => new RuleRepository(database).rebuildMatches(),
     },
+    {
+        sql: `ALTER TABLE feeds ADD COLUMN sort_direction TEXT
+            CHECK(sort_direction IN ('newest', 'oldest'));
+            ALTER TABLE feeds ADD COLUMN delivery_error TEXT;
+            ALTER TABLE feed_sources ADD COLUMN current_article_ids TEXT NOT NULL DEFAULT '[]';
+            -- Earlier versions only retained history. Seed the last known cache
+            -- until the next full publisher response replaces it.
+            UPDATE feed_sources SET current_article_ids = (
+                SELECT json_group_array(id) FROM (
+                    SELECT id FROM articles WHERE source_id = feed_sources.id
+                    ORDER BY COALESCE(published_at, discovered_at) DESC, id DESC LIMIT 500
+                )
+            );`,
+    },
 ];
 
 export function migrateDatabase(

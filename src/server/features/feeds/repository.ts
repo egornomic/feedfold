@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
+import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
 import type {
     Feed,
     FeedErrorKind,
@@ -65,20 +66,12 @@ export class FeedRepository {
         );
     }
 
-    userIdForFeed(feedId: number): number {
-        return Number(
-            this.sqlite
-                .prepare("SELECT user_id FROM feeds WHERE id = ?")
-                .pluck()
-                .get(feedId),
-        );
-    }
-
     private selectFeeds(userId: number, feedId?: number): Feed[] {
         const feedIdClause = feedId === undefined ? "" : "AND feeds.id = ?";
         const rows = this.sqlite
             .prepare(
                 `SELECT feeds.id, feeds.folder_id AS folderId, feeds.title,
+                feeds.sort_direction AS sortDirection, feeds.delivery_error AS deliveryError,
                 feed_sources.feed_url AS feedUrl, feed_sources.site_url AS siteUrl,
                 feed_sources.source_kind AS sourceKind,
                 feed_sources.last_error_kind AS lastErrorKind,
@@ -113,6 +106,8 @@ export class FeedRepository {
             (row): Feed => ({
                 id: Number(row.id),
                 folderId: row.folderId === null ? null : Number(row.folderId),
+                sortDirection: row.sortDirection as Feed["sortDirection"],
+                deliveryError: row.deliveryError as string | null,
                 title: String(row.title),
                 feedUrl: String(row.feedUrl),
                 siteUrl: row.siteUrl === null ? null : String(row.siteUrl),
@@ -220,17 +215,7 @@ export class FeedRepository {
         return { id: Number(result.lastInsertRowid), sourceId };
     }
 
-    updateFeed(
-        userId: number,
-        existing: Feed,
-        input: {
-            title?: string;
-            feedUrl?: string;
-            siteUrl?: string | null;
-            folderId?: number | null;
-            paused?: boolean;
-        },
-    ): Feed {
+    updateFeed(userId: number, existing: Feed, input: FeedUpdateInput): Feed {
         const { id } = existing;
         this.folders.assertFolderExists(userId, input.folderId);
         const feedUrl = input.feedUrl
@@ -257,7 +242,7 @@ export class FeedRepository {
             .prepare(
                 `UPDATE feeds
          SET source_id = ?, title = ?, folder_id = ?, paused = ?,
-             initialized_at = CASE WHEN ? = 1 THEN NULL ELSE initialized_at END,
+             sort_direction = ?,
              updated_at = ?
          WHERE id = ? AND user_id = ?`,
             )
@@ -268,7 +253,9 @@ export class FeedRepository {
                     ? existing.folderId
                     : input.folderId,
                 paused ? 1 : 0,
-                sourceChanged ? 1 : 0,
+                input.sortDirection === undefined
+                    ? existing.sortDirection
+                    : input.sortDirection,
                 now(),
                 id,
                 userId,
@@ -286,7 +273,7 @@ export class FeedRepository {
                 .run(now(), sourceId);
         }
         if (sourceChanged) {
-            this.deleteOrphanSources();
+            this.resetSubscription(id);
         }
         const updated = this.getFeed(userId, id);
         assert(updated, "The updated feed is missing");
@@ -304,6 +291,19 @@ export class FeedRepository {
             return deleted;
         })();
         return changed > 0;
+    }
+
+    private resetSubscription(feedId: number): void {
+        // Publisher identifiers only have meaning within their source.
+        this.sqlite
+            .prepare("DELETE FROM ignored_feed_articles WHERE feed_id = ?")
+            .run(feedId);
+        this.sqlite
+            .prepare(
+                "UPDATE feeds SET delivery_error = NULL, initialized_at = NULL WHERE id = ?",
+            )
+            .run(feedId);
+        this.deleteOrphanSources();
     }
 
     deleteOrphanSources(): void {
@@ -584,7 +584,7 @@ export class FeedRepository {
             )
             .run(newSourceId, now(), feedId);
         if (oldSourceId !== newSourceId) {
-            this.deleteOrphanSources();
+            this.resetSubscription(feedId);
         }
         return newSourceId;
     }
@@ -602,10 +602,16 @@ export class FeedRepository {
         return revision !== undefined && Number(revision) === expectedRevision;
     }
 
+    recordDeliveryError(feedId: number, message: string): void {
+        this.sqlite
+            .prepare("UPDATE feeds SET delivery_error = ? WHERE id = ?")
+            .run(message, feedId);
+    }
+
     markSubscriptionInitialized(feedId: number, initializedAt: string): void {
         this.sqlite
             .prepare(
-                "UPDATE feeds SET initialized_at = COALESCE(initialized_at, ?) WHERE id = ?",
+                "UPDATE feeds SET delivery_error = NULL, initialized_at = COALESCE(initialized_at, ?) WHERE id = ?",
             )
             .run(initializedAt, feedId);
     }
@@ -616,17 +622,6 @@ export class FeedRepository {
                 .prepare("SELECT initialized_at FROM feeds WHERE id = ?")
                 .pluck()
                 .get(feedId) === null
-        );
-    }
-
-    sourceHasSuccessfulRefresh(sourceId: number): boolean {
-        return (
-            this.sqlite
-                .prepare(
-                    "SELECT last_success_at FROM feed_sources WHERE id = ?",
-                )
-                .pluck()
-                .get(sourceId) !== null
         );
     }
 

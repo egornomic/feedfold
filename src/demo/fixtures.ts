@@ -74,6 +74,8 @@ function createFeed(
     return {
         id,
         folderId: options.folderId ?? null,
+        sortDirection: null,
+        deliveryError: null,
         title,
         feedUrl:
             options.source?.feedUrl ??

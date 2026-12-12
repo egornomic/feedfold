@@ -225,6 +225,32 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     },
   );
 
+  it("reorders the open feed immediately and restores its folder order on reset", async () => {
+    const sample = seedReaderBacklog(database, "Order override", 3);
+    const folder = database.folders.createFolder(1, {
+      name: "Chronological",
+      sortDirection: "oldest",
+    });
+    database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
+    const page = await open("magazine");
+    const firstTitle = () => page.locator(".virtual-article-row").first().textContent();
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await expect.poll(firstTitle).toContain(sample.articles.at(-1)?.title);
+      await page.getByRole("button", { name: "Manage Order override", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Feed settings", exact: true }).click();
+      const order = page.getByRole("combobox", { name: "Article order", exact: true });
+      await order.click();
+      await page.getByRole("option", { name: "Newest first", exact: true }).click();
+      await expect.poll(firstTitle).toContain(sample.articles[0]?.title);
+      await order.click();
+      await page.getByRole("option", { name: "Use folder order", exact: true }).click();
+      await expect.poll(firstTitle).toContain(sample.articles.at(-1)?.title);
+    } finally {
+      await page.close();
+    }
+  });
+
   it.each(["rename", "pause"] as const)(
     "keeps read articles in the unread queue after a feed %s",
     async (action) => {

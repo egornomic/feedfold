@@ -113,7 +113,9 @@ export function useReaderData() {
             updateFeed: (id, input) =>
                 run(
                     () => api.updateFeed(id, input),
-                    input.folderId !== undefined || input.feedUrl !== undefined,
+                    input.folderId !== undefined ||
+                        input.feedUrl !== undefined ||
+                        input.sortDirection !== undefined,
                 ),
             deleteFeed: (...args) => run(() => api.deleteFeed(...args)),
             updateWebFeedSelection: (...args) =>

@@ -19,7 +19,26 @@ feedfold is the feed reader I built for myself. Try demo at https://feedfold.com
 - Supports OpenAI, Anthropic, and Gemini models for custom workflows such as summaries and article fact-checking.
 - OPML import/export.
 - YouTube account connection with daily subscription sync for the hosted app.
-- Preserves separate sorting settings for each feed or folder in the aggregate view. For example, you can configure X.com posts to always display chronologically from oldest to newest without affecting the sorting method for other feeds.
+- Lets you read individual feeds and folders in different orders, even in the same queue.
+
+## Set the reading order
+
+Open the menu next to a feed and select **Feed settings → Article order**.
+Choose **Oldest first** to follow a discussion from the start. Choose **Newest first**
+to see recent posts first. The change applies immediately.
+
+Choose **Use folder order** to follow the folder's setting again. Feeds outside
+a folder default to newest first. In a combined queue, Feedfold takes one article
+per turn from each folder and each feed with its own order. Saved always shows
+the most recent saves first.
+
+## Check why a feed stopped updating
+
+Open **Manage feeds** and filter by **Needs attention**. If you see **Delivery
+blocked**, check the account limit shown below the feed. A successful response
+from the publisher can still leave your queue unchanged if your account is full.
+After you free space, Feedfold retries delivery on the next refresh, even if the
+publisher reports no changes.
 
 ## Run the macOS desktop app
 

@@ -16,6 +16,58 @@ afterEach(async () => {
 });
 
 describe("folder article sorting", () => {
+  it("reads every folder across HTTP pages at the hosted subscription limit", async () => {
+    const database = new AppDatabase(":memory:");
+    const auth = new AuthService(database.auth);
+    const reader = await auth.register("reader", "reader-password");
+    if (!reader) throw new Error("Could not register the reader");
+    const { app, close } = await createTestApp(database, auth);
+    cleanups.push(() => database.close(), close);
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    for (let i = 0; i < 300; i++) {
+      const folder = database.folders.createFolder(reader.user.id, { name: `Folder ${i}` });
+      const feed = database.feeds.createFeed(reader.user.id, {
+        folderId: folder.id,
+        feedUrl: `https://example.test/${i}`,
+      });
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        lastModified: null,
+        parsed: {
+          title: feed.title,
+          siteUrl: null,
+          articles: ["first", "second"].map((externalId) => ({
+            title: `${i} ${externalId}`,
+            externalId,
+            url: null,
+            author: null,
+            publishedAt: null,
+            summary: "",
+            imageUrl: null,
+            feedContentHtml: null,
+          })),
+        },
+      });
+    }
+    const seen = new Set<number>();
+    let cursor: string | null = null;
+    for (let i = 0; i < 6; i++) {
+      const response = await fetch(
+        `${origin}/api/articles?limit=100${cursor ? `&cursor=${cursor}` : ""}`,
+        {
+          headers: { cookie: `feedfold_session=${reader.token}` },
+        },
+      );
+      expect(response.status).toBe(200);
+      const page: ArticlePage = await response.json();
+      for (const article of page.articles) seen.add(article.id);
+      cursor = page.nextCursor;
+    }
+    expect(seen.size).toBe(600);
+    expect(cursor).toBeNull();
+  });
+
   it("applies each folder order to its feeds and fairly merges aggregate pages", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-sorting-test-"));
     const database = new AppDatabase(join(directory, "feedfold.db"));
@@ -208,6 +260,29 @@ describe("folder article sorting", () => {
       "News older",
     ]);
     expect(anchoredPage.anchorIndex).toBe(1);
+
+    const setFeedOrder = async (sortDirection: "newest" | null) => {
+      const response = await request({
+        method: "PATCH",
+        url: `/api/feeds/${oldestFeed.id}`,
+        payload: { sortDirection },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ sortDirection });
+    };
+    await setFeedOrder("newest");
+    expect(await articleTitles("/api/articles?state=all")).toEqual([
+      "News newer",
+      "Social newer",
+      "Social older",
+      "News older",
+    ]);
+    expect(await articleTitles("/api/articles?state=saved")).toEqual([
+      "News older",
+      "Social older",
+      "News newer",
+    ]);
+    await setFeedOrder(null);
 
     const firstPageResponse = await request({
       method: "GET",
