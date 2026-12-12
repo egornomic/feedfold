@@ -267,32 +267,34 @@ AND (
   )
 )`;
 
+const noSubscriptions = `NOT EXISTS (
+    SELECT 1 FROM feeds WHERE source_id = feed_sources.id
+)`;
+
+export const incompleteSnapshot = `EXISTS (
+    SELECT 1 FROM json_each(feed_sources.current_article_ids) AS entry
+    LEFT JOIN articles ON articles.id = entry.value AND articles.source_id = feed_sources.id
+    WHERE articles.id IS NULL
+)`;
+
 export function deleteOrphanSources(sqlite: Sqlite.Database): void {
-    sqlite
-        .prepare(
-            `DELETE FROM articles
-       WHERE source_id IN (
-         SELECT id FROM feed_sources
-         WHERE NOT EXISTS (SELECT 1 FROM feeds WHERE source_id = feed_sources.id)
-       )
-         AND NOT EXISTS (SELECT 1 FROM feed_articles WHERE article_id = articles.id)
-         AND NOT EXISTS (SELECT 1 FROM saved_articles WHERE article_id = articles.id)`,
-        )
-        .run();
-    sqlite
-        .prepare(
-            `DELETE FROM feed_sources
-       WHERE NOT EXISTS (SELECT 1 FROM feeds WHERE source_id = feed_sources.id)
-         AND NOT EXISTS (
-           SELECT 1 FROM articles
-           JOIN feed_articles ON feed_articles.article_id = articles.id
-           WHERE articles.source_id = feed_sources.id
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM articles
-           JOIN saved_articles ON saved_articles.article_id = articles.id
-           WHERE articles.source_id = feed_sources.id
-         )`,
-        )
-        .run();
+    sqlite.transaction(() => {
+        sqlite.exec(`
+            DELETE FROM articles
+            WHERE source_id IN (SELECT id FROM feed_sources WHERE ${noSubscriptions})
+              AND NOT EXISTS (SELECT 1 FROM feed_articles WHERE article_id = articles.id)
+              AND NOT EXISTS (SELECT 1 FROM saved_articles WHERE article_id = articles.id);
+
+            DELETE FROM feed_sources
+            WHERE ${noSubscriptions}
+              AND NOT EXISTS (SELECT 1 FROM articles WHERE source_id = feed_sources.id);
+
+            -- A saved article can keep a source alive after pruning. A partial
+            -- snapshot needs a full response when the next reader subscribes.
+            UPDATE feed_sources
+            SET current_article_ids = '[]', last_success_at = NULL,
+                etag = NULL, last_modified = NULL
+            WHERE ${noSubscriptions} AND ${incompleteSnapshot};
+        `);
+    })();
 }
