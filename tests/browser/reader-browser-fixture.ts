@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
-import react from "@vitejs/plugin-react";
 import {
   _electron,
   type Browser,
@@ -12,13 +11,13 @@ import {
   type ElectronApplication,
   type Page,
 } from "playwright";
-import { createServer, type ViteDevServer } from "vite";
-import { VitePWA } from "vite-plugin-pwa";
+import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { startBrowserServer } from "./vite-server.js";
 
 export const desktopAppPath = process.env.FEEDFOLD_DESKTOP_TEST_APP;
 export let desktop: ElectronApplication | undefined;
@@ -88,23 +87,9 @@ beforeAll(async () => {
     return payload;
   });
   const apiOrigin = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  vite = await createServer({
-    configFile: false,
-    plugins: [react(), VitePWA()],
-    cacheDir: join(directory, "vite"),
-    server: {
-      host: "127.0.0.1",
-      port: 0,
-      proxy: {
-        "/api": { target: apiOrigin },
-        "/player": { target: apiOrigin },
-        "/tone.wav": { target: apiOrigin },
-        "/test-media": { target: apiOrigin },
-      },
-    },
-  });
-  await vite.listen();
-  origin = vite.resolvedUrls?.local[0] ?? "";
+  ({ vite, origin } = await startBrowserServer(directory, apiOrigin, {
+    extraRoutes: ["/player", "/tone.wav", "/test-media"],
+  }));
   browser = await chromium.launch({ headless: true });
   context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });
   const response = await context.request.post("/api/auth/register", {
