@@ -19,9 +19,12 @@ export const FEED_STATUS_LABELS: Record<VisibleFeedStatus, string> = {
 };
 
 export function visibleFeedStatus(
-    feed: Pick<Feed, "lastErrorKind" | "paused" | "refreshing">,
+    feed: Pick<
+        Feed,
+        "lastErrorKind" | "deliveryError" | "paused" | "refreshing"
+    >,
 ): VisibleFeedStatus {
-    if (feed.lastErrorKind !== null) {
+    if (feed.lastErrorKind !== null || feed.deliveryError) {
         return "needs_attention";
     }
     if (feed.paused) {

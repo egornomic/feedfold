@@ -153,7 +153,9 @@ function SidebarContent({
     );
     const feedDrag = useFeedDrag();
     const { draggedFeed } = feedDrag;
-    const hasFeedErrors = bootstrap.feeds.some((feed) => feed.lastError);
+    const hasFeedErrors = bootstrap.feeds.some(
+        (feed) => visibleFeedStatus(feed) === "needs_attention",
+    );
     const refreshing = bootstrap.feeds.some((feed) => feed.refreshing);
     const parentIds = new Map(
         bootstrap.folders.map((folder) => [folder.id, folder.parentId]),
@@ -926,7 +928,9 @@ function SidebarFeed({
                         className={`status-dot ${status}`}
                         role="img"
                         aria-label={`Feed health: ${healthLabel}`}
-                        title={feed.lastError ?? healthLabel}
+                        title={
+                            feed.lastError ?? feed.deliveryError ?? healthLabel
+                        }
                     />
                     <span className="truncate">{feed.title}</span>
                     {feed.unreadCount > 0 ? (

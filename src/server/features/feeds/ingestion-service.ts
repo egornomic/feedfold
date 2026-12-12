@@ -4,7 +4,7 @@ import { QuotaExceededError, type QuotaService } from "../../quota.js";
 import type { ArticleRepository } from "../articles/repository.js";
 import type { RuleRepository } from "../rules/repository.js";
 import type { ParsedFeed } from "../shared.js";
-import type { FeedRepository } from "./repository.js";
+import type { FeedRepository, SourceSubscription } from "./repository.js";
 
 const INITIAL_ARTICLE_LIMIT = 10;
 
@@ -31,24 +31,40 @@ export class FeedIngestionService {
         userId: number,
         feedId: number,
         sourceId: number,
-    ): boolean {
-        return this.sqlite.transaction(() => {
-            if (!this.feeds.sourceHasSuccessfulRefresh(sourceId)) {
-                return false;
-            }
+    ): void {
+        if (!this.feeds.isInitialSourceRefresh(sourceId)) {
+            this.deliver(
+                sourceId,
+                { userId, feedId, initialized: false },
+                new Set(),
+            );
+        }
+    }
+
+    private deliver(
+        sourceId: number,
+        { userId, feedId, initialized }: SourceSubscription,
+        changed: ReadonlySet<number>,
+    ): void {
+        this.sqlite.transaction(() => {
             const delivered = this.articles.deliverSourceArticles(
                 feedId,
                 sourceId,
-                undefined,
-                INITIAL_ARTICLE_LIMIT,
+                initialized ? undefined : INITIAL_ARTICLE_LIMIT,
             );
-            this.quotas.assertAccountStorage(this.feeds.userIdForFeed(feedId));
+            if (!initialized || delivered.size || changed.size) {
+                this.quotas.assertAccountStorage(userId);
+            }
             this.feeds.markSubscriptionInitialized(
                 feedId,
                 new Date().toISOString(),
             );
-            this.rules.recomputeRulesForFeedArticles(userId, feedId, delivered);
-            return true;
+            // Changed articles are evaluated once for every owner after delivery.
+            this.rules.recomputeRulesForFeedArticles(
+                userId,
+                feedId,
+                [...delivered].filter((id) => !changed.has(id)),
+            );
         })();
     }
 
@@ -70,7 +86,7 @@ export class FeedIngestionService {
               }
             : undefined;
 
-        const stored = this.sqlite.transaction(() => {
+        return this.sqlite.transaction(() => {
             if (
                 input.expectedSelectionRevision !== undefined &&
                 !this.feeds.selectionRevisionMatches(
@@ -81,66 +97,37 @@ export class FeedIngestionService {
                 return false;
             }
 
-            const changedArticleIds = new Set<number>();
             const initialRefresh = this.feeds.isInitialSourceRefresh(sourceId);
             if (parsed) {
                 this.feeds.updateFromParsedFeed(sourceId, parsed);
-                const stored = this.articles.storeParsedFeedArticles(
-                    sourceId,
-                    parsed,
-                );
-                for (const articleId of stored.changedArticleIds) {
-                    changedArticleIds.add(articleId);
-                }
             }
+            const changedArticleIds = parsed
+                ? this.articles.storeParsedFeedArticles(sourceId, parsed)
+                : new Set<number>();
             this.quotas.assertGlobalStorage();
             this.feeds.completeSuccessfulRefresh(sourceId, {
                 ...input,
                 scheduled: input.scheduled === true || initialRefresh,
             });
-            return changedArticleIds;
-        })();
-        if (!stored) {
-            return false;
-        }
-
-        const changedArticleIds = new Set(stored);
-        const initializedAt = new Date().toISOString();
-        for (const subscription of this.feeds.listDeliverableSourceSubscriptions(
-            sourceId,
-        )) {
-            try {
-                this.sqlite.transaction(() => {
-                    const delivered = this.articles.deliverSourceArticles(
-                        subscription.feedId,
-                        sourceId,
-                        parsed,
-                        subscription.initialized
-                            ? undefined
-                            : INITIAL_ARTICLE_LIMIT,
-                    );
-                    if (delivered.size > 0 || changedArticleIds.size > 0) {
-                        this.quotas.assertAccountStorage(subscription.userId);
+            // A refresh commits the snapshot, account deliveries and rule
+            // matches together. Each subscriber has its own quota savepoint.
+            for (const subscription of this.feeds.listDeliverableSourceSubscriptions(
+                sourceId,
+            )) {
+                try {
+                    this.deliver(sourceId, subscription, changedArticleIds);
+                } catch (error) {
+                    if (!(error instanceof QuotaExceededError)) {
+                        throw error;
                     }
-                    this.feeds.markSubscriptionInitialized(
+                    this.feeds.recordDeliveryError(
                         subscription.feedId,
-                        initializedAt,
+                        error.message,
                     );
-                    this.rules.recomputeRulesForFeedArticles(
-                        subscription.userId,
-                        subscription.feedId,
-                        [...delivered].filter(
-                            (articleId) => !changedArticleIds.has(articleId),
-                        ),
-                    );
-                })();
-            } catch (error) {
-                if (!(error instanceof QuotaExceededError)) {
-                    throw error;
                 }
             }
-        }
-        this.rules.recomputeRulesForArticles(changedArticleIds);
-        return true;
+            this.rules.recomputeRulesForArticles(changedArticleIds);
+            return true;
+        })();
     }
 }

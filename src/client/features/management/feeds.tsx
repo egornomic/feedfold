@@ -679,6 +679,9 @@ function feedStatusLabel(feed: Feed, status: VisibleFeedStatus): string {
     if (feed.lastErrorKind === "timeout") {
         return "Loading timed out";
     }
+    if (feed.deliveryError && !feed.lastErrorKind) {
+        return "Delivery blocked";
+    }
     if (feed.lastHttpStatus) {
         return `HTTP ${feed.lastHttpStatus}`;
     }
@@ -791,6 +794,11 @@ function FeedRow({
                     ) : null}
                     {feed.lastError ? (
                         <small title={feed.lastError}>{feed.lastError}</small>
+                    ) : null}
+                    {feed.deliveryError ? (
+                        <small title={feed.deliveryError}>
+                            {feed.deliveryError}
+                        </small>
                     ) : null}
                     {feed.lastErrorKind === "selection_broken" ? (
                         <button

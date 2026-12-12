@@ -48,12 +48,13 @@ const feedFields = z
         folderId: nullableId.exactOptional(),
     })
     .strict();
+const sortDirection = z.enum(["newest", "oldest"]);
 const folderFields = z
     .object({
         name: z.string().trim().min(1).max(200),
         parentId: nullableId.exactOptional(),
         position: z.number().int().min(0).exactOptional(),
-        sortDirection: z.enum(["newest", "oldest"]).exactOptional(),
+        sortDirection: sortDirection.exactOptional(),
     })
     .strict();
 const ruleFields = z
@@ -162,9 +163,10 @@ export const inputs = {
             webConfig: webFeedConfig,
         }),
     ]),
-    updateFeed: feedFields
-        .exactPartial()
-        .extend({ paused: z.boolean().exactOptional() }),
+    updateFeed: feedFields.exactPartial().extend({
+        paused: z.boolean().exactOptional(),
+        sortDirection: sortDirection.nullable().exactOptional(),
+    }),
     updateWebFeedSelection: z.object({ config: webFeedConfig }).strict(),
     createFolder: folderFields,
     updateFolder: folderFields.exactPartial(),

@@ -4,6 +4,7 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../shared/api/operations.js";
+import { articlePage } from "../shared/article-page.js";
 import {
     articleMatchesRule,
     type RuleArticle,
@@ -85,9 +86,16 @@ function accountManagementUnavailable(): never {
 
 export class DemoStore {
     private readonly data: DemoData;
+    private readonly savedAt = new Map<number, number>();
+    private saveSequence = 0;
 
     constructor(now = new Date(), data = createDemoData(now)) {
         this.data = data;
+        for (const article of data.articles) {
+            if (article.isSaved) {
+                this.savedAt.set(article.id, ++this.saveSequence);
+            }
+        }
         this.applyReadRules();
     }
 
@@ -95,25 +103,29 @@ export class DemoStore {
         return clone(DEMO_USER);
     }
 
+    private feedDetails(feed: Feed, visible: Article[]): Feed {
+        const lastPostAt = this.data.articles
+            .filter((article) => article.feedId === feed.id)
+            .map((article) => article.publishedAt ?? article.discoveredAt)
+            .sort()
+            .at(-1);
+        return {
+            ...feed,
+            unreadCount: visible.filter((article) => !article.isRead).length,
+            totalCount: visible.length,
+            lastPostAt: lastPostAt ?? null,
+        };
+    }
+
     bootstrap() {
         const visibleArticles = this.filteredArticles({ state: "all" });
-        const feeds = this.data.feeds.map((feed) => {
-            const articles = visibleArticles.filter(
-                (article) => article.feedId === feed.id,
-            );
-            const lastPostAt = this.data.articles
-                .filter((article) => article.feedId === feed.id)
-                .map((article) => article.publishedAt ?? article.discoveredAt)
-                .sort()
-                .at(-1);
-            return {
-                ...feed,
-                unreadCount: articles.filter((article) => !article.isRead)
-                    .length,
-                totalCount: articles.length,
-                lastPostAt: lastPostAt ?? null,
-            };
-        });
+        const byFeed = Map.groupBy(
+            visibleArticles,
+            (article) => article.feedId,
+        );
+        const feeds = this.data.feeds.map((feed) =>
+            this.feedDetails(feed, byFeed.get(feed.id) ?? []),
+        );
         const folders = this.data.folders.map((folder) => {
             const folderIds = this.folderBranchIds(folder.id);
             return {
@@ -147,55 +159,42 @@ export class DemoStore {
 
     articles(query: ArticleQuery): ArticlePage {
         const articles = this.filteredArticles(query);
-        const sortDirection =
-            query.folderId === undefined
-                ? "newest"
-                : (this.data.folders.find(
-                      (folder) => folder.id === query.folderId,
-                  )?.sortDirection ?? "newest");
-        articles.sort((left, right) => {
-            const leftPinned = left.id === DEMO_RELEASE_ARTICLE_ID;
-            const rightPinned = right.id === DEMO_RELEASE_ARTICLE_ID;
-            if (leftPinned !== rightPinned) {
-                return leftPinned ? -1 : 1;
-            }
-
-            const leftTime = Date.parse(left.publishedAt ?? left.discoveredAt);
-            const rightTime = Date.parse(
-                right.publishedAt ?? right.discoveredAt,
-            );
-            return sortDirection === "oldest"
-                ? leftTime - rightTime
-                : rightTime - leftTime;
+        const folders = new Map(
+            this.data.folders.map((folder) => [
+                folder.id,
+                folder.sortDirection,
+            ]),
+        );
+        const feeds = new Map(
+            this.data.feeds.map((feed) => [feed.id, feed.sortDirection]),
+        );
+        const entries = articles.map((article) => {
+            const feedId = article.feedId ?? 0;
+            const folderId = article.folderId ?? 0;
+            const override = feeds.get(feedId);
+            const saved = query.state === "saved";
+            const published =
+                article.id === DEMO_RELEASE_ARTICLE_ID
+                    ? Number.MAX_SAFE_INTEGER
+                    : Date.parse(article.publishedAt ?? article.discoveredAt);
+            return {
+                article,
+                id: article.id,
+                group: saved ? 0 : override ? -feedId : folderId,
+                direction: saved
+                    ? ("newest" as const)
+                    : (override ?? folders.get(folderId) ?? "newest"),
+                sortAt: saved ? (this.savedAt.get(article.id) ?? 0) : published,
+            };
         });
-
-        const limit = Math.max(1, query.limit ?? 100);
-        const foundAnchor =
-            query.anchorId === undefined || query.cursor
-                ? -1
-                : articles.findIndex(
-                      (article) => article.id === query.anchorId,
-                  );
-        const anchorIndex = foundAnchor < 0 ? null : foundAnchor;
-        const cursorOffset = Number.parseInt(query.cursor ?? "0", 10);
-        const requestedOffset = Number.isFinite(cursorOffset)
-            ? Math.max(0, cursorOffset)
-            : 0;
-        const offset =
-            query.anchorId === undefined || anchorIndex === null
-                ? requestedOffset
-                : Math.max(0, anchorIndex - Math.floor(limit / 2));
-        const page = articles.slice(offset, offset + limit);
-        const nextOffset = offset + page.length;
-
+        const page = articlePage(entries, query);
+        if (!page) {
+            throw new Error("This article page has expired. Reload the list.");
+        }
         return clone({
-            articles: page,
-            nextCursor:
-                nextOffset < articles.length ? String(nextOffset) : null,
-            anchorIndex:
-                query.anchorId === undefined || anchorIndex === null
-                    ? null
-                    : anchorIndex - offset,
+            articles: page.entries.map((entry) => entry.article),
+            nextCursor: page.nextCursor,
+            anchorIndex: page.anchorIndex,
         });
     }
 
@@ -211,7 +210,12 @@ export class DemoStore {
         if (state.isRead !== undefined) {
             article.isRead = state.isRead;
         }
-        if (state.isSaved !== undefined) {
+        if (state.isSaved !== undefined && state.isSaved !== article.isSaved) {
+            if (state.isSaved) {
+                this.savedAt.set(id, ++this.saveSequence);
+            } else {
+                this.savedAt.delete(id);
+            }
             article.isSaved = state.isSaved;
         }
         if (article.feedId === null && !article.isSaved) {
@@ -319,7 +323,10 @@ export class DemoStore {
     }
 
     feed(id: number): Feed {
-        return clone(this.requireFeed(id));
+        return this.feedDetails(
+            this.requireFeed(id),
+            this.filteredArticles({ state: "all", feedId: id }),
+        );
     }
 
     updateFeed(id: number, input: FeedUpdateInput): Feed {
@@ -339,7 +346,7 @@ export class DemoStore {
                 this.data.articles.filter((article) => article.feedId === id),
             );
         }
-        return clone(feed);
+        return this.feed(id);
     }
 
     deleteFeed(id: number): void {
@@ -542,6 +549,8 @@ export class DemoStore {
             const feed: Feed = {
                 id: idAfter(this.data.feeds),
                 folderId: input.folderId ?? null,
+                sortDirection: null,
+                deliveryError: null,
                 title,
                 feedUrl: input.feedUrl,
                 siteUrl: input.siteUrl ?? null,

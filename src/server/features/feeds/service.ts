@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
+import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { InvalidRequestError, OperationForbiddenError } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
@@ -210,13 +211,7 @@ export class FeedService {
     updateFeed(
         userId: number,
         id: number,
-        input: {
-            title?: string;
-            feedUrl?: string;
-            siteUrl?: string | null;
-            folderId?: number | null;
-            paused?: boolean;
-        },
+        input: FeedUpdateInput,
     ): Feed | null {
         return this.sqlite.transaction(() => {
             const existing = this.repository.getFeed(userId, id);

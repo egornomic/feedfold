@@ -15,6 +15,8 @@ function feed(
     sourceKind: "published",
     lastError: null,
     lastErrorKind: null,
+    deliveryError: null,
+    sortDirection: null,
     lastMatchCount: null,
     lastHttpStatus: 200,
     lastAttemptAt: null,
@@ -34,6 +36,9 @@ function feed(
 describe("feed filters", () => {
   it("matches the status users see in the feed table", () => {
     expect(visibleFeedStatus(feed(1))).toBe("healthy");
+    expect(visibleFeedStatus({ ...feed(2), deliveryError: "Storage full" })).toBe(
+      "needs_attention",
+    );
     expect(visibleFeedStatus(feed(2, { refreshing: true }))).toBe("refreshing");
     expect(visibleFeedStatus(feed(3, { paused: true }))).toBe("paused");
     expect(

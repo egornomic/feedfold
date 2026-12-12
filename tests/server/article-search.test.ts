@@ -7,7 +7,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { ArticleRepository } from "../../src/server/features/articles/repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
-import type { ParsedArticle } from "../../src/server/features/shared.js";
+import { type ParsedArticle, visibleClause } from "../../src/server/features/shared.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import type { ArticlePage, ArticleQuery } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
@@ -305,9 +305,17 @@ describe("indexed article search", () => {
               (2, 1, 'Phrase', '[{"field":"content","pattern":"heard the news"}]', 'and', 'mark_read', '2026-10-01', '2026-10-01');
       INSERT INTO article_rule_matches(feed_id, article_id, rule_id) VALUES(1, 1, 1);
     `);
-    const articles = new ArticleRepository(connection);
-    expect(articles.listArticlePage(1, { state: "all" }).articles).toHaveLength(0);
+    // Check visibility on the old schema before opening it with the current reader.
+    expect(
+      connection
+        .prepare(`SELECT articles.id FROM feeds
+      JOIN feed_articles ON feed_articles.feed_id = feeds.id
+      JOIN articles ON articles.id = feed_articles.article_id
+      WHERE feeds.user_id = 1 AND ${visibleClause}`)
+        .all(),
+    ).toHaveLength(0);
     migrateDatabase(connection, 180);
+    const articles = new ArticleRepository(connection);
     const rules = new RuleRepository(connection);
     expect(rules.getRule(1, 1)?.matchedCount).toBe(0);
     expect(rules.getRule(1, 2)?.matchedCount).toBe(1);

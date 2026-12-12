@@ -21,6 +21,8 @@ function feed(id: number, folderId: number | null): Feed {
     sourceKind: "published",
     lastError: null,
     lastErrorKind: null,
+    deliveryError: null,
+    sortDirection: null,
     lastMatchCount: null,
     lastHttpStatus: 200,
     lastAttemptAt: null,

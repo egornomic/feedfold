@@ -113,6 +113,46 @@ describe("static demo data", () => {
     expect(reopened.anchorIndex).toBe(0);
   });
 
+  it("continues from the last article after the previous page leaves Unread", () => {
+    const store = new DemoStore(DEMO_NOW);
+    const expected = store.articles({ state: "unread" }).articles.map(({ id }) => id);
+    const seen: number[] = [];
+    let page = store.articles({ state: "unread", limit: 2 });
+    for (;;) {
+      const articleIds = page.articles.map(({ id }) => id);
+      seen.push(...articleIds);
+      store.markRead({ articleIds });
+      if (!page.nextCursor) break;
+      page = store.articles({ state: "unread", limit: 2, cursor: page.nextCursor });
+    }
+    expect(seen).toEqual(expected);
+    expect(store.bootstrap().counts.unread).toBe(0);
+  });
+
+  it("keeps feed settings counts in sync when changing article order", () => {
+    const store = new DemoStore(DEMO_NOW);
+    const query = { state: "unread", feedId: 2 } as const;
+    const before = store.articles(query).articles;
+    expect(store.feed(2)).toMatchObject({ totalCount: 2, unreadCount: 2 });
+    const updated = store.updateFeed(2, { sortDirection: "oldest" });
+    expect(updated).toMatchObject({ totalCount: 2, unreadCount: 2 });
+    expect(store.articles(query).articles).toEqual(before.reverse());
+    store.markRead({ articleIds: before.map((article) => article.id) });
+    expect(store.feed(2)).toMatchObject({ totalCount: 2, unreadCount: 0 });
+  });
+
+  it("shows new saves first and preserves their order when read", () => {
+    const store = new DemoStore(DEMO_NOW);
+    store.updateArticleState(1, { isSaved: true });
+    store.updateArticleState(2, { isSaved: true });
+    store.updateArticleState(1, { isRead: true });
+    expect(store.articles({ state: "saved" }).articles.map(({ id }) => id)).toEqual([
+      2,
+      1,
+      DEMO_RELEASE_ARTICLE_ID,
+    ]);
+  });
+
   it("starts with an explorable folder hierarchy", () => {
     const store = new DemoStore(DEMO_NOW);
     const bootstrap = store.bootstrap();

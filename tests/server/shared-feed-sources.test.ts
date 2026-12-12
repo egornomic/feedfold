@@ -301,7 +301,11 @@ describe("shared feed sources", () => {
     expect(database.articles.listArticlePage(fullUser.id, { state: "all" }).articles).toMatchObject(
       [{ title: "Existing article" }],
     );
-    expect(database.feeds.getFeed(fullUser.id, blockedFeed.id)).toMatchObject({ totalCount: 0 });
+    expect(database.feeds.getFeed(fullUser.id, blockedFeed.id)).toMatchObject({
+      totalCount: 0,
+      lastErrorKind: null,
+      deliveryError: expect.stringContaining("article limit"),
+    });
     expect(database.feeds.subscriptionNeedsRefresh(blockedFeed.id)).toBe(true);
     expect(
       database.articles.listArticlePage(availableUser.id, { state: "all" }).articles,
@@ -309,6 +313,19 @@ describe("shared feed sources", () => {
     expect(database.feeds.getFeed(availableUser.id, deliveredFeed.id)).toMatchObject({
       lastErrorKind: null,
       lastHttpStatus: 200,
+      deliveryError: null,
+    });
+
+    database.feeds.deleteFeed(fullUser.id, fullFeed.id);
+    completeFeedRefresh(database.feeds, blockedFeed.id, {
+      httpStatus: 304,
+      etag: null,
+      lastModified: null,
+    });
+    expect(database.feeds.getFeed(fullUser.id, blockedFeed.id)).toMatchObject({
+      deliveryError: null,
+      totalCount: 1,
+      unreadCount: 1,
     });
   });
 
@@ -363,53 +380,103 @@ describe("shared feed sources", () => {
     ).toMatchObject([{ title: "Shared article" }]);
   });
 
-  it("initializes a later subscription from the shared cache without backfilling old entries", async () => {
+  it.each(["distinct", "equal", "missing"])(
+    "delivers the same initial ten entries from cache with %s dates",
+    async (dates) => {
+      const database = new AppDatabase(":memory:");
+      const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+      const firstUser = (await auth.register("cache-owner", "reader-password"))?.user;
+      const secondUser = (await auth.register("cache-reader", "reader-password"))?.user;
+      const pausedUser = (await auth.register("paused-cache-reader", "reader-password"))?.user;
+      if (!firstUser || !secondUser || !pausedUser)
+        throw new Error("Test accounts were not created");
+      cleanups.push(() => database.close());
+
+      const feedUrl = "https://publisher.example.test/archive.xml";
+      const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl });
+      const parsed = {
+        title: "Shared archive",
+        siteUrl: "https://publisher.example.test/",
+        articles: Array.from({ length: 12 }, (_, index) => ({
+          externalId: `article-${index + 1}`,
+          title: `Article ${index + 1}`,
+          url: `https://publisher.example.test/${index + 1}`,
+          author: null,
+          publishedAt:
+            dates === "missing"
+              ? null
+              : new Date(Date.UTC(2026, 7, dates === "equal" ? 1 : index + 1)).toISOString(),
+          summary: "",
+          imageUrl: null,
+          feedContentHtml: null,
+        })),
+      };
+      completeFeedRefresh(database.feeds, firstFeed.id, {
+        httpStatus: 200,
+        etag: null,
+        lastModified: null,
+        parsed,
+      });
+
+      const secondFeed = database.feeds.createFeed(secondUser.id, { feedUrl });
+      expect(secondFeed.totalCount).toBe(10);
+      const titles = (id: number) =>
+        database.articles
+          .listArticlePage(id, { state: "all" })
+          .articles.map((article) => article.title);
+      expect(titles(secondUser.id)).toEqual(titles(firstUser.id));
+      expect(titles(secondUser.id)).toContain(dates === "distinct" ? "Article 12" : "Article 1");
+      expect(database.feeds.subscriptionNeedsRefresh(secondFeed.id)).toBe(false);
+
+      const pausedFeed = database.feeds.createFeed(pausedUser.id, { feedUrl, paused: true });
+      expect(pausedFeed.totalCount).toBe(0);
+      expect(database.feeds.subscriptionNeedsRefresh(pausedFeed.id)).toBe(true);
+
+      completeFeedRefresh(database.feeds, firstFeed.id, {
+        httpStatus: 304,
+        etag: null,
+        lastModified: null,
+      });
+      expect(database.feeds.getFeed(secondUser.id, secondFeed.id)?.totalCount).toBe(10);
+      expect(database.connection.prepare("SELECT COUNT(*) FROM articles").pluck().get()).toBe(12);
+    },
+  );
+
+  it("keeps history and accepts reused publisher IDs after a feed changes source", () => {
     const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const firstUser = (await auth.register("cache-owner", "reader-password"))?.user;
-    const secondUser = (await auth.register("cache-reader", "reader-password"))?.user;
-    const pausedUser = (await auth.register("paused-cache-reader", "reader-password"))?.user;
-    if (!firstUser || !secondUser || !pausedUser) throw new Error("Test accounts were not created");
     cleanups.push(() => database.close());
-
-    const feedUrl = "https://publisher.example.test/archive.xml";
-    const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl });
-    const parsed = {
-      title: "Shared archive",
-      siteUrl: "https://publisher.example.test/",
-      articles: Array.from({ length: 12 }, (_, index) => ({
-        externalId: `article-${index + 1}`,
-        title: `Article ${index + 1}`,
-        url: `https://publisher.example.test/${index + 1}`,
-        author: null,
-        publishedAt: new Date(Date.UTC(2026, 7, index + 1)).toISOString(),
-        summary: "",
-        imageUrl: null,
-        feedContentHtml: null,
-      })),
-    };
-    completeFeedRefresh(database.feeds, firstFeed.id, {
-      httpStatus: 200,
-      etag: null,
-      lastModified: null,
-      parsed,
-    });
-
-    const secondFeed = database.feeds.createFeed(secondUser.id, { feedUrl });
-    expect(secondFeed.totalCount).toBe(10);
-    expect(database.feeds.subscriptionNeedsRefresh(secondFeed.id)).toBe(false);
-
-    const pausedFeed = database.feeds.createFeed(pausedUser.id, { feedUrl, paused: true });
-    expect(pausedFeed.totalCount).toBe(0);
-    expect(database.feeds.subscriptionNeedsRefresh(pausedFeed.id)).toBe(true);
-
-    completeFeedRefresh(database.feeds, firstFeed.id, {
-      httpStatus: 304,
-      etag: null,
-      lastModified: null,
-    });
-    expect(database.feeds.getFeed(secondUser.id, secondFeed.id)?.totalCount).toBe(10);
-    expect(database.connection.prepare("SELECT COUNT(*) FROM articles").pluck().get()).toBe(12);
+    const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/first.xml" });
+    const publish = (name: string, ids: number[]) =>
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        lastModified: null,
+        parsed: {
+          title: name,
+          siteUrl: null,
+          articles: ids.map((id) => ({
+            externalId: String(id),
+            title: `${name} ${id}`,
+            url: null,
+            author: null,
+            publishedAt: null,
+            summary: "",
+            imageUrl: null,
+            feedContentHtml: null,
+          })),
+        },
+      });
+    publish(
+      "First",
+      Array.from({ length: 11 }, (_, i) => i + 1),
+    );
+    const titles = () =>
+      database.articles.listArticlePage(1, { state: "all" }).articles.map((a) => a.title);
+    expect(titles()).not.toContain("First 11");
+    database.feeds.updateFeed(1, feed.id, { feedUrl: "https://example.test/second.xml" });
+    publish("Second", [11]);
+    expect(titles()).toContain("Second 11");
+    expect(titles()).toContain("First 1");
   });
 
   it("shares web feeds only when their complete page selections match", async () => {

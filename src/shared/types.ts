@@ -202,6 +202,8 @@ export interface Folder {
 }
 
 export interface Feed {
+    sortDirection: FolderSortDirection | null;
+    deliveryError: string | null;
     id: number;
     folderId: number | null;
     title: string;

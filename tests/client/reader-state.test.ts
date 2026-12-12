@@ -40,6 +40,8 @@ function feed(id: number, folderId: number | null, title: string): Feed {
     siteUrl: null,
     sourceKind: "published",
     lastErrorKind: null,
+    deliveryError: null,
+    sortDirection: null,
     lastMatchCount: null,
     createdAt: "2026-07-28T12:00:00.000Z",
     pollIntervalMinutes: 20,

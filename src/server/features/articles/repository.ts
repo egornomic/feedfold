@@ -1,4 +1,5 @@
 import type Sqlite from "better-sqlite3";
+import { articlePage, type QueueEntry } from "../../../shared/article-page.js";
 import {
     articleSearchColumns,
     normalizeSearchText,
@@ -9,18 +10,14 @@ import {
     type ArticlePage,
     type ArticleQuery,
     type FeedSourceKind,
-    type FolderSortDirection,
     MARK_READ_COUNT_CHANGED,
     type MarkReadAgeDays,
     markReadCutoff,
     type OlderArticleQuery,
 } from "../../../shared/types.js";
-import { ApplicationApiError } from "../../errors.js";
+import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
 import {
-    type ArticleCursor,
-    decodeArticleCursor,
     deleteOrphanSources,
-    encodeArticleCursor,
     mapArticle,
     now,
     type ParsedFeed,
@@ -28,56 +25,17 @@ import {
     visibleClause,
 } from "../shared.js";
 
-function initialArticles(
-    parsed: ParsedFeed,
-    limit: number,
-): {
-    included: ParsedFeed;
-    ignoredExternalIds: string[];
-} {
-    if (parsed.articles.length <= limit) {
-        return { included: parsed, ignoredExternalIds: [] };
-    }
-    const ranked = parsed.articles.map((article, index) => ({
-        article,
-        index,
-    }));
-    if (ranked.every(({ article }) => article.publishedAt !== null)) {
-        ranked.sort(
-            (left, right) =>
-                String(right.article.publishedAt).localeCompare(
-                    String(left.article.publishedAt),
-                ) || left.index - right.index,
-        );
-    }
-    const includedIndexes = new Set(
-        ranked.slice(0, limit).map(({ index }) => index),
-    );
-    const includedExternalIds = new Set(
-        ranked.slice(0, limit).map(({ article }) => article.externalId),
-    );
-    return {
-        included: {
-            ...parsed,
-            articles: ranked.slice(0, limit).map(({ article }) => article),
-        },
-        ignoredExternalIds: parsed.articles
-            .filter(
-                (article, index) =>
-                    !includedIndexes.has(index) &&
-                    !includedExternalIds.has(article.externalId),
-            )
-            .map(({ externalId }) => externalId),
-    };
+// Detached saves only belong in Saved. Other queues start with subscriptions.
+function articleSource(saved: boolean) {
+    return saved
+        ? "account_articles AS feed_articles LEFT JOIN feeds ON feeds.id = feed_articles.feed_id"
+        : "feeds JOIN feed_articles ON feed_articles.feed_id = feeds.id";
 }
 
-// Ordinary collections contain subscriptions only. Keep detached saved articles in the saved view.
-const subscriptionArticles = `(SELECT f.user_id, fa.article_id, f.id AS feed_id,
-  f.title AS feed_title, f.folder_id, fa.is_read,
-  sa.article_id IS NOT NULL AS is_saved, sa.saved_at
-  FROM feeds f
-  JOIN feed_articles fa INDEXED BY feed_articles_read_idx ON fa.feed_id = f.id
-  LEFT JOIN saved_articles sa ON sa.user_id = f.user_id AND sa.article_id = fa.article_id)`;
+const currentEntries = `FROM feed_sources
+    JOIN json_each(feed_sources.current_article_ids) AS entry
+    JOIN articles ON articles.id = entry.value AND articles.source_id = feed_sources.id
+    WHERE feed_sources.id = ?`;
 
 const articleDateSql =
     "COALESCE(articles.published_at, articles.discovered_at)";
@@ -98,7 +56,9 @@ export class ArticleRepository {
 
     private articleFilters(userId: number, query: ArticleFilters) {
         const savedOrder = query.state === "saved";
-        const where = ["feed_articles.user_id = ?"];
+        const where = [
+            savedOrder ? "feed_articles.user_id = ?" : "feeds.user_id = ?",
+        ];
         const values: Array<string | number> = [userId];
         if (query.feedId !== undefined) {
             where.push("feeds.id = ?");
@@ -142,26 +102,14 @@ export class ArticleRepository {
                 `%${escaped}%`,
             );
             if ([...indexedSearch].length >= 3) {
-                // Compute matches once, then reuse them for every folder and the anchor query.
-                const access = savedOrder
-                    ? `EXISTS (SELECT 1 FROM saved_articles
-              WHERE user_id = ? AND article_id = article_search.rowid)`
-                    : `EXISTS (SELECT 1 FROM feed_articles
-              JOIN feeds ON feeds.id = feed_articles.feed_id
-              WHERE feeds.user_id = ? AND feed_articles.article_id = article_search.rowid)`;
-                const ids = this.sqlite
-                    .prepare(`SELECT rowid FROM article_search
-            WHERE article_search MATCH ? AND ${access} AND ${textMatch}`)
-                    .pluck()
-                    .all(
-                        `"${indexedSearch.replaceAll('"', '""')}"`,
-                        userId,
-                        ...patterns,
-                    );
-                queueWhere.push(
-                    "articles.id IN (SELECT value FROM json_each(?))",
+                queueWhere.push(`articles.id IN (
+                    SELECT rowid FROM article_search
+                    WHERE article_search MATCH ? AND ${textMatch}
+                )`);
+                queueValues.push(
+                    `"${indexedSearch.replaceAll('"', '""')}"`,
+                    ...patterns,
                 );
-                queueValues.push(JSON.stringify(ids));
             } else {
                 queueWhere.push(`EXISTS (
           SELECT 1 FROM article_search WHERE rowid = articles.id AND ${textMatch}
@@ -174,9 +122,6 @@ export class ArticleRepository {
 
     listArticlePage(userId: number, query: ArticleQuery): ArticlePage {
         const savedOrder = query.state === "saved";
-        const sortAtSql = savedOrder
-            ? "feed_articles.saved_at"
-            : articleDateSql;
         const { where, values, queueWhere, queueValues } = this.articleFilters(
             userId,
             query,
@@ -188,320 +133,85 @@ export class ArticleRepository {
             where.push(`((${queueWhere.join(" AND ")}) OR articles.id = ?)`);
             values.push(...queueValues, query.anchorId);
         }
-        const limit = Math.max(1, Math.min(query.limit ?? 200, 500));
-        const anchor =
-            query.anchorId !== undefined && !query.cursor
-                ? this.articlePageAnchor(
-                      where,
-                      values,
-                      query.anchorId,
-                      Math.floor(limit / 2),
-                      savedOrder,
-                  )
-                : null;
-        const cursor = query.cursor
-            ? decodeArticleCursor(query.cursor)
-            : (anchor?.cursor ?? new Map());
-        const buckets: Array<{
-            folderId: number | null;
-            sortDirection: FolderSortDirection;
-            allFolders?: boolean;
-        }> = savedOrder
-            ? [{ folderId: null, sortDirection: "newest", allFolders: true }]
-            : (this.sqlite
-                  .prepare(
-                      `SELECT feeds.folder_id AS folderId,
-                    COALESCE(folders.sort_direction, 'newest') AS sortDirection
-             FROM ${savedOrder ? "account_articles" : subscriptionArticles} AS feed_articles
+        const orderColumns = savedOrder
+            ? `feed_articles.saved_at AS sortAt, 0 AS "group", 'newest' AS direction`
+            : `${articleDateSql} AS sortAt,
+               CASE WHEN feeds.sort_direction IS NULL THEN COALESCE(feeds.folder_id, 0)
+                    ELSE -feeds.id END AS "group",
+               COALESCE(feeds.sort_direction, folders.sort_direction, 'newest') AS direction`;
+        const positions = this.sqlite
+            .prepare(
+                `SELECT articles.id, ${orderColumns}
+             FROM ${articleSource(savedOrder)}
              JOIN articles ON articles.id = feed_articles.article_id
-             JOIN feeds ON feeds.id = feed_articles.feed_id
              LEFT JOIN folders ON folders.id = feeds.folder_id
-             WHERE ${where.join(" AND ")}
-             GROUP BY feeds.folder_id, folders.sort_direction
-             ORDER BY feeds.folder_id`,
-                  )
-                  .all(...values) as Array<{
-                  folderId: number | null;
-                  sortDirection: FolderSortDirection;
-              }>);
-        const queues = buckets.map((bucket) => {
-            const key = bucket.allFolders
-                ? "saved"
-                : bucket.folderId === null
-                  ? "top"
-                  : String(bucket.folderId);
-            const boundary = cursor.get(key);
-            const bucketWhere = [...where];
-            const bucketValues = [...values];
-            if (!bucket.allFolders) {
-                if (bucket.folderId === null) {
-                    bucketWhere.push("feeds.folder_id IS NULL");
-                } else {
-                    bucketWhere.push("feeds.folder_id = ?");
-                    bucketValues.push(bucket.folderId);
-                }
-            }
-            if (boundary) {
-                const comparison =
-                    bucket.sortDirection === "oldest" ? ">" : "<";
-                bucketWhere.push(
-                    `(${sortAtSql} ${comparison} ?
-            OR (${sortAtSql} = ?
-              AND articles.id ${comparison} ?))`,
-                );
-                bucketValues.push(
-                    boundary.sortAt,
-                    boundary.sortAt,
-                    boundary.id,
-                );
-            }
-            bucketValues.push(limit + 1);
-            const order = bucket.sortDirection === "oldest" ? "ASC" : "DESC";
-            const rows = this.sqlite
-                .prepare(
-                    `SELECT articles.id,
-                feed_articles.feed_id AS feedId,
-                feed_articles.feed_title AS feedTitle,
-                feed_sources.source_kind AS feedSourceKind,
-                feeds.folder_id AS folderId,
-                articles.title,
-                articles.url,
-                articles.author,
-                articles.published_at AS publishedAt,
-                articles.discovered_at AS discoveredAt,
-                articles.summary,
-                articles.image_url AS imageUrl,
-                articles.media_json AS mediaJson,
-                ${query.includeContent ? "articles.feed_content_html" : "NULL"} AS feedContentHtml,
-                ${query.includeContent ? "articles.content_html" : "NULL"} AS contentHtml,
-                articles.content_source AS contentSource,
-                articles.extraction_status AS extractionStatus,
-                articles.extraction_error AS extractionError,
-                ${query.includeContent ? "article_ai_summaries.summary_text" : "NULL"}
-                    AS aiSummaryText,
-                ${query.includeContent ? "article_ai_summaries.prompt_id" : "NULL"}
-                    AS aiSummaryPromptId,
-                ${query.includeContent ? "article_ai_summaries.provider" : "NULL"}
-                    AS aiSummaryProvider,
-                ${query.includeContent ? "article_ai_summaries.model" : "NULL"} AS aiSummaryModel,
-                ${query.includeContent ? "article_ai_summaries.source_kind" : "NULL"}
-                    AS aiSummarySourceKind,
-                ${query.includeContent ? "article_ai_summaries.generated_at" : "NULL"}
-                    AS aiSummaryGeneratedAt,
-                ${query.includeContent ? "article_ai_summaries.input_tokens" : "NULL"}
-                    AS aiSummaryInputTokens,
-                ${query.includeContent ? "article_ai_summaries.output_tokens" : "NULL"}
-                    AS aiSummaryOutputTokens,
-                feed_articles.is_read AS isRead,
-                feed_articles.is_saved AS isSaved,
-                ${sortAtSql} AS sortAt
-           FROM ${savedOrder ? "account_articles" : subscriptionArticles} AS feed_articles
-           JOIN articles ON articles.id = feed_articles.article_id
-           LEFT JOIN feeds ON feeds.id = feed_articles.feed_id
-           JOIN feed_sources ON feed_sources.id = articles.source_id
-           LEFT JOIN article_ai_summaries
-             ON article_ai_summaries.article_id = articles.id
-            AND article_ai_summaries.user_id = feed_articles.user_id
-            AND article_ai_summaries.source_revision = articles.content_revision
-           WHERE ${bucketWhere.join(" AND ")}
-           ORDER BY ${sortAtSql} ${order},
-                    articles.id ${order}
-           LIMIT ?`,
-                )
-                .all(...bucketValues) as Row[];
-            return {
-                key,
-                rows,
-                index: 0,
-                consumed: boundary?.consumed ?? 0,
-            };
-        });
-        const nextBoundaries: ArticleCursor = new Map(
-            [...cursor].map(([key, boundary]) => [key, { ...boundary }]),
+             WHERE ${where.join(" AND ")}`,
+            )
+            .all(...values) as Array<
+            Omit<QueueEntry, "sortAt"> & { sortAt: string | null }
+        >;
+        const page = articlePage(
+            positions.map((entry) => ({
+                ...entry,
+                sortAt:
+                    entry.sortAt === null
+                        ? Number.MIN_SAFE_INTEGER
+                        : Date.parse(entry.sortAt),
+            })),
+            query,
         );
-        const pageRows: Row[] = [];
-        while (pageRows.length < limit) {
-            const available = queues.flatMap((queue) => {
-                const row = queue.rows[queue.index];
-                return row ? [{ queue, row }] : [];
-            });
-            if (available.length === 0) {
-                break;
-            }
-            const { queue: selected, row } = available.reduce(
-                (preferred, candidate) => {
-                    if (candidate.queue.consumed !== preferred.queue.consumed) {
-                        return candidate.queue.consumed <
-                            preferred.queue.consumed
-                            ? candidate
-                            : preferred;
-                    }
-                    const candidateRow = candidate.row;
-                    const preferredRow = preferred.row;
-                    const dateComparison = String(
-                        candidateRow.sortAt,
-                    ).localeCompare(String(preferredRow.sortAt));
-                    if (dateComparison !== 0) {
-                        return dateComparison > 0 ? candidate : preferred;
-                    }
-                    return Number(candidateRow.id) > Number(preferredRow.id)
-                        ? candidate
-                        : preferred;
-                },
+        if (!page) {
+            throw new InvalidRequestError(
+                "This article page has expired. Reload the list.",
             );
-            selected.index += 1;
-            selected.consumed += 1;
-            pageRows.push(row);
-            nextBoundaries.set(selected.key, {
-                sortAt: String(row.sortAt),
-                id: Number(row.id),
-                consumed: selected.consumed,
-            });
         }
-        const hasMore = queues.some((queue) => queue.index < queue.rows.length);
         return {
-            articles: pageRows.map(mapArticle),
-            nextCursor: hasMore ? encodeArticleCursor(nextBoundaries) : null,
-            anchorIndex: anchor?.index ?? null,
+            articles: this.loadArticles(
+                userId,
+                page.entries.map((entry) => entry.id),
+                query.includeContent === true,
+            ),
+            nextCursor: page.nextCursor,
+            anchorIndex: page.anchorIndex,
         };
     }
 
-    private articlePageAnchor(
-        where: string[],
-        values: Array<string | number>,
-        anchorId: number,
-        precedingArticles: number,
-        savedOrder: boolean,
-    ): { cursor: ArticleCursor; index: number } | null {
-        const bucketKeySql = savedOrder
-            ? "'saved'"
-            : `CASE
-           WHEN feeds.folder_id IS NULL THEN 'top'
-           ELSE CAST(feeds.folder_id AS TEXT)
-         END`;
-        const sortDirectionSql = savedOrder
-            ? "'newest'"
-            : "COALESCE(folders.sort_direction, 'newest')";
-        const sortAtSql = savedOrder
-            ? "feed_articles.saved_at"
-            : articleDateSql;
-        const rows = this.sqlite
-            .prepare(
-                `WITH filtered_articles AS (
-           SELECT articles.id,
-                  ${bucketKeySql} AS bucketKey,
-                  ${sortDirectionSql} AS sortDirection,
-                  ${sortAtSql} AS sortAt
-           FROM ${savedOrder ? "account_articles" : subscriptionArticles} AS feed_articles
-           JOIN articles ON articles.id = feed_articles.article_id
-           LEFT JOIN feeds ON feeds.id = feed_articles.feed_id
-           LEFT JOIN folders ON folders.id = feeds.folder_id
-           WHERE ${where.join(" AND ")}
-         ),
-         bucket_ranked AS (
-           SELECT *,
-                  ROW_NUMBER() OVER (
-                    PARTITION BY bucketKey
-                    ORDER BY
-                      CASE WHEN sortDirection = 'oldest' THEN sortAt END ASC,
-                      CASE WHEN sortDirection = 'newest' THEN sortAt END DESC,
-                      CASE WHEN sortDirection = 'oldest' THEN id END ASC,
-                      CASE WHEN sortDirection = 'newest' THEN id END DESC
-                  ) - 1 AS bucketIndex
-           FROM filtered_articles
-         ),
-         ordered_articles AS (
-           SELECT *,
-                  ROW_NUMBER() OVER (
-                    ORDER BY bucketIndex ASC, sortAt DESC, id DESC
-                  ) - 1 AS queueIndex
-           FROM bucket_ranked
-         ),
-         anchor AS (
-           SELECT queueIndex
-           FROM ordered_articles
-           WHERE id = ?
-         ),
-         window_start AS (
-           SELECT queueIndex, MAX(0, queueIndex - ?) AS startIndex
-           FROM anchor
-         ),
-         ranked_boundaries AS (
-           SELECT ordered_articles.bucketKey,
-                  ordered_articles.sortAt,
-                  ordered_articles.id,
-                  ordered_articles.bucketIndex,
-                  ROW_NUMBER() OVER (
-                    PARTITION BY ordered_articles.bucketKey
-                    ORDER BY ordered_articles.bucketIndex DESC
-                  ) AS boundaryRank
-           FROM ordered_articles
-           JOIN window_start ON ordered_articles.queueIndex < window_start.startIndex
-         )
-         SELECT 'anchor' AS kind,
-                queueIndex,
-                startIndex,
-                NULL AS bucketKey,
-                NULL AS sortAt,
-                NULL AS id,
-                NULL AS consumed
-         FROM window_start
-         UNION ALL
-         SELECT 'boundary' AS kind,
-                NULL AS queueIndex,
-                NULL AS startIndex,
-                bucketKey,
-                sortAt,
-                id,
-                bucketIndex + 1 AS consumed
-         FROM ranked_boundaries
-         WHERE boundaryRank = 1`,
-            )
-            .all(...values, anchorId, precedingArticles) as Array<{
-            kind: "anchor" | "boundary";
-            queueIndex: number | null;
-            startIndex: number | null;
-            bucketKey: string | null;
-            sortAt: string | null;
-            id: number | null;
-            consumed: number | null;
-        }>;
-        const anchor = rows.find((row) => row.kind === "anchor");
-        if (
-            !anchor ||
-            anchor.queueIndex === null ||
-            anchor.startIndex === null
-        ) {
-            return null;
-        }
-
-        const cursor: ArticleCursor = new Map();
-        for (const row of rows) {
-            if (
-                row.kind === "boundary" &&
-                row.bucketKey !== null &&
-                row.sortAt !== null &&
-                row.id !== null &&
-                row.consumed !== null
-            ) {
-                cursor.set(row.bucketKey, {
-                    sortAt: row.sortAt,
-                    id: row.id,
-                    consumed: row.consumed,
-                });
-            }
-        }
-        return { cursor, index: anchor.queueIndex - anchor.startIndex };
+    getArticle(userId: number, id: number): Article | null {
+        return this.loadArticles(userId, [id], true)[0] ?? null;
     }
 
-    getArticle(userId: number, id: number): Article | null {
-        const row = this.sqlite
+    private loadArticles(
+        userId: number,
+        ids: number[],
+        includeContent: boolean,
+    ): Article[] {
+        if (!ids.length) {
+            return [];
+        }
+        const content = includeContent
+            ? `articles.feed_content_html AS feedContentHtml,
+               articles.content_html AS contentHtml,
+               ai.summary_text AS aiSummaryText,
+               ai.prompt_id AS aiSummaryPromptId,
+               ai.provider AS aiSummaryProvider,
+               ai.model AS aiSummaryModel,
+               ai.source_kind AS aiSummarySourceKind,
+               ai.generated_at AS aiSummaryGeneratedAt,
+               ai.input_tokens AS aiSummaryInputTokens,
+               ai.output_tokens AS aiSummaryOutputTokens`
+            : "NULL AS feedContentHtml, NULL AS contentHtml";
+        const summaries = includeContent
+            ? `LEFT JOIN article_ai_summaries ai
+                 ON ai.article_id = articles.id AND ai.user_id = feed_articles.user_id
+                 AND ai.source_revision = articles.content_revision`
+            : "";
+        const rows = this.sqlite
             .prepare(
                 `SELECT articles.id,
                 feed_articles.feed_id AS feedId,
                 feed_articles.feed_title AS feedTitle,
                 feed_sources.source_kind AS feedSourceKind,
-                feeds.folder_id AS folderId,
+                feed_articles.folder_id AS folderId,
                 articles.title,
                 articles.url,
                 articles.author,
@@ -510,40 +220,22 @@ export class ArticleRepository {
                 articles.summary,
                 articles.image_url AS imageUrl,
                 articles.media_json AS mediaJson,
-                articles.feed_content_html AS feedContentHtml,
-                articles.content_html AS contentHtml,
                 articles.content_source AS contentSource,
                 articles.extraction_status AS extractionStatus,
                 articles.extraction_error AS extractionError,
-                article_ai_summaries.summary_text
-                    AS aiSummaryText,
-                article_ai_summaries.prompt_id
-                    AS aiSummaryPromptId,
-                article_ai_summaries.provider
-                    AS aiSummaryProvider,
-                article_ai_summaries.model AS aiSummaryModel,
-                article_ai_summaries.source_kind
-                    AS aiSummarySourceKind,
-                article_ai_summaries.generated_at
-                    AS aiSummaryGeneratedAt,
-                article_ai_summaries.input_tokens
-                    AS aiSummaryInputTokens,
-                article_ai_summaries.output_tokens
-                    AS aiSummaryOutputTokens,
                 feed_articles.is_read AS isRead,
-                feed_articles.is_saved AS isSaved
-         FROM account_articles AS feed_articles
-         JOIN articles ON articles.id = feed_articles.article_id
-         LEFT JOIN feeds ON feeds.id = feed_articles.feed_id
-         JOIN feed_sources ON feed_sources.id = articles.source_id
-         LEFT JOIN article_ai_summaries
-           ON article_ai_summaries.article_id = articles.id
-          AND article_ai_summaries.user_id = feed_articles.user_id
-          AND article_ai_summaries.source_revision = articles.content_revision
-         WHERE articles.id = ? AND feed_articles.user_id = ?`,
+                feed_articles.is_saved AS isSaved,
+                ${content}
+             FROM json_each(?) AS page
+             JOIN account_articles AS feed_articles ON feed_articles.article_id = page.value
+             JOIN articles ON articles.id = feed_articles.article_id
+             JOIN feed_sources ON feed_sources.id = articles.source_id
+             ${summaries}
+             WHERE feed_articles.user_id = ?
+             ORDER BY page.key`,
             )
-            .get(id, userId) as Row | undefined;
-        return row ? mapArticle(row) : null;
+            .all(JSON.stringify(ids), userId) as Row[];
+        return rows.map(mapArticle);
     }
 
     updateArticleState(
@@ -599,17 +291,14 @@ export class ArticleRepository {
             userId,
             query,
         );
-        const articles =
-            query.state === "saved" ? "account_articles" : subscriptionArticles;
         where.push(
             ...queueWhere,
             "feed_articles.is_read = 0",
             `${articleDateSql} < ?`,
         );
         return {
-            selection: `SELECT DISTINCT articles.id FROM ${articles} AS feed_articles
+            selection: `SELECT DISTINCT articles.id FROM ${articleSource(query.state === "saved")}
               JOIN articles ON articles.id = feed_articles.article_id
-              LEFT JOIN feeds ON feeds.id = feed_articles.feed_id
               WHERE ${where.join(" AND ")}`,
             values: [...values, ...queueValues, query.olderThan],
         };
@@ -681,11 +370,9 @@ export class ArticleRepository {
         })();
     }
 
-    storeParsedFeedArticles(
-        sourceId: number,
-        parsed: ParsedFeed,
-    ): { changedArticleIds: Set<number> } {
+    storeParsedFeedArticles(sourceId: number, parsed: ParsedFeed): Set<number> {
         const changedArticleIds = new Set<number>();
+        const entries = new Map<number, string | null>();
         const { sourceKind, lastSuccessAt } = this.sqlite
             .prepare(
                 "SELECT source_kind AS sourceKind, last_success_at AS " +
@@ -729,6 +416,7 @@ export class ArticleRepository {
                 | Row
                 | undefined;
             if (existing) {
+                entries.set(Number(existing.id), article.publishedAt);
                 const publishedAt =
                     sourceKind === "web" && article.publishedAt === null
                         ? existing.publishedAt
@@ -802,51 +490,56 @@ export class ArticleRepository {
             );
             const articleId = Number(result.lastInsertRowid);
             changedArticleIds.add(articleId);
+            entries.set(articleId, article.publishedAt);
         }
 
-        return { changedArticleIds };
+        // History outlives the publisher's current feed. Keep its membership
+        // and order for new subscriptions and unchanged (304) responses.
+        const current = [...entries];
+        if (current.every(([, date]) => date !== null)) {
+            current.sort(([, a], [, b]) => String(b).localeCompare(String(a)));
+        }
+        this.sqlite
+            .prepare(
+                "UPDATE feed_sources SET current_article_ids = ? WHERE id = ?",
+            )
+            .run(JSON.stringify(current.map(([id]) => id)), sourceId);
+        return changedArticleIds;
     }
 
     deliverSourceArticles(
         feedId: number,
         sourceId: number,
-        parsed: ParsedFeed | undefined,
         initialArticleLimit?: number,
     ): Set<number> {
         const delivered = new Set<number>();
-        const initial =
-            parsed && initialArticleLimit !== undefined
-                ? initialArticles(parsed, initialArticleLimit)
-                : parsed
-                  ? { included: parsed, ignoredExternalIds: [] }
-                  : null;
-        const rememberIgnored = this.sqlite.prepare(
-            "INSERT OR IGNORE INTO ignored_feed_articles (feed_id, external_id) VALUES (?, ?)",
-        );
-        for (const externalId of initial?.ignoredExternalIds ?? []) {
-            rememberIgnored.run(feedId, externalId);
+        if (initialArticleLimit !== undefined) {
+            this.sqlite
+                .prepare(
+                    `INSERT OR IGNORE INTO ignored_feed_articles (feed_id, external_id)
+                 SELECT ?, articles.external_id
+                 ${currentEntries} AND entry.key >= ?`,
+                )
+                .run(feedId, sourceId, initialArticleLimit);
         }
-        const cachedExternalIds = initial
-            ? []
-            : (
-                  this.sqlite
-                      .prepare(
-                          `SELECT external_id AS externalId FROM articles
-               WHERE source_id = ?
-               ORDER BY COALESCE(published_at, discovered_at) DESC, id DESC`,
-                      )
-                      .all(sourceId) as Array<{ externalId: string }>
-              ).map(({ externalId }) => externalId);
-        if (!initial && initialArticleLimit !== undefined) {
-            for (const externalId of cachedExternalIds.slice(
-                initialArticleLimit,
-            )) {
-                rememberIgnored.run(feedId, externalId);
-            }
+        const candidates = this.sqlite
+            .prepare(
+                `SELECT articles.id, articles.url, articles.title
+             ${currentEntries}
+               AND NOT EXISTS (SELECT 1 FROM ignored_feed_articles
+                   WHERE feed_id = ? AND external_id = articles.external_id)
+               AND NOT EXISTS (SELECT 1 FROM feed_articles
+                   WHERE feed_id = ? AND article_id = articles.id)
+             ORDER BY entry.key`,
+            )
+            .all(sourceId, feedId, feedId) as Array<{
+            id: number;
+            url: string | null;
+            title: string;
+        }>;
+        if (candidates.length === 0) {
+            return delivered;
         }
-        const candidates = initial
-            ? initial.included.articles.map(({ externalId }) => externalId)
-            : cachedExternalIds.slice(0, initialArticleLimit ?? 500);
         const settings = this.sqlite
             .prepare(
                 `SELECT feeds.user_id AS userId, feed_sources.source_kind AS sourceKind,
@@ -865,15 +558,6 @@ export class ArticleRepository {
         const duplicateCutoff = new Date(
             Date.now() - settings.windowDays * 24 * 60 * 60 * 1_000,
         ).toISOString();
-        const article = this.sqlite.prepare(
-            `SELECT id, url, title FROM articles WHERE source_id = ? AND external_id = ?`,
-        );
-        const ignored = this.sqlite.prepare(
-            "SELECT 1 FROM ignored_feed_articles WHERE feed_id = ? AND external_id = ?",
-        );
-        const alreadyDelivered = this.sqlite.prepare(
-            "SELECT 1 FROM feed_articles WHERE feed_id = ? AND article_id = ?",
-        );
         const sameFeedWebArticle = this.sqlite.prepare(
             `SELECT feed_articles.article_id AS articleId, articles.source_id AS sourceId
        FROM feed_articles
@@ -903,16 +587,7 @@ export class ArticleRepository {
          SELECT is_read FROM saved_articles WHERE user_id = ? AND article_id = ?
        ), 0), ?)`,
         );
-        for (const externalId of candidates) {
-            if (ignored.get(feedId, externalId)) {
-                continue;
-            }
-            const row = article.get(sourceId, externalId) as
-                | { id: number; url: string | null; title: string }
-                | undefined;
-            if (!row || alreadyDelivered.get(feedId, row.id)) {
-                continue;
-            }
+        for (const row of candidates) {
             const previous =
                 settings.sourceKind === "web"
                     ? (sameFeedWebArticle.get(feedId, row.url, row.url) as

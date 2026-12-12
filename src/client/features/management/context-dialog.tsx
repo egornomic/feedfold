@@ -114,24 +114,28 @@ function FeedSettingsPanel({
     });
     const details = detailsQuery.data ?? feed;
     const loading = detailsQuery.isPending;
-    const [busy, setBusy] = useState<"pause" | "refresh" | null>(null);
+    const [busy, setBusy] = useState<"pause" | "refresh" | "order" | null>(
+        null,
+    );
     const [actionError, setError] = useState<string | null>(null);
     const error =
         actionError ??
         (detailsQuery.error ? errorMessage(detailsQuery.error) : null);
 
-    const togglePaused = async () => {
-        setBusy("pause");
+    const updateFeed = async (
+        input: { paused: boolean } | { sortDirection: Feed["sortDirection"] },
+    ) => {
+        setBusy("paused" in input ? "pause" : "order");
         setError(null);
         try {
-            const updated = await mutations.updateFeed(details.id, {
-                paused: !details.paused,
-            });
+            const updated = await mutations.updateFeed(details.id, input);
             client.setQueryData(["reader", "feed", feed.id], updated);
             showToast(
-                updated.paused
-                    ? `Paused ${updated.title}`
-                    : `Resumed ${updated.title}`,
+                "sortDirection" in input
+                    ? "Article order saved"
+                    : updated.paused
+                      ? `Paused ${updated.title}`
+                      : `Resumed ${updated.title}`,
             );
         } catch (caught) {
             setError(errorMessage(caught));
@@ -159,7 +163,9 @@ function FeedSettingsPanel({
             ? FEED_STATUS_LABELS[status]
             : details.lastErrorKind === "selection_broken"
               ? "Selection needs repair"
-              : "Refresh failed";
+              : details.lastErrorKind
+                ? "Refresh failed"
+                : "Delivery blocked";
 
     return (
         <>
@@ -192,6 +198,36 @@ function FeedSettingsPanel({
                 </div>
 
                 <dl className="feed-settings-list">
+                    <div>
+                        <dt>Article order</dt>
+                        <dd>
+                            <DropdownSelect
+                                ariaLabel="Article order"
+                                disabled={busy !== null || loading}
+                                value={details.sortDirection ?? ""}
+                                options={[
+                                    {
+                                        value: "",
+                                        label:
+                                            details.folderId === null
+                                                ? "Default (newest first)"
+                                                : "Use folder order",
+                                    },
+                                    { value: "newest", label: "Newest first" },
+                                    { value: "oldest", label: "Oldest first" },
+                                ]}
+                                onChange={(value) =>
+                                    void updateFeed({
+                                        sortDirection:
+                                            value === "oldest" ||
+                                            value === "newest"
+                                                ? value
+                                                : null,
+                                    })
+                                }
+                            />
+                        </dd>
+                    </div>
                     <div>
                         <dt>
                             {details.sourceKind === "web"
@@ -278,6 +314,9 @@ function FeedSettingsPanel({
                     ) : null}
                 </dl>
 
+                {details.deliveryError ? (
+                    <DialogError message={details.deliveryError} />
+                ) : null}
                 {details.lastError ? (
                     <DialogError message={details.lastError} />
                 ) : null}
@@ -310,7 +349,9 @@ function FeedSettingsPanel({
                         className="secondary-button"
                         type="button"
                         disabled={busy !== null || loading}
-                        onClick={() => void togglePaused()}
+                        onClick={() =>
+                            void updateFeed({ paused: !details.paused })
+                        }
                     >
                         {busy === "pause" ? (
                             <LoaderCircle
