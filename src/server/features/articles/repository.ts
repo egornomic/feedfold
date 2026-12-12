@@ -226,16 +226,22 @@ export class ArticleRepository {
                 feed_articles.is_read AS isRead,
                 feed_articles.is_saved AS isSaved,
                 ${content}
-             FROM json_each(?) AS page
-             JOIN account_articles AS feed_articles ON feed_articles.article_id = page.value
+             FROM account_articles AS feed_articles
              JOIN articles ON articles.id = feed_articles.article_id
              JOIN feed_sources ON feed_sources.id = articles.source_id
              ${summaries}
              WHERE feed_articles.user_id = ?
-             ORDER BY page.key`,
+               AND feed_articles.article_id IN (${ids.map(() => "?").join(", ")})`,
             )
-            .all(JSON.stringify(ids), userId) as Row[];
-        return rows.map(mapArticle);
+            .all(userId, ...ids) as Row[];
+        // Joining the account view to an ordered JSON list makes SQLite
+        // index the whole account. Look up only the page IDs, then reorder.
+        const byId = new Map<number, Article>();
+        for (const row of rows) {
+            const article = mapArticle(row);
+            byId.set(article.id, article);
+        }
+        return ids.flatMap((id) => byId.get(id) ?? []);
     }
 
     updateArticleState(
@@ -243,29 +249,38 @@ export class ArticleRepository {
         id: number,
         input: { isRead?: boolean; isSaved?: boolean },
     ): Article | null {
-        const existing = this.getArticle(userId, id);
-        if (!existing) {
-            return null;
-        }
-        const isRead = input.isRead ?? existing.isRead;
-        const isSaved = input.isSaved ?? existing.isSaved;
         return this.sqlite.transaction(() => {
-            this.sqlite
-                .prepare(
-                    `UPDATE feed_articles SET is_read = ?
-           WHERE article_id = ? AND feed_id IN (SELECT id FROM feeds WHERE user_id = ?)`,
-                )
-                .run(isRead ? 1 : 0, id, userId);
-            if (isSaved) {
+            const existing = this.getArticle(userId, id);
+            if (!existing) {
+                return null;
+            }
+            const { isRead = existing.isRead, isSaved = existing.isSaved } =
+                input;
+            if (input.isRead !== undefined) {
+                if (existing.feedId === null) {
+                    this.sqlite
+                        .prepare(
+                            "UPDATE saved_articles SET is_read = ? WHERE user_id = ? AND article_id = ?",
+                        )
+                        .run(isRead ? 1 : 0, userId, id);
+                } else {
+                    // The saved_article_read_state trigger updates the saved copy.
+                    this.sqlite
+                        .prepare(
+                            "UPDATE feed_articles SET is_read = ? WHERE feed_id = ? AND article_id = ?",
+                        )
+                        .run(isRead ? 1 : 0, existing.feedId, id);
+                }
+            }
+            if (isSaved && !existing.isSaved) {
                 this.sqlite
                     .prepare(
                         `INSERT INTO saved_articles
                             (user_id, article_id, feed_title, is_read, saved_at)
-             VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT(user_id, article_id) DO UPDATE SET is_read = excluded.is_read`,
+                         VALUES (?, ?, ?, ?, ?)`,
                     )
                     .run(userId, id, existing.feedTitle, isRead ? 1 : 0, now());
-            } else if (existing.isSaved) {
+            } else if (!isSaved && existing.isSaved) {
                 this.sqlite
                     .prepare(
                         "DELETE FROM saved_articles WHERE user_id = ? AND article_id = ?",
@@ -280,9 +295,7 @@ export class ArticleRepository {
                     .run(id);
                 deleteOrphanSources(this.sqlite);
             }
-            return (
-                this.getArticle(userId, id) ?? { ...existing, isRead, isSaved }
-            );
+            return { ...existing, isRead, isSaved };
         })();
     }
 

@@ -97,11 +97,19 @@ describe("account-owned Saved", () => {
     expect(await (await request("/api/bootstrap")).json()).toMatchObject({
       counts: { saved: 1 },
     });
-    const saved = await request(`/api/articles/${article.id}/state`, "PATCH", { isSaved: true });
+    const saved = await request(`/api/articles/${article.id}/state`, "PATCH", {
+      isSaved: true,
+      isRead: true,
+    });
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toMatchObject({ id: article.id, isSaved: true });
+    const updated = await saved.json();
+    expect(updated).toMatchObject({ id: article.id, isSaved: true, isRead: true });
+    expect(await (await request(`/api/articles/${article.id}`)).json()).toEqual(updated);
     expect(await (await request("/api/articles?state=saved")).json()).toMatchObject({
-      articles: [{ id: article.id, isSaved: true }, { isSaved: true }],
+      articles: [
+        { id: article.id, isSaved: true, isRead: true },
+        { isSaved: true, isRead: false },
+      ],
     });
     expect(await (await request("/api/bootstrap")).json()).toMatchObject({
       counts: { saved: 2 },

@@ -343,7 +343,8 @@ describe("reader navigation", () => {
         const mutation = fixture.hold("updateArticleState", true);
         // Exercise a real rejected database write, leaving the server's article unchanged.
         fixture.database.connection.exec(`
-          CREATE TRIGGER reject_article_state BEFORE UPDATE ON feed_articles
+          CREATE TRIGGER reject_article_state BEFORE
+          ${state === "saved" ? "DELETE ON saved_articles" : "UPDATE ON feed_articles"}
           BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
         `);
         await act(async () => action()?.click());
@@ -375,6 +376,8 @@ describe("reader navigation", () => {
       fixture.database.connection.exec(`
         CREATE TRIGGER reject_article_state BEFORE UPDATE ON feed_articles
         BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
+        CREATE TRIGGER reject_save BEFORE INSERT ON saved_articles
+        BEGIN SELECT RAISE(ABORT, 'article save rejected'); END;
       `);
       const appPath: string = "../../src/client/app/app.js";
       const { App } = await import(appPath);
@@ -406,7 +409,9 @@ describe("reader navigation", () => {
       await waitFor("save failure", () => fixture.failures.length === 2);
       expect(fixture.dom.window.document.body.textContent).not.toContain("Article saved");
       expect(fixture.container.querySelector('[aria-label="Save article (S)"]')).not.toBeNull();
-      fixture.database.connection.exec("DROP TRIGGER reject_article_state");
+      fixture.database.connection.exec(
+        "DROP TRIGGER reject_article_state; DROP TRIGGER reject_save",
+      );
       await act(async () => key("u"));
       await waitFor(
         "explicit read",
