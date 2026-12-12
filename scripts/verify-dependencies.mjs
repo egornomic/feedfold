@@ -2,6 +2,7 @@ import { access, readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 const profile = process.argv[2] ?? "main";
+const omitDev = process.argv.includes("--omit-dev");
 const modules = await realpath("node_modules");
 const directory = dirname(modules);
 const manifest = JSON.parse(
@@ -10,11 +11,22 @@ const manifest = JSON.parse(
 const lock = JSON.parse(
     await readFile(join(modules, ".package-lock.json"), "utf8"),
 );
+const expectedName = profile === "main" ? "feedfold" : `feedfold-${profile}`;
+if (manifest.name !== expectedName || lock.name !== expectedName) {
+    throw new Error(
+        `Expected ${expectedName}, found ${manifest.name} in package.json and ${lock.name} in node_modules.`,
+    );
+}
 const installed = await Promise.all(
-    Object.keys(lock.packages).map(async (path) => {
+    Object.entries(lock.packages).map(async ([path, { dev }]) => {
+        if (omitDev && dev) {
+            throw new Error(`Unexpected development dependency: ${path}`);
+        }
         const packagePath = join(directory, path, "package.json");
-        await access(packagePath);
-        return JSON.parse(await readFile(packagePath, "utf8"));
+        const { name, version } = JSON.parse(
+            await readFile(packagePath, "utf8"),
+        );
+        return { path, name, version };
     }),
 );
 const packagingTool = new RegExp(
@@ -41,23 +53,19 @@ if (
 if (["desktop", "packaging"].includes(profile)) {
     await access(join(modules, "electron/path.txt"));
 }
-await Promise.all(
-    Object.entries({
-        ...manifest.dependencies,
-        ...(process.argv.includes("--omit-dev")
-            ? {}
-            : manifest.devDependencies),
-    }).map(async ([name, version]) => {
-        const actual = JSON.parse(
-            await readFile(join(modules, name, "package.json"), "utf8"),
+const versions = new Map(installed.map(({ path, version }) => [path, version]));
+const required = {
+    ...manifest.dependencies,
+    ...(omitDev ? {} : manifest.devDependencies),
+};
+for (const [name, version] of Object.entries(required)) {
+    const actual = versions.get(`node_modules/${name}`);
+    if (actual !== version) {
+        throw new Error(
+            `${name}: expected ${version}, got ${actual ?? "missing"}`,
         );
-        if (actual.version !== version) {
-            throw new Error(
-                `${name}: expected ${version}, got ${actual.version}`,
-            );
-        }
-    }),
-);
+    }
+}
 console.log(
     `${profile}: ${installed.length} installed packages; ${packagingTools.length} Electron tools`,
 );
