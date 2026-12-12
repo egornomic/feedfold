@@ -217,6 +217,7 @@ export default defineConfig(({ command }) => ({
         socialMetadataPlugin(),
     ],
     root: ".",
+    optimizeDeps: { entries: ["index.html"] },
     build: {
         outDir: demoMode ? "dist/demo" : "dist/client",
         emptyOutDir: true,
