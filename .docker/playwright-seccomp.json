@@ -32,6 +32,12 @@
   ],
   "syscalls": [
     {
+      "comment": "Report clone3 as unavailable so glibc uses clone for worker threads",
+      "names": ["clone3"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 38
+    },
+    {
       "comment": "Allow create user namespaces",
       "names": ["clone", "setns", "unshare"],
       "action": "SCMP_ACT_ALLOW",
