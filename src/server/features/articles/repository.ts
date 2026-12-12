@@ -141,14 +141,17 @@ export class ArticleRepository {
                COALESCE(feeds.sort_direction, folders.sort_direction, 'newest') AS direction`;
         const positions = this.sqlite
             .prepare(
-                `SELECT articles.id, ${orderColumns}
+                `SELECT articles.id, feed_articles.feed_id AS feedId, ${orderColumns}
              FROM ${articleSource(savedOrder)}
              JOIN articles ON articles.id = feed_articles.article_id
              LEFT JOIN folders ON folders.id = feeds.folder_id
              WHERE ${where.join(" AND ")}`,
             )
             .all(...values) as Array<
-            Omit<QueueEntry, "sortAt"> & { sortAt: string | null }
+            Omit<QueueEntry, "sortAt"> & {
+                sortAt: string | null;
+                feedId: number | null;
+            }
         >;
         const page = articlePage(
             positions.map((entry) => ({
@@ -168,7 +171,7 @@ export class ArticleRepository {
         return {
             articles: this.loadArticles(
                 userId,
-                page.entries.map((entry) => entry.id),
+                page.entries,
                 query.includeContent === true,
             ),
             nextCursor: page.nextCursor,
@@ -177,14 +180,15 @@ export class ArticleRepository {
     }
 
     getArticle(userId: number, id: number): Article | null {
-        return this.loadArticles(userId, [id], true)[0] ?? null;
+        return this.loadArticles(userId, [{ id }], true)[0] ?? null;
     }
 
     private loadArticles(
         userId: number,
-        ids: number[],
+        entries: { id: number; feedId?: number | null }[],
         includeContent: boolean,
     ): Article[] {
+        const ids = entries.map((entry) => entry.id);
         if (!ids.length) {
             return [];
         }
@@ -236,12 +240,19 @@ export class ArticleRepository {
             .all(userId, ...ids) as Row[];
         // Joining the account view to an ordered JSON list makes SQLite
         // index the whole account. Look up only the page IDs, then reorder.
-        const byId = new Map<number, Article>();
-        for (const row of rows) {
-            const article = mapArticle(row);
-            byId.set(article.id, article);
-        }
-        return ids.flatMap((id) => byId.get(id) ?? []);
+        const deliveries = Map.groupBy(
+            rows.map(mapArticle),
+            (article) => article.id,
+        );
+        return entries.flatMap(
+            ({ id, feedId }) =>
+                deliveries
+                    .get(id)
+                    ?.find(
+                        (article) =>
+                            feedId === undefined || article.feedId === feedId,
+                    ) ?? [],
+        );
     }
 
     updateArticleState(
@@ -267,9 +278,12 @@ export class ArticleRepository {
                     // The saved_article_read_state trigger updates the saved copy.
                     this.sqlite
                         .prepare(
-                            "UPDATE feed_articles SET is_read = ? WHERE feed_id = ? AND article_id = ?",
+                            `UPDATE feed_articles SET is_read = ?
+                             WHERE article_id = ? AND feed_id IN (
+                                 SELECT id FROM feeds WHERE user_id = ?
+                             )`,
                         )
-                        .run(isRead ? 1 : 0, existing.feedId, id);
+                        .run(isRead ? 1 : 0, id, userId);
                 }
             }
             if (isSaved && !existing.isSaved) {

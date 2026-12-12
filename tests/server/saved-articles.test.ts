@@ -82,6 +82,30 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
 }
 
 describe("account-owned Saved", () => {
+  it("updates both deliveries after resubscribing without changing another reader's copy", async () => {
+    const { database, reader, stranger, feed, request, articles } = await savedReader();
+    const article = articles[0];
+    if (!article) throw new Error("No article delivered");
+    const subscription = { feedUrl: feed.feedUrl };
+    database.feeds.createFeed(stranger.user.id, subscription);
+    database.feeds.updateFeed(reader.user.id, feed.id, { feedUrl: "https://example.test/new" });
+    database.connection
+      .prepare("UPDATE feed_articles SET delivered_at = '2000-01-01' WHERE feed_id = ?")
+      .run(feed.id);
+    const returned = database.feeds.createFeed(reader.user.id, subscription);
+    for (const isRead of [true, false]) {
+      const response = await request(`/api/articles/${article.id}/state`, "PATCH", { isRead });
+      expect(response.status).toBe(200);
+      for (const feedId of [feed.id, returned.id]) {
+        const page = await request(`/api/articles?state=all&feedId=${feedId}`);
+        expect((await page.json()).articles).toContainEqual(
+          expect.objectContaining({ id: article.id, isRead, feedId }),
+        );
+      }
+      expect(database.articles.getArticle(stranger.user.id, article.id)?.isRead).toBe(false);
+    }
+  });
+
   it("updates saved membership and returns matching collection counts over HTTP", async () => {
     const { articles, request } = await savedReader();
     const article = articles[0];
