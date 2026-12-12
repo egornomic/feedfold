@@ -1,4 +1,3 @@
-import { generateOpml } from "feedsmith";
 import type { FeedUpdateInput } from "../shared/api/inputs.js";
 import type {
     ApiInput,
@@ -387,17 +386,21 @@ export class DemoStore {
     }
 
     exportOpml(): string {
-        return generateOpml({
-            head: { title: "feedfold demo" },
-            body: {
-                outlines: this.data.feeds.map((feed) => ({
-                    text: feed.title,
-                    title: feed.title,
-                    type: "rss",
-                    xmlUrl: feed.feedUrl,
-                })),
-            },
-        });
+        const xml = document.implementation.createDocument(null, "opml");
+        const root = xml.documentElement;
+        root.setAttribute("version", "2.0");
+        const head = root.appendChild(xml.createElement("head"));
+        head.appendChild(xml.createElement("title")).textContent =
+            "feedfold demo";
+        const body = root.appendChild(xml.createElement("body"));
+        for (const feed of this.data.feeds) {
+            const outline = body.appendChild(xml.createElement("outline"));
+            outline.setAttribute("text", feed.title);
+            outline.setAttribute("title", feed.title);
+            outline.setAttribute("type", "rss");
+            outline.setAttribute("xmlUrl", feed.feedUrl);
+        }
+        return new XMLSerializer().serializeToString(xml);
     }
 
     invoke<K extends ApiOperation>(

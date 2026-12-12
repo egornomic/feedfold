@@ -8,10 +8,10 @@ eval "$(fnm env --shell bash)"
 fnm install "$(cat .node-version)"
 fnm use "$(cat .node-version)"
 if [ "$(npm --version)" != "12.1.0" ]; then
-  npm install --global npm@12.1.0 --ignore-scripts
+  node scripts/install-npm.mjs
 fi
 npm run install:profile -- main
-node node_modules/playwright/cli.js install --only-shell chromium
+node scripts/prepare-browser.mjs
 """
 
 [cleanup]

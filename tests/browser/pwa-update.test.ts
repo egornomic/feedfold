@@ -1,10 +1,9 @@
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { build, type Plugin } from "vite";
-import { VitePWA } from "vite-plugin-pwa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -15,11 +14,10 @@ import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 const legacyEntry = `
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { useRegisterSW } from "virtual:pwa-register/react";
+const registration = navigator.serviceWorker.register("/sw.js");
 import { App } from "./app/app";
 function Updates() {
-  const { needRefresh: [ready], updateServiceWorker } = useRegisterSW();
-  return ready ? <button onClick={() => void updateServiceWorker()}>Update</button> : null;
+  return <button onClick={async () => (await registration).waiting?.postMessage("activate")}>Update</button>;
 }
 createRoot(document.getElementById("root")).render(
   <StrictMode><App /><Updates /></StrictMode>
@@ -58,16 +56,23 @@ beforeAll(async () => {
       configFile: false,
       logLevel: "silent",
       define: { "import.meta.env.DEV": false, "import.meta.env.PROD": true },
-      plugins: [
-        previousContract(true, release === "legacy"),
-        react(),
-        VitePWA({
-          registerType: "prompt",
-          workbox: { clientsClaim: true, globPatterns: ["**/*.{js,css,html,png}"] },
-        }),
-      ],
+      plugins: [previousContract(true, release === "legacy"), react()],
       build: { outDir: join(directory, release) },
     });
+    await writeFile(
+      join(directory, release, "sw.js"),
+      `
+      const cache = caches.open("${release}");
+      self.addEventListener("install", event => event.waitUntil(cache.then(c => c.add("/index.html"))));
+      self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+      self.addEventListener("message", event => {
+        if (event.data === "activate") self.skipWaiting();
+      });
+      self.addEventListener("fetch", event => {
+        if (event.request.mode === "navigate") event.respondWith(cache.then(c => c.match("/index.html")));
+      });
+    `,
+    );
   }
   for (const release of ["crashed", "current"]) {
     await build({
@@ -215,6 +220,34 @@ describe("release recovery against the current API", () => {
       await context.close();
     }
   }, 20_000);
+
+  it("serves the cached reader shell offline without caching account data", async () => {
+    await deploy("current");
+    const context = await returningBrowser();
+    try {
+      const page = await context.newPage();
+      await page.goto("/articles/unread");
+      await controlled(page);
+      await page.reload();
+      await expectReader(page);
+      await context.setOffline(true);
+      const shell = await page.goto("/articles/saved", { waitUntil: "domcontentloaded" });
+      expect(shell?.fromServiceWorker()).toBe(true);
+      expect(shell?.ok()).toBe(true);
+      expect(
+        await page.evaluate(async () => {
+          try {
+            await fetch("/api/bootstrap");
+            return true;
+          } catch {
+            return false;
+          }
+        }),
+      ).toBe(false);
+    } finally {
+      await context.close();
+    }
+  });
 
   it("opens the current homepage and reader in fresh browsers without a reload loop", async () => {
     await deploy("current");

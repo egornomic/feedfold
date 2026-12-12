@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { Page } from "playwright-core";
 import { expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { browser, context, database, open, origin } from "./reader-browser-fixture.js";

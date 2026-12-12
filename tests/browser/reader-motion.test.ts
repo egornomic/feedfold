@@ -1,4 +1,4 @@
-import type { CDPSession } from "playwright";
+import type { CDPSession } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { backlog, browser, context, database, open, origin } from "./reader-browser-fixture.js";
 

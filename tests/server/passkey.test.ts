@@ -1,5 +1,5 @@
 import type { AddressInfo } from "node:net";
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";

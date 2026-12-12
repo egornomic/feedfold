@@ -6,7 +6,6 @@ import {
     useLayoutEffect,
     useState,
 } from "react";
-import { useStore } from "zustand";
 import { assert } from "../../shared/assert";
 import {
     applyReaderAppearance,
@@ -14,6 +13,7 @@ import {
     followReaderPreferences,
 } from "../features/reader/reader-preferences";
 import { createInterfaceStore } from "./interface-state";
+import { useStore } from "./store.js";
 
 type SessionStores = {
     interface: ReturnType<typeof createInterfaceStore>;

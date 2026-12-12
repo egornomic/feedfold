@@ -2,8 +2,8 @@ FROM \
 node:24.18.0-bookworm-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d \
     AS toolchain
 WORKDIR /app
-# Bootstrap only the pinned package manager, with all of its lifecycle hooks disabled.
-RUN npm install --global npm@12.1.0 --ignore-scripts && test "$(npm --version)" = 12.1.0
+COPY scripts/install-npm.mjs scripts/verified-download.mjs scripts/run-command.mjs ./scripts/
+RUN node scripts/install-npm.mjs && test "$(npm --version)" = 12.1.0 && rm -rf .npm-cache
 
 FROM toolchain AS web
 COPY .npmrc ./
@@ -13,11 +13,7 @@ RUN npm ci && node scripts/verify-dependencies.mjs web
 COPY . .
 RUN npm run build:client && npm run build:demo
 
-FROM toolchain AS native-build
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
-
-FROM native-build AS server
+FROM toolchain AS server
 COPY .npmrc ./
 COPY environments/server/package.json environments/server/package-lock.json ./
 COPY scripts/verify-dependencies.mjs ./scripts/
@@ -25,21 +21,22 @@ RUN npm ci && node scripts/verify-dependencies.mjs server
 COPY . .
 RUN npm run build:server
 
-FROM native-build AS production-dependencies
+FROM toolchain AS production-dependencies
 COPY .npmrc ./
 COPY environments/server/package.json environments/server/package-lock.json ./
 COPY scripts/verify-dependencies.mjs ./scripts/
 RUN npm ci --omit=dev && node scripts/verify-dependencies.mjs server --omit-dev
 
-FROM toolchain AS browser-runtime
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-# Keep browser downloads independent of application dependencies and source changes.
-RUN npm install --prefix /opt/browser --ignore-scripts --no-package-lock playwright@1.62.0 \
-    && node /opt/browser/node_modules/playwright/cli.js install --with-deps --only-shell chromium \
-    && rm -rf /opt/browser /var/lib/apt/lists/* \
-    && chown -R node:node /ms-playwright
+FROM production-dependencies AS browser
+RUN apt-get update && apt-get install -y --no-install-recommends unzip
+COPY scripts/prepare-browser.mjs ./scripts/
+RUN PLAYWRIGHT_BROWSERS_PATH=/ms-playwright node scripts/prepare-browser.mjs
 
-FROM browser-runtime AS runtime
+FROM toolchain AS runtime
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN --mount=from=production-dependencies,source=/app/node_modules,target=/app/node_modules \
+    node node_modules/playwright-core/cli.js install-deps chromium && rm -rf /var/lib/apt/lists/*
+COPY --from=browser /ms-playwright /ms-playwright
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \

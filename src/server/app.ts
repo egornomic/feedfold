@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import fastifyStatic from "@fastify/static";
 import Fastify, {
     type FastifyInstance,
     type FastifyReply,
@@ -37,6 +36,7 @@ import { youtubeRoutes } from "./features/youtube/routes.js";
 import type { YouTubeService } from "./features/youtube/service.js";
 import { registerOperationalLogging } from "./logging.js";
 import { responsePolicies } from "./response-policy.js";
+import { registerFiles, sendFile } from "./static-files.js";
 
 export interface AppServices extends ApplicationServices {
     authService: AuthService;
@@ -45,18 +45,6 @@ export interface AppServices extends ApplicationServices {
     demoDir?: string;
     logger?: FastifyServerOptions["logger"];
     publicOrigin?: string;
-}
-
-function staticHeaders(reply: FastifyReply, path: string): void {
-    if (
-        path.endsWith("sw.js") ||
-        path.endsWith(".html") ||
-        path.endsWith("security.txt")
-    ) {
-        reply.header("Cache-Control", "no-cache");
-    } else if (/[/\\]assets[/\\][^/\\]+-[\w-]{8}\.[\w]+$/.test(path)) {
-        reply.header("Cache-Control", "public, max-age=31536000, immutable");
-    }
 }
 
 export async function createApp(
@@ -293,11 +281,9 @@ export async function createApp(
 
     // biome-ignore-end lint/nursery/noMisusedPromises: End of async plugin registrations.
 
-    if (
-        services.staticDir &&
-        existsSync(join(services.staticDir, "index.html"))
-    ) {
-        const homepagePath = join(services.staticDir, "index.html");
+    const { staticDir } = services;
+    if (staticDir && existsSync(join(staticDir, "index.html"))) {
+        const homepagePath = join(staticDir, "index.html");
         const sendHomepage = async (reply: FastifyReply) => {
             const homepageHtml = await readFile(homepagePath, "utf8");
             const homepage = services.publicOrigin
@@ -321,9 +307,7 @@ export async function createApp(
             });
         }
         app.get("/.well-known/security.txt", (_request, reply) =>
-            reply
-                .type("text/plain; charset=utf-8")
-                .sendFile(".well-known/security.txt"),
+            sendFile(reply, staticDir, ".well-known/security.txt"),
         );
         app.get("/robots.txt", (_request, reply) =>
             reply
@@ -339,7 +323,7 @@ export async function createApp(
         );
         for (const page of ["privacy", "terms"]) {
             app.get(`/${page}`, (_request, reply) =>
-                reply.sendFile(`legal/${page}.html`),
+                sendFile(reply, staticDir, `legal/${page}.html`),
             );
             app.get(`/${page}/`, (_request, reply) =>
                 reply.redirect(`/${page}`, 308),
@@ -355,25 +339,19 @@ export async function createApp(
             app.get("/demo", (_request, reply) =>
                 reply.redirect("/demo/", 308),
             );
-            await app.register(fastifyStatic, {
-                root: demoDir,
-                prefix: "/demo/",
-                wildcard: false,
-                decorateReply: false,
-                setHeaders: staticHeaders,
-            });
+            await registerFiles(app, demoDir, "/demo/");
+            for (const path of ["/demo/", "/demo/index.html"]) {
+                app.get(path, (_request, reply) =>
+                    sendFile(reply, demoDir, "index.html"),
+                );
+            }
         }
-        await app.register(fastifyStatic, {
-            root: services.staticDir,
-            wildcard: false,
-            globIgnore: ["index.html"],
-            setHeaders: staticHeaders,
-        });
+        await registerFiles(app, staticDir, "/");
         app.setNotFoundHandler((request, reply) => {
             const pathname = request.url.split("?", 1)[0] ?? "";
             if (request.method === "GET" || request.method === "HEAD") {
                 if (demoDir && matchAppRoute(pathname, "", "/demo")) {
-                    return reply.sendFile("index.html", demoDir);
+                    return sendFile(reply, demoDir, "index.html");
                 }
                 if (matchAppRoute(pathname, "", "/")) {
                     return sendHomepage(reply);

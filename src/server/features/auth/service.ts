@@ -1,10 +1,4 @@
-import {
-    createHash,
-    createHmac,
-    randomBytes,
-    scryptSync,
-    timingSafeEqual,
-} from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
     type AuthenticationResponseJSON,
     type AuthenticatorTransportFuture,
@@ -14,7 +8,6 @@ import {
     verifyAuthenticationResponse,
     verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import argon2 from "argon2";
 import type { PasskeySummary } from "../../../shared/api/operations.js";
 import {
     INVITE_CODE_ALPHABET,
@@ -32,6 +25,7 @@ import {
     accountActivityTouchBefore,
 } from "../../account-activity.js";
 import { ApplicationApiError, OperationForbiddenError } from "../../errors.js";
+import { hashPassword, needsRehash, verifyPassword } from "./password.js";
 import type {
     AuthRepository,
     StoredAuthChallenge,
@@ -44,13 +38,6 @@ const SESSION_COOKIE = "feedfold_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const CHALLENGE_SECONDS = 60 * 5;
 const PENDING_REGISTRATION_SECONDS = 60 * 5;
-const ARGON2_OPTIONS = {
-    type: argon2.argon2id,
-    memoryCost: 19_456,
-    timeCost: 2,
-    parallelism: 1,
-} as const;
-
 export interface LoginSession {
     token: string;
     user: AuthenticatedUser;
@@ -90,34 +77,6 @@ const DEFAULT_RATE_LIMITS: AuthRateLimitOptions = {
     loginPerAccount: { attempts: 10, windowMs: 15 * 60_000 },
     stepUp: { attempts: 10, windowMs: 15 * 60_000 },
 };
-
-async function hashPassword(password: string): Promise<string> {
-    return argon2.hash(password, ARGON2_OPTIONS);
-}
-
-async function verifyPassword(
-    password: string,
-    stored: string,
-): Promise<boolean> {
-    if (stored.startsWith("$argon2id$")) {
-        try {
-            return await argon2.verify(stored, password);
-        } catch {
-            return false;
-        }
-    }
-    const [algorithm, saltValue, digestValue] = stored.split("$");
-    if (algorithm !== "scrypt" || !saltValue || !digestValue) {
-        return false;
-    }
-    const expected = Buffer.from(digestValue, "base64url");
-    const actual = scryptSync(
-        password,
-        Buffer.from(saltValue, "base64url"),
-        expected.length,
-    );
-    return timingSafeEqual(actual, expected);
-}
 
 function tokenHash(token: string): string {
     return createHash("sha256").update(token).digest("base64url");
@@ -562,10 +521,7 @@ export class AuthService {
         ) {
             return null;
         }
-        if (
-            !row.passwordHash.startsWith("$argon2id$") ||
-            argon2.needsRehash(row.passwordHash, ARGON2_OPTIONS)
-        ) {
+        if (needsRehash(row.passwordHash)) {
             this.repository.upgradePasswordHash(
                 row.id,
                 await hashPassword(password),

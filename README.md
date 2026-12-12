@@ -53,7 +53,7 @@ Packaging consumes the built files in `dist/` and creates unsigned artifacts. ma
 
 ### Choose a dependency installation
 
-Use Node.js 24.18.0 and npm 12.1.0. Install the pinned npm once with `npm install --global npm@12.1.0 --ignore-scripts`.
+Use Node.js 24.18.0 and npm 12.1.0. Run `node scripts/install-npm.mjs` once. The script checks the npm archive against its SHA-256 checksum before installation.
 
 | Purpose | Clean install | Available commands |
 | :--- | :--- | :--- |
@@ -67,7 +67,9 @@ To switch profiles, run the install command for the new profile. It uses the pro
 
 The main, server, and web profiles exclude Electron tools. The desktop profile includes Electron. The packaging profile includes Electron and the packager. It uses the files built with the desktop profile. Docker installs server build, browser build, and production dependencies in separate stages. The production check rejects development dependencies.
 
-npm allows install scripts for the pinned versions of Argon2 and esbuild in profiles that use them. It blocks the SQLite, file-watcher, and Windows installer scripts. SQLite uses prebuilt binaries. A new install hook makes the install fail until it is reviewed. Electron's separate installer verifies the runtime against the checksums in its pinned package. CI checks registry signatures and vulnerability advisories.
+Each profile blocks all known dependency install scripts. An unreviewed install script stops the installation. SQLite and esbuild use prebuilt binaries. The profile installer checks npm registry signatures before it runs the Electron installer. Electron checks its runtime against the checksums in the pinned package. CI also checks for security advisories and verifies the Linux packages before the Docker build.
+
+For local browser tests and JavaScript web feeds, run `node scripts/prepare-browser.mjs` after you install the main or server profile. This command requires `unzip` and verifies the Chromium archive before extraction. Repeat it when the Playwright version changes. Docker and the macOS app prepare Chromium automatically.
 
 Desktop data is stored at `~/Library/Application Support/feedfold/feedfold.db`. Provider API keys are encrypted using secure storage in macOS before they enter SQLite. Feed refreshes continue while the app is running; use **feedfold → Quit feedfold** or <kbd>⌘Q</kbd> to stop it completely.
 

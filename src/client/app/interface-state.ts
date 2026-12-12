@@ -1,4 +1,3 @@
-import { createStore } from "zustand/vanilla";
 import type { Feed, Folder } from "../../shared/types";
 import type {
     FeedActionHandler,
@@ -6,6 +5,7 @@ import type {
     ManagementRequest,
 } from "../features/feeds/feed-management";
 import type { AnimationOrigin } from "../ui/motion";
+import { createStore } from "./store.js";
 
 interface InterfaceState {
     navOpen: boolean;
@@ -20,7 +20,7 @@ interface InterfaceState {
 }
 
 export function createInterfaceStore() {
-    return createStore<InterfaceState>()((set) => ({
+    return createStore<InterfaceState>((set) => ({
         navOpen: false,
         shortcutHelpOpen: false,
         shortcutHelpOrigin: undefined,

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
-import { type BrowserContext, chromium } from "playwright";
+import { type BrowserContext, chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type * as vault from "../../src/client/api/ai-vault.js";
 import type { api } from "../../src/client/api/api.js";

@@ -9,7 +9,7 @@
     "moduleResolution": "Bundler",
     "isolatedModules": true,
     "jsx": "react-jsx",
-    "types": ["vite/client", "vite-plugin-pwa/react"]
+    "types": ["vite/client"]
   },
   "include": ["src/client", "src/demo", "src/shared", "vite.config.ts"]
 }

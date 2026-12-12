@@ -6,7 +6,7 @@ import {
     type Page,
     errors as playwrightErrors,
     type Request,
-} from "playwright";
+} from "playwright-core";
 import type { WebFeedConfig } from "../../../../shared/types.js";
 import {
     type PinnedAddress,

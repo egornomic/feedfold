@@ -2,7 +2,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import fastifyStatic from "@fastify/static";
 import {
   _electron,
   type Browser,
@@ -10,11 +9,12 @@ import {
   chromium,
   type ElectronApplication,
   type Page,
-} from "playwright";
+} from "playwright-core";
 import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import { registerFiles } from "../../src/server/static-files.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { startBrowserServer } from "./vite-server.js";
@@ -68,10 +68,11 @@ beforeAll(async () => {
     wav.writeUInt32LE(samples * 2, 40);
     return reply.type("audio/wav").send(wav);
   });
-  await server.app.register(fastifyStatic, {
-    root: fileURLToPath(new URL("../fixtures/", import.meta.url)),
-    prefix: "/test-media/",
-  });
+  await registerFiles(
+    server.app,
+    fileURLToPath(new URL("../fixtures/", import.meta.url)),
+    "/test-media/",
+  );
   server.app.get("/player", async (_request, reply) =>
     reply
       .header("X-Frame-Options", "SAMEORIGIN")

@@ -1,5 +1,5 @@
-import { createStore } from "zustand/vanilla";
 import type { ReadingMode } from "../../../shared/types.js";
+import { createStore } from "../../app/store.js";
 import {
     type ColorPalette,
     DEFAULT_COLOR_PALETTE,
@@ -157,7 +157,7 @@ export function createReaderPreferencesStore(
     userId: string,
     storage = window.localStorage,
 ) {
-    const store = createStore<ReaderPreferencesState>()((set) => ({
+    const store = createStore<ReaderPreferencesState>((set) => ({
         ...storedPreferences(userId, storage),
         setReadingMode: (readingMode) => set({ readingMode }),
         setTheme: (theme) => set({ theme }),
@@ -178,7 +178,6 @@ export function createReaderPreferencesStore(
             })),
     }));
 
-    // Keep the account's existing storage format; Zustand is the only in-memory owner.
     store.subscribe((state) => {
         const values = {
             "reading-mode": state.readingMode,

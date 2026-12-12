@@ -1,12 +1,15 @@
+import { createHash } from "node:crypto";
+import { glob, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import {
+    build,
     defineConfig,
     type Plugin,
     type PreviewServer,
     type ViteDevServer,
 } from "vite";
-import { VitePWA } from "vite-plugin-pwa";
 import { socialUrlMetadata } from "./src/shared/social-metadata";
 
 const apiOrigin =
@@ -16,7 +19,6 @@ const demoMode = process.env.VITE_FEEDFOLD_DEMO === "true";
 const appBasePath = demoMode ? "/demo" : "";
 const appBaseUrl = `${appBasePath}/`;
 const appUrl = (path: string) => `${appBasePath}${path}`;
-const apiPathPattern = `${appBasePath}/(?:api|health)(?:/|$)`;
 const stripBasePath = (path: string) => path.slice(appBasePath.length) || "/";
 const demoApiPath = fileURLToPath(
     new URL("./src/demo/api.ts", import.meta.url),
@@ -90,7 +92,121 @@ function socialMetadataPlugin(): Plugin {
     };
 }
 
-export default defineConfig(({ command }) => ({
+function readerPwa(): Plugin {
+    const manifest = {
+        id: appBaseUrl,
+        name: "feedfold",
+        short_name: "feedfold",
+        description: demoMode
+            ? "Explore feedfold with a curated, interactive demo."
+            : "A quiet, keyboard-first, self-hosted feed reader.",
+        start_url: appBaseUrl,
+        scope: appBaseUrl,
+        display: "standalone",
+        categories: ["news", "productivity"],
+        background_color: "#0e0f0e",
+        theme_color: "#0e0f0e",
+        icons: [
+            {
+                src: appUrl("/icons/pwa-192.png"),
+                sizes: "192x192",
+                type: "image/png",
+                purpose: "any",
+            },
+            {
+                src: appUrl("/icons/pwa-512.png"),
+                sizes: "512x512",
+                type: "image/png",
+                purpose: "any maskable",
+            },
+        ],
+        shortcuts: [
+            {
+                name: "Unread articles",
+                short_name: "Unread",
+                url: appUrl("/articles/unread"),
+                icons: [
+                    {
+                        src: appUrl("/icons/pwa-192.png"),
+                        sizes: "192x192",
+                    },
+                ],
+            },
+            {
+                name: "Saved articles",
+                short_name: "Saved",
+                url: appUrl("/articles/saved"),
+                icons: [
+                    {
+                        src: appUrl("/icons/pwa-192.png"),
+                        sizes: "192x192",
+                    },
+                ],
+            },
+        ],
+    };
+    return {
+        name: "feedfold-pwa",
+        apply: "build",
+        transformIndexHtml() {
+            return [
+                {
+                    tag: "link",
+                    attrs: {
+                        rel: "manifest",
+                        href: appUrl("/manifest.webmanifest"),
+                    },
+                },
+            ];
+        },
+        async writeBundle({ dir }) {
+            if (!dir) {
+                throw new Error("Missing browser build directory.");
+            }
+            await writeFile(
+                join(dir, "manifest.webmanifest"),
+                JSON.stringify(manifest),
+            );
+            const entries = [];
+            const lazy =
+                /\/(feeds|add-feed|rules|settings|shortcut-help|context-dialog|web-feed-setup|folder-form|rule-form|ai-markdown|auto-render|katex)-[^/]+\.(js|css)$/;
+            for await (const path of glob(
+                ["index.html", "icons/*.png", "assets/*.{js,css}"],
+                { cwd: dir },
+            )) {
+                if (!lazy.test(path)) {
+                    const revision = path.startsWith("assets/")
+                        ? null
+                        : createHash("sha256")
+                              .update(await readFile(join(dir, path)))
+                              .digest("hex");
+                    entries.push({ url: appBaseUrl + path, revision });
+                }
+            }
+            entries.sort((a, b) => a.url.localeCompare(b.url));
+            await build({
+                configFile: false,
+                publicDir: false,
+                define: {
+                    __PRECACHE__: JSON.stringify(entries),
+                    "process.env.NODE_ENV": JSON.stringify("production"),
+                },
+                build: {
+                    outDir: dir,
+                    emptyOutDir: false,
+                    lib: {
+                        entry: "src/client/worker.ts",
+                        formats: ["iife"],
+                        name: "FeedfoldWorker",
+                        fileName: () => "sw.js",
+                    },
+                },
+            });
+        },
+    };
+}
+
+export default defineConfig(({ command, mode }) => ({
     base: appBaseUrl,
     resolve: {
         alias:
@@ -119,101 +235,7 @@ export default defineConfig(({ command }) => ({
             configurePreviewServer: legalPages,
         },
         react(),
-        VitePWA({
-            registerType: "autoUpdate",
-            injectRegister: false,
-            manifest: {
-                id: appBaseUrl,
-                name: "feedfold",
-                short_name: "feedfold",
-                description: demoMode
-                    ? "Explore feedfold with a curated, interactive demo."
-                    : "A quiet, keyboard-first, self-hosted feed reader.",
-                start_url: appBaseUrl,
-                scope: appBaseUrl,
-                display: "standalone",
-                categories: ["news", "productivity"],
-                background_color: "#0e0f0e",
-                theme_color: "#0e0f0e",
-                icons: [
-                    {
-                        src: appUrl("/icons/pwa-192.png"),
-                        sizes: "192x192",
-                        type: "image/png",
-                        purpose: "any",
-                    },
-                    {
-                        src: appUrl("/icons/pwa-512.png"),
-                        sizes: "512x512",
-                        type: "image/png",
-                        purpose: "any maskable",
-                    },
-                ],
-                shortcuts: [
-                    {
-                        name: "Unread articles",
-                        short_name: "Unread",
-                        url: appUrl("/articles/unread"),
-                        icons: [
-                            {
-                                src: appUrl("/icons/pwa-192.png"),
-                                sizes: "192x192",
-                            },
-                        ],
-                    },
-                    {
-                        name: "Saved articles",
-                        short_name: "Saved",
-                        url: appUrl("/articles/saved"),
-                        icons: [
-                            {
-                                src: appUrl("/icons/pwa-192.png"),
-                                sizes: "192x192",
-                            },
-                        ],
-                    },
-                ],
-            },
-            workbox: {
-                clientsClaim: true,
-                skipWaiting: true,
-                importScripts: [appUrl("/sw-reload.js")],
-                globPatterns: ["**/*.{js,css,html,png}"],
-                globIgnores: [
-                    "og.png",
-                    "legal/**",
-                    "**/{feeds,add-feed,rules,settings,shortcut-" +
-                        "help,context-dialog,web-feed-setup,folder-form,rule-" +
-                        "form,ai-markdown,auto-render,katex}-*.{js,css}",
-                ],
-                runtimeCaching: [
-                    {
-                        urlPattern: ({ url, sameOrigin }) =>
-                            sameOrigin &&
-                            /\/assets\/[^/]+-[\w-]{8}\.\w+$/.test(url.pathname),
-                        handler: "CacheFirst",
-                        options: {
-                            cacheName: `feedfold${appBasePath}-assets`,
-                            expiration: {
-                                maxEntries: 100,
-                                maxAgeSeconds: 31_536_000,
-                            },
-                        },
-                    },
-                ],
-                navigateFallback: appUrl("/index.html"),
-                navigateFallbackDenylist: [
-                    new RegExp(`^${appBasePath}/og\\.png(?:\\?|$)`),
-                    new RegExp(
-                        `^${appBasePath}/\\.well-known/security\\.txt(?:\\?|$)`,
-                    ),
-                    /^\/robots\.txt$/,
-                    new RegExp(`^${appBasePath}/(?:privacy|terms)(?:/|$)`),
-                    new RegExp(`^${apiPathPattern}`),
-                    ...(!demoMode ? [/^\/demo(?:\/|$)/] : []),
-                ],
-            },
-        }),
+        mode !== "desktop" && readerPwa(),
         socialMetadataPlugin(),
     ],
     root: ".",

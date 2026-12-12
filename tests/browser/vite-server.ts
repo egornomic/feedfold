@@ -1,12 +1,11 @@
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
-import { VitePWA } from "vite-plugin-pwa";
 
 export async function startBrowserServer(
   directory: string,
   apiOrigin: string,
-  { pwa = true, extraRoutes = [] }: { pwa?: boolean; extraRoutes?: string[] } = {},
+  { extraRoutes = [] }: { extraRoutes?: string[] } = {},
 ) {
   const proxy = Object.fromEntries(
     ["/api", ...extraRoutes].map((path) => [path, { target: apiOrigin }]),
@@ -15,7 +14,7 @@ export async function startBrowserServer(
   const port = 5173 + Number(process.env.VITEST_POOL_ID);
   const vite = await createServer({
     configFile: false,
-    plugins: [react(), pwa && VitePWA()],
+    plugins: [react()],
     cacheDir: join(directory, "vite"),
     // Keep HTML test reports out of each worker's dependency scan.
     optimizeDeps: { entries: ["index.html"] },

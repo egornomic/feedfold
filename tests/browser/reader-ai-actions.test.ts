@@ -3,7 +3,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
@@ -70,7 +70,7 @@ beforeAll(async () => {
     authService: new AuthService(database.auth, 20, { registrationMode: "open" }),
   });
   const apiOrigin = await app.listen({ host: "127.0.0.1", port: 0 });
-  ({ vite, origin } = await startBrowserServer(directory, apiOrigin, { pwa: false }));
+  ({ vite, origin } = await startBrowserServer(directory, apiOrigin));
   browser = await chromium.launch({ headless: true });
   context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });
   const registered = await context.request.post("/api/auth/register", {
