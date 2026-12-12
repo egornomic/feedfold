@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 import { expect, it } from "vitest";
 import { copyText } from "../../src/client/platform/clipboard.js";
 

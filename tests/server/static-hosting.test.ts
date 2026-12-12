@@ -74,6 +74,23 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
     await rm(directory, { recursive: true, force: true });
   });
 
+  it("serves partial downloads and lets browsers reuse an unchanged asset", async () => {
+    const url = "/assets/app.css";
+    const original = await app.inject({ method: "GET", url });
+    const partial = await app.inject({ method: "GET", url, headers: { range: "bytes=0-3" } });
+    expect(partial.statusCode).toBe(206);
+    expect(partial.body).toBe("body");
+    expect(partial.headers["content-range"]).toBe(`bytes 0-3/${original.body.length}`);
+
+    const unchanged = await app.inject({
+      method: "GET",
+      url,
+      headers: { "if-none-match": String(original.headers.etag) },
+    });
+    expect(unchanged.statusCode).toBe(304);
+    expect(unchanged.body).toBe("");
+  });
+
   it("serves crawler rules and the configured sitemap location", async () => {
     for (const method of ["GET", "HEAD"] as const) {
       const robots = await app.inject({ method, url: "/robots.txt" });

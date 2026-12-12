@@ -15,6 +15,9 @@ describe("static demo data", () => {
       id: 1,
       input: { title: 'News & "ideas" <today>', feedUrl: "https://example.test/rss?a=1&b=2" },
     });
+    const { window } = new JSDOM();
+    vi.stubGlobal("document", window.document);
+    vi.stubGlobal("XMLSerializer", window.XMLSerializer);
     const dom = new JSDOM(store.invoke("exportOpml", undefined), {
       contentType: "application/xml",
     });
@@ -34,6 +37,7 @@ describe("static demo data", () => {
       );
     } finally {
       dom.window.close();
+      window.close();
     }
   });
 

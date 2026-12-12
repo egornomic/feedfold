@@ -6,5 +6,5 @@
     "moduleResolution": "NodeNext",
     "types": ["node", "electron"]
   },
-  "include": ["src/desktop", "src/server", "src/shared"]
+  "include": ["src/desktop", "src/server/**/*.d.ts", "src/shared"]
 }

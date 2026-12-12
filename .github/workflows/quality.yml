@@ -79,11 +79,10 @@ jobs:
             environments/desktop/package-lock.json
             environments/packaging/package-lock.json
       - name: Set up pinned npm
-        run: npm install --global npm@12.1.0 --ignore-scripts
+        run: node scripts/install-npm.mjs
       - name: Build and test desktop development installation
         run: |
           npm run install:profile -- desktop
-          npm audit signatures --prefix environments/desktop
           npm audit --audit-level=high --prefix environments/desktop
           npm run typecheck:desktop
           npm run build:desktop
@@ -91,7 +90,6 @@ jobs:
       - name: Create unsigned package from built source
         run: |
           npm run install:profile -- packaging
-          npm audit signatures --prefix environments/packaging
           npm audit --audit-level=high --prefix environments/packaging
           if [[ "$GITHUB_REF" == refs/heads/master ]]; then
             npm run desktop:package

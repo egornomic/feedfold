@@ -46,7 +46,10 @@ if (["main", "server", "web"].includes(profile)) {
 }
 if (
     profile === "desktop" &&
-    installed.some(({ name }) => name === "electron-builder")
+    packagingTools.some(
+        ({ name }) =>
+            !name.startsWith("@electron/") || name === "@electron/asar",
+    )
 ) {
     throw new Error("Desktop development contains the packaging tool.");
 }

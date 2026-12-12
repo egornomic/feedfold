@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +16,7 @@ import {
     screen,
     shell,
 } from "electron";
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 import { ApplicationApi, LOCAL_USER_ID } from "../server/application-api.js";
 import { applicationError } from "../server/application-error.js";
 import { ApplicationApiError } from "../server/errors.js";
@@ -73,50 +73,12 @@ type WindowState = {
 };
 
 function desktopBrowserExecutable(): string {
-    const browserRoot = app.isPackaged
-        ? join(
-              process.resourcesPath,
-              "app.asar.unpacked",
-              "node_modules",
-              "playwright-core",
-              ".local-browsers",
-          )
-        : join(
-              app.getAppPath(),
-              "node_modules",
-              "playwright-core",
-              ".local-browsers",
-          );
-    const revision = existsSync(browserRoot)
-        ? readdirSync(browserRoot).find((entry) =>
-              entry.startsWith("chromium_headless_shell-"),
-          )
-        : undefined;
-    if (revision) {
-        const platform =
-            process.platform === "darwin"
-                ? `mac-${process.arch}`
-                : process.platform === "win32"
-                  ? "win64"
-                  : "linux";
-        const executableName =
-            process.platform === "win32"
-                ? "headless_shell.exe"
-                : "chrome-headless-shell";
-        const executable = join(
-            browserRoot,
-            revision,
-            `chrome-headless-shell-${platform}`,
-            executableName,
-        );
-        if (existsSync(executable)) {
-            return executable;
-        }
-    }
-    if (!app.isPackaged) {
-        return chromium.executablePath();
-    }
-    throw new Error("The packaged web-feed browser is missing.");
+    return join(
+        app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "dist"),
+        "browser",
+        `chrome-headless-shell-mac-${process.arch}`,
+        "chrome-headless-shell",
+    );
 }
 
 function createDesktopRuntime() {

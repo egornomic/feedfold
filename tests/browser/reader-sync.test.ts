@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "playwright";
+import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { browser, context, database, origin } from "./reader-browser-fixture.js";

@@ -1,8 +1,7 @@
 import { type CSSProperties, lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
-import "@fontsource-variable/ibm-plex-sans/wght.css";
-import "@fontsource-variable/ibm-plex-sans/wght-italic.css";
+import "./fonts/plex.css";
 import { assert } from "../shared/assert";
 import { App } from "./app/app";
 import { ApplicationBoundary } from "./app/application-boundary";

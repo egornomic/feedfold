@@ -63,7 +63,7 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
       init?.signal?.addEventListener("abort", abort, { once: true });
       const response = await httpFetch(new URL(String(input), origin), {
         ...(init as HttpRequestInit),
-        headers,
+        headers: Object.fromEntries(headers),
         signal: controller.signal,
         dispatcher: requests,
       }).finally(() => init?.signal?.removeEventListener("abort", abort));

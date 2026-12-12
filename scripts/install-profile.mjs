@@ -15,14 +15,19 @@ if (process.versions.node !== manifest.default.engines.node) {
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 await run(npm, ["--version"]);
 const modules = join(projectPath, "node_modules");
-if (profile === "main") {
-    if ((await lstat(modules).catch(() => null))?.isSymbolicLink()) {
-        await rm(modules);
-    }
-    await run(npm, ["ci"]);
-} else {
-    const directory = join(projectPath, "environments", profile);
-    await run(npm, ["ci"], { cwd: directory });
+const directory =
+    profile === "main"
+        ? projectPath
+        : join(projectPath, "environments", profile);
+if (
+    profile === "main" &&
+    (await lstat(modules).catch(() => null))?.isSymbolicLink()
+) {
+    await rm(modules);
+}
+await run(npm, ["ci"], { cwd: directory });
+await run(npm, ["audit", "signatures"], { cwd: directory });
+if (profile !== "main") {
     await rm(modules, { recursive: true, force: true });
     await symlink(
         relative(projectPath, join(directory, "node_modules")),
