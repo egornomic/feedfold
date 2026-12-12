@@ -7,5 +7,5 @@
     "jsx": "react-jsx",
     "types": ["node"]
   },
-  "include": ["src/server", "src/shared", "tests", "vitest.config.ts"]
+  "include": ["src/server", "src/shared", "tests", ".codex/scripts", "vitest.config.ts"]
 }
