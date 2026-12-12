@@ -15,6 +15,7 @@ import {
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { serverIsReady } from "../../scripts/wait-for-server.mjs";
 
 const devCommand = ["npm", "run", "dev"];
 const startupTimeoutMs = 60_000;
@@ -125,19 +126,10 @@ function assertOwnedProcess(state) {
 }
 
 async function checkEndpoints(state) {
-    const [api, frontend] = await Promise.all(
-        [state.healthUrl, state.readyUrl].map(async (url) => {
-            try {
-                const response = await fetch(url, {
-                    signal: AbortSignal.timeout(1_500),
-                });
-                await response.body?.cancel();
-                return response.ok;
-            } catch {
-                return false;
-            }
-        }),
-    );
+    const [api, frontend] = await Promise.all([
+        serverIsReady(state.healthUrl),
+        serverIsReady(state.readyUrl),
+    ]);
     return { api, frontend };
 }
 
