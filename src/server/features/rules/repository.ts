@@ -14,7 +14,41 @@ import { InvalidRequestError } from "../../errors.js";
 import { now, parseArticleMedia, type Row, toBoolean } from "../shared.js";
 
 export class RuleRepository {
-    constructor(private readonly sqlite: Sqlite.Database) {}
+    private readonly findArticle;
+    private readonly inFolder;
+    private readonly findRule;
+    private readonly insertMatch;
+    private readonly markRead;
+
+    constructor(private readonly sqlite: Sqlite.Database) {
+        // Preparing these per article exhausts memory during a full rule rebuild.
+        this.findArticle = sqlite.prepare(
+            `SELECT article_search.*, articles.media_json, feeds.id AS feedId,
+                    feeds.folder_id, feeds.user_id AS userId
+             FROM feed_articles
+             JOIN articles ON articles.id = feed_articles.article_id
+             JOIN article_search ON article_search.rowid = articles.id
+             JOIN feeds ON feeds.id = feed_articles.feed_id
+             WHERE articles.id = ? AND feeds.id = ?`,
+        );
+        this.inFolder = sqlite.prepare(
+            `WITH RECURSIVE folder_tree(id) AS (
+                 SELECT id FROM folders WHERE id = ? AND user_id = ?
+                 UNION ALL
+                 SELECT folders.id FROM folders JOIN folder_tree ON folders.parent_id = folder_tree.id
+                 WHERE folders.user_id = ?
+             )
+             SELECT 1 FROM folder_tree WHERE id = ?`,
+        );
+        this.findRule = sqlite.prepare("SELECT * FROM rules WHERE id = ?");
+        this.insertMatch = sqlite.prepare(
+            `INSERT OR IGNORE INTO article_rule_matches (feed_id, article_id, rule_id)
+             VALUES (?, ?, ?)`,
+        );
+        this.markRead = sqlite.prepare(
+            "UPDATE feed_articles SET is_read = 1 WHERE feed_id = ? AND article_id = ?",
+        );
+    }
 
     listRules(userId: number): Rule[] {
         const rows = this.sqlite
@@ -321,17 +355,9 @@ export class RuleRepository {
         feedId: number,
         articleId: number,
     ): RuleArticle | null {
-        const article = this.sqlite
-            .prepare(
-                `SELECT article_search.*, articles.media_json, feeds.id AS feedId,
-                feeds.folder_id, feeds.user_id AS userId
-         FROM feed_articles
-         JOIN articles ON articles.id = feed_articles.article_id
-         JOIN article_search ON article_search.rowid = articles.id
-         JOIN feeds ON feeds.id = feed_articles.feed_id
-         WHERE articles.id = ? AND feeds.id = ?`,
-            )
-            .get(articleId, feedId) as Row | undefined;
+        const article = this.findArticle.get(articleId, feedId) as
+            | Row
+            | undefined;
         if (!article) {
             return null;
         }
@@ -345,22 +371,12 @@ export class RuleRepository {
             return null;
         }
         if (rule.folder_id !== null) {
-            const inScope = this.sqlite
-                .prepare(
-                    `WITH RECURSIVE folder_tree(id) AS (
-             SELECT id FROM folders WHERE id = ? AND user_id = ?
-             UNION ALL
-             SELECT folders.id FROM folders JOIN folder_tree ON folders.parent_id = folder_tree.id
-             WHERE folders.user_id = ?
-           )
-           SELECT 1 FROM folder_tree WHERE id = ?`,
-                )
-                .get(
-                    rule.folder_id,
-                    rule.user_id,
-                    rule.user_id,
-                    article.folder_id,
-                );
+            const inScope = this.inFolder.get(
+                rule.folder_id,
+                rule.user_id,
+                rule.user_id,
+                article.folder_id,
+            );
             if (!inScope) {
                 return null;
             }
@@ -381,9 +397,7 @@ export class RuleRepository {
         articleId: number,
         mode: "apply" | "matchesOnly" = "apply",
     ): void {
-        const rule = this.sqlite
-            .prepare("SELECT * FROM rules WHERE id = ?")
-            .get(ruleId) as Row | undefined;
+        const rule = this.findRule.get(ruleId) as Row | undefined;
         if (!rule) {
             return;
         }
@@ -400,21 +414,12 @@ export class RuleRepository {
         if (!matched) {
             return;
         }
-        const inserted = this.sqlite
-            .prepare(
-                `INSERT OR IGNORE INTO article_rule_matches (feed_id, article_id, rule_id)
-         VALUES (?, ?, ?)`,
-            )
-            .run(feedId, articleId, ruleId);
+        const inserted = this.insertMatch.run(feedId, articleId, ruleId);
         if (inserted.changes === 0 || mode === "matchesOnly") {
             return;
         }
         if (rule.enabled === 1 && rule.action === "mark_read") {
-            this.sqlite
-                .prepare(
-                    "UPDATE feed_articles SET is_read = 1 WHERE feed_id = ? AND article_id = ?",
-                )
-                .run(feedId, articleId);
+            this.markRead.run(feedId, articleId);
         }
     }
 }
