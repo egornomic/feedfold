@@ -21,7 +21,6 @@ import { ApplicationApi, LOCAL_USER_ID } from "../server/application-api.js";
 import { applicationError } from "../server/application-error.js";
 import { ApplicationApiError } from "../server/errors.js";
 import { createApplicationRuntime } from "../server/runtime/application-runtime.js";
-import { runtimeConfiguration } from "../server/runtime/configuration.js";
 import { DESKTOP_POLICY } from "../server/service-policy.js";
 import {
     API_OPERATIONS,
@@ -124,7 +123,6 @@ function createDesktopRuntime() {
     const shared = createApplicationRuntime({
         databasePath: resolve(join(app.getPath("userData"), "feedfold.db")),
         servicePolicy: DESKTOP_POLICY,
-        configuration: runtimeConfiguration(process.env),
         credentialCipher:
             !smokeTest && safeStorage.isEncryptionAvailable()
                 ? new DesktopCredentialCipher()

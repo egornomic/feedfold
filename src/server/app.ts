@@ -11,7 +11,6 @@ import Fastify, {
     LogController,
 } from "fastify";
 import { matchAppRoute } from "../shared/app-routes.js";
-import { normalizeBasePath } from "../shared/base-path.js";
 import {
     readerMutationRoutes,
     sharedReaderStateRoutes,
@@ -46,7 +45,6 @@ export interface AppServices extends ApplicationServices {
     demoDir?: string;
     logger?: FastifyServerOptions["logger"];
     publicOrigin?: string;
-    basePath?: string;
 }
 
 function staticHeaders(reply: FastifyReply, path: string): void {
@@ -64,7 +62,6 @@ function staticHeaders(reply: FastifyReply, path: string): void {
 export async function createApp(
     services: AppServices,
 ): Promise<FastifyInstance> {
-    const basePath = normalizeBasePath(services.basePath);
     // Offline navigation also uses the public entry document.
     const indexablePages = new Set(["/", "/index.html", "/privacy", "/terms"]);
     const app = Fastify({
@@ -229,7 +226,6 @@ export async function createApp(
     await app.register(youtubeRoutes, {
         youtube: services.youtubeService,
         userId,
-        basePath,
         authService: services.authService,
         publicOrigin: services.publicOrigin,
     });
@@ -307,7 +303,7 @@ export async function createApp(
             const homepage = services.publicOrigin
                 ? homepageHtml.replace(
                       "</head>",
-                      `${socialUrlMetadata(new URL(`${basePath}/`, services.publicOrigin).href)}` +
+                      socialUrlMetadata(`${services.publicOrigin}/`) +
                           "\n</head>",
                   )
                 : homepageHtml;
@@ -346,7 +342,7 @@ export async function createApp(
                 reply.sendFile(`legal/${page}.html`),
             );
             app.get(`/${page}/`, (_request, reply) =>
-                reply.redirect(`${basePath}/${page}`, 308),
+                reply.redirect(`/${page}`, 308),
             );
         }
         const demoDir =

@@ -7,18 +7,16 @@ import {
     type ViteDevServer,
 } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { normalizeBasePath } from "./src/shared/base-path";
 import { socialUrlMetadata } from "./src/shared/social-metadata";
 
 const apiOrigin =
     process.env.FEEDFOLD_DEV_API_ORIGIN ?? "http://127.0.0.1:43001";
 const devPort = Number(process.env.FEEDFOLD_DEV_PORT ?? 45173);
 const demoMode = process.env.VITE_FEEDFOLD_DEMO === "true";
-const appBasePath = normalizeBasePath(process.env.FEEDFOLD_BASE_PATH);
+const appBasePath = demoMode ? "/demo" : "";
 const appBaseUrl = `${appBasePath}/`;
 const appUrl = (path: string) => `${appBasePath}${path}`;
-const appBasePattern = appBasePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const apiPathPattern = `${appBasePattern}/(?:api|health)(?:/|$)`;
+const apiPathPattern = `${appBasePath}/(?:api|health)(?:/|$)`;
 const stripBasePath = (path: string) => path.slice(appBasePath.length) || "/";
 const demoApiPath = fileURLToPath(
     new URL("./src/demo/api.ts", import.meta.url),
@@ -205,12 +203,12 @@ export default defineConfig(({ command }) => ({
                 ],
                 navigateFallback: appUrl("/index.html"),
                 navigateFallbackDenylist: [
-                    new RegExp(`^${appBasePattern}/og\\.png(?:\\?|$)`),
+                    new RegExp(`^${appBasePath}/og\\.png(?:\\?|$)`),
                     new RegExp(
-                        `^${appBasePattern}/\\.well-known/security\\.txt(?:\\?|$)`,
+                        `^${appBasePath}/\\.well-known/security\\.txt(?:\\?|$)`,
                     ),
                     /^\/robots\.txt$/,
-                    new RegExp(`^${appBasePattern}/(?:privacy|terms)(?:/|$)`),
+                    new RegExp(`^${appBasePath}/(?:privacy|terms)(?:/|$)`),
                     new RegExp(`^${apiPathPattern}`),
                     ...(!demoMode ? [/^\/demo(?:\/|$)/] : []),
                 ],

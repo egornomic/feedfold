@@ -511,7 +511,7 @@ describe("account-owned Saved", () => {
   it("continues counting retained saves toward the account's storage limit", async () => {
     const { database, reader, feed, request } = await savedReader(
       ":memory:",
-      serverPolicy({ FEEDFOLD_QUOTA_ARTICLES_PER_ACCOUNT: "2" }),
+      serverPolicy({ articlesPerAccount: 2 }),
     );
     expect(() => database.quotas.assertAccountStorage(reader.user.id, 1)).toThrow("article limit");
     expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);

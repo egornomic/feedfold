@@ -102,7 +102,7 @@ describe("web-feed browser loading and network security", () => {
     const database = new AppDatabase(
       ":memory:",
       20,
-      serverPolicy({ FEEDFOLD_QUOTA_OUTBOUND_REQUESTS_CONCURRENT: "2" }),
+      serverPolicy({ outboundRequestsConcurrent: 2 }),
     );
     cleanups.push(async () => database.close());
     let active = 0;
@@ -143,7 +143,7 @@ describe("web-feed browser loading and network security", () => {
     const database = new AppDatabase(
       ":memory:",
       20,
-      serverPolicy({ FEEDFOLD_QUOTA_OUTBOUND_REQUESTS_CONCURRENT: "1" }),
+      serverPolicy({ outboundRequestsConcurrent: 1 }),
     );
     cleanups.push(async () => database.close());
     let scriptRequests = 0;

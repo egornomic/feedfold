@@ -238,11 +238,7 @@ describe("shared feed sources", () => {
   });
 
   it("delivers a shared refresh to eligible accounts when another account is full", async () => {
-    const database = new AppDatabase(
-      ":memory:",
-      20,
-      serverPolicy({ FEEDFOLD_QUOTA_ARTICLES_PER_ACCOUNT: "1" }),
-    );
+    const database = new AppDatabase(":memory:", 20, serverPolicy({ articlesPerAccount: 1 }));
     const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
     cleanups.push(() => database.close());
 

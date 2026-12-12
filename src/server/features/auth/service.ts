@@ -84,8 +84,8 @@ export interface AuthOptions {
 }
 
 const DEFAULT_RATE_LIMITS: AuthRateLimitOptions = {
-    registrationPerIp: { attempts: 10, windowMs: 60 * 60_000 },
-    registrationGlobal: { attempts: 100, windowMs: 60 * 60_000 },
+    registrationPerIp: { attempts: 5, windowMs: 60 * 60_000 },
+    registrationGlobal: { attempts: 20, windowMs: 60 * 60_000 },
     loginPerIp: { attempts: 50, windowMs: 15 * 60_000 },
     loginPerAccount: { attempts: 10, windowMs: 15 * 60_000 },
     stepUp: { attempts: 10, windowMs: 15 * 60_000 },

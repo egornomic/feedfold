@@ -6,10 +6,7 @@ import { youtubeConfiguration } from "./features/youtube/config.js";
 import { YouTubeService } from "./features/youtube/service.js";
 import { productionListenMessage, productionLogger } from "./logging.js";
 import { createApplicationRuntime } from "./runtime/application-runtime.js";
-import {
-    positiveInteger,
-    runtimeConfiguration,
-} from "./runtime/configuration.js";
+import { RUNTIME_CONFIGURATION } from "./runtime/configuration.js";
 import {
     registrationAccountCap,
     registrationMode,
@@ -47,92 +44,31 @@ function configuredPublicOrigin(value: string | undefined): string | undefined {
 }
 
 const host = process.env.HOST ?? "127.0.0.1";
-const port = positiveInteger(process.env.PORT, 3000, "PORT");
+const port = Number(process.env.PORT ?? 3000);
+if (!Number.isInteger(port) || port <= 0) {
+    throw new Error("PORT must be a positive integer");
+}
 const configuredDatabasePath = process.env.DATABASE_PATH;
 const databasePath = resolve(configuredDatabasePath ?? "./data/feedfold.db");
-const configuration = runtimeConfiguration(process.env);
 const staticDir = fileURLToPath(new URL("../client", import.meta.url));
 const demoDir = fileURLToPath(new URL("../demo", import.meta.url));
 const publicOrigin = configuredPublicOrigin(process.env.FEEDFOLD_PUBLIC_ORIGIN);
-const policy = serverPolicy(process.env);
-const registrationCooldownMinutes = positiveInteger(
-    process.env.FEEDFOLD_REGISTRATION_COOLDOWN_MINUTES,
-    60,
-    "FEEDFOLD_REGISTRATION_COOLDOWN_MINUTES",
-);
-const loginCooldownMinutes = positiveInteger(
-    process.env.FEEDFOLD_LOGIN_COOLDOWN_MINUTES,
-    15,
-    "FEEDFOLD_LOGIN_COOLDOWN_MINUTES",
-);
-const stepUpCooldownMinutes = positiveInteger(
-    process.env.FEEDFOLD_STEP_UP_COOLDOWN_MINUTES,
-    15,
-    "FEEDFOLD_STEP_UP_COOLDOWN_MINUTES",
-);
 
+const maxAccounts = registrationAccountCap(process.env.FEEDFOLD_MAX_ACCOUNTS);
 const runtime = createApplicationRuntime({
+    servicePolicy: serverPolicy({ registeredAccounts: maxAccounts || null }),
     databasePath,
-    configuration,
-    servicePolicy: policy,
     credentialCipher: null,
 });
 const { database } = runtime.services;
 const authService = new AuthService(
     database.auth,
-    configuration.pollIntervalMinutes,
+    RUNTIME_CONFIGURATION.pollIntervalMinutes,
     {
-        maxAccounts: registrationAccountCap(process.env.FEEDFOLD_MAX_ACCOUNTS),
+        maxAccounts,
         registrationMode: registrationMode(
             process.env.FEEDFOLD_REGISTRATION_MODE,
         ),
-        recentAuthenticationSeconds: positiveInteger(
-            process.env.FEEDFOLD_RECENT_AUTH_SECONDS,
-            300,
-            "FEEDFOLD_RECENT_AUTH_SECONDS",
-        ),
-        rateLimits: {
-            registrationPerIp: {
-                attempts: positiveInteger(
-                    process.env.FEEDFOLD_REGISTRATION_IP_LIMIT,
-                    10,
-                    "FEEDFOLD_REGISTRATION_IP_LIMIT",
-                ),
-                windowMs: registrationCooldownMinutes * 60_000,
-            },
-            registrationGlobal: {
-                attempts: positiveInteger(
-                    process.env.FEEDFOLD_REGISTRATION_GLOBAL_LIMIT,
-                    100,
-                    "FEEDFOLD_REGISTRATION_GLOBAL_LIMIT",
-                ),
-                windowMs: registrationCooldownMinutes * 60_000,
-            },
-            loginPerIp: {
-                attempts: positiveInteger(
-                    process.env.FEEDFOLD_LOGIN_IP_LIMIT,
-                    50,
-                    "FEEDFOLD_LOGIN_IP_LIMIT",
-                ),
-                windowMs: loginCooldownMinutes * 60_000,
-            },
-            loginPerAccount: {
-                attempts: positiveInteger(
-                    process.env.FEEDFOLD_LOGIN_ACCOUNT_LIMIT,
-                    10,
-                    "FEEDFOLD_LOGIN_ACCOUNT_LIMIT",
-                ),
-                windowMs: loginCooldownMinutes * 60_000,
-            },
-            stepUp: {
-                attempts: positiveInteger(
-                    process.env.FEEDFOLD_STEP_UP_LIMIT,
-                    10,
-                    "FEEDFOLD_STEP_UP_LIMIT",
-                ),
-                windowMs: stepUpCooldownMinutes * 60_000,
-            },
-        },
     },
 );
 const youtubeConfig = youtubeConfiguration(process.env, publicOrigin);
@@ -144,7 +80,6 @@ const youtubeService = youtubeConfig
       )
     : undefined;
 const app = await createApp({
-    basePath: process.env.FEEDFOLD_BASE_PATH ?? "/",
     ...(youtubeService ? { youtubeService } : {}),
     ...runtime.services,
     authService,

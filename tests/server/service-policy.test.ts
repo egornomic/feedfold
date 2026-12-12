@@ -26,8 +26,7 @@ afterEach(async () => {
 });
 
 describe("service policy", () => {
-  it("defaults to bounded server settings and closed registration", () => {
-    expect(serverPolicy({})).toEqual(DEFAULT_SERVER_POLICY);
+  it("defaults to closed registration with no available accounts", () => {
     expect(registrationMode()).toBe("closed");
     expect(registrationAccountCap(undefined)).toBe(0);
     expect(registrationAccountCap("invalid")).toBe(0);
@@ -38,7 +37,7 @@ describe("service policy", () => {
   it.each(["closed", "invite", "open"])(
     "keeps the account cap independent of %s registration",
     async (mode) => {
-      const database = new AppDatabase(":memory:", 20, serverPolicy({}));
+      const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
       try {
         const auth = new AuthService(database.auth, 20, {
           registrationMode: registrationMode(mode),
@@ -51,89 +50,71 @@ describe("service policy", () => {
     },
   );
 
-  it("configures every server limit independently", () => {
-    const policy = serverPolicy({
-      FEEDFOLD_MANUAL_REFRESH: "true",
-      FEEDFOLD_ACCOUNT_ACTIVITY_WINDOW_DAYS: "30",
-      FEEDFOLD_MAX_FEEDS_PER_ACCOUNT: "12",
-      FEEDFOLD_MAX_WEB_FEEDS_PER_ACCOUNT: "2",
-      FEEDFOLD_MAX_PENDING_REFRESHES: "50",
-    });
-    expect(policy).toEqual({
-      ...DEFAULT_SERVER_POLICY,
-      manualRefresh: true,
-      accountActivityWindowDays: 30,
-      maxFeedsPerAccount: 12,
-      maxWebFeedsPerAccount: 2,
-      maxPendingRefreshes: 50,
-    });
-    expect(serverPolicy({ FEEDFOLD_MAX_FEEDS_PER_ACCOUNT: "unlimited" })).toEqual({
-      ...DEFAULT_SERVER_POLICY,
-      maxFeedsPerAccount: null,
-    });
-  });
-
-  it.each(["0", "-1", "1.5", "", "no", "Infinity"])("rejects invalid limit %j", (value) => {
-    expect(() => serverPolicy({ FEEDFOLD_MAX_FEEDS_PER_ACCOUNT: value })).toThrow(
-      "positive integer or unlimited",
-    );
-    expect(() => serverPolicy({ FEEDFOLD_QUOTA_CHROMIUM_CONCURRENT: value })).toThrow(
-      "positive integer or unlimited",
-    );
-  });
-
-  it.each(
-    Object.keys(DEFAULT_SERVER_POLICY.quotas) as Array<keyof typeof DEFAULT_SERVER_POLICY.quotas>,
-  )("configures or removes the %s quota independently", (key) => {
-    const name = `FEEDFOLD_QUOTA_${key.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase()}`;
-    for (const [value, expected] of [
-      ["17", 17],
-      ["unlimited", null],
-    ] as const) {
-      expect(serverPolicy({ [name]: value })).toEqual({
-        ...DEFAULT_SERVER_POLICY,
-        quotas: { ...DEFAULT_SERVER_POLICY.quotas, [key]: expected },
+  it.each([undefined, "invalid", "0"])("blocks open registration with account cap %s", (cap) => {
+    const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
+    try {
+      const auth = new AuthService(database.auth, 20, {
+        registrationMode: "open",
+        maxAccounts: registrationAccountCap(cap),
       });
+      expect(auth.registrationAvailable()).toBe(false);
+    } finally {
+      database.close();
     }
   });
 
-  it.each(["7", "30", "unlimited"])(
-    "schedules old subscriptions using a %s day activity window",
-    (days) => {
-      const database = new AppDatabase(
-        ":memory:",
-        20,
-        serverPolicy({ FEEDFOLD_ACCOUNT_ACTIVITY_WINDOW_DAYS: days }),
-      );
-      try {
-        const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/activity.xml" });
-        database.connection
-          .prepare("UPDATE users SET last_active_at = '2026-08-20T00:00:00.000Z' WHERE id = 1")
-          .run();
-        database.connection
-          .prepare("UPDATE feed_sources SET next_poll_at = '2026-08-01T00:00:00.000Z'")
-          .run();
-        expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual(
-          days === "7" ? [] : [feed.id],
-        );
-      } finally {
-        database.close();
+  it("limits registration to five attempts per address and twenty across the server each hour", () => {
+    const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
+    cleanups.push(() => database.close());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    cleanups.push(() => {
+      vi.useRealTimers();
+    });
+    const auth = new AuthService(database.auth);
+    for (let address = 1; address <= 4; address++) {
+      const ip = `192.0.2.${address}`;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        expect(auth.consumeRegistrationAttempt(ip)).toBeNull();
       }
-    },
-  );
+      expect(auth.consumeRegistrationAttempt(ip)).toBe(3600);
+    }
+    expect(auth.consumeRegistrationAttempt("192.0.2.5")).toBe(3600);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    expect(auth.consumeRegistrationAttempt("192.0.2.1")).toBeNull();
+  });
 
-  it.each(["2", "unlimited"])("enforces a configured feed limit of %s", (limit) => {
-    const database = new AppDatabase(
-      ":memory:",
-      20,
-      serverPolicy({ FEEDFOLD_MAX_FEEDS_PER_ACCOUNT: limit }),
-    );
+  it.each([7, 30, null])("schedules old subscriptions using a %s day activity window", (days) => {
+    const database = new AppDatabase(":memory:", 20, {
+      ...DEFAULT_SERVER_POLICY,
+      accountActivityWindowDays: days,
+    });
+    try {
+      const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/activity.xml" });
+      database.connection
+        .prepare("UPDATE users SET last_active_at = '2026-08-20T00:00:00.000Z' WHERE id = 1")
+        .run();
+      database.connection
+        .prepare("UPDATE feed_sources SET next_poll_at = '2026-08-01T00:00:00.000Z'")
+        .run();
+      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual(
+        days === 7 ? [] : [feed.id],
+      );
+    } finally {
+      database.close();
+    }
+  });
+
+  it.each([2, null])("enforces a configured feed limit of %s", (limit) => {
+    const database = new AppDatabase(":memory:", 20, {
+      ...DEFAULT_SERVER_POLICY,
+      maxFeedsPerAccount: limit,
+    });
     try {
       for (let i = 0; i < 2; i++)
         database.feeds.createFeed(1, { feedUrl: `https://example.test/${i}.xml` });
       const subscribe = () =>
         database.feeds.createFeed(1, { feedUrl: "https://example.test/third.xml" });
-      if (limit === "2") expect(subscribe).toThrow("up to 2 feeds");
+      if (limit === 2) expect(subscribe).toThrow("up to 2 feeds");
       else expect(subscribe().id).toBeGreaterThan(0);
     } finally {
       database.close();
@@ -141,21 +122,13 @@ describe("service policy", () => {
   });
 
   it("removes a daily quota without disabling other server limits", () => {
-    const database = new AppDatabase(
-      ":memory:",
-      20,
-      serverPolicy({ FEEDFOLD_QUOTA_FEED_DISCOVERIES_PER_DAY: "unlimited" }),
-    );
+    const database = new AppDatabase(":memory:", 20, serverPolicy({ feedDiscoveriesPerDay: null }));
     try {
       for (let i = 0; i < 101; i++) database.quotas.consume("feed_discovery", 1);
       expect(database.bootstrap.getBootstrap(1).capabilities.manualRefresh).toBe(false);
     } finally {
       database.close();
     }
-  });
-
-  it("rejects ambiguous manual refresh settings", () => {
-    expect(() => serverPolicy({ FEEDFOLD_MANUAL_REFRESH: "yes" })).toThrow("true or false");
   });
 
   it("keeps inactive desktop subscriptions scheduled", () => {
@@ -259,8 +232,8 @@ describe("service policy", () => {
       ":memory:",
       20,
       serverPolicy({
-        FEEDFOLD_QUOTA_FEED_DISCOVERIES_PER_DAY: "1",
-        FEEDFOLD_QUOTA_WEB_ANALYSES_PER_DAY: "1",
+        feedDiscoveriesPerDay: 1,
+        webAnalysesPerDay: 1,
       }),
     );
     const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
@@ -323,11 +296,10 @@ describe("service policy", () => {
   });
 
   it("never queues a paused feed from a configured user-facing refresh API", async () => {
-    const database = new AppDatabase(
-      ":memory:",
-      20,
-      serverPolicy({ FEEDFOLD_MANUAL_REFRESH: "true" }),
-    );
+    const database = new AppDatabase(":memory:", 20, {
+      ...DEFAULT_SERVER_POLICY,
+      manualRefresh: true,
+    });
     const auth = new AuthService(database.auth);
     const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
     let requests = 0;
@@ -458,14 +430,11 @@ describe("service policy", () => {
   });
 
   it("bounds the configured refresh queue", async () => {
-    const database = new AppDatabase(
-      ":memory:",
-      20,
-      serverPolicy({
-        FEEDFOLD_MAX_FEEDS_PER_ACCOUNT: "unlimited",
-        FEEDFOLD_MAX_PENDING_REFRESHES: "2",
-      }),
-    );
+    const database = new AppDatabase(":memory:", 20, {
+      ...DEFAULT_SERVER_POLICY,
+      maxFeedsPerAccount: null,
+      maxPendingRefreshes: 2,
+    });
     let requests = 0;
     const refresh = new FeedRefreshService(
       database.feeds,
@@ -507,9 +476,9 @@ describe("service policy", () => {
     const directory = mkdtempSync(join(tmpdir(), "feedfold-quotas-"));
     const path = join(directory, "feedfold.db");
     const policy = serverPolicy({
-      FEEDFOLD_QUOTA_FEED_DISCOVERIES_PER_DAY: "1",
-      FEEDFOLD_QUOTA_CHROMIUM_CONCURRENT: "1",
-      FEEDFOLD_QUOTA_OUTBOUND_REQUESTS_PER_DAY: "1",
+      feedDiscoveriesPerDay: 1,
+      chromiumConcurrent: 1,
+      outboundRequestsPerDay: 1,
     });
     const first = new AppDatabase(path, 20, policy);
     const second = new AppDatabase(path, 20, policy);
@@ -545,8 +514,8 @@ describe("service policy", () => {
   it("waits for outbound capacity across server instances and cancels without spending quota", async () => {
     const directory = mkdtempSync(join(tmpdir(), "feedfold-outbound-"));
     const policy = serverPolicy({
-      FEEDFOLD_QUOTA_OUTBOUND_REQUESTS_CONCURRENT: "1",
-      FEEDFOLD_QUOTA_OUTBOUND_REQUESTS_PER_DAY: "2",
+      outboundRequestsConcurrent: 1,
+      outboundRequestsPerDay: 2,
     });
     const first = new AppDatabase(join(directory, "feedfold.db"), 20, policy);
     const second = new AppDatabase(join(directory, "feedfold.db"), 20, policy);
@@ -582,11 +551,7 @@ describe("service policy", () => {
     cleanups.push(() => {
       vi.useRealTimers();
     });
-    const database = new AppDatabase(
-      ":memory:",
-      20,
-      serverPolicy({ FEEDFOLD_QUOTA_CHROMIUM_CONCURRENT: "1" }),
-    );
+    const database = new AppDatabase(":memory:", 20, serverPolicy({ chromiumConcurrent: 1 }));
     cleanups.push(() => database.close());
     let finishLongPage: (() => void) | undefined;
     const longPage = database.quotas.runChromium(
@@ -611,8 +576,8 @@ describe("service policy", () => {
       ":memory:",
       20,
       serverPolicy({
-        FEEDFOLD_QUOTA_OPML_UPLOAD_BYTES: "1000",
-        FEEDFOLD_QUOTA_OPML_FEEDS_PER_IMPORT: "1",
+        opmlUploadBytes: 1000,
+        opmlFeedsPerImport: 1,
       }),
     );
     try {
@@ -638,11 +603,7 @@ describe("service policy", () => {
   });
 
   it("keeps a shared source healthy when an account storage quota blocks its delivery", () => {
-    const database = new AppDatabase(
-      ":memory:",
-      20,
-      serverPolicy({ FEEDFOLD_QUOTA_ARTICLES_PER_ACCOUNT: "1" }),
-    );
+    const database = new AppDatabase(":memory:", 20, serverPolicy({ articlesPerAccount: 1 }));
     try {
       const feed = database.feeds.createFeed(1, {
         feedUrl: "https://publisher.example.test/quota.xml",
@@ -694,7 +655,7 @@ describe("service policy", () => {
     const storageDatabase = new AppDatabase(
       ":memory:",
       20,
-      serverPolicy({ FEEDFOLD_QUOTA_STORED_BYTES_PER_ACCOUNT: "20" }),
+      serverPolicy({ storedBytesPerAccount: 20 }),
     );
     try {
       const feed = storageDatabase.feeds.createFeed(1, {
@@ -736,7 +697,7 @@ describe("service policy", () => {
     const accountDatabase = new AppDatabase(
       ":memory:",
       20,
-      serverPolicy({ FEEDFOLD_QUOTA_REGISTERED_ACCOUNTS: "1" }),
+      serverPolicy({ registeredAccounts: 1 }),
     );
     try {
       const auth = new AuthService(accountDatabase.auth, 20, {
@@ -751,11 +712,7 @@ describe("service policy", () => {
       accountDatabase.close();
     }
 
-    const fullDatabase = new AppDatabase(
-      ":memory:",
-      20,
-      serverPolicy({ FEEDFOLD_QUOTA_GLOBAL_STORED_BYTES: "1" }),
-    );
+    const fullDatabase = new AppDatabase(":memory:", 20, serverPolicy({ globalStoredBytes: 1 }));
     try {
       expect(() => fullDatabase.quotas.assertGlobalStorage()).toThrow(
         "server has reached its storage limit",

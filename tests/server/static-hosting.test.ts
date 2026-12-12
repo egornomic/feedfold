@@ -12,11 +12,9 @@ import { FeedRefreshService } from "../../src/server/features/refresh/service.js
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 
-describe.each([
-  [undefined, "/"],
-  ["https://feedfold.com", "/"],
-  ["https://reader.example", "/feedfold/"],
-])("app hosting (%s at %s)", (publicOrigin, basePath) => {
+const origins = [undefined, "https://feedfold.com", "https://reader.example"];
+
+describe.each(origins)("app hosting (%s)", (publicOrigin) => {
   const securityContact =
     "Contact: https://example.test/private-report\nExpires: 2027-01-01T00:00:00Z\n";
   let directory: string;
@@ -65,7 +63,6 @@ describe.each([
       authService,
       staticDir: staticDirectory,
       demoDir: demoDirectory,
-      basePath,
       ...(publicOrigin ? { publicOrigin } : {}),
     });
   });
@@ -111,7 +108,7 @@ describe.each([
         expect(image).toBeNull();
         continue;
       }
-      const homepage = `${publicOrigin}${basePath}`;
+      const homepage = `${publicOrigin}/`;
       expect(document.querySelectorAll('link[rel="canonical"]')).toHaveLength(1);
       expect(canonical?.getAttribute("href")).toBe(homepage);
       expect(socialUrl?.getAttribute("content")).toBe(homepage);

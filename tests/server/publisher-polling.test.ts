@@ -8,6 +8,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/types.js";
 
 const start = Date.parse("2026-09-28T12:00:00.000Z");
@@ -268,11 +269,10 @@ describe("staggering and shared publisher restrictions", () => {
       response.end();
     });
     const app = await reader();
-    const { serverPolicy } = await import("../../src/server/service-policy.js");
     const { QuotaService } = await import("../../src/server/quota.js");
     const quotas = new QuotaService(
       app.database.connection,
-      serverPolicy({ FEEDFOLD_QUOTA_OUTBOUND_REQUESTS_CONCURRENT: "1" }),
+      serverPolicy({ outboundRequestsConcurrent: 1 }),
     );
     const refresh = new FeedRefreshService(
       app.database.feeds,
