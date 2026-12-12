@@ -22,14 +22,16 @@ if (!existsSync(path)) {
         const demo = createDemoData();
         database.connection.transaction(() => {
             const folders = new Map<number, number>();
+            function storedFolderId(id: number | null): number | null {
+                return id === null ? null : (folders.get(id) ?? null);
+            }
             function seedFolders(parentId: number | null): void {
                 for (const folder of demo.folders.filter(
                     (folder) => folder.parentId === parentId,
                 )) {
                     const created = database.folders.createFolder(userId, {
                         name: folder.name,
-                        parentId:
-                            parentId === null ? null : folders.get(parentId),
+                        parentId: storedFolderId(parentId),
                         position: folder.position,
                         sortDirection: folder.sortDirection,
                     });
@@ -48,10 +50,7 @@ if (!existsSync(path)) {
                     title: source.title,
                     feedUrl: source.feedUrl,
                     siteUrl: source.siteUrl,
-                    folderId:
-                        source.folderId === null
-                            ? null
-                            : folders.get(source.folderId),
+                    folderId: storedFolderId(source.folderId),
                 });
                 const sourceId = database.feeds.sourceIdForFeed(feed.id);
                 const articles = demo.articles.filter(

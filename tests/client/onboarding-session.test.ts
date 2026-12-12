@@ -105,17 +105,20 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
         );
       });
       await waitFor(
-        "onboarding to load",
-        () => browser.window.document.querySelector(".onboarding-feedback") !== null,
+        "onboarding to allow the next step",
+        () =>
+          browser.window.document.querySelector(".onboarding-footer .primary-button:enabled") !==
+          null,
       );
-      expect((await api.bootstrap()).feeds).toEqual([]);
+      const initial = await act(() => api.bootstrap());
+      expect(initial.feeds).toEqual([]);
 
       if (scenario === "a failed default Shorts rule") {
         await waitFor(
           "the failed rule error",
           () => browser.window.document.querySelector('[role="alert"]') !== null,
         );
-        expect(await api.rules()).toEqual([]);
+        expect(await act(() => api.rules())).toEqual([]);
         runtime.services.database.connection.exec("DROP TRIGGER reject_default_rule");
         const retry = [...browser.window.document.querySelectorAll("button")].find(
           (button) => button.textContent === "Retry",
@@ -129,16 +132,16 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
             .listRules(account.id)
             .some((rule) => rule.name === "Hide YouTube Shorts"),
         );
-        const rules = await api.rules();
+        const rules = await act(() => api.rules());
         expect(rules).toHaveLength(1);
         expect(rules[0]).toMatchObject({ name: "Hide YouTube Shorts", enabled: true });
         expect(browser.window.document.querySelector('[role="alert"]')).toBeNull();
         return;
       }
 
-      if (scenario === "logout") await api.logout();
-      else await api.register("another-reader", "reader-password");
       await act(async () => {
+        if (scenario === "logout") await api.logout();
+        else await api.register("another-reader", "reader-password");
         await expect(
           httpRequest("/api/youtube", {
             headers: { "X-Feedfold-Account": user.id },

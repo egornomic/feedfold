@@ -1,15 +1,14 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import react from "@vitejs/plugin-react";
 import { type Browser, type BrowserContext, chromium, type Locator, type Page } from "playwright";
-import { createServer, type ViteDevServer } from "vite";
-import { VitePWA } from "vite-plugin-pwa";
+import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { BootstrapData, Feed, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
+import { startBrowserServer } from "./vite-server.js";
 
 type Input = "mouse" | "touch" | "keyboard";
 type Surface = "sidebar" | "folders";
@@ -33,14 +32,7 @@ beforeAll(async () => {
     }),
   );
   const apiOrigin = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  vite = await createServer({
-    configFile: false,
-    plugins: [react(), VitePWA()],
-    cacheDir: join(directory, "vite-cache"),
-    server: { host: "127.0.0.1", port: 0, proxy: { "/api": { target: apiOrigin } } },
-  });
-  await vite.listen();
-  origin = vite.resolvedUrls?.local[0] ?? "";
+  ({ vite, origin } = await startBrowserServer(directory, apiOrigin));
   browser = await chromium.launch({ headless: true });
 }, 30_000);
 

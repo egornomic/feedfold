@@ -3,9 +3,8 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import react from "@vitejs/plugin-react";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
-import { createServer, type ViteDevServer } from "vite";
+import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
@@ -14,6 +13,7 @@ import { AiService } from "../../src/server/features/ai/service.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { startBrowserServer } from "./vite-server.js";
 
 let directory: string;
 let database: AppDatabase;
@@ -70,14 +70,7 @@ beforeAll(async () => {
     authService: new AuthService(database.auth, 20, { registrationMode: "open" }),
   });
   const apiOrigin = await app.listen({ host: "127.0.0.1", port: 0 });
-  vite = await createServer({
-    configFile: false,
-    plugins: [react()],
-    cacheDir: join(directory, "vite"),
-    server: { host: "127.0.0.1", port: 0, proxy: { "/api": { target: apiOrigin } } },
-  });
-  await vite.listen();
-  origin = vite.resolvedUrls?.local[0] ?? "";
+  ({ vite, origin } = await startBrowserServer(directory, apiOrigin, { pwa: false }));
   browser = await chromium.launch({ headless: true });
   context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });
   const registered = await context.request.post("/api/auth/register", {
