@@ -81,6 +81,33 @@
     container-type: inline-size;
 }
 
+@container (width > 800px) {
+    .rules-table {
+        table-layout: fixed;
+        overflow-wrap: anywhere;
+    }
+
+    .rules-table th:first-child {
+        width: 27%;
+    }
+
+    .rules-table th:nth-child(2) {
+        width: 14%;
+    }
+
+    .rules-table th:nth-child(4) {
+        width: 152px;
+    }
+
+    .rules-table th:nth-child(5) {
+        width: 94px;
+    }
+
+    .rules-table th:last-child {
+        width: calc(24px + 2 * var(--control-size-compact));
+    }
+}
+
 @container (max-width: 800px) {
     .table-scroll {
         overflow: visible;
