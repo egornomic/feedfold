@@ -207,17 +207,31 @@ export function VirtualArticles({
         if (!changed) {
             return;
         }
-        const index = articles.findIndex((article) => article.id === activeId);
+        const index = latest.current.articles.findIndex(
+            (article) => article.id === activeId,
+        );
         if (index < 0) {
             return;
         }
         intentUntil.current = 0;
-        if (topAlignedId === activeId) {
-            virtuoso.current?.scrollToIndex({ index, align: "start" });
-        } else {
+        if (topAlignedId !== activeId) {
             virtuoso.current?.scrollIntoView({ index, align: "start" });
+            return;
         }
-    }, [activeId, articles, enabled, topAlignedId]);
+        // Index scrolling retries on resize and can undo a later manual scroll.
+        // Let the list mount new rows before looking up the keyboard target.
+        const frame = requestAnimationFrame(() => {
+            const row = scroller?.querySelector(
+                `[data-index][data-article-id="${activeId}"]`,
+            );
+            if (row) {
+                row.scrollIntoView({ block: "start" });
+            } else {
+                virtuoso.current?.scrollToIndex({ index, align: "start" });
+            }
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [activeId, enabled, scroller, topAlignedId]);
 
     useEffect(() => {
         if (!scroller) {
@@ -575,6 +589,7 @@ export function VirtualArticles({
                     ),
                 [],
             )}
+            minOverscanItemCount={expanded ? 1 : 0}
             increaseViewportBy={{ top: 500, bottom: 700 }}
             {...(onRangeChanged ? { rangeChanged: onRangeChanged } : {})}
             endReached={() => {

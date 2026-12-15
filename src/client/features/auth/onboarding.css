@@ -1,26 +1,25 @@
 .login-dialog.onboarding-dialog {
-    --onboarding-top: max(16px, env(safe-area-inset-top, 0px));
-    --onboarding-right: max(16px, env(safe-area-inset-right, 0px));
-    --onboarding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
-    --onboarding-left: max(16px, env(safe-area-inset-left, 0px));
+    --onboarding-top: max(var(--space-16), env(safe-area-inset-top, 0));
+    --onboarding-right: max(var(--space-16), env(safe-area-inset-right, 0));
+    --onboarding-bottom: max(var(--space-16), env(safe-area-inset-bottom, 0));
+    --onboarding-left: max(var(--space-16), env(safe-area-inset-left, 0));
     inset: var(--onboarding-top) var(--onboarding-right)
         var(--onboarding-bottom) var(--onboarding-left);
     width: min(
         560px,
         calc(100vw - var(--onboarding-left) - var(--onboarding-right))
     );
-    height: min(
-        850px,
+    max-height: min(
+        800px,
         calc(100dvh - var(--onboarding-top) - var(--onboarding-bottom))
     );
     max-width: none;
-    max-height: none;
     overflow: hidden;
 }
 
 .onboarding-dialog .login-panel {
-    padding: 28px 32px 24px;
-    height: 100%;
+    padding: var(--space-24) var(--space-32);
+    max-height: inherit;
     display: flex;
     flex-direction: column;
 }
@@ -38,8 +37,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior-y: contain;
-    padding-inline: 4px;
-    margin-inline: -4px;
+    padding-inline: var(--space-4);
 }
 
 .onboarding-progress,
@@ -49,7 +47,7 @@
 }
 
 .onboarding-progress {
-    color: var(--text-secondary);
+    color: var(--muted);
     font-size: var(--type-supporting);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -75,17 +73,17 @@
 }
 
 .onboarding .login-heading {
-    margin: 18px 0;
+    margin: var(--space-16) 0;
 }
 
 .onboarding .login-heading h2 {
-    font-size: clamp(1.35rem, 4vw, 1.625rem);
+    font-size: var(--type-heading);
     line-height: 1.2;
     text-wrap: balance;
 }
 
 .onboarding .login-heading p {
-    margin-top: 8px;
+    margin-top: var(--space-8);
     line-height: 1.5;
     max-width: 46ch;
 }
@@ -95,14 +93,14 @@
 .onboarding-shorts {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-16);
 }
 
 .onboarding-import {
     justify-content: space-between;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 16px;
+    padding-bottom: var(--space-16);
+    border-bottom: var(--rule);
+    margin-bottom: var(--space-16);
 }
 
 .onboarding strong {
@@ -116,8 +114,8 @@
 .onboarding-shorts small,
 .onboarding-note {
     display: block;
-    margin: 4px 0 0;
-    color: var(--text-secondary);
+    margin: var(--space-4) 0 0;
+    color: var(--muted);
     font-size: var(--type-supporting);
     line-height: 1.5;
 }
@@ -131,7 +129,7 @@
 .onboarding-address {
     display: flex;
     align-items: flex-end;
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .onboarding-address label {
@@ -143,8 +141,8 @@
 }
 
 .onboarding-suggestion-heading {
-    margin: 18px 0 4px;
-    color: var(--text-secondary);
+    margin: var(--space-16) 0 var(--space-4);
+    color: var(--muted);
     font-size: var(--type-supporting);
     font-weight: var(--weight-medium);
 }
@@ -158,8 +156,8 @@
 .onboarding-suggestions li {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 9px 0;
+    gap: var(--space-12);
+    padding: var(--space-8) 0;
 }
 
 .onboarding-suggestions li > div {
@@ -231,13 +229,13 @@
     flex-shrink: 0;
     border-radius: 8px;
     background: var(--bg);
-    color: var(--text-secondary);
+    color: var(--muted);
     font-weight: var(--weight-semibold);
     font-size: var(--type-supporting);
 }
 
 .onboarding-connection {
-    padding: 0 0 12px;
+    padding: 0 0 var(--space-12);
 }
 
 .onboarding-connection > svg {
@@ -246,14 +244,14 @@
 
 .onboarding-connect {
     width: 100%;
-    margin-bottom: 16px;
+    margin-bottom: var(--space-16);
 }
 
 .onboarding-shorts {
     justify-content: space-between;
-    padding: 12px 0;
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-12) 0;
+    border-top: var(--rule);
+    border-bottom: var(--rule);
     cursor: pointer;
     touch-action: manipulation;
     -webkit-user-select: none;
@@ -262,7 +260,7 @@
 }
 
 .onboarding-address + .onboarding-shorts {
-    margin-top: 16px;
+    margin-top: var(--space-16);
 }
 
 .onboarding-shorts:active:has(.switch:not(:disabled)) .switch {
@@ -270,12 +268,12 @@
 }
 
 .onboarding-note {
-    margin-top: 16px;
+    margin-top: var(--space-16);
 }
 
 .onboarding-feedback {
     flex-shrink: 0;
-    margin-top: 16px;
+    margin-top: var(--space-16);
     color: var(--accent);
     font-size: var(--type-supporting);
 }
@@ -283,21 +281,21 @@
 .onboarding-feedback p {
     display: flex;
     align-items: flex-start;
-    gap: 7px;
+    gap: var(--space-8);
     margin: 0;
 }
 
 .onboarding-feedback svg {
     flex-shrink: 0;
-    margin-top: 3px;
+    margin-top: var(--space-2);
 }
 
 .onboarding .login-error {
-    margin-top: 12px;
+    margin-top: var(--space-12);
 }
 
 .onboarding-failures {
-    margin-top: 12px;
+    margin-top: var(--space-12);
     font-size: var(--type-supporting);
 }
 
@@ -312,13 +310,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .onboarding-footer {
-    margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
+    margin-top: var(--space-16);
+    padding-top: var(--space-16);
+    border-top: var(--rule);
 }
 
 .onboarding-footer button {
@@ -329,13 +327,13 @@
 
 @media (max-width: 480px) {
     .onboarding-dialog .login-panel {
-        padding: 22px 20px 20px;
+        padding: var(--space-24) var(--space-20) var(--space-20);
     }
 
     .onboarding-import {
         align-items: flex-start;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-12);
     }
 
     .onboarding-source-mark {
@@ -357,7 +355,7 @@
     }
 
     .onboarding-footer > div button {
-        padding-inline: 8px;
+        padding-inline: var(--space-8);
     }
 
     .onboarding-footer .primary-button svg {
@@ -368,21 +366,21 @@
 @media (max-width: 360px) {
     .onboarding-footer,
     .onboarding-footer > div {
-        gap: 4px;
+        gap: var(--space-4);
     }
 
     .onboarding-footer > div button {
-        padding-inline: 4px;
+        padding-inline: var(--space-4);
     }
 }
 
 @media (max-height: 800px), (max-width: 480px) {
     .onboarding-dialog .login-panel {
-        padding: 16px 20px;
+        padding: var(--space-16) var(--space-20);
     }
 
     .onboarding .login-heading {
-        margin: 12px 0;
+        margin: var(--space-12) 0;
     }
 
     .onboarding .login-heading p,
@@ -397,55 +395,55 @@
     }
 
     .onboarding-suggestions li {
-        padding: 5px 0;
+        padding: var(--space-4) 0;
     }
 
     .onboarding-suggestion-heading {
-        margin-top: 12px;
+        margin-top: var(--space-12);
     }
 
     .onboarding-import {
         flex-direction: row;
         align-items: center;
-        gap: 8px;
-        padding-bottom: 12px;
-        margin-bottom: 12px;
+        gap: var(--space-8);
+        padding-bottom: var(--space-12);
+        margin-bottom: var(--space-12);
     }
 
     .onboarding-feedback {
-        margin-top: 8px;
+        margin-top: var(--space-8);
     }
 
     .onboarding-footer {
-        margin-top: 12px;
-        padding-top: 12px;
+        margin-top: var(--space-12);
+        padding-top: var(--space-12);
     }
 }
 
 @media (max-height: 700px) {
     .onboarding .login-heading {
-        margin: 8px 0;
+        margin: var(--space-8) 0;
     }
 
     .onboarding-connection {
-        padding-bottom: 8px;
+        padding-bottom: var(--space-8);
     }
 
     .onboarding-connect {
-        margin-bottom: 8px;
+        margin-bottom: var(--space-8);
     }
 
     .onboarding-shorts {
-        padding: 4px 0;
+        padding: var(--space-4) 0;
     }
 
     .onboarding-suggestions li {
-        padding: 3px 0;
+        padding: var(--space-2) 0;
     }
 
     .onboarding-footer {
-        margin-top: 8px;
-        padding-top: 8px;
+        margin-top: var(--space-8);
+        padding-top: var(--space-8);
     }
 }
 

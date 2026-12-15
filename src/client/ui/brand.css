@@ -1,7 +1,7 @@
 .brand-identity {
     display: inline-flex;
     align-items: center;
-    gap: 9px;
+    gap: var(--space-8);
     color: var(--text);
 }
 
@@ -61,7 +61,7 @@
 
 .brand-wordmark {
     font-family: var(--font-ui);
-    font-size: var(--type-wordmark);
+    font-size: var(--type-title);
     font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-wordmark);
     line-height: 1;

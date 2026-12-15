@@ -465,10 +465,7 @@ export function AddFeedForm({
                         <h2 ref={sourceHeadingRef} tabIndex={-1}>
                             What do you want to follow?
                         </h2>
-                        <p>
-                            Choose a source. You will preview what Feedfold
-                            found before anything is added.
-                        </p>
+                        <p>Preview recent posts before you subscribe.</p>
                     </header>
                     <div className="add-feed-source-list">
                         {ADD_FEED_SOURCE_OPTIONS.map((option) => {
@@ -501,8 +498,7 @@ export function AddFeedForm({
                                                 </span>
                                             ) : null}
                                         </span>
-                                        <small>{option.description}</small>
-                                        <em>{option.detail}</em>
+                                        <small>{option.detail}</small>
                                     </span>
                                     <ChevronRight
                                         aria-hidden="true"

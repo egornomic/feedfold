@@ -4,12 +4,11 @@
     padding: 0;
     overflow: auto;
     overscroll-behavior: contain;
-    border: 1px solid var(--border-strong);
+    border: var(--control-border);
     border-radius: 10px;
-    background: var(--paper-raised);
-    background-blend-mode: var(--paper-blend);
+    background: var(--surface);
     color: var(--text);
-    box-shadow: 0 8px 8px oklch(0 0 0 / 0.34);
+    box-shadow: 0 8px 8px rgb(from var(--bg) r g b / 34%);
 }
 
 .management-dialog.is-wide {
@@ -23,17 +22,16 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
-    padding: 15px 17px;
-    border-bottom: 1px solid var(--border);
-    background: var(--paper-raised);
-    background-blend-mode: var(--paper-blend);
+    gap: var(--space-8);
+    padding: var(--space-16);
+    border-bottom: var(--rule);
+    background: var(--surface);
 }
 
 .management-dialog-heading h2 {
     margin: 0;
     overflow: hidden;
-    font-size: var(--type-dialog-title);
+    font-size: var(--type-title);
     line-height: var(--leading-heading);
     letter-spacing: var(--tracking-heading);
     text-overflow: ellipsis;
@@ -41,16 +39,16 @@
 }
 
 .management-dialog-heading p {
-    margin: 1px 0 0;
+    margin: var(--space-2) 0 0;
     overflow: hidden;
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .management-dialog-body {
-    padding: 18px;
+    padding: var(--space-16);
 }
 
 .management-dialog-body > .compact-form {
@@ -62,7 +60,7 @@
 }
 
 .management-dialog-body > .compact-form .form-actions {
-    margin-top: 6px;
+    margin-top: var(--space-4);
 }
 
 .management-dialog-footer {
@@ -72,36 +70,35 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    padding: 13px 17px;
-    border-top: 1px solid var(--border);
-    background: var(--paper-raised);
-    background-blend-mode: var(--paper-blend);
+    gap: var(--space-16);
+    padding: var(--space-12) var(--space-16);
+    border-top: var(--rule);
+    background: var(--surface);
 }
 
 .management-dialog-footer > div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-8);
 }
 
 .management-dialog-error {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
-    margin: 14px 0 0;
-    padding: 10px;
-    border: 1px solid color-mix(in oklch, var(--danger) 38%, var(--border));
+    gap: var(--space-8);
+    margin: var(--space-16) 0 0;
+    padding: var(--space-8);
+    border: 1px solid rgb(from var(--accent) r g b / 50%);
     border-radius: var(--radius-sm);
-    background: var(--danger-surface);
-    color: var(--danger);
+    background: rgb(from var(--text) r g b / 10%);
+    color: var(--text);
     font-size: var(--type-supporting);
 }
 
 .management-dialog-error svg {
     flex: 0 0 auto;
-    margin-top: 1px;
+    margin-top: var(--space-2);
 }
 
 .ai-prompt-dialog-body > .management-dialog-error {
@@ -114,8 +111,8 @@
     min-height: 100px;
     align-items: center;
     justify-content: center;
-    gap: 9px;
-    color: var(--text-secondary);
+    gap: var(--space-8);
+    color: var(--muted);
 }
 
 .management-dialog-empty svg {
@@ -128,16 +125,16 @@
 }
 
 .feed-settings-body {
-    padding-top: 14px;
+    padding-top: var(--space-16);
 }
 
 .feed-settings-summary {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 16px;
-    margin-bottom: 14px;
-    color: var(--text-secondary);
+    gap: var(--space-8) var(--space-16);
+    margin-bottom: var(--space-16);
+    color: var(--muted);
     font-size: var(--type-supporting);
 }
 
@@ -150,22 +147,22 @@
     display: inline-flex;
     min-height: 28px;
     align-items: center;
-    gap: 6px;
-    padding: 4px 8px;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-8);
     border-radius: var(--radius-sm);
-    background: var(--accent-surface);
+    background: rgb(from var(--accent) r g b / 14%);
     color: var(--accent);
     font-weight: var(--weight-semibold);
 }
 
 .feed-settings-status.has-error {
-    background: var(--warning-surface);
-    color: var(--warning);
+    background: rgb(from var(--accent) r g b / 10%);
+    color: var(--accent);
 }
 
 .feed-settings-list {
     margin: 0;
-    border-top: 1px solid var(--border);
+    border-top: var(--rule);
 }
 
 .feed-settings-list > div {
@@ -173,14 +170,14 @@
     min-height: 58px;
     grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.5fr);
     align-items: center;
-    gap: 16px;
-    padding: 10px 2px;
-    border-bottom: 1px solid var(--border);
+    gap: var(--space-16);
+    padding: var(--space-8) var(--space-2);
+    border-bottom: var(--rule);
 }
 
 .feed-settings-list dt {
-    color: var(--text-secondary);
-    font-size: var(--type-label);
+    color: var(--muted);
+    font-size: var(--type-meta);
     font-weight: var(--weight-semibold);
 }
 
@@ -196,8 +193,8 @@
     display: inline-flex;
     max-width: 100%;
     align-items: center;
-    gap: 6px;
-    color: var(--text-secondary);
+    gap: var(--space-4);
+    color: var(--muted);
     text-decoration: none;
 }
 
@@ -227,14 +224,13 @@
     top: 0;
     z-index: 1;
     margin: 0;
-    padding: 15px 17px;
-    border-bottom: 1px solid var(--border);
-    background: var(--paper-raised);
-    background-blend-mode: var(--paper-blend);
+    padding: var(--space-16);
+    border-bottom: var(--rule);
+    background: var(--surface);
 }
 
 .management-dialog > .rule-form > .rule-form-sections {
-    padding: 18px;
+    padding: var(--space-16);
 }
 
 .management-dialog > .rule-form > .form-actions {
@@ -242,10 +238,9 @@
     bottom: 0;
     z-index: 1;
     margin: 0;
-    padding: 13px 17px;
-    border-top: 1px solid var(--border);
-    background: var(--paper-raised);
-    background-blend-mode: var(--paper-blend);
+    padding: var(--space-12) var(--space-16);
+    border-top: var(--rule);
+    background: var(--surface);
 }
 
 .dialog-icon {
@@ -255,6 +250,6 @@
     align-items: center;
     justify-content: center;
     border-radius: var(--radius-sm);
-    background: var(--accent-surface);
+    background: rgb(from var(--accent) r g b / 14%);
     color: var(--accent);
 }

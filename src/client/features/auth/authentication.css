@@ -3,8 +3,8 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 12px 20px;
-    margin-top: 24px;
+    gap: var(--space-12) var(--space-20);
+    margin-top: var(--space-24);
     font-size: var(--type-supporting);
 }
 
@@ -14,7 +14,7 @@
     min-width: 44px;
     align-items: center;
     justify-content: center;
-    color: var(--text-secondary);
+    color: var(--muted);
     text-underline-offset: 0.2em;
 }
 
@@ -24,14 +24,13 @@
     height: 100dvh;
     align-items: safe center;
     justify-content: center;
-    padding: max(24px, env(safe-area-inset-top, 0px))
-        max(24px, env(safe-area-inset-right, 0px))
-        max(24px, env(safe-area-inset-bottom, 0px))
-        max(24px, env(safe-area-inset-left, 0px));
+    padding: max(var(--space-24), env(safe-area-inset-top, 0))
+        max(var(--space-24), env(safe-area-inset-right, 0))
+        max(var(--space-24), env(safe-area-inset-bottom, 0))
+        max(var(--space-24), env(safe-area-inset-left, 0));
     overflow: auto;
     overscroll-behavior: contain;
-    background: var(--paper-canvas);
-    background-blend-mode: var(--paper-blend);
+    background: var(--bg);
 }
 
 .login-dialog {
@@ -43,22 +42,21 @@
     padding: 0;
     overflow: auto;
     overscroll-behavior: contain;
-    border: 1px solid var(--border-strong);
+    border: var(--control-border);
     border-radius: 12px;
-    background: var(--paper-surface);
-    background-blend-mode: var(--paper-blend);
+    background: var(--surface);
     color: var(--text);
 }
 
 .login-panel {
-    padding: 28px;
+    padding: var(--space-24);
 }
 
 .login-topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: var(--space-16);
 }
 
 .login-brand,
@@ -67,34 +65,34 @@
 }
 
 .login-heading {
-    margin: 24px 0;
+    margin: var(--space-24) 0;
 }
 
 .login-heading h2 {
-    margin: 0 0 5px;
-    font-size: var(--type-auth-title);
+    margin: 0 0 var(--space-4);
+    font-size: var(--type-heading);
     line-height: var(--leading-heading);
     letter-spacing: -0.02em;
 }
 
 .login-heading p {
     margin: 0;
-    color: var(--text-secondary);
+    color: var(--muted);
     font-size: var(--type-body);
 }
 
 .login-form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-16);
 }
 
 .login-field {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 5px;
-    color: var(--text-secondary);
+    gap: var(--space-4);
+    color: var(--muted);
     font-size: var(--type-supporting);
     font-weight: var(--weight-semibold);
 }
@@ -102,41 +100,41 @@
 .login-field input {
     width: 100%;
     height: var(--control-height);
-    padding: 7px 9px;
-    border: 1px solid var(--border);
+    padding: var(--space-8);
+    border: var(--control-border);
     border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--text);
-    font-size: 16px;
+    font-size: var(--type-body);
 }
 
 .login-error {
-    padding: 9px 10px;
+    padding: var(--space-8);
     border-radius: var(--radius-sm);
-    background: var(--danger-surface);
-    color: var(--danger);
+    background: rgb(from var(--text) r g b / 10%);
+    color: var(--text);
     font-size: var(--type-supporting);
 }
 
 .login-button {
     width: 100%;
-    margin-top: 3px;
+    margin-top: var(--space-2);
 }
 
 .auth-divider {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin: 2px 0;
+    gap: var(--space-8);
+    margin: var(--space-2) 0;
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
 }
 
 .auth-divider::before,
 .auth-divider::after {
     height: 1px;
     flex: 1;
-    background: var(--border);
+    background: rgb(from var(--text) r g b / 14%);
     content: "";
 }
 
@@ -145,15 +143,15 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 0 5px;
-    margin-top: 18px;
+    gap: 0 var(--space-4);
+    margin-top: var(--space-16);
     color: var(--muted);
     font-size: var(--type-supporting);
 }
 
 .auth-switch button {
     min-height: var(--control-size-compact);
-    padding: 4px;
+    padding: var(--space-4);
     border: 0;
     background: transparent;
     color: var(--accent);
@@ -165,7 +163,7 @@
 
 @media (hover: hover) and (pointer: fine) {
     .auth-switch button:hover:not(:disabled) {
-        color: var(--accent-strong);
+        color: var(--accent);
         text-decoration: underline;
         text-underline-offset: 2px;
     }
@@ -179,11 +177,11 @@
     --brand-loading-delay: 300ms;
     display: flex;
     align-items: center;
-    color: var(--text-secondary);
+    color: var(--muted);
 }
 
 .registration-closed {
-    margin: 18px 0 0;
+    margin: var(--space-16) 0 0;
     color: var(--muted);
     font-size: var(--type-supporting);
     text-align: center;

@@ -1,6 +1,10 @@
+.add-feed-page {
+    --content-width: 760px;
+}
+
 .youtube-sync-suggestion {
-    column-gap: 16px;
-    padding: 20px;
+    column-gap: var(--space-16);
+    padding: var(--space-20);
 }
 
 .youtube-sync-suggestion-actions {
@@ -8,8 +12,8 @@
     grid-column: 2;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    margin-top: 4px;
+    gap: var(--space-8);
+    margin-top: var(--space-4);
 }
 
 @media (max-width: 620px) {
