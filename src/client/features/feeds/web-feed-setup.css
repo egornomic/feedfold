@@ -652,12 +652,6 @@
     color: var(--warning);
 }
 
-.web-feed-selection-dialog .feed-preview-loading {
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
 .web-feed-selection-dialog > .web-feed-setup {
     opacity: 1;
     transform: translateY(0);

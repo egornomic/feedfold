@@ -32,7 +32,10 @@ import { api, errorMessage } from "../../api/api";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { DropdownSelect } from "../../ui/dropdown";
 import type { ReaderDataMutations } from "../reader/reader-data";
-import { FeedEntriesPreview } from "./feed-entries-preview";
+import {
+    FeedEntriesPreview,
+    FeedPreviewSkeleton,
+} from "./feed-entries-preview";
 import { feedHost } from "./feed-format";
 import {
     feedSourceUrl,
@@ -554,14 +557,7 @@ export function AddFeedForm({
                                   : "Checking the website for a published " +
                                     "feed and loading its latest entries."}
                     </p>
-                    <div
-                        className="feed-preview-loading-lines"
-                        aria-hidden="true"
-                    >
-                        <div className="skeleton-line wide" />
-                        <div className="skeleton-line" />
-                        <div className="skeleton-line short" />
-                    </div>
+                    <FeedPreviewSkeleton web={stage.kind === "analyzing"} />
                 </div>
             ) : stage.kind === "published-review" ? (
                 <form

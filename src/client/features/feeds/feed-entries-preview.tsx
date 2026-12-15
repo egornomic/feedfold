@@ -4,6 +4,35 @@ import { articleThumbnailUrl } from "../reader/article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../reader/article/article-thumbnail-placeholder";
 import "./feed-entries-preview.css";
 
+export function FeedPreviewSkeleton({ web }: { web: boolean }) {
+    return (
+        <div className="feed-preview-skeleton" aria-hidden="true">
+            {web ? (
+                <div className="web-selection-skeleton">
+                    <div className="skeleton-line wide" />
+                    <div className="skeleton-line short" />
+                </div>
+            ) : null}
+            <div className="preview-heading-skeleton">
+                <div className="skeleton-line short" />
+                <div className="skeleton-line" />
+            </div>
+            <div className="feed-preview-articles">
+                {[0, 1, 2].map((key) => (
+                    <div key={key} className="feed-preview-article">
+                        <div className="feed-preview-article-image" />
+                        <div>
+                            <div className="skeleton-line wide" />
+                            <div className="skeleton-line short" />
+                            <div className="skeleton-line" />
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 export function FeedEntriesPreview({
     articles,
     totalEntries,

@@ -18,6 +18,18 @@ const AiMarkdown = lazy(() =>
     import("./ai-markdown").then((module) => ({ default: module.AiMarkdown })),
 );
 
+function SummarySkeleton({ label }: { label: string }) {
+    return (
+        <div
+            className="article-summary-text article-summary-loading"
+            role="status"
+        >
+            <span className="sr-only">{label}</span>
+            <div className="skeleton-block" aria-hidden="true" />
+        </div>
+    );
+}
+
 export function ArticleSummaryPanel({
     article,
     state,
@@ -117,17 +129,7 @@ export function ArticleSummaryPanel({
             </div>
 
             {loading && !summary ? (
-                <div className="article-summary-loading" role="status">
-                    <span>{copy.generating}</span>
-                    <div
-                        className="article-summary-skeleton"
-                        aria-hidden="true"
-                    >
-                        <span />
-                        <span />
-                        <span />
-                    </div>
-                </div>
+                <SummarySkeleton label={copy.generating} />
             ) : state.kind === "setup-needed" ? (
                 <div className="article-summary-message">
                     <strong>Set up summaries first</strong>
@@ -143,16 +145,16 @@ export function ArticleSummaryPanel({
                     </button>
                 </div>
             ) : summary ? (
-                <div className="article-summary-text">
-                    <Suspense
-                        fallback={<div role="status">Loading summary…</div>}
-                    >
+                <Suspense
+                    fallback={<SummarySkeleton label="Loading summary…" />}
+                >
+                    <div className="article-summary-text">
                         <AiMarkdown
                             text={summary.text}
                             grounding={summary.grounding}
                         />
-                    </Suspense>
-                </div>
+                    </div>
+                </Suspense>
             ) : state.kind === "outdated" ? (
                 <div className="article-summary-message">
                     <strong>{copy.outdated}</strong>
