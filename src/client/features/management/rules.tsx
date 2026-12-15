@@ -1,5 +1,5 @@
 import { AlertTriangle, Edit3, ListFilter, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
 import { Modal, useDialog } from "../../ui/dialog";
@@ -42,6 +42,7 @@ function RulesPage({
     showToast: (message: string) => void;
 }) {
     const showLoading = useDelayedPending(rules === null && !error, "rules");
+    const addRuleRef = useRef<HTMLButtonElement>(null);
     const [editing, setEditing] = useState<Rule | null>(null);
     const dialog = useDialog(
         () => {
@@ -68,6 +69,7 @@ function RulesPage({
                 }
                 actions={
                     <button
+                        ref={addRuleRef}
                         className="primary-button"
                         type="button"
                         onClick={(event) =>
@@ -193,6 +195,9 @@ function RulesPage({
                                         rule={rule}
                                         bootstrap={bootstrap}
                                         mutations={mutations}
+                                        onDeleted={() =>
+                                            addRuleRef.current?.focus()
+                                        }
                                         onEdit={(trigger) =>
                                             openRuleForm(trigger, rule)
                                         }
@@ -212,12 +217,14 @@ function RuleRow({
     rule,
     bootstrap,
     mutations,
+    onDeleted,
     onEdit,
     showToast,
 }: {
     rule: Rule;
     bootstrap: BootstrapData;
     mutations: ReaderDataMutations;
+    onDeleted: () => void;
     onEdit: (trigger: HTMLButtonElement) => void;
     showToast: (message: string) => void;
 }) {
@@ -332,7 +339,10 @@ function RuleRow({
                         setBusy(true);
                         void mutations
                             .deleteRule(rule.id)
-                            .then(() => showToast(`Deleted ${rule.name}`))
+                            .then(() => {
+                                onDeleted();
+                                showToast(`Deleted ${rule.name}`);
+                            })
                             .catch((error) =>
                                 showToast(
                                     `Could not delete ${rule.name}: ${errorMessage(error)}`,

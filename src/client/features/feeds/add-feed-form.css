@@ -27,10 +27,6 @@
     line-height: var(--leading-heading);
 }
 
-.add-feed-stage-heading h2:focus {
-    outline: 0;
-}
-
 .add-feed-stage-heading p {
     margin: 0;
     color: var(--muted);
@@ -384,10 +380,6 @@
     letter-spacing: var(--tracking-heading);
     line-height: var(--leading-heading);
     scroll-margin-top: 110px;
-}
-
-.feed-preview-title-copy h3:focus {
-    outline: none;
 }
 
 .feed-preview-links {

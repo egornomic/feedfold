@@ -226,14 +226,21 @@ it("keeps a translation language draft during refresh and saves it", async () =>
     expect(await language.inputValue()).toBe("Japanese");
     await language.press("Escape");
 
-    await page.getByRole("button", { name: "Save language", exact: true }).click();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
     await expect
       .poll(
         async () =>
           (await (await context.request.get("/api/bootstrap")).json()).settings.translationLanguage,
       )
       .toBe("Japanese");
-    await page.getByRole("tab", { name: "AI", exact: true }).click();
+    await expect
+      .poll(() => language.evaluate((input) => input.matches(":focus-visible")))
+      .toBe(true);
+    await page.getByRole("tab", { name: "Reading", exact: true }).press("ArrowRight");
+    await page.getByRole("tab", { name: "Feeds", selected: true }).waitFor();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("tab", { name: "AI", selected: true }).waitFor();
     await updateSettings({ translationLanguage: "Polish" });
     await refreshSettings(page, (data) => data.settings.translationLanguage === "Polish");
     await page.getByRole("tab", { name: "Reading", exact: true }).click();

@@ -30,10 +30,6 @@
     letter-spacing: var(--tracking-heading);
 }
 
-.web-feed-setup-title h3:focus {
-    outline: 0;
-}
-
 .web-feed-setup-title p,
 .web-feed-suggestions-heading p,
 .web-feed-preview-heading p {

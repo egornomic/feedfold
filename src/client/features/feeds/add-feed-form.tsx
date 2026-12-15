@@ -304,7 +304,6 @@ export function AddFeedForm({
     const sourceHeadingRef = useRef<HTMLHeadingElement>(null);
     const addressInputRef = useRef<HTMLInputElement>(null);
     const flowRef = useRef<HTMLElement>(null);
-    const previewFocusFrame = useRef<number | null>(null);
     const autoDiscoveryStarted = useRef(false);
     const sourceType = stage.kind === "source" ? null : stage.sourceType;
     const sourceInput = sourceType ? sourceInputs[sourceType] : "";
@@ -334,35 +333,27 @@ export function AddFeedForm({
     const loading = stage.kind === "finding" || stage.kind === "analyzing";
 
     useLayoutEffect(() => {
-        void stage.kind;
         const scrollContainer =
             flowRef.current?.closest<HTMLElement>(".management-page");
         if (scrollContainer) {
             scrollContainer.scrollTop = 0;
         }
+        if (stage.kind === "source") {
+            sourceHeadingRef.current?.focus();
+        } else if (stage.kind === "address") {
+            addressInputRef.current?.focus();
+        } else {
+            previewHeadingRef.current?.focus();
+        }
     }, [stage.kind]);
-
-    useEffect(
-        () => () => {
-            if (previewFocusFrame.current !== null) {
-                window.cancelAnimationFrame(previewFocusFrame.current);
-            }
-        },
-        [],
-    );
 
     const editAddress = (addressSourceType: AddFeedSourceType) => {
         setStage({ kind: "address", sourceType: addressSourceType });
         setError(null);
-        window.requestAnimationFrame(() => addressInputRef.current?.focus());
     };
 
     const discover = useCallback(
         async (url: string, requestedSourceType: AddFeedSourceType) => {
-            if (previewFocusFrame.current !== null) {
-                window.cancelAnimationFrame(previewFocusFrame.current);
-                previewFocusFrame.current = null;
-            }
             setStage({ kind: "finding", sourceType: requestedSourceType });
             setError(null);
             try {
@@ -382,10 +373,6 @@ export function AddFeedForm({
                     });
                     setTitle(result.title);
                 }
-                previewFocusFrame.current = window.requestAnimationFrame(() => {
-                    previewFocusFrame.current = null;
-                    previewHeadingRef.current?.focus({ preventScroll: true });
-                });
             } catch (error) {
                 setStage({ kind: "address", sourceType: requestedSourceType });
                 setError(errorMessage(error));
@@ -801,9 +788,6 @@ export function AddFeedForm({
                             onClick={() => {
                                 setStage({ kind: "source" });
                                 setError(null);
-                                window.requestAnimationFrame(() =>
-                                    sourceHeadingRef.current?.focus(),
-                                );
                             }}
                         >
                             Change

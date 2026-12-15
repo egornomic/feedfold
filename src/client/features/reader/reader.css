@@ -1437,15 +1437,15 @@ img.article-card-image[data-status="loaded"] {
     border-radius: var(--radius-sm);
 }
 
-.article-content img[data-image-lightbox-trigger],
-.telegram-media-gallery img[data-image-lightbox-trigger] {
-    cursor: zoom-in;
+.article-content button[data-image-lightbox-trigger] {
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
 }
 
-.article-content img[data-image-lightbox-trigger]:focus-visible,
-.telegram-media-gallery img[data-image-lightbox-trigger]:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 3px;
+[data-image-lightbox-trigger] {
+    cursor: zoom-in;
 }
 
 .image-lightbox {
@@ -1459,10 +1459,6 @@ img.article-card-image[data-status="loaded"] {
     border: 0;
     background: oklch(0 0 0 / 0.78);
     color: white;
-}
-
-.image-lightbox:focus {
-    outline: 0;
 }
 
 .image-lightbox-close {

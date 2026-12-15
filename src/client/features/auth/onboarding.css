@@ -82,7 +82,6 @@
     font-size: clamp(1.35rem, 4vw, 1.625rem);
     line-height: 1.2;
     text-wrap: balance;
-    outline: none;
 }
 
 .onboarding .login-heading p {
