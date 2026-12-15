@@ -302,11 +302,9 @@ export function AccountSettingsSection({
                         </button>
                     </div>
                 </div>
-                {!loadingPasskeys && !passkeysAvailable ? (
-                    <p className="account-setting-note">
-                        Passkeys require a supported browser and HTTPS.
-                    </p>
-                ) : null}
+                <p className="account-setting-note">
+                    Passkeys require a supported browser and HTTPS.
+                </p>
                 {passkeys.length > 0 ? (
                     <ul className="settings-item-list">
                         {passkeys.map((passkey) => (

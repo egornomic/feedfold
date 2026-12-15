@@ -299,7 +299,7 @@ export async function createApp(
                 .header("Content-Length", Buffer.byteLength(homepage))
                 .send(reply.request.method === "HEAD" ? undefined : homepage);
         };
-        for (const path of ["/", "/index.html"]) {
+        for (const path of ["/", "/index.html", "/join"]) {
             app.route({
                 method: ["GET", "HEAD"],
                 url: path,

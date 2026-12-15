@@ -1,14 +1,10 @@
 import { AlertTriangle, Edit3, ListFilter, Plus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
+import { Modal, useDialog } from "../../ui/dialog";
 import { useDelayedPending } from "../../ui/loading";
-import {
-    type AnimationOrigin,
-    setTriggerOrigin,
-    triggerCenter,
-    useMotionPresence,
-} from "../../ui/motion";
+import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { RuleForm } from "../rules/rule-form";
@@ -19,6 +15,7 @@ import {
     RuleActionIcon,
 } from "../rules/rule-presentation";
 import { PageHeader } from "./shared";
+import "./dialogs.css";
 import "./rules.css";
 
 function RulesPage({
@@ -44,42 +41,25 @@ function RulesPage({
     onRetry: () => Promise<void> | void;
     showToast: (message: string) => void;
 }) {
-    const [formOpen, setFormOpen] = useState(draft !== null);
     const showLoading = useDelayedPending(rules === null && !error, "rules");
-    const [formSession, setFormSession] = useState(0);
     const [editing, setEditing] = useState<Rule | null>(null);
-    const [formOrigin, setFormOrigin] = useState<AnimationOrigin>();
-    const formPresence = useMotionPresence(formOpen);
-    const pageRef = useRef<HTMLDivElement>(null);
-    const addRuleTriggerRef = useRef<HTMLButtonElement>(null);
-    const ruleFormOpenerRef = useRef<HTMLButtonElement | null>(null);
-    const retainedRuleForm = useRef<{
-        editing: Rule | null;
-        draft: RuleFormDraft | null;
-    }>({
-        editing,
-        draft,
-    });
-    if (formOpen) {
-        retainedRuleForm.current = { editing, draft };
-    }
-    const displayedEditing = formOpen
-        ? editing
-        : retainedRuleForm.current.editing;
-    const displayedDraft = formOpen ? draft : retainedRuleForm.current.draft;
+    const dialog = useDialog(
+        () => {
+            if (draft) {
+                onClearDraft();
+                onReturnToArticle(draft);
+            }
+        },
+        { autoOpen: draft !== null },
+    );
 
     const openRuleForm = (trigger: HTMLButtonElement, rule: Rule | null) => {
-        ruleFormOpenerRef.current = trigger;
-        setFormOrigin(triggerCenter(trigger));
-        onClearDraft();
         setEditing(rule);
-        setFormSession((current) => current + 1);
-        setFormOpen(true);
-        pageRef.current?.scrollTo({ top: 0 });
+        dialog.open(triggerCenter(trigger));
     };
 
     return (
-        <div className="management-page" ref={pageRef}>
+        <div className="management-page">
             <PageHeader
                 title="Rules"
                 description={
@@ -88,7 +68,6 @@ function RulesPage({
                 }
                 actions={
                     <button
-                        ref={addRuleTriggerRef}
                         className="primary-button"
                         type="button"
                         onClick={(event) =>
@@ -101,68 +80,29 @@ function RulesPage({
                 }
             />
 
-            {formPresence.present ? (
-                <div
-                    className="inline-editor"
-                    data-motion-state={formPresence.state}
-                    inert={!formOpen}
-                    ref={(element) => {
-                        formPresence.ref.current = element;
-                        if (element) {
-                            setTriggerOrigin(
-                                element,
-                                displayedDraft?.origin ?? formOrigin,
-                            );
-                        }
+            <Modal
+                dialog={dialog}
+                origin={draft?.origin ?? dialog.origin}
+                className="management-dialog is-wide"
+                aria-label={editing ? "Edit rule" : "Add rule"}
+            >
+                <RuleForm
+                    bootstrap={bootstrap}
+                    initial={editing ?? undefined}
+                    preset={draft ?? undefined}
+                    mutations={mutations}
+                    onCancel={dialog.close}
+                    onSaved={(rule) => {
+                        showToast(
+                            editing
+                                ? `Saved ${rule.name}`
+                                : `Added ${rule.name}`,
+                        );
+                        dialog.close();
                     }}
-                >
-                    <RuleForm
-                        key={`${
-                            displayedEditing
-                                ? `rule-${displayedEditing.id}`
-                                : displayedDraft
-                                  ? `draft-${displayedDraft.id}`
-                                  : "new-rule"
-                        }-${formSession}`}
-                        bootstrap={bootstrap}
-                        initial={displayedEditing ?? undefined}
-                        preset={
-                            displayedEditing
-                                ? undefined
-                                : (displayedDraft ?? undefined)
-                        }
-                        mutations={mutations}
-                        onCancel={() => {
-                            const returnDraft = editing ? null : draft;
-                            onClearDraft();
-                            setFormOpen(false);
-                            if (returnDraft) {
-                                setEditing(null);
-                                onReturnToArticle(returnDraft);
-                                return;
-                            }
-                            ruleFormOpenerRef.current?.focus();
-                        }}
-                        onSaved={(rule) => {
-                            const returnDraft = editing ? null : draft;
-                            showToast(
-                                editing
-                                    ? `Saved ${rule.name}`
-                                    : `Added ${rule.name}`,
-                            );
-                            onClearDraft();
-                            setFormOpen(false);
-                            if (returnDraft) {
-                                setEditing(null);
-                                onReturnToArticle(returnDraft);
-                            } else {
-                                addRuleTriggerRef.current?.focus();
-                            }
-                        }}
-                        showToast={showToast}
-                    />
-                </div>
-            ) : null}
+                    showToast={showToast}
+                />
+            </Modal>
 
             <section
                 className="management-section rules-section"

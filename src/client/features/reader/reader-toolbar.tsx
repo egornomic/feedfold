@@ -157,7 +157,7 @@ export function ReaderToolbar({
                             aria-pressed={articleState === "unread"}
                             onClick={() => onArticleStateChange("unread")}
                         >
-                            {formatNumber(unreadCount)} Unread
+                            <span>{formatNumber(unreadCount)}</span> Unread
                         </button>
                         <button
                             type="button"

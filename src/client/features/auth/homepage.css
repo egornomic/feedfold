@@ -32,12 +32,11 @@
 
 .homepage-sign-in {
     display: inline-flex;
-    min-width: 92px;
+    position: relative;
     min-height: 44px;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 0 18px;
+    padding: 0 24px;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     background: transparent;
@@ -49,6 +48,11 @@
         transform var(--duration-fast) var(--ease-out),
         background-color var(--duration-fast) ease,
         border-color var(--duration-fast) ease;
+}
+
+.homepage-sign-in .spin {
+    position: absolute;
+    left: 5px;
 }
 
 .homepage-sign-in[aria-busy="true"] {

@@ -542,6 +542,11 @@
     white-space: nowrap;
 }
 
+.article-state-switcher button > span {
+    min-width: 3ch;
+    text-align: left;
+}
+
 .reader-options-trigger {
     display: none;
 }

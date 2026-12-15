@@ -642,6 +642,7 @@ export function RuleForm({
                 <button
                     className="primary-button"
                     type="submit"
+                    aria-busy={saving}
                     disabled={
                         saving ||
                         !name.trim() ||
@@ -659,11 +660,7 @@ export function RuleForm({
                     ) : (
                         <Check aria-hidden="true" size={16} />
                     )}
-                    {saving
-                        ? "Saving rule"
-                        : preset?.pattern
-                          ? "Save and return"
-                          : "Save rule"}
+                    {preset?.pattern ? "Save and return" : "Save rule"}
                 </button>
             </div>
         </form>

@@ -202,12 +202,6 @@ function FeedConfirmationBar({
     const statusDescription = existingFeed
         ? `You already follow this source as ${existingFeed.title}.`
         : "Give the feed a name and choose where it belongs.";
-    const actionLabel = disabled
-        ? `${addLabel.replace(/^Add /, "Adding ")}…`
-        : existingFeed
-          ? "Already added"
-          : addLabel;
-
     return (
         <section
             className="feed-confirmation-bar"
@@ -262,7 +256,7 @@ function FeedConfirmationBar({
                     ) : (
                         <Plus aria-hidden="true" size={16} />
                     )}
-                    {actionLabel}
+                    {existingFeed ? "Already added" : addLabel}
                 </button>
             </div>
         </section>
@@ -333,9 +327,10 @@ export function AddFeedForm({
               : stage.kind === "web-offer"
                 ? stage.webPage.pageUrl
                 : undefined;
-    const existingFeed = currentSourceUrl
-        ? feeds.find((feed) => feed.feedUrl === currentSourceUrl)
-        : undefined;
+    const existingFeed =
+        !saving && currentSourceUrl
+            ? feeds.find((feed) => feed.feedUrl === currentSourceUrl)
+            : undefined;
     const loading = stage.kind === "finding" || stage.kind === "analyzing";
 
     useLayoutEffect(() => {
@@ -461,7 +456,6 @@ export function AddFeedForm({
             await onSaved(await mutations.createFeed(input));
         } catch (error) {
             setError(`Could not add this feed. ${errorMessage(error)}`);
-        } finally {
             setSaving(false);
         }
     };

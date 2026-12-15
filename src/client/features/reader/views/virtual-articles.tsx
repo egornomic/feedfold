@@ -96,14 +96,25 @@ function ArticleRows({
         );
     }
     previous.current = rows;
+    const last = context.articles.at(-1);
+    const lastRow = last && rows.get(last.id);
     return (
-        // biome-ignore lint/a11y/useSemanticElements: Virtuoso needs a div ref.
-        <div {...props} role="list" style={{ ...style, position: "relative" }}>
-            {[...rows.values()].sort(
-                (a, b) =>
-                    a.props["data-item-index"] - b.props["data-item-index"],
-            )}
-        </div>
+        <>
+            {/* biome-ignore lint/a11y/useSemanticElements: Virtuoso needs a div ref. */}
+            <div
+                {...props}
+                role="list"
+                style={{ ...style, position: "relative" }}
+            >
+                {[...rows.values()].sort(
+                    (a, b) =>
+                        a.props["data-item-index"] - b.props["data-item-index"],
+                )}
+            </div>
+            {lastRow && !lastRow.props.retained ? (
+                <ArticleFooter context={context} />
+            ) : null}
+        </>
     );
 }
 
@@ -139,7 +150,6 @@ const components = {
     Item: ArticleRow,
     List: ArticleRows,
     Header: ArticleHeader,
-    Footer: ArticleFooter,
 };
 const articleKey = (_index: number, article: Article) => article.id;
 

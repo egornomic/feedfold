@@ -122,6 +122,7 @@
 }
 
 .feed-result-count {
+    min-width: 8ch;
     flex: 0 0 auto;
     margin: 0 0 0 auto;
     color: var(--muted);
@@ -960,6 +961,7 @@
 
     .feed-result-count {
         position: absolute;
+        min-width: 0;
         width: 1px;
         height: 1px;
         padding: 0;
