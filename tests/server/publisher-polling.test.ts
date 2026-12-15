@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
+import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
@@ -81,6 +82,39 @@ afterEach(async () => {
 });
 
 describe("publisher-aware polling over HTTP", () => {
+  it("reloads the full feed after unsubscribe removes all but one saved article", async () => {
+    const origin = await publisher((_path, response) => {
+      if (response.req.headers["if-none-match"] === '"v1"') {
+        response.writeHead(304).end();
+        return;
+      }
+      response.writeHead(200, { ETag: '"v1"' }).end(rss());
+    });
+    const { database, refresh } = await reader();
+    const subscriptions = new FeedSubscriptionService(database.feeds, refresh);
+    const subscribe = async () => {
+      const feed = await subscriptions.create(1, {
+        sourceKind: "published",
+        feedUrl: `${origin.origin}/feed.xml`,
+      });
+      await refresh.waitForIdle();
+      return feed.id;
+    };
+    const feedId = await subscribe();
+    const articles = () => database.articles.listArticlePage(1, { state: "all" }).articles;
+    expect(articles()).toHaveLength(2);
+    const saved = articles()[0];
+    if (!saved) throw new Error("Missing first article");
+    database.articles.updateArticleState(1, saved.id, { isSaved: true, isRead: true });
+    database.feeds.deleteFeed(1, feedId);
+
+    await subscribe();
+    expect(articles()).toMatchObject([
+      { id: saved.id, title: "Two", isSaved: true, isRead: true },
+      { title: "One", isSaved: false, isRead: false },
+    ]);
+  });
+
   it.each([
     { kind: "beyond year 9999", ttl: "4200000000" },
     { kind: "outside the Date range", ttl: String(Number.MAX_SAFE_INTEGER) },
