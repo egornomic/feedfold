@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cleanArticleHtml } from "../../src/server/article-html.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
   database,
@@ -11,6 +12,36 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  it("opens the responsive image selected by the browser in the keyboard viewer", async () => {
+    const sample = seedReaderBacklog(database, "Responsive picture", 1);
+    const selected = `${origin}delayed-image.svg`;
+    const html = cleanArticleHtml(
+      `<picture><source media="(min-width: 1px)" srcset="${selected}"><img src="${origin}og.png" alt="Landscape"></picture>`,
+    );
+    database.connection
+      .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ?")
+      .run(html, sample.articles[0]?.title);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await page.getByRole("button", { name: `Open ${sample.articles[0]?.title}` }).press("Enter");
+      const enlarge = page.getByRole("button", { name: "Enlarge image: Landscape" });
+      const image = enlarge.locator("img");
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.currentSrc))
+        .toBe(selected);
+      await enlarge.press("Space");
+      const preview = page.getByRole("dialog", { name: "Image preview" });
+      expect(await preview.locator("img").getAttribute("src")).toBe(selected);
+      await page.keyboard.press("Escape");
+      await expect
+        .poll(() => enlarge.evaluate((button) => button.matches(":focus-visible")))
+        .toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("loads equations on demand without blocking navigation while the renderer downloads", async () => {
     const sample = seedReaderBacklog(database, "On-demand equations", 2);
     const articles = database.articles.listArticlePage(1, {

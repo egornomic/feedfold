@@ -173,14 +173,15 @@ export const ArticleHtml = memo(function ArticleHtml({
                 continue;
             }
             const link = image.closest<HTMLAnchorElement>("a[href]");
+            const content = image.closest("picture") ?? image;
             let trigger: HTMLElement;
             if (link) {
                 trigger = link;
             } else {
                 const button = document.createElement("button");
                 button.type = "button";
-                image.before(button);
-                button.append(image);
+                content.before(button);
+                button.append(content);
                 trigger = button;
             }
             const originalLabel = trigger.getAttribute("aria-label");
@@ -192,7 +193,11 @@ export const ArticleHtml = memo(function ArticleHtml({
                 );
             }
             const activate = (event: MouseEvent) => {
-                if (event.target !== image && event.target !== trigger) {
+                if (
+                    event.target !== image &&
+                    event.target !== content &&
+                    event.target !== trigger
+                ) {
                     return;
                 }
                 event.preventDefault();
@@ -207,7 +212,7 @@ export const ArticleHtml = memo(function ArticleHtml({
                     trigger.removeAttribute("aria-label");
                 }
                 if (!link) {
-                    trigger.replaceWith(image);
+                    trigger.replaceWith(content);
                 }
             };
             const checkSize = () => {
