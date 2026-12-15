@@ -104,6 +104,9 @@ export function createWebFeedSnapshot(
     pickerStyle.textContent = `
 button[data-feedfold-candidates] {
     all: unset !important;
+    --bg: #fcfdf9;
+    --text: #19231c;
+    --accent: #24633f;
     position: absolute !important;
     inset: 0 !important;
     box-sizing: border-box !important;
@@ -111,14 +114,14 @@ button[data-feedfold-candidates] {
     touch-action: pan-x pan-y pinch-zoom;
 }
 button[data-feedfold-candidates]:focus-visible {
-    outline: 3px solid #111 !important;
+    outline: 3px solid var(--text) !important;
     outline-offset: -3px !important;
-    box-shadow: inset 0 0 0 6px white !important;
+    box-shadow: inset 0 0 0 6px var(--bg) !important;
 }
 button[data-feedfold-highlighted] {
-    outline: 3px solid #2563eb !important;
+    outline: 3px solid var(--accent) !important;
     outline-offset: 3px !important;
-    background-color: color-mix(in srgb, #2563eb 12%, transparent) !important;
+    background-color: rgb(from var(--accent) r g b / 12%) !important;
 }
 `;
     head.append(pickerStyle);

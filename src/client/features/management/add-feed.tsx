@@ -44,7 +44,6 @@ export default function AddFeedPage({
         <div className="management-page add-feed-page">
             <PageHeader
                 title="Add feed"
-                description="Choose a source, preview what Feedfold finds, then subscribe."
                 actions={
                     <button
                         className="secondary-button"

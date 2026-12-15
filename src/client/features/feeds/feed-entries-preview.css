@@ -2,8 +2,8 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    margin: 22px 0 8px;
+    gap: var(--space-12);
+    margin: var(--space-24) 0 var(--space-8);
 }
 
 .feed-preview-list-heading h4 {
@@ -14,13 +14,13 @@
 
 .feed-preview-list-heading span {
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
 }
 
 .feed-preview-articles {
     margin: 0;
     padding: 0;
-    border-block: 1px solid var(--border);
+    border-block: var(--rule);
     list-style: none;
 }
 
@@ -31,12 +31,12 @@
     min-height: 108px;
     align-items: center;
     align-content: center;
-    gap: 12px;
-    padding: 13px 0;
+    gap: var(--space-12);
+    padding: var(--space-12) 0;
 }
 
 .feed-preview-article + .feed-preview-article {
-    border-top: 1px solid var(--border);
+    border-top: var(--rule);
 }
 
 .feed-preview-article > div {
@@ -50,12 +50,12 @@
     align-items: center;
     justify-content: center;
     border-radius: var(--radius-sm);
-    background: var(--surface-hover);
+    background: rgb(from var(--text) r g b / 7%);
     color: var(--muted);
 }
 
 .feed-preview-article-image.is-placeholder {
-    color: color-mix(in srgb, var(--accent) 18%, var(--muted));
+    color: var(--muted);
 }
 
 img.feed-preview-article-image {
@@ -67,7 +67,7 @@ img.feed-preview-article-image {
     display: inline-flex;
     max-width: min(72ch, 100%);
     align-items: flex-start;
-    gap: 5px;
+    gap: var(--space-4);
     color: var(--text);
     font-size: var(--type-body);
     font-weight: var(--weight-bold);
@@ -84,7 +84,7 @@ img.feed-preview-article-image {
 
 .feed-preview-article-title svg {
     flex: 0 0 auto;
-    margin-top: 3px;
+    margin-top: var(--space-2);
     color: var(--muted);
 }
 
@@ -92,17 +92,17 @@ img.feed-preview-article-image {
     display: flex;
     min-width: 0;
     flex-wrap: wrap;
-    gap: 5px;
-    margin-top: 3px;
+    gap: var(--space-4);
+    margin-top: var(--space-2);
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
 }
 
 .feed-preview-article p {
     overflow: hidden;
     max-width: 72ch;
-    margin: 5px 0 0;
-    color: var(--text-secondary);
+    margin: var(--space-4) 0 0;
+    color: var(--muted);
     font-size: var(--type-supporting);
     line-height: var(--leading-ui);
     text-overflow: ellipsis;
@@ -111,8 +111,8 @@ img.feed-preview-article-image {
 
 .feed-preview-empty {
     margin: 0;
-    padding: 18px 0;
-    border-block: 1px solid var(--border);
+    padding: var(--space-16) 0;
+    border-block: var(--rule);
     color: var(--muted);
     font-size: var(--type-supporting);
 }
@@ -121,12 +121,12 @@ img.feed-preview-article-image {
     .feed-preview-list-heading {
         align-items: flex-start;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-2);
     }
 
     .feed-preview-article {
         grid-template-columns: 86px minmax(0, 1fr);
-        gap: 10px;
+        gap: var(--space-8);
     }
 
     .feed-preview-article-image {
@@ -147,38 +147,38 @@ img.feed-preview-article-image {
 }
 
 .feed-preview-article .skeleton-line.short {
-    margin-top: 3px;
+    margin-top: var(--space-2);
 }
 
 .feed-preview-loading {
-    padding-top: 37px;
-    color: var(--text-secondary);
+    padding-top: var(--space-40);
+    color: var(--muted);
     font-size: var(--type-supporting);
 }
 
 .web-selection-skeleton {
     display: grid;
     align-content: start;
-    gap: 12px;
+    gap: var(--space-12);
     height: calc(clamp(440px, 58vh, 680px) + 60px);
-    margin: 39px 0 18px;
-    padding: 16px;
-    border: 1px solid var(--border-strong);
+    margin: var(--space-40) 0 var(--space-16);
+    padding: var(--space-16);
+    border: var(--control-border);
     border-radius: var(--radius-md);
-    background: var(--paper-canvas);
+    background: var(--bg);
 }
 
 @media (max-width: 620px) {
     .web-selection-skeleton {
         height: 119px;
-        margin: 98px 0 18px;
+        margin: var(--space-96) 0 var(--space-16);
     }
 }
 
 .preview-heading-skeleton {
     display: grid;
     align-content: center;
-    gap: 8px;
+    gap: var(--space-8);
     min-height: 97px;
 }
 

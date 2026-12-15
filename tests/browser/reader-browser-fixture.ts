@@ -89,7 +89,7 @@ beforeAll(async () => {
   });
   const apiOrigin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   ({ vite, origin } = await startBrowserServer(directory, apiOrigin, {
-    extraRoutes: ["/player", "/tone.wav", "/test-media"],
+    extraRoutes: ["/player", "/tone.wav", "/test-media", "/delayed-image.svg"],
   }));
   browser = await chromium.launch({ headless: true });
   context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });

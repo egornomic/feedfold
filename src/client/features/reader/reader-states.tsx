@@ -47,8 +47,8 @@ function ArticleDocumentSkeleton() {
     return (
         <div className="article-document" aria-hidden="true">
             <div className="article-header">
-                <div className="article-source-row skeleton-line short" />
                 <div className="skeleton-title skeleton-line wide" />
+                <div className="article-source-row skeleton-line short" />
             </div>
             <ArticleContentSkeleton />
         </div>
