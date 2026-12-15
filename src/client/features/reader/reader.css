@@ -175,8 +175,8 @@
     object-fit: cover;
 }
 
-img.article-card-image {
-    background: white;
+img.article-card-image[data-status="loaded"] {
+    background: white padding-box;
 }
 
 .article-card-image-placeholder {

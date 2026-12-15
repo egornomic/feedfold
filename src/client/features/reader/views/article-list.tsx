@@ -15,16 +15,20 @@ import { VirtualArticles } from "./virtual-articles";
 const warmedThumbnails = new Set<string>();
 
 function ArticleListThumbnail({ imageUrl }: { imageUrl: string | null }) {
-    const [failed, setFailed] = useState(false);
+    const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
+        "loading",
+    );
 
-    if (imageUrl && !failed) {
+    if (imageUrl && status !== "failed") {
         return (
             <img
                 className="article-card-image"
                 src={articleThumbnailUrl(imageUrl)}
                 alt=""
                 loading="lazy"
-                onError={() => setFailed(true)}
+                data-status={status}
+                onLoad={() => setStatus("loaded")}
+                onError={() => setStatus("failed")}
             />
         );
     }
