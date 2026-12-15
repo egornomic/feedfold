@@ -32,6 +32,29 @@ export function StartupError({
     );
 }
 
+export function ArticleContentSkeleton() {
+    return (
+        <div
+            className="article-content skeleton-block"
+            role="status"
+            aria-label="Loading article"
+            aria-busy="true"
+        />
+    );
+}
+
+function ArticleDocumentSkeleton() {
+    return (
+        <div className="article-document" aria-hidden="true">
+            <div className="article-header">
+                <div className="article-source-row skeleton-line short" />
+                <div className="skeleton-title skeleton-line wide" />
+            </div>
+            <ArticleContentSkeleton />
+        </div>
+    );
+}
+
 export function ArticleListSkeleton({ mode }: { mode: ReadingMode }) {
     if (mode === "expanded") {
         return (
@@ -46,10 +69,12 @@ export function ArticleListSkeleton({ mode }: { mode: ReadingMode }) {
                         className="expanded-article skeleton-expanded"
                         key={key}
                     >
-                        <div className="skeleton-line short" />
-                        <div className="skeleton-line wide" />
-                        <div className="skeleton-line" />
-                        <div className="skeleton-block" />
+                        <div className="expanded-actions" aria-hidden="true">
+                            <div className="article-actions">
+                                <div className="skeleton-line short" />
+                            </div>
+                        </div>
+                        <ArticleDocumentSkeleton />
                     </div>
                 ))}
             </div>
@@ -64,25 +89,32 @@ export function ArticleListSkeleton({ mode }: { mode: ReadingMode }) {
                 aria-label="Loading articles"
             >
                 <ol aria-hidden="true">
-                    {[0, 1, 2, 3, 4, 5].map((key) => (
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((key) => (
                         <li className="article-list-item" key={key}>
                             <div className="article-card-content">
                                 <div className="article-card-image" />
                                 <div className="article-list-copy">
-                                    <div className="skeleton-line wide" />
-                                    <div className="skeleton-line short" />
-                                    <div className="skeleton-line" />
+                                    <div className="article-list-title skeleton-line wide" />
+                                    <div className="article-list-meta skeleton-line short" />
+                                    <div className="article-list-summary-text skeleton-line" />
                                 </div>
                             </div>
                         </li>
                     ))}
                 </ol>
             </div>
-            <div className="reader-pane skeleton-reader">
-                <div className="skeleton-line short" />
-                <div className="skeleton-line wide" />
-                <div className="skeleton-line" />
-                <div className="skeleton-block" />
+            <div
+                className="reader-pane"
+                role="status"
+                aria-label="Loading article"
+                aria-busy="true"
+            >
+                <div className="reader-action-bar" aria-hidden="true">
+                    <div className="reader-action-row">
+                        <div className="skeleton-line short" />
+                    </div>
+                </div>
+                <ArticleDocumentSkeleton />
             </div>
         </>
     );

@@ -18,6 +18,31 @@ import { PageHeader } from "./shared";
 import "./dialogs.css";
 import "./rules.css";
 
+const ruleColumns = [
+    "Rule",
+    "Scope",
+    "Conditions",
+    "Action",
+    "Matched",
+    "Actions",
+];
+
+function RuleSkeleton() {
+    return (
+        <tr className="rule-loading">
+            {ruleColumns.map((label) => (
+                <td
+                    key={label}
+                    data-label={label}
+                    className={label === "Actions" ? "row-actions" : undefined}
+                >
+                    <div className="skeleton-line" />
+                </td>
+            ))}
+        </tr>
+    );
+}
+
 function RulesPage({
     bootstrap,
     rules,
@@ -126,6 +151,11 @@ function RulesPage({
                             )}{" "}
                             active
                         </span>
+                    ) : !error ? (
+                        <span
+                            className="rules-count skeleton-line"
+                            aria-hidden="true"
+                        />
                     ) : null}
                 </div>
 
@@ -142,20 +172,8 @@ function RulesPage({
                         </button>
                     </div>
                 ) : null}
-                {rules === null ? (
-                    error ? null : (
-                        <div className="rule-loading" aria-busy="true">
-                            {showLoading
-                                ? [0, 1, 2].map((key) => (
-                                      <div
-                                          className="skeleton-line"
-                                          key={key}
-                                      />
-                                  ))
-                                : null}
-                        </div>
-                    )
-                ) : rules.length === 0 ? (
+                {rules === null &&
+                (error || !showLoading) ? null : rules?.length === 0 ? (
                     <div className="section-empty">
                         <ListFilter aria-hidden="true" size={22} />
                         <h3>No rules yet</h3>
@@ -175,35 +193,48 @@ function RulesPage({
                     </div>
                 ) : (
                     <div className="table-scroll">
-                        <table className="data-table rules-table">
+                        <table
+                            className="data-table rules-table"
+                            aria-hidden={rules === null}
+                        >
                             <thead>
                                 <tr>
-                                    <th scope="col">Rule</th>
-                                    <th scope="col">Scope</th>
-                                    <th scope="col">Conditions</th>
-                                    <th scope="col">Action</th>
-                                    <th scope="col">Matched</th>
-                                    <th scope="col">
-                                        <span className="sr-only">Actions</span>
-                                    </th>
+                                    {ruleColumns.map((label) => (
+                                        <th key={label} scope="col">
+                                            {label === "Actions" ? (
+                                                <span className="sr-only">
+                                                    {label}
+                                                </span>
+                                            ) : (
+                                                label
+                                            )}
+                                        </th>
+                                    ))}
                                 </tr>
                             </thead>
                             <tbody>
-                                {rules.map((rule) => (
-                                    <RuleRow
-                                        key={rule.id}
-                                        rule={rule}
-                                        bootstrap={bootstrap}
-                                        mutations={mutations}
-                                        onDeleted={() =>
-                                            addRuleRef.current?.focus()
-                                        }
-                                        onEdit={(trigger) =>
-                                            openRuleForm(trigger, rule)
-                                        }
-                                        showToast={showToast}
-                                    />
-                                ))}
+                                {rules === null ? (
+                                    <>
+                                        <RuleSkeleton />
+                                        <RuleSkeleton />
+                                    </>
+                                ) : (
+                                    rules.map((rule) => (
+                                        <RuleRow
+                                            key={rule.id}
+                                            rule={rule}
+                                            bootstrap={bootstrap}
+                                            mutations={mutations}
+                                            onDeleted={() =>
+                                                addRuleRef.current?.focus()
+                                            }
+                                            onEdit={(trigger) =>
+                                                openRuleForm(trigger, rule)
+                                            }
+                                            showToast={showToast}
+                                        />
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>

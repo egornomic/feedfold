@@ -34,6 +34,7 @@ import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatNumber } from "../../ui/number-format";
+import { FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import type { ManagementRequest } from "../feeds/feed-management";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
@@ -488,14 +489,7 @@ function WebFeedSelectionPanel({
                         <span>
                             Reloading the page and finding repeated entries…
                         </span>
-                        <div
-                            className="feed-preview-loading-lines"
-                            aria-hidden="true"
-                        >
-                            <div className="skeleton-line wide" />
-                            <div className="skeleton-line" />
-                            <div className="skeleton-line short" />
-                        </div>
+                        <FeedPreviewSkeleton web />
                     </div>
                 ) : analysis ? (
                     <>
