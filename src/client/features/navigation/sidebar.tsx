@@ -5,6 +5,7 @@ import {
     Ellipsis,
     ExternalLink,
     Folder,
+    Inbox,
     ListFilter,
     LogOut,
     PanelLeftClose,
@@ -13,6 +14,7 @@ import {
     RefreshCw,
     Rss,
     Settings,
+    Star,
     UserRound,
     X,
 } from "lucide-react";
@@ -302,6 +304,7 @@ function SidebarContent({
                                 type="button"
                                 onClick={() => onSelectState("unread")}
                             >
+                                <Inbox aria-hidden="true" size={16} />
                                 <span>Feed</span>
                                 <ArticleCount count={bootstrap.counts.unread} />
                                 <Kbd>g u</Kbd>
@@ -321,6 +324,7 @@ function SidebarContent({
                                 type="button"
                                 onClick={() => onSelectState("saved")}
                             >
+                                <Star aria-hidden="true" size={16} />
                                 <span>Saved</span>
                                 <ArticleCount count={bootstrap.counts.saved} />
                                 <Kbd>g s</Kbd>

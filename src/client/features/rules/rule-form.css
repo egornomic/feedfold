@@ -1,12 +1,12 @@
 .rule-form-sections {
     display: grid;
-    gap: 17px;
+    gap: var(--space-16);
 }
 
 .rule-form-section {
     min-width: 0;
-    padding-top: 17px;
-    border-top: 1px solid var(--border);
+    padding-top: var(--space-16);
+    border-top: var(--rule);
 }
 
 .rule-form-section:first-child {
@@ -18,14 +18,14 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 10px;
+    gap: var(--space-16);
+    margin-bottom: var(--space-8);
 }
 
 .rule-form-section-heading h3 {
     margin: 0;
     color: var(--text);
-    font-size: var(--type-ui-title);
+    font-size: var(--type-body);
 }
 
 .rule-form-section-heading p {
@@ -53,35 +53,33 @@
     grid-template-columns: 76px minmax(130px, 0.85fr) 76px minmax(190px, 1.4fr) var(
             --control-size
         );
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .rule-condition-columns {
     align-items: end;
-    padding: 7px 9px 5px;
-    border: 1px solid var(--border);
+    padding: var(--space-8) var(--space-8) var(--space-4);
+    border: var(--rule);
     border-bottom: 0;
     border-radius: var(--radius-md) var(--radius-md) 0 0;
-    background: var(--paper-raised);
-    background-blend-mode: var(--paper-blend);
+    background: var(--surface);
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
     font-weight: var(--weight-semibold);
 }
 
 .rule-condition-list {
     margin: 0;
     padding: 0;
-    border: 1px solid var(--border);
+    border: var(--rule);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
-    background: var(--paper-canvas);
-    background-blend-mode: var(--paper-blend);
+    background: var(--bg);
     list-style: none;
 }
 
 .rule-condition-row {
     align-items: center;
-    padding: 8px;
+    padding: var(--space-8);
     opacity: 1;
     transform: translateY(0);
     transition:
@@ -105,12 +103,12 @@
 }
 
 .rule-condition-row + .rule-condition-row {
-    border-top: 1px solid var(--border);
+    border-top: var(--rule);
 }
 
 .rule-condition-connector {
-    padding-left: 3px;
-    color: var(--text-secondary);
+    padding-left: var(--space-2);
+    color: var(--muted);
     font-size: var(--type-supporting);
     font-weight: var(--weight-semibold);
 }
@@ -123,8 +121,8 @@
 .rule-condition-control input {
     width: 100%;
     height: var(--control-height);
-    padding: 7px 9px;
-    border: 1px solid var(--border);
+    padding: var(--space-8);
+    border: var(--control-border);
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text);
@@ -136,7 +134,7 @@
 }
 
 .rule-condition-comparator {
-    color: var(--text-secondary);
+    color: var(--muted);
     font-size: var(--type-supporting);
     font-weight: var(--weight-semibold);
     text-align: center;
@@ -157,19 +155,19 @@
     min-height: var(--control-size);
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-top: 8px;
+    gap: var(--space-12);
+    margin-top: var(--space-8);
 }
 
 .rule-condition-actions small {
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
 }
 
 .rule-action-options {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .rule-action-option {
@@ -179,12 +177,12 @@
     grid-template-columns: auto auto minmax(0, 1fr);
     align-items: flex-start;
     font-size: var(--type-supporting);
-    gap: 9px;
-    padding: 10px;
-    border: 1px solid var(--border);
+    gap: var(--space-8);
+    padding: var(--space-8);
+    border: var(--rule);
     border-radius: var(--radius-sm);
     background: var(--bg);
-    color: var(--text-secondary);
+    color: var(--muted);
     cursor: pointer;
     transition:
         transform var(--duration-fast) var(--ease-out),
@@ -193,14 +191,14 @@
 }
 
 .rule-action-option.is-selected {
-    border-color: var(--accent-strong);
-    background: var(--accent-surface);
+    border-color: var(--accent);
+    background: rgb(from var(--accent) r g b / 14%);
 }
 
 .rule-action-option input {
     width: 16px;
     height: 16px;
-    accent-color: var(--accent-strong);
+    accent-color: var(--accent);
 }
 
 .rule-action-option input,
@@ -229,31 +227,31 @@
 }
 
 .rule-action-option small {
-    margin-top: 2px;
+    margin-top: var(--space-2);
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
     line-height: var(--leading-compact);
 }
 
 .rule-enabled-field {
-    padding-top: 12px;
+    padding-top: var(--space-12);
 }
 
 @media (hover: hover) and (pointer: fine) {
     .rule-condition-remove:hover:not(:disabled) {
-        border-color: var(--border);
-        background: var(--surface-hover);
+        border-color: rgb(from var(--text) r g b / 14%);
+        background: rgb(from var(--text) r g b / 7%);
         color: var(--text);
     }
 
     .rule-action-option:hover {
-        border-color: var(--border-strong);
-        background: var(--surface-hover);
+        border-color: rgb(from var(--text) r g b / 32%);
+        background: rgb(from var(--text) r g b / 7%);
     }
 
     .rule-action-option.is-selected:hover {
         border-color: var(--accent);
-        background: var(--accent-surface);
+        background: rgb(from var(--accent) r g b / 14%);
     }
 }
 
@@ -273,8 +271,8 @@
             "logic field field remove"
             ". comparator value .";
         grid-template-columns: 70px 76px minmax(190px, 1fr) var(--control-size);
-        gap: 7px 8px;
-        padding: 10px;
+        gap: var(--space-8);
+        padding: var(--space-8);
     }
     .rule-condition-connector,
     .rule-condition-operator {
@@ -283,7 +281,7 @@
     }
     .rule-condition-connector {
         align-self: center;
-        padding-left: 2px;
+        padding-left: var(--space-2);
     }
     .rule-condition-field-control {
         grid-area: field;
@@ -310,7 +308,7 @@
     .rule-form-section-heading {
         align-items: flex-start;
         flex-direction: column;
-        gap: 3px;
+        gap: var(--space-2);
     }
     .rule-condition-row {
         grid-template-areas:
@@ -319,8 +317,8 @@
             "comparator comparator"
             "value value";
         grid-template-columns: minmax(0, 1fr) var(--control-size);
-        gap: 7px 8px;
-        padding: 10px;
+        gap: var(--space-8);
+        padding: var(--space-8);
     }
     .rule-condition-connector,
     .rule-condition-operator {
@@ -340,9 +338,9 @@
     .rule-condition-comparator {
         grid-area: comparator;
         justify-self: start;
-        padding-left: 2px;
+        padding-left: var(--space-2);
         color: var(--muted);
-        font-size: var(--type-label);
+        font-size: var(--type-meta);
     }
     .rule-condition-value-control {
         grid-area: value;
@@ -354,9 +352,9 @@
     .rule-condition-actions {
         align-items: flex-start;
         flex-direction: column;
-        gap: 6px;
+        gap: var(--space-4);
     }
     .rule-enabled-field {
-        padding-top: 12px;
+        padding-top: var(--space-12);
     }
 }

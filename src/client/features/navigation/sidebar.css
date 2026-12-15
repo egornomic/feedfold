@@ -15,9 +15,8 @@
     position: absolute;
     z-index: -1;
     inset: 0;
-    border-right: 1px solid var(--border);
-    background: var(--paper-sidebar);
-    background-blend-mode: var(--paper-blend);
+    border-right: var(--rule);
+    background: var(--surface);
     content: "";
     opacity: 1;
     pointer-events: none;
@@ -28,15 +27,15 @@
 .brand-row {
     position: relative;
     display: flex;
-    min-height: 54px;
+    min-height: 64px;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 12px;
+    padding: var(--space-8) var(--space-12);
 }
 
 .sidebar-collapse-button {
     position: absolute;
-    top: 9px;
+    top: 14px;
     right: 8px;
 }
 
@@ -54,7 +53,7 @@
     display: flex;
     min-height: var(--control-height);
     align-items: center;
-    padding: 4px 7px;
+    padding: var(--space-4) var(--space-8);
     border: 0;
     background: transparent;
     color: var(--text);
@@ -77,9 +76,9 @@
 .quick-links {
     flex: 0 0 auto;
     display: grid;
-    gap: 2px;
-    margin: 0 12px;
-    padding-bottom: 8px;
+    gap: var(--space-2);
+    margin: 0 var(--space-12);
+    padding-bottom: var(--space-8);
 }
 
 .sidebar-scroll {
@@ -87,7 +86,7 @@
     flex: 1;
     overflow: auto;
     overscroll-behavior: contain;
-    padding: 0 12px 12px;
+    padding: 0 var(--space-12) var(--space-12);
 }
 
 .nav-item {
@@ -95,24 +94,25 @@
     width: 100%;
     min-height: var(--control-size);
     align-items: center;
-    gap: 8px;
-    padding: 5px 8px;
+    gap: var(--space-8);
+    padding: var(--space-4) var(--space-8);
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
-    color: var(--text-secondary);
+    color: var(--muted);
     text-align: left;
 }
 
 .quick-links .nav-item {
     position: relative;
-    justify-content: space-between;
-    color: var(--muted);
+    font-weight: var(--weight-semibold);
+    color: var(--text);
 }
 
 .nav-item[aria-current="page"] {
-    background: var(--accent-surface);
-    color: var(--accent-strong);
+    font-weight: var(--weight-semibold);
+    background: rgb(from var(--accent) r g b / 14%);
+    color: var(--accent);
 }
 
 .nav-item > span:not(.nav-count) {
@@ -140,8 +140,8 @@
     min-width: 20px;
     flex: 0 0 auto;
     margin-left: auto;
-    color: var(--text-secondary);
-    font-size: var(--type-label);
+    color: inherit;
+    font-size: var(--type-meta);
     font-variant-numeric: tabular-nums;
     text-align: left;
 }
@@ -160,10 +160,10 @@
     align-items: center;
     justify-content: space-between;
     margin: 0;
-    padding: 12px 8px 5px 9px;
+    padding: var(--space-12) var(--space-8) var(--space-4) var(--space-8);
     border: 0;
-    color: var(--text-secondary);
-    font-size: var(--type-label);
+    color: var(--muted);
+    font-size: var(--type-meta);
     font-weight: var(--weight-bold);
     letter-spacing: 0.07em;
     text-transform: uppercase;
@@ -190,7 +190,7 @@
 .sidebar-section-actions {
     display: flex;
     align-items: center;
-    margin-inline-end: -6.5px;
+    margin-inline-end: calc(-1 * var(--space-8));
 }
 
 .tree-row {
@@ -217,7 +217,7 @@
 }
 
 .tree-nav-item {
-    padding-left: 4px;
+    padding-left: var(--space-4);
 }
 
 .sidebar.is-dragging-feed .tree-row.is-feed-drop-available .tree-nav-item,
@@ -228,21 +228,21 @@
 
 .tree-row.is-feed-drop-target .tree-nav-item,
 .sidebar-top-level-drop.is-feed-drop-target {
-    background: var(--accent-surface);
-    color: var(--accent-strong);
+    background: rgb(from var(--accent) r g b / 14%);
+    color: var(--accent);
     outline: 1px solid var(--accent);
     outline-offset: -1px;
 }
 
 .nested-tree {
-    margin-left: 11px;
-    padding-left: 11px;
-    border-left: 1px solid var(--border);
+    margin-left: var(--space-12);
+    padding-left: var(--space-12);
+    border-left: var(--rule);
 }
 
 .feed-nav-item {
     min-width: 0;
-    padding-left: 5px;
+    padding-left: var(--space-4);
 }
 
 .feed-nav-item {
@@ -267,7 +267,7 @@
     display: grid;
     height: var(--control-size);
     grid-template-columns: 7px minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: var(--space-8);
 }
 
 .feed-menu-button,
@@ -283,7 +283,7 @@
     place-items: center;
     border: 0;
     border-radius: 7px;
-    background: var(--surface-hover);
+    background: rgb(from var(--text) r g b / 7%);
     color: var(--muted);
     opacity: 0;
 }
@@ -320,7 +320,7 @@
 
 .status-dot.needs_attention {
     border-radius: 0;
-    background: var(--warning);
+    background: var(--accent);
     clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
 }
 
@@ -329,7 +329,7 @@
 }
 
 .status-warning {
-    color: var(--warning);
+    color: var(--accent);
 }
 
 .truncate {
@@ -343,17 +343,17 @@
     width: 100%;
     min-height: var(--control-height);
     align-items: center;
-    gap: 8px;
-    padding: 7px;
-    border: 1px dashed var(--border-strong);
+    gap: var(--space-8);
+    padding: var(--space-8);
+    border: 1px dashed var(--muted);
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--text-secondary);
+    color: var(--muted);
 }
 
 @media (hover: hover) and (pointer: fine) {
     .nav-item:hover {
-        background: var(--surface-hover);
+        background: rgb(from var(--text) r g b / 7%);
         color: var(--text);
     }
 
@@ -366,7 +366,7 @@
     }
 
     .sidebar-section-heading button:hover {
-        background: var(--surface-hover);
+        background: rgb(from var(--text) r g b / 7%);
         color: var(--text);
     }
 }
@@ -377,27 +377,27 @@
 }
 
 .sidebar-footer {
-    padding: 9px 12px;
-    border-top: 1px solid var(--border);
+    padding: var(--space-8) var(--space-12);
+    border-top: var(--rule);
 }
 
 .sidebar-account {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-top: 7px;
-    padding: 7px 4px 0 7px;
-    border-top: 1px solid var(--border);
+    gap: var(--space-8);
+    margin-top: var(--space-8);
+    padding: var(--space-8) var(--space-4) 0 var(--space-8);
+    border-top: var(--rule);
 }
 
 .account-name {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
 }
 
 .account-name svg {
@@ -408,5 +408,5 @@
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
 }

@@ -1,7 +1,7 @@
 .add-feed-flow {
     max-width: 1180px;
     margin: 0 auto;
-    padding-top: 34px;
+    padding-top: var(--space-32);
 }
 
 .add-feed-stage {
@@ -16,15 +16,21 @@
 
 .add-feed-stage-heading {
     max-width: 68ch;
-    margin-bottom: 22px;
+    margin-bottom: var(--space-24);
 }
 
 .add-feed-stage-heading h2 {
-    margin: 5px 0 5px;
+    margin: var(--space-4) 0;
     color: var(--text);
-    font-size: var(--type-page-title);
+    font-size: var(--type-heading);
     letter-spacing: -0.02em;
     line-height: var(--leading-heading);
+}
+
+/* Stage changes announce the heading without making it look like a field. */
+.add-feed-stage-heading h2:focus-visible {
+    outline: none;
+    color: var(--accent);
 }
 
 .add-feed-stage-heading p {
@@ -36,26 +42,25 @@
 .add-feed-step {
     display: block;
     color: var(--accent);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
     font-weight: var(--weight-semibold);
 }
 
 .add-feed-source-list {
     overflow: hidden;
-    border: 1px solid var(--border-strong);
+    border: var(--control-border);
     border-radius: var(--radius-lg);
-    background: var(--paper-surface);
-    background-blend-mode: var(--paper-blend);
+    background: var(--surface);
 }
 
 .add-feed-source-row {
     display: grid;
     width: 100%;
-    min-height: 92px;
+    min-height: 80px;
     grid-template-columns: 44px minmax(0, 1fr) 20px;
     align-items: center;
-    gap: 12px;
-    padding: 14px 16px;
+    gap: var(--space-12);
+    padding: var(--space-16);
     border: 0;
     background: transparent;
     color: var(--text);
@@ -66,7 +71,7 @@
 }
 
 .add-feed-source-row + .add-feed-source-row {
-    border-top: 1px solid var(--border);
+    border-top: var(--rule);
 }
 
 .add-feed-source-mark {
@@ -76,7 +81,7 @@
     align-items: center;
     justify-content: center;
     border-radius: var(--radius-md);
-    background: var(--accent-surface);
+    background: rgb(from var(--accent) r g b / 14%);
     color: var(--accent);
 }
 
@@ -88,12 +93,11 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-8);
 }
 
 .add-feed-source-copy strong,
-.add-feed-source-copy small,
-.add-feed-source-copy em {
+.add-feed-source-copy small {
     display: block;
 }
 
@@ -102,27 +106,20 @@
 }
 
 .add-feed-source-copy small {
-    margin-top: 2px;
-    color: var(--text-secondary);
+    margin-top: var(--space-2);
+    color: var(--muted);
     font-size: var(--type-supporting);
     line-height: var(--leading-compact);
-}
-
-.add-feed-source-copy em {
-    margin-top: 4px;
-    color: var(--muted);
-    font-size: var(--type-label);
-    font-style: normal;
 }
 
 .add-feed-recommended {
     display: inline-flex;
     align-items: center;
-    padding: 2px 6px;
+    padding: var(--space-2) var(--space-4);
     border-radius: 999px;
-    background: var(--accent-surface);
+    background: rgb(from var(--accent) r g b / 14%);
     color: var(--accent);
-    font-size: var(--type-kbd);
+    font-size: var(--type-meta);
     font-weight: var(--weight-semibold);
 }
 
@@ -132,11 +129,11 @@
 
 @media (hover: hover) and (pointer: fine) {
     .add-feed-source-row:hover {
-        background: var(--surface-hover);
+        background: rgb(from var(--text) r g b / 7%);
     }
 
     .add-feed-source-row:hover > svg {
-        color: var(--text-secondary);
+        color: var(--muted);
     }
 }
 
@@ -148,13 +145,12 @@
     display: grid;
     grid-template-columns: 42px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 11px;
-    margin-bottom: 18px;
-    padding: 11px 12px;
-    border: 1px solid var(--border);
+    gap: var(--space-12);
+    margin-bottom: var(--space-16);
+    padding: var(--space-12);
+    border: var(--rule);
     border-radius: var(--radius-md);
-    background: var(--paper-surface);
-    background-blend-mode: var(--paper-blend);
+    background: var(--surface);
 }
 
 .add-feed-selected-source > span:nth-child(2) {
@@ -172,9 +168,9 @@
 }
 
 .add-feed-selected-source small {
-    margin-top: 2px;
+    margin-top: var(--space-2);
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
 }
 
 .feed-source-input {
@@ -189,14 +185,14 @@
     height: var(--control-height);
     align-items: center;
     overflow: hidden;
-    border: 1px solid var(--border);
+    border: var(--rule);
     border-radius: var(--radius-sm);
     background: var(--bg);
 }
 
 .feed-source-input.has-prefix > span {
     flex: 0 0 auto;
-    padding-left: 9px;
+    padding-left: var(--space-8);
     color: var(--muted);
     font-size: var(--type-supporting);
     font-weight: var(--weight-medium);
@@ -205,13 +201,13 @@
 .field .feed-source-input.has-prefix input {
     height: var(--control-size);
     min-width: 0;
-    padding-left: 3px;
+    padding-left: var(--space-2);
     border: 0;
     background: transparent;
 }
 
 .feed-source-input.has-prefix:has(input:focus-visible) {
-    outline: 2px solid var(--focus);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
 
@@ -225,7 +221,7 @@
 
 .add-feed-address-form {
     display: grid;
-    gap: 14px;
+    gap: var(--space-16);
 }
 
 .add-feed-address-form > .primary-button {
@@ -236,21 +232,21 @@
 .feed-discovery-error {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
-    margin: 14px 0 0;
-    padding: 9px 11px;
+    gap: var(--space-8);
+    margin: var(--space-16) 0 0;
+    padding: var(--space-8) var(--space-12);
     border-radius: var(--radius-sm);
     font-size: var(--type-supporting);
 }
 
 .feed-discovery-error {
-    border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
-    background: var(--danger-surface);
+    border: 1px solid rgb(from var(--accent) r g b / 50%);
+    background: rgb(from var(--text) r g b / 10%);
     color: var(--text);
 }
 
 .feed-discovery-error svg {
-    color: var(--danger);
+    color: var(--text);
 }
 
 .add-feed-address-form .feed-discovery-error {
@@ -263,19 +259,19 @@
     align-items: center;
     justify-content: center;
     flex-direction: column;
-    padding-top: 44px;
+    padding-top: var(--space-40);
     text-align: center;
 }
 
 .add-feed-loading-stage > svg {
-    margin-bottom: 16px;
+    margin-bottom: var(--space-16);
     color: var(--accent);
 }
 
 .add-feed-loading-stage h2 {
-    margin: 5px 0 5px;
+    margin: var(--space-4) 0;
     color: var(--text);
-    font-size: var(--type-section-title);
+    font-size: var(--type-lead);
 }
 
 .add-feed-loading-stage p {
@@ -289,12 +285,11 @@
     display: grid;
     grid-template-columns: 42px minmax(0, 1fr);
     align-items: start;
-    gap: 12px;
-    padding: 16px;
-    border: 1px solid var(--border-strong);
+    gap: var(--space-12);
+    padding: var(--space-16);
+    border: var(--control-border);
     border-radius: var(--radius-lg);
-    background: var(--paper-surface);
-    background-blend-mode: var(--paper-blend);
+    background: var(--surface);
 }
 
 .add-feed-fallback strong {
@@ -304,7 +299,7 @@
 
 .add-feed-fallback p {
     max-width: 68ch;
-    margin: 4px 0 0;
+    margin: var(--space-4) 0 0;
     color: var(--muted);
     font-size: var(--type-supporting);
 }
@@ -314,8 +309,8 @@
     grid-column: 2;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 7px;
-    margin-top: 4px;
+    gap: var(--space-8);
+    margin-top: var(--space-4);
 }
 
 .add-feed-review-heading {
@@ -323,7 +318,7 @@
     max-width: none;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 20px;
+    gap: var(--space-20);
 }
 
 .add-feed-review-heading > .quiet-button {
@@ -331,12 +326,12 @@
 }
 
 .add-feed-loading-stage .feed-preview-skeleton {
-    margin-top: 20px;
+    margin-top: var(--space-20);
 }
 
 @media (max-width: 760px) {
     .add-feed-loading-stage .feed-preview-skeleton {
-        margin-top: 10px;
+        margin-top: var(--space-8);
     }
 }
 
@@ -344,7 +339,7 @@
     display: grid;
     grid-template-columns: 42px minmax(0, 1fr);
     align-items: center;
-    gap: 11px;
+    gap: var(--space-12);
 }
 
 .feed-preview-mark {
@@ -354,7 +349,7 @@
     align-items: center;
     justify-content: center;
     border-radius: var(--radius-md);
-    background: var(--accent-surface);
+    background: rgb(from var(--accent) r g b / 14%);
     color: var(--accent);
 }
 
@@ -363,12 +358,12 @@
 }
 
 .feed-preview-title-copy h3 {
-    margin: 0 0 3px;
+    margin: 0 0 var(--space-2);
     color: var(--text);
-    font-size: var(--type-dialog-title);
+    font-size: var(--type-title);
     letter-spacing: var(--tracking-heading);
     line-height: var(--leading-heading);
-    scroll-margin-top: 110px;
+    scroll-margin-top: var(--space-96);
 }
 
 .feed-preview-links {
@@ -376,38 +371,37 @@
     min-width: 0;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-4);
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
 }
 
 .feed-preview-links a {
     display: inline-flex;
     min-width: 0;
     align-items: center;
-    gap: 4px;
-    color: var(--text-secondary);
+    gap: var(--space-4);
+    color: var(--muted);
     text-decoration: none;
 }
 
 .feed-confirmation-settings {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(180px, 1fr);
-    gap: 10px;
+    gap: var(--space-8);
 }
 
 .feed-confirmation-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
-    column-gap: 16px;
-    row-gap: 12px;
-    margin: 22px 0 4px;
-    padding: 14px 16px 16px;
-    border: 1px solid var(--border);
+    column-gap: var(--space-16);
+    row-gap: var(--space-12);
+    margin: var(--space-24) 0 var(--space-4);
+    padding: var(--space-16) var(--space-16);
+    border: var(--rule);
     border-radius: var(--radius-md);
-    background: var(--paper-raised);
-    background-blend-mode: var(--paper-blend);
+    background: var(--surface);
 }
 
 .feed-confirmation-status {
@@ -415,9 +409,9 @@
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 8px;
-    padding-bottom: 11px;
-    border-bottom: 1px solid var(--border);
+    gap: var(--space-8);
+    padding-bottom: var(--space-12);
+    border-bottom: var(--rule);
     color: var(--accent);
 }
 
@@ -430,7 +424,7 @@
     min-width: 0;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 2px 8px;
+    gap: var(--space-2) var(--space-8);
 }
 
 .feed-confirmation-status strong {
@@ -440,7 +434,7 @@
 
 .feed-confirmation-status small {
     color: var(--muted);
-    font-size: var(--type-label);
+    font-size: var(--type-meta);
     font-weight: var(--weight-regular);
     line-height: var(--leading-compact);
 }
@@ -453,8 +447,8 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 7px;
-    padding-bottom: 1px;
+    gap: var(--space-8);
+    padding-bottom: var(--space-2);
     white-space: nowrap;
 }
 
@@ -488,38 +482,38 @@
     }
 
     .add-feed-flow {
-        padding-top: 26px;
+        padding-top: var(--space-24);
     }
 }
 
 @media (max-width: 620px) {
     .add-feed-flow {
-        padding-top: 22px;
+        padding-top: var(--space-24);
     }
 
     .add-feed-stage-heading {
-        margin-bottom: 18px;
+        margin-bottom: var(--space-16);
     }
 
     .add-feed-stage-heading h2 {
-        font-size: var(--type-section-title);
+        font-size: var(--type-title);
     }
 
     .add-feed-source-row {
-        min-height: 96px;
+        min-height: 80px;
         grid-template-columns: 42px minmax(0, 1fr) 18px;
-        gap: 10px;
-        padding: 13px 12px;
+        gap: var(--space-8);
+        padding: var(--space-12);
     }
 
     .add-feed-review-heading {
         align-items: flex-start;
         flex-direction: column;
-        gap: 10px;
+        gap: var(--space-8);
     }
 
     .add-feed-fallback {
-        padding: 13px;
+        padding: var(--space-12);
     }
 
     .add-feed-fallback-actions {
@@ -533,8 +527,8 @@
     }
 
     .feed-confirmation-bar {
-        gap: 12px;
-        padding: 12px;
+        gap: var(--space-12);
+        padding: var(--space-12);
     }
 
     .feed-confirmation-status,
@@ -578,7 +572,7 @@
     .add-feed-fallback,
     .field .feed-source-input.has-prefix,
     .feed-confirmation-bar {
-        border-color: var(--border-strong);
+        border-color: rgb(from var(--text) r g b / 32%);
     }
 }
 

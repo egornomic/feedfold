@@ -52,6 +52,21 @@ export function ArticleHeader({
             id={id}
             tabIndex={article.title ? undefined : -1}
         >
+            {article.title ? (
+                <h2 tabIndex={-1}>
+                    {article.url ? (
+                        <a href={article.url} target="_blank" rel="noreferrer">
+                            {article.title}
+                            <span className="sr-only">
+                                {" "}
+                                (opens in a new tab)
+                            </span>
+                        </a>
+                    ) : (
+                        article.title
+                    )}
+                </h2>
+            ) : null}
             <div className="article-source-row">
                 {source}
                 <span aria-hidden="true">·</span>
@@ -87,21 +102,6 @@ export function ArticleHeader({
                     </>
                 ) : null}
             </div>
-            {article.title ? (
-                <h2 tabIndex={-1}>
-                    {article.url ? (
-                        <a href={article.url} target="_blank" rel="noreferrer">
-                            {article.title}
-                            <span className="sr-only">
-                                {" "}
-                                (opens in a new tab)
-                            </span>
-                        </a>
-                    ) : (
-                        article.title
-                    )}
-                </h2>
-            ) : null}
         </header>
     );
 }
