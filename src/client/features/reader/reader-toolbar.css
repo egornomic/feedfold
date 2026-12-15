@@ -1,5 +1,6 @@
 /* Reader toolbar */
 .reader-toolbar {
+    container-type: inline-size;
     position: relative;
     z-index: 5;
     flex: 0 0 auto;
