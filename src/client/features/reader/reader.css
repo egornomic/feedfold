@@ -1837,7 +1837,11 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .article-extraction-state p {
-    margin: 3px 0 0;
+    margin: 0;
+}
+
+.article-extraction-state strong + p {
+    margin-top: 3px;
 }
 
 .extraction-failed > svg {

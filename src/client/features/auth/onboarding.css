@@ -287,11 +287,6 @@
     margin: 0;
 }
 
-.onboarding-feedback svg {
-    flex-shrink: 0;
-    margin-top: 3px;
-}
-
 .onboarding .login-error {
     margin-top: 12px;
 }

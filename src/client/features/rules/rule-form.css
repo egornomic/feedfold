@@ -178,6 +178,7 @@
     min-height: 76px;
     grid-template-columns: auto auto minmax(0, 1fr);
     align-items: flex-start;
+    font-size: var(--type-supporting);
     gap: 9px;
     padding: 10px;
     border: 1px solid var(--border);
@@ -199,13 +200,18 @@
 .rule-action-option input {
     width: 16px;
     height: 16px;
-    margin: 2px 0 0;
     accent-color: var(--accent-strong);
+}
+
+.rule-action-option input,
+.rule-action-icon,
+.rule-enabled-field input {
+    margin: 0;
+    translate: 0 calc(0.5lh - 50%);
 }
 
 .rule-action-icon {
     display: inline-flex;
-    margin-top: 1px;
     color: var(--muted);
 }
 
@@ -220,7 +226,6 @@
 
 .rule-action-option strong {
     color: var(--text);
-    font-size: var(--type-supporting);
 }
 
 .rule-action-option small {

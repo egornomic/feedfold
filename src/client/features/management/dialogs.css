@@ -99,11 +99,6 @@
     font-size: var(--type-supporting);
 }
 
-.management-dialog-error svg {
-    flex: 0 0 auto;
-    margin-top: 1px;
-}
-
 .ai-prompt-dialog-body > .management-dialog-error {
     grid-column: 1 / -1;
     margin-top: 0;
