@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DropdownCombobox } from "../../ui/dropdown";
 import type { SettingsPreferencesProps } from "./settings";
+import { useFocusAfterSave } from "./shared";
 import { ShortcutReference } from "./shortcut-help";
 
 export function ReadingSettingsSection({
@@ -8,6 +9,7 @@ export function ReadingSettingsSection({
     saving,
     saveSettings,
 }: SettingsPreferencesProps) {
+    const focusAfterSave = useFocusAfterSave(saving);
     const [translationLanguage, setTranslationLanguage] = useState(
         settings.translationLanguage,
     );
@@ -96,6 +98,9 @@ export function ReadingSettingsSection({
                             event.preventDefault();
                             const language = translationLanguage.trim();
                             if (language) {
+                                focusAfterSave(
+                                    event.currentTarget.querySelector("input"),
+                                );
                                 void saveSettings({
                                     translationLanguage: language,
                                 });

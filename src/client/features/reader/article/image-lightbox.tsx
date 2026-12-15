@@ -263,10 +263,8 @@ export function ImageLightbox({
     return (
         <Modal
             dialog={dialog}
-            initialFocus={dialog.dialogRef}
             finalFocus={false}
             className="image-lightbox"
-            tabIndex={-1}
             aria-label="Image preview"
             onKeyDownCapture={(event) => {
                 const key = event.key.toLowerCase();

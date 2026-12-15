@@ -2,8 +2,6 @@ import {
     createElement,
     Fragment,
     memo,
-    type KeyboardEvent as ReactKeyboardEvent,
-    type MouseEvent as ReactMouseEvent,
     useCallback,
     useEffect,
     useLayoutEffect,
@@ -20,12 +18,6 @@ import {
 } from "./image-lightbox.js";
 
 const TRACKING_PIXEL_SIZE = 1;
-
-function eventElement(target: EventTarget | null): Element | null {
-    return target && typeof (target as Element).closest === "function"
-        ? (target as Element)
-        : null;
-}
 
 function imageLabel(image: HTMLImageElement): string {
     return (
@@ -55,14 +47,6 @@ function isPreviewableImage(image: HTMLImageElement): boolean {
         image.naturalWidth <= TRACKING_PIXEL_SIZE &&
         image.naturalHeight <= TRACKING_PIXEL_SIZE;
     return !isDeclaredTrackingPixel && !isLoadedTrackingPixel;
-}
-
-function imageTrigger(
-    image: HTMLImageElement,
-    container: HTMLElement,
-): HTMLElement {
-    const link = image.closest<HTMLAnchorElement>("a[href]");
-    return link && container.contains(link) ? link : image;
 }
 
 // Replacing unchanged inner HTML collapses any native text range inside it.
@@ -149,153 +133,112 @@ export const ArticleHtml = memo(function ArticleHtml({
         };
     }, [sanitizedHtml]);
 
-    useEffect(() => {
-        if (!sanitizedHtml.includes("<img")) {
-            return;
-        }
+    const openImage = useCallback(
+        (image: HTMLImageElement, returnFocus: HTMLElement) => {
+            const container = containerRef.current;
+            if (!container) {
+                return;
+            }
+            const imageElements = Array.from(
+                container.querySelectorAll<HTMLImageElement>("img[src]"),
+            ).filter(isPreviewableImage);
+            const index = imageElements.indexOf(image);
+            if (index < 0) {
+                return;
+            }
+            setLightbox({
+                images: imageElements.map(
+                    (image): ImageLightboxItem => ({
+                        src: image.currentSrc || image.src,
+                        alt: imageLabel(image),
+                    }),
+                ),
+                index,
+                returnFocus,
+            });
+        },
+        [],
+    );
+
+    useLayoutEffect(() => {
         const container = containerRef.current;
-        if (!container) {
+        if (!container || !sanitizedHtml.includes("<img")) {
             return;
         }
         const cleanups: Array<() => void> = [];
         for (const image of container.querySelectorAll<HTMLImageElement>(
             "img[src]",
         )) {
-            const trigger = imageTrigger(image, container);
-            const label = `Enlarge image: ${imageLabel(image) || "Article image"}`;
-            const originalTabIndex = image.getAttribute("tabindex");
-            const originalRole = image.getAttribute("role");
-            const originalImageLabel = image.getAttribute("aria-label");
-            const originalTriggerLabel = trigger.getAttribute("aria-label");
-            const updateTrigger = () => {
-                if (isPreviewableImage(image)) {
-                    image.dataset.imageLightboxTrigger = "";
-                    trigger.dataset.imageLightboxTrigger = "";
-                    if (trigger === image) {
-                        image.tabIndex = 0;
-                        image.setAttribute("role", "button");
-                        image.setAttribute("aria-label", label);
-                    } else if (
-                        !trigger.getAttribute("aria-label") &&
-                        !trigger.textContent?.trim()
-                    ) {
-                        trigger.setAttribute("aria-label", label);
-                    }
-                    return;
-                }
-
-                delete image.dataset.imageLightboxTrigger;
-                delete trigger.dataset.imageLightboxTrigger;
-                if (trigger === image) {
-                    if (originalTabIndex === null) {
-                        image.removeAttribute("tabindex");
-                    } else {
-                        image.setAttribute("tabindex", originalTabIndex);
-                    }
-                    if (originalRole === null) {
-                        image.removeAttribute("role");
-                    } else {
-                        image.setAttribute("role", originalRole);
-                    }
-                    if (originalImageLabel === null) {
-                        image.removeAttribute("aria-label");
-                    } else {
-                        image.setAttribute("aria-label", originalImageLabel);
-                    }
-                } else if (originalTriggerLabel === null) {
-                    trigger.removeAttribute("aria-label");
-                } else {
-                    trigger.setAttribute("aria-label", originalTriggerLabel);
-                }
-            };
-            updateTrigger();
-            if (!image.complete) {
-                image.addEventListener("load", updateTrigger);
-                cleanups.push(() =>
-                    image.removeEventListener("load", updateTrigger),
+            if (!isPreviewableImage(image)) {
+                continue;
+            }
+            const link = image.closest<HTMLAnchorElement>("a[href]");
+            const content = image.closest("picture") ?? image;
+            let trigger: HTMLElement;
+            if (link) {
+                trigger = link;
+            } else {
+                const button = document.createElement("button");
+                button.type = "button";
+                content.before(button);
+                button.append(content);
+                trigger = button;
+            }
+            const originalLabel = trigger.getAttribute("aria-label");
+            trigger.dataset.imageLightboxTrigger = "";
+            if (!originalLabel && !trigger.textContent?.trim()) {
+                trigger.setAttribute(
+                    "aria-label",
+                    `Enlarge image: ${imageLabel(image) || "Article image"}`,
                 );
             }
+            const activate = (event: MouseEvent) => {
+                if (
+                    event.target !== image &&
+                    event.target !== content &&
+                    event.target !== trigger
+                ) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                openImage(image, trigger);
+            };
+            const cleanup = () => {
+                trigger.removeEventListener("click", activate);
+                image.removeEventListener("load", checkSize);
+                delete trigger.dataset.imageLightboxTrigger;
+                if (originalLabel === null) {
+                    trigger.removeAttribute("aria-label");
+                }
+                if (!link) {
+                    trigger.replaceWith(content);
+                }
+            };
+            const checkSize = () => {
+                if (!isPreviewableImage(image)) {
+                    cleanup();
+                }
+            };
+            trigger.addEventListener("click", activate);
+            image.addEventListener("load", checkSize);
+            cleanups.push(cleanup);
         }
         return () => {
             for (const cleanup of cleanups) {
                 cleanup();
             }
         };
-    }, [sanitizedHtml]);
-
-    const openImage = useCallback((image: HTMLImageElement) => {
-        const container = containerRef.current;
-        if (!container) {
-            return;
-        }
-        const imageElements = Array.from(
-            container.querySelectorAll<HTMLImageElement>("img[src]"),
-        ).filter(isPreviewableImage);
-        const index = imageElements.indexOf(image);
-        if (index < 0) {
-            return;
-        }
-        setLightbox({
-            images: imageElements.map(
-                (image): ImageLightboxItem => ({
-                    src: image.currentSrc || image.src,
-                    alt: imageLabel(image),
-                }),
-            ),
-            index,
-            returnFocus: imageTrigger(image, container),
-        });
-    }, []);
-
-    const handleClick = useCallback(
-        (event: ReactMouseEvent<HTMLDivElement>) => {
-            const image = eventElement(event.target)?.closest<HTMLImageElement>(
-                "img[data-image-lightbox-trigger]",
-            );
-            if (!image || !event.currentTarget.contains(image)) {
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            openImage(image);
-        },
-        [openImage],
-    );
-
-    const handleKeyDown = useCallback(
-        (event: ReactKeyboardEvent<HTMLDivElement>) => {
-            if (event.key !== "Enter" && event.key !== " ") {
-                return;
-            }
-            const target = eventElement(event.target);
-            if (!target) {
-                return;
-            }
-            const image = target.matches("img[data-image-lightbox-trigger]")
-                ? (target as HTMLImageElement)
-                : target.matches("a[data-image-lightbox-trigger]")
-                  ? target.querySelector<HTMLImageElement>("img[src]")
-                  : null;
-            if (!image || !event.currentTarget.contains(image)) {
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            openImage(image);
-        },
-        [openImage],
-    );
+    }, [sanitizedHtml, openImage]);
 
     const article = useMemo(
         () =>
             createElement("div", {
                 ref: containerRef,
                 className,
-                onClick: handleClick,
-                onKeyDown: handleKeyDown,
                 dangerouslySetInnerHTML: { __html: sanitizedHtml },
             }),
-        [className, handleClick, handleKeyDown, sanitizedHtml],
+        [className, sanitizedHtml],
     );
 
     return createElement(

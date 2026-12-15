@@ -264,6 +264,8 @@ p {
 
 button:focus-visible,
 a:focus-visible,
+select:focus-visible,
+summary:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
@@ -306,6 +308,10 @@ textarea:focus-visible,
     height: 100dvh;
     background: var(--paper-canvas);
     background-blend-mode: var(--paper-blend);
+}
+
+.main-column:focus-visible {
+    outline-offset: -3px;
 }
 
 .main-column {

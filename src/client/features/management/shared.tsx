@@ -2,6 +2,7 @@ import { Download, LoaderCircle, Menu, Upload } from "lucide-react";
 import {
     type KeyboardEvent as ReactKeyboardEvent,
     type ReactNode,
+    useLayoutEffect,
     useRef,
     useState,
 } from "react";
@@ -57,6 +58,27 @@ export function formatRefreshInterval(minutes: number): string {
     }
     const hours = minutes / 60;
     return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
+
+// Wait for React to re-enable the fields before restoring lost focus.
+export function useFocusAfterSave(busy: boolean) {
+    const origin = useRef<Element | null>(null);
+    const [target, setTarget] = useState<HTMLElement | null>(null);
+    useLayoutEffect(() => {
+        if (!busy && target) {
+            if (
+                document.activeElement === document.body ||
+                document.activeElement === origin.current
+            ) {
+                target.focus();
+            }
+            setTarget(null);
+        }
+    }, [busy, target]);
+    return (field: HTMLElement | null) => {
+        origin.current = document.activeElement;
+        setTarget(field);
+    };
 }
 
 export function handleTabListKeyDown(event: ReactKeyboardEvent<HTMLElement>) {

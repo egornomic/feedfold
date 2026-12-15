@@ -615,6 +615,21 @@ function SidebarContextMenu({
                         : `${state.kind === "feed" ? state.feed.title : state.folder.name} actions`
                 }
                 finalFocus={() => state.trigger}
+                onFocus={(event) => {
+                    if (event.target === event.currentTarget) {
+                        event.currentTarget
+                            .querySelector<HTMLButtonElement>(
+                                "button:not(:disabled)",
+                            )
+                            ?.focus();
+                    }
+                }}
+                onKeyDown={(event) => {
+                    if (event.key === "Tab") {
+                        event.preventDefault();
+                        onClose();
+                    }
+                }}
                 positioner={{
                     anchor: {
                         getBoundingClientRect: () =>

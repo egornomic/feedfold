@@ -26,6 +26,7 @@ import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
 import { clearReaderPreferences } from "../reader/reader-preferences";
 import { type SensitiveAction, submitOrigin } from "./settings-security";
+import { useFocusAfterSave } from "./shared";
 
 export function AccountSettingsSection({
     userId,
@@ -73,6 +74,7 @@ export function AccountSettingsSection({
         "passkey" | "rename-passkey" | "password" | "delete-account" | null
     >(null);
     const busy = pendingAction !== null;
+    const focusAfterSave = useFocusAfterSave(busy);
     const passkeyBusy = pendingAction === "passkey";
     const renamingPasskey = pendingAction === "rename-passkey";
     const changingPassword = pendingAction === "password";
@@ -200,6 +202,7 @@ export function AccountSettingsSection({
             setError("The new passwords do not match.");
             return;
         }
+        focusAfterSave(event.currentTarget.querySelector("input"));
         setPendingAction("password");
         setError(null);
         try {

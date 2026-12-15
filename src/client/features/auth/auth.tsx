@@ -524,6 +524,13 @@ export function LoginDialog({
                                             error: null,
                                         });
                                         setPassword("");
+                                        window.requestAnimationFrame(() =>
+                                            dialog.dialogRef.current
+                                                ?.querySelector<HTMLInputElement>(
+                                                    ".login-form input",
+                                                )
+                                                ?.focus(),
+                                        );
                                     }}
                                     disabled={submitting || usingPasskey}
                                 >

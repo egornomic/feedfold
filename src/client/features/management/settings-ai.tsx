@@ -28,6 +28,7 @@ import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { triggerCenter } from "../../ui/motion";
 import { type SensitiveAction, submitOrigin } from "./settings-security";
+import { useFocusAfterSave } from "./shared";
 
 export function AiSettingsSection({
     settings,
@@ -63,6 +64,8 @@ export function AiSettingsSection({
     const [pendingAction, setPendingAction] = useState<
         "feature" | "key" | "remove-key" | "prompts" | "custom-prompt" | null
     >(null);
+    const busy = pendingAction !== null;
+    const focusAfterSave = useFocusAfterSave(busy);
     const savingFeature = pendingAction === "feature";
     const savingKey = pendingAction === "key";
     const savingPrompts = pendingAction === "prompts";
@@ -80,6 +83,7 @@ export function AiSettingsSection({
     const [customPromptError, setCustomPromptError] = useState<string | null>(
         null,
     );
+    const addPromptRef = useRef<HTMLButtonElement>(null);
     const modelInputRef = useRef<HTMLInputElement>(null);
     const keyInputRef = useRef<HTMLInputElement>(null);
     const summaryPromptRef = useRef<HTMLTextAreaElement>(null);
@@ -127,13 +131,13 @@ export function AiSettingsSection({
     const defaultPromptsSelected =
         summaryPrompt.trim() === DEFAULT_ARTICLE_SUMMARY_PROMPT &&
         translationPrompt.trim() === DEFAULT_ARTICLE_TRANSLATION_PROMPT;
-    const busy = pendingAction !== null;
 
     const saveModel = async (event: FormEvent) => {
         event.preventDefault();
         if (!modelId.trim()) {
             return;
         }
+        focusAfterSave(modelInputRef.current);
         setPendingAction("feature");
         setError(null);
         try {
@@ -160,6 +164,7 @@ export function AiSettingsSection({
         if (!nextKey || !nextModel) {
             return;
         }
+        focusAfterSave(keyInputRef.current);
         setPendingAction("key");
         setError(null);
         try {
@@ -204,6 +209,7 @@ export function AiSettingsSection({
         ) {
             return;
         }
+        focusAfterSave(keyInputRef.current);
         setPendingAction("remove-key");
         setError(null);
         try {
@@ -319,6 +325,7 @@ export function AiSettingsSection({
         if (!window.confirm(`Delete the custom prompt “${prompt.name}”?`)) {
             return;
         }
+        focusAfterSave(addPromptRef.current);
         setPendingAction("custom-prompt");
         setError(null);
         try {
@@ -611,6 +618,7 @@ export function AiSettingsSection({
                         </p>
                     </div>
                     <button
+                        ref={addPromptRef}
                         className="secondary-button"
                         type="button"
                         disabled={busy}

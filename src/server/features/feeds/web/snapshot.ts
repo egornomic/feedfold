@@ -46,6 +46,7 @@ export function createWebFeedSnapshot(
             }
         }
         element.removeAttribute("contenteditable");
+        element.removeAttribute("tabindex");
         element.removeAttribute("formaction");
         element.removeAttribute("background");
         element.removeAttribute("ping");
@@ -59,7 +60,6 @@ export function createWebFeedSnapshot(
         }
         if (element.matches("button, input, select, textarea")) {
             element.setAttribute("disabled", "");
-            element.setAttribute("tabindex", "-1");
         }
         if (element.hasAttribute("src") && !element.matches("img")) {
             element.removeAttribute("src");
@@ -102,15 +102,20 @@ export function createWebFeedSnapshot(
     head.prepend(csp);
     const pickerStyle = document.createElement("style");
     pickerStyle.textContent = `
-[data-feedfold-candidates] {
+button[data-feedfold-candidates] {
+    all: unset !important;
+    position: absolute !important;
+    inset: 0 !important;
+    box-sizing: border-box !important;
     cursor: pointer !important;
     touch-action: pan-x pan-y pinch-zoom;
 }
-[data-feedfold-candidates]:focus-visible {
-    outline: 3px solid #2563eb !important;
-    outline-offset: 3px !important;
+button[data-feedfold-candidates]:focus-visible {
+    outline: 3px solid #111 !important;
+    outline-offset: -3px !important;
+    box-shadow: inset 0 0 0 6px white !important;
 }
-[data-feedfold-highlighted] {
+button[data-feedfold-highlighted] {
     outline: 3px solid #2563eb !important;
     outline-offset: 3px !important;
     background-color: color-mix(in srgb, #2563eb 12%, transparent) !important;
@@ -190,16 +195,22 @@ export function createWebFeedSnapshot(
             .replace(/\\s+/g, " ")
             .trim()
             .slice(0, 120);
-        element.tabIndex = 0;
-        element.setAttribute("role", "button");
-        element.setAttribute(
+        if (getComputedStyle(element).position === "static") {
+            element.style.position = "relative";
+        }
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("data-feedfold-candidates", element.getAttribute("data-feedfold-candidates"));
+        element.removeAttribute("data-feedfold-candidates");
+        element.append(button);
+        button.setAttribute(
             "aria-label",
             visibleName
                 ? "Choose the entry group represented by " + visibleName
                 : "Choose this entry group for the feed",
         );
-        element.setAttribute("aria-describedby", INSTRUCTIONS_ID);
-        element.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-describedby", INSTRUCTIONS_ID);
+        button.setAttribute("aria-pressed", "false");
     }
 
     addEventListener("message", (event) => {
@@ -290,11 +301,6 @@ export function createWebFeedSnapshot(
                 return;
             }
             if (!item) {
-                return;
-            }
-            if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                select(item);
                 return;
             }
             if (

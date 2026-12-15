@@ -145,10 +145,10 @@ describe("article HTML", () => {
 
       const images = container.querySelectorAll<HTMLImageElement>(".article-content img");
       expect(images).toHaveLength(3);
-      expect(container.querySelectorAll("[data-image-lightbox-trigger]")).toHaveLength(3);
-      expect(images[0]?.tabIndex).toBe(0);
-      expect(images[0]?.getAttribute("role")).toBe("button");
-      expect(images[0]?.getAttribute("aria-label")).toContain("Detailed diagram");
+      expect(container.querySelectorAll("[data-image-lightbox-trigger]")).toHaveLength(2);
+      const enlarge = images[0]?.closest("button");
+      expect(enlarge?.type).toBe("button");
+      expect(enlarge?.getAttribute("aria-label")).toContain("Detailed diagram");
       expect(images[2]?.hasAttribute("data-image-lightbox-trigger")).toBe(false);
       expect(images[2]?.getAttribute("role")).toBeNull();
 
@@ -175,7 +175,7 @@ describe("article HTML", () => {
       expect(container.querySelectorAll<HTMLImageElement>(".article-content img")[0]).toBe(
         images[0],
       );
-      expect(images[0]?.getAttribute("role")).toBe("button");
+      expect(images[0]?.closest("button")).toBe(enlarge);
       const stage = dialog?.querySelector<HTMLDivElement>(".image-lightbox-stage");
       const viewerImage = stage?.querySelector<HTMLImageElement>("img");
       if (!stage || !viewerImage) throw new Error("Lightbox image is missing");
@@ -294,7 +294,7 @@ describe("article HTML", () => {
       await pressViewerKey("Escape");
       expect(dom.window.document.querySelector('[role="dialog"].image-lightbox')).toBeNull();
       expect(articleEscapeCount).toBe(0);
-      expect(dom.window.document.activeElement).toBe(images[0]);
+      expect(dom.window.document.activeElement).toBe(enlarge);
 
       for (const closeWith of ["button", "background", "image"]) {
         await act(async () => images[1]?.click());

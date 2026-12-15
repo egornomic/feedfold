@@ -41,7 +41,7 @@ import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-form-types";
 import { isDesktopApp } from "../platform/desktop";
 import { useDelayedPending } from "../ui/loading";
-import type { AnimationOrigin } from "../ui/motion";
+import { type AnimationOrigin, interactionMotionIsInstant } from "../ui/motion";
 import { useAppRoute } from "./route";
 import {
     SessionStateProvider,
@@ -217,6 +217,30 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             setNavOpen(false);
         }
     }, [route.route, setNavOpen]);
+
+    const loading =
+        !bootstrap ||
+        (route.view === "reader" && !queue.loadedReaderRoute && !queue.error);
+    const previousPage = useRef<string | null>(null);
+    useLayoutEffect(() => {
+        if (loading) {
+            return;
+        }
+        const previous = previousPage.current;
+        previousPage.current = route.route.kind;
+        if (
+            previous !== route.route.kind &&
+            interactionMotionIsInstant() &&
+            document.activeElement === document.body &&
+            route.route.kind !== "article"
+        ) {
+            const main = mainRef.current;
+            const selectedTab = main?.querySelector<HTMLButtonElement>(
+                '[role="tab"][aria-selected="true"]',
+            );
+            (selectedTab ?? main)?.focus();
+        }
+    }, [loading, route.route.kind]);
 
     const selectScope = useCallback(
         (
@@ -463,10 +487,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         changeReadingMode,
     });
 
-    if (
-        !bootstrap ||
-        (route.view === "reader" && !queue.loadedReaderRoute && !queue.error)
-    ) {
+    if (loading) {
         return bootstrapError ? (
             <StartupError
                 message={bootstrapError}
@@ -491,7 +512,9 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             }
         >
             <a className="skip-link" href="#main-content" inert={drawerOpen}>
-                Skip to articles
+                {route.view === "reader"
+                    ? "Skip to articles"
+                    : "Skip to main content"}
             </a>
             <Sidebar
                 compact={compact}
@@ -536,8 +559,9 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 inert={
                     drawerOpen ||
                     (route.pending &&
-                        (route.route.kind !== "article" ||
-                            route.current().kind !== "article"))
+                        (route.route.kind !== route.current().kind ||
+                            (route.route.kind !== "article" &&
+                                route.route.kind !== "settings")))
                 }
                 aria-busy={route.pending}
             >

@@ -1,9 +1,13 @@
 import { LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { SessionUser } from "../../../shared/types";
 import { appUrl } from "../../api/api";
 import { BrandIdentity } from "../../ui/brand";
-import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
+import {
+    type AnimationOrigin,
+    interactionMotionIsInstant,
+    triggerCenter,
+} from "../../ui/motion";
 import { AuthLegalLinks, LoginDialog } from "./auth";
 import "./homepage.css";
 
@@ -29,6 +33,13 @@ export function Homepage({
     const [loginPending, setLoginPending] = useState(loginOpen);
     const [loginOrigin, setLoginOrigin] = useState<AnimationOrigin>();
 
+    const signInRef = useRef<HTMLButtonElement>(null);
+    useLayoutEffect(() => {
+        if (!loginOpen && interactionMotionIsInstant()) {
+            signInRef.current?.focus();
+        }
+    }, [loginOpen]);
+
     return (
         <>
             <div className="homepage">
@@ -38,6 +49,7 @@ export function Homepage({
                             <BrandIdentity />
                         </h1>
                         <button
+                            ref={signInRef}
                             className="homepage-sign-in"
                             type="button"
                             aria-haspopup="dialog"

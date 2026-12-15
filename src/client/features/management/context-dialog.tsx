@@ -1090,10 +1090,16 @@ function ContextManagementDialog({
         request.kind === "create-folder-rule";
     const isWide = isRule || request.kind === "web-feed-selection";
 
-    if (
+    const targetRemoved =
         ("feedId" in request && !feed) ||
-        (("folderId" in request || "parentId" in request) && !folder)
-    ) {
+        (("folderId" in request || "parentId" in request) && !folder);
+    useEffect(() => {
+        if (targetRemoved) {
+            finishClose();
+        }
+    }, [targetRemoved, finishClose]);
+
+    if (targetRemoved) {
         return null;
     }
 
