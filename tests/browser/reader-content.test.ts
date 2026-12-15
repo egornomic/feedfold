@@ -32,7 +32,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         .toBe(selected);
       await enlarge.press("Space");
       const preview = page.getByRole("dialog", { name: "Image preview" });
-      expect(await preview.locator("img").getAttribute("src")).toBe(selected);
+      const displayed = await preview.locator("img").evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        return img.currentSrc;
+      });
+      expect(displayed).toBe(selected);
       await page.keyboard.press("Escape");
       await expect
         .poll(() => enlarge.evaluate((button) => button.matches(":focus-visible")))
