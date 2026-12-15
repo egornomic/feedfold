@@ -782,7 +782,7 @@
         padding-block: 0;
     }
     .mode-magazine.is-reading-article .article-header :is(h2, .skeleton-title) {
-        margin-top: var(--space-8);
+        margin-bottom: var(--space-8);
     }
     .article-ai-summary {
         padding: var(--space-12);

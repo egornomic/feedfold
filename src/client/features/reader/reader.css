@@ -223,7 +223,6 @@ img.article-card-image[data-status="loaded"] {
     min-width: 0;
     align-items: center;
     gap: var(--space-4);
-    order: -1;
     color: var(--muted);
     font-size: var(--type-meta);
     line-height: var(--leading-compact);
@@ -741,7 +740,7 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .article-header :is(h2, .skeleton-title) {
-    margin: var(--space-12) 0 0;
+    margin: 0 0 var(--space-12);
     color: var(--text);
     font-family: var(--font-reading);
     font-size: var(--type-display);
