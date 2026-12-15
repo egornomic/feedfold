@@ -40,7 +40,7 @@ import {
     articleSwipeIntent,
     articleSwipeOffset,
 } from "../interaction/article-swipe";
-import { InlineError } from "../reader-states";
+import { ArticleContentSkeleton, InlineError } from "../reader-states";
 
 const ARTICLE_SWIPE_TARGETS =
     "a, button, input, select, textarea, summary, video, audio, iframe, " +
@@ -712,17 +712,7 @@ export function ReaderPane({
                         retry={() => onRetryContent(surface.article)}
                     />
                 ) : (
-                    <div
-                        className="article-content"
-                        role="status"
-                        aria-label="Loading article"
-                        aria-busy="true"
-                    >
-                        <div className="skeleton-line wide" />
-                        <div className="skeleton-line" />
-                        <div className="skeleton-line short" />
-                        <div className="skeleton-block" />
-                    </div>
+                    <ArticleContentSkeleton />
                 )
             }
             fullContentVisible={surface.fullContentVisible}

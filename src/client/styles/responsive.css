@@ -110,13 +110,11 @@
 
 .skeleton-line {
     width: 72%;
-    height: 11px;
-    margin-bottom: 12px;
+    height: 1lh;
 }
 
 .skeleton-line.wide {
     width: 90%;
-    height: 16px;
 }
 .skeleton-line.short {
     width: 35%;
@@ -128,7 +126,6 @@
 
 .skeleton-list .skeleton-line.wide {
     width: 82%;
-    height: var(--type-story-list-display);
 }
 
 .skeleton-list li:nth-child(3n + 2) .skeleton-line.wide {
@@ -150,16 +147,54 @@
     animation: none;
 }
 
+.skeleton-block,
+.skeleton-line {
+    mask-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0 0.22lh,
+        black 0.22lh 0.78lh,
+        transparent 0.78lh 1lh
+    );
+}
+
+.skeleton-list .article-list-summary-text {
+    height: 2lh;
+    width: 96%;
+}
+
 .skeleton-block {
     width: 100%;
-    height: 260px;
-    margin-top: 24px;
+    height: 12.9em;
 }
-.skeleton-reader {
-    padding: 60px;
+
+.article-source-row.skeleton-line {
+    height: var(--control-size-compact);
 }
-.skeleton-expanded {
-    padding: 50px;
+
+@media (max-width: 620px) {
+    .skeleton-list .article-list-summary-text {
+        height: 1lh;
+    }
+
+    .skeleton-list li:nth-child(even) .article-list-title {
+        height: 2lh;
+    }
+
+    .article-source-row.skeleton-line {
+        height: var(--control-size-touch);
+    }
+
+    .skeleton-expanded .article-actions {
+        height: calc(var(--control-size-touch) + 12px);
+    }
+
+    .skeleton-block {
+        height: 21.3em;
+    }
+
+    .skeleton-expanded .skeleton-block {
+        height: 26.33em;
+    }
 }
 
 @keyframes skeleton-pulse {
@@ -776,7 +811,7 @@
     .mode-magazine.is-reading-article .article-source-trigger {
         padding-block: 0;
     }
-    .mode-magazine.is-reading-article .article-header h2 {
+    .mode-magazine.is-reading-article .article-header :is(h2, .skeleton-title) {
         margin-top: 8px;
     }
     .article-ai-summary {
@@ -967,8 +1002,7 @@
 
     .spin,
     .skeleton-line,
-    .skeleton-block,
-    .article-summary-skeleton span {
+    .skeleton-block {
         animation: none;
     }
 

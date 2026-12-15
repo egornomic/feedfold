@@ -269,7 +269,7 @@
     align-items: center;
     justify-content: center;
     flex-direction: column;
-    padding: 44px 20px;
+    padding-top: 44px;
     text-align: center;
 }
 
@@ -336,23 +336,14 @@
     flex: 0 0 auto;
 }
 
-.feed-preview-loading {
-    display: grid;
-    gap: 13px;
-    color: var(--text-secondary);
-    font-size: var(--type-supporting);
+.add-feed-loading-stage .feed-preview-skeleton {
+    margin-top: 20px;
 }
 
-.feed-preview-loading-lines {
-    display: grid;
-    max-width: 620px;
-    gap: 9px;
-}
-
-.add-feed-loading-stage .feed-preview-loading-lines {
-    width: min(100%, 520px);
-    margin-top: 24px;
-    text-align: left;
+@media (max-width: 760px) {
+    .add-feed-loading-stage .feed-preview-skeleton {
+        margin-top: 10px;
+    }
 }
 
 .feed-preview-header {
