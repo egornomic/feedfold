@@ -1,5 +1,5 @@
 import type { Feed, FeedSourceKind, Folder } from "../../../shared/types.js";
-import { folderPathLabel } from "./folder-hierarchy.js";
+import { folderHierarchy } from "./folder-hierarchy.js";
 
 export type FeedTypeFilter = "all" | FeedSourceKind;
 export type FeedStatusFilter =
@@ -46,20 +46,33 @@ export function filterFeeds(
     }: { query: string; type: FeedTypeFilter; status: FeedStatusFilter },
 ): Feed[] {
     const normalizedQuery = query.trim().toLocaleLowerCase();
+    const paths = normalizedQuery
+        ? new Map(
+              folderHierarchy(folders).map(({ folder, path }) => [
+                  folder.id,
+                  path,
+              ]),
+          )
+        : null;
     return feeds.filter((feed) => {
-        const searchText = [
+        if (
+            (type !== "all" && feed.sourceKind !== type) ||
+            (status !== "all" && visibleFeedStatus(feed) !== status)
+        ) {
+            return false;
+        }
+        if (!paths) {
+            return true;
+        }
+        return [
             feed.title,
             feed.feedUrl,
             feed.siteUrl,
-            folderPathLabel(feed.folderId, folders),
+            feed.folderId === null ? "Top level" : paths.get(feed.folderId),
         ]
             .filter(Boolean)
             .join(" ")
-            .toLocaleLowerCase();
-        return (
-            (type === "all" || feed.sourceKind === type) &&
-            (status === "all" || visibleFeedStatus(feed) === status) &&
-            (!normalizedQuery || searchText.includes(normalizedQuery))
-        );
+            .toLocaleLowerCase()
+            .includes(normalizedQuery);
     });
 }

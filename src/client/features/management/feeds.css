@@ -863,53 +863,17 @@
     }
 
     .feed-tools {
-        display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         gap: var(--space-8);
         margin-bottom: var(--space-8);
     }
 
     .feed-search-field {
-        width: 100%;
-        min-width: 0;
         height: 42px;
     }
 
     .feed-filter-toggle {
-        display: inline-flex;
         min-height: var(--control-height);
-    }
-
-    .feed-filter-panel {
-        display: none;
-        grid-column: 1 / -1;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: end;
-        gap: var(--space-8);
-        padding: var(--space-8);
-        border: var(--rule);
-        border-radius: var(--radius-md);
-        background: var(--surface);
-    }
-
-    .feed-filter-panel[data-open="true"] {
-        display: grid;
-    }
-
-    .feed-filter-field {
-        align-items: stretch;
-        flex-direction: column;
-        gap: var(--space-4);
-    }
-
-    .feed-filter-field .dropdown-select {
-        width: 100%;
-        min-width: 0;
-    }
-
-    .feed-filter-clear {
-        grid-column: 1 / -1;
-        justify-self: start;
     }
 
     .feed-result-count {
