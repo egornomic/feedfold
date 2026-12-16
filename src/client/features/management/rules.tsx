@@ -161,8 +161,10 @@ function RulesPage({
 
                 {error ? (
                     <div className="section-error" role="alert">
-                        <AlertTriangle aria-hidden="true" size={18} />
-                        <span>{error}</span>
+                        <span className="error-message">
+                            <AlertTriangle aria-hidden="true" size={18} />
+                            {error}
+                        </span>
                         <button
                             className="secondary-button"
                             type="button"

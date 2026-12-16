@@ -1822,7 +1822,11 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .article-extraction-state p {
-    margin: var(--space-2) 0 0;
+    margin: 0;
+}
+
+.article-extraction-state strong + p {
+    margin-top: var(--space-2);
 }
 
 .extraction-failed > svg {

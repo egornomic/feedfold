@@ -1,5 +1,27 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: Overrides follow breakpoint order. */
 /* Shared states */
+.error-message {
+    display: flex;
+    gap: inherit;
+    text-align: start;
+}
+
+.article-extraction-state > svg,
+.article-summary-error > svg,
+.error-message > svg,
+.ai-settings-warning > svg,
+.ai-settings-error > svg,
+.shortcuts-disabled > svg,
+.management-dialog-error > svg,
+.feed-discovery-error > svg,
+.web-feed-repair-notice > svg,
+.feed-preview-article-title > svg,
+.onboarding-feedback p > svg {
+    flex-shrink: 0;
+    align-self: start;
+    height: 1lh;
+}
+
 .inline-state,
 .startup-state {
     display: flex;

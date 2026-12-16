@@ -246,8 +246,6 @@
 }
 
 .feed-discovery-error svg {
-    flex: 0 0 auto;
-    margin-top: var(--space-2);
     color: var(--text);
 }
 
