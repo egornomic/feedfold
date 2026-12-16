@@ -4,21 +4,65 @@
     padding-bottom: max(var(--space-32), env(safe-area-inset-bottom, 0));
 }
 
-.settings-section {
-    border-bottom: var(--rule);
+.settings-category-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-24);
+    max-width: var(--content-width);
+    margin: var(--space-24) auto 0;
 }
 
-.settings-category-panel > .settings-section:first-child {
-    margin-top: var(--space-24);
+.settings-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-4);
+    margin-bottom: var(--space-12);
 }
 
-.settings-category-panel > .settings-section + .settings-section {
-    margin-top: var(--space-32);
+.settings-heading p {
+    grid-column: 1 / -1;
 }
 
-.account-setting-block {
-    padding: var(--space-16) 0;
-    border-top: var(--rule);
+.settings-heading h2 {
+    margin: 0;
+    font-size: var(--type-lead);
+    line-height: var(--leading-heading);
+    letter-spacing: var(--tracking-heading);
+}
+
+.settings-group {
+    padding-inline: var(--space-20);
+    border: var(--rule);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow-wrap: anywhere;
+}
+
+.settings-group .secondary-button {
+    background: var(--bg);
+    color: var(--text);
+}
+
+.settings-heading p,
+.settings-group p {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--type-supporting);
+}
+
+.settings-group strong {
+    display: block;
+    font-size: var(--type-body);
+}
+
+.settings-group :is(strong, p) + p {
+    margin-top: var(--space-2);
+}
+
+.account-setting-block,
+.account-setting-heading,
+.password-change-form {
+    padding-block: var(--space-16);
 }
 
 .account-setting-heading {
@@ -28,26 +72,11 @@
     gap: var(--space-24);
 }
 
-.account-setting-heading strong,
-.password-change-form > div:first-child strong,
-.account-delete-setting strong,
-.settings-item-list strong {
-    display: block;
-    color: var(--text);
-    font-size: var(--type-body);
+.account-setting-heading > button {
+    flex-shrink: 0;
 }
 
-.account-setting-heading p,
-.password-change-form > div:first-child p,
-.account-delete-setting p,
-.settings-item-list p,
-.account-setting-note {
-    margin: var(--space-2) 0 0;
-    color: var(--muted);
-    font-size: var(--type-supporting);
-}
-
-.account-setting-note {
+.settings-group .account-setting-note {
     margin-top: var(--space-8);
 }
 
@@ -99,10 +128,16 @@
 }
 
 .settings-item-list {
-    margin: var(--space-16) 0 calc(-1 * var(--space-16));
+    margin: 0;
     padding: 0;
-    border-top: var(--rule);
     list-style: none;
+}
+
+.settings-item-list:not(.invitation-list) {
+    margin-bottom: var(--space-16);
+    padding-inline: var(--space-12);
+    border-radius: var(--radius-md);
+    background: var(--bg);
 }
 
 .settings-item-list li {
@@ -110,7 +145,7 @@
     min-height: 62px;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-16);
+    gap: var(--space-12);
     padding: var(--space-12) 0;
 }
 
@@ -124,14 +159,14 @@
     white-space: nowrap;
 }
 
-.passkey-item-actions,
+.settings-list-actions,
 .passkey-rename-form {
     display: flex;
     align-items: center;
     gap: var(--space-4);
 }
 
-.passkey-item-actions {
+.settings-list-actions {
     flex: 0 0 auto;
 }
 
@@ -146,7 +181,7 @@
     padding: var(--space-4) var(--space-8);
     border: var(--control-border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
     font-size: var(--type-supporting);
     font-weight: var(--weight-semibold);
@@ -164,21 +199,9 @@
     color: var(--text);
 }
 
-.password-change-form {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(360px, 2fr);
-    gap: var(--space-24);
-}
-
-.account-delete-setting {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-24);
-}
-
 .account-delete-setting .danger-button {
-    flex: 0 0 auto;
+    color: light-dark(oklch(0.51 0.17 25), oklch(0.76 0.14 25));
+    border-color: currentColor;
 }
 
 .account-delete-warning {
@@ -188,14 +211,18 @@
     line-height: var(--leading-ui);
 }
 
-.password-change-fields {
+.password-change-form {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
     align-items: end;
-    gap: var(--space-8);
+    gap: var(--space-12);
 }
 
-.password-change-fields label {
+.password-change-form button {
+    min-height: var(--control-height);
+}
+
+.password-change-form label {
     display: flex;
     min-width: 0;
     flex-direction: column;
@@ -205,27 +232,30 @@
     font-weight: var(--weight-semibold);
 }
 
-.password-change-fields input {
+.password-change-form input {
     width: 100%;
     height: var(--control-height);
     padding: var(--space-8);
     border: var(--control-border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
 }
 
+.settings-group > :is(.ai-settings-warning, .ai-settings-error) {
+    margin-block: var(--space-16);
+}
 .ai-settings-warning,
 .ai-settings-error {
     display: flex;
     align-items: center;
     gap: var(--space-8);
-    padding: var(--space-12) 0;
+    padding: var(--space-12);
+    border-radius: var(--radius-md);
     font-size: var(--type-supporting);
 }
 
 .ai-settings-warning {
-    border-bottom: var(--rule);
     background: rgb(from var(--accent) r g b / 10%);
     color: var(--accent);
 }
@@ -237,7 +267,6 @@
 }
 
 .ai-settings-error {
-    border-top: var(--rule);
     background: rgb(from var(--text) r g b / 10%);
     color: var(--text);
 }
@@ -268,7 +297,7 @@
     padding: var(--space-8);
     border: var(--control-border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
 }
 
@@ -277,7 +306,7 @@
     opacity: 1;
 }
 
-.ai-settings-section .setting-row code {
+.setting-row code {
     color: var(--muted);
     font-size: inherit;
 }
@@ -299,11 +328,11 @@
 .ai-key-input input {
     width: 100%;
     height: var(--control-height);
-    padding: var(--space-8) calc(var(--control-size) + var(--space-8))
-        var(--space-8) var(--space-8);
+    padding: var(--space-8);
+    padding-inline-end: calc(var(--control-size) + var(--space-8));
     border: var(--control-border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
 }
 
@@ -315,7 +344,7 @@
 .ai-key-input .icon-button {
     position: absolute;
     top: 0;
-    right: 0;
+    inset-inline-end: 0;
     min-width: var(--control-size);
     min-height: var(--control-size);
     border: 0;
@@ -359,27 +388,6 @@
     line-height: var(--leading-ui);
 }
 
-.custom-prompts-setting {
-    border-top: var(--rule);
-}
-
-.custom-prompts-heading {
-    display: flex;
-    min-height: 64px;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-24);
-    padding: var(--space-16) 0;
-}
-
-.custom-prompts-heading strong,
-.custom-prompt-list strong {
-    display: block;
-    color: var(--text);
-    font-size: var(--type-body);
-}
-
-.custom-prompts-heading p,
 .custom-prompt-list p,
 .custom-prompts-empty {
     margin: var(--space-2) 0 0;
@@ -390,7 +398,6 @@
 .custom-prompt-list {
     margin: 0;
     padding: 0;
-    border-top: var(--rule);
     list-style: none;
 }
 
@@ -399,7 +406,7 @@
     min-height: 66px;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-16);
+    gap: var(--space-12);
     padding: var(--space-12) 0;
 }
 
@@ -420,20 +427,8 @@
     -webkit-line-clamp: 2;
 }
 
-.custom-prompt-actions {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: var(--space-2);
-}
-
-.custom-prompt-actions .danger-action {
-    color: var(--text);
-}
-
 .custom-prompts-empty {
-    margin: 0;
-    padding: 0 0 var(--space-16);
+    padding-bottom: var(--space-16);
 }
 
 .custom-prompt-dialog-body {
@@ -484,14 +479,6 @@
     }
 }
 
-.settings-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: var(--space-4);
-    margin: 0;
-    padding: 0 0 var(--space-16);
-    border-bottom: var(--rule);
-}
 .setting-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -518,19 +505,24 @@
     white-space: nowrap;
 }
 
-.setting-row + .setting-row {
+.setting-row + .setting-row,
+.password-change-form + .account-setting-heading,
+.youtube-disconnect {
     border-top: var(--rule);
 }
-.setting-row strong {
-    display: block;
-    color: var(--text);
-    font-size: var(--type-body);
-}
-.setting-row p {
-    margin: var(--space-2) 0 0;
-    color: var(--muted);
+
+.youtube-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8) var(--space-16);
+    padding-bottom: var(--space-16);
     font-size: var(--type-supporting);
 }
+
+.youtube-details p {
+    flex-basis: 100%;
+}
+
 .setting-row > .dropdown-select {
     width: auto;
     min-width: 155px;
@@ -697,7 +689,7 @@
     align-items: center;
     border: var(--rule);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
 }
 .font-stepper button {
     display: inline-flex;
@@ -745,7 +737,7 @@
     padding: var(--space-8);
     border: var(--control-border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
 }
 
@@ -780,26 +772,19 @@
     font-size: var(--type-supporting);
 }
 
-@media (max-width: 1100px) {
+@container settings (max-width: 600px) {
     .password-change-form {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
-    .password-change-fields {
-        grid-template-columns: 1fr;
-    }
-
-    .password-change-fields .secondary-button {
-        justify-self: start;
-    }
-}
-
-@media (max-width: 640px) {
-    .account-setting-heading,
-    .account-delete-setting {
+    .account-setting-heading {
         align-items: flex-start;
         flex-direction: column;
         gap: var(--space-12);
+    }
+
+    .account-setting-heading > button {
+        width: 100%;
     }
 
     .settings-item-actions {
@@ -823,6 +808,10 @@
     max-width: 14rem;
 }
 
+.settings-item-actions + .invitation-list {
+    margin-top: var(--space-16);
+}
+
 .invitation-list li {
     flex-wrap: wrap;
 }
@@ -837,8 +826,7 @@
 
 /* Keep responsive rules with their lazy-loaded component, after its base styles. */
 @container settings (max-width: 760px) {
-    .setting-row,
-    .custom-prompts-heading {
+    .setting-row {
         display: flex;
         align-items: flex-start;
         flex-direction: column;
@@ -895,7 +883,7 @@
 
     .settings-tabs {
         justify-content: space-between;
-        gap: var(--space-8);
+        gap: var(--space-2);
     }
 
     .settings-tabs button {
@@ -910,8 +898,27 @@
         gap: var(--space-8);
     }
 
-    .settings-category-panel > .settings-section:first-child {
+    .settings-category-panel {
         margin-top: var(--space-16);
+        gap: var(--space-20);
+    }
+
+    .settings-group {
+        padding-inline: var(--space-12);
+        border-radius: var(--radius-md);
+    }
+
+    .color-palette-options {
+        gap: var(--space-8);
+    }
+
+    .youtube-disconnect .settings-actions {
+        width: 100%;
+        flex-direction: column;
+    }
+
+    .setting-row .settings-actions :is(button, a) {
+        white-space: normal;
     }
 
     .ai-model-form,

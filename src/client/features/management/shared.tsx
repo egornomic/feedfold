@@ -2,6 +2,7 @@ import { Download, LoaderCircle, Menu, Upload } from "lucide-react";
 import {
     type KeyboardEvent as ReactKeyboardEvent,
     type ReactNode,
+    useId,
     useLayoutEffect,
     useRef,
     useState,
@@ -104,6 +105,45 @@ export function handleTabListKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
     event.preventDefault();
     tabs[nextIndex]?.focus();
     tabs[nextIndex]?.click();
+}
+
+export function SavingLabel() {
+    return (
+        <span className="saving-label" role="status">
+            <LoaderCircle className="spin" aria-hidden="true" size={15} />
+            Saving
+        </span>
+    );
+}
+
+export function SettingsSection({
+    title,
+    description,
+    busy,
+    saving,
+    children,
+}: {
+    title: string;
+    description?: string;
+    busy?: boolean;
+    saving?: boolean;
+    children: ReactNode;
+}) {
+    const heading = useId();
+    return (
+        <section
+            className="settings-section"
+            aria-labelledby={heading}
+            aria-busy={busy ?? saving}
+        >
+            <div className="settings-heading">
+                <h2 id={heading}>{title}</h2>
+                {saving && <SavingLabel />}
+                {description && <p>{description}</p>}
+            </div>
+            <div className="settings-group">{children}</div>
+        </section>
+    );
 }
 
 export function PageHeader({

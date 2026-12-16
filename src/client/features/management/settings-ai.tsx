@@ -28,7 +28,7 @@ import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { triggerCenter } from "../../ui/motion";
 import { type SensitiveAction, submitOrigin } from "./settings-security";
-import { useFocusAfterSave } from "./shared";
+import { SettingsSection, useFocusAfterSave } from "./shared";
 
 export function AiSettingsSection({
     settings,
@@ -347,269 +347,258 @@ export function AiSettingsSection({
     };
 
     return (
-        <section
-            id="ai-settings"
-            className="settings-section ai-settings-section"
-            aria-labelledby="ai-heading"
-        >
-            <div className="settings-heading">
-                <div>
-                    <h2 id="ai-heading">AI</h2>
-                    <p>
-                        Choose the provider and model used for summaries,
-                        translations, and custom prompts.
-                    </p>
-                </div>
-                {busy ? (
-                    <span className="saving-label" role="status">
-                        <LoaderCircle
-                            className="spin"
-                            aria-hidden="true"
-                            size={15}
-                        />
-                        Saving
-                    </span>
+        <>
+            <SettingsSection
+                title="AI connection"
+                saving={busy && !savingPrompts && !savingCustomPrompt}
+            >
+                {!aiSettings.credentialStorageAvailable ? (
+                    <div className="ai-settings-warning" role="alert">
+                        <AlertTriangle aria-hidden="true" size={17} />
+                        <span>
+                            {isDesktopApp()
+                                ? "Secure API-key storage is unavailable on this Mac."
+                                : "Secure key storage is unavailable in this " +
+                                  "browser. Use HTTPS and allow site storage."}
+                        </span>
+                    </div>
                 ) : null}
-            </div>
 
-            {!aiSettings.credentialStorageAvailable ? (
-                <div className="ai-settings-warning" role="alert">
-                    <AlertTriangle aria-hidden="true" size={17} />
-                    <span>
-                        {isDesktopApp()
-                            ? "Secure API-key storage is unavailable on this Mac."
-                            : "Secure key storage is unavailable in this " +
-                              "browser. Use HTTPS and allow site storage."}
-                    </span>
-                </div>
-            ) : null}
-
-            <div className="setting-row">
-                <label htmlFor="ai-summary-provider">
-                    <strong>Provider</strong>
-                    <p>The active provider runs every AI action.</p>
-                </label>
-                <div className="ai-provider-control">
-                    <DropdownSelect
-                        id="ai-summary-provider"
-                        value={providerId}
-                        disabled={
-                            busy || !aiSettings.credentialStorageAvailable
-                        }
-                        options={aiSettings.providers.map((option) => ({
-                            value: option.id,
-                            label: `${option.label}${option.configured ? " (key saved)" : ""}`,
-                        }))}
-                        onChange={(value) => {
-                            const nextProviderId = value as AiProvider;
-                            const nextProvider = aiSettings.providers.find(
-                                (option) => option.id === nextProviderId,
-                            );
-                            if (!nextProvider) {
-                                return;
+                <div className="setting-row">
+                    <label htmlFor="ai-summary-provider">
+                        <strong>Provider</strong>
+                        <p>The active provider runs every AI action.</p>
+                    </label>
+                    <div className="ai-provider-control">
+                        <DropdownSelect
+                            id="ai-summary-provider"
+                            value={providerId}
+                            disabled={
+                                busy || !aiSettings.credentialStorageAvailable
                             }
-                            setProviderId(nextProviderId);
-                            setModelId(
-                                activeFeature?.provider === nextProviderId
-                                    ? activeFeature.model
-                                    : nextProvider.defaultModel,
-                            );
-                            setApiKey("");
-                            setShowKey(false);
-                            setError(null);
-                            window.requestAnimationFrame(() =>
-                                modelInputRef.current?.focus(),
-                            );
-                        }}
-                    />
+                            options={aiSettings.providers.map((option) => ({
+                                value: option.id,
+                                label: `${option.label}${option.configured ? " (key saved)" : ""}`,
+                            }))}
+                            onChange={(value) => {
+                                const nextProviderId = value as AiProvider;
+                                const nextProvider = aiSettings.providers.find(
+                                    (option) => option.id === nextProviderId,
+                                );
+                                if (!nextProvider) {
+                                    return;
+                                }
+                                setProviderId(nextProviderId);
+                                setModelId(
+                                    activeFeature?.provider === nextProviderId
+                                        ? activeFeature.model
+                                        : nextProvider.defaultModel,
+                                );
+                                setApiKey("");
+                                setShowKey(false);
+                                setError(null);
+                                window.requestAnimationFrame(() =>
+                                    modelInputRef.current?.focus(),
+                                );
+                            }}
+                        />
+                    </div>
                 </div>
-            </div>
 
-            <div className="setting-row">
-                <label htmlFor="ai-summary-model">
-                    <strong>Model</strong>
-                    <p id="ai-summary-model-help">
-                        Enter the exact {provider.label} model ID. Default:{" "}
-                        <code>{provider.defaultModel}</code>.
-                    </p>
-                </label>
-                <form
-                    className="ai-model-form"
-                    onSubmit={(event) => void saveModel(event)}
-                >
-                    <input
-                        ref={modelInputRef}
-                        id="ai-summary-model"
-                        type="text"
-                        value={modelId}
-                        placeholder={provider.defaultModel}
-                        autoComplete="off"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        maxLength={200}
-                        required
-                        aria-describedby="ai-summary-model-help"
-                        disabled={
-                            busy || !aiSettings.credentialStorageAvailable
-                        }
-                        onChange={(event) => {
-                            setModelId(event.target.value);
-                            setError(null);
-                        }}
-                    />
-                    <button
-                        className="secondary-button"
-                        type="submit"
-                        disabled={
-                            !modelId.trim() ||
-                            !modelChanged ||
-                            busy ||
-                            !aiSettings.credentialStorageAvailable
-                        }
+                <div className="setting-row">
+                    <label htmlFor="ai-summary-model">
+                        <strong>Model</strong>
+                        <p id="ai-summary-model-help">
+                            Enter the exact {provider.label} model ID. Default:{" "}
+                            <code>{provider.defaultModel}</code>.
+                        </p>
+                    </label>
+                    <form
+                        className="ai-model-form"
+                        onSubmit={(event) => void saveModel(event)}
                     >
-                        {savingFeature ? (
-                            <LoaderCircle
-                                className="spin"
-                                aria-hidden="true"
-                                size={15}
-                            />
-                        ) : null}
-                        Save model
-                    </button>
-                </form>
-            </div>
-
-            <div className="setting-row ai-key-row">
-                <div>
-                    <strong>{provider.label} API key</strong>
-                    <p id="ai-api-key-help">
-                        {provider.configured
-                            ? "A key is saved on this device. Enter a new " +
-                              "key only if you want to replace it."
-                            : isDesktopApp()
-                              ? "Your key is protected by this Mac’s Keychain."
-                              : "Your browser encrypts this key before " +
-                                "saving it. AI works automatically here; " +
-                                "enter the key again on another browser or " +
-                                "after signing out."}
-                    </p>
-                </div>
-                <form
-                    className="ai-key-form"
-                    onSubmit={(event) => void saveKey(event)}
-                >
-                    <div className="ai-key-input">
-                        <label className="sr-only" htmlFor="ai-api-key">
-                            {provider.label} API key
-                        </label>
                         <input
-                            ref={keyInputRef}
-                            id="ai-api-key"
-                            type={showKey ? "text" : "password"}
-                            value={apiKey}
-                            placeholder={
-                                provider.configured
-                                    ? "Paste a replacement key"
-                                    : "Paste API key"
-                            }
-                            autoComplete="new-password"
+                            ref={modelInputRef}
+                            id="ai-summary-model"
+                            type="text"
+                            value={modelId}
+                            placeholder={provider.defaultModel}
+                            autoComplete="off"
                             autoCapitalize="none"
                             spellCheck={false}
-                            aria-describedby="ai-api-key-help"
+                            maxLength={200}
+                            required
+                            aria-describedby="ai-summary-model-help"
                             disabled={
                                 busy || !aiSettings.credentialStorageAvailable
                             }
                             onChange={(event) => {
-                                setApiKey(event.target.value);
+                                setModelId(event.target.value);
                                 setError(null);
                             }}
                         />
                         <button
-                            className="icon-button"
-                            type="button"
-                            disabled={!apiKey || busy}
-                            aria-label={
-                                showKey ? "Hide API key" : "Show API key"
+                            className="secondary-button"
+                            type="submit"
+                            disabled={
+                                !modelId.trim() ||
+                                !modelChanged ||
+                                busy ||
+                                !aiSettings.credentialStorageAvailable
                             }
-                            aria-pressed={showKey}
-                            onClick={() => setShowKey((current) => !current)}
                         >
-                            {showKey ? (
-                                <EyeOff aria-hidden="true" size={16} />
-                            ) : (
-                                <Eye aria-hidden="true" size={16} />
-                            )}
+                            {savingFeature ? (
+                                <LoaderCircle
+                                    className="spin"
+                                    aria-hidden="true"
+                                    size={15}
+                                />
+                            ) : null}
+                            Save model
                         </button>
+                    </form>
+                </div>
+
+                <div className="setting-row ai-key-row">
+                    <div>
+                        <strong>{provider.label} API key</strong>
+                        <p id="ai-api-key-help">
+                            {provider.configured
+                                ? "A key is saved on this device. Enter a new " +
+                                  "key only if you want to replace it."
+                                : isDesktopApp()
+                                  ? "Your key is protected by this Mac’s Keychain."
+                                  : "Your browser encrypts this key before " +
+                                    "saving it. AI works automatically here; " +
+                                    "enter the key again on another browser or " +
+                                    "after signing out."}
+                        </p>
+                    </div>
+                    <form
+                        className="ai-key-form"
+                        onSubmit={(event) => void saveKey(event)}
+                    >
+                        <div className="ai-key-input">
+                            <label className="sr-only" htmlFor="ai-api-key">
+                                {provider.label} API key
+                            </label>
+                            <input
+                                ref={keyInputRef}
+                                id="ai-api-key"
+                                type={showKey ? "text" : "password"}
+                                value={apiKey}
+                                placeholder={
+                                    provider.configured
+                                        ? "Paste a replacement key"
+                                        : "Paste API key"
+                                }
+                                autoComplete="new-password"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                aria-describedby="ai-api-key-help"
+                                disabled={
+                                    busy ||
+                                    !aiSettings.credentialStorageAvailable
+                                }
+                                onChange={(event) => {
+                                    setApiKey(event.target.value);
+                                    setError(null);
+                                }}
+                            />
+                            <button
+                                className="icon-button"
+                                type="button"
+                                disabled={!apiKey || busy}
+                                aria-label={
+                                    showKey ? "Hide API key" : "Show API key"
+                                }
+                                aria-pressed={showKey}
+                                onClick={() =>
+                                    setShowKey((current) => !current)
+                                }
+                            >
+                                {showKey ? (
+                                    <EyeOff aria-hidden="true" size={16} />
+                                ) : (
+                                    <Eye aria-hidden="true" size={16} />
+                                )}
+                            </button>
+                        </div>
+                        <button
+                            className="primary-button"
+                            type="submit"
+                            disabled={
+                                !apiKey.trim() ||
+                                !modelId.trim() ||
+                                busy ||
+                                !aiSettings.credentialStorageAvailable
+                            }
+                        >
+                            {savingKey ? (
+                                <LoaderCircle
+                                    className="spin"
+                                    aria-hidden="true"
+                                    size={15}
+                                />
+                            ) : null}
+                            {provider.configured ? "Replace key" : "Save key"}
+                        </button>
+                        {provider.configured ? (
+                            <button
+                                className="secondary-button ai-key-remove"
+                                type="button"
+                                disabled={
+                                    busy ||
+                                    !aiSettings.credentialStorageAvailable
+                                }
+                                onClick={(event) =>
+                                    void removeKey(event.currentTarget)
+                                }
+                            >
+                                Remove key
+                            </button>
+                        ) : null}
+                    </form>
+                </div>
+
+                {error ? (
+                    <div className="ai-settings-error" role="alert">
+                        <AlertTriangle aria-hidden="true" size={16} />
+                        <span>{error}</span>
+                    </div>
+                ) : null}
+            </SettingsSection>
+            <SettingsSection
+                title="Prompts"
+                saving={savingPrompts || savingCustomPrompt}
+            >
+                <div className="setting-row">
+                    <div>
+                        <strong>Default prompts</strong>
+                        <p>
+                            Set the instructions used by the Summarize and
+                            Translate actions.
+                        </p>
                     </div>
                     <button
-                        className="primary-button"
-                        type="submit"
-                        disabled={
-                            !apiKey.trim() ||
-                            !modelId.trim() ||
-                            busy ||
-                            !aiSettings.credentialStorageAvailable
-                        }
+                        className="secondary-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={(event) => {
+                            setSummaryPrompt(settings.summaryPrompt);
+                            setTranslationPrompt(settings.translationPrompt);
+                            setPromptError(null);
+                            promptDialog.open(
+                                triggerCenter(event.currentTarget),
+                            );
+                        }}
                     >
-                        {savingKey ? (
-                            <LoaderCircle
-                                className="spin"
-                                aria-hidden="true"
-                                size={15}
-                            />
-                        ) : null}
-                        {provider.configured ? "Replace key" : "Save key"}
+                        <Edit3 aria-hidden="true" size={15} />
+                        Edit defaults
                     </button>
-                    {provider.configured ? (
-                        <button
-                            className="secondary-button ai-key-remove"
-                            type="button"
-                            disabled={
-                                busy || !aiSettings.credentialStorageAvailable
-                            }
-                            onClick={(event) =>
-                                void removeKey(event.currentTarget)
-                            }
-                        >
-                            Remove key
-                        </button>
-                    ) : null}
-                </form>
-            </div>
-
-            {error ? (
-                <div className="ai-settings-error" role="alert">
-                    <AlertTriangle aria-hidden="true" size={16} />
-                    <span>{error}</span>
                 </div>
-            ) : null}
 
-            <div className="setting-row">
-                <div>
-                    <strong>Default prompts</strong>
-                    <p>
-                        Set the instructions used by the Summarize and Translate
-                        actions.
-                    </p>
-                </div>
-                <button
-                    className="secondary-button"
-                    type="button"
-                    disabled={busy}
-                    onClick={(event) => {
-                        setSummaryPrompt(settings.summaryPrompt);
-                        setTranslationPrompt(settings.translationPrompt);
-                        setPromptError(null);
-                        promptDialog.open(triggerCenter(event.currentTarget));
-                    }}
-                >
-                    <Edit3 aria-hidden="true" size={15} />
-                    Edit defaults
-                </button>
-            </div>
-
-            <div className="custom-prompts-setting">
-                <div className="custom-prompts-heading">
+                <div className="setting-row">
                     <div>
                         <strong>Custom prompts</strong>
                         <p>
@@ -631,17 +620,16 @@ export function AiSettingsSection({
                     </button>
                 </div>
                 {settings.customPrompts.length > 0 ? (
-                    <ul className="custom-prompt-list">
+                    <ul className="settings-item-list custom-prompt-list">
                         {settings.customPrompts.map((prompt) => (
-                            <li
-                                className="custom-prompt-list-item"
-                                key={prompt.id}
-                            >
-                                <div>
-                                    <strong>{prompt.name}</strong>
+                            <li key={prompt.id}>
+                                <div className="settings-item-copy">
+                                    <strong title={prompt.name}>
+                                        {prompt.name}
+                                    </strong>
                                     <p>{prompt.prompt}</p>
                                 </div>
-                                <div className="custom-prompt-actions">
+                                <div className="settings-list-actions">
                                     <button
                                         className="icon-button"
                                         type="button"
@@ -677,7 +665,7 @@ export function AiSettingsSection({
                         action.
                     </p>
                 )}
-            </div>
+            </SettingsSection>
 
             <Modal
                 dialog={promptDialog}
@@ -949,6 +937,6 @@ export function AiSettingsSection({
                     </footer>
                 </form>
             </Modal>
-        </section>
+        </>
     );
 }

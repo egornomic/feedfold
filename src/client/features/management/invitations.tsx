@@ -4,6 +4,7 @@ import { INVITE_EXPIRATION_DAYS } from "../../../shared/auth";
 import type { InvitationSummary } from "../../../shared/types";
 import { api, appUrl, errorMessage } from "../../api/api";
 import { useRequestMutation } from "../../api/use-request-mutation";
+import { SettingsSection } from "./shared";
 
 type InvitationStatus = "Available" | "Expired" | "Revoked" | "Used";
 
@@ -77,21 +78,17 @@ export function InvitationsSection({
         (overview.allowance.remaining > 0 && !hasActiveInvitation);
 
     return (
-        <section
-            className="settings-section"
-            aria-labelledby="invitations-heading"
-            aria-busy={busy}
+        <SettingsSection
+            title="Invites"
+            description={
+                overview.allowance.kind === "unlimited"
+                    ? "Invite as many people as you like. Each invite can be used once."
+                    : overview.allowance.remaining === 0
+                      ? "Your invite was used. Its recipient now has an invite to share."
+                      : "Invite one person. They’ll get an invite of their own."
+            }
+            busy={busy}
         >
-            <div className="settings-heading">
-                <h2 id="invitations-heading">Invites</h2>
-                <p>
-                    {overview.allowance.kind === "unlimited"
-                        ? "Invite as many people as you like. Each invite can be used once."
-                        : overview.allowance.remaining === 0
-                          ? "Your invite was used. Its recipient now has an invite to share."
-                          : "Invite one person. They’ll get an invite of their own."}
-                </p>
-            </div>
             <div className="account-setting-block">
                 {canCreate ? (
                     <div className="settings-item-actions">
@@ -249,6 +246,6 @@ export function InvitationsSection({
                     {error}
                 </p>
             ) : null}
-        </section>
+        </SettingsSection>
     );
 }

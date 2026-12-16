@@ -26,7 +26,7 @@ import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
 import { clearReaderPreferences } from "../reader/reader-preferences";
 import { type SensitiveAction, submitOrigin } from "./settings-security";
-import { useFocusAfterSave } from "./shared";
+import { SettingsSection, useFocusAfterSave } from "./shared";
 
 export function AccountSettingsSection({
     userId,
@@ -264,22 +264,19 @@ export function AccountSettingsSection({
     };
 
     return (
-        <section
-            className="settings-section account-settings-section"
-            aria-labelledby="account-heading"
-        >
-            <div className="settings-heading">
-                <h2 id="account-heading">Account security</h2>
-                <p>Manage the credentials you use to sign in.</p>
-            </div>
-            <div className="account-setting-block">
+        <>
+            <SettingsSection title="Passkeys">
                 <div className="account-setting-heading">
                     <div>
-                        <strong>Passkeys</strong>
                         <p>
-                            Use your device lock, fingerprint, face, or security
-                            key instead of a password.
+                            Sign in with your device lock, fingerprint, face, or
+                            security key.
                         </p>
+                        {!passkeysAvailable && !loadingPasskeys && (
+                            <p>
+                                Passkeys require a supported browser and HTTPS.
+                            </p>
+                        )}
                     </div>
                     <div className="settings-item-actions">
                         <button
@@ -305,9 +302,6 @@ export function AccountSettingsSection({
                         </button>
                     </div>
                 </div>
-                <p className="account-setting-note">
-                    Passkeys require a supported browser and HTTPS.
-                </p>
                 {passkeys.length > 0 ? (
                     <ul className="settings-item-list">
                         {passkeys.map((passkey) => (
@@ -405,7 +399,7 @@ export function AccountSettingsSection({
                                     </p>
                                 </div>
                                 {editingPasskeyId === passkey.id ? null : (
-                                    <div className="passkey-item-actions">
+                                    <div className="settings-list-actions">
                                         <button
                                             className="icon-button"
                                             type="button"
@@ -453,18 +447,15 @@ export function AccountSettingsSection({
                         ))}
                     </ul>
                 ) : null}
-            </div>
-            <form
-                className="account-setting-block password-change-form"
-                onSubmit={(event) => void changePassword(event)}
+            </SettingsSection>
+            <SettingsSection
+                title="Password"
+                description="Use at least 15 characters."
             >
-                <div>
-                    <strong>
-                        {hasPassword ? "Change password" : "Add password"}
-                    </strong>
-                    <p>Use at least 15 characters.</p>
-                </div>
-                <div className="password-change-fields">
+                <form
+                    className="password-change-form"
+                    onSubmit={(event) => void changePassword(event)}
+                >
                     <label>
                         <span>New password</span>
                         <input
@@ -513,7 +504,12 @@ export function AccountSettingsSection({
                         ) : null}
                         {hasPassword ? "Change password" : "Add password"}
                     </button>
-                    {hasPassword && passkeys.length > 0 ? (
+                </form>
+                {hasPassword && passkeys.length > 0 ? (
+                    <div className="account-setting-heading">
+                        <p>
+                            Remove your password to sign in with passkeys only.
+                        </p>
                         <button
                             className="danger-button"
                             type="button"
@@ -524,29 +520,30 @@ export function AccountSettingsSection({
                         >
                             Remove password
                         </button>
-                    ) : null}
-                </div>
-            </form>
-            <div className="account-setting-block account-delete-setting">
-                <div>
-                    <strong>Delete account</strong>
+                    </div>
+                ) : null}
+            </SettingsSection>
+            <SettingsSection title="Delete account">
+                <div className="account-setting-heading account-delete-setting">
                     <p>
                         Permanently delete your subscriptions, reading state,
                         passkeys, and saved API keys.
                     </p>
+                    <button
+                        className="danger-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={(event) =>
+                            accountDialog.open(
+                                triggerCenter(event.currentTarget),
+                            )
+                        }
+                    >
+                        <Trash2 aria-hidden="true" size={15} />
+                        Delete account
+                    </button>
                 </div>
-                <button
-                    className="danger-button"
-                    type="button"
-                    disabled={busy}
-                    onClick={(event) =>
-                        accountDialog.open(triggerCenter(event.currentTarget))
-                    }
-                >
-                    <Trash2 aria-hidden="true" size={15} />
-                    Delete account
-                </button>
-            </div>
+            </SettingsSection>
             {error ? (
                 <div className="ai-settings-error" role="alert">
                     <AlertTriangle aria-hidden="true" size={16} />
@@ -630,6 +627,6 @@ export function AccountSettingsSection({
                     </footer>
                 </form>
             </Modal>
-        </section>
+        </>
     );
 }

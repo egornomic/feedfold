@@ -7,6 +7,7 @@ import { youtubeQuery } from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
+import { SettingsSection } from "./shared";
 
 type YouTubeActivity =
     | {
@@ -147,15 +148,11 @@ export function YouTubeSettings({ userId }: { userId: string }) {
         : " · Waiting for the first sync";
 
     return (
-        <section
-            className="settings-section"
-            aria-labelledby="youtube-heading"
-            aria-busy={busy}
+        <SettingsSection
+            title="YouTube"
+            description="Sync your subscribed channels daily."
+            busy={busy}
         >
-            <div className="settings-heading">
-                <h2 id="youtube-heading">YouTube</h2>
-                <p>Sync your subscribed channels daily.</p>
-            </div>
             <div className="setting-row">
                 <div>
                     <strong>
@@ -169,15 +166,6 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                                   status.feedCount === 1 ? "feed" : "feeds"
                               }${lastSync}`
                             : "Read-only access. Feedfold cannot change your YouTube account."}
-                    </p>
-                    <p>
-                        <a
-                            href={appUrl("/privacy")}
-                            target="_blank"
-                            rel="noreferrer"
-                        >
-                            Privacy policy
-                        </a>
                     </p>
                 </div>
                 <div className="settings-actions">
@@ -227,28 +215,28 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                     )}
                 </div>
             </div>
-            {status?.connected ? (
-                <div className="setting-row">
-                    <div>
-                        <p>
-                            Unsubscribing on YouTube also removes that channel’s
-                            feed, saved articles, and reading history from
-                            Feedfold.
-                        </p>
-                        <p>
-                            <a
-                                href="https://myaccount.google.com/connections"
-                                target="_blank"
-                                rel="noreferrer"
-                            >
-                                Manage Google access
-                            </a>
-                        </p>
-                    </div>
-                </div>
-            ) : null}
+            <div className="youtube-details">
+                {status?.connected && (
+                    <p>
+                        Unsubscribing on YouTube also removes that channel’s
+                        feed, saved articles, and reading history from Feedfold.
+                    </p>
+                )}
+                <a href={appUrl("/privacy")} target="_blank" rel="noreferrer">
+                    Privacy policy
+                </a>
+                {status?.connected && (
+                    <a
+                        href="https://myaccount.google.com/connections"
+                        target="_blank"
+                        rel="noreferrer"
+                    >
+                        Manage Google access
+                    </a>
+                )}
+            </div>
             {confirmDisconnect ? (
-                <div className="setting-row">
+                <div className="setting-row youtube-disconnect">
                     <div>
                         <strong>Remove imported channels too?</strong>
                         <p>
@@ -351,6 +339,6 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                     </div>
                 </footer>
             </Modal>
-        </section>
+        </SettingsSection>
     );
 }
