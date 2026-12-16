@@ -31,7 +31,7 @@
     "remark-gfm": "4.0.1",
     "remark-math": "6.0.0",
     "sonner": "2.0.7",
-    "vite": "8.1.6",
+    "vite": "8.4.4",
     "workbox-core": "7.4.1",
     "workbox-expiration": "7.4.1",
     "workbox-precaching": "7.4.1",
