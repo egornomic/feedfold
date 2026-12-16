@@ -20,12 +20,12 @@ const FIRST_WAIT_STEP_MS = 25;
 const MAX_WAIT_STEP_MS = 500;
 
 const ARTICLE_BYTE_COLUMNS = `
-  length(articles.external_id) + length(articles.title) +
-  length(COALESCE(articles.url, '')) + length(COALESCE(articles.author, '')) +
-  length(COALESCE(articles.summary, '')) +
-  length(COALESCE(articles.feed_content_html, '')) +
-  length(COALESCE(articles.content_html, '')) +
-  length(COALESCE(articles.image_url, '')) + length(COALESCE(articles.media_json, ''))
+  octet_length(articles.external_id) + octet_length(articles.title) +
+  octet_length(COALESCE(articles.url, '')) + octet_length(COALESCE(articles.author, '')) +
+  octet_length(COALESCE(articles.summary, '')) +
+  octet_length(COALESCE(articles.feed_content_html, '')) +
+  octet_length(COALESCE(articles.content_html, '')) +
+  octet_length(COALESCE(articles.image_url, '')) + octet_length(COALESCE(articles.media_json, ''))
 `;
 
 export class QuotaExceededError extends Error {
