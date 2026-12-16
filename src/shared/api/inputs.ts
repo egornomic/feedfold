@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AI_PROMPT_MAX_LENGTH } from "../ai-prompts.js";
 import {
+    ARTICLE_ORDERINGS,
     ARTICLE_SEARCH_MAX_LENGTH,
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     type DuplicateArticleWindowDays,
@@ -48,13 +49,15 @@ const feedFields = z
         folderId: nullableId.exactOptional(),
     })
     .strict();
+const ordering = z.enum(ARTICLE_ORDERINGS);
 const sortDirection = z.enum(["newest", "oldest"]);
 const folderFields = z
     .object({
         name: z.string().trim().min(1).max(200),
         parentId: nullableId.exactOptional(),
         position: z.number().int().min(0).exactOptional(),
-        sortDirection: sortDirection.exactOptional(),
+        ordering: ordering.nullable().exactOptional(),
+        sortDirection: sortDirection.nullable().exactOptional(),
     })
     .strict();
 const ruleFields = z
@@ -174,6 +177,8 @@ export const inputs = {
     updateRule: ruleFields.exactPartial(),
     updateSettings: z
         .object({
+            ordering: ordering.exactOptional(),
+            sortDirection: sortDirection.exactOptional(),
             pollIntervalMinutes: z
                 .custom<FeedPollIntervalMinutes>(
                     (value) =>

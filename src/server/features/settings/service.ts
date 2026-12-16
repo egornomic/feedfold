@@ -20,6 +20,8 @@ export class SettingsService {
     updateSettings(userId: number, input: Partial<AppSettings>): AppSettings {
         const current = this.repository.getSettings(userId);
         const next: AppSettings = {
+            ordering: input.ordering ?? current.ordering,
+            sortDirection: input.sortDirection ?? current.sortDirection,
             pollIntervalMinutes:
                 input.pollIntervalMinutes === undefined
                     ? current.pollIntervalMinutes

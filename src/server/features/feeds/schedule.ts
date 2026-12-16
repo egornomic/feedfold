@@ -1,8 +1,12 @@
 import type Sqlite from "better-sqlite3";
+import {
+    averagePostingGap,
+    POSTING_GAP_LIMIT,
+    recentPostTimes,
+} from "../../../shared/posting-frequency.js";
 import type { FeedPollIntervalMinutes } from "../../../shared/types.js";
 
 const MINUTE_MS = 60_000;
-const POSTING_GAP_LIMIT = 10;
 
 export function staggeredPollAt(
     sourceId: number,
@@ -61,12 +65,7 @@ export function pollIntervalForPosts(
     completedAt: string,
 ): FeedPollIntervalMinutes {
     const completed = Date.parse(completedAt);
-    const times = [
-        ...new Set(postedAt.map((timestamp) => Date.parse(timestamp))),
-    ]
-        .filter((timestamp) => timestamp <= completed)
-        .sort((left, right) => right - left)
-        .slice(0, POSTING_GAP_LIMIT + 1);
+    const times = recentPostTimes(postedAt, completedAt);
     const latest = times[0];
     if (latest === undefined) {
         return currentInterval;
@@ -80,9 +79,7 @@ export function pollIntervalForPosts(
         ) as FeedPollIntervalMinutes;
     }
 
-    const oldest = times.at(-1) ?? latest;
-    const averageGapMinutes =
-        (latest - oldest) / (times.length - 1) / MINUTE_MS;
+    const averageGapMinutes = averagePostingGap(times) / MINUTE_MS;
     // Empty checks only slow a feed after silence exceeds twice its usual posting gap.
     return intervalForPostingGap(
         Math.max(averageGapMinutes, silenceMinutes / 2),
@@ -95,13 +92,21 @@ export function sourcePollInterval(
     currentInterval: FeedPollIntervalMinutes,
     completedAt: string,
 ): FeedPollIntervalMinutes {
-    const postedAt = database
+    const postedAt = recentSourcePosts(database, completedAt)(sourceId);
+    return pollIntervalForPosts(postedAt, currentInterval, completedAt);
+}
+
+export function recentSourcePosts(
+    database: Sqlite.Database,
+    completedAt: string,
+) {
+    const statement = database
         .prepare(
             `SELECT DISTINCT schedule_posted_at FROM articles
        WHERE source_id = ? AND schedule_posted_at <= ?
        ORDER BY schedule_posted_at DESC LIMIT ?`,
         )
-        .pluck()
-        .all(sourceId, completedAt, POSTING_GAP_LIMIT + 1) as string[];
-    return pollIntervalForPosts(postedAt, currentInterval, completedAt);
+        .pluck();
+    return (sourceId: number) =>
+        statement.all(sourceId, completedAt, POSTING_GAP_LIMIT + 1) as string[];
 }

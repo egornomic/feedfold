@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { DropdownCombobox } from "../../ui/dropdown";
+import type { ArticleOrdering, SortDirection } from "../../../shared/types";
+import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
+import { directionOptions, orderingOptions } from "../reader/ordering-options";
 import type { SettingsPreferencesProps } from "./settings";
 import { SettingsSection, useFocusAfterSave } from "./shared";
 import { ShortcutReference } from "./shortcut-help";
@@ -27,6 +29,52 @@ export function ReadingSettingsSection({
 
     return (
         <>
+            <SettingsSection
+                title="Reading order"
+                description="Choose defaults for all feeds. You can change both settings for a folder and choose newest or oldest first for a single feed."
+            >
+                <div className="setting-row">
+                    <label htmlFor="feed-ordering">
+                        <strong>Ordering</strong>
+                        <p>
+                            Chronological sorts articles by date within each
+                            folder. Balanced gives each feed a turn and favors
+                            feeds that publish less often.
+                        </p>
+                    </label>
+                    <DropdownSelect
+                        id="feed-ordering"
+                        disabled={saving}
+                        value={settings.ordering}
+                        options={orderingOptions}
+                        onChange={(value) =>
+                            void saveSettings({
+                                ordering: value as ArticleOrdering,
+                            })
+                        }
+                    />
+                </div>
+                <div className="setting-row">
+                    <label htmlFor="article-direction">
+                        <strong>Direction</strong>
+                        <p>
+                            Choose whether newer or older articles appear first
+                            within each feed.
+                        </p>
+                    </label>
+                    <DropdownSelect
+                        id="article-direction"
+                        disabled={saving}
+                        value={settings.sortDirection}
+                        options={directionOptions}
+                        onChange={(value) =>
+                            void saveSettings({
+                                sortDirection: value as SortDirection,
+                            })
+                        }
+                    />
+                </div>
+            </SettingsSection>
             <SettingsSection
                 title="Reading behavior"
                 description="These choices apply to every feed and folder."

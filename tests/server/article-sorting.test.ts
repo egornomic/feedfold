@@ -16,13 +16,15 @@ afterEach(async () => {
 });
 
 describe("folder article sorting", () => {
-  it("reads every folder across HTTP pages at the hosted subscription limit", async () => {
+  const modes = ["chronological", "balanced"] as const;
+  it.each(modes)("pages through 300 folders over HTTP in %s order", async (ordering) => {
     const database = new AppDatabase(":memory:");
     const auth = new AuthService(database.auth);
     const reader = await auth.register("reader", "reader-password");
     if (!reader) throw new Error("Could not register the reader");
     const { app, close } = await createTestApp(database, auth);
     cleanups.push(() => database.close(), close);
+    database.settings.updateSettings(reader.user.id, { ordering });
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
     for (let i = 0; i < 300; i++) {
       const folder = database.folders.createFolder(reader.user.id, { name: `Folder ${i}` });
@@ -68,6 +70,95 @@ describe("folder article sorting", () => {
     expect(cursor).toBeNull();
   });
 
+  it("balances feeds inside each folder and retains the next turn after marking a page read", async () => {
+    const db = new AppDatabase(":memory:");
+    cleanups.push(() => db.close());
+    const account = await new AuthService(db.auth).register("reader", "reader-password");
+    if (!account) throw new Error("Missing reader");
+    const user = account.user.id;
+    const parent = db.folders.createFolder(user, { name: "Reading" });
+    const child = db.folders.createFolder(user, { name: "Blogs", parentId: parent.id });
+    const add = (name: string, folderId: number | null, hoursAgo: number[]) => {
+      const feed = db.feeds.createFeed(user, { folderId, feedUrl: `https://example.test/${name}` });
+      completeFeedRefresh(db.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        lastModified: null,
+        parsed: {
+          title: name,
+          siteUrl: null,
+          articles: hoursAgo.map((hours, index) => ({
+            externalId: String(index),
+            title: name + index,
+            url: null,
+            author: null,
+            publishedAt: new Date(Date.UTC(2025, 0, 1) - hours * 3600000).toISOString(),
+            summary: "",
+            imageUrl: null,
+            feedContentHtml: null,
+          })),
+        },
+      });
+      return feed.id;
+    };
+    const busy = add("Busy", child.id, [0, 1, 2]);
+    add("Weekly", child.id, [18, 186]);
+    add("Other", null, [3, 4, 5]);
+    const titles = (page: ArticlePage) => page.articles.map((article) => article.title);
+    const blogs = () =>
+      titles(db.articles.listArticlePage(user, { state: "all", folderId: parent.id }));
+    expect(blogs()).toEqual(["Busy0", "Busy1", "Busy2", "Weekly0", "Weekly1"]);
+    db.settings.updateSettings(user, { ordering: "balanced" });
+    // A weekly post from 18 hours ago wins its round. Last week's post does not.
+    expect(blogs()).toEqual(["Weekly0", "Busy0", "Busy1", "Weekly1", "Busy2"]);
+    const all = db.articles.listArticlePage(user, { state: "unread" });
+    expect(titles(all)).toEqual([
+      "Weekly0",
+      "Other0",
+      "Busy0",
+      "Other1",
+      "Busy1",
+      "Other2",
+      "Weekly1",
+      "Busy2",
+    ]);
+    const anchorId = all.articles[4]?.id;
+    if (!anchorId) throw new Error("Missing anchor");
+    const anchored = db.articles.listArticlePage(user, { state: "all", limit: 3, anchorId });
+    expect(titles(anchored)).toEqual(titles(all).slice(3, 6));
+    expect(anchored.anchorIndex).toBe(1);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = db.articles.listArticlePage(user, {
+        state: "unread",
+        limit: 1,
+        ...(cursor ? { cursor } : {}),
+      });
+      seen.push(...titles(page));
+      for (const article of page.articles)
+        db.articles.updateArticleState(user, article.id, { isRead: true });
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen).toEqual(titles(all));
+
+    db.settings.updateSettings(user, { ordering: "chronological", sortDirection: "oldest" });
+    expect(blogs()).toEqual(["Weekly1", "Weekly0", "Busy2", "Busy1", "Busy0"]);
+    db.folders.updateFolder(user, parent.id, { ordering: "balanced", sortDirection: "newest" });
+    db.feeds.updateFeed(user, busy, { sortDirection: "oldest" });
+    expect(blogs()).toEqual(["Weekly0", "Busy2", "Busy1", "Weekly1", "Busy0"]);
+    expect(
+      titles(db.articles.listArticlePage(user, { state: "all" })).filter((title) =>
+        title.startsWith("Busy"),
+      ),
+    ).toEqual(["Busy2", "Busy1", "Busy0"]);
+    db.folders.updateFolder(user, child.id, { ordering: "chronological" });
+    db.feeds.updateFeed(user, busy, { sortDirection: null });
+    expect(blogs()).toEqual(["Busy0", "Busy1", "Busy2", "Weekly0", "Weekly1"]);
+    db.folders.updateFolder(user, child.id, { ordering: null });
+    expect(blogs()).toEqual(["Weekly0", "Busy0", "Busy1", "Weekly1", "Busy2"]);
+  });
+
   it("applies each folder order to its feeds and fairly merges aggregate pages", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-sorting-test-"));
     const database = new AppDatabase(join(directory, "feedfold.db"));
@@ -103,8 +194,8 @@ describe("folder article sorting", () => {
     });
     const newestFolder = newestFolderResponse.json<Folder>();
     const oldestFolder = oldestFolderResponse.json<Folder>();
-    expect(newestFolder.sortDirection).toBe("newest");
-    expect(oldestFolder.sortDirection).toBe("newest");
+    expect(newestFolder.sortDirection).toBeNull();
+    expect(oldestFolder.sortDirection).toBeNull();
 
     const updatedFolderResponse = await request({
       method: "PATCH",

@@ -8,7 +8,7 @@ export class SettingsRepository {
     getSettings(userId: number): AppSettings {
         const row = this.sqlite
             .prepare(
-                `SELECT poll_interval_minutes AS pollIntervalMinutes,
+                `SELECT ordering, sort_direction AS sortDirection, poll_interval_minutes AS pollIntervalMinutes,
                 duplicate_article_window_days AS duplicateArticleWindowDays,
                 single_key_shortcuts AS singleKeyShortcuts,
                 mark_read_on_scroll AS markReadOnScroll,
@@ -21,6 +21,8 @@ export class SettingsRepository {
             )
             .get(userId) as Row;
         return {
+            ordering: row.ordering as AppSettings["ordering"],
+            sortDirection: row.sortDirection as AppSettings["sortDirection"],
             pollIntervalMinutes: Number(row.pollIntervalMinutes),
             duplicateArticleWindowDays: Number(
                 row.duplicateArticleWindowDays,
@@ -41,13 +43,15 @@ export class SettingsRepository {
         this.sqlite
             .prepare(
                 `UPDATE settings
-         SET poll_interval_minutes = ?, duplicate_article_window_days = ?,
+         SET ordering = ?, sort_direction = ?, poll_interval_minutes = ?, duplicate_article_window_days = ?,
              single_key_shortcuts = ?, mark_read_on_scroll = ?, show_youtube_descriptions = ?,
              translation_language = ?, summary_prompt = ?, translation_prompt = ?,
              custom_prompts_json = ?
          WHERE user_id = ?`,
             )
             .run(
+                settings.ordering,
+                settings.sortDirection,
                 settings.pollIntervalMinutes,
                 settings.duplicateArticleWindowDays,
                 settings.singleKeyShortcuts ? 1 : 0,

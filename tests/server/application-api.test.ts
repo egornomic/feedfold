@@ -267,7 +267,7 @@ describe("local application API", () => {
       const client = await transportClient(transport, services);
 
       const parent = await client.createFolder({ name: "Reading" });
-      expect(parent).toMatchObject({ parentId: null, sortDirection: "newest" });
+      expect(parent).toMatchObject({ parentId: null, ordering: null, sortDirection: null });
       const folder = await client.createFolder({
         name: "Updates",
         parentId: parent.id,

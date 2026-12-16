@@ -1,14 +1,22 @@
 import type Sqlite from "better-sqlite3";
-import { articlePage, type QueueEntry } from "../../../shared/article-page.js";
+import {
+    articleOrdering,
+    type FolderOrder,
+    savedStream,
+} from "../../../shared/article-ordering.js";
+import { articlePage } from "../../../shared/article-page.js";
 import {
     articleSearchColumns,
     normalizeSearchText,
 } from "../../../shared/article-search.js";
+import { averagePostingGap } from "../../../shared/posting-frequency.js";
 import {
+    type AppSettings,
     type Article,
     type ArticleFilters,
     type ArticlePage,
     type ArticleQuery,
+    type Feed,
     type FeedSourceKind,
     MARK_READ_COUNT_CHANGED,
     type MarkReadAgeDays,
@@ -16,6 +24,7 @@ import {
     type OlderArticleQuery,
 } from "../../../shared/types.js";
 import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
+import { recentSourcePosts } from "../feeds/schedule.js";
 import {
     deleteOrphanSources,
     mapArticle,
@@ -138,36 +147,61 @@ export class ArticleRepository {
         // Saved has one entry per article, even if several feeds delivered it.
         // Pick a stable feed label from the deliveries that match the filters.
         const orderColumns = savedOrder
-            ? `MIN(feed_articles.feed_id) AS feedId,
-               feed_articles.saved_at AS sortAt, 0 AS "group", 'newest' AS direction`
+            ? "MIN(feed_articles.feed_id) AS feedId, feed_articles.saved_at AS sortAt"
             : `feed_articles.feed_id AS feedId, ${articleDateSql} AS sortAt,
-               CASE WHEN feeds.sort_direction IS NULL THEN COALESCE(feeds.folder_id, 0)
-                    ELSE -feeds.id END AS "group",
-               COALESCE(feeds.sort_direction, folders.sort_direction, 'newest') AS direction`;
+               feeds.source_id AS sourceId, feeds.folder_id AS folderId, feeds.sort_direction AS sortDirection`;
         const positions = this.sqlite
             .prepare(
                 `SELECT articles.id, ${orderColumns}
              FROM ${articleSource(savedOrder)}
              JOIN articles ON articles.id = feed_articles.article_id
-             LEFT JOIN folders ON folders.id = feeds.folder_id
              WHERE ${where.join(" AND ")}
              ${savedOrder ? "GROUP BY articles.id" : ""}`,
             )
-            .all(...values) as Array<
-            Omit<QueueEntry, "sortAt"> & {
-                sortAt: string | null;
-                feedId: number | null;
-            }
-        >;
-        const page = articlePage(
-            positions.map((entry) => ({
-                ...entry,
+            .all(...values) as Array<{
+            id: number;
+            sortAt: string | null;
+            feedId: number | null;
+            sourceId: number;
+            folderId: number | null;
+            sortDirection: Feed["sortDirection"];
+        }>;
+        const defaults = this.sqlite
+            .prepare(
+                "SELECT ordering, sort_direction AS sortDirection FROM settings WHERE user_id = ?",
+            )
+            .get(userId) as Pick<AppSettings, "ordering" | "sortDirection">;
+        const folders = this.sqlite
+            .prepare(
+                "SELECT id, parent_id AS parentId, ordering, sort_direction AS sortDirection FROM folders WHERE user_id = ?",
+            )
+            .all(userId) as FolderOrder[];
+        const orderFeed = articleOrdering(defaults, folders);
+        const posts = recentSourcePosts(this.sqlite, now());
+        const entries = positions.map(
+            ({ id, feedId, sortAt, sourceId, folderId, sortDirection }) => ({
+                id,
+                feedId,
                 sortAt:
-                    entry.sortAt === null
+                    sortAt === null
                         ? Number.MIN_SAFE_INTEGER
-                        : Date.parse(entry.sortAt),
-            })),
+                        : Date.parse(sortAt),
+                order:
+                    savedOrder || feedId === null
+                        ? savedStream
+                        : orderFeed(
+                              { id: feedId, folderId, sortDirection },
+                              () =>
+                                  averagePostingGap(
+                                      posts(sourceId).map(Date.parse),
+                                  ),
+                          ),
+            }),
+        );
+        const page = articlePage(
+            entries,
             query,
+            savedOrder ? "newest" : defaults.sortDirection,
         );
         if (!page) {
             throw new InvalidRequestError(

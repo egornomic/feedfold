@@ -51,6 +51,7 @@ import {
     folderHierarchy,
     folderPathLabel,
 } from "../feeds/folder-hierarchy";
+import { orderingLabels } from "../reader/ordering-options";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import {
     ExportOpmlLink,
@@ -1018,11 +1019,13 @@ function FolderBranch({
                         <small>
                             {formatNumber(feedCount)}{" "}
                             {feedCount === 1 ? "feed" : "feeds"}
-                            {folder
-                                ? " · " +
-                                  `${folder.sortDirection === "oldest" ? "Oldest" : "Newest"}` +
-                                  " first"
-                                : " · No folder"}
+                            {!folder && " · No folder"}
+                            {folder?.ordering &&
+                                ` · ${orderingLabels[folder.ordering]}`}
+                            {folder?.sortDirection === "oldest" &&
+                                " · Oldest first"}
+                            {folder?.sortDirection === "newest" &&
+                                " · Newest first"}
                         </small>
                     </span>
                 </div>

@@ -1,15 +1,16 @@
 import { Check, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { folderBranchIds } from "../../../shared/folder-tree";
-import type { Folder, FolderSortDirection } from "../../../shared/types";
+import type { BootstrapData, Folder } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
 import { DropdownSelect } from "../../ui/dropdown";
 import type { MotionState } from "../../ui/motion";
+import { inheritedOrderOptions } from "../reader/ordering-options";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { folderPathLabel } from "./folder-hierarchy";
 
 export function FolderForm({
-    folders,
+    bootstrap,
     initial,
     defaultParentId = null,
     motionState,
@@ -18,7 +19,7 @@ export function FolderForm({
     onSaved,
     showToast,
 }: {
-    folders: Folder[];
+    bootstrap: BootstrapData;
     initial?: Folder;
     defaultParentId?: number | null;
     motionState?: MotionState;
@@ -27,12 +28,17 @@ export function FolderForm({
     onSaved: (folder: Folder) => Promise<void> | void;
     showToast: (message: string) => void;
 }) {
+    const { folders } = bootstrap;
     const [name, setName] = useState(initial?.name ?? "");
     const [parentId, setParentId] = useState<number | null>(
         initial?.parentId ?? defaultParentId,
     );
-    const [sortDirection, setSortDirection] = useState<FolderSortDirection>(
-        initial?.sortDirection ?? "newest",
+    const options = inheritedOrderOptions(bootstrap, parentId, "folder");
+    const [ordering, setOrdering] = useState<Folder["ordering"]>(
+        initial?.ordering ?? null,
+    );
+    const [sortDirection, setSortDirection] = useState<Folder["sortDirection"]>(
+        initial?.sortDirection ?? null,
     );
     const [saving, setSaving] = useState(false);
     const unavailableParentIds = initial
@@ -51,7 +57,12 @@ export function FolderForm({
             onSubmit={(event) => {
                 event.preventDefault();
                 setSaving(true);
-                const input = { name: name.trim(), parentId, sortDirection };
+                const input = {
+                    name: name.trim(),
+                    parentId,
+                    ordering,
+                    sortDirection,
+                };
                 const save = initial
                     ? mutations.updateFolder(initial.id, input)
                     : mutations.createFolder(input);
@@ -92,16 +103,26 @@ export function FolderForm({
                 />
             </div>
             <div className="field">
-                <span>Article order</span>
+                <span>Ordering</span>
                 <DropdownSelect
-                    ariaLabel="Article order"
-                    value={sortDirection}
-                    options={[
-                        { value: "newest", label: "Newest first" },
-                        { value: "oldest", label: "Oldest first" },
-                    ]}
+                    ariaLabel="Ordering"
+                    value={ordering ?? ""}
+                    options={options.ordering}
                     onChange={(value) =>
-                        setSortDirection(value as FolderSortDirection)
+                        setOrdering((value || null) as Folder["ordering"])
+                    }
+                />
+            </div>
+            <div className="field">
+                <span>Direction</span>
+                <DropdownSelect
+                    ariaLabel="Direction"
+                    value={sortDirection ?? ""}
+                    options={options.direction}
+                    onChange={(value) =>
+                        setSortDirection(
+                            (value || null) as Folder["sortDirection"],
+                        )
                     }
                 />
             </div>

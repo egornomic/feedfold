@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { ArticleQuery, FolderSortDirection } from "./types.js";
+import type { ArticleStream } from "./article-ordering.js";
+import type { ArticleQuery, SortDirection } from "./types.js";
 
 interface ArticlePosition {
     id: number;
@@ -7,17 +8,22 @@ interface ArticlePosition {
 }
 
 export interface QueueEntry extends ArticlePosition {
-    group: number;
-    direction: FolderSortDirection;
+    order: ArticleStream;
 }
 
-type Boundary = ArticlePosition & { consumed: number };
+type Boundary = ArticlePosition & { consumed: number; group: number };
 type Cursor = Map<number, Boundary>;
 
 // Use numeric group IDs and millisecond timestamps to keep 300 groups within
-// the request URL limit. Zero is the root, negative IDs are feed overrides.
+// the request URL limit. Zero is the root, negative IDs identify feed streams.
 const boundaries = z.array(
-    z.tuple([z.int(), z.int(), z.int().positive(), z.int().positive()]),
+    z.tuple([
+        z.int(),
+        z.int(),
+        z.int(),
+        z.int().positive(),
+        z.int().positive(),
+    ]),
 );
 
 function decodeCursor(value: string): Cursor | null {
@@ -26,9 +32,9 @@ function decodeCursor(value: string): Cursor | null {
             JSON.parse(atob(value.replaceAll("-", "+").replaceAll("_", "/"))),
         );
         return new Map(
-            rows.map(([group, sortAt, id, consumed]) => [
-                group,
-                { sortAt, id, consumed },
+            rows.map(([stream, group, sortAt, id, consumed]) => [
+                stream,
+                { group, sortAt, id, consumed },
             ]),
         );
     } catch {
@@ -37,12 +43,16 @@ function decodeCursor(value: string): Cursor | null {
 }
 
 function encodeCursor(cursor: Cursor): string {
-    const rows = Array.from(cursor, ([group, { sortAt, id, consumed }]) => [
-        group,
-        sortAt,
-        id,
-        consumed,
-    ]);
+    const rows = Array.from(
+        cursor,
+        ([stream, { group, sortAt, id, consumed }]) => [
+            stream,
+            group,
+            sortAt,
+            id,
+            consumed,
+        ],
+    );
     return btoa(JSON.stringify(rows))
         .replaceAll("+", "-")
         .replaceAll("/", "_")
@@ -57,11 +67,27 @@ function oldest(a: ArticlePosition, b: ArticlePosition) {
     return -newest(a, b);
 }
 
-// Give each group one turn per round. Dates break ties between groups,
-// even when one group reads from oldest to newest.
+interface Ranked<T> {
+    entry: T;
+    streamRound: number;
+    round: number;
+}
+
+function comparePriority(
+    a: QueueEntry,
+    b: QueueEntry,
+    direction: SortDirection,
+) {
+    const compare = direction === "oldest" ? oldest : newest;
+    const date =
+        direction === "oldest" ? a.sortAt - b.sortAt : b.sortAt - a.sortAt;
+    return date + b.order.bonus - a.order.bonus || compare(a, b);
+}
+
 export function articlePage<T extends QueueEntry>(
     entries: T[],
     query: ArticleQuery,
+    direction: SortDirection,
 ) {
     const cursor: Cursor | null = query.cursor
         ? decodeCursor(query.cursor)
@@ -71,23 +97,58 @@ export function articlePage<T extends QueueEntry>(
     }
     const limit = Math.max(1, Math.min(query.limit ?? 200, 500));
     const findAnchor = query.anchorId !== undefined && !query.cursor;
-    const ranked: { entry: T; round: number }[] = [];
-    for (const [group, items] of Map.groupBy(entries, (entry) => entry.group)) {
-        const boundary = cursor.get(group);
-        const compare = items[0]?.direction === "oldest" ? oldest : newest;
-        let round = boundary?.consumed ?? 0;
+    // Include streams that have disappeared from Unread since the last page.
+    const consumed = new Map<number, number>();
+    for (const boundary of cursor.values()) {
+        consumed.set(
+            boundary.group,
+            (consumed.get(boundary.group) ?? 0) + boundary.consumed,
+        );
+    }
+    const groups = new Map<number, Ranked<T>[]>();
+    for (const [stream, items] of Map.groupBy(
+        entries,
+        (entry) => entry.order.stream,
+    )) {
+        const boundary = cursor.get(stream);
+        const order = items[0]?.order;
+        if (!order) {
+            continue;
+        }
+        const group = groups.get(order.group) ?? [];
+        groups.set(order.group, group);
+        const compare = order.direction === "oldest" ? oldest : newest;
+        let streamRound = boundary?.consumed ?? 0;
         for (const entry of items.sort(compare)) {
             if (boundary && compare(entry, boundary) <= 0) {
                 continue;
             }
-            ranked.push({ entry, round: round++ });
-            // A single group can contribute at most one page and one lookahead.
-            if (!findAnchor && round > (boundary?.consumed ?? 0) + limit) {
+            group.push({ entry, streamRound: streamRound++, round: 0 });
+            if (
+                !findAnchor &&
+                streamRound > (boundary?.consumed ?? 0) + limit
+            ) {
                 break;
             }
         }
     }
-    ranked.sort((a, b) => a.round - b.round || newest(a.entry, b.entry));
+    const ranked: Ranked<T>[] = [];
+    for (const [id, group] of groups) {
+        group.sort(
+            (a, b) =>
+                a.streamRound - b.streamRound ||
+                comparePriority(a.entry, b.entry, a.entry.order.groupDirection),
+        );
+        let round = consumed.get(id) ?? 0;
+        for (const item of group) {
+            item.round = round++;
+            ranked.push(item);
+        }
+    }
+    ranked.sort(
+        (a, b) =>
+            a.round - b.round || comparePriority(a.entry, b.entry, direction),
+    );
     const anchor = findAnchor
         ? ranked.findIndex(({ entry }) => entry.id === query.anchorId)
         : -1;
@@ -95,11 +156,12 @@ export function articlePage<T extends QueueEntry>(
     const end = start + limit;
     const more = end < ranked.length;
     if (more) {
-        for (const { entry, round } of ranked.slice(0, end)) {
-            cursor.set(entry.group, {
+        for (const { entry, streamRound } of ranked.slice(0, end)) {
+            cursor.set(entry.order.stream, {
+                group: entry.order.group,
                 sortAt: entry.sortAt,
                 id: entry.id,
-                consumed: round + 1,
+                consumed: streamRound + 1,
             });
         }
     }

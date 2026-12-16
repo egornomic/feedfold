@@ -2011,6 +2011,22 @@ const migrations: Migration[] = [
             }
         },
     },
+    {
+        // Former default folders now inherit. Preserve newest-first exceptions
+        // inside oldest-first folders when enabling parent inheritance.
+        sql: `ALTER TABLE settings ADD COLUMN ordering TEXT NOT NULL DEFAULT 'chronological';
+              ALTER TABLE settings ADD COLUMN sort_direction TEXT NOT NULL DEFAULT 'newest'
+                CHECK(sort_direction IN ('newest', 'oldest'));
+              ALTER TABLE folders ADD COLUMN ordering TEXT;
+              ALTER TABLE folders RENAME COLUMN sort_direction TO previous_direction;
+              ALTER TABLE folders ADD COLUMN sort_direction TEXT
+                CHECK(sort_direction IN ('newest', 'oldest'));
+              UPDATE folders SET sort_direction = previous_direction
+              WHERE previous_direction = 'oldest' OR parent_id IN (
+                SELECT id FROM folders WHERE previous_direction = 'oldest'
+              );
+              ALTER TABLE folders DROP COLUMN previous_direction;`,
+    },
 ];
 
 export function migrateDatabase(

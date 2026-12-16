@@ -8,7 +8,15 @@ import { folderBranchIds, folderPath, validFolderParent } from "../../src/shared
 import type { Feed, Folder } from "../../src/shared/types.js";
 
 function folder(id: number, name: string, parentId: number | null = null): Folder {
-  return { id, name, parentId, position: id, sortDirection: "newest", unreadCount: 0 };
+  return {
+    id,
+    name,
+    parentId,
+    position: id,
+    ordering: null,
+    sortDirection: "newest",
+    unreadCount: 0,
+  };
 }
 
 function feed(id: number, folderId: number | null): Feed {

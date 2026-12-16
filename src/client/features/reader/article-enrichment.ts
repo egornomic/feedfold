@@ -603,6 +603,12 @@ export function useArticleEnrichment({
             if (!bootstrap) {
                 return;
             }
+            if (
+                settings.ordering !== bootstrap.settings.ordering ||
+                settings.sortDirection !== bootstrap.settings.sortDirection
+            ) {
+                void queue.loadArticles();
+            }
             const invalidation = articleSettingsInvalidation(
                 bootstrap.settings,
                 settings,

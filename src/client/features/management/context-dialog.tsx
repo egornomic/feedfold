@@ -38,6 +38,7 @@ import { FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import type { ManagementRequest } from "../feeds/feed-management";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
+import { inheritedOrderOptions } from "../reader/ordering-options";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { formatDate, formatRefreshInterval } from "./shared";
 import "./dialogs.css";
@@ -96,14 +97,14 @@ function DialogError({ message }: { message: string }) {
 function FeedSettingsPanel({
     feed,
     mutations,
-    manualRefreshEnabled,
+    bootstrap,
     onClose,
     onRefresh,
     showToast,
 }: {
     feed: Feed;
     mutations: ReaderDataMutations;
-    manualRefreshEnabled: boolean;
+    bootstrap: BootstrapData;
     onClose: () => void;
     onRefresh: (feedId: number) => Promise<void>;
     showToast: (message: string) => void;
@@ -133,7 +134,7 @@ function FeedSettingsPanel({
             client.setQueryData(["reader", "feed", feed.id], updated);
             showToast(
                 "sortDirection" in input
-                    ? "Article order saved"
+                    ? "Direction saved"
                     : updated.paused
                       ? `Paused ${updated.title}`
                       : `Resumed ${updated.title}`,
@@ -200,23 +201,19 @@ function FeedSettingsPanel({
 
                 <dl className="feed-settings-list">
                     <div>
-                        <dt>Article order</dt>
+                        <dt>Direction</dt>
                         <dd>
                             <DropdownSelect
-                                ariaLabel="Article order"
+                                ariaLabel="Direction"
                                 disabled={busy !== null || loading}
                                 value={details.sortDirection ?? ""}
-                                options={[
-                                    {
-                                        value: "",
-                                        label:
-                                            details.folderId === null
-                                                ? "Default (newest first)"
-                                                : "Use folder order",
-                                    },
-                                    { value: "newest", label: "Newest first" },
-                                    { value: "oldest", label: "Oldest first" },
-                                ]}
+                                options={
+                                    inheritedOrderOptions(
+                                        bootstrap,
+                                        details.folderId,
+                                        "feed",
+                                    ).direction
+                                }
                                 onChange={(value) =>
                                     void updateFeed({
                                         sortDirection:
@@ -325,7 +322,7 @@ function FeedSettingsPanel({
             </div>
             <footer className="management-dialog-footer">
                 <div>
-                    {manualRefreshEnabled ? (
+                    {bootstrap.capabilities.manualRefresh ? (
                         <button
                             className="secondary-button"
                             type="button"
@@ -1189,9 +1186,7 @@ function ContextManagementDialog({
                         <FeedSettingsPanel
                             feed={feed}
                             mutations={mutations}
-                            manualRefreshEnabled={
-                                bootstrap.capabilities.manualRefresh
-                            }
+                            bootstrap={bootstrap}
                             onClose={close}
                             onRefresh={onRefresh}
                             showToast={showToast}
@@ -1226,7 +1221,7 @@ function ContextManagementDialog({
                     ) : request.kind === "create-folder" ? (
                         <div className="management-dialog-body">
                             <FolderForm
-                                folders={bootstrap.folders}
+                                bootstrap={bootstrap}
                                 mutations={mutations}
                                 onCancel={close}
                                 onSaved={(savedFolder) => {
@@ -1239,7 +1234,7 @@ function ContextManagementDialog({
                     ) : request.kind === "folder-settings" && folder ? (
                         <div className="management-dialog-body">
                             <FolderForm
-                                folders={bootstrap.folders}
+                                bootstrap={bootstrap}
                                 initial={folder}
                                 mutations={mutations}
                                 onCancel={close}
@@ -1267,7 +1262,7 @@ function ContextManagementDialog({
                     ) : request.kind === "add-folder" && folder ? (
                         <div className="management-dialog-body">
                             <FolderForm
-                                folders={bootstrap.folders}
+                                bootstrap={bootstrap}
                                 defaultParentId={folder.id}
                                 mutations={mutations}
                                 onCancel={close}
