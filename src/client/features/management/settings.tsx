@@ -1,6 +1,5 @@
 import {
     BookOpenText,
-    LoaderCircle,
     Palette,
     Rss,
     ShieldCheck,
@@ -21,7 +20,7 @@ import { AppearanceSettingsSection } from "./settings-appearance";
 import { FeedSettingsSection } from "./settings-feeds";
 import { ReadingSettingsSection } from "./settings-reading";
 import { useSensitiveAction } from "./settings-security";
-import { handleTabListKeyDown, PageHeader } from "./shared";
+import { handleTabListKeyDown, PageHeader, SavingLabel } from "./shared";
 import "./dialogs.css";
 import "./settings.css";
 
@@ -106,18 +105,7 @@ function SettingsPage({
         <div ref={pageRef} className="management-page settings-page">
             <PageHeader
                 title="Settings"
-                actions={
-                    saving ? (
-                        <span className="saving-label">
-                            <LoaderCircle
-                                className="spin"
-                                aria-hidden="true"
-                                size={15}
-                            />
-                            Saving
-                        </span>
-                    ) : undefined
-                }
+                actions={saving ? <SavingLabel /> : undefined}
             />
 
             <div className="management-tabs-shell">

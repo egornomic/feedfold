@@ -119,8 +119,7 @@
     }
 }
 
-.management-section,
-.settings-section {
+.management-section {
     max-width: var(--content-width);
     margin: var(--space-24) auto 0;
 }
@@ -130,8 +129,7 @@
     margin-top: var(--space-24);
 }
 
-.section-title-row,
-.settings-heading {
+.section-title-row {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
@@ -139,16 +137,14 @@
     margin-bottom: var(--space-12);
 }
 
-.section-title-row h2,
-.settings-heading h2 {
+.section-title-row h2 {
     margin: 0 0 var(--space-2);
     font-size: var(--type-lead);
     line-height: var(--leading-heading);
     letter-spacing: var(--tracking-heading);
 }
 
-.section-title-row p,
-.settings-heading p {
+.section-title-row p {
     margin: 0;
     color: var(--muted);
     font-size: var(--type-supporting);

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { DropdownCombobox } from "../../ui/dropdown";
 import type { SettingsPreferencesProps } from "./settings";
-import { useFocusAfterSave } from "./shared";
+import { SettingsSection, useFocusAfterSave } from "./shared";
 import { ShortcutReference } from "./shortcut-help";
 
 export function ReadingSettingsSection({
@@ -27,14 +27,10 @@ export function ReadingSettingsSection({
 
     return (
         <>
-            <section
-                className="settings-section"
-                aria-labelledby="reading-behavior-heading"
+            <SettingsSection
+                title="Reading behavior"
+                description="These choices apply to every feed and folder."
             >
-                <div className="settings-heading">
-                    <h2 id="reading-behavior-heading">Reading behavior</h2>
-                    <p>These choices apply to every feed and folder.</p>
-                </div>
                 <div className="setting-row">
                     <div>
                         <strong>Mark as read on scroll</strong>
@@ -140,19 +136,12 @@ export function ReadingSettingsSection({
                         </button>
                     </form>
                 </div>
-            </section>
+            </SettingsSection>
 
-            <section
-                className="settings-section"
-                aria-labelledby="keyboard-heading"
+            <SettingsSection
+                title="Keyboard"
+                description="Single-key shortcuts pause while you type in a form field."
             >
-                <div className="settings-heading">
-                    <h2 id="keyboard-heading">Keyboard</h2>
-                    <p>
-                        Single-key shortcuts pause while you type in a form
-                        field.
-                    </p>
-                </div>
                 <div className="setting-row">
                     <div>
                         <strong>Single-key shortcuts</strong>
@@ -179,7 +168,7 @@ export function ReadingSettingsSection({
                     </button>
                 </div>
                 <ShortcutReference compact />
-            </section>
+            </SettingsSection>
         </>
     );
 }

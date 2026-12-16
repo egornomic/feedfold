@@ -14,6 +14,7 @@ import {
     ExportOpmlLink,
     formatRefreshInterval,
     ImportOpmlButton,
+    SettingsSection,
 } from "./shared";
 import { YouTubeSettings } from "./youtube";
 
@@ -32,13 +33,7 @@ export function FeedSettingsSection({
     const desktopApp = isDesktopApp();
     return (
         <>
-            <section
-                className="settings-section"
-                aria-labelledby="refresh-heading"
-            >
-                <div className="settings-heading">
-                    <h2 id="refresh-heading">Refresh</h2>
-                </div>
+            <SettingsSection title="Refresh">
                 <div className="setting-row">
                     <label htmlFor="poll-interval">
                         <strong>New feed interval</strong>
@@ -91,29 +86,19 @@ export function FeedSettingsSection({
                         }
                     />
                 </div>
-            </section>
+            </SettingsSection>
 
             {!desktopApp && import.meta.env.VITE_FEEDFOLD_DEMO !== "true" ? (
                 <YouTubeSettings userId={userId} />
             ) : null}
 
-            <section
-                className="settings-section"
-                aria-labelledby="portable-heading"
-            >
-                <div className="settings-heading">
-                    <h2 id="portable-heading">Subscriptions</h2>
-                    <p>
-                        Use OPML to move feed URLs and folder structure between
-                        readers.
-                    </p>
-                </div>
+            <SettingsSection title="Subscriptions">
                 <div className="setting-row">
                     <div>
                         <strong>Import or export OPML</strong>
                         <p>
-                            Import adds new feeds and skips feed URLs you
-                            already follow.
+                            Move feeds and folders between readers. Import skips
+                            feeds you already follow.
                         </p>
                     </div>
                     <div className="settings-actions">
@@ -124,7 +109,7 @@ export function FeedSettingsSection({
                         <ExportOpmlLink />
                     </div>
                 </div>
-            </section>
+            </SettingsSection>
         </>
     );
 }
