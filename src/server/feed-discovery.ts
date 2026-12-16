@@ -8,7 +8,12 @@ import type {
 import { xFeedUrl } from "../shared/x.js";
 import { ApplicationApiError } from "./errors.js";
 import type { ParsedFeed } from "./features/shared.js";
-import { fetchFeed, githubFeedUrl, readFeedResponse } from "./feed-http.js";
+import {
+    fetchFeed,
+    githubFeedUrl,
+    readFeedResponse,
+    USER_AGENT,
+} from "./feed-http.js";
 import { parseAndNormalizeFeed } from "./feed-parser.js";
 import { PublicNetworkError } from "./public-network.js";
 import {
@@ -17,7 +22,6 @@ import {
 } from "./telegram-feed.js";
 import { fetchXFeed, nitterBaseUrls, XFeedError } from "./x-feed.js";
 
-const USER_AGENT = "feedfold/0.1 (+self-hosted feed reader)";
 const FEED_ACCEPT =
     "application/atom+xml,application/rss+xml,application/" +
     "feed+json,application/json;q=0.9,application/xml;q=0.8,text/" +

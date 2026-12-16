@@ -4,7 +4,7 @@ import { xFeedUrl, xPostId } from "../shared/x.js";
 import { ApplicationApiError } from "./errors.js";
 import { FeedRequestDeferred } from "./features/feeds/polling-policy.js";
 import type { ParsedFeed } from "./features/shared.js";
-import { fetchFeed, readFeedResponse } from "./feed-http.js";
+import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { parseAndNormalizeFeed } from "./feed-parser.js";
 import { QuotaExceededError } from "./quota.js";
 
@@ -156,7 +156,7 @@ export async function fetchXFeed(
                 fetcher(nitterTimelineUrl(feedUrl, baseUrl), {
                     headers: {
                         Accept: "application/rss+xml",
-                        "User-Agent": "feedfold/0.1 (+self-hosted feed reader)",
+                        "User-Agent": USER_AGENT,
                     },
                     redirect: "follow",
                     signal,

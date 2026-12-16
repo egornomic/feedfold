@@ -3,6 +3,7 @@ import { JSDOM, VirtualConsole } from "jsdom";
 import sanitizeHtml from "sanitize-html";
 import { cleanArticleHtml } from "../../article-html.js";
 import { firstSafeImageUrl } from "../../article-image.js";
+import { USER_AGENT } from "../../feed-http.js";
 import { readResponseText } from "../../http-response.js";
 import { fetchPublic } from "../../public-network.js";
 import type { ExtractionRecord } from "../shared.js";
@@ -42,7 +43,7 @@ export async function extractArticle(
             const response = await fetcher(record.url, {
                 headers: {
                     Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
-                    "User-Agent": "feedfold/0.1 (+self-hosted feed reader)",
+                    "User-Agent": USER_AGENT,
                 },
                 signal: AbortSignal.timeout(timeoutMs),
             });

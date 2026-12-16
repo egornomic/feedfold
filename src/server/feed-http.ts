@@ -1,5 +1,8 @@
+import manifest from "../../package.json" with { type: "json" };
 import { readResponseText } from "./http-response.js";
 import { fetchPublic } from "./public-network.js";
+
+export const USER_AGENT = `feedfold/${manifest.version} (+self-hosted feed reader)`;
 
 const GITHUB_HOST = "github.com";
 const GITHUB_GIST_HOST = "gist.github.com";
