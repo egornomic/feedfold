@@ -38,6 +38,7 @@ import { FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import type { ManagementRequest } from "../feeds/feed-management";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
+import { directionOptions } from "../reader/ordering-options";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { formatDate, formatRefreshInterval } from "./shared";
 import "./dialogs.css";
@@ -211,11 +212,10 @@ function FeedSettingsPanel({
                                         value: "",
                                         label:
                                             details.folderId === null
-                                                ? "Default (newest first)"
+                                                ? "Use account default"
                                                 : "Use folder order",
                                     },
-                                    { value: "newest", label: "Newest first" },
-                                    { value: "oldest", label: "Oldest first" },
+                                    ...directionOptions,
                                 ]}
                                 onChange={(value) =>
                                     void updateFeed({

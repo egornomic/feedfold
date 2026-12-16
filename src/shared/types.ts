@@ -21,7 +21,9 @@ export interface InvitationOverview {
 
 export type ArticleState = "all" | "unread" | "read" | "saved";
 export const ARTICLE_SEARCH_MAX_LENGTH = 300;
-export type FolderSortDirection = "newest" | "oldest";
+export const ARTICLE_ORDERINGS = ["chronological", "balanced"] as const;
+export type ArticleOrdering = (typeof ARTICLE_ORDERINGS)[number];
+export type SortDirection = "newest" | "oldest";
 export type ReadingMode = "magazine" | "expanded";
 type ExtractionStatus =
     | "pending"
@@ -197,12 +199,13 @@ export interface Folder {
     parentId: number | null;
     name: string;
     position: number;
-    sortDirection: FolderSortDirection;
+    ordering: ArticleOrdering | null;
+    sortDirection: SortDirection | null;
     unreadCount: number;
 }
 
 export interface Feed {
-    sortDirection: FolderSortDirection | null;
+    sortDirection: SortDirection | null;
     deliveryError: string | null;
     id: number;
     folderId: number | null;
@@ -338,6 +341,8 @@ export interface Rule {
 }
 
 export interface AppSettings {
+    ordering: ArticleOrdering;
+    sortDirection: SortDirection;
     pollIntervalMinutes: number;
     duplicateArticleWindowDays: DuplicateArticleWindowDays;
     singleKeyShortcuts: boolean;

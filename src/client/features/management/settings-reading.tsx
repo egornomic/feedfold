@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { DropdownCombobox } from "../../ui/dropdown";
+import type { ArticleOrdering, SortDirection } from "../../../shared/types";
+import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
+import { directionOptions, orderingOptions } from "../reader/ordering-options";
 import type { SettingsPreferencesProps } from "./settings";
 import { useFocusAfterSave } from "./shared";
 import { ShortcutReference } from "./shortcut-help";
@@ -27,6 +29,57 @@ export function ReadingSettingsSection({
 
     return (
         <>
+            <section
+                className="settings-section"
+                aria-labelledby="ordering-heading"
+            >
+                <div className="settings-heading">
+                    <h2 id="ordering-heading">Article ordering</h2>
+                    <p>
+                        Choose defaults for all feeds. You can change both
+                        settings for a folder and choose newest or oldest first
+                        for a single feed.
+                    </p>
+                </div>
+                <div className="setting-row">
+                    <label htmlFor="feed-ordering">
+                        <strong>Feed ordering</strong>
+                        <p>
+                            Chronological sorts articles by date within each
+                            folder. Balanced gives each feed a turn and favors
+                            less frequent publishers.
+                        </p>
+                    </label>
+                    <DropdownSelect
+                        id="feed-ordering"
+                        disabled={saving}
+                        value={settings.ordering}
+                        options={orderingOptions}
+                        onChange={(value) =>
+                            void saveSettings({
+                                ordering: value as ArticleOrdering,
+                            })
+                        }
+                    />
+                </div>
+                <div className="setting-row">
+                    <label htmlFor="article-direction">
+                        <strong>Article order</strong>
+                        <p>Choose whether to start with new or old articles.</p>
+                    </label>
+                    <DropdownSelect
+                        id="article-direction"
+                        disabled={saving}
+                        value={settings.sortDirection}
+                        options={directionOptions}
+                        onChange={(value) =>
+                            void saveSettings({
+                                sortDirection: value as SortDirection,
+                            })
+                        }
+                    />
+                </div>
+            </section>
             <section
                 className="settings-section"
                 aria-labelledby="reading-behavior-heading"

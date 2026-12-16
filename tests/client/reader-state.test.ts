@@ -26,6 +26,7 @@ function folder(id: number, parentId: number | null, name: string): Folder {
     parentId,
     name,
     position: id,
+    ordering: null,
     sortDirection: "newest",
     unreadCount: 1,
   };
@@ -69,6 +70,8 @@ function bootstrap(): BootstrapData {
     ],
     settings: {
       pollIntervalMinutes: 20,
+      ordering: "chronological",
+      sortDirection: "newest",
       duplicateArticleWindowDays: 7,
       singleKeyShortcuts: true,
       markReadOnScroll: true,

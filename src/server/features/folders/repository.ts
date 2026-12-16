@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
+import type { FolderInput } from "../../../shared/api/inputs.js";
 import { validFolderParent } from "../../../shared/folder-tree.js";
-import type {
-    Feed,
-    Folder,
-    FolderSortDirection,
-} from "../../../shared/types.js";
+import type { Feed, Folder } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
 import { now, visibleClause } from "../shared.js";
 
 type FolderDetails = Omit<Folder, "unreadCount">;
 const folderColumns =
-    "id, parent_id AS parentId, name, position, sort_direction AS sortDirection";
+    "id, parent_id AS parentId, name, position, ordering, sort_direction AS sortDirection";
 
 export class FolderRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
@@ -106,25 +103,17 @@ export class FolderRepository {
         }
     }
 
-    createFolder(
-        userId: number,
-        input: {
-            name: string;
-            parentId?: number | null;
-            position?: number;
-            sortDirection?: FolderSortDirection;
-        },
-    ): Folder {
+    createFolder(userId: number, input: FolderInput): Folder {
         this.assertFolderExists(userId, input.parentId);
         const timestamp = now();
         const result = this.sqlite
             .prepare(
                 `INSERT INTO folders (
-           user_id, name, parent_id, position, sort_direction, created_at, updated_at
+           user_id, name, parent_id, position, ordering, sort_direction, created_at, updated_at
          ) VALUES (
            ?, ?, ?, COALESCE(?, (
              SELECT COALESCE(MAX(position), -1) + 1 FROM folders WHERE user_id = ?
-           )), ?, ?, ?
+           )), ?, ?, ?, ?
          )`,
             )
             .run(
@@ -133,7 +122,8 @@ export class FolderRepository {
                 input.parentId ?? null,
                 input.position ?? null,
                 userId,
-                input.sortDirection ?? "newest",
+                input.ordering ?? null,
+                input.sortDirection ?? null,
                 timestamp,
                 timestamp,
             );
@@ -145,12 +135,7 @@ export class FolderRepository {
     updateFolder(
         userId: number,
         existing: FolderDetails,
-        input: {
-            name?: string;
-            parentId?: number | null;
-            position?: number;
-            sortDirection?: FolderSortDirection;
-        },
+        input: Partial<FolderInput>,
     ): void {
         const { id } = existing;
         this.assertFolderExists(userId, input.parentId);
@@ -165,7 +150,7 @@ export class FolderRepository {
         this.sqlite
             .prepare(
                 `UPDATE folders
-         SET name = ?, parent_id = ?, position = ?, sort_direction = ?, updated_at = ?
+         SET name = ?, parent_id = ?, position = ?, ordering = ?, sort_direction = ?, updated_at = ?
          WHERE id = ? AND user_id = ?`,
             )
             .run(
@@ -174,7 +159,12 @@ export class FolderRepository {
                     ? existing.parentId
                     : input.parentId,
                 input.position ?? existing.position,
-                input.sortDirection ?? existing.sortDirection,
+                input.ordering === undefined
+                    ? existing.ordering
+                    : input.ordering,
+                input.sortDirection === undefined
+                    ? existing.sortDirection
+                    : input.sortDirection,
                 now(),
                 id,
                 userId,

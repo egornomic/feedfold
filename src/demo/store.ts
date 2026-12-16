@@ -4,6 +4,7 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../shared/api/operations.js";
+import { articleOrdering, savedStream } from "../shared/article-ordering.js";
 import { articlePage } from "../shared/article-page.js";
 import {
     articleMatchesRule,
@@ -15,6 +16,10 @@ import {
     articleTextMatcher,
 } from "../shared/article-search.js";
 import { folderBranchIds, validFolderParent } from "../shared/folder-tree.js";
+import {
+    averagePostingGap,
+    recentPostTimes,
+} from "../shared/posting-frequency.js";
 import {
     type AiProvider,
     type AiSettings,
@@ -89,7 +94,10 @@ export class DemoStore {
     private readonly savedAt = new Map<number, number>();
     private saveSequence = 0;
 
-    constructor(now = new Date(), data = createDemoData(now)) {
+    constructor(
+        private readonly now = new Date(),
+        data = createDemoData(now),
+    ) {
         this.data = data;
         for (const article of data.articles) {
             if (article.isSaved) {
@@ -159,20 +167,30 @@ export class DemoStore {
 
     articles(query: ArticleQuery): ArticlePage {
         const articles = this.filteredArticles(query);
-        const folders = new Map(
-            this.data.folders.map((folder) => [
-                folder.id,
-                folder.sortDirection,
+        const saved = query.state === "saved";
+        const orderFeed = articleOrdering(
+            this.data.settings,
+            this.data.folders,
+        );
+        const byFeed = Map.groupBy(
+            this.data.articles,
+            (article) => article.feedId,
+        );
+        const streams = new Map(
+            this.data.feeds.map((feed) => [
+                feed.id,
+                orderFeed(feed, () => {
+                    const dates = (byFeed.get(feed.id) ?? []).map(
+                        (article) =>
+                            article.publishedAt ?? article.discoveredAt,
+                    );
+                    return averagePostingGap(
+                        recentPostTimes(dates, this.now.toISOString()),
+                    );
+                }),
             ]),
         );
-        const feeds = new Map(
-            this.data.feeds.map((feed) => [feed.id, feed.sortDirection]),
-        );
         const entries = articles.map((article) => {
-            const feedId = article.feedId ?? 0;
-            const folderId = article.folderId ?? 0;
-            const override = feeds.get(feedId);
-            const saved = query.state === "saved";
             const published =
                 article.id === DEMO_RELEASE_ARTICLE_ID
                     ? Number.MAX_SAFE_INTEGER
@@ -180,14 +198,17 @@ export class DemoStore {
             return {
                 article,
                 id: article.id,
-                group: saved ? 0 : override ? -feedId : folderId,
-                direction: saved
-                    ? ("newest" as const)
-                    : (override ?? folders.get(folderId) ?? "newest"),
+                order: saved
+                    ? savedStream
+                    : (streams.get(article.feedId ?? 0) ?? savedStream),
                 sortAt: saved ? (this.savedAt.get(article.id) ?? 0) : published,
             };
         });
-        const page = articlePage(entries, query);
+        const page = articlePage(
+            entries,
+            query,
+            saved ? "newest" : this.data.settings.sortDirection,
+        );
         if (!page) {
             throw new Error("This article page has expired. Reload the list.");
         }
@@ -603,7 +624,8 @@ export class DemoStore {
                         -1,
                         ...siblings.map((sibling) => sibling.position),
                     ) + 1,
-                sortDirection: input.sortDirection ?? "newest",
+                ordering: input.ordering ?? null,
+                sortDirection: input.sortDirection ?? null,
                 unreadCount: 0,
             };
             this.data.folders.push(folder);

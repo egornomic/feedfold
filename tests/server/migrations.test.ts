@@ -33,6 +33,27 @@ afterEach(async () => {
 });
 
 describe("database migrations", () => {
+  it("keeps explicit reading directions in nested folders when upgrading", () => {
+    const db = new Sqlite(":memory:");
+    try {
+      migrateDatabase(db, 180, 63);
+      db.exec(`
+        INSERT INTO folders (id, user_id, parent_id, name, sort_direction, created_at, updated_at)
+        VALUES (10, 1, NULL, 'Default', 'newest', '2026-01-01', '2026-01-01'),
+               (11, 1, 10, 'Social', 'oldest', '2026-01-01', '2026-01-01'),
+               (12, 1, 11, 'News', 'newest', '2026-01-01', '2026-01-01');
+      `);
+      migrateDatabase(db, 180);
+      expect(db.prepare("SELECT sort_direction FROM folders ORDER BY id").pluck().all()).toEqual([
+        null,
+        "oldest",
+        "newest",
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("updates existing thumbnails while preserving full-size reader images and reading state", () => {
     const database = new Sqlite(":memory:");
     database.pragma("foreign_keys = ON");
@@ -1056,6 +1077,8 @@ Return only the summary in plain text.`,
       expect(partner?.user).toMatchObject({ id: 2, username: "partner" });
       expect(database.feeds.listFeeds(2)).toEqual([]);
       expect(database.settings.getSettings(2)).toEqual({
+        ordering: "chronological",
+        sortDirection: "newest",
         pollIntervalMinutes: 30,
         duplicateArticleWindowDays: 7,
         singleKeyShortcuts: true,
@@ -1160,7 +1183,8 @@ Return only the summary in plain text.`,
       ).toEqual({ etag: null, lastModified: null });
       expect(database.folders.createFolder(1, { name: "Default order" })).toMatchObject({
         name: "Default order",
-        sortDirection: "newest",
+        ordering: null,
+        sortDirection: null,
       });
       expect(database.feeds.getFeed(1, 2)?.feedUrl).toBe("https://x.com/person/rss");
       expect(database.articles.getArticle(1, 5)?.url).toBe("https://x.com/person/status/5");

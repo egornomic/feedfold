@@ -107,7 +107,8 @@ export function createDemoData(now = new Date()): DemoData {
             parentId: null,
             name: "feedfold",
             position: 0,
-            sortDirection: "newest",
+            ordering: null,
+            sortDirection: null,
             unreadCount: 0,
         },
         {
@@ -115,7 +116,8 @@ export function createDemoData(now = new Date()): DemoData {
             parentId: null,
             name: "Design",
             position: 1,
-            sortDirection: "newest",
+            ordering: null,
+            sortDirection: null,
             unreadCount: 0,
         },
         {
@@ -123,7 +125,8 @@ export function createDemoData(now = new Date()): DemoData {
             parentId: 1,
             name: "Interfaces",
             position: 0,
-            sortDirection: "newest",
+            ordering: null,
+            sortDirection: null,
             unreadCount: 0,
         },
         {
@@ -131,6 +134,7 @@ export function createDemoData(now = new Date()): DemoData {
             parentId: null,
             name: "Independent web",
             position: 2,
+            ordering: null,
             sortDirection: "oldest",
             unreadCount: 0,
         },
@@ -139,7 +143,8 @@ export function createDemoData(now = new Date()): DemoData {
             parentId: null,
             name: "Technology",
             position: 3,
-            sortDirection: "newest",
+            ordering: null,
+            sortDirection: null,
             unreadCount: 0,
         },
     ];
@@ -624,6 +629,8 @@ export function createDemoData(now = new Date()): DemoData {
     });
 
     const settings: AppSettings = {
+        ordering: "chronological",
+        sortDirection: "newest",
         pollIntervalMinutes: 30,
         duplicateArticleWindowDays: 7,
         singleKeyShortcuts: true,

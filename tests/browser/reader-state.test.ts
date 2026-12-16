@@ -568,6 +568,34 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("balances the open folder after changing the account default in Reading settings", async () => {
+    const folder = database.folders.createFolder(1, { name: "Balanced reading" });
+    const quiet = seedReaderBacklog(database, "Occasional posts", 1);
+    const busy = seedReaderBacklog(database, "Frequent posts", 3);
+    for (const { feed } of [quiet, busy]) {
+      database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
+    }
+    database.connection
+      .prepare("UPDATE articles SET published_at = ? WHERE source_id = ?")
+      .run("2026-09-10T12:00:00.000Z", quiet.sourceId);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}folders/${folder.id}/all`);
+      const second = () => page.locator(".virtual-article-row").nth(1).textContent();
+      await expect.poll(second).toContain(busy.articles[1]?.title);
+      await page.getByRole("button", { name: /^Settings/ }).click();
+      await page.getByRole("tab", { name: "Reading", exact: true }).click();
+      await page.getByRole("combobox", { name: /^Feed ordering/ }).click();
+      await page.getByRole("option", { name: "Balanced", exact: true }).click();
+      await expect.poll(() => database.settings.getSettings(1).ordering).toBe("balanced");
+      await page.getByText(folder.name, { exact: true }).click();
+      await expect.poll(second).toContain(quiet.articles[0]?.title);
+    } finally {
+      await page.close();
+      database.settings.updateSettings(1, { ordering: "chronological" });
+    }
+  });
+
   it.each(["normal save", "overlapping update"])(
     "applies a saved folder order without reloading: %s",
     async (scenario) => {
