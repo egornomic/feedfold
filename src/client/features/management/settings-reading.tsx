@@ -34,7 +34,7 @@ export function ReadingSettingsSection({
                 aria-labelledby="ordering-heading"
             >
                 <div className="settings-heading">
-                    <h2 id="ordering-heading">Article ordering</h2>
+                    <h2 id="ordering-heading">Reading order</h2>
                     <p>
                         Choose defaults for all feeds. You can change both
                         settings for a folder and choose newest or oldest first
@@ -43,11 +43,11 @@ export function ReadingSettingsSection({
                 </div>
                 <div className="setting-row">
                     <label htmlFor="feed-ordering">
-                        <strong>Feed ordering</strong>
+                        <strong>Ordering</strong>
                         <p>
                             Chronological sorts articles by date within each
                             folder. Balanced gives each feed a turn and favors
-                            less frequent publishers.
+                            feeds that publish less often.
                         </p>
                     </label>
                     <DropdownSelect
@@ -64,8 +64,11 @@ export function ReadingSettingsSection({
                 </div>
                 <div className="setting-row">
                     <label htmlFor="article-direction">
-                        <strong>Article order</strong>
-                        <p>Choose whether to start with new or old articles.</p>
+                        <strong>Direction</strong>
+                        <p>
+                            Choose whether newer or older articles appear first
+                            within each feed.
+                        </p>
                     </label>
                     <DropdownSelect
                         id="article-direction"

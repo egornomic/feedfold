@@ -239,12 +239,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await expect.poll(firstTitle).toContain(sample.articles.at(-1)?.title);
       await page.getByRole("button", { name: "Manage Order override", exact: true }).click();
       await page.getByRole("menuitem", { name: "Feed settings", exact: true }).click();
-      const order = page.getByRole("combobox", { name: "Article order", exact: true });
+      const order = page.getByRole("combobox", { name: "Direction", exact: true });
       await order.click();
       await page.getByRole("option", { name: "Newest first", exact: true }).click();
       await expect.poll(firstTitle).toContain(sample.articles[0]?.title);
       await order.click();
-      await page.getByRole("option", { name: "Use folder order", exact: true }).click();
+      await page
+        .getByRole("option", { name: "Use folder direction (Oldest first)", exact: true })
+        .click();
       await expect.poll(firstTitle).toContain(sample.articles.at(-1)?.title);
     } finally {
       await page.close();
@@ -568,6 +570,38 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("shows inherited reading preferences as the selected parent changes", async () => {
+    const parent = database.folders.createFolder(1, {
+      name: "Weekly reading",
+      sortDirection: "oldest",
+    });
+    const child = database.folders.createFolder(1, { name: "Weekend", parentId: parent.id });
+    const folder = database.folders.createFolder(1, { name: "Reading list" });
+    database.settings.updateSettings(1, { ordering: "balanced" });
+    const page = await open("magazine");
+    try {
+      await page.getByRole("button", { name: `Manage ${folder.name}`, exact: true }).click();
+      await page.getByRole("menuitem", { name: "Folder settings", exact: true }).click();
+      const field = (name: string) => page.getByRole("combobox", { name, exact: true });
+      const ordering = field("Ordering");
+      const direction = field("Direction");
+      expect(await ordering.textContent()).toContain("Use account default (Balanced)");
+      expect(await direction.textContent()).toContain("Use account default (Newest first)");
+      await field("Parent folder").click();
+      await page
+        .getByRole("option", { name: `${parent.name} / ${child.name}`, exact: true })
+        .click();
+      expect(await ordering.textContent()).toContain("Use parent folder (Balanced)");
+      expect(await direction.textContent()).toContain("Use parent folder (Oldest first)");
+      await field("Parent folder").click();
+      await page.getByRole("option", { name: "No parent", exact: true }).click();
+      expect(await direction.textContent()).toContain("Use account default (Newest first)");
+    } finally {
+      await page.close();
+      database.settings.updateSettings(1, { ordering: "chronological" });
+    }
+  });
+
   it("balances the open folder after changing the account default in Reading settings", async () => {
     const folder = database.folders.createFolder(1, { name: "Balanced reading" });
     const quiet = seedReaderBacklog(database, "Occasional posts", 1);
@@ -585,7 +619,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await expect.poll(second).toContain(busy.articles[1]?.title);
       await page.getByRole("button", { name: /^Settings/ }).click();
       await page.getByRole("tab", { name: "Reading", exact: true }).click();
-      await page.getByRole("combobox", { name: /^Feed ordering/ }).click();
+      await page.getByRole("combobox", { name: /^Ordering/ }).click();
       await page.getByRole("option", { name: "Balanced", exact: true }).click();
       await expect.poll(() => database.settings.getSettings(1).ordering).toBe("balanced");
       await page.getByText(folder.name, { exact: true }).click();
@@ -644,7 +678,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         }
         await page.getByRole("button", { name: `Manage ${folder.name}`, exact: true }).click();
         await page.getByRole("menuitem", { name: "Folder settings", exact: true }).click();
-        await page.getByRole("combobox", { name: "Article order", exact: true }).click();
+        await page.getByRole("combobox", { name: "Direction", exact: true }).click();
         await page.getByRole("option", { name: "Newest first", exact: true }).click();
         await page.getByRole("button", { name: "Save folder", exact: true }).click();
         await expect

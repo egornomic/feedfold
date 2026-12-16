@@ -71,7 +71,7 @@ const strategies: Record<ArticleOrdering, Strategy> = {
     },
 };
 
-export function articleOrdering(
+export function folderPreferences(
     defaults: Preferences,
     folders: readonly FolderOrder[],
 ) {
@@ -97,6 +97,14 @@ export function articleOrdering(
         resolved.set(id, result);
         return result;
     }
+    return preferences;
+}
+
+export function articleOrdering(
+    defaults: Preferences,
+    folders: readonly FolderOrder[],
+) {
+    const preferences = folderPreferences(defaults, folders);
     const streams = new Map<number, ArticleStream>();
     return (feed: FeedOrder, postingGap: () => number) => {
         const cached = streams.get(feed.id);

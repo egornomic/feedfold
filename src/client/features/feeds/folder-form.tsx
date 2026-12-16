@@ -1,16 +1,16 @@
 import { Check, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { folderBranchIds } from "../../../shared/folder-tree";
-import type { Folder } from "../../../shared/types";
+import type { BootstrapData, Folder } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
 import { DropdownSelect } from "../../ui/dropdown";
 import type { MotionState } from "../../ui/motion";
-import { directionOptions, orderingOptions } from "../reader/ordering-options";
+import { inheritedOrderOptions } from "../reader/ordering-options";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { folderPathLabel } from "./folder-hierarchy";
 
 export function FolderForm({
-    folders,
+    bootstrap,
     initial,
     defaultParentId = null,
     motionState,
@@ -19,7 +19,7 @@ export function FolderForm({
     onSaved,
     showToast,
 }: {
-    folders: Folder[];
+    bootstrap: BootstrapData;
     initial?: Folder;
     defaultParentId?: number | null;
     motionState?: MotionState;
@@ -28,14 +28,12 @@ export function FolderForm({
     onSaved: (folder: Folder) => Promise<void> | void;
     showToast: (message: string) => void;
 }) {
+    const { folders } = bootstrap;
     const [name, setName] = useState(initial?.name ?? "");
     const [parentId, setParentId] = useState<number | null>(
         initial?.parentId ?? defaultParentId,
     );
-    const inherited = {
-        value: "",
-        label: parentId === null ? "Use account default" : "Use parent folder",
-    };
+    const options = inheritedOrderOptions(bootstrap, parentId, "folder");
     const [ordering, setOrdering] = useState<Folder["ordering"]>(
         initial?.ordering ?? null,
     );
@@ -105,22 +103,22 @@ export function FolderForm({
                 />
             </div>
             <div className="field">
-                <span>Feed ordering</span>
+                <span>Ordering</span>
                 <DropdownSelect
-                    ariaLabel="Feed ordering"
+                    ariaLabel="Ordering"
                     value={ordering ?? ""}
-                    options={[inherited, ...orderingOptions]}
+                    options={options.ordering}
                     onChange={(value) =>
                         setOrdering((value || null) as Folder["ordering"])
                     }
                 />
             </div>
             <div className="field">
-                <span>Article order</span>
+                <span>Direction</span>
                 <DropdownSelect
-                    ariaLabel="Article order"
+                    ariaLabel="Direction"
                     value={sortDirection ?? ""}
-                    options={[inherited, ...directionOptions]}
+                    options={options.direction}
                     onChange={(value) =>
                         setSortDirection(
                             (value || null) as Folder["sortDirection"],
