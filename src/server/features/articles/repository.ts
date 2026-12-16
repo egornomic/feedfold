@@ -28,6 +28,7 @@ import { recentSourcePosts } from "../feeds/schedule.js";
 import {
     deleteOrphanSources,
     mapArticle,
+    nextIdSql,
     now,
     type ParsedFeed,
     type Row,
@@ -41,9 +42,10 @@ function articleSource(saved: boolean) {
         : "feeds JOIN feed_articles ON feed_articles.feed_id = feeds.id";
 }
 
+// CROSS JOIN keeps SQLite from scanning the JSON list once per archived article.
 const currentEntries = `FROM feed_sources
     JOIN json_each(feed_sources.current_article_ids) AS entry
-    JOIN articles ON articles.id = entry.value AND articles.source_id = feed_sources.id
+    CROSS JOIN articles ON articles.id = entry.value AND articles.source_id = feed_sources.id
     WHERE feed_sources.id = ?`;
 
 const articleDateSql =
@@ -451,9 +453,9 @@ export class ArticleRepository {
         );
         const insert = this.sqlite.prepare(
             `INSERT INTO articles (
-         source_id, external_id, title, url, author, published_at, discovered_at,
+         id, source_id, external_id, title, url, author, published_at, discovered_at,
          summary, image_url, media_json, feed_content_html, extraction_status, schedule_posted_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (${nextIdSql("articles")}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
         const update = this.sqlite.prepare(
             `UPDATE articles
@@ -486,24 +488,19 @@ export class ArticleRepository {
                     existing.feedContentHtml !== article.feedContentHtml;
                 const statusChanged =
                     media !== null && existing.extractionStatus !== "feed";
-                const replaceImage = sourceChanged || media !== null;
                 const resetExtraction = sourceChanged || statusChanged;
+                const replaceImage =
+                    resetExtraction || existing.extractionStatus !== "complete";
                 const aiSourceChanged =
                     resetExtraction ||
                     existing.title !== article.title ||
-                    existing.url !== article.url ||
                     existing.author !== article.author ||
-                    existing.summary !== article.summary ||
-                    existing.feedContentHtml !== article.feedContentHtml;
+                    existing.summary !== article.summary;
                 const changed =
-                    sourceChanged ||
-                    statusChanged ||
-                    existing.title !== article.title ||
-                    existing.author !== article.author ||
+                    aiSourceChanged ||
                     existing.publishedAt !== publishedAt ||
-                    existing.summary !== article.summary ||
                     existing.mediaJson !== mediaJson ||
-                    (media !== null && existing.imageUrl !== article.imageUrl);
+                    (replaceImage && existing.imageUrl !== article.imageUrl);
                 if (!changed) {
                     continue;
                 }
@@ -625,21 +622,20 @@ export class ArticleRepository {
        WHERE feed_articles.feed_id = ? AND ? IS NOT NULL AND articles.url = ?
        LIMIT 1`,
         );
-        const duplicate = this.sqlite.prepare(
+        // Match the partial title index so SQLite can look up both keys
+        // without walking the reader's deliveries for each new article.
+        const titleMatch =
             settings.sourceKind === "web"
-                ? `SELECT 1
-           FROM feed_articles
-           JOIN feeds ON feeds.id = feed_articles.feed_id
-           JOIN articles ON articles.id = feed_articles.article_id
-           WHERE feeds.user_id = ? AND feed_articles.delivered_at >= ?
-             AND ? IS NOT NULL AND articles.url = ? LIMIT 1`
-                : `SELECT 1
-           FROM feed_articles
-           JOIN feeds ON feeds.id = feed_articles.feed_id
-           JOIN articles ON articles.id = feed_articles.article_id
-           WHERE feeds.user_id = ? AND feed_articles.delivered_at >= ?
-             AND ((? IS NOT NULL AND articles.url = ?) OR (? <> '' AND articles.title = ?))
-           LIMIT 1`,
+                ? ""
+                : "OR (articles.title <> '' AND articles.title = @title)";
+        const duplicate = this.sqlite.prepare(
+            `SELECT 1
+             FROM articles
+             JOIN feed_articles ON articles.id = feed_articles.article_id
+             JOIN feeds ON feeds.id = feed_articles.feed_id
+             WHERE feeds.user_id = @userId AND feed_articles.delivered_at >= @cutoff
+               AND (articles.url = @url ${titleMatch})
+             LIMIT 1`,
         );
         const insert = this.sqlite.prepare(
             `INSERT INTO feed_articles (feed_id, article_id, is_read, delivered_at)
@@ -679,22 +675,12 @@ export class ArticleRepository {
                 delivered.add(row.id);
                 continue;
             }
-            const isDuplicate =
-                settings.sourceKind === "web"
-                    ? duplicate.get(
-                          settings.userId,
-                          duplicateCutoff,
-                          row.url,
-                          row.url,
-                      )
-                    : duplicate.get(
-                          settings.userId,
-                          duplicateCutoff,
-                          row.url,
-                          row.url,
-                          row.title,
-                          row.title,
-                      );
+            const isDuplicate = duplicate.get({
+                userId: settings.userId,
+                cutoff: duplicateCutoff,
+                url: row.url,
+                title: row.title,
+            });
             if (isDuplicate) {
                 continue;
             }
@@ -702,17 +688,5 @@ export class ArticleRepository {
             delivered.add(row.id);
         }
         return delivered;
-    }
-
-    listFeedArticleIds(feedId: number): number[] {
-        return (
-            this.sqlite
-                .prepare(
-                    "SELECT article_id AS id FROM feed_articles WHERE feed_id = ?",
-                )
-                .all(feedId) as Array<{
-                id: number;
-            }>
-        ).map((article) => article.id);
     }
 }

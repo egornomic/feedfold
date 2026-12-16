@@ -4,9 +4,11 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { Client, getGlobalDispatcher, setGlobalDispatcher } from "undici";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
 import { AppDatabase } from "../../src/server/database.js";
@@ -28,6 +30,7 @@ afterEach(() => {
 const first = { id: `UC${"a".repeat(22)}`, title: "First channel" };
 const second = { id: `UC${"b".repeat(22)}`, title: "Second channel" };
 const third = { id: `UC${"c".repeat(22)}`, title: "Third channel" };
+const refreshToken = "test-refresh-token";
 const url = (id: string) => `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`;
 
 describe("YouTube configuration", () => {
@@ -97,7 +100,7 @@ function setup(limit: number | null = null, origin = "http://localhost:45173") {
         userId,
         first.id,
         first.title,
-        cipher.encrypt(userId, "test-refresh-token"),
+        cipher.encrypt(userId, refreshToken),
         new Date().toISOString(),
       );
   connect(1);
@@ -335,7 +338,48 @@ describe("YouTube subscription sync", () => {
 });
 
 describe("YouTube data retention", () => {
-  it("migrates existing generated-rule ownership without claiming personal rules", () => {
+  beforeAll(async () => {
+    // Send revocation requests to a local provider for this suite only.
+    const provider = createServer(async (request, response) => {
+      const body = new URLSearchParams(await text(request));
+      if (
+        request.method === "POST" &&
+        request.url === "/revoke" &&
+        body.get("token") === refreshToken
+      ) {
+        response.end("{}");
+      } else {
+        response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }));
+      }
+    });
+    await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
+    const previous = getGlobalDispatcher();
+    const client = new Client(`http://127.0.0.1:${(provider.address() as AddressInfo).port}`);
+    setGlobalDispatcher(client);
+    return async () => {
+      setGlobalDispatcher(previous);
+      await client.close();
+      await provider[Symbol.asyncDispose]();
+    };
+  });
+
+  it("keeps the connection, feeds and Shorts rule when revocation fails", async () => {
+    const { database, service, cipher } = setup();
+    service.reconcile(1, [first]);
+    service.createShortsRule(1);
+    const feeds = database.feeds.listFeeds(1);
+    const rules = database.rules.listRules(1);
+    database.connection
+      .prepare("UPDATE youtube_connections SET refresh_token = ? WHERE user_id = 1")
+      .run(cipher.encrypt(1, "rejected-token"));
+
+    await expect(service.disconnect(1, true)).rejects.toMatchObject({ status: 502 });
+    expect(service.status(1)).toMatchObject({ connected: true, feedCount: 1 });
+    expect(database.feeds.listFeeds(1)).toEqual(feeds);
+    expect(database.rules.listRules(1)).toEqual(rules);
+  });
+
+  it("migrates existing generated-rule ownership without claiming personal rules", async () => {
     const { database, service, connect } = setup();
     service.reconcile(1, [first]);
     service.createShortsRule(1);
@@ -356,14 +400,15 @@ describe("YouTube data retention", () => {
       .prepare("UPDATE youtube_connections SET shorts_rule_id = ? WHERE user_id = 1")
       .run(generated.id);
     migrateDatabase(database.connection, 20);
-    service["removeConnection"](1, false);
+    await service.disconnect(1, false);
     connect(1);
     service.reconcile(1, [first]);
-    service["removeConnection"](1, true);
+    await service.disconnect(1, true);
     expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
     expect(database.connection.pragma("foreign_key_check")).toEqual([]);
   });
-  it("removes the generated Shorts rule when a connection ends so reconnect can include Shorts", () => {
+
+  it("removes the generated Shorts rule when a connection ends so reconnect can include Shorts", async () => {
     const { database, service, connect } = setup();
     service.reconcile(1, [first]);
     service.createShortsRule(1);
@@ -376,7 +421,7 @@ describe("YouTube data retention", () => {
       conditionOperator: "and",
       action: "hide",
     });
-    service["removeConnection"](1, true);
+    await service.disconnect(1, true);
     expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
     connect(1);
     service.reconcile(1, [first]);
@@ -385,7 +430,7 @@ describe("YouTube data retention", () => {
     expect(database.rules.listRules(1)).toHaveLength(2);
   });
 
-  it("preserves a pre-existing Shorts rule that the user created", () => {
+  it("preserves a pre-existing Shorts rule that the user created", async () => {
     const { database, service } = setup();
     service.reconcile(1, [first]);
     const folder = database.bootstrap.getBootstrap(1).folders[0];
@@ -398,24 +443,24 @@ describe("YouTube data retention", () => {
       action: "hide",
     });
     service.createShortsRule(1);
-    service["removeConnection"](1, true);
+    await service.disconnect(1, true);
     expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
   });
 
-  it("can end a connection after the user manually deletes its Shorts rule", () => {
+  it("can end a connection after the user manually deletes its Shorts rule", async () => {
     const { database, service } = setup();
     service.createShortsRule(1);
     const rule = database.rules.listRules(1)[0];
     if (!rule) throw new Error("Missing Shorts rule");
     database.rules.deleteRule(1, rule.id);
-    service["removeConnection"](1, true);
+    await service.disconnect(1, true);
     expect(service.status(1).connected).toBe(false);
     expect(database.rules.listRules(1)).toHaveLength(0);
   });
 
   it.each([false, true])(
     "disconnects with removeFeeds=%s while respecting the channel choice",
-    (removeFeeds) => {
+    async (removeFeeds) => {
       const { database, service, connect } = setup();
       service.reconcile(1, [first]);
       service.createShortsRule(1);
@@ -449,7 +494,7 @@ describe("YouTube data retention", () => {
       database.articles.updateArticleState(1, article.id, { isRead: true, isSaved: true });
       const articles = database.articles.listArticlePage(1, { state: "all" }).articles;
       const rules = database.rules.listRules(1);
-      service["removeConnection"](1, removeFeeds);
+      await service.disconnect(1, removeFeeds);
       expect(service.status(1)).toMatchObject({ connected: false, feedCount: 0 });
       expect(database.feeds.getFeed(1, ordinary.id)).not.toBeNull();
       if (removeFeeds) {
@@ -475,7 +520,7 @@ describe("YouTube data retention", () => {
 
   it.each([false, true])(
     "removes retained generated Shorts filters after reconnecting with filterShorts=%s",
-    (filterShorts) => {
+    async (filterShorts) => {
       const { database, service, connect } = setup();
       service.reconcile(1, [first]);
       service.createShortsRule(1);
@@ -486,13 +531,13 @@ describe("YouTube data retention", () => {
         action: "hide",
       });
       const retained = database.rules.listRules(1);
-      service["removeConnection"](1, false);
+      await service.disconnect(1, false);
       expect(database.rules.listRules(1)).toEqual(retained);
       connect(1);
       service.reconcile(1, [first]);
       if (filterShorts) service.createShortsRule(1);
       expect(database.rules.listRules(1)).toEqual(retained);
-      service["removeConnection"](1, true);
+      await service.disconnect(1, true);
       expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
     },
   );

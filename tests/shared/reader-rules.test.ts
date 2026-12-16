@@ -185,8 +185,63 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
     expect(await titles({ state: "unread" })).toContain("Alpha Rust École");
     await api.createRule({ ...rule(), conditions: [{ field: "title", pattern: "absent" }] });
     expect((await api.article(alphaId)).isRead).toBe(false);
+    await api.updateRule(created.id, {
+      ...rule(),
+      name: "Renamed",
+      action: "mark_read",
+      enabled: true,
+      feedId: null,
+      folderId: null,
+    });
+    expect((await api.article(alphaId)).isRead).toBe(false);
     await api.deleteRule(created.id);
     expect(await titles({ state: "read" })).toEqual(["Alpha only"]);
+  });
+
+  it("moves the contents of a deleted folder to the top level and removes its rules", async () => {
+    const nested = await api.createFolder({ name: "Nested", parentId: childId });
+    const childFeed = (await api.bootstrap()).feeds.find((feed) => feed.folderId === childId);
+    if (!childFeed) throw new Error("Missing child feed");
+    await api.createRule({ ...rule(), folderId: childId });
+    await api.deleteFolder(childId);
+    const { feeds, folders } = await api.bootstrap();
+    expect(feeds.find((feed) => feed.id === childFeed.id)?.folderId).toBeNull();
+    expect(folders.find((folder) => folder.id === nested.id)?.parentId).toBeNull();
+    expect(await api.rules()).toEqual([]);
+    expect(await titles()).toHaveLength(4);
+  });
+
+  it("keeps manual unread choices when organizing feeds within a rule's scope", async () => {
+    await api.createRule({ ...rule(), folderId: parentId, action: "mark_read" });
+    await api.updateArticleState(alphaId, { isRead: false });
+    await api.updateFolder(outsideId, { parentId: childId });
+    expect((await api.article(alphaId)).isRead).toBe(false);
+    await api.updateFeed(scopedFeedId, { folderId: childId });
+    expect((await api.article(alphaId)).isRead).toBe(false);
+    await api.deleteFolder(outsideId);
+    expect((await api.article(alphaId)).isRead).toBe(false);
+  });
+
+  it("shows renamed feeds on existing articles and keeps the new name in Saved", async () => {
+    await api.updateFeed(scopedFeedId, { title: "Renamed" });
+    expect((await api.article(alphaId)).feedTitle).toBe("Renamed");
+    await api.updateArticleState(alphaId, { isSaved: true });
+    await api.deleteFeed(scopedFeedId);
+    expect((await api.article(alphaId)).feedTitle).toBe("Renamed");
+  });
+
+  it("does not apply actions from old folders and rules to replacements", async () => {
+    const old = await api.createFolder({ name: "Old" });
+    const oldRule = await api.createRule({ ...rule(), folderId: old.id });
+    await api.deleteFolder(old.id);
+    const current = await api.createFolder({ name: "Current" });
+    const currentRule = await api.createRule({ ...rule(), folderId: current.id });
+    await expect(api.updateFolder(old.id, { name: "Stale edit" })).rejects.toThrow();
+    await expect(api.updateRule(oldRule.id, { enabled: false })).rejects.toThrow();
+    expect((await api.bootstrap()).folders.find((folder) => folder.id === current.id)?.name).toBe(
+      "Current",
+    );
+    expect((await api.rules()).find((rule) => rule.id === currentRule.id)?.enabled).toBe(true);
   });
 
   it("limits keep rules to their folder branch and gives hide rules priority", async () => {

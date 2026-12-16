@@ -651,6 +651,41 @@ describe("service policy", () => {
     }
   });
 
+  it("counts UTF-8 bytes when delivering articles up to the account limit", () => {
+    const database = new AppDatabase(":memory:", 20, serverPolicy({ storedBytesPerAccount: 10 }));
+    try {
+      const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/news" });
+      const publish = (title: string) =>
+        completeFeedRefresh(database.feeds, feed.id, {
+          httpStatus: 200,
+          etag: null,
+          lastModified: null,
+          parsed: {
+            title: "News",
+            siteUrl: null,
+            articles: [
+              {
+                externalId: "1",
+                title,
+                url: null,
+                author: null,
+                publishedAt: null,
+                summary: "",
+                imageUrl: null,
+                feedContentHtml: null,
+              },
+            ],
+          },
+        });
+      publish("新聞記事");
+      expect(database.feeds.getFeed(1, feed.id)?.totalCount).toBe(0);
+      publish("新聞紙");
+      expect(database.feeds.getFeed(1, feed.id)?.totalCount).toBe(1);
+    } finally {
+      database.close();
+    }
+  });
+
   it("enforces account bytes, registered accounts, and global storage limits", async () => {
     const storageDatabase = new AppDatabase(
       ":memory:",

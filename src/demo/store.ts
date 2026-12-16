@@ -9,13 +9,18 @@ import { articlePage } from "../shared/article-page.js";
 import {
     articleMatchesRule,
     type RuleArticle,
+    ruleBehaviorChanged,
 } from "../shared/article-rules.js";
 import {
     articleSearchColumns,
     articleSearchText,
     articleTextMatcher,
 } from "../shared/article-search.js";
-import { folderBranchIds, validFolderParent } from "../shared/folder-tree.js";
+import {
+    folderBranchIds,
+    folderPath,
+    validFolderParent,
+} from "../shared/folder-tree.js";
 import {
     averagePostingGap,
     recentPostTimes,
@@ -93,18 +98,26 @@ export class DemoStore {
     private readonly data: DemoData;
     private readonly savedAt = new Map<number, number>();
     private saveSequence = 0;
+    private nextFeedId: number;
+    private nextFolderId: number;
+    private nextRuleId: number;
 
     constructor(
         private readonly now = new Date(),
         data = createDemoData(now),
     ) {
         this.data = data;
+        this.nextFeedId = idAfter(data.feeds);
+        this.nextFolderId = idAfter(data.folders);
+        this.nextRuleId = idAfter(data.rules);
         for (const article of data.articles) {
             if (article.isSaved) {
                 this.savedAt.set(article.id, ++this.saveSequence);
             }
         }
-        this.applyReadRules();
+        for (const rule of this.data.rules) {
+            this.applyReadRule(rule, this.data.articles);
+        }
     }
 
     session(): SessionUser {
@@ -354,18 +367,15 @@ export class DemoStore {
         const feed = this.requireFeed(id);
         const previousFolderId = feed.folderId;
         Object.assign(feed, input);
-        if (
-            input.folderId !== undefined &&
-            input.folderId !== previousFolderId
-        ) {
-            for (const article of this.data.articles) {
-                if (article.feedId === id) {
-                    article.folderId = input.folderId;
-                }
-            }
-            this.applyReadRules(
-                this.data.articles.filter((article) => article.feedId === id),
-            );
+        const articles = this.data.articles.filter(
+            (article) => article.feedId === id,
+        );
+        for (const article of articles) {
+            article.feedTitle = feed.title;
+            article.folderId = feed.folderId;
+        }
+        if (feed.folderId !== previousFolderId) {
+            this.applyNewFolderRules(previousFolderId, feed.folderId, articles);
         }
         return this.feed(id);
     }
@@ -568,7 +578,7 @@ export class DemoStore {
                 input.title?.trim() ||
                 titleFromUrl(input.siteUrl ?? input.feedUrl);
             const feed: Feed = {
-                id: idAfter(this.data.feeds),
+                id: this.nextFeedId++,
                 folderId: input.folderId ?? null,
                 sortDirection: null,
                 deliveryError: null,
@@ -615,7 +625,7 @@ export class DemoStore {
                 (folder) => folder.parentId === parentId,
             );
             const folder: Folder = {
-                id: idAfter(this.data.folders),
+                id: this.nextFolderId++,
                 parentId,
                 name: input.name,
                 position:
@@ -644,34 +654,35 @@ export class DemoStore {
             const previousParentId = folder.parentId;
             Object.assign(folder, input);
             if (folder.parentId !== previousParentId) {
-                this.applyReadRules();
+                const branch = this.folderBranchIds(id);
+                this.applyNewFolderRules(
+                    previousParentId,
+                    folder.parentId,
+                    this.data.articles.filter(
+                        (article) =>
+                            article.folderId !== null &&
+                            branch.has(article.folderId),
+                    ),
+                );
             }
             return clone(folder);
         },
         deleteFolder: ({ id }) => {
             const folder = this.requireFolder(id);
-            const parentId = folder.parentId;
-            this.data.folders.splice(
-                0,
-                this.data.folders.length,
-                ...this.data.folders.filter((candidate) => candidate.id !== id),
+            this.data.folders.splice(this.data.folders.indexOf(folder), 1);
+            this.data.rules = this.data.rules.filter(
+                (rule) => rule.folderId !== id,
             );
             for (const child of this.data.folders) {
                 if (child.parentId === id) {
-                    child.parentId = parentId;
+                    child.parentId = null;
                 }
             }
             for (const feed of this.data.feeds) {
                 if (feed.folderId === id) {
-                    this.updateFeed(feed.id, { folderId: parentId });
+                    this.updateFeed(feed.id, { folderId: null });
                 }
             }
-            for (const rule of this.data.rules) {
-                if (rule.folderId === id) {
-                    rule.folderId = parentId;
-                }
-            }
-            this.applyReadRules();
         },
         rules: () => ({
             rules: this.data.rules.map((rule) => this.ruleWithCount(rule)),
@@ -679,7 +690,7 @@ export class DemoStore {
         createRule: (input) => {
             const now = new Date().toISOString();
             const rule: Rule = {
-                id: idAfter(this.data.rules),
+                id: this.nextRuleId++,
                 ...input,
                 feedId: input.feedId ?? null,
                 folderId: input.folderId ?? null,
@@ -699,8 +710,11 @@ export class DemoStore {
             if (!rule) {
                 throw new Error("The demo rule no longer exists.");
             }
+            const reapply = ruleBehaviorChanged(rule, input);
             Object.assign(rule, input, { updatedAt: new Date().toISOString() });
-            this.applyReadRule(rule, this.data.articles);
+            if (reapply) {
+                this.applyReadRule(rule, this.data.articles);
+            }
             return this.ruleWithCount(rule);
         },
         deleteRule: ({ id }) => {
@@ -730,7 +744,9 @@ export class DemoStore {
             this.setProviderConfigured(provider, true),
         deleteAiProviderKey: ({ provider }) =>
             this.setProviderConfigured(provider, false),
-        importOpml: () => ({ imported: 0, duplicates: 0, failed: [] }),
+        importOpml: () => {
+            throw new Error("OPML import is unavailable in the demo.");
+        },
         exportOpml: () => this.exportOpml(),
     };
 
@@ -837,9 +853,24 @@ export class DemoStore {
         }
     }
 
-    private applyReadRules(articles = this.data.articles): void {
+    private applyNewFolderRules(
+        previousParentId: number | null,
+        parentId: number | null,
+        articles: Article[],
+    ): void {
+        const previous = new Set(
+            folderPath(previousParentId, this.data.folders),
+        );
+        const added = folderPath(parentId, this.data.folders).filter(
+            (folder) => !previous.has(folder),
+        );
         for (const rule of this.data.rules) {
-            this.applyReadRule(rule, articles);
+            if (
+                rule.folderId !== null &&
+                added.some((folder) => folder.id === rule.folderId)
+            ) {
+                this.applyReadRule(rule, articles);
+            }
         }
     }
 

@@ -11,6 +11,7 @@ import type {
 } from "../../../shared/types.js";
 import type { QuotaService } from "../../quota.js";
 import type { FeedService } from "../feeds/service.js";
+import { nextIdSql } from "../shared.js";
 
 const LEGACY_OWNER = "__legacy_owner__";
 
@@ -334,9 +335,9 @@ export class AuthRepository {
             const result = this.sqlite
                 .prepare(
                     `INSERT INTO users (
-             username, password_hash, has_password, password_enrolled_at, public_id,
+             id, username, password_hash, has_password, password_enrolled_at, public_id,
              webauthn_user_id, enabled, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+           ) VALUES (${nextIdSql("users")}, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
                 )
                 .run(
                     username,

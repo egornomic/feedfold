@@ -83,8 +83,6 @@ img.feed-preview-article-image {
 }
 
 .feed-preview-article-title svg {
-    flex: 0 0 auto;
-    margin-top: var(--space-2);
     color: var(--muted);
 }
 

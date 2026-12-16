@@ -11,7 +11,7 @@ import {
     type WebFeedService,
 } from "./features/feeds/web/service.js";
 import type { FeedRecord, ParsedFeed } from "./features/shared.js";
-import { fetchFeed, readFeedResponse } from "./feed-http.js";
+import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import {
     parseAndNormalizeFeed,
     parseAndNormalizeWordPressPosts,
@@ -50,8 +50,6 @@ export class FeedSourceError extends Error {
         this.name = "FeedSourceError";
     }
 }
-
-const USER_AGENT = "feedfold/0.1 (+self-hosted feed reader)";
 
 class FeedHttpError extends Error {
     constructor(

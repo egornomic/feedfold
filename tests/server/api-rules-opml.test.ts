@@ -713,6 +713,25 @@ describe("live API, OPML, and filtering rules", () => {
     ).toBe(401);
   });
 
+  it("keeps usable subscriptions when OPML contains invalid optional website links", () => {
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    const result = database.opml.import(
+      1,
+      `<opml version="2.0"><body>
+      <outline text="News"><outline text="One" xmlUrl="https://example.test/one" htmlUrl="not a link"/></outline>
+      <outline text="News"><outline text="Two" xmlUrl="https://example.test/two" htmlUrl="https://example.test/"/></outline>
+    </body></opml>`,
+    );
+    expect(result.imported).toBe(2);
+    const { feeds, folders } = database.bootstrap.getBootstrap(1);
+    expect(folders).toHaveLength(1);
+    expect(feeds).toMatchObject([
+      { title: "One", folderId: folders[0]?.id, siteUrl: null },
+      { title: "Two", folderId: folders[0]?.id, siteUrl: "https://example.test/" },
+    ]);
+  });
+
   it("imports nested folders, refreshes subscriptions, applies parent-folder rules, and exports OPML", async () => {
     let feedBase = "";
     const feedServer = createServer((request, response) => {

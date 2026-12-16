@@ -93,6 +93,23 @@ export type Row = Record<string, unknown>;
 export const WEB_FEED_POLL_INTERVAL_MINUTES = 180;
 export const feedPollIntervalSql = "feed_sources.poll_interval_minutes";
 
+// SQLite can reuse the largest deleted row ID. Old links and in-flight
+// requests must never address a replacement record.
+export function nextIdSql(
+    table:
+        | "users"
+        | "feed_sources"
+        | "feeds"
+        | "articles"
+        | "folders"
+        | "rules",
+): string {
+    return `(SELECT MAX(id) + 1 FROM (
+        SELECT MAX(id) AS id FROM ${table}
+        UNION ALL SELECT id FROM deleted_ids WHERE table_name = '${table}'
+    ))`;
+}
+
 export function now(): string {
     return new Date().toISOString();
 }
@@ -288,6 +305,9 @@ export function deleteOrphanSources(sqlite: Sqlite.Database): void {
             DELETE FROM feed_sources
             WHERE ${noSubscriptions}
               AND NOT EXISTS (SELECT 1 FROM articles WHERE source_id = feed_sources.id);
+
+            -- A refresh stops without a result when its last subscription goes away.
+            UPDATE feed_sources SET refreshing = 0 WHERE refreshing = 1 AND ${noSubscriptions};
 
             -- A saved article can keep a source alive after pruning. A partial
             -- snapshot needs a full response when the next reader subscribes.

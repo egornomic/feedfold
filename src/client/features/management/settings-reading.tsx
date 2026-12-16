@@ -3,7 +3,7 @@ import type { ArticleOrdering, SortDirection } from "../../../shared/types";
 import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
 import { directionOptions, orderingOptions } from "../reader/ordering-options";
 import type { SettingsPreferencesProps } from "./settings";
-import { useFocusAfterSave } from "./shared";
+import { SettingsSection, useFocusAfterSave } from "./shared";
 import { ShortcutReference } from "./shortcut-help";
 
 export function ReadingSettingsSection({
@@ -29,18 +29,10 @@ export function ReadingSettingsSection({
 
     return (
         <>
-            <section
-                className="settings-section"
-                aria-labelledby="ordering-heading"
+            <SettingsSection
+                title="Reading order"
+                description="Choose defaults for all feeds. You can change both settings for a folder and choose newest or oldest first for a single feed."
             >
-                <div className="settings-heading">
-                    <h2 id="ordering-heading">Reading order</h2>
-                    <p>
-                        Choose defaults for all feeds. You can change both
-                        settings for a folder and choose newest or oldest first
-                        for a single feed.
-                    </p>
-                </div>
                 <div className="setting-row">
                     <label htmlFor="feed-ordering">
                         <strong>Ordering</strong>
@@ -82,15 +74,11 @@ export function ReadingSettingsSection({
                         }
                     />
                 </div>
-            </section>
-            <section
-                className="settings-section"
-                aria-labelledby="reading-behavior-heading"
+            </SettingsSection>
+            <SettingsSection
+                title="Reading behavior"
+                description="These choices apply to every feed and folder."
             >
-                <div className="settings-heading">
-                    <h2 id="reading-behavior-heading">Reading behavior</h2>
-                    <p>These choices apply to every feed and folder.</p>
-                </div>
                 <div className="setting-row">
                     <div>
                         <strong>Mark as read on scroll</strong>
@@ -196,19 +184,12 @@ export function ReadingSettingsSection({
                         </button>
                     </form>
                 </div>
-            </section>
+            </SettingsSection>
 
-            <section
-                className="settings-section"
-                aria-labelledby="keyboard-heading"
+            <SettingsSection
+                title="Keyboard"
+                description="Single-key shortcuts pause while you type in a form field."
             >
-                <div className="settings-heading">
-                    <h2 id="keyboard-heading">Keyboard</h2>
-                    <p>
-                        Single-key shortcuts pause while you type in a form
-                        field.
-                    </p>
-                </div>
                 <div className="setting-row">
                     <div>
                         <strong>Single-key shortcuts</strong>
@@ -235,7 +216,7 @@ export function ReadingSettingsSection({
                     </button>
                 </div>
                 <ShortcutReference compact />
-            </section>
+            </SettingsSection>
         </>
     );
 }
