@@ -5,6 +5,7 @@ import {
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
     DEFAULT_FACTCHECK_PROMPT,
 } from "../shared/ai-prompts.js";
+import { inputs } from "../shared/api/inputs.js";
 import { articleSearchText } from "../shared/article-search.js";
 import {
     type FeedPollIntervalMinutes,
@@ -1960,6 +1961,55 @@ const migrations: Migration[] = [
         // removed entries while the source still had a valid publisher ETag.
         sql: `UPDATE feed_sources SET etag = NULL, last_modified = NULL
               WHERE ${incompleteSnapshot}`,
+    },
+    {
+        // Only publisher responses can supply a shared website link. Keep
+        // existing links on their subscriptions until the next full refresh.
+        sql: `ALTER TABLE feeds ADD COLUMN site_url TEXT;
+              UPDATE feeds SET site_url = (
+                  SELECT site_url FROM feed_sources WHERE id = feeds.source_id
+              ) WHERE source_id IN (SELECT id FROM feed_sources WHERE source_kind = 'published');
+              UPDATE feed_sources SET site_url = NULL, etag = NULL
+              WHERE source_kind = 'published' AND site_url IS NOT NULL;`,
+        after(database) {
+            const links = database
+                .prepare(
+                    "SELECT DISTINCT site_url FROM feeds WHERE site_url IS NOT NULL",
+                )
+                .pluck()
+                .all();
+            const clear = database.prepare(
+                "UPDATE feeds SET site_url = NULL WHERE site_url = ?",
+            );
+            for (const link of links) {
+                if (!inputs.url.shape.url.safeParse(link).success) {
+                    clear.run(link);
+                }
+            }
+        },
+    },
+    {
+        // Remember only the highest deleted ID per table. This avoids
+        // rewriting the entire article archive to add AUTOINCREMENT.
+        sql: `CREATE TABLE deleted_ids (table_name TEXT PRIMARY KEY, id INTEGER NOT NULL);`,
+        after(database) {
+            for (const table of [
+                "users",
+                "feed_sources",
+                "feeds",
+                "articles",
+                "folders",
+                "rules",
+            ]) {
+                database.exec(`
+                    CREATE TRIGGER ${table}_remember_id AFTER DELETE ON ${table} BEGIN
+                        INSERT INTO deleted_ids(table_name, id) VALUES ('${table}', OLD.id)
+                        ON CONFLICT(table_name) DO UPDATE SET id = excluded.id
+                        WHERE excluded.id > deleted_ids.id;
+                    END;
+                `);
+            }
+        },
     },
 ];
 

@@ -118,6 +118,35 @@ describe("web feed persistence", () => {
     },
   );
 
+  it("updates the thumbnail when a web entry's image alone changes", async () => {
+    const database = await temporaryDatabase();
+    const pageUrl = "https://example.test/updates";
+    const item = article("one", "One", `${pageUrl}/one`);
+    const parsed = { title: "News", siteUrl: pageUrl, articles: [item] };
+    try {
+      const feed = database.feeds.createWebFeed(1, {
+        title: parsed.title,
+        pageUrl,
+        folderId: null,
+        config: config(pageUrl),
+        parsed,
+      });
+      const [original] = database.articles.listArticlePage(1, { state: "all" }).articles;
+      if (!original) throw new Error("No article delivered");
+      for (const imageUrl of [`${pageUrl}/cover.jpg`, `${pageUrl}/new.jpg`, null]) {
+        completeFeedRefresh(database.feeds, feed.id, {
+          httpStatus: 200,
+          etag: null,
+          lastModified: null,
+          parsed: { ...parsed, articles: [{ ...item, imageUrl }] },
+        });
+        expect(database.articles.getArticle(1, original.id)?.imageUrl).toBe(imageUrl);
+      }
+    } finally {
+      database.close();
+    }
+  });
+
   it("limits a new page subscription without importing the skipped backlog later", async () => {
     const database = await temporaryDatabase();
     const pageUrl = "https://example.test/updates";

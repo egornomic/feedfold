@@ -17,6 +17,7 @@ import {
     type FeedRecord,
     feedPollIntervalSql,
     feedRecordColumns,
+    nextIdSql,
     now,
     type ParsedFeed,
     type Row,
@@ -72,7 +73,7 @@ export class FeedRepository {
             .prepare(
                 `SELECT feeds.id, feeds.folder_id AS folderId, feeds.title,
                 feeds.sort_direction AS sortDirection, feeds.delivery_error AS deliveryError,
-                feed_sources.feed_url AS feedUrl, feed_sources.site_url AS siteUrl,
+                feed_sources.feed_url AS feedUrl, COALESCE(feeds.site_url, feed_sources.site_url) AS siteUrl,
                 feed_sources.source_kind AS sourceKind,
                 feed_sources.last_error_kind AS lastErrorKind,
                 source_web_feed_configs.last_match_count AS lastMatchCount,
@@ -157,9 +158,9 @@ export class FeedRepository {
         this.sqlite
             .prepare(
                 `INSERT OR IGNORE INTO feed_sources (
-           feed_url, source_kind, source_config_key, title, poll_interval_minutes,
+           id, feed_url, source_kind, source_config_key, title, poll_interval_minutes,
            next_poll_at, created_at, updated_at
-         ) VALUES (?, 'published', '', ?,
+         ) VALUES (${nextIdSql("feed_sources")}, ?, 'published', '', ?,
                    (SELECT poll_interval_minutes FROM settings WHERE user_id = ?), ?, ?, ?)`,
             )
             .run(feedUrl, feedUrl, userId, timestamp, timestamp, timestamp);
@@ -190,24 +191,18 @@ export class FeedRepository {
             xFeedUrl(input.feedUrl, nitterBaseUrls()) ??
             new URL(input.feedUrl).toString();
         const sourceId = this.publishedSource(feedUrl, userId);
-        if (input.siteUrl !== undefined) {
-            this.sqlite
-                .prepare(
-                    "UPDATE feed_sources SET site_url = COALESCE(site_url, ?) WHERE id = ?",
-                )
-                .run(input.siteUrl, sourceId);
-        }
         const result = this.sqlite
             .prepare(
                 `INSERT INTO feeds (
-           user_id, source_id, folder_id, title, paused, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           id, user_id, source_id, folder_id, title, site_url, paused, created_at, updated_at
+         ) VALUES (${nextIdSql("feeds")}, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
                 userId,
                 sourceId,
                 input.folderId ?? null,
                 input.title?.trim() || feedUrl,
+                input.siteUrl ?? null,
                 input.paused ? 1 : 0,
                 timestamp,
                 timestamp,
@@ -215,7 +210,7 @@ export class FeedRepository {
         return { id: Number(result.lastInsertRowid), sourceId };
     }
 
-    updateFeed(userId: number, existing: Feed, input: FeedUpdateInput): Feed {
+    updateFeed(userId: number, existing: Feed, input: FeedUpdateInput): void {
         const { id } = existing;
         this.folders.assertFolderExists(userId, input.folderId);
         const feedUrl = input.feedUrl
@@ -260,10 +255,10 @@ export class FeedRepository {
                 id,
                 userId,
             );
-        if (input.siteUrl !== undefined) {
+        if (input.siteUrl !== undefined || sourceChanged) {
             this.sqlite
-                .prepare("UPDATE feed_sources SET site_url = ? WHERE id = ?")
-                .run(input.siteUrl, sourceId);
+                .prepare("UPDATE feeds SET site_url = ? WHERE id = ?")
+                .run(input.siteUrl ?? null, id);
         }
         if (!paused && (sourceChanged || existing.paused)) {
             this.sqlite
@@ -275,9 +270,6 @@ export class FeedRepository {
         if (sourceChanged) {
             this.resetSubscription(id);
         }
-        const updated = this.getFeed(userId, id);
-        assert(updated, "The updated feed is missing");
-        return updated;
     }
 
     deleteFeed(userId: number, id: number): boolean {
@@ -486,8 +478,8 @@ export class FeedRepository {
         const result = this.sqlite
             .prepare(
                 `INSERT INTO feeds (
-           user_id, source_id, folder_id, title, paused, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, 0, ?, ?)`,
+           id, user_id, source_id, folder_id, title, paused, created_at, updated_at
+         ) VALUES (${nextIdSql("feeds")}, ?, ?, ?, ?, 0, ?, ?)`,
             )
             .run(
                 userId,
@@ -512,9 +504,9 @@ export class FeedRepository {
         this.sqlite
             .prepare(
                 `INSERT OR IGNORE INTO feed_sources (
-           feed_url, site_url, source_kind, source_config_key, title, refreshing,
+           id, feed_url, site_url, source_kind, source_config_key, title, refreshing,
            poll_interval_minutes, next_poll_at, created_at, updated_at
-         ) VALUES (?, ?, 'web', ?, ?, 1, ?, ?, ?, ?)`,
+         ) VALUES (${nextIdSql("feed_sources")}, ?, ?, 'web', ?, ?, 1, ?, ?, ?, ?)`,
             )
             .run(
                 pageUrl,
@@ -579,7 +571,7 @@ export class FeedRepository {
             .run(oldRevision + 1, newSourceId);
         this.sqlite
             .prepare(
-                "UPDATE feeds SET source_id = ?, initialized_at = NULL, " +
+                "UPDATE feeds SET source_id = ?, site_url = NULL, initialized_at = NULL, " +
                     "updated_at = ? WHERE id = ?",
             )
             .run(newSourceId, now(), feedId);
@@ -638,6 +630,13 @@ export class FeedRepository {
 
     updateFromParsedFeed(sourceId: number, parsed: ParsedFeed): void {
         const timestamp = now();
+        if (parsed.siteUrl) {
+            this.sqlite
+                .prepare(
+                    "UPDATE feeds SET site_url = NULL WHERE source_id = ? AND site_url IS NOT NULL",
+                )
+                .run(sourceId);
+        }
         this.sqlite
             .prepare(
                 `UPDATE feeds
@@ -715,14 +714,17 @@ export class FeedRepository {
                 `UPDATE feed_sources
          SET refreshing = 0, last_success_at = ?,
              last_http_status = ?, last_error_kind = NULL, last_error = NULL,
-             etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified),
+             etag = COALESCE(?, CASE WHEN ? = 304 THEN etag END),
+             last_modified = COALESCE(?, CASE WHEN ? = 304 THEN last_modified END),
              poll_interval_minutes = ?, next_poll_at = ? WHERE id = ?`,
             )
             .run(
                 completedAt,
                 input.httpStatus,
                 input.etag,
+                input.httpStatus,
                 input.lastModified,
+                input.httpStatus,
                 pollIntervalMinutes,
                 nextPollAt,
                 sourceId,
@@ -812,7 +814,7 @@ export class FeedRepository {
         return this.sqlite
             .prepare(
                 `SELECT feeds.title, feed_sources.feed_url AS feedUrl,
-                feed_sources.site_url AS siteUrl, feeds.folder_id AS folderId
+                COALESCE(feeds.site_url, feed_sources.site_url) AS siteUrl, feeds.folder_id AS folderId
          FROM feeds JOIN feed_sources ON feed_sources.id = feeds.source_id
          WHERE feeds.user_id = ? AND feed_sources.source_kind = 'published'
          ORDER BY feeds.title COLLATE NOCASE`,

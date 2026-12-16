@@ -87,7 +87,10 @@ describe("static demo data", () => {
     ).toHaveLength(1);
   });
 
-  it("explains that account management is unavailable without changing the demo session", async () => {
+  it("explains which actions are unavailable without changing the demo session", async () => {
+    await expect(demoApi.importOpml(new File(["<opml/>"], "feeds.opml"))).rejects.toThrow(
+      "OPML import is unavailable in the demo.",
+    );
     await expect(demoApi.changePassword("demo-password")).rejects.toThrow(
       "Account management is unavailable in the demo.",
     );

@@ -82,6 +82,61 @@ afterEach(async () => {
 });
 
 describe("publisher-aware polling over HTTP", () => {
+  it("keeps an in-flight response and old article links out of a replacement subscription", async () => {
+    const app = await reader();
+    const site = await publisher((path, response) => {
+      if (site.requests.length === 2) {
+        app.database.feeds.deleteFeed(1, old.id);
+        const replacement = app.database.feeds.createFeed(1, { feedUrl: `${site.origin}/new` });
+        app.refresh.request([replacement.id]);
+      }
+      response.end(rss().replace("News", path).replace("One", path));
+    });
+    const old = app.database.feeds.createFeed(1, { feedUrl: `${site.origin}/old` });
+    await app.check([old.id]);
+    const [article] = app.database.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!article) throw new Error("Missing original article");
+    await app.check([old.id]);
+    expect(app.database.feeds.listFeeds(1)).toMatchObject([{ title: "/new", totalCount: 2 }]);
+    expect(app.database.feeds.getFeed(1, old.id)).toBeNull();
+    expect(app.database.articles.getArticle(1, article.id)).toBeNull();
+  });
+
+  it("uses a validator only while it describes the current feed body", async () => {
+    const tags: (string | undefined)[] = [];
+    const site = await publisher((_path, response) => {
+      tags.push(response.req.headers["if-none-match"]);
+      if (tags.length === 2) response.writeHead(304).end();
+      else if (tags.length === 3) response.writeHead(200).end(rss().replace("One", "Edited"));
+      else if (response.req.headers["if-none-match"]) response.writeHead(304).end();
+      else response.writeHead(200, { ETag: '"v1"' }).end(rss());
+    });
+    const app = await reader();
+    const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
+    for (let i = 0; i < 4; i++) await app.check([feed.id]);
+    expect(tags).toEqual([undefined, '"v1"', '"v1"', undefined]);
+    expect(
+      app.database.articles.listArticlePage(1, { state: "all" }).articles.map((a) => a.title),
+    ).toEqual(["Two", "One"]);
+  });
+
+  it("resumes scheduled checks after the last reader unsubscribes during a refresh", async () => {
+    const app = await reader();
+    const site = await publisher((_path, response) => {
+      if (site.requests.length === 2) app.database.feeds.deleteFeed(1, feed.id);
+      response.end(rss());
+    });
+    const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
+    await app.check([feed.id]);
+    const [article] = app.database.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!article) throw new Error("Missing article");
+    app.database.articles.updateArticleState(1, article.id, { isSaved: true });
+    await app.check([feed.id]);
+    const returned = app.database.feeds.createFeed(1, { feedUrl: site.origin });
+    expect(returned.refreshing).toBe(false);
+    expect(app.database.feeds.getDueFeedIds("2099-01-01")).toContain(returned.id);
+  });
+
   it("reloads the full feed after unsubscribe removes all but one saved article", async () => {
     const origin = await publisher((_path, response) => {
       if (response.req.headers["if-none-match"] === '"v1"') {

@@ -1,5 +1,6 @@
 import { generateOpml, parseOpml } from "feedsmith";
 import type { Opml } from "feedsmith/types";
+import { inputs } from "../../../shared/api/inputs.js";
 import type { ImportResult } from "../../../shared/types.js";
 import { xFeedUrl } from "../../../shared/x.js";
 import type { QuotaService } from "../../quota.js";
@@ -42,6 +43,8 @@ export class OpmlService {
             this.feeds.listOpmlFeeds(userId).map((feed) => feed.feedUrl),
         );
 
+        const folders = this.folders.listOpmlFolders(userId);
+        const instances = nitterBaseUrls();
         const visit = (
             outlines: ParsedOutline[],
             parentId: number | null,
@@ -64,7 +67,7 @@ export class OpmlService {
                             );
                         }
                         const feedUrl =
-                            xFeedUrl(parsed.toString(), nitterBaseUrls()) ??
+                            xFeedUrl(parsed.toString(), instances) ??
                             parsed.toString();
                         if (existingUrls.has(feedUrl)) {
                             result.duplicates += 1;
@@ -72,7 +75,11 @@ export class OpmlService {
                             const feed = this.feeds.createFeed(userId, {
                                 title,
                                 feedUrl,
-                                siteUrl: outline.htmlUrl ?? null,
+                                siteUrl: outline.htmlUrl
+                                    ? (inputs.url.shape.url.safeParse(
+                                          outline.htmlUrl,
+                                      ).data ?? null)
+                                    : null,
                                 folderId: parentId,
                             });
                             existingUrls.add(feedUrl);
@@ -97,18 +104,17 @@ export class OpmlService {
 
                 const name =
                     outline.text.trim() || outline.title?.trim() || "Imported";
-                let folder = this.folders
-                    .listOpmlFolders(userId)
-                    .find(
-                        (candidate) =>
-                            candidate.name === name &&
-                            candidate.parentId === parentId,
-                    );
+                let folder = folders.find(
+                    (candidate) =>
+                        candidate.name === name &&
+                        candidate.parentId === parentId,
+                );
                 if (!folder) {
                     folder = this.folders.createFolder(userId, {
                         name,
                         parentId,
                     });
+                    folders.push(folder);
                 }
                 if (outline.outlines?.length) {
                     visit(outline.outlines, folder.id);
@@ -146,15 +152,14 @@ export class OpmlService {
             });
         }
 
+        const byParent = Map.groupBy(folders, (folder) => folder.parentId);
         const buildFolder = (
             folder: (typeof folders)[number],
         ): Opml.Outline<Date> => ({
             text: folder.name,
             title: folder.name,
             outlines: [
-                ...folders
-                    .filter((candidate) => candidate.parentId === folder.id)
-                    .map(buildFolder),
+                ...(byParent.get(folder.id) ?? []).map(buildFolder),
                 ...children(folder.id),
             ],
         });
@@ -163,9 +168,7 @@ export class OpmlService {
             head: { title: "feedfold subscriptions", dateCreated: new Date() },
             body: {
                 outlines: [
-                    ...folders
-                        .filter((folder) => folder.parentId === null)
-                        .map(buildFolder),
+                    ...(byParent.get(null) ?? []).map(buildFolder),
                     ...children(null),
                 ],
             },
