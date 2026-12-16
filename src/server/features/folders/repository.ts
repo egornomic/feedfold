@@ -7,7 +7,7 @@ import type {
     FolderSortDirection,
 } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
-import { now, visibleClause } from "../shared.js";
+import { nextIdSql, now, visibleClause } from "../shared.js";
 
 type FolderDetails = Omit<Folder, "unreadCount">;
 const folderColumns =
@@ -120,9 +120,9 @@ export class FolderRepository {
         const result = this.sqlite
             .prepare(
                 `INSERT INTO folders (
-           user_id, name, parent_id, position, sort_direction, created_at, updated_at
+           id, user_id, name, parent_id, position, sort_direction, created_at, updated_at
          ) VALUES (
-           ?, ?, ?, COALESCE(?, (
+           ${nextIdSql("folders")}, ?, ?, ?, COALESCE(?, (
              SELECT COALESCE(MAX(position), -1) + 1 FROM folders WHERE user_id = ?
            )), ?, ?, ?
          )`,

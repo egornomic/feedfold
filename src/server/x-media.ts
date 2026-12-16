@@ -1,8 +1,8 @@
+import { USER_AGENT } from "./feed-http.js";
 import { fetchPublic } from "./public-network.js";
 import type { QuotaService } from "./quota.js";
 
 const CACHE_TTL_MS = 60_000;
-const USER_AGENT = "feedfold/0.2 (+self-hosted feed reader)";
 
 export interface XPostMedia {
     url: string;

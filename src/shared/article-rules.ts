@@ -7,6 +7,23 @@ export type RuleArticle = Record<
 > &
     Pick<Article, "media">;
 
+export function ruleBehaviorChanged(rule: Rule, input: Partial<Rule>): boolean {
+    const next = { ...rule, ...input };
+    return (
+        next.enabled !== rule.enabled ||
+        next.action !== rule.action ||
+        next.feedId !== rule.feedId ||
+        next.folderId !== rule.folderId ||
+        next.conditionOperator !== rule.conditionOperator ||
+        next.conditions.length !== rule.conditions.length ||
+        next.conditions.some(
+            ({ field, pattern }, index) =>
+                field !== rule.conditions[index]?.field ||
+                pattern !== rule.conditions[index]?.pattern,
+        )
+    );
+}
+
 export function articleMatchesRule(
     article: RuleArticle,
     rule: Pick<Rule, "conditions" | "conditionOperator">,

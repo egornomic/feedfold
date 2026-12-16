@@ -218,7 +218,6 @@ export function VirtualArticles({
             virtuoso.current?.scrollIntoView({ index, align: "start" });
             return;
         }
-        // Index scrolling retries on resize and can undo a later manual scroll.
         // Let the list mount new rows before looking up the keyboard target.
         const frame = requestAnimationFrame(() => {
             const row = scroller?.querySelector(
@@ -227,7 +226,15 @@ export function VirtualArticles({
             if (row) {
                 row.scrollIntoView({ block: "start" });
             } else {
-                virtuoso.current?.scrollToIndex({ index, align: "start" });
+                // Use the virtual row's position once. An index scroll retries
+                // on resize and can override a newer manual scroll.
+                virtuoso.current?.scrollIntoView({
+                    index,
+                    calculateViewLocation: ({ itemTop }) => {
+                        scroller?.scrollTo({ top: itemTop });
+                        return null;
+                    },
+                });
             }
         });
         return () => cancelAnimationFrame(frame);
@@ -249,6 +256,9 @@ export function VirtualArticles({
             rowTop: number;
         } | null = null;
         let resizeFrame: number | null = null;
+        const list = expanded
+            ? scroller.querySelector<HTMLElement>('[role="list"]')
+            : null;
         const docking = new WeakMap<
             HTMLElement,
             { lead: number; radius: number }
@@ -413,10 +423,20 @@ export function VirtualArticles({
                 return;
             }
             const saved = anchor;
-            // Let Virtuoso commit the new measurements before correcting the reading
-            // anchor. Scrolling against its old sizes can evict the very row being read.
+            // Hold the reading position during the frame Virtuoso needs to
+            // measure the rows. Scrolling earlier can evict the visible article.
+            if (list && saved.element.isConnected) {
+                const delta =
+                    saved.top - saved.element.getBoundingClientRect().top;
+                if (Math.abs(delta) > 1) {
+                    list.style.translate = `0 ${delta}px`;
+                }
+            }
             resizeFrame = requestAnimationFrame(() => {
                 resizeFrame = null;
+                if (list) {
+                    list.style.translate = "";
+                }
                 intentUntil.current = 0;
                 if (saved.element.isConnected) {
                     scroller.scrollTop +=
@@ -473,6 +493,9 @@ export function VirtualArticles({
             clearTimeout(timer);
             if (resizeFrame !== null) {
                 cancelAnimationFrame(resizeFrame);
+                if (list) {
+                    list.style.translate = "";
+                }
             }
             resize.disconnect();
             mutations.disconnect();

@@ -55,6 +55,60 @@ function manuallyUnreadSharedArticle(
 }
 
 describe("shared feed sources", () => {
+  it("keeps personal website links out of other subscriptions and their OPML exports", async () => {
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    await auth.register("first-reader", "reader-password");
+    const other = await auth.register("second-reader", "reader-password");
+    if (!other) throw new Error("Missing second account");
+    const feedUrl = "https://example.test/feed";
+    const first = database.feeds.createFeed(1, { feedUrl, siteUrl: "https://one.test/" });
+    const second = database.feeds.createFeed(other.user.id, {
+      feedUrl,
+      siteUrl: "https://two.test/",
+    });
+    expect(second.siteUrl).toBe("https://two.test/");
+    database.feeds.updateFeed(other.user.id, second.id, { siteUrl: "https://new.test/" });
+    expect(database.feeds.getFeed(1, first.id)?.siteUrl).toBe("https://one.test/");
+    expect(database.opml.export(1)).toContain("https://one.test/");
+    expect(database.opml.export(other.user.id)).toContain("https://new.test/");
+  });
+
+  it("discards a late summary after a different reader replaces a deleted account", async () => {
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    const auth = new AuthService(database.auth, 20, { maxAccounts: 5 });
+    const subscribe = async (username: string) => {
+      const session = await auth.register(username, "reader-password");
+      if (!session) throw new Error("Missing reader");
+      const userId = session.user.id;
+      const feed = database.feeds.createFeed(userId, { feedUrl: "https://example.test/news" });
+      return { userId, feed };
+    };
+    const owner = await subscribe("owner");
+    const previous = await subscribe("previous");
+    publishSharedArticle(database, owner.feed.id);
+    const [article] = database.articles.listArticlePage(previous.userId, { state: "all" }).articles;
+    if (!article) throw new Error("Missing shared article");
+    const source = database.ai.getArticleForAi(previous.userId, article.id);
+    if (!source) throw new Error("Missing summary source");
+    expect(auth.deleteAccount(previous.userId)).toBe(true);
+    const current = await subscribe("current");
+    expect(database.articles.getArticle(current.userId, article.id)).not.toBeNull();
+    const result = database.ai.saveArticleAiSummary(previous.userId, article.id, source.revision, {
+      promptVersion: 1,
+      promptId: null,
+      sourceKind: "excerpt",
+      provider: "openai",
+      model: "test-model",
+      text: "Previous reader's summary",
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+    expect(result).toBeNull();
+    expect(database.ai.getArticleAiSummary(current.userId, article.id)).toBeNull();
+  });
+
   it("fetches and stores a public feed once while keeping delivery state account-specific", async () => {
     const database = new AppDatabase(":memory:");
     const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });

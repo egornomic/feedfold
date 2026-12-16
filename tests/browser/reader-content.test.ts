@@ -99,8 +99,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  for (const update of ["full text", "AI summary"] as const) {
-    it(`keeps the next article heading steady after loading ${update} above it`, async () => {
+  for (const [update, offscreen] of [
+    ["full text", false],
+    ["AI summary", false],
+    ["full text", true],
+  ] as const) {
+    const navigation = offscreen ? " (offscreen keyboard target)" : "";
+    it(`keeps the next article heading steady after loading ${update} above it${navigation}`, async () => {
       const id = 4;
       database.connection
         .prepare(
@@ -124,6 +129,12 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       const page = await open("expanded");
       try {
         for (let activeId = 1; activeId <= id; activeId++) {
+          if (offscreen && activeId === id) {
+            await surface(page).evaluate((element) => {
+              element.scrollTop = 0;
+            });
+            await page.locator(`[data-article-id="${id}"]`).waitFor({ state: "detached" });
+          }
           await page.keyboard.press("j");
           await expect
             .poll(() =>
@@ -140,7 +151,9 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           await new Promise(requestAnimationFrame);
           await new Promise(requestAnimationFrame);
         });
-        const before = await next.evaluate((element) => element.getBoundingClientRect().top);
+        const headingTop = () => next.evaluate((element) => element.getBoundingClientRect().top);
+        const before = await headingTop();
+        const displacement = async () => Math.abs((await headingTop()) - before);
         await page.keyboard.press(update === "full text" ? "w" : "m");
         const changedArticle = page.locator(`[data-article-id="${id}"]`);
         await expect
@@ -156,13 +169,10 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           )
           .toBe(update === "full text" ? 30 : 20);
         // Content rendering and the observer's scroll correction finish in separate frames.
-        await expect
-          .poll(async () =>
-            Math.abs(
-              (await next.evaluate((element) => element.getBoundingClientRect().top)) - before,
-            ),
-          )
-          .toBeLessThan(2);
+        await expect.poll(displacement).toBeLessThan(2);
+        // A later list measurement must not undo the scroll correction.
+        await settle(page);
+        expect(await displacement()).toBeLessThan(2);
       } finally {
         await page.close();
       }

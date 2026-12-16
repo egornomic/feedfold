@@ -34,7 +34,7 @@ function configuredPublicOrigin(value: string | undefined): string | undefined {
         origin.protocol !== "https:" &&
         origin.hostname !== "localhost" &&
         origin.hostname !== "127.0.0.1" &&
-        origin.hostname !== "::1"
+        origin.hostname !== "[::1]"
     ) {
         throw new Error(
             "FEEDFOLD_PUBLIC_ORIGIN must use HTTPS unless it is localhost",

@@ -61,7 +61,7 @@ export class FolderService {
                 input.parentId !== undefined &&
                 input.parentId !== existing.parentId
             ) {
-                this.rules.recomputeRulesForAllArticles(userId);
+                this.rules.recomputeFolderRules(userId);
             }
             return this.repository.getFolder(userId, id);
         })();
@@ -71,7 +71,7 @@ export class FolderService {
         return this.sqlite.transaction(() => {
             const deleted = this.repository.deleteFolder(userId, id);
             if (deleted) {
-                this.rules.recomputeRulesForAllArticles(userId);
+                this.rules.recomputeFolderRules(userId);
             }
             return deleted;
         })();

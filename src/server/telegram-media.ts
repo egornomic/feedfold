@@ -1,4 +1,4 @@
-import { fetchFeed, readFeedResponse } from "./feed-http.js";
+import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import type { QuotaService } from "./quota.js";
 import {
     parseTelegramPostMedia,
@@ -6,7 +6,6 @@ import {
     telegramPostEmbedUrl,
 } from "./telegram-feed.js";
 
-const USER_AGENT = "feedfold/0.1 (+self-hosted feed reader)";
 const CACHE_TTL_MS = 60_000;
 
 interface CachedTelegramMedia {

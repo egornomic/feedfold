@@ -24,7 +24,7 @@ export class FeedService {
         private readonly sqlite: Sqlite.Database,
         private readonly repository: FeedRepository,
         private readonly folders: FolderRepository,
-        private readonly articles: ArticleRepository,
+        articles: ArticleRepository,
         private readonly rules: RuleRepository,
         private readonly servicePolicy: ServicePolicy,
         private readonly quotas: QuotaService,
@@ -232,15 +232,14 @@ export class FeedService {
                         "a separate feed for another source.",
                 );
             }
-            const updated = this.repository.updateFeed(userId, existing, input);
-            if (updated.folderId !== existing.folderId) {
-                this.rules.recomputeRulesForFeedArticles(
-                    userId,
-                    id,
-                    this.articles.listFeedArticleIds(id),
-                );
+            this.repository.updateFeed(userId, existing, input);
+            if (
+                input.folderId !== undefined &&
+                input.folderId !== existing.folderId
+            ) {
+                this.rules.recomputeFolderRules(userId, id);
             }
-            return updated;
+            return this.repository.getFeed(userId, id);
         })();
     }
 
