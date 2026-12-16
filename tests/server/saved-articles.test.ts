@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,6 +82,17 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
 }
 
 describe("account-owned Saved", () => {
+  it("keeps saved essays from removed subscriptions in the recovery database", async () => {
+    const { database, feed, request, saved } = await savedReader();
+    expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);
+    const before = await saved();
+    expect(before).toHaveLength(2);
+    database.connection.exec(
+      await readFile(new URL("../../scripts/sanitize-youtube-backup.sql", import.meta.url), "utf8"),
+    );
+    expect(await saved()).toEqual(before);
+  });
+
   it("keeps the full feed for a paused subscriber when another reader removes a save", async () => {
     const { database, stranger, feed, articles, request } = await savedReader();
     const paused = database.feeds.createFeed(stranger.user.id, {
