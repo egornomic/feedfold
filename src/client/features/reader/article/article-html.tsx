@@ -5,7 +5,6 @@ import {
     useCallback,
     useEffect,
     useLayoutEffect,
-    useMemo,
     useRef,
     useState,
 } from "react";
@@ -63,6 +62,17 @@ export const ArticleHtml = memo(function ArticleHtml({
         Array<{ block: HTMLPreElement; wrapper: HTMLDivElement }>
     >([]);
 
+    useLayoutEffect(() => {
+        // Set image loading before the browser starts fetching a long post.
+        const template = document.createElement("template");
+        template.innerHTML = sanitizedHtml;
+        for (const image of template.content.querySelectorAll("img")) {
+            image.loading = "lazy";
+            image.decoding = "async";
+        }
+        containerRef.current?.replaceChildren(template.content);
+    }, [sanitizedHtml]);
+
     useEffect(() => {
         const container = containerRef.current;
         if (!sanitizedHtml || !container) {
@@ -112,7 +122,7 @@ export const ArticleHtml = memo(function ArticleHtml({
 
     useLayoutEffect(() => {
         if (!sanitizedHtml.includes("<pre")) {
-            setCodeBlocks([]);
+            setCodeBlocks((current) => (current.length ? [] : current));
             return;
         }
         const blocks = Array.from(
@@ -231,20 +241,10 @@ export const ArticleHtml = memo(function ArticleHtml({
         };
     }, [sanitizedHtml, openImage]);
 
-    const article = useMemo(
-        () =>
-            createElement("div", {
-                ref: containerRef,
-                className,
-                dangerouslySetInnerHTML: { __html: sanitizedHtml },
-            }),
-        [className, sanitizedHtml],
-    );
-
     return createElement(
         Fragment,
         null,
-        article,
+        createElement("div", { ref: containerRef, className }),
         ...codeBlocks.map(({ block, wrapper }, index) =>
             createPortal(
                 createElement(CopyCodeButton, {

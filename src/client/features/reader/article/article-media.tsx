@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Article } from "../../../../shared/types";
 import { xPostId } from "../../../../shared/x";
@@ -206,6 +206,27 @@ export function TelegramPostMedia({ article }: { article: Article }) {
 
 export function ArticleMediaPlayer({ article }: { article: Article }) {
     const media = article.media;
+    const player = useRef<HTMLDivElement>(null);
+    const [ready, setReady] = useState(!media?.thumbnailUrl);
+    useEffect(() => {
+        const element = player.current;
+        if (!element || ready) {
+            return;
+        }
+        // The single-article reader prepares the next player in advance.
+        if (!element.closest(".expanded-stream")) {
+            setReady(true);
+            return;
+        }
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry?.isIntersecting) {
+                observer.disconnect();
+                setReady(true);
+            }
+        });
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [ready]);
     const [interactive, setInteractive] = useState(false);
     const [loaded, setLoaded] = useState(false);
     if (!media) {
@@ -215,20 +236,22 @@ export function ArticleMediaPlayer({ article }: { article: Article }) {
         ? `${media.embedUrl}?autoplay=1&playsinline=1`
         : media.embedUrl;
     return (
-        <div className={`article-media-player ${media.type}`}>
-            <iframe
-                src={playerUrl}
-                onLoad={() => setLoaded(true)}
-                title={`Play ${article.title}`}
-                loading="lazy"
-                referrerPolicy="strict-origin-when-cross-origin"
-                allow={
-                    "accelerometer; autoplay; clipboard-write; " +
-                    "encrypted-media; gyroscope; picture-in-picture; " +
-                    "web-share"
-                }
-                allowFullScreen
-            />
+        <div ref={player} className={`article-media-player ${media.type}`}>
+            {ready || interactive ? (
+                <iframe
+                    src={playerUrl}
+                    onLoad={() => setLoaded(true)}
+                    title={`Play ${article.title}`}
+                    loading="lazy"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow={
+                        "accelerometer; autoplay; clipboard-write; " +
+                        "encrypted-media; gyroscope; picture-in-picture; " +
+                        "web-share"
+                    }
+                    allowFullScreen
+                />
+            ) : null}
             {!loaded && media.thumbnailUrl ? (
                 <img
                     className="article-media-preview"

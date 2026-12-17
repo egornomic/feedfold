@@ -150,9 +150,13 @@ export class ArticleRepository {
             ? "MIN(feed_articles.feed_id) AS feedId, feed_articles.saved_at AS sortAt"
             : `feed_articles.feed_id AS feedId, ${articleDateSql} AS sortAt,
                feeds.source_id AS sourceId, feeds.folder_id AS folderId, feeds.sort_direction AS sortDirection`;
+        const contentSize =
+            query.includeContent && query.anchorId === undefined
+                ? ", coalesce(octet_length(articles.feed_content_html), 0) + coalesce(octet_length(articles.content_html), 0) AS contentBytes"
+                : "";
         const positions = this.sqlite
             .prepare(
-                `SELECT articles.id, ${orderColumns}
+                `SELECT articles.id, ${orderColumns}${contentSize}
              FROM ${articleSource(savedOrder)}
              JOIN articles ON articles.id = feed_articles.article_id
              WHERE ${where.join(" AND ")}
@@ -160,6 +164,7 @@ export class ArticleRepository {
             )
             .all(...values) as Array<{
             id: number;
+            contentBytes: number | undefined;
             sortAt: string | null;
             feedId: number | null;
             sourceId: number;
@@ -179,8 +184,17 @@ export class ArticleRepository {
         const orderFeed = articleOrdering(defaults, folders);
         const posts = recentSourcePosts(this.sqlite, now());
         const entries = positions.map(
-            ({ id, feedId, sortAt, sourceId, folderId, sortDirection }) => ({
+            ({
                 id,
+                feedId,
+                sortAt,
+                sourceId,
+                folderId,
+                sortDirection,
+                contentBytes,
+            }) => ({
+                id,
+                contentBytes,
                 feedId,
                 sortAt:
                     sortAt === null

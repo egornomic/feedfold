@@ -1,5 +1,7 @@
 import type { Article } from "../../../../shared/types.js";
 
+const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+
 export function articleDate(article: Article): string {
     const value = article.publishedAt ?? article.discoveredAt;
     if (!value) {
@@ -7,9 +9,6 @@ export function articleDate(article: Article): string {
     }
     const date = new Date(value);
     const seconds = Math.round((date.getTime() - Date.now()) / 1000);
-    const formatter = new Intl.RelativeTimeFormat(undefined, {
-        numeric: "auto",
-    });
     const ranges: Array<[Intl.RelativeTimeFormatUnit, number]> = [
         ["year", 31_536_000],
         ["month", 2_592_000],

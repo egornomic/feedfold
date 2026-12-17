@@ -18,6 +18,7 @@ import {
     useCallback,
     useContext,
     useEffect,
+    useMemo,
     useState,
 } from "react";
 import type { Feed } from "../../../shared/types";
@@ -110,6 +111,16 @@ export function FeedDragProvider({
     const movingFeedId = drag.phase === "moving" ? drag.feed.id : null;
     const focusAfterMove = drag.phase === "idle" ? drag.focusAfterMove : null;
 
+    const dragState = useMemo(
+        () => ({
+            draggedFeed,
+            movingFeedId,
+            focusAfterMove,
+            clearFocusAfterMove,
+        }),
+        [draggedFeed, movingFeedId, focusAfterMove, clearFocusAfterMove],
+    );
+
     return (
         <DragDropProvider
             sensors={sensors}
@@ -151,16 +162,7 @@ export function FeedDragProvider({
                 }
             }}
         >
-            <FeedDragContext
-                value={{
-                    draggedFeed,
-                    movingFeedId,
-                    focusAfterMove,
-                    clearFocusAfterMove,
-                }}
-            >
-                {children}
-            </FeedDragContext>
+            <FeedDragContext value={dragState}>{children}</FeedDragContext>
         </DragDropProvider>
     );
 }

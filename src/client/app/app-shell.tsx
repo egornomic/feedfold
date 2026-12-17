@@ -218,9 +218,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         }
     }, [route.route, setNavOpen]);
 
-    const loading =
-        !bootstrap ||
-        (route.view === "reader" && !queue.loadedReaderRoute && !queue.error);
+    const loading = !bootstrap;
     const previousPage = useRef<string | null>(null);
     useLayoutEffect(() => {
         if (loading) {
@@ -242,6 +240,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         }
     }, [loading, route.route.kind]);
 
+    const { current, selectScope: selectRoute, readerRoute } = route;
     const selectScope = useCallback(
         (
             feedId: number | null,
@@ -252,17 +251,16 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 state,
                 feedId,
                 folderId,
-                route.readerRoute.search,
+                readerRoute.search,
             );
-            if (appRoutePath(route.current()) === appRoutePath(nextRoute)) {
+            if (appRoutePath(current()) === appRoutePath(nextRoute)) {
                 setNavOpen(false);
                 return;
             }
-            route.selectScope(feedId, folderId, state);
+            selectRoute(feedId, folderId, state);
             setNavOpen(false);
-            void dataResource.loadBootstrap();
         },
-        [dataResource, route, setNavOpen],
+        [current, readerRoute.search, selectRoute, setNavOpen],
     );
 
     const navigateTo = useCallback(

@@ -12,8 +12,6 @@ import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeh
 import { LinkifiedText } from "../article/linkified-text";
 import { VirtualArticles } from "./virtual-articles";
 
-const warmedThumbnails = new Set<string>();
-
 function ArticleListThumbnail({ imageUrl }: { imageUrl: string | null }) {
     const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
         "loading",
@@ -26,6 +24,7 @@ function ArticleListThumbnail({ imageUrl }: { imageUrl: string | null }) {
                 src={articleThumbnailUrl(imageUrl)}
                 alt=""
                 loading="lazy"
+                decoding="async"
                 data-status={status}
                 onLoad={() => setStatus("loaded")}
                 onError={() => setStatus("failed")}
@@ -115,23 +114,6 @@ export function ArticleList({
             hasMore={hasMore}
             loadingMore={loadingMore}
             onLoadMore={onLoadMore}
-            onRangeChanged={({ endIndex }) => {
-                // Start downloading thumbnails just beyond the visible rows.
-                for (const { imageUrl } of articles.slice(
-                    endIndex + 1,
-                    endIndex + 21,
-                )) {
-                    if (!imageUrl) {
-                        continue;
-                    }
-                    const url = articleThumbnailUrl(imageUrl);
-                    if (warmedThumbnails.has(url)) {
-                        continue;
-                    }
-                    warmedThumbnails.add(url);
-                    new Image().src = url;
-                }
-            }}
         >
             {(article) => (
                 <div

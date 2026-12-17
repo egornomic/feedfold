@@ -52,7 +52,10 @@ type ResourceId = { id: number };
 type Operation<Payload, Result> = { input: Payload; output: Result };
 
 interface ApiOperations {
-    session: Operation<undefined, { user: SessionUser }>;
+    session: Operation<
+        undefined,
+        { user: SessionUser; readerVersion?: string }
+    >;
     login: Operation<AuthInput<"loginCredentials">, { user: SessionUser }>;
     register: Operation<
         AuthInput<"registrationCredentials">,

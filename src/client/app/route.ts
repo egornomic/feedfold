@@ -351,6 +351,6 @@ export function useAppRoute(basePath: string): AppRouteController {
         returnToContextArticle,
         returnToArticleList,
         articleContext,
-        current: () => currentRoute.current,
+        current: useCallback(() => currentRoute.current, []),
     };
 }

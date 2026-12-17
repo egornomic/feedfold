@@ -226,6 +226,7 @@ describe("passkey authentication", () => {
         },
         sessionStatus: 200,
         sessionBody: {
+          readerVersion: expect.any(String),
           user: {
             id: expect.stringMatching(/^[a-f0-9]{32}$/),
             username: "passkey-reader",

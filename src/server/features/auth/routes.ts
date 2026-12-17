@@ -116,9 +116,11 @@ export async function authRoutes(
         authService,
         configuredOrigin,
         beforeDeleteAccount,
+        readerVersion,
     }: {
         authService: AuthService;
         configuredOrigin?: string;
+        readerVersion: (id: number) => string;
         beforeDeleteAccount?: (userId: number) => Promise<void>;
     },
 ): Promise<void> {
@@ -309,7 +311,10 @@ export async function authRoutes(
         if (!user) {
             return reply.code(401).send({ error: "Sign in to continue." });
         }
-        return { user: authService.publicUser(user) };
+        return {
+            user: authService.publicUser(user),
+            readerVersion: readerVersion(user.id),
+        };
     });
 
     app.post("/api/auth/logout", async (request, reply) => {

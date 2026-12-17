@@ -189,16 +189,16 @@ export function useArticleEnrichment({
                 }
                 const html = fullArticle.feedContentHtml;
                 if (html?.includes("<img")) {
-                    // Load images with the text. Keep lazy images deferred
-                    // until the reader scrolls to them.
-                    const parsed = new DOMParser().parseFromString(
-                        html,
-                        "text/html",
-                    );
-                    for (const source of parsed.querySelectorAll<HTMLImageElement>(
-                        "img:not([loading='lazy' i])",
-                    )) {
+                    // Only the lead image can be visible on opening a long post.
+                    const template = document.createElement("template");
+                    template.innerHTML = html;
+                    const source =
+                        template.content.querySelector<HTMLImageElement>(
+                            "img:not([loading='lazy' i])",
+                        );
+                    if (source) {
                         const image = new Image();
+                        image.fetchPriority = "low";
                         image.sizes = source.sizes;
                         image.srcset = source.srcset;
                         image.src = source.src;
@@ -241,7 +241,7 @@ export function useArticleEnrichment({
         const active = Math.max(0, queue.activeArticleIndex);
         for (const article of queue.articles.slice(
             Math.max(0, active - 1),
-            active + 3,
+            queue.activeArticleIndex < 0 ? 1 : active + 3,
         )) {
             void loadFullArticle(article);
         }

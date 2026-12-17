@@ -6,6 +6,7 @@ import {
     useCallback,
     useEffect,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
 } from "react";
@@ -13,7 +14,6 @@ import {
     type ContextProp,
     type ItemProps,
     type ListProps,
-    type ListRange,
     Virtuoso,
     type VirtuosoHandle,
 } from "react-virtuoso";
@@ -43,6 +43,8 @@ function ArticleRow({
     retained,
     ...props
 }: RowProps) {
+    const { renderArticle } = context;
+    const content = useMemo(() => renderArticle(item), [renderArticle, item]);
     return (
         <li
             {...props}
@@ -52,7 +54,7 @@ function ArticleRow({
             aria-posinset={props["data-item-index"] + 1}
             aria-setsize={context.articles.length}
         >
-            {context.renderArticle(item)}
+            {content}
         </li>
     );
 }
@@ -166,7 +168,6 @@ export function VirtualArticles({
     loadingMore,
     loadMoreError,
     onLoadMore,
-    onRangeChanged,
     children,
 }: {
     articles: Article[];
@@ -181,7 +182,6 @@ export function VirtualArticles({
     loadingMore: boolean;
     loadMoreError: boolean;
     onLoadMore: () => void;
-    onRangeChanged?: (range: ListRange) => void;
     children: (article: Article) => ReactNode;
 }) {
     const virtuoso = useRef<VirtuosoHandle>(null);
@@ -414,12 +414,12 @@ export function VirtualArticles({
                 }
                 heights.set(entry.target, height);
             }
-            if (
-                !changed ||
-                !latest.current.enabled ||
-                !anchor ||
-                resizeFrame !== null
-            ) {
+            // The browser has laid out newly mounted rows by this point.
+            if (!anchor) {
+                measure();
+                return;
+            }
+            if (!changed || !latest.current.enabled || resizeFrame !== null) {
                 return;
             }
             const saved = anchor;
@@ -471,9 +471,6 @@ export function VirtualArticles({
                     resize.observe(row);
                     observed.add(row);
                 }
-            }
-            if (!anchor) {
-                measure();
             }
         };
         const mutations = new MutationObserver(observe);
@@ -612,9 +609,13 @@ export function VirtualArticles({
                     ),
                 [],
             )}
-            minOverscanItemCount={expanded ? 1 : 0}
-            increaseViewportBy={{ top: 500, bottom: 700 }}
-            {...(onRangeChanged ? { rangeChanged: onRangeChanged } : {})}
+            // Keep the last row and its footer mounted when scrolling past it.
+            minOverscanItemCount={expanded ? { top: 1, bottom: 0 } : 0}
+            increaseViewportBy={
+                expanded
+                    ? { top: 500, bottom: 1000 }
+                    : { top: 300, bottom: 400 }
+            }
             endReached={() => {
                 if (!loadMoreError) {
                     loadMore();

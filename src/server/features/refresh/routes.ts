@@ -84,7 +84,10 @@ export async function refreshRoutes(
         stream.once("close", cleanup);
         stream.once("finish", cleanup);
         stream.once("error", cleanup);
-        writeEvent(stream, "event: connected\ndata: ready\n\n");
+        writeEvent(
+            stream,
+            `event: connected\ndata: ${refreshService.readerVersion(accountId)}\n\n`,
+        );
     });
 
     app.post("/api/refresh", async (request) => {
