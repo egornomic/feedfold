@@ -7,7 +7,7 @@ import {
     articleLabel,
     mediaTypeLabel,
 } from "../article/article-format";
-import { articleThumbnailUrl } from "../article/article-image-url";
+import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
 import { LinkifiedText } from "../article/linkified-text";
 import { VirtualArticles } from "./virtual-articles";
@@ -27,7 +27,7 @@ function ArticleListThumbnail({
         return (
             <img
                 className="article-card-image"
-                src={articleThumbnailUrl(imageUrl)}
+                src={articleImageUrl(imageUrl)}
                 alt=""
                 referrerPolicy="no-referrer"
                 loading={first ? "eager" : "lazy"}

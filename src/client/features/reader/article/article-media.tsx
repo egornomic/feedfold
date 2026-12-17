@@ -9,12 +9,52 @@ import {
     telegramArticleMediaQuery,
     xArticleMediaQuery,
 } from "../../../api/query";
-import { articleImageUrl, articleThumbnailUrl } from "./article-image-url";
+import { articleImageUrl } from "./article-image-url";
 import {
     ImageLightbox,
     type ImageLightboxItem,
     type ImageLightboxState,
 } from "./image-lightbox";
+
+function PendingMedia({ article }: { article: Article }) {
+    return article.imageUrl ? (
+        <div className="article-media-placeholder" aria-busy="true" />
+    ) : null;
+}
+
+function ArticleVideo({
+    media,
+    label,
+    className,
+}: {
+    media: {
+        sourceUrl: string;
+        posterUrl: string | null;
+        aspectRatio: number | null;
+    };
+    label: string;
+    className?: string;
+}) {
+    return (
+        // biome-ignore lint/a11y/useMediaCaption: Remote media has no caption tracks.
+        <video
+            className={className}
+            src={articleImageUrl(media.sourceUrl)}
+            poster={
+                media.posterUrl ? articleImageUrl(media.posterUrl) : undefined
+            }
+            aria-label={label}
+            style={
+                media.aspectRatio
+                    ? { aspectRatio: media.aspectRatio }
+                    : undefined
+            }
+            controls
+            playsInline
+            preload={media.posterUrl ? "none" : "metadata"}
+        />
+    );
+}
 
 export function XPostVideo({
     article,
@@ -36,7 +76,8 @@ export function XPostVideo({
     }, [article.feedContentHtml, targetId]);
 
     if (mediaQuery.isPending) {
-        return null;
+        const pending = <PendingMedia article={article} />;
+        return portalTarget ? createPortal(pending, portalTarget) : pending;
     }
     const isQuotedPostVideo = xPostId(article.url) !== postId;
     if (mediaQuery.isError) {
@@ -66,28 +107,14 @@ export function XPostVideo({
     }
 
     const video = (
-        // biome-ignore lint/a11y/useMediaCaption: X does not expose captions.
-        <video
+        <ArticleVideo
             className="x-video-player"
-            src={articleImageUrl(mediaQuery.data.sourceUrl)}
-            poster={
-                mediaQuery.data.posterUrl
-                    ? articleImageUrl(mediaQuery.data.posterUrl)
-                    : undefined
-            }
-            aria-label={
+            media={mediaQuery.data}
+            label={
                 isQuotedPostVideo
                     ? "X video from quoted post"
                     : `X video from ${article.author ?? "this post"}`
             }
-            style={
-                mediaQuery.data.aspectRatio
-                    ? { aspectRatio: mediaQuery.data.aspectRatio }
-                    : undefined
-            }
-            controls
-            playsInline
-            preload="metadata"
         />
     );
     return portalTarget ? createPortal(video, portalTarget) : video;
@@ -97,12 +124,7 @@ export function TelegramPostMedia({ article }: { article: Article }) {
     const mediaQuery = useQuery(telegramArticleMediaQuery(article.id));
     const [lightbox, setLightbox] = useState<ImageLightboxState | null>(null);
     if (mediaQuery.isPending) {
-        return article.imageUrl ? (
-            <div
-                className="telegram-media-gallery is-pending"
-                aria-busy="true"
-            />
-        ) : null;
+        return <PendingMedia article={article} />;
     }
     if (mediaQuery.isError) {
         return (
@@ -146,9 +168,6 @@ export function TelegramPostMedia({ article }: { article: Article }) {
                         `Telegram post ${item.kind} ` +
                         `${index + 1} of ` +
                         `${mediaQuery.data.items.length}`;
-                    const style = item.aspectRatio
-                        ? { aspectRatio: item.aspectRatio }
-                        : undefined;
                     if (item.kind === "image") {
                         const galleryIndex = mediaQuery.data.items
                             .slice(0, index)
@@ -181,20 +200,10 @@ export function TelegramPostMedia({ article }: { article: Article }) {
                         );
                     }
                     return (
-                        // biome-ignore lint/a11y/useMediaCaption: Telegram has no captions.
-                        <video
+                        <ArticleVideo
                             key={item.sourceUrl}
-                            src={articleImageUrl(item.sourceUrl)}
-                            poster={
-                                item.posterUrl
-                                    ? articleImageUrl(item.posterUrl)
-                                    : undefined
-                            }
-                            aria-label={label}
-                            style={style}
-                            controls
-                            playsInline
-                            preload={item.posterUrl ? "none" : "metadata"}
+                            media={item}
+                            label={label}
                         />
                     );
                 })}
@@ -252,9 +261,10 @@ export function ArticleMediaPlayer({ article }: { article: Article }) {
             {!loaded && media.thumbnailUrl ? (
                 <img
                     className="article-media-preview"
+                    referrerPolicy="no-referrer"
                     decoding="async"
                     onError={() => setReady(true)}
-                    src={articleThumbnailUrl(media.thumbnailUrl)}
+                    src={articleImageUrl(media.thumbnailUrl)}
                     alt=""
                 />
             ) : null}

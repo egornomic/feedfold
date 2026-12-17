@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { FeedPreviewArticle } from "../../../shared/types";
-import { articleThumbnailUrl } from "../reader/article/article-image-url";
+import { articleImageUrl } from "../reader/article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../reader/article/article-thumbnail-placeholder";
 import "./feed-entries-preview.css";
 
@@ -72,11 +72,10 @@ export function FeedEntriesPreview({
                                 {article.imageUrl ? (
                                     <img
                                         className="feed-preview-article-image"
-                                        src={articleThumbnailUrl(
-                                            article.imageUrl,
-                                        )}
+                                        src={articleImageUrl(article.imageUrl)}
                                         alt=""
                                         loading="lazy"
+                                        referrerPolicy="no-referrer"
                                     />
                                 ) : (
                                     <span

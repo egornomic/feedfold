@@ -9,7 +9,6 @@ import {
     useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { readingImageUrl } from "./article-image-url.js";
 import { CopyCodeButton } from "./code-block.js";
 import {
     ImageLightbox,
@@ -88,7 +87,6 @@ export const ArticleHtml = memo(function ArticleHtml({
             ) {
                 continue;
             }
-            image.dataset.originalSrc = image.src;
             if (
                 !image.hasAttribute("height") &&
                 (image === template.content.firstElementChild ||
@@ -102,9 +100,8 @@ export const ArticleHtml = memo(function ArticleHtml({
                 image.addEventListener("load", clearSize, { once: true });
                 image.addEventListener("error", clearSize, { once: true });
             }
-            if (typeof IntersectionObserver === "undefined") {
-                image.src = readingImageUrl(image);
-            } else {
+            if (typeof IntersectionObserver !== "undefined") {
+                image.dataset.originalSrc = image.src;
                 pending.push(image);
                 image.removeAttribute("src");
             }
@@ -120,7 +117,10 @@ export const ArticleHtml = memo(function ArticleHtml({
                         const image = entry.target as HTMLImageElement;
                         observer.unobserve(image);
                         image.loading = "eager";
-                        image.src = readingImageUrl(image);
+                        if (image.dataset.originalSrc) {
+                            image.src = image.dataset.originalSrc;
+                            delete image.dataset.originalSrc;
+                        }
                     }
                 }
             },
