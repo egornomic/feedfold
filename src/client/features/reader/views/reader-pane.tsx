@@ -27,9 +27,11 @@ import {
 } from "../../../ui/motion";
 import type { FeedActionHandler } from "../../feeds/feed-management";
 import { ArticleActions } from "../article/article-action-bar";
-import type {
-    ArticleSummaryViewState,
-    ArticleTranslationViewState,
+import {
+    type ArticleSummaryViewState,
+    type ArticleTranslationViewState,
+    EMPTY_ARTICLE_SUMMARY_STATE,
+    EMPTY_ARTICLE_TRANSLATION_STATE,
 } from "../article/article-ai-state";
 import { ArticleDocument } from "../article/article-document";
 import {
@@ -107,6 +109,7 @@ interface PendingArticleNavigation {
 
 export function ReaderPane({
     article,
+    nextArticle,
     focusHeading,
     onFocusHeading,
     contentLoaded,
@@ -136,6 +139,7 @@ export function ReaderPane({
     onFilterSelection,
 }: {
     article: Article | null;
+    nextArticle: Article | undefined;
     focusHeading: number | undefined;
     onFocusHeading: () => void;
     contentLoaded: boolean;
@@ -181,6 +185,28 @@ export function ReaderPane({
     const [surfaces, setSurfaces] = useState<MotionSurface[]>(() =>
         snapshot ? [createSurface(snapshot)] : [],
     );
+    const hasSurface = (id: number) =>
+        surfaces.some(({ snapshot }) => snapshot.article.id === id);
+    // When going back, unmount the outgoing player to stop playback
+    // before preparing a fresh player for that article.
+    const nextVideo =
+        nextArticle?.media && !hasSurface(nextArticle.id) ? nextArticle : null;
+    const [prepared, setPrepared] = useState<MotionSurface | null>(null);
+    useEffect(() => {
+        setPrepared(
+            nextVideo
+                ? createSurface({
+                      article: nextVideo,
+                      contentLoaded: true,
+                      contentError: null,
+                      fullContentVisible: false,
+                      summaryState: EMPTY_ARTICLE_SUMMARY_STATE,
+                      translationState: EMPTY_ARTICLE_TRANSLATION_STATE,
+                  })
+                : null,
+        );
+    }, [nextVideo]);
+
     const surfacesRef = useRef(surfaces);
     const activeSurfaceRef = useRef(surfaces[0] ?? null);
     const activeSurface = activeSurfaceRef.current?.snapshot ?? null;
@@ -728,6 +754,12 @@ export function ReaderPane({
             onFilterSelection={onFilterSelection}
         />
     );
+    // Keep the same key and parent when the prepared article becomes
+    // active. Moving its iframe to another parent would reload YouTube.
+    const layers =
+        prepared && !hasSurface(prepared.snapshot.article.id)
+            ? [...surfaces, prepared]
+            : surfaces;
     const activeTitleId = `article-${activeSurface.article.id}-title`;
 
     return (
@@ -790,14 +822,17 @@ export function ReaderPane({
                 </div>
             </div>
             <div className="article-swipe-stage">
-                {surfaces.map((surface) => {
+                {layers.map((surface) => {
                     const active = surface === activeSurfaceRef.current;
                     return (
                         <motion.div
                             ref={active ? activeLayerRef : undefined}
                             className={
-                                "article-swipe-layer " +
-                                `${active ? "is-active" : "is-outgoing"}`
+                                active
+                                    ? "article-swipe-layer is-active"
+                                    : surface === prepared
+                                      ? "article-preload"
+                                      : "article-swipe-layer is-outgoing"
                             }
                             key={surface.snapshot.article.id}
                             style={{

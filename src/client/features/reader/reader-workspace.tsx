@@ -284,6 +284,13 @@ export function ReaderWorkspace({
                         />
                         <ReaderPane
                             article={queue.activeArticle}
+                            nextArticle={
+                                readerOpen
+                                    ? queue.articles[
+                                          queue.activeArticleIndex + 1
+                                      ]
+                                    : undefined
+                            }
                             focusHeading={
                                 readerOpen &&
                                 !route.pending &&
