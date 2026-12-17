@@ -9,7 +9,7 @@ import {
     telegramArticleMediaQuery,
     xArticleMediaQuery,
 } from "../../../api/query";
-import { articleImageUrl } from "./article-image-url";
+import { articleImageUrl, articleThumbnailUrl } from "./article-image-url";
 import {
     ImageLightbox,
     type ImageLightboxItem,
@@ -207,6 +207,7 @@ export function TelegramPostMedia({ article }: { article: Article }) {
 export function ArticleMediaPlayer({ article }: { article: Article }) {
     const media = article.media;
     const [interactive, setInteractive] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     if (!media) {
         return null;
     }
@@ -217,6 +218,7 @@ export function ArticleMediaPlayer({ article }: { article: Article }) {
         <div className={`article-media-player ${media.type}`}>
             <iframe
                 src={playerUrl}
+                onLoad={() => setLoaded(true)}
                 title={`Play ${article.title}`}
                 loading="lazy"
                 referrerPolicy="strict-origin-when-cross-origin"
@@ -227,6 +229,13 @@ export function ArticleMediaPlayer({ article }: { article: Article }) {
                 }
                 allowFullScreen
             />
+            {!loaded && media.thumbnailUrl ? (
+                <img
+                    className="article-media-preview"
+                    src={articleThumbnailUrl(media.thumbnailUrl)}
+                    alt=""
+                />
+            ) : null}
             {!interactive ? (
                 <button
                     className="article-media-swipe-surface"

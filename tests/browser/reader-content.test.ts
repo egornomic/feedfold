@@ -179,6 +179,30 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     });
   }
 
+  it("opens the next video with its player ready and stops it when going back", async () => {
+    const page = await open("magazine");
+    try {
+      await page.locator(".article-open-button").first().click();
+      const player = page.locator(".article-media-player iframe");
+      const frame = await (await player.elementHandle())?.contentFrame();
+      if (!frame) throw new Error("Missing player frame");
+      const video = frame.locator("video");
+      await expect
+        .poll(() => video.evaluate((node: HTMLVideoElement) => node.readyState))
+        .toBeGreaterThan(1);
+      expect(await player.isVisible()).toBe(false);
+
+      await page.keyboard.press("j");
+      await player.waitFor({ state: "visible" });
+      expect(frame.isDetached()).toBe(false);
+      expect(await video.evaluate((node: HTMLVideoElement) => node.readyState)).toBeGreaterThan(1);
+      await page.keyboard.press("k");
+      await expect.poll(() => frame.isDetached()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps native and embedded players alive while scrolling away and back", async () => {
     const page = await open("expanded");
     try {
