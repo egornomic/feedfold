@@ -1,0 +1,117 @@
+.dialog-popup.jump-dialog {
+    --dialog-start-transform: none;
+    width: min(544px, calc(100vw - var(--space-32)));
+    margin: min(12dvh, var(--space-96)) auto auto;
+    border: var(--control-border);
+    border-radius: var(--radius-lg);
+    color: var(--text);
+    background: var(--surface);
+    box-shadow: var(--menu-shadow);
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.jump-field,
+.jump-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+}
+
+.jump-field {
+    min-height: 52px;
+    padding: var(--space-4) var(--space-8) var(--space-4) var(--space-16);
+    border-bottom: var(--rule);
+}
+
+.jump-field input {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    padding: var(--space-4) 0;
+    background: transparent;
+    color: var(--text);
+    font-size: var(--type-body);
+}
+
+.jump-field input:focus {
+    outline: none;
+}
+
+.jump-field:has(input:focus-visible) {
+    border-bottom-color: var(--accent);
+    color: var(--accent);
+}
+
+.jump-scroll {
+    min-height: min(384px, calc(60dvh - var(--space-16)));
+    overscroll-behavior: contain;
+}
+
+.jump-list {
+    max-height: min(400px, 60dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-8);
+}
+
+.jump-list:empty,
+.jump-empty:empty {
+    display: none;
+}
+
+.jump-empty {
+    padding: var(--space-32) var(--space-16);
+    text-align: center;
+}
+
+.jump-empty,
+.jump-item {
+    font-size: var(--type-supporting);
+}
+
+.jump-label,
+.jump-path,
+.jump-item .nav-count,
+.jump-empty,
+.jump-field input::placeholder {
+    color: var(--muted);
+}
+
+.jump-label,
+.jump-path {
+    font-size: var(--type-meta);
+}
+
+.jump-label {
+    background: var(--surface);
+    padding: var(--space-8);
+    font-weight: var(--weight-semibold);
+}
+
+.jump-item {
+    min-height: var(--control-size);
+    padding: var(--space-4) var(--space-8);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.jump-item svg {
+    flex-shrink: 0;
+}
+
+.jump-path {
+    max-width: 42%;
+}
+
+.jump-item[data-highlighted] {
+    background: rgb(from var(--accent) r g b / 14%);
+    color: var(--accent);
+}
+
+@media (forced-colors: active) {
+    .jump-item[data-highlighted],
+    .jump-field:focus-within {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}

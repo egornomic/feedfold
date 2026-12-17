@@ -17,7 +17,7 @@ export function UnreadIndicator({
     variant,
 }: {
     count: number;
-    variant: "navigation" | "filter" | "summary";
+    variant: "navigation" | "jump" | "filter" | "summary";
 }) {
     const showCounts = useReaderPreferences((state) => state.showUnreadCounts);
     if (!showCounts && variant === "filter") {
@@ -30,12 +30,21 @@ export function UnreadIndicator({
     const dot = <span className="unread-dot" aria-hidden="true" />;
     switch (variant) {
         case "navigation":
-            return showCounts ? (
+        case "jump":
+            if (!showCounts) {
+                return (
+                    <span className="nav-count" title="Unread articles">
+                        {dot}
+                        <span className="sr-only">Unread articles</span>
+                    </span>
+                );
+            }
+            return variant === "navigation" ? (
                 <ArticleCount count={count} />
             ) : (
-                <span className="nav-count" title="Unread articles">
-                    {dot}
-                    <span className="sr-only">Unread articles</span>
+                <span className="nav-count">
+                    {formatNumber(count)}
+                    <span className="sr-only"> unread</span>
                 </span>
             );
         case "filter":

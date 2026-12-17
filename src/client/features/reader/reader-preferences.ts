@@ -39,6 +39,7 @@ export function clearReaderPreferences(userId: string): void {
         "article-font-size",
         "show-unread-counts",
         "desktop-sidebar-collapsed",
+        "recent-destinations",
     ]) {
         window.localStorage.removeItem(accountStorageKey(userId, setting));
     }
@@ -129,6 +130,8 @@ interface ReaderPreferencesState {
     articleFontSize: number;
     showUnreadCounts: boolean;
     desktopSidebarCollapsed: boolean;
+    recentDestinations: string[];
+    rememberDestination: (key: string) => void;
     setShowUnreadCounts: (show: boolean) => void;
     setReadingMode: (mode: ReadingMode) => void;
     setTheme: (theme: Theme) => void;
@@ -180,6 +183,11 @@ function storedPreferences(userId: string, storage: Storage) {
                 Number.isFinite(fontSize) ? fontSize : ARTICLE_FONT_DEFAULT,
             ),
         ),
+        recentDestinations:
+            storage
+                .getItem(accountStorageKey(userId, "recent-destinations"))
+                ?.split(",")
+                .filter(Boolean) ?? [],
         desktopSidebarCollapsed:
             storage.getItem(
                 accountStorageKey(userId, "desktop-sidebar-collapsed"),
@@ -197,6 +205,7 @@ function preferenceValues(
         "color-palette-dark": state.colorPalettes.dark,
         "article-font-size": state.articleFontSize,
         "show-unread-counts": state.showUnreadCounts,
+        "recent-destinations": state.recentDestinations.join(","),
         "desktop-sidebar-collapsed": state.desktopSidebarCollapsed,
     };
 }
@@ -224,6 +233,13 @@ export function createReaderPreferencesStore(
                     typeof size === "function"
                         ? size(state.articleFontSize)
                         : size,
+            })),
+        rememberDestination: (key) =>
+            set(({ recentDestinations }) => ({
+                recentDestinations: [
+                    key,
+                    ...recentDestinations.filter((item) => item !== key),
+                ].slice(0, 5),
             })),
         toggleDesktopSidebar: () =>
             set((state) => ({
