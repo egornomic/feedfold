@@ -109,6 +109,7 @@ interface PendingArticleNavigation {
 
 export function ReaderPane({
     article,
+    previousArticle,
     nextArticle,
     focusHeading,
     onFocusHeading,
@@ -139,6 +140,7 @@ export function ReaderPane({
     onFilterSelection,
 }: {
     article: Article | null;
+    previousArticle: Article | undefined;
     nextArticle: Article | undefined;
     focusHeading: number | undefined;
     onFocusHeading: () => void;
@@ -187,25 +189,29 @@ export function ReaderPane({
     );
     const hasSurface = (id: number) =>
         surfaces.some(({ snapshot }) => snapshot.article.id === id);
-    // When going back, unmount the outgoing player to stop playback
-    // before preparing a fresh player for that article.
-    const nextVideo =
-        nextArticle?.media && !hasSurface(nextArticle.id) ? nextArticle : null;
-    const [prepared, setPrepared] = useState<MotionSurface | null>(null);
+    // Exclude active and outgoing layers. Unmount a player to stop playback
+    // before preparing a fresh one for a return trip in either direction.
+    const adjacentVideo = (item: Article | undefined) =>
+        item?.media && !hasSurface(item.id) ? item : null;
+    const previousVideo = adjacentVideo(previousArticle);
+    const nextVideo = adjacentVideo(nextArticle);
+    const [prepared, setPrepared] = useState<MotionSurface[]>([]);
     useEffect(() => {
         setPrepared(
-            nextVideo
-                ? createSurface({
-                      article: nextVideo,
-                      contentLoaded: true,
-                      contentError: null,
-                      fullContentVisible: false,
-                      summaryState: EMPTY_ARTICLE_SUMMARY_STATE,
-                      translationState: EMPTY_ARTICLE_TRANSLATION_STATE,
-                  })
-                : null,
+            [previousVideo, nextVideo]
+                .filter((video) => video !== null)
+                .map((article) =>
+                    createSurface({
+                        article,
+                        contentLoaded: true,
+                        contentError: null,
+                        fullContentVisible: false,
+                        summaryState: EMPTY_ARTICLE_SUMMARY_STATE,
+                        translationState: EMPTY_ARTICLE_TRANSLATION_STATE,
+                    }),
+                ),
         );
-    }, [nextVideo]);
+    }, [previousVideo, nextVideo]);
 
     const surfacesRef = useRef(surfaces);
     const activeSurfaceRef = useRef(surfaces[0] ?? null);
@@ -754,12 +760,11 @@ export function ReaderPane({
             onFilterSelection={onFilterSelection}
         />
     );
-    // Keep the same key and parent when the prepared article becomes
-    // active. Moving its iframe to another parent would reload YouTube.
-    const layers =
-        prepared && !hasSurface(prepared.snapshot.article.id)
-            ? [...surfaces, prepared]
-            : surfaces;
+    // Keep each prepared iframe under the same parent and key on activation.
+    const layers = [
+        ...surfaces,
+        ...prepared.filter((layer) => !hasSurface(layer.snapshot.article.id)),
+    ];
     const activeTitleId = `article-${activeSurface.article.id}-title`;
 
     return (
@@ -830,7 +835,7 @@ export function ReaderPane({
                             className={
                                 active
                                     ? "article-swipe-layer is-active"
-                                    : surface === prepared
+                                    : prepared.includes(surface)
                                       ? "article-preload"
                                       : "article-swipe-layer is-outgoing"
                             }

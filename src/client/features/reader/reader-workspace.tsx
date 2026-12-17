@@ -284,6 +284,13 @@ export function ReaderWorkspace({
                         />
                         <ReaderPane
                             article={queue.activeArticle}
+                            previousArticle={
+                                readerOpen
+                                    ? queue.articles[
+                                          queue.activeArticleIndex - 1
+                                      ]
+                                    : undefined
+                            }
                             nextArticle={
                                 readerOpen
                                     ? queue.articles[

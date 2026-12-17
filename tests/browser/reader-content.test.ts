@@ -230,6 +230,60 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("uses either prepared player and stops the one being left", async () => {
+    const sample = seedReaderBacklog(database, "Video queue", 3);
+    const update = database.connection.prepare(
+      "UPDATE articles SET media_json = ?, feed_content_html = NULL WHERE title = ?",
+    );
+    for (const article of sample.articles) {
+      update.run(
+        JSON.stringify({
+          type: "video",
+          provider: "youtube",
+          embedUrl: `${origin}player#${article.externalId}`,
+          thumbnailUrl: `${origin}delayed-image.svg`,
+        }),
+        article.title,
+      );
+    }
+
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await page.locator(".article-open-button").nth(1).click();
+      const active = page.locator(".article-swipe-layer.is-active iframe");
+      const prepared = page.locator(".article-preload iframe");
+      await expect.poll(() => prepared.count()).toBe(2);
+      for (const [key, index] of [
+        ["k", 0],
+        ["j", 1],
+        ["j", 2],
+        ["k", 1],
+      ] as const) {
+        const leaving = await (await active.elementHandle())?.contentFrame();
+        if (!leaving) throw new Error("Missing active player");
+        await leaving.locator("video").evaluate((video: HTMLVideoElement) => video.play());
+        const target = page.locator(`iframe[src$="#article-${index}"]`);
+        const ready = await (await target.elementHandle())?.contentFrame();
+        if (!ready) throw new Error("Missing adjacent player");
+        await expect
+          .poll(() =>
+            ready.locator("video").evaluate((video: HTMLVideoElement) => video.readyState),
+          )
+          .toBeGreaterThan(1);
+        expect(await target.isVisible()).toBe(false);
+        await page.keyboard.press(key);
+        await target.waitFor({ state: "visible" });
+        expect(await (await active.elementHandle())?.contentFrame()).toBe(ready);
+        await expect.poll(() => leaving.isDetached()).toBe(true);
+      }
+      await page.keyboard.press("Escape");
+      await expect.poll(() => page.locator(".article-media-player iframe").count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  }, 20_000);
+
   it("keeps native and embedded players alive while scrolling away and back", async () => {
     const page = await open("expanded");
     try {

@@ -228,7 +228,7 @@ export function ArticleMediaPlayer({ article }: { article: Article }) {
             return;
         }
         // A stream needs only the thumbnail until Play. Keep preparing the
-        // next player in advance in the single-article reader.
+        // adjacent players in advance in the single-article reader.
         if (!element.closest(".expanded-stream")) {
             setReady(true);
         }
