@@ -40,6 +40,7 @@ import {
     articleTranslationSourceKind,
     fullContentToggleAction,
 } from "./article/article-content";
+import { readingImageUrl } from "./article/article-image-url";
 import type { ArticleQueueController } from "./article-queue";
 import type { ReaderData } from "./reader-data";
 import {
@@ -201,7 +202,8 @@ export function useArticleEnrichment({
                         image.fetchPriority = "low";
                         image.sizes = source.sizes;
                         image.srcset = source.srcset;
-                        image.src = source.src;
+                        image.referrerPolicy = "no-referrer";
+                        image.src = readingImageUrl(source);
                     }
                 }
                 // Media inserted after the text appears pushes it down, so

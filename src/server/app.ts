@@ -300,6 +300,10 @@ export async function createApp(
             return reply
                 .type("text/html; charset=utf-8")
                 .header("Cache-Control", "no-cache")
+                .header(
+                    "Link",
+                    "</api/auth/session>; rel=preload; as=fetch; crossorigin=anonymous",
+                )
                 .header("Content-Length", Buffer.byteLength(homepage))
                 .send(reply.request.method === "HEAD" ? undefined : homepage);
         };

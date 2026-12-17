@@ -12,6 +12,33 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  it("opens a photo below the first screen without jumping back to the heading", async () => {
+    const sample = seedReaderBacklog(database, "Photo essay", 1);
+    const html = `${"<p>Introduction</p>".repeat(24)}<figure><img src="${origin}delayed-image.svg" alt="Landscape"></figure>`;
+    database.connection
+      .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ?")
+      .run(html, sample.articles[0]?.title);
+    const page = await open("expanded");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      const image = page.getByRole("img", { name: "Landscape" });
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBe(800);
+      const position = () => surface(page).evaluate((element) => element.scrollTop);
+      const before = await position();
+      expect(before).toBeGreaterThan(0);
+      await image.click();
+      await page.getByRole("dialog", { name: "Image preview" }).waitFor();
+      await page.keyboard.press("Escape");
+      await settle(page);
+      expect(Math.abs((await position()) - before)).toBeLessThan(2);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("opens the responsive image selected by the browser in the keyboard viewer", async () => {
     const sample = seedReaderBacklog(database, "Responsive picture", 1);
     const selected = `${origin}delayed-image.svg`;

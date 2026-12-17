@@ -204,7 +204,9 @@ export function VirtualArticles({
         }
         const changed = previousActive.current !== activeId;
         previousActive.current = activeId;
-        if (!changed) {
+        // Focusing an image inside a tall post must not scroll it away
+        // between pointer down and click. Only keyboard navigation aligns it.
+        if (!changed || (expanded && topAlignedId !== activeId)) {
             return;
         }
         const index = latest.current.articles.findIndex(
@@ -238,10 +240,10 @@ export function VirtualArticles({
             }
         });
         return () => cancelAnimationFrame(frame);
-    }, [activeId, enabled, scroller, topAlignedId]);
+    }, [activeId, enabled, expanded, scroller, topAlignedId]);
 
     useEffect(() => {
-        if (!scroller) {
+        if (!scroller || (!expanded && !markReadOnScroll)) {
             return;
         }
         const passed = new PassedArticles();
@@ -251,7 +253,7 @@ export function VirtualArticles({
         let lastTop = scroller.scrollTop;
         let anchor: {
             element: HTMLElement;
-            top: number;
+            offset: number;
             articleId: number;
             rowTop: number;
         } | null = null;
@@ -272,6 +274,8 @@ export function VirtualArticles({
             }
             const top = scroller.getBoundingClientRect().top;
             const bottom = top + scroller.clientHeight;
+            const scrollTop = scroller.scrollTop;
+            const radii: [HTMLElement, string][] = [];
             let first: HTMLElement | undefined;
             for (const row of rows()) {
                 const card = row.firstElementChild ?? row;
@@ -304,15 +308,16 @@ export function VirtualArticles({
                         ),
                     );
                     const radius = `${Math.round(corners.radius * progress * 100) / 100}px`;
-                    actions.style.borderBottomRightRadius = radius;
-                    actions.style.borderBottomLeftRadius = radius;
+                    if (actions.style.borderBottomRightRadius !== radius) {
+                        radii.push([actions, radius]);
+                    }
                 }
                 passed.observe(
                     Number(row.dataset.articleId),
-                    rect.top - top + scroller.scrollTop,
-                    rect.bottom - top + scroller.scrollTop,
-                    scroller.scrollTop,
-                    scroller.scrollTop + scroller.clientHeight,
+                    rect.top - top + scrollTop,
+                    rect.bottom - top + scrollTop,
+                    scrollTop,
+                    scrollTop + bottom - top,
                 );
                 if (!first && rect.bottom > top + 1 && rect.top < bottom) {
                     first = row;
@@ -333,10 +338,15 @@ export function VirtualArticles({
                 ) ?? first;
             anchor = {
                 element: block,
-                top: block.getBoundingClientRect().top,
+                offset: block.getBoundingClientRect().top + scrollTop,
                 articleId,
                 rowTop: first.getBoundingClientRect().top - top,
             };
+            // Apply style changes only after the last geometry read.
+            for (const [actions, radius] of radii) {
+                actions.style.borderBottomRightRadius = radius;
+                actions.style.borderBottomLeftRadius = radius;
+            }
         };
         const flush = () => {
             timer = undefined;
@@ -423,14 +433,20 @@ export function VirtualArticles({
                 return;
             }
             const saved = anchor;
+            // Compare positions in the document so a scroll between frames
+            // cannot be mistaken for an image moving the text.
+            const displacement = () =>
+                saved.element.getBoundingClientRect().top +
+                scroller.scrollTop -
+                saved.offset;
             // Hold the reading position during the frame Virtuoso needs to
             // measure the rows. Scrolling earlier can evict the visible article.
             if (list && saved.element.isConnected) {
-                const delta =
-                    saved.top - saved.element.getBoundingClientRect().top;
-                if (Math.abs(delta) > 1) {
-                    list.style.translate = `0 ${delta}px`;
+                const delta = displacement();
+                if (Math.abs(delta) <= 1) {
+                    return;
                 }
+                list.style.translate = `0 ${-delta}px`;
             }
             resizeFrame = requestAnimationFrame(() => {
                 resizeFrame = null;
@@ -439,8 +455,7 @@ export function VirtualArticles({
                 }
                 intentUntil.current = 0;
                 if (saved.element.isConnected) {
-                    scroller.scrollTop +=
-                        saved.element.getBoundingClientRect().top - saved.top;
+                    scroller.scrollTop += displacement();
                 } else {
                     const index = latest.current.articles.findIndex(
                         (article) => article.id === saved.articleId,
@@ -480,7 +495,7 @@ export function VirtualArticles({
         // A blocking listener records intent before a large compositor scroll can
         // recycle the wheel target. It never prevents the browser's default scroll.
         scroller.addEventListener("wheel", intent, {
-            passive: false,
+            passive: !markReadOnScroll,
             capture: true,
         });
         scroller.addEventListener("touchmove", intent, { passive: true });
@@ -502,7 +517,7 @@ export function VirtualArticles({
             scroller.removeEventListener("pointerdown", pointer);
             window.removeEventListener("keydown", keyboard, true);
         };
-    }, [scroller, expanded]);
+    }, [scroller, expanded, markReadOnScroll]);
 
     useEffect(() => {
         if (!expanded || !scroller) {
@@ -589,6 +604,7 @@ export function VirtualArticles({
             className={expanded ? "expanded-stream" : "article-list"}
             aria-label={expanded ? "Expanded articles" : "Articles"}
             data={articles}
+            {...(expanded ? {} : { defaultItemHeight: 125 })}
             initialTopMostItemIndex={initialIndex}
             computeItemKey={articleKey}
             components={components}

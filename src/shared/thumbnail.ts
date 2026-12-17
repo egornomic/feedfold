@@ -5,6 +5,35 @@ export function thumbnailWidth(width = 0, height = 0): number {
         : 480;
 }
 
+// Request a smaller copy only from hosts that support resizing these URLs.
+export function sizedImageUrl(value: string, width: number): string {
+    if (!URL.canParse(value)) {
+        return value;
+    }
+    const url = new URL(value);
+    if (
+        url.hostname.endsWith(".wordpress.com") &&
+        url.pathname.startsWith("/wp-content/uploads/") &&
+        !url.search &&
+        /\.(jpe?g|png)$/i.test(url.pathname)
+    ) {
+        url.searchParams.set("w", String(width));
+        // WordPress otherwise returns lossless WebP even for a small JPEG.
+        url.searchParams.set("quality", "80");
+        return url.href;
+    }
+    if (
+        url.hostname === "assets.buttondown.email" &&
+        url.pathname.startsWith("/images/") &&
+        url.searchParams.get("fit") === "max" &&
+        Number(url.searchParams.get("w")) > width
+    ) {
+        url.searchParams.set("w", String(width));
+        return url.href;
+    }
+    return value;
+}
+
 export function thumbnailUrl(value: string): string {
     if (!URL.canParse(value)) {
         return value;
@@ -43,11 +72,19 @@ export function thumbnailUrl(value: string): string {
         );
     }
 
+    if (
+        url.hostname === "i.imgur.com" &&
+        /^\/[a-zA-Z0-9]{7}\.(?:jpe?g|png)$/i.test(url.pathname)
+    ) {
+        url.pathname = url.pathname.replace(".", "m.");
+        return url.href;
+    }
+
     // YouTube serves the same images from i1–i4 shards; one host shares one connection.
     if (/^i\d\.ytimg\.com$/.test(url.hostname)) {
         url.hostname = "i.ytimg.com";
         return url.toString();
     }
 
-    return value;
+    return sizedImageUrl(value, 320);
 }

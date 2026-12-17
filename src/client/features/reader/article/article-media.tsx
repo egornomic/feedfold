@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Article } from "../../../../shared/types";
@@ -97,7 +97,12 @@ export function TelegramPostMedia({ article }: { article: Article }) {
     const mediaQuery = useQuery(telegramArticleMediaQuery(article.id));
     const [lightbox, setLightbox] = useState<ImageLightboxState | null>(null);
     if (mediaQuery.isPending) {
-        return null;
+        return article.imageUrl ? (
+            <div
+                className="telegram-media-gallery is-pending"
+                aria-busy="true"
+            />
+        ) : null;
     }
     if (mediaQuery.isError) {
         return (
@@ -189,7 +194,7 @@ export function TelegramPostMedia({ article }: { article: Article }) {
                             style={style}
                             controls
                             playsInline
-                            preload="metadata"
+                            preload={item.posterUrl ? "none" : "metadata"}
                         />
                     );
                 })}
@@ -213,19 +218,11 @@ export function ArticleMediaPlayer({ article }: { article: Article }) {
         if (!element || ready) {
             return;
         }
-        // The single-article reader prepares the next player in advance.
+        // A stream needs only the thumbnail until Play. Keep preparing the
+        // next player in advance in the single-article reader.
         if (!element.closest(".expanded-stream")) {
             setReady(true);
-            return;
         }
-        const observer = new IntersectionObserver(([entry]) => {
-            if (entry?.isIntersecting) {
-                observer.disconnect();
-                setReady(true);
-            }
-        });
-        observer.observe(element);
-        return () => observer.disconnect();
     }, [ready]);
     const [interactive, setInteractive] = useState(false);
     const [loaded, setLoaded] = useState(false);
@@ -255,18 +252,32 @@ export function ArticleMediaPlayer({ article }: { article: Article }) {
             {!loaded && media.thumbnailUrl ? (
                 <img
                     className="article-media-preview"
+                    decoding="async"
+                    onError={() => setReady(true)}
                     src={articleThumbnailUrl(media.thumbnailUrl)}
                     alt=""
                 />
             ) : null}
             {!interactive ? (
                 <button
-                    className="article-media-swipe-surface"
+                    className={
+                        ready
+                            ? "article-media-swipe-surface"
+                            : "article-media-play"
+                    }
                     type="button"
                     aria-label={`Play ${article.title || "video"}`}
                     data-article-swipe-surface
                     onClick={() => setInteractive(true)}
-                />
+                >
+                    {!ready ? (
+                        <Play
+                            aria-hidden="true"
+                            size={52}
+                            fill="currentColor"
+                        />
+                    ) : null}
+                </button>
             ) : null}
         </div>
     );

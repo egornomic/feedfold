@@ -15,6 +15,15 @@ describe("thumbnail downloads", () => {
   });
 
   it.each([
+    [
+      "https://photos.wordpress.com/wp-content/uploads/2026/02/photo.jpg",
+      "https://photos.wordpress.com/wp-content/uploads/2026/02/photo.jpg?w=320&quality=80",
+    ],
+    [
+      "https://assets.buttondown.email/images/photo.png?w=960&fit=max",
+      "https://assets.buttondown.email/images/photo.png?w=320&fit=max",
+    ],
+    ["https://i.imgur.com/aa9kDXo.jpg", "https://i.imgur.com/aa9kDXom.jpg"],
     ["https://miro.medium.com/max/2500/photo.png", "https://miro.medium.com/max/480/photo.png"],
     [
       "https://cdn-images-1.medium.com/max/975/photo.png",
@@ -37,6 +46,9 @@ describe("thumbnail downloads", () => {
   it("leaves ordinary images, application resources, and already small images intact", () => {
     for (const original of [
       "https://example.com/max/2000/photo.jpg",
+      "https://i.imgur.com/aa9kDXom.jpg",
+      "https://photos.wordpress.com/wp-content/uploads/2026/02/photo.jpg?w=240",
+      "https://assets.buttondown.email/images/photo.png?w=200&fit=max",
       "/api/articles/1/telegram-media-preview",
       "https://miro.medium.com/max/320/photo.png",
       "https://ourworldindata.org/cdn-cgi/imagedelivery/account/photo/w=320",

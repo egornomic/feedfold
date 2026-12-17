@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import {
     memo,
+    startTransition,
     useCallback,
     useEffect,
     useLayoutEffect,
@@ -153,6 +154,12 @@ function SidebarContent({
     );
     const [contextMenu, setContextMenu] =
         useState<SidebarContextMenuState | null>(null);
+
+    // Let React yield to the reader while mounting large subscription trees.
+    const [treeReady, setTreeReady] = useState(currentView !== "reader");
+    useEffect(() => {
+        startTransition(() => setTreeReady(true));
+    }, []);
 
     const rootFolders = bootstrap.folders.filter(
         (folder) => folder.parentId === null,
@@ -424,7 +431,7 @@ function SidebarContent({
                             </span>
                         </fieldset>
 
-                        {bootstrap.feeds.length === 0 ? (
+                        {!treeReady ? null : bootstrap.feeds.length === 0 ? (
                             <button
                                 className="sidebar-empty"
                                 type="button"

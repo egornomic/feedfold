@@ -326,6 +326,7 @@ export function ImageLightbox({
                 {loadState !== "error" ? (
                     <img
                         key={image.src}
+                        referrerPolicy="no-referrer"
                         ref={imageRef}
                         className={
                             zoom.current === null ? "is-fit" : "is-zoomed"

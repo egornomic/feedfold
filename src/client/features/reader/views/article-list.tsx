@@ -12,7 +12,13 @@ import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeh
 import { LinkifiedText } from "../article/linkified-text";
 import { VirtualArticles } from "./virtual-articles";
 
-function ArticleListThumbnail({ imageUrl }: { imageUrl: string | null }) {
+function ArticleListThumbnail({
+    imageUrl,
+    first,
+}: {
+    imageUrl: string | null;
+    first: boolean;
+}) {
     const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
         "loading",
     );
@@ -23,7 +29,9 @@ function ArticleListThumbnail({ imageUrl }: { imageUrl: string | null }) {
                 className="article-card-image"
                 src={articleThumbnailUrl(imageUrl)}
                 alt=""
-                loading="lazy"
+                referrerPolicy="no-referrer"
+                loading={first ? "eager" : "lazy"}
+                fetchPriority={first ? "high" : "auto"}
                 decoding="async"
                 data-status={status}
                 onLoad={() => setStatus("loaded")}
@@ -143,6 +151,7 @@ export function ArticleList({
                         <ArticleListThumbnail
                             key={article.imageUrl}
                             imageUrl={article.imageUrl}
+                            first={article === articles[0]}
                         />
                         <span className="article-list-copy">
                             <span className="article-list-title">
