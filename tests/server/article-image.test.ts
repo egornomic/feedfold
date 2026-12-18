@@ -40,6 +40,8 @@ describe("article thumbnails", () => {
     "https://api.star-history.com/svg?repos=reader/app",
     "https://camo.githubusercontent.com/hash/68747470733a2f2f696d672e736869656c64732e696f2f7374617273",
     "https://photos.example/illustration",
+    "https://photos.example/badge/ceremony.jpg",
+    "https://photos.example/A_Badge_Pinning.jpg",
   ])("selects an image by its published size at %s", (url) => {
     expect(
       firstSafeImageUrl(
@@ -62,10 +64,19 @@ describe("article thumbnails", () => {
     ).toBe("https://example.com/small.jpg");
   });
 
-  it("excludes badges and non-HTTP image candidates", () => {
+  it("uses a responsive photo ahead of an unsized icon when neither has dimensions", () => {
     expect(
       firstSafeImageUrl(
-        '<img src="https://img.shields.io/badge/build-green"><img src="/full.jpg" srcset="javascript:alert(1) 480w, https://img.shields.io/badge/build-green 600w, /medium.jpg 800w">',
+        '<img src="/icon"><img src="/photo.jpg" srcset="/small.jpg 320w, /medium.jpg 720w">',
+        "https://example.com",
+      ),
+    ).toBe("https://example.com/medium.jpg");
+  });
+
+  it("chooses a photo over a small badge and excludes non-HTTP image candidates", () => {
+    expect(
+      firstSafeImageUrl(
+        '<img src="https://img.shields.io/badge/build-green" width="94" height="20"><img src="/full.jpg" srcset="javascript:alert(1) 480w, file:///local.jpg 600w, /medium.jpg 800w">',
         "https://example.com",
       ),
     ).toBe("https://example.com/medium.jpg");

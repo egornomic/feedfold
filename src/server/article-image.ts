@@ -12,9 +12,6 @@ function safeHttpUrl(value: string, baseUrl?: string): string | null {
         if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
             return null;
         }
-        if (/(?:^|[/_.-])badge(?:$|[/_.-])/i.test(parsed.pathname)) {
-            return null;
-        }
         return parsed.toString();
     } catch {
         return null;
@@ -59,6 +56,7 @@ export function firstSafeImageUrl(
         return null;
     }
     let fullSize: string | null = null;
+    let responsive: string | null = null;
     let unsized: string | null = null;
     let small: string | null = null;
     sanitizeHtml(html, {
@@ -76,6 +74,8 @@ export function firstSafeImageUrl(
                         fullSize = imageThumbnailUrl(attributes, baseUrl);
                     } else if (width > 0 && height > 0) {
                         small ??= imageThumbnailUrl(attributes, baseUrl);
+                    } else if (attributes.srcset) {
+                        responsive ??= imageThumbnailUrl(attributes, baseUrl);
                     } else {
                         unsized ??= imageThumbnailUrl(attributes, baseUrl);
                     }
@@ -84,5 +84,5 @@ export function firstSafeImageUrl(
             },
         },
     });
-    return fullSize ?? unsized ?? small;
+    return fullSize ?? responsive ?? unsized ?? small;
 }
