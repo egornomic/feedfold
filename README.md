@@ -116,9 +116,12 @@ mode. The server applies the limits in `src/server/service-policy.ts`. The deskt
 app runs without these limits.
 
 To change the X feed servers, set `NITTER_BASE_URLS` to a comma-separated
-list of Nitter origins before you start Compose. Feedfold tries them in order.
-Each server you use receives the public handles it fetches. Leave the variable
-empty to use the same defaults as the desktop app.
+list of Nitter origins before you start Compose. Leave the variable empty to
+use the same defaults as the desktop app. Feedfold tries the servers in order.
+Each server receives the public handles it fetches. If X does not provide a
+playable video, Feedfold sends the public post ID to each server in turn until
+one returns a video link. Magazine view also checks videos in nearby posts
+before you open them.
 
 Keep YouTube credentials in `/etc/feedfold/youtube.json` on the Droplet.
 Compose mounts this file read-only. Use the following format.
