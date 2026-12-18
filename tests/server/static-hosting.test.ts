@@ -84,7 +84,9 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
     const compressed = await download("gzip");
     expect(compressed.headers["content-encoding"]).toBe("gzip");
     expect(gunzipSync(compressed.rawPayload)).toEqual(plain.rawPayload);
-    const excluded = await download("*, gzip;q=0");
+    const weighted = await download("GZip  ;  Q=0.8, identity ; q=0.5");
+    expect(weighted.headers["content-encoding"]).toBe("gzip");
+    const excluded = await download("*, gzip  ;  q=0");
     expect(excluded.rawPayload).toEqual(plain.rawPayload);
   });
 

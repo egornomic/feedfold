@@ -11,9 +11,14 @@ const readerRoutes = new Set([
 function prefersGzip(header = "") {
     const weights = new Map<string, number>();
     for (const encoding of header.toLowerCase().split(",")) {
-        const [name, quality = "1"] = encoding.trim().split(/\s*;\s*q=/);
-        if (name) {
-            weights.set(name, Number(quality));
+        const [token, parameter] = encoding.split(";", 2);
+        const name = token?.trim();
+        const quality = parameter?.trim();
+        if (name && (quality === undefined || quality.startsWith("q="))) {
+            weights.set(
+                name,
+                quality === undefined ? 1 : Number(quality.slice(2)),
+            );
         }
     }
     const gzip = weights.get("gzip") ?? weights.get("*") ?? 0;
