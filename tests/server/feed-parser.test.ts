@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  parseAndNormalizeFeed,
-  parseAndNormalizeWordPressPosts,
-} from "../../src/server/feed-parser.js";
+import { parseAndNormalizeFeed } from "../../src/server/feed-parser.js";
 
 describe("feed normalization", () => {
   it("selects a smaller Retina thumbnail without changing the reader's image", () => {
@@ -53,7 +50,7 @@ describe("feed normalization", () => {
             <img src="https://camo.githubusercontent.com/b83ac8c3241beb7dfa1141f7cbf7408bc1802f0bd126bd93a3f55edf0aacd00f/68747470733a2f2f696d672e736869656c64732e696f2f6e706d2f64772f40776f6e6465727768792d65722f6465736b746f702d636f6d6d616e646572" alt="npm downloads">
             <img src="https://agentaudit.dev/api/badge/desktop-commander" alt="Agent audit">
             <img src="https://camo.githubusercontent.com/48c220b32dbd1c6cff7b530b14421078f44d32f0b7ceff5b564827f3340457b1/68747470733a2f2f7472656e6473686966742e696f2f6170692f62616467652f7265706f7369746f726965732f3231393538" alt="Trending">
-            <img src="/hero.jpg" alt="Article hero">]]></description></item>
+            <img src="/hero.jpg" width="640" height="360" alt="Article hero">]]></description></item>
       </channel></rss>`,
       "https://example.test/rss.xml",
     );
@@ -186,40 +183,32 @@ describe("feed normalization", () => {
     });
   });
 
-  it("normalizes WordPress REST posts while preserving the stable post GUID", () => {
-    const wordpress = parseAndNormalizeWordPressPosts(
-      JSON.stringify([
-        {
-          guid: { rendered: "https://example.test/?p=42" },
-          title: { rendered: "A &amp; B <em>together</em>" },
-          link: "https://example.test/articles/a-and-b",
-          date_gmt: "2026-07-13T14:00:00",
-          date: "2026-07-13T16:00:00",
-          excerpt: { rendered: "<p>Short &amp; useful summary.</p>" },
-          content: {
-            rendered: '<p>Full article</p><img src="/images/hero.jpg" alt="Hero">',
-          },
-        },
-      ]),
-      "https://example.test/wp-json/wp/v2/posts",
-      "Example publication",
+  it("uses the published GUID and keeps the excerpt separate from the full RSS content", () => {
+    const feed = parseAndNormalizeFeed(
+      `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+        <channel><title>Example publication</title><link>https://example.test/</link>
+          <item><guid isPermaLink="false">article-42</guid>
+            <title>A &amp; B together</title>
+            <link>https://example.test/articles/a-and-b</link>
+            <pubDate>Mon, 13 Jul 2026 14:00:00 GMT</pubDate>
+            <description><![CDATA[<p>Short &amp; useful summary.</p>]]></description>
+            <content:encoded><![CDATA[<p>Full article</p><img src="/images/hero.jpg" alt="Hero">]]></content:encoded>
+          </item>
+        </channel></rss>`,
+      "https://example.test/feed/",
     );
 
-    expect(wordpress).toEqual({
-      title: "Example publication",
-      siteUrl: "https://example.test",
-      articles: [
-        {
-          externalId: "https://example.test/?p=42",
-          title: "A & B together",
-          url: "https://example.test/articles/a-and-b",
-          author: null,
-          publishedAt: "2026-07-13T14:00:00.000Z",
-          summary: "Short & useful summary.",
-          imageUrl: "https://example.test/images/hero.jpg",
-          feedContentHtml: '<p>Full article</p><img src="/images/hero.jpg" alt="Hero">',
-        },
-      ],
-    });
+    expect(feed.articles).toEqual([
+      {
+        externalId: "article-42",
+        title: "A & B together",
+        url: "https://example.test/articles/a-and-b",
+        author: null,
+        publishedAt: "2026-07-13T14:00:00.000Z",
+        summary: "Short & useful summary.",
+        imageUrl: "https://example.test/images/hero.jpg",
+        feedContentHtml: '<p>Full article</p><img src="/images/hero.jpg" alt="Hero">',
+      },
+    ]);
   });
 });

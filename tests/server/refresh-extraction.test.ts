@@ -466,140 +466,74 @@ describe("feed refresh and full-text extraction", () => {
     expect(database.feeds.getFeed(TEST_USER_ID, broken.id)?.lastError).toContain("HTTP 503");
   });
 
-  it("uses the publisher's WordPress API when bot protection replaces its feed", async () => {
-    let wordpressRequests = 0;
-    const server = createServer((request, response) => {
-      if (request.url === "/feed") {
-        response.writeHead(200, { "Content-Type": "application/json" });
-        response.end(
-          JSON.stringify({
-            message:
-              "Access denied by Imunify360 bot-protection. IPs used for automation should be whitelisted",
-          }),
-        );
-        return;
-      }
-      if (request.url?.startsWith("/wp-json/wp/v2/posts?")) {
-        wordpressRequests += 1;
-        response.writeHead(200, { "Content-Type": "application/json" });
-        response.end(
-          JSON.stringify([
-            {
-              id: 1292,
-              guid: { rendered: `http://${request.headers.host}/?p=1292` },
-              date_gmt: "2026-01-12T10:56:53",
-              link: `http://${request.headers.host}/story`,
-              title: { rendered: "Publisher &amp; post" },
-              excerpt: { rendered: "<p>Fallback summary.</p>" },
-              content: { rendered: "<p>Complete first-party post content.</p>" },
-            },
-          ]),
-        );
-        return;
-      }
-      if (request.url === "/story") {
-        response.writeHead(503).end("offline");
-        return;
-      }
-      response.writeHead(404).end();
-    });
-    const baseUrl = await listen(server);
-    const database = await temporaryDatabase();
-    const extraction = new ExtractionQueue(database.extractions, 1, 2_000, fetch);
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        2_000,
-        undefined,
-        fetch,
-      ),
-      1,
-    );
-    cleanups.push(async () => {
-      await Promise.all([refresh.stop(), extraction.stop()]);
-      database.close();
-    });
+  it.each([
+    { path: "/feed/?cat=42", status: 415, kind: "http" },
+    { path: "/?feed=rss2&cat=42", status: 415, kind: "http" },
+    { path: "/private.xml", status: 403, kind: "inaccessible" },
+    { path: "/news.xml", status: 429, kind: "http" },
+  ])(
+    "keeps the subscription and its articles when $path returns HTTP $status",
+    async ({ path, status, kind }) => {
+      const requests: string[] = [];
+      let blocked = false;
+      let description = "How browser checks work";
+      const server = createServer((request, response) => {
+        requests.push(request.url ?? "");
+        if (blocked) {
+          response.writeHead(status).end();
+          return;
+        }
+        response.writeHead(200, { "Content-Type": "application/rss+xml" });
+        response.end(`<rss version="2.0"><channel><title>Security news</title>
+        <item><guid>article</guid><title>Browser checks</title>
+          <description>${description}</description>
+        </item></channel></rss>`);
+      });
+      const feedUrl = (await listen(server)) + path;
+      const database = await temporaryDatabase();
+      const refresh = new FeedRefreshService(
+        database.feeds,
+        new DefaultFeedSourceLoader(
+          (task) => database.feeds.runOutbound(task),
+          2_000,
+          undefined,
+          fetch,
+        ),
+        1,
+      );
+      cleanups.push(async () => {
+        await refresh.stop();
+        database.close();
+      });
 
-    const feed = database.feeds.createFeed(TEST_USER_ID, {
-      feedUrl: `${baseUrl}/feed`,
-      title: "Publisher",
-    });
-    refresh.request([feed.id]);
-    await refresh.waitForIdle();
-    await extraction.waitForIdle();
-
-    expect(wordpressRequests).toBe(1);
-    expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
-      title: "Publisher",
-      siteUrl: baseUrl,
-      lastHttpStatus: 200,
-      lastError: null,
-      totalCount: 1,
-    });
-    expect(
-      database.articles.listArticlePage(TEST_USER_ID, { state: "all", includeContent: true })
-        .articles[0],
-    ).toMatchObject({
-      title: "Publisher & post",
-      summary: "Fallback summary.",
-      feedContentHtml: "<p>Complete first-party post content.</p>",
-      contentHtml: null,
-      contentSource: null,
-      extractionStatus: "feed",
-    });
-  });
-
-  it("identifies browser-verification responses instead of reporting parser errors", async () => {
-    const server = createServer((request, response) => {
-      if (request.url === "/imunify") {
-        response.writeHead(200, { "Content-Type": "application/json" });
-        response.end('{"message":"Access denied by Imunify360 bot-protection"}');
-        return;
-      }
-      if (request.url === "/cloudflare") {
-        response.writeHead(403, { "cf-mitigated": "challenge" }).end("challenge");
-        return;
-      }
-      if (request.url === "/vercel") {
-        response.writeHead(429, { "x-vercel-mitigated": "challenge" }).end("challenge");
-        return;
-      }
-      response.writeHead(404).end();
-    });
-    const baseUrl = await listen(server);
-    const database = await temporaryDatabase();
-    const extraction = new ExtractionQueue(database.extractions, 1, 2_000, fetch);
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        2_000,
-        undefined,
-        fetch,
-      ),
-      3,
-    );
-    cleanups.push(async () => {
-      await Promise.all([refresh.stop(), extraction.stop()]);
-      database.close();
-    });
-
-    const feeds = ["imunify", "cloudflare", "vercel"].map((provider) =>
-      database.feeds.createFeed(TEST_USER_ID, {
-        feedUrl: `${baseUrl}/${provider}`,
-        title: provider,
-      }),
-    );
-    refresh.request(feeds.map((feed) => feed.id));
-    await refresh.waitForIdle();
-
-    expect(feeds.map((feed) => database.feeds.getFeed(TEST_USER_ID, feed.id)?.lastError)).toEqual([
-      "This feed requires browser verification from Imunify360, so feedfold cannot refresh it automatically.",
-      "This feed requires browser verification from Cloudflare, so feedfold cannot refresh it automatically.",
-      "This feed requires browser verification from Vercel, so feedfold cannot refresh it automatically.",
-    ]);
-  });
+      const feed = database.feeds.createFeed(TEST_USER_ID, { feedUrl });
+      const check = async () => {
+        refresh.request([feed.id]);
+        await refresh.waitForIdle();
+        return database.feeds.getFeed(TEST_USER_ID, feed.id);
+      };
+      expect(await check()).toMatchObject({
+        title: "Security news",
+        lastError: null,
+        totalCount: 1,
+      });
+      blocked = true;
+      expect(await check()).toMatchObject({
+        feedUrl,
+        lastHttpStatus: status,
+        lastErrorKind: kind,
+        totalCount: 1,
+      });
+      const articles = () =>
+        database.articles.listArticlePage(TEST_USER_ID, { state: "all" }).articles;
+      expect(articles()).toMatchObject([{ title: "Browser checks", summary: description }]);
+      blocked = false;
+      description = "How Imunify360 bot-protection works";
+      expect(await check()).toMatchObject({ lastHttpStatus: 200, lastError: null, totalCount: 1 });
+      expect(articles()).toMatchObject([{ title: "Browser checks", summary: description }]);
+      expect(requests).toEqual([path, path, path]);
+    },
+  );
 
   it("stores large feed batches without scheduling publisher extraction", async () => {
     const database = await temporaryDatabase();
