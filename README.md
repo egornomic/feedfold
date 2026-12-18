@@ -112,9 +112,13 @@ requests to `127.0.0.1:3000`. The reader runs at `/` and the demo at `/demo/`.
 
 To change registration, edit the mode and account limit in `compose.yaml`.
 Use `open`, `invite`, or `closed`. A limit of zero closes registration in every
-mode. The same file lists the X feed servers in the order Feedfold tries them.
-The server applies the limits in `src/server/service-policy.ts`. The desktop
+mode. The server applies the limits in `src/server/service-policy.ts`. The desktop
 app runs without these limits.
+
+To change the X feed servers, set `NITTER_BASE_URLS` to a comma-separated
+list of Nitter origins before you start Compose. Feedfold tries them in order.
+Each server you use receives the public handles it fetches. Leave the variable
+empty to use the same defaults as the desktop app.
 
 Keep YouTube credentials in `/etc/feedfold/youtube.json` on the Droplet.
 Compose mounts this file read-only. Use the following format.

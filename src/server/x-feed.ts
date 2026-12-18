@@ -11,10 +11,9 @@ import { feedSummary, parseAndNormalizeFeed } from "./feed-parser.js";
 import { QuotaExceededError } from "./quota.js";
 
 const DEFAULT_NITTER_BASE_URLS: [string, ...string[]] = [
-    "https://nitter.net",
-    "https://nitter.meowing.monster",
-    "https://nitter.jaydenha.uk",
-    "https://nitter.xitter.cc",
+    "https://nitter.netbub.com",
+    "https://shitter.privacy2026.st",
+    "https://xcopy.uk",
 ];
 
 export function nitterBaseUrls(
