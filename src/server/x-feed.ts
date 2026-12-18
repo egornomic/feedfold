@@ -1,11 +1,13 @@
 import { JSDOM } from "jsdom";
+import { extractHttpLinks } from "../shared/article-links.js";
 import type { FeedErrorKind } from "../shared/types.js";
 import { xFeedUrl, xPostId } from "../shared/x.js";
+import { youtubeVideoId } from "./article-media.js";
 import { ApplicationApiError } from "./errors.js";
 import { FeedRequestDeferred } from "./features/feeds/polling-policy.js";
 import type { ParsedFeed } from "./features/shared.js";
 import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
-import { parseAndNormalizeFeed } from "./feed-parser.js";
+import { feedSummary, parseAndNormalizeFeed } from "./feed-parser.js";
 import { QuotaExceededError } from "./quota.js";
 
 const DEFAULT_NITTER_BASE_URLS: [string, ...string[]] = [
@@ -86,9 +88,61 @@ export function xContentUrl(
         : url.toString();
 }
 
+function mirroredVideo(href: string) {
+    const url = URL.parse(href);
+    if (
+        !url ||
+        !["http:", "https:"].includes(url.protocol) ||
+        youtubeVideoId(url)
+    ) {
+        return null;
+    }
+    const shortLink = /^\/[\w-]{11}\/?$/.test(url.pathname);
+    if (
+        !shortLink &&
+        url.pathname !== "/watch" &&
+        !/^\/shorts\/[\w-]+\/?$/.test(url.pathname)
+    ) {
+        return null;
+    }
+
+    // A bare path can also name an ordinary page. Only match that exact link.
+    const key = shortLink ? url.href : url.origin;
+    const original = new URL(
+        url.pathname + url.search + url.hash,
+        shortLink ? "https://youtu.be" : "https://www.youtube.com",
+    );
+    const id = youtubeVideoId(original);
+    return id?.length === 11 ? { id, key, original, mirror: url.host } : null;
+}
+
+// A timeline can link to a video mirror in the body while keeping the
+// original URL in its title. Match IDs within a post before restoring links
+// on that mirror, including links inside quoted posts.
+function youtubeMirrors(feed: ParsedFeed): Set<string> {
+    const mirrors = new Set<string>();
+    for (const { title, feedContentHtml } of feed.articles) {
+        const ids = extractHttpLinks(title)
+            .map(({ href }) => youtubeVideoId(new URL(href)))
+            .filter((id) => id !== null);
+        if (!ids.length || !feedContentHtml) {
+            continue;
+        }
+        const body = JSDOM.fragment(feedContentHtml);
+        for (const link of body.querySelectorAll("a[href]")) {
+            const video = mirroredVideo(link.getAttribute("href") ?? "");
+            if (video && ids.includes(video.id)) {
+                mirrors.add(video.key);
+            }
+        }
+    }
+    return mirrors;
+}
+
 export function xContentHtml(
     html: string | null,
     instanceUrl: string,
+    mirrors?: ReadonlySet<string>,
 ): string | null {
     if (!html) {
         return html;
@@ -107,10 +161,24 @@ export function xContentHtml(
                     );
                 }
             }
+            if (element.tagName !== "A") {
+                continue;
+            }
             const href = element.getAttribute("href") ?? "";
             const label = element.textContent?.trim() ?? "";
-            if (
-                element.tagName === "A" &&
+            const video = mirrors?.size ? mirroredVideo(href) : null;
+            if (video && mirrors?.has(video.key)) {
+                element.setAttribute("href", video.original.href);
+                if (
+                    !element.childElementCount &&
+                    (label.startsWith(`${video.mirror}/`) || label === href)
+                ) {
+                    element.textContent = label.replace(
+                        video.mirror,
+                        video.original.host,
+                    );
+                }
+            } else if (
                 element.childElementCount === 0 &&
                 (xPostId(href) || xFeedUrl(href)) &&
                 URL.canParse(label) &&
@@ -171,24 +239,35 @@ export async function fetchXFeed(
                         : "http";
                 throw new Error(`HTTP ${response.status}`);
             }
-            const source = (await readFeedResponse(response))
-                .replaceAll("piped.video/watch?", "www.youtube.com/watch?")
-                .replaceAll("piped.video/", "youtu.be/");
+            const source = await readFeedResponse(response);
             kind = "parse";
             const parsedFeed = parseAndNormalizeFeed(source, feedUrl);
-            const instanceUrl = response.url || baseUrl;
+            const instanceUrl =
+                parsedFeed.siteUrl &&
+                new URL(parsedFeed.siteUrl).host === new URL(baseUrl).host
+                    ? baseUrl
+                    : response.url || baseUrl;
+            const mirrors = youtubeMirrors(parsedFeed);
             const parsed = {
                 ...parsedFeed,
                 siteUrl: xContentUrl(parsedFeed.siteUrl, instanceUrl),
-                articles: parsedFeed.articles.map((article) => ({
-                    ...article,
-                    url: xContentUrl(article.url, instanceUrl),
-                    imageUrl: xContentUrl(article.imageUrl, instanceUrl),
-                    feedContentHtml: xContentHtml(
+                articles: parsedFeed.articles.map((article) => {
+                    const feedContentHtml = xContentHtml(
                         article.feedContentHtml,
                         instanceUrl,
-                    ),
-                })),
+                        mirrors,
+                    );
+                    return {
+                        ...article,
+                        title: "",
+                        url: xContentUrl(article.url, instanceUrl),
+                        imageUrl: xContentUrl(article.imageUrl, instanceUrl),
+                        summary: feedContentHtml
+                            ? feedSummary(feedContentHtml)
+                            : article.summary,
+                        feedContentHtml,
+                    };
+                }),
             };
             if (parsed.articles.some((article) => !xPostId(article.url))) {
                 throw new Error("RSS contains a notice instead of X posts");

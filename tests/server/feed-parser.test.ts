@@ -24,18 +24,21 @@ describe("feed normalization", () => {
       </channel></rss>`,
       "https://example.test/rss.xml",
     );
-    const nitter = parseAndNormalizeFeed(
+    const titled = parseAndNormalizeFeed(
       `<?xml version="1.0"?><rss version="2.0"><channel>
         <title>person / @person</title><link>https://x.com/person</link>
         <description>Twitter feed</description><item><guid>two</guid>
-        <title>The complete tweet body.</title>
+        <title>Published headline</title>
         <description><![CDATA[<p>The complete tweet body.</p>]]></description></item>
       </channel></rss>`,
       "https://x.com/person/rss",
     );
 
     expect(rss.articles[0]).toMatchObject({ title: "", summary: "The complete post body." });
-    expect(nitter.articles[0]).toMatchObject({ title: "", summary: "The complete tweet body." });
+    expect(titled.articles[0]).toMatchObject({
+      title: "Published headline",
+      summary: "The complete tweet body.",
+    });
   });
 
   it("normalizes RSS, Atom, and JSON Feed into the same article contract", () => {

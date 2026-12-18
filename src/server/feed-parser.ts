@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { parseFeed } from "feedsmith";
 import { DomUtils, parseDocument } from "htmlparser2";
 import sanitizeHtml from "sanitize-html";
-import { xFeedUrl } from "../shared/x.js";
 import { firstSafeImageUrl } from "./article-image.js";
 import { youtubeMediaFromUrl } from "./article-media.js";
 import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
@@ -79,6 +78,10 @@ export function plainText(value: string | null): string {
         .replaceAll("&amp;", "&")
         .replace(/\s+/g, " ")
         .trim();
+}
+
+export function feedSummary(html: string | null): string {
+    return plainText(html).slice(0, 1_000);
 }
 
 function fallbackId(parts: Array<string | null>): string {
@@ -158,7 +161,7 @@ export function parseAndNormalizeFeed(
                 url: itemUrl,
                 author: authorNames(entry.authors) ?? feedAuthors,
                 publishedAt,
-                summary: plainText(summaryHtml).slice(0, 1_000),
+                summary: feedSummary(summaryHtml),
                 imageUrl:
                     media?.thumbnailUrl ??
                     firstSafeImageUrl(
@@ -205,7 +208,7 @@ export function parseAndNormalizeFeed(
                 url: itemUrl,
                 author: authorNames(item.authors) ?? feedAuthors,
                 publishedAt,
-                summary: plainText(summary).slice(0, 1_000),
+                summary: feedSummary(summary),
                 imageUrl: firstSafeImageUrl(
                     feedContentHtml,
                     itemUrl ?? siteUrl ?? feedUrl,
@@ -253,7 +256,6 @@ export function parseAndNormalizeFeed(
     }
     const title = string(feed.title) ?? feedUrl;
     const siteUrl = url(feed.link, feedUrl);
-    const titlesArePostText = isRss && xFeedUrl(feedUrl) !== null;
     const articles = records(feed.items).map((item): ParsedArticle => {
         const dc = record(item.dc);
         const content = record(item.content);
@@ -272,7 +274,7 @@ export function parseAndNormalizeFeed(
             (isRss ? date(item.pubDate) : null) ??
             date(firstString(dc.dates)) ??
             date(dc.date);
-        const itemTitle = titlesArePostText ? "" : (string(item.title) ?? "");
+        const itemTitle = string(item.title) ?? "";
         const authors =
             isRss && Array.isArray(item.authors) ? item.authors : [];
         const author =
@@ -297,7 +299,7 @@ export function parseAndNormalizeFeed(
             url: itemUrl,
             author,
             publishedAt,
-            summary: plainText(summaryHtml).slice(0, 1_000),
+            summary: feedSummary(summaryHtml),
             imageUrl: firstSafeImageUrl(
                 feedContentHtml,
                 itemUrl ?? siteUrl ?? feedUrl,

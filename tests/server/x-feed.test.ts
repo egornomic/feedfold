@@ -48,6 +48,57 @@ function rss(origin: string, ids = [POST_ID]): string {
 }
 
 describe("X RSS instances", () => {
+  it("reads a redirected timeline that still links to the original server", async () => {
+    let original = "";
+    const destination = await serve((_request, response) => response.end(rss(original)));
+    original = await serve((_request, response) =>
+      response.writeHead(302, { Location: `${destination}/banteg/rss` }).end(),
+    );
+
+    const feed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [original]);
+    expect(feed.siteUrl).toBe("https://x.com/banteg");
+    expect(feed.articles[0]).toMatchObject({
+      url: `https://x.com/banteg/status/${POST_ID}#m`,
+      imageUrl: "https://pbs.twimg.com/media/poster.jpg",
+    });
+  });
+
+  it("restores video links from the original post without changing prose or unrelated links", async () => {
+    const origin = await serve((_request, response) =>
+      response.end(`<rss version="2.0"><channel><title>Videos</title>
+        <item><guid>post</guid><link>https://x.com/banteg/status/${POST_ID}</link>
+          <title>Watch https://youtu.be/vS0TuIPoeBs</title>
+          <description><![CDATA[<p>About piped.video/</p>
+            <a href="https://mirror.example/watch?v=vS0TuIPoeBs&amp;t=5">mirror.example/watch?v=vS0TuIP…</a>
+            <a href="https://mirror.example/vS0TuIPoeBs">Short link</a>
+            <a href="https://mirror.example/preferences">Preferences</a>
+            <a href="https://mirror.example/watch?v=other-project">Another project</a>
+            <a href="https://docs.example/piped.video/help">Manual</a>
+            <a href="https://other.example/watch?v=another">Unrelated</a>
+            <blockquote><a href="https://mirror.example/shorts/sE-RUu9ClsU">Short clip</a></blockquote>
+          ]]></description>
+        </item></channel></rss>`),
+    );
+
+    const feed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+    const article = feed.articles[0];
+    expect(article?.title).toBe("");
+    expect(article?.summary).toContain("About piped.video/");
+    const body = JSDOM.fragment(article?.feedContentHtml ?? "");
+    expect(body.querySelector("p")?.textContent).toBe("About piped.video/");
+    expect([...body.querySelectorAll("a")].map((link) => link.href)).toEqual([
+      "https://www.youtube.com/watch?v=vS0TuIPoeBs&t=5",
+      "https://youtu.be/vS0TuIPoeBs",
+      "https://mirror.example/preferences",
+      "https://mirror.example/watch?v=other-project",
+      "https://docs.example/piped.video/help",
+      "https://other.example/watch?v=another",
+      "https://www.youtube.com/shorts/sE-RUu9ClsU",
+    ]);
+    expect(body.querySelector("a")?.textContent).toContain("youtube.com/watch");
+    expect(body.querySelector("blockquote a")?.textContent).toBe("Short clip");
+  });
+
   it("displays canonical X URLs while preserving descriptive labels and unrelated URLs", () => {
     const original = `https://nitter.xitter.cc/Ikebillion_/status/${POST_ID}#m`;
     const canonical = `https://x.com/Ikebillion_/status/${POST_ID}#m`;
