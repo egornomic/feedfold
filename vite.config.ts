@@ -243,6 +243,19 @@ export default defineConfig(({ command, mode }) => ({
     build: {
         outDir: demoMode ? "dist/demo" : "dist/client",
         emptyOutDir: true,
+        // Keep the framework cached across reader changes.
+        rolldownOptions: {
+            output: {
+                codeSplitting: {
+                    groups: [
+                        {
+                            name: "framework",
+                            test: /node_modules\/(react|react-dom|scheduler|@tanstack|motion|framer-motion|motion-dom|motion-utils)\//,
+                        },
+                    ],
+                },
+            },
+        },
     },
     server: {
         host: "0.0.0.0",
