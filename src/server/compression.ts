@@ -1,15 +1,24 @@
-import { Readable } from "node:stream";
-import { buffer } from "node:stream/consumers";
-import { promisify } from "node:util";
-import { gzip } from "node:zlib";
+import { pipeline, Readable } from "node:stream";
+import { createGzip } from "node:zlib";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
-const compress = promisify(gzip);
 const readerRoutes = new Set([
     "/api/bootstrap",
     "/api/articles",
     "/api/articles/:id",
 ]);
+
+function prefersGzip(header = "") {
+    const weights = new Map<string, number>();
+    for (const encoding of header.toLowerCase().split(",")) {
+        const [name, quality = "1"] = encoding.trim().split(/\s*;\s*q=/);
+        if (name) {
+            weights.set(name, Number(quality));
+        }
+    }
+    const gzip = weights.get("gzip") ?? weights.get("*") ?? 0;
+    return gzip > 0 && gzip >= (weights.get("identity") ?? 0);
+}
 
 export async function compressResponse(
     request: FastifyRequest,
@@ -19,31 +28,25 @@ export async function compressResponse(
     if (request.method !== "GET" || reply.statusCode !== 200) {
         return payload;
     }
-    const asset =
-        payload instanceof Readable &&
-        /\.(css|js)$/.test(request.routeOptions.url ?? "");
-    const readerData =
-        typeof payload === "string" &&
-        readerRoutes.has(request.routeOptions.url ?? "");
+    const route = request.routeOptions.url ?? "";
+    const asset = payload instanceof Readable && /\.(css|js)$/.test(route);
+    const readerData = typeof payload === "string" && readerRoutes.has(route);
     if (!asset && !readerData) {
         return payload;
     }
     reply.header("Vary", "Accept-Encoding");
-    const encodings = request.headers["accept-encoding"]?.split(",") ?? [];
-    const acceptsGzip = encodings.some((encoding) => {
-        const [name, quality = "1"] = encoding
-            .trim()
-            .toLowerCase()
-            .split(/;\s*q=/);
-        return name === "gzip" && Number(quality) > 0;
-    });
-    if (!acceptsGzip) {
+    if (!prefersGzip(request.headers["accept-encoding"])) {
         return payload;
     }
-    const compressed = await compress(
-        payload instanceof Readable ? await buffer(payload) : payload,
-    );
     reply.removeHeader("Content-Length");
     reply.header("Content-Encoding", "gzip");
+    const compressed = createGzip();
+    if (asset) {
+        // Fastify handles errors on the returned stream. Stop reading the file
+        // if the client closes the connection.
+        pipeline(payload, compressed, () => {});
+    } else {
+        compressed.end(payload);
+    }
     return compressed;
 }
