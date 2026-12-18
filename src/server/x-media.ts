@@ -1,6 +1,9 @@
-import { USER_AGENT } from "./feed-http.js";
+import { JSDOM } from "jsdom";
+import { xPostId } from "../shared/x.js";
+import { readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { fetchPublic } from "./public-network.js";
-import type { QuotaService } from "./quota.js";
+import { QuotaExceededError, type QuotaService } from "./quota.js";
+import { nitterBaseUrls, xContentUrl } from "./x-feed.js";
 
 const CACHE_TTL_MS = 60_000;
 
@@ -99,7 +102,14 @@ export function parseXPostMedia(payload: unknown): XPostMedia {
         throw new Error("X post did not expose a playable MP4");
     }
 
-    const ratio = detail?.video_info?.aspect_ratio ?? legacyVideo?.aspectRatio;
+    return postMedia(
+        playable.url,
+        detail?.media_url_https ?? legacyVideo?.poster,
+        detail?.video_info?.aspect_ratio ?? legacyVideo?.aspectRatio,
+    );
+}
+
+function postMedia(url: string, poster: unknown, ratio: unknown): XPostMedia {
     const aspectRatio =
         Array.isArray(ratio) &&
         typeof ratio[0] === "number" &&
@@ -109,13 +119,54 @@ export function parseXPostMedia(payload: unknown): XPostMedia {
             ? ratio[0] / ratio[1]
             : null;
     return {
-        url: playable.url,
-        posterUrl: trustedCdnUrl(
-            detail?.media_url_https ?? legacyVideo?.poster,
-            "pbs.twimg.com",
-        ),
+        url,
+        posterUrl: trustedCdnUrl(poster, "pbs.twimg.com"),
         aspectRatio,
     };
+}
+
+function nitterPostMedia(
+    html: string,
+    instanceUrl: string,
+    postId: string,
+): XPostMedia | null {
+    const post = JSDOM.fragment(html).getElementById("m");
+    const link = post
+        ?.querySelector(".tweet-date a[href]")
+        ?.getAttribute("href");
+    if (!post || xPostId(xContentUrl(link ?? null, instanceUrl)) !== postId) {
+        return null;
+    }
+
+    // Only the post's own attachments belong to this ID. Quotes and replies
+    // can contain videos from other posts on the same page.
+    const video = post.querySelector(".tweet-body > .attachments video");
+    if (!video) {
+        return null;
+    }
+    const src =
+        video.getAttribute("data-url") ??
+        video.getAttribute("src") ??
+        video.querySelector('source[type="video/mp4"]')?.getAttribute("src");
+    const url = trustedCdnUrl(
+        xContentUrl(src ?? null, instanceUrl),
+        "video.twimg.com",
+    );
+    if (!url) {
+        return null;
+    }
+    const { pathname } = new URL(url);
+    if (!pathname.endsWith(".mp4")) {
+        return null;
+    }
+    return postMedia(
+        url,
+        xContentUrl(video.getAttribute("poster"), instanceUrl),
+        pathname
+            .match(/\/(\d+)x(\d+)\//)
+            ?.slice(1)
+            .map(Number),
+    );
 }
 
 export class XMediaService {
@@ -133,27 +184,47 @@ export class XMediaService {
             return cached.media;
         }
         const token = xSyndicationToken(postId);
-        const url =
+        const apiUrl =
             `https://cdn.syndication.twimg.com/tweet-result?id=${postId}` +
             `&lang=en&token=${token}`;
-        const fetchMedia = () =>
-            this.fetcher(url, {
-                headers: {
-                    Accept: "application/json",
-                    "User-Agent": USER_AGENT,
-                },
-                redirect: "follow",
-                signal: AbortSignal.timeout(this.timeoutMs),
-            });
-        const response = this.quotas
-            ? await this.quotas.runOutbound(fetchMedia)
-            : await fetchMedia();
-        if (!response.ok) {
-            throw new Error(`X syndication returned HTTP ${response.status}`);
+        for (const instance of [null, ...nitterBaseUrls()]) {
+            const url = instance ? `${instance}/i/status/${postId}` : apiUrl;
+            const fetchMedia = async () => {
+                const response = await this.fetcher(url, {
+                    headers: {
+                        Accept: instance ? "text/html" : "application/json",
+                        "User-Agent": USER_AGENT,
+                    },
+                    redirect: "follow",
+                    signal: AbortSignal.timeout(this.timeoutMs),
+                });
+                if (!response.ok) {
+                    await response.body?.cancel();
+                    return null;
+                }
+                const source = await readFeedResponse(response);
+                return instance
+                    ? nitterPostMedia(source, response.url || instance, postId)
+                    : parseXPostMedia(JSON.parse(source));
+            };
+            try {
+                const media = this.quotas
+                    ? await this.quotas.runOutbound(fetchMedia)
+                    : await fetchMedia();
+                if (media) {
+                    this.cache.set(postId, {
+                        expiresAt: Date.now() + CACHE_TTL_MS,
+                        media,
+                    });
+                    return media;
+                }
+            } catch (error) {
+                if (error instanceof QuotaExceededError) {
+                    throw error;
+                }
+            }
         }
-        const media = parseXPostMedia(await response.json());
-        this.cache.set(postId, { expiresAt: Date.now() + CACHE_TTL_MS, media });
-        return media;
+        throw new Error("X post did not expose a playable MP4");
     }
 
     async videoResponse(

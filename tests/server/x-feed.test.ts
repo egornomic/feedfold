@@ -6,7 +6,10 @@ import { AppDatabase } from "../../src/server/database.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { discoverFeed } from "../../src/server/feed-discovery.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import { QuotaExceededError } from "../../src/server/quota.js";
+import { serverPolicy } from "../../src/server/service-policy.js";
 import { fetchXFeed, nitterBaseUrls, xContentHtml } from "../../src/server/x-feed.js";
+import { XMediaService } from "../../src/server/x-media.js";
 import { xFeedUrl, xVideoPostIds } from "../../src/shared/x.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -47,7 +50,178 @@ function rss(origin: string, ids = [POST_ID]): string {
   </channel></rss>`;
 }
 
+describe("X video lookup on configured feed servers", () => {
+  function fetchThrough(api: string) {
+    return (address: string, options?: RequestInit) => {
+      const url = new URL(address);
+      return fetch(
+        url.hostname === "cdn.syndication.twimg.com" ? api + url.pathname + url.search : url,
+        options,
+      );
+    };
+  }
+
+  const videoUrl = "https://video.twimg.com/ext_tw_video/123/vid/720x1280/clip.mp4?tag=1";
+  const attachment = (url: string) =>
+    `<div class="attachments card"><video poster="/pic/media%2Fcover.jpg" data-url="${url}"></video></div>`;
+  const post = (id: string, body: string) =>
+    `<div id="m"><div class="tweet-body">
+      <span class="tweet-date"><a href="/person/status/${id}#m">Today</a></span>
+      ${body}</div></div>`;
+
+  it("uses only X when the post already has a playable video", async () => {
+    let views = 0;
+    const api = await serve((_request, reply) =>
+      reply.end(JSON.stringify({ video: { variants: [{ type: "video/mp4", src: videoUrl }] } })),
+    );
+    const instance = await serve((_request, reply) => {
+      views++;
+      reply.end();
+    });
+    vi.stubEnv("NITTER_BASE_URLS", instance);
+    const service = new XMediaService(2_000, fetchThrough(api));
+    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ url: videoUrl });
+    expect(views).toBe(0);
+  });
+
+  it("gets the requested video in order after X refuses and reuses it for playback", async () => {
+    const requests: string[] = [];
+    const api = await serve((_request, reply) => {
+      requests.push("X");
+      reply.writeHead(403).end();
+    });
+    const blocked = await serve((request, reply) => {
+      requests.push(`blocked${request.url}`);
+      reply.end("<title>Verify you are human</title>");
+    });
+    const working = await serve((request, reply) => {
+      requests.push(`working${request.url}`);
+      const other = attachment("https://video.twimg.com/other.mp4");
+      reply.end(
+        post(POST_ID, `<div class="quote">${other}</div>${attachment(videoUrl)}`) +
+          `<div class="replies">${other}</div>`,
+      );
+    });
+    vi.stubEnv("NITTER_BASE_URLS", [blocked, working].join(","));
+    const service = new XMediaService(2_000, fetchThrough(api));
+    const media = await service.mediaForPost(POST_ID);
+    expect(media).toEqual({
+      url: videoUrl,
+      posterUrl: "https://pbs.twimg.com/media/cover.jpg",
+      aspectRatio: 720 / 1280,
+    });
+    expect(await service.mediaForPost(POST_ID)).toEqual(media);
+    expect(requests).toEqual(["X", `blocked/i/status/${POST_ID}`, `working/i/status/${POST_ID}`]);
+  });
+
+  it("skips a different post, an untrusted file and a quoted video when X omits the MP4", async () => {
+    const api = await serve((_request, reply) => reply.end("{}"));
+    const other = attachment("https://video.twimg.com/other.mp4");
+    const pages = [
+      post("111", other),
+      post(POST_ID, attachment("https://example.test/clip.mp4")),
+      post(POST_ID, `<div class="quote">${other}</div>`) + other,
+      post(POST_ID, attachment(videoUrl)),
+    ];
+    const instances = await Promise.all(
+      pages.map((page) => serve((_request, reply) => reply.end(page))),
+    );
+    vi.stubEnv("NITTER_BASE_URLS", instances.join(","));
+    const service = new XMediaService(2_000, fetchThrough(api));
+    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ url: videoUrl });
+  });
+
+  it("stops when the outbound quota is exhausted", async () => {
+    const api = await serve((_request, reply) => reply.writeHead(403).end());
+    const instance = await serve((_request, reply) =>
+      reply.end(post(POST_ID, attachment(videoUrl))),
+    );
+    vi.stubEnv("NITTER_BASE_URLS", instance);
+    const db = new AppDatabase(":memory:", 10, serverPolicy({ outboundRequestsPerDay: 1 }));
+    cleanups.push(() => db.close());
+    const service = new XMediaService(2_000, fetchThrough(api), db.quotas);
+    await expect(service.mediaForPost(POST_ID)).rejects.toBeInstanceOf(QuotaExceededError);
+  });
+
+  it("can retry a missing video after a feed server recovers", async () => {
+    let available = false;
+    const api = await serve((_request, reply) => reply.writeHead(403).end());
+    const instance = await serve((_request, reply) => {
+      if (!available) {
+        reply.writeHead(429).end();
+        return;
+      }
+      reply.end(
+        post(
+          POST_ID,
+          `<div class="attachments"><video poster="https://example.test/cover.jpg">
+            <source type="video/mp4" src="${videoUrl}"></video></div>`,
+        ),
+      );
+    });
+    vi.stubEnv("NITTER_BASE_URLS", instance);
+    const service = new XMediaService(2_000, fetchThrough(api));
+    await expect(service.mediaForPost(POST_ID)).rejects.toThrow("playable MP4");
+    available = true;
+    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({
+      url: videoUrl,
+      posterUrl: null,
+    });
+  });
+});
+
 describe("X RSS instances", () => {
+  it("reads a redirected timeline that still links to the original server", async () => {
+    let original = "";
+    const destination = await serve((_request, response) => response.end(rss(original)));
+    original = await serve((_request, response) =>
+      response.writeHead(302, { Location: `${destination}/banteg/rss` }).end(),
+    );
+
+    const feed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [original]);
+    expect(feed.siteUrl).toBe("https://x.com/banteg");
+    expect(feed.articles[0]).toMatchObject({
+      url: `https://x.com/banteg/status/${POST_ID}#m`,
+      imageUrl: "https://pbs.twimg.com/media/poster.jpg",
+    });
+  });
+
+  it("restores video links from the original post without changing prose or unrelated links", async () => {
+    const origin = await serve((_request, response) =>
+      response.end(`<rss version="2.0"><channel><title>Videos</title>
+        <item><guid>post</guid><link>https://x.com/banteg/status/${POST_ID}</link>
+          <title>Watch https://youtu.be/vS0TuIPoeBs</title>
+          <description><![CDATA[<p>About piped.video/</p>
+            <a href="https://mirror.example/watch?v=vS0TuIPoeBs&amp;t=5">mirror.example/watch?v=vS0TuIP…</a>
+            <a href="https://mirror.example/vS0TuIPoeBs">Short link</a>
+            <a href="https://mirror.example/preferences">Preferences</a>
+            <a href="https://mirror.example/watch?v=other-project">Another project</a>
+            <a href="https://docs.example/piped.video/help">Manual</a>
+            <a href="https://other.example/watch?v=another">Unrelated</a>
+            <blockquote><a href="https://mirror.example/shorts/sE-RUu9ClsU">Short clip</a></blockquote>
+          ]]></description>
+        </item></channel></rss>`),
+    );
+
+    const feed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+    const article = feed.articles[0];
+    expect(article?.title).toBe("");
+    expect(article?.summary).toContain("About piped.video/");
+    const body = JSDOM.fragment(article?.feedContentHtml ?? "");
+    expect(body.querySelector("p")?.textContent).toBe("About piped.video/");
+    expect([...body.querySelectorAll("a")].map((link) => link.href)).toEqual([
+      "https://www.youtube.com/watch?v=vS0TuIPoeBs&t=5",
+      "https://youtu.be/vS0TuIPoeBs",
+      "https://mirror.example/preferences",
+      "https://mirror.example/watch?v=other-project",
+      "https://docs.example/piped.video/help",
+      "https://other.example/watch?v=another",
+      "https://www.youtube.com/shorts/sE-RUu9ClsU",
+    ]);
+    expect(body.querySelector("a")?.textContent).toContain("youtube.com/watch");
+    expect(body.querySelector("blockquote a")?.textContent).toBe("Short clip");
+  });
+
   it("displays canonical X URLs while preserving descriptive labels and unrelated URLs", () => {
     const original = `https://nitter.xitter.cc/Ikebillion_/status/${POST_ID}#m`;
     const canonical = `https://x.com/Ikebillion_/status/${POST_ID}#m`;

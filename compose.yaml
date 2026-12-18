@@ -16,7 +16,7 @@ services:
       FEEDFOLD_REGISTRATION_MODE: open
       FEEDFOLD_MAX_ACCOUNTS: "25"
       FEEDFOLD_YOUTUBE_SECRETS_FILE: /run/secrets/youtube
-      NITTER_BASE_URLS: https://nitter.meowing.monster,https://shitter.thepixora.com,https://x.n0g.xyz
+      NITTER_BASE_URLS: "${NITTER_BASE_URLS:-}"
     ports:
       - "127.0.0.1:3000:3000"
     secrets:

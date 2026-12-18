@@ -83,7 +83,7 @@ function fixturePage(broken: boolean): string {
         <nav><a href="/account">Account</a><a href="/settings">Settings</a></nav>
         <main>
           <h1>Careers</h1>
-          <p>Our security team researches CAPTCHA accessibility and bot verification UX.</p>
+          <p>Our team studies CAPTCHA accessibility and the effect of cf-chl- cookies.</p>
           <div id="app"></div>
         </main>
         <form action="/subscribe"><input name="email"><button>Subscribe</button></form>

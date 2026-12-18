@@ -8,12 +8,7 @@ import type {
 import { xFeedUrl } from "../shared/x.js";
 import { ApplicationApiError } from "./errors.js";
 import type { ParsedFeed } from "./features/shared.js";
-import {
-    fetchFeed,
-    githubFeedUrl,
-    readFeedResponse,
-    USER_AGENT,
-} from "./feed-http.js";
+import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { parseAndNormalizeFeed } from "./feed-parser.js";
 import { PublicNetworkError } from "./public-network.js";
 import {
@@ -239,7 +234,6 @@ export async function discoverFeed(
         seen.add(value);
         candidates.push(value);
     };
-    add(githubFeedUrl(page.url));
     const dom = new JSDOM(page.source, { url: page.url });
     try {
         for (const link of dom.window.document.querySelectorAll<HTMLLinkElement>(
@@ -266,9 +260,15 @@ export async function discoverFeed(
     } finally {
         dom.window.close();
     }
-    const origin = new URL(page.url).origin;
+    const pageFeed = new URL(page.url);
+    const pagePath = pageFeed.pathname.replace(/\/+$/, "");
+    if (pagePath && !pagePath.endsWith(".atom")) {
+        pageFeed.pathname = `${pagePath}.atom`;
+        pageFeed.hash = "";
+        add(pageFeed.href);
+    }
     for (const path of COMMON_FEED_PATHS) {
-        add(new URL(path, origin).toString());
+        add(new URL(path, pageFeed.origin).toString());
     }
 
     for (const candidate of candidates) {

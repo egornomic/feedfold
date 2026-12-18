@@ -4,7 +4,6 @@ import { ApplicationApiError } from "./errors.js";
 import {
     FeedRequestDeferred,
     type FeedRequestPolicy,
-    retryAfterDeadline,
 } from "./features/feeds/polling-policy.js";
 import {
     WebFeedError,
@@ -12,10 +11,7 @@ import {
 } from "./features/feeds/web/service.js";
 import type { FeedRecord, ParsedFeed } from "./features/shared.js";
 import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
-import {
-    parseAndNormalizeFeed,
-    parseAndNormalizeWordPressPosts,
-} from "./feed-parser.js";
+import { parseAndNormalizeFeed } from "./feed-parser.js";
 import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
@@ -52,52 +48,12 @@ export class FeedSourceError extends Error {
 }
 
 class FeedHttpError extends Error {
-    constructor(
-        readonly status: number,
-        detail?: string,
-        readonly kind: FeedErrorKind = status === 401 || status === 403
-            ? "inaccessible"
-            : "http",
-    ) {
-        super(detail ?? `The feed returned HTTP ${status}.`);
-    }
-}
+    readonly kind: FeedErrorKind;
 
-function browserVerificationProvider(
-    response: Response,
-    source: string | null,
-): string | null {
-    if (response.headers.get("cf-mitigated") === "challenge") {
-        return "Cloudflare";
+    constructor(readonly status: number) {
+        super(`The feed returned HTTP ${status}.`);
+        this.kind = status === 401 || status === 403 ? "inaccessible" : "http";
     }
-    if (response.headers.get("x-vercel-mitigated") === "challenge") {
-        return "Vercel";
-    }
-    if (
-        source?.includes("Imunify360 bot-protection") ||
-        (source?.includes("One moment, please") &&
-            source.includes("Please wait while your request is being verified"))
-    ) {
-        return "Imunify360";
-    }
-    return null;
-}
-
-function wordpressPostsUrl(feedUrl: string): string | null {
-    const url = new URL(feedUrl);
-    if (
-        url.pathname.replace(/\/+$/, "") !== "/feed" &&
-        url.searchParams.get("feed") !== "rss2"
-    ) {
-        return null;
-    }
-    url.pathname = "/wp-json/wp/v2/posts";
-    url.search = new URLSearchParams({
-        per_page: "20",
-        _fields: "id,guid,date_gmt,link,title,excerpt,content",
-    }).toString();
-    url.hash = "";
-    return url.toString();
 }
 
 function failureDetails(
@@ -198,7 +154,7 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
             if (feed.etag) {
                 headers.set("If-None-Match", feed.etag);
             }
-            let response = await this.fetch(
+            const response = await this.fetch(
                 sourceUrl,
                 {
                     headers,
@@ -208,70 +164,24 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
                 policy,
             );
             httpStatus = response.status;
-            if (response.status === 304) {
-                return {
-                    httpStatus: response.status,
-                    etag: response.headers.get("etag"),
-                    lastModified: response.headers.get("last-modified"),
-                };
-            }
-            if (
-                (response.status === 429 || response.status === 503) &&
-                retryAfterDeadline(
-                    response.headers.get("retry-after"),
-                    Date.now(),
-                ) !== null
-            ) {
-                throw new FeedHttpError(response.status);
-            }
-            let source = response.ok ? await readFeedResponse(response) : null;
-            const verificationProvider = browserVerificationProvider(
-                response,
-                source,
-            );
-            let parsed: ParsedFeed | null = null;
-            if (verificationProvider || response.status === 415) {
-                const fallback = await this.fetchWordPressPosts(
-                    feed,
-                    response.url || feed.feedUrl,
-                    policy,
-                );
-                if (fallback) {
-                    response = fallback.response;
-                    httpStatus = response.status;
-                    parsed = fallback.parsed;
-                    source = null;
-                } else if (verificationProvider) {
-                    throw new FeedHttpError(
-                        response.status,
-                        "This feed requires browser verification from " +
-                            `${verificationProvider}` +
-                            ", so feedfold cannot refresh it automatically.",
-                        "access_blocked",
-                    );
-                }
-            }
-            if (!parsed) {
-                if (!response.ok) {
-                    throw new FeedHttpError(response.status);
-                }
-                const feedSource = source ?? (await readFeedResponse(response));
-                parsed = telegram
-                    ? parseAndNormalizeTelegramFeed(
-                          feedSource,
-                          telegram.channelUrl,
-                      )
-                    : parseAndNormalizeFeed(
-                          feedSource,
-                          response.url || sourceUrl,
-                      );
-            }
-            return {
-                httpStatus: response.status,
+            const metadata = {
+                httpStatus,
                 etag: response.headers.get("etag"),
                 lastModified: response.headers.get("last-modified"),
-                parsed,
             };
+            if (httpStatus === 304) {
+                return metadata;
+            }
+            if (!response.ok) {
+                await response.body?.cancel();
+                throw new FeedHttpError(httpStatus);
+            }
+
+            const source = await readFeedResponse(response);
+            const parsed = telegram
+                ? parseAndNormalizeTelegramFeed(source, telegram.channelUrl)
+                : parseAndNormalizeFeed(source, response.url || sourceUrl);
+            return { ...metadata, parsed };
         } catch (error) {
             if (error instanceof FeedRequestDeferred) {
                 throw error;
@@ -319,42 +229,5 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
             url = new URL(location, url).toString();
         }
         throw new Error("The feed redirected too many times.");
-    }
-
-    private async fetchWordPressPosts(
-        feed: FeedRecord,
-        feedUrl: string,
-        policy: FeedRequestPolicy,
-    ): Promise<{ response: Response; parsed: ParsedFeed } | null> {
-        const url = wordpressPostsUrl(feedUrl);
-        if (!url) {
-            return null;
-        }
-        const response = await this.fetch(
-            url,
-            {
-                headers: {
-                    Accept: "application/json",
-                    "User-Agent": USER_AGENT,
-                },
-                redirect: "follow",
-                signal: AbortSignal.timeout(this.timeoutMs),
-            },
-            policy,
-        );
-        if (response.status === 429 || response.status === 503) {
-            throw new FeedHttpError(response.status);
-        }
-        if (!response.ok) {
-            return null;
-        }
-        return {
-            response,
-            parsed: parseAndNormalizeWordPressPosts(
-                await readFeedResponse(response),
-                feedUrl,
-                feed.title,
-            ),
-        };
     }
 }

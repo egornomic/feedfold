@@ -3,7 +3,6 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { discoverFeed } from "../../src/server/feed-discovery.js";
-import { githubFeedUrl } from "../../src/server/feed-http.js";
 import { xFeedUrl } from "../../src/shared/x.js";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -31,29 +30,53 @@ function rss(baseUrl: string): string {
 }
 
 describe("feed discovery", () => {
-  it("turns GitHub activity pages into their published Atom endpoints", () => {
-    expect(githubFeedUrl("https://github.com/egornomic/feedfold/releases")).toBe(
-      "https://github.com/egornomic/feedfold/releases.atom",
-    );
-    expect(githubFeedUrl("https://github.com/egornomic/feedfold/tags/")).toBe(
-      "https://github.com/egornomic/feedfold/tags.atom",
-    );
-    expect(githubFeedUrl("https://github.com/egornomic/feedfold/commits/master/")).toBe(
-      "https://github.com/egornomic/feedfold/commits/master.atom",
-    );
-    expect(
-      githubFeedUrl(
-        "https://github.com/egornomic/feedfold/commits/master/src/server/feed-discovery.ts",
-      ),
-    ).toBe(
-      "https://github.com/egornomic/feedfold/commits/master/src/server/feed-discovery.ts.atom",
-    );
-    expect(githubFeedUrl("https://github.com/egornomic")).toBe("https://github.com/egornomic.atom");
-    expect(githubFeedUrl("https://gist.github.com/egornomic#recent")).toBe(
-      "https://gist.github.com/egornomic.atom",
-    );
-    expect(githubFeedUrl("https://github.com/egornomic/feedfold")).toBeNull();
-    expect(githubFeedUrl("https://github.com/egornomic/feedfold/issues")).toBeNull();
+  it.each([
+    ["/author", "/author.atom"],
+    ["/research/updates/", "/research/updates.atom"],
+    [
+      "/journal/2026/winter/articles?topic=space#top",
+      "/journal/2026/winter/articles.atom?topic=space",
+    ],
+  ])("finds a page's own Atom feed before the site-wide feed at %s", async (page, atom) => {
+    const server = createServer((request, response) => {
+      if (request.url === atom) {
+        response.writeHead(200, { "Content-Type": "application/atom+xml" }).end(
+          `<feed xmlns="http://www.w3.org/2005/Atom"><title>Updates</title>
+            <entry><title>Winter</title><id>winter</id></entry></feed>`,
+        );
+      } else if (request.url === "/feed") {
+        response.end(rss(baseUrl));
+      } else {
+        response.writeHead(200, { "Content-Type": "text/html" }).end("<title>Updates</title>");
+      }
+    });
+    const baseUrl = await listen(server);
+
+    await expect(discoverFeed(baseUrl + page, 2_000, fetch)).resolves.toMatchObject({
+      kind: "published",
+      preview: { feedUrl: baseUrl + atom, title: "Updates", totalArticles: 1 },
+    });
+  });
+
+  it("uses the publisher's advertised feed before guessing a page address", async () => {
+    const requested: string[] = [];
+    const server = createServer((request, response) => {
+      requested.push(request.url ?? "");
+      if (request.url === "/journal") {
+        response
+          .writeHead(200, { "Content-Type": "text/html" })
+          .end('<link rel="alternate" type="application/rss+xml" href="/editions">');
+      } else {
+        response.end(rss(baseUrl));
+      }
+    });
+    const baseUrl = await listen(server);
+
+    await expect(discoverFeed(`${baseUrl}/journal`, 2_000, fetch)).resolves.toMatchObject({
+      kind: "published",
+      preview: { feedUrl: `${baseUrl}/editions` },
+    });
+    expect(requested).toEqual(["/journal", "/editions"]);
   });
 
   it("gives X timelines a stable feed address", () => {

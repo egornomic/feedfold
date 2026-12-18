@@ -13,27 +13,17 @@ const YOUTUBE_HOSTS = new Set([
     "youtu.be",
 ]);
 
-export function youtubeMediaFromUrl(
-    value: string | null,
-    details: YouTubeMediaDetails = {},
-): ArticleMedia | null {
-    if (!value) {
+export function youtubeVideoId(
+    parsed: URL,
+    publishedId?: string | null,
+): string | null {
+    if (!YOUTUBE_HOSTS.has(parsed.hostname)) {
         return null;
     }
-    let parsed: URL;
-    try {
-        parsed = new URL(value);
-    } catch {
-        return null;
-    }
-    if (!YOUTUBE_HOSTS.has(parsed.hostname.toLowerCase())) {
-        return null;
-    }
-
     const segments = parsed.pathname.split("/").filter(Boolean);
     const videoId =
-        details.videoId ??
-        (parsed.hostname.toLowerCase() === "youtu.be"
+        publishedId ??
+        (parsed.hostname === "youtu.be"
             ? segments[0]
             : (parsed.searchParams.get("v") ??
               (segments[0] === "shorts" ||
@@ -41,13 +31,25 @@ export function youtubeMediaFromUrl(
               segments[0] === "v"
                   ? segments[1]
                   : null)));
-    if (!videoId || !/^[A-Za-z0-9_-]+$/.test(videoId)) {
+    return videoId && /^[A-Za-z0-9_-]+$/.test(videoId) ? videoId : null;
+}
+
+export function youtubeMediaFromUrl(
+    value: string | null,
+    details: YouTubeMediaDetails = {},
+): ArticleMedia | null {
+    const url = value && URL.parse(value);
+    if (!url) {
+        return null;
+    }
+    const videoId = youtubeVideoId(url, details.videoId);
+    if (!videoId) {
         return null;
     }
 
     return {
         provider: "youtube",
-        type: segments[0] === "shorts" ? "short" : "video",
+        type: url.pathname.startsWith("/shorts/") ? "short" : "video",
         embedUrl: `https://www.youtube.com/embed/${videoId}`,
         thumbnailUrl:
             details.thumbnailUrl ??

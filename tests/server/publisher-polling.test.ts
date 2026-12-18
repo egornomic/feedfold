@@ -651,11 +651,11 @@ describe("publisher policy at the actual request destination", () => {
     expect(destination.requests).toEqual(["/feed.xml", "/other"]);
   });
 
-  it("stops a WordPress fallback when its origin requests a cooldown", async () => {
+  it("schedules the next refresh from the publisher’s rate limit", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     at(start);
     const origin = await publisher((_path, response) => {
-      response.writeHead(429, { "Retry-After": "3600", "cf-mitigated": "challenge" });
+      response.writeHead(429, { "Retry-After": "3600" });
       response.end();
     });
     const app = await reader();
@@ -666,21 +666,20 @@ describe("publisher policy at the actual request destination", () => {
     expect(app.database.feeds.getFeed(1, feed.id)?.nextPollAt).toBe("2026-09-28T13:00:00.000Z");
   });
 
-  it("persists a retry deadline returned by the WordPress fallback", async () => {
+  it("persists a retry deadline from the redirected feed", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     at(start);
     const origin = await publisher((path, response) => {
       response.writeHead(
-        path === "/feed" ? 415 : 503,
-        path === "/feed" ? {} : { "Retry-After": "28800" },
+        path === "/feed" ? 307 : 503,
+        path === "/feed" ? { Location: "/articles.xml" } : { "Retry-After": "28800" },
       );
       response.end();
     });
     const app = await reader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed` });
     await app.check([feed.id]);
-    expect(origin.requests).toHaveLength(2);
-    expect(origin.requests[1]).toContain("/wp-json/wp/v2/posts?");
+    expect(origin.requests).toEqual(["/feed", "/articles.xml"]);
     expect(app.database.feeds.getFeed(1, feed.id)?.lastHttpStatus).toBe(503);
     expect(app.database.feeds.getFeed(1, feed.id)?.nextPollAt).toBe("2026-09-28T20:00:00.000Z");
     await app.restart();
@@ -763,13 +762,13 @@ describe("polling lifecycle", () => {
   });
 });
 
-it("checks a WordPress fallback against a cooldown received during its initial request", async () => {
+it("checks a redirect against a cooldown received during the initial request", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   at(start);
   const release = Promise.withResolvers<void>();
   const origin = await publisher((path, response) => {
     if (path === "/feed") {
-      void release.promise.then(() => response.writeHead(415).end());
+      void release.promise.then(() => response.writeHead(302, { Location: "/articles.xml" }).end());
     } else {
       response.writeHead(429, { "Retry-After": "28800" }).end();
     }
@@ -786,9 +785,9 @@ it("checks a WordPress fallback against a cooldown received during its initial r
     2,
   );
   cleanups.push(() => refresh.stop());
-  const wordpress = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed` });
+  const redirected = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed` });
   const limited = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/limited` });
-  refresh.request([wordpress.id, limited.id]);
+  refresh.request([redirected.id, limited.id]);
   await vi.waitFor(() =>
     expect(app.database.feeds.getFeed(1, limited.id)?.lastHttpStatus).toBe(429),
   );
@@ -797,5 +796,5 @@ it("checks a WordPress fallback against a cooldown received during its initial r
   expect(origin.requests).toEqual(["/feed", "/limited"]);
   const deadline = app.database.feeds.getFeed(1, limited.id)?.nextPollAt as string;
   expect(Date.parse(deadline)).toBeGreaterThanOrEqual(start + 480 * minute);
-  expect(app.database.feeds.getFeed(1, wordpress.id)?.nextPollAt).toBe(deadline);
+  expect(app.database.feeds.getFeed(1, redirected.id)?.nextPollAt).toBe(deadline);
 });

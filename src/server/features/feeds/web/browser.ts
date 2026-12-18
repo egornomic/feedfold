@@ -132,8 +132,6 @@ function challengeDetected(title: string, bodyText: string): boolean {
         "verify you are human",
         "checking your browser",
         "complete the security check",
-        "attention required! | cloudflare",
-        "cf-chl-",
     ].some((phrase) => pageText.includes(phrase));
 }
 
