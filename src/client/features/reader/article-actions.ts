@@ -48,6 +48,9 @@ export function useArticleActions({
     const client = useQueryClient();
     const { run: mutateRequest, isPending: markReadPending } =
         useRequestMutation();
+    const pendingChanges = useRef(
+        new Set<{ ids: number[]; change: ArticleStateChange }>(),
+    );
     const manuallyUnreadArticleIds = useRef(new Set<number>());
     const activeArticleIdRef = useRef(queue.activeArticleId);
     activeArticleIdRef.current = queue.activeArticleId;
@@ -69,6 +72,8 @@ export function useArticleActions({
             failureMessage: string,
         ): Promise<boolean> => {
             const ids = [...new Set(candidates.map((article) => article.id))];
+            const pending = { ids, change };
+            pendingChanges.current.add(pending);
             const protectedIds = new Set(
                 ids.filter((id) => manuallyUnreadArticleIds.current.has(id)),
             );
@@ -110,6 +115,8 @@ export function useArticleActions({
             } catch (caught) {
                 showToast(`${failureMessage}: ${errorMessage(caught)}`);
                 return false;
+            } finally {
+                pendingChanges.current.delete(pending);
             }
         },
         [client, dataResource, showToast],
@@ -124,6 +131,38 @@ export function useArticleActions({
             ),
         [changeArticlesState],
     );
+
+    // A second shortcut can arrive before an earlier change reaches the
+    // cache or before React renders the updated article.
+    function toggleState(
+        article: Article,
+        field: keyof ArticleStateChange,
+        notify: boolean,
+    ) {
+        const current =
+            queue.getArticles().find((item) => item.id === article.id) ??
+            article;
+        let value = current[field];
+        for (const { ids, change } of pendingChanges.current) {
+            if (change[field] !== undefined && ids.includes(article.id)) {
+                value = change[field];
+            }
+        }
+        const next = !value;
+        void changeArticleState(article, { [field]: next }).then((saved) => {
+            if (saved && notify) {
+                if (field === "isRead") {
+                    showToast(
+                        next
+                            ? "Article marked as read"
+                            : "Article marked as unread",
+                    );
+                } else {
+                    showToast(next ? "Article saved" : "Removed from Saved");
+                }
+            }
+        });
+    }
 
     const activateArticle = useCallback(
         (article: Article, keyboardTarget = false) => {
@@ -421,7 +460,10 @@ export function useArticleActions({
 
     return {
         markReadPending,
-        changeArticleState,
+        toggleRead: (article: Article, notify = false) =>
+            toggleState(article, "isRead", notify),
+        toggleSave: (article: Article, notify = false) =>
+            toggleState(article, "isSaved", notify),
         openArticle,
         returnToQueue,
         keyboardFocus,

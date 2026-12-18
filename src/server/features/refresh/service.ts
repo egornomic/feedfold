@@ -25,6 +25,8 @@ export class FeedRefreshService {
         number,
         Set<(sourceReaderId?: string) => void>
     >();
+    private readonly versions = new Map<number, string>();
+
     private lifecycle: QueueLifecycle = { phase: "created" };
     private idleResolvers: Array<() => void> = [];
 
@@ -35,6 +37,15 @@ export class FeedRefreshService {
         private readonly maxPending = feeds.refreshQueueLimit() ??
             Number.POSITIVE_INFINITY,
     ) {}
+
+    readerVersion(userId: number): string {
+        let version = this.versions.get(userId);
+        if (!version) {
+            version = crypto.randomUUID();
+            this.versions.set(userId, version);
+        }
+        return version;
+    }
 
     start(): void {
         if (this.lifecycle.phase !== "created") {
@@ -226,6 +237,7 @@ export class FeedRefreshService {
     }
 
     notifyDataChanged(userId: number, sourceReaderId?: string): void {
+        this.versions.delete(userId);
         for (const listener of this.listeners.get(userId) ?? []) {
             try {
                 listener(sourceReaderId);

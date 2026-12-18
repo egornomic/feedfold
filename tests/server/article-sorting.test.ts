@@ -8,6 +8,7 @@ import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ArticlePage, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -16,6 +17,35 @@ afterEach(async () => {
 });
 
 describe("folder article sorting", () => {
+  it("pages long posts without splitting an article or skipping the next one", async () => {
+    const db = new AppDatabase(":memory:");
+    cleanups.push(() => db.close());
+    const account = await new AuthService(db.auth).register("reader", "reader-password");
+    if (!account) throw new Error("Missing reader");
+    const {
+      user: { id },
+    } = account;
+    const { feed } = seedReaderBacklog(db, "Newsletters", 4);
+    const post = `<p>${"Reading ".repeat(12000)}</p>`;
+    db.connection.prepare("UPDATE articles SET feed_content_html = ?").run(post);
+    const query = { feedId: feed.id, state: "all", limit: 4 } as const;
+    const list = db.articles.listArticlePage(id, query);
+    const expanded = { ...query, includeContent: true };
+    const first = db.articles.listArticlePage(id, expanded);
+    expect(first.articles.map((a) => a.feedContentHtml)).toEqual([post, post]);
+    if (!first.nextCursor) throw new Error("Missing continuation");
+    const next = db.articles.listArticlePage(id, { ...expanded, cursor: first.nextCursor });
+    expect(next.nextCursor).toBeNull();
+    expect([...first.articles, ...next.articles].map((a) => a.id)).toEqual(
+      list.articles.map((a) => a.id),
+    );
+    const [target] = next.articles;
+    if (!target) throw new Error("Missing linked article");
+    const linked = db.articles.listArticlePage(id, { ...expanded, anchorId: target.id });
+    expect(linked.articles).toHaveLength(4);
+    expect(linked.anchorIndex).toBe(2);
+  });
+
   const modes = ["chronological", "balanced"] as const;
   it.each(modes)("pages through 300 folders over HTTP in %s order", async (ordering) => {
     const database = new AppDatabase(":memory:");

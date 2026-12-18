@@ -3,6 +3,7 @@ import {
     infiniteQueryOptions,
     QueryClient,
     queryOptions,
+    replaceEqualDeep,
 } from "@tanstack/react-query";
 import type { Article, ArticlePage, ArticleQuery } from "../../shared/types.js";
 import type { YouTubeStatus } from "../../shared/youtube.js";
@@ -68,6 +69,19 @@ export const articlePagesQuery = (query: ArticleQuery) =>
             );
         },
         getNextPageParam: (page) => page.nextCursor,
+        structuralSharing: (previous, incoming) => {
+            const current = previous as InfiniteData<ArticlePage> | undefined;
+            const result = incoming as InfiniteData<ArticlePage>;
+            // A next-page request carries a snapshot of the earlier pages.
+            // Keep any read or saved changes made while it was in flight.
+            if (current && result.pages.length === current.pages.length + 1) {
+                return {
+                    ...result,
+                    pages: [...current.pages, ...result.pages.slice(-1)],
+                };
+            }
+            return replaceEqualDeep(previous, incoming);
+        },
     });
 
 export async function invalidateReader(

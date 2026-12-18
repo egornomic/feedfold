@@ -12,17 +12,49 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  it("opens a photo below the first screen without jumping back to the heading", async () => {
+    const sample = seedReaderBacklog(database, "Photo essay", 1);
+    const html = `${"<p>Introduction</p>".repeat(24)}<figure><img src="${origin}delayed-image.svg" alt="Landscape"></figure>`;
+    database.connection
+      .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ?")
+      .run(html, sample.articles[0]?.title);
+    const page = await open("expanded");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      const image = page.getByRole("img", { name: "Landscape" });
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBe(800);
+      const position = () => surface(page).evaluate((element) => element.scrollTop);
+      const before = await position();
+      expect(before).toBeGreaterThan(0);
+      await image.click();
+      await page.getByRole("dialog", { name: "Image preview" }).waitFor();
+      await page.keyboard.press("Escape");
+      await settle(page);
+      expect(Math.abs((await position()) - before)).toBeLessThan(2);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("opens the responsive image selected by the browser in the keyboard viewer", async () => {
     const sample = seedReaderBacklog(database, "Responsive picture", 1);
     const selected = `${origin}delayed-image.svg`;
+    const fallback = `${origin}og.png`;
     const html = cleanArticleHtml(
-      `<picture><source media="(min-width: 1px)" srcset="${selected}"><img src="${origin}og.png" alt="Landscape"></picture>`,
+      `<picture><source media="(min-width: 1px)" srcset="${selected}"><img src="${fallback}" alt="Landscape"></picture>`,
     );
     database.connection
       .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ?")
       .run(html, sample.articles[0]?.title);
     const page = await open("magazine");
     try {
+      const images: string[] = [];
+      page.on("request", (request) => {
+        if (request.resourceType() === "image") images.push(request.url());
+      });
       await page.goto(`${origin}feeds/${sample.feed.id}/all`);
       await page.getByRole("button", { name: `Open ${sample.articles[0]?.title}` }).press("Enter");
       const enlarge = page.getByRole("button", { name: "Enlarge image: Landscape" });
@@ -37,6 +69,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         return img.currentSrc;
       });
       expect(displayed).toBe(selected);
+      expect(images).not.toContain(fallback);
       await page.keyboard.press("Escape");
       await expect
         .poll(() => enlarge.evaluate((button) => button.matches(":focus-visible")))
@@ -179,9 +212,16 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     });
   }
 
-  it("opens the next video with its player ready and stops it when going back", async () => {
+  it("keeps the prepared player while the article loads and stops it on return", async () => {
     const page = await open("magazine");
+    const details = Promise.withResolvers<void>();
     try {
+      await page.route("**/api/articles/2", async (route) => {
+        if (route.request().method() === "GET") await details.promise;
+        await route.continue();
+      });
+      // Start in magazine view without article text cached from expanded view.
+      await page.reload();
       await page.locator(".article-open-button").first().click();
       const player = page.locator(".article-media-player iframe");
       const frame = await (await player.elementHandle())?.contentFrame();
@@ -194,14 +234,73 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
 
       await page.keyboard.press("j");
       await player.waitFor({ state: "visible" });
+      const loading = page.getByRole("status", { name: "Loading article" });
+      await loading.waitFor();
+      details.resolve();
+      await loading.waitFor({ state: "hidden" });
       expect(frame.isDetached()).toBe(false);
       expect(await video.evaluate((node: HTMLVideoElement) => node.readyState)).toBeGreaterThan(1);
       await page.keyboard.press("k");
       await expect.poll(() => frame.isDetached()).toBe(true);
     } finally {
+      details.resolve();
       await page.close();
     }
   });
+
+  it("uses either prepared player and stops the one being left", async () => {
+    const sample = seedReaderBacklog(database, "Video queue", 3);
+    const update = database.connection.prepare(
+      "UPDATE articles SET media_json = ?, feed_content_html = NULL WHERE title = ?",
+    );
+    for (const article of sample.articles) {
+      update.run(
+        JSON.stringify({
+          type: "video",
+          provider: "youtube",
+          embedUrl: `${origin}player#${article.externalId}`,
+          thumbnailUrl: `${origin}delayed-image.svg`,
+        }),
+        article.title,
+      );
+    }
+
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await page.locator(".article-open-button").nth(1).click();
+      const active = page.locator(".article-swipe-layer.is-active iframe");
+      const prepared = page.locator(".article-preload iframe");
+      await expect.poll(() => prepared.count()).toBe(2);
+      for (const [key, index] of [
+        ["k", 0],
+        ["j", 1],
+        ["j", 2],
+        ["k", 1],
+      ] as const) {
+        const leaving = await (await active.elementHandle())?.contentFrame();
+        if (!leaving) throw new Error("Missing active player");
+        await leaving.locator("video").evaluate((video: HTMLVideoElement) => video.play());
+        const target = page.locator(`iframe[src$="#article-${index}"]`);
+        const ready = await (await target.elementHandle())?.contentFrame();
+        if (!ready) throw new Error("Missing adjacent player");
+        await expect
+          .poll(() =>
+            ready.locator("video").evaluate((video: HTMLVideoElement) => video.readyState),
+          )
+          .toBeGreaterThan(1);
+        expect(await target.isVisible()).toBe(false);
+        await page.keyboard.press(key);
+        await target.waitFor({ state: "visible" });
+        expect(await (await active.elementHandle())?.contentFrame()).toBe(ready);
+        await expect.poll(() => leaving.isDetached()).toBe(true);
+      }
+      await page.keyboard.press("Escape");
+      await expect.poll(() => page.locator(".article-media-player iframe").count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  }, 20_000);
 
   it("keeps native and embedded players alive while scrolling away and back", async () => {
     const page = await open("expanded");

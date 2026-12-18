@@ -28,6 +28,7 @@ export {
 
 const browserRequest = createBrowserRequest(httpRequest);
 
+let sessionVersion: string | undefined;
 const STREAM_RECONNECT_DELAY_MS = 5_000;
 
 export const api = createApiClient({
@@ -37,7 +38,11 @@ export const api = createApiClient({
         options?: ApiRequestOptions,
     ): Promise<ApiOutput<K>> {
         if (!isDesktopApp()) {
-            return browserRequest<K>(operation, payload, options);
+            const result = await browserRequest<K>(operation, payload, options);
+            if (operation === "session") {
+                sessionVersion = (result as ApiOutput<"session">).readerVersion;
+            }
+            return result;
         }
         try {
             const promise = invokeDesktop<K>(operation, payload);
@@ -111,8 +116,13 @@ export const api = createApiClient({
                           },
                       );
                       stream = { phase: "open", events };
-                      events.addEventListener("connected", () => {
-                          if (active) {
+                      events.addEventListener("connected", (event) => {
+                          // Only reconcile startup if something changed between
+                          // checking the session and subscribing to updates.
+                          if (
+                              active &&
+                              (connectedBefore || sessionVersion !== event.data)
+                          ) {
                               listener(
                                   connectedBefore ? "change" : "connected",
                               );

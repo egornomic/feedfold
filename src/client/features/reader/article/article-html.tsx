@@ -5,7 +5,6 @@ import {
     useCallback,
     useEffect,
     useLayoutEffect,
-    useMemo,
     useRef,
     useState,
 } from "react";
@@ -17,6 +16,8 @@ import {
     type ImageLightboxState,
 } from "./image-lightbox.js";
 
+const MATH_DELIMITER = /\$\$|\\[([]|\\begin\{/;
+const ARTICLE_IMAGES = "img[src], img[data-original-src]";
 const TRACKING_PIXEL_SIZE = 1;
 
 function imageLabel(image: HTMLImageElement): string {
@@ -63,9 +64,86 @@ export const ArticleHtml = memo(function ArticleHtml({
         Array<{ block: HTMLPreElement; wrapper: HTMLDivElement }>
     >([]);
 
+    useLayoutEffect(() => {
+        // Set image loading before the browser starts fetching a long post.
+        const template = document.createElement("template");
+        template.innerHTML = sanitizedHtml;
+        const container = containerRef.current;
+        if (!container) {
+            return;
+        }
+        // Native lazy loading can request several screens at once on slow links.
+        // Leave picture and srcset selection to the browser.
+        const pending: HTMLImageElement[] = [];
+        for (const image of template.content.querySelectorAll("img")) {
+            image.referrerPolicy = "no-referrer";
+            image.decoding = "async";
+            image.loading = "lazy";
+            if (
+                !image.src ||
+                image.srcset ||
+                image.closest("picture") ||
+                !isPreviewableImage(image)
+            ) {
+                continue;
+            }
+            if (
+                !image.hasAttribute("height") &&
+                (image === template.content.firstElementChild ||
+                    image.closest("figure") ||
+                    (image.parentElement?.firstElementChild === image &&
+                        !image.parentElement.textContent?.trim()))
+            ) {
+                image.dataset.pendingSize = "";
+                const clearSize = () =>
+                    image.removeAttribute("data-pending-size");
+                image.addEventListener("load", clearSize, { once: true });
+                image.addEventListener("error", clearSize, { once: true });
+            }
+            if (typeof IntersectionObserver !== "undefined") {
+                image.dataset.originalSrc = image.src;
+                pending.push(image);
+                image.removeAttribute("src");
+            }
+        }
+        container.replaceChildren(template.content);
+        if (!pending.length) {
+            return;
+        }
+        const observer = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) {
+                        const image = entry.target as HTMLImageElement;
+                        observer.unobserve(image);
+                        image.loading = "eager";
+                        if (image.dataset.originalSrc) {
+                            image.src = image.dataset.originalSrc;
+                            delete image.dataset.originalSrc;
+                        }
+                    }
+                }
+            },
+            {
+                root: container.closest(
+                    ".expanded-stream, .article-swipe-layer, .article-preload",
+                ),
+                rootMargin: "320px 0px",
+            },
+        );
+        for (const image of pending) {
+            observer.observe(image);
+        }
+        return () => observer.disconnect();
+    }, [sanitizedHtml]);
+
     useEffect(() => {
         const container = containerRef.current;
-        if (!sanitizedHtml || !container) {
+        if (
+            !sanitizedHtml ||
+            !container ||
+            !MATH_DELIMITER.test(container.textContent)
+        ) {
             return;
         }
         const mathText = container.ownerDocument.createTreeWalker(
@@ -73,9 +151,7 @@ export const ArticleHtml = memo(function ArticleHtml({
             NodeFilter.SHOW_TEXT,
             {
                 acceptNode(node) {
-                    return /\$\$|\\[([]|\\begin\{/.test(
-                        node.textContent ?? "",
-                    ) &&
+                    return MATH_DELIMITER.test(node.textContent ?? "") &&
                         !node.parentElement?.closest(
                             "script, noscript, style, textarea, pre, code, option, .katex",
                         )
@@ -112,7 +188,7 @@ export const ArticleHtml = memo(function ArticleHtml({
 
     useLayoutEffect(() => {
         if (!sanitizedHtml.includes("<pre")) {
-            setCodeBlocks([]);
+            setCodeBlocks((current) => (current.length ? [] : current));
             return;
         }
         const blocks = Array.from(
@@ -140,7 +216,7 @@ export const ArticleHtml = memo(function ArticleHtml({
                 return;
             }
             const imageElements = Array.from(
-                container.querySelectorAll<HTMLImageElement>("img[src]"),
+                container.querySelectorAll<HTMLImageElement>(ARTICLE_IMAGES),
             ).filter(isPreviewableImage);
             const index = imageElements.indexOf(image);
             if (index < 0) {
@@ -149,7 +225,10 @@ export const ArticleHtml = memo(function ArticleHtml({
             setLightbox({
                 images: imageElements.map(
                     (image): ImageLightboxItem => ({
-                        src: image.currentSrc || image.src,
+                        src:
+                            image.dataset.originalSrc ||
+                            image.currentSrc ||
+                            image.src,
                         alt: imageLabel(image),
                     }),
                 ),
@@ -167,7 +246,7 @@ export const ArticleHtml = memo(function ArticleHtml({
         }
         const cleanups: Array<() => void> = [];
         for (const image of container.querySelectorAll<HTMLImageElement>(
-            "img[src]",
+            ARTICLE_IMAGES,
         )) {
             if (!isPreviewableImage(image)) {
                 continue;
@@ -231,20 +310,10 @@ export const ArticleHtml = memo(function ArticleHtml({
         };
     }, [sanitizedHtml, openImage]);
 
-    const article = useMemo(
-        () =>
-            createElement("div", {
-                ref: containerRef,
-                className,
-                dangerouslySetInnerHTML: { __html: sanitizedHtml },
-            }),
-        [className, sanitizedHtml],
-    );
-
     return createElement(
         Fragment,
         null,
-        article,
+        createElement("div", { ref: containerRef, className }),
         ...codeBlocks.map(({ block, wrapper }, index) =>
             createPortal(
                 createElement(CopyCodeButton, {

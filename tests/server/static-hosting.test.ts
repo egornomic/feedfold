@@ -1,6 +1,7 @@
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import type { FastifyInstance } from "fastify";
 import { JSDOM } from "jsdom";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -72,6 +73,21 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
     await Promise.all([refresh.stop(), extraction.stop()]);
     database.close();
     await rm(directory, { recursive: true, force: true });
+  });
+
+  it("delivers the same asset using the client's preferred encoding", async () => {
+    const download = (encoding: string) =>
+      app.inject({ url: "/assets/app.css", headers: { "accept-encoding": encoding } });
+    const plain = await download("gzip;q=0.1, identity;q=1");
+    expect(plain.headers["content-encoding"]).toBeUndefined();
+    expect(plain.headers.vary).toBe("Accept-Encoding");
+    const compressed = await download("gzip");
+    expect(compressed.headers["content-encoding"]).toBe("gzip");
+    expect(gunzipSync(compressed.rawPayload)).toEqual(plain.rawPayload);
+    const weighted = await download("GZip  ;  Q=0.8, identity ; q=0.5");
+    expect(weighted.headers["content-encoding"]).toBe("gzip");
+    const excluded = await download("*, gzip  ;  q=0");
+    expect(excluded.rawPayload).toEqual(plain.rawPayload);
   });
 
   it("serves partial downloads and lets browsers reuse an unchanged asset", async () => {

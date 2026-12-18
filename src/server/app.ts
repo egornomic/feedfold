@@ -20,6 +20,7 @@ import {
     ApplicationService,
     type ApplicationServices,
 } from "./application-service.js";
+import { compressResponse } from "./compression.js";
 import { aiRoutes } from "./features/ai/routes.js";
 import { articleRoutes } from "./features/articles/routes.js";
 import { authRoutes } from "./features/auth/routes.js";
@@ -59,6 +60,7 @@ export async function createApp(
         trustProxy: ["loopback", "linklocal", "uniquelocal"],
     });
     registerOperationalLogging(app);
+    app.addHook("onSend", compressResponse);
     const { aiService: ai, xMediaService: xMedia } = services;
     const application = new ApplicationService(services);
     const requestUsers = new WeakMap<
@@ -223,6 +225,8 @@ export async function createApp(
         app.addHook("onClose", async () => youtube.stop());
     }
     await app.register(authRoutes, {
+        readerVersion: (id: number) =>
+            services.refreshService.readerVersion(id),
         beforeDeleteAccount: async (id: number) => {
             try {
                 await services.youtubeService?.disconnect(id, true);
@@ -296,6 +300,10 @@ export async function createApp(
             return reply
                 .type("text/html; charset=utf-8")
                 .header("Cache-Control", "no-cache")
+                .header(
+                    "Link",
+                    "</api/auth/session>; rel=preload; as=fetch; crossorigin=anonymous",
+                )
                 .header("Content-Length", Buffer.byteLength(homepage))
                 .send(reply.request.method === "HEAD" ? undefined : homepage);
         };

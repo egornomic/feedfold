@@ -9,6 +9,7 @@ interface ArticlePosition {
 
 export interface QueueEntry extends ArticlePosition {
     order: ArticleStream;
+    contentBytes?: number | undefined;
 }
 
 type Boundary = ArticlePosition & { consumed: number; group: number };
@@ -153,7 +154,19 @@ export function articlePage<T extends QueueEntry>(
         ? ranked.findIndex(({ entry }) => entry.id === query.anchorId)
         : -1;
     const start = Math.max(0, anchor - Math.floor(limit / 2));
-    const end = start + limit;
+    // Stop after a complete post so large newsletters do not hold up the
+    // first screen. Keep the requested window around a linked article.
+    let end = start + limit;
+    if (query.includeContent && !findAnchor) {
+        let bytes = 0;
+        for (let index = start; index < Math.min(end, ranked.length); index++) {
+            bytes += ranked[index]?.entry.contentBytes ?? 0;
+            if (bytes >= 128 * 1024 && index > start) {
+                end = index + 1;
+                break;
+            }
+        }
+    }
     const more = end < ranked.length;
     if (more) {
         for (const { entry, streamRound } of ranked.slice(0, end)) {

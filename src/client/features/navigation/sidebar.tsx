@@ -18,7 +18,15 @@ import {
     UserRound,
     X,
 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import {
+    memo,
+    startTransition,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useState,
+} from "react";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
 import type {
     ArticleState,
@@ -147,6 +155,12 @@ function SidebarContent({
     const [contextMenu, setContextMenu] =
         useState<SidebarContextMenuState | null>(null);
 
+    // Let React yield to the reader while mounting large subscription trees.
+    const [treeReady, setTreeReady] = useState(currentView !== "reader");
+    useEffect(() => {
+        startTransition(() => setTreeReady(true));
+    }, []);
+
     const rootFolders = bootstrap.folders.filter(
         (folder) => folder.parentId === null,
     );
@@ -159,18 +173,23 @@ function SidebarContent({
         (feed) => visibleFeedStatus(feed) === "needs_attention",
     );
     const refreshing = bootstrap.feeds.some((feed) => feed.refreshing);
-    const parentIds = new Map(
-        bootstrap.folders.map((folder) => [folder.id, folder.parentId]),
-    );
-    let ancestorId =
-        selectedFolderId ??
-        bootstrap.feeds.find((feed) => feed.id === selectedFeedId)?.folderId ??
-        null;
-    const selectedFolderPathIds = new Set<number>();
-    while (ancestorId !== null) {
-        selectedFolderPathIds.add(ancestorId);
-        ancestorId = parentIds.get(ancestorId) ?? null;
-    }
+    const selectedFolderPathIds = useMemo(() => {
+        const parentIds = new Map(
+            bootstrap.folders.map((folder) => [folder.id, folder.parentId]),
+        );
+        let ancestorId =
+            selectedFolderId ??
+            bootstrap.feeds.find((feed) => feed.id === selectedFeedId)
+                ?.folderId ??
+            null;
+        const path = new Set<number>();
+        while (ancestorId !== null) {
+            path.add(ancestorId);
+            ancestorId = parentIds.get(ancestorId) ?? null;
+        }
+
+        return path;
+    }, [bootstrap.folders, bootstrap.feeds, selectedFeedId, selectedFolderId]);
 
     const closeContextMenu = useCallback(() => {
         contextMenu?.trigger.focus();
@@ -412,7 +431,7 @@ function SidebarContent({
                             </span>
                         </fieldset>
 
-                        {bootstrap.feeds.length === 0 ? (
+                        {!treeReady ? null : bootstrap.feeds.length === 0 ? (
                             <button
                                 className="sidebar-empty"
                                 type="button"
@@ -450,9 +469,7 @@ function SidebarContent({
                                             selectedFeedId === feed.id
                                         }
                                         feedDrag={feedDrag}
-                                        onSelect={() =>
-                                            onSelectScope(feed.id, null)
-                                        }
+                                        onSelectScope={onSelectScope}
                                         onOpenMenu={openFeedMenu}
                                     />
                                 ))}
@@ -686,7 +703,7 @@ function SidebarContextMenu({
     );
 }
 
-function SidebarFolder({
+const SidebarFolder = memo(function FolderBranch({
     folder,
     folders,
     feeds,
@@ -865,7 +882,7 @@ function SidebarFolder({
                                 selectedFeedId === feed.id
                             }
                             feedDrag={feedDrag}
-                            onSelect={() => onSelectScope(feed.id, null)}
+                            onSelectScope={onSelectScope}
                             onOpenMenu={onOpenFeedMenu}
                         />
                     ))}
@@ -873,19 +890,19 @@ function SidebarFolder({
             ) : null}
         </li>
     );
-}
+});
 
-function SidebarFeed({
+const SidebarFeed = memo(function SidebarFeed({
     feed,
     selected,
     feedDrag,
-    onSelect,
+    onSelectScope,
     onOpenMenu,
 }: {
     feed: Feed;
     selected: boolean;
     feedDrag: FeedDragState;
-    onSelect: () => void;
+    onSelectScope: SidebarProps["onSelectScope"];
     onOpenMenu: (
         feed: Feed,
         trigger: HTMLButtonElement,
@@ -914,7 +931,7 @@ function SidebarFeed({
                     aria-busy={moving || undefined}
                     ref={dragRef}
                     type="button"
-                    onClick={onSelect}
+                    onClick={() => onSelectScope(feed.id, null)}
                     onContextMenu={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
@@ -977,4 +994,4 @@ function SidebarFeed({
             </div>
         </li>
     );
-}
+});

@@ -35,6 +35,7 @@ import type {
 } from "./article-ai-state";
 import { ArticleBody } from "./article-body";
 import { ArticleHeader } from "./article-header";
+import { ArticleMediaPlayer } from "./article-media";
 
 interface SelectionMenuState {
     text: string;
@@ -48,6 +49,7 @@ export function ArticleDocument({
     article,
     titleId,
     contentPlaceholder,
+    expanded = false,
     fullContentVisible,
     summaryState,
     translationState,
@@ -63,6 +65,7 @@ export function ArticleDocument({
     article: Article;
     titleId: string;
     contentPlaceholder?: React.ReactNode;
+    expanded?: boolean;
     fullContentVisible: boolean;
     summaryState: ArticleSummaryViewState;
     translationState: ArticleTranslationViewState;
@@ -180,36 +183,39 @@ export function ArticleDocument({
                     onFeedAction={onFeedAction}
                 />
                 <div className="article-document-flow">
-                    {contentPlaceholder ?? (
-                        <LayoutGroup>
-                            <AnimatePresence
-                                initial={false}
-                                custom={{ reduced }}
-                            >
-                                {summaryState.kind !== "closed" ? (
-                                    <ArticleSummaryPanel
-                                        article={article}
-                                        state={summaryState}
-                                        customPrompts={customPrompts}
-                                        onRegenerate={onRegenerateSummary}
-                                        onOpenSettings={onOpenAiSettings}
-                                    />
-                                ) : null}
-                            </AnimatePresence>
-                            <motion.div
-                                layout="position"
-                                transition={{
-                                    layout: reduced
-                                        ? { duration: 0 }
-                                        : surfaceTransition(false),
-                                }}
-                                className="article-reading-flow"
-                            >
-                                <ArticleTranslationNotice
-                                    state={translationState}
-                                    language={translationLanguage}
+                    <LayoutGroup>
+                        <AnimatePresence initial={false} custom={{ reduced }}>
+                            {summaryState.kind !== "closed" ? (
+                                <ArticleSummaryPanel
+                                    article={article}
+                                    state={summaryState}
+                                    customPrompts={customPrompts}
+                                    onRegenerate={onRegenerateSummary}
                                     onOpenSettings={onOpenAiSettings}
                                 />
+                            ) : null}
+                        </AnimatePresence>
+                        <motion.div
+                            layout="position"
+                            transition={{
+                                layout: reduced
+                                    ? { duration: 0 }
+                                    : surfaceTransition(false),
+                            }}
+                            className="article-reading-flow"
+                        >
+                            <ArticleTranslationNotice
+                                state={translationState}
+                                language={translationLanguage}
+                                onOpenSettings={onOpenAiSettings}
+                            />
+                            {article.media ? (
+                                <ArticleMediaPlayer
+                                    article={article}
+                                    expanded={expanded}
+                                />
+                            ) : null}
+                            {contentPlaceholder ?? (
                                 <ArticleBody
                                     article={article}
                                     fullContentVisible={fullContentVisible}
@@ -219,9 +225,9 @@ export function ArticleDocument({
                                     }
                                     onToggleFullContent={onToggleFullContent}
                                 />
-                            </motion.div>
-                        </LayoutGroup>
-                    )}
+                            )}
+                        </motion.div>
+                    </LayoutGroup>
                 </div>
             </div>
             {displayedSelectionMenu ? (

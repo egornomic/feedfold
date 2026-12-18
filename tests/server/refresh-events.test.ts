@@ -167,6 +167,8 @@ describe("feed refresh delivery events", () => {
       folderId: null,
     });
 
+    const session = await fetch(`${origin}/api/auth/session`, { headers: { Cookie: cookie } });
+    const { readerVersion } = (await session.json()) as { readerVersion: string };
     const response = await fetch(`${origin}/api/refresh/events`, {
       headers: { Cookie: cookie },
       signal: controller.signal,
@@ -176,7 +178,7 @@ describe("feed refresh delivery events", () => {
     const reader = response.body?.getReader();
     if (!reader) throw new Error("The event stream did not return a response body");
     const nextEvent = eventReader(reader);
-    expect(await within(nextEvent())).toBe("event: connected\ndata: ready");
+    expect(await within(nextEvent())).toBe(`event: connected\ndata: ${readerVersion}`);
 
     let ownerNotifications = 0;
     const unsubscribe = refresh.subscribe(accountId, () => {
@@ -239,7 +241,14 @@ describe("feed refresh delivery events", () => {
     const sourceReader = sourceResponse.body?.getReader();
     if (!sourceReader) throw new Error("The source tab's event stream has no response body");
     const nextSourceEvent = eventReader(sourceReader);
-    expect(await within(nextSourceEvent())).toBe("event: connected\ndata: ready");
+    const updatedSession = await fetch(`${origin}/api/auth/session`, {
+      headers: { Cookie: cookie },
+    });
+    const updated = (await updatedSession.json()) as { readerVersion: string };
+    expect(updated.readerVersion).not.toBe(readerVersion);
+    expect(await within(nextSourceEvent())).toBe(
+      `event: connected\ndata: ${updated.readerVersion}`,
+    );
     const providerChange = await fetch(`${origin}/api/ai/features/article_summary`, {
       method: "PATCH",
       headers: {

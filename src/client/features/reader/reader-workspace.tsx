@@ -267,23 +267,18 @@ export function ReaderWorkspace({
                             onMarkPassedRead={
                                 articleActions.markPassedArticlesRead
                             }
-                            onToggleRead={(article) =>
-                                void articleActions.changeArticleState(
-                                    article,
-                                    { isRead: !article.isRead },
-                                )
-                            }
-                            onToggleSave={(article) =>
-                                void articleActions.changeArticleState(
-                                    article,
-                                    {
-                                        isSaved: !article.isSaved,
-                                    },
-                                )
-                            }
+                            onToggleRead={articleActions.toggleRead}
+                            onToggleSave={articleActions.toggleSave}
                         />
                         <ReaderPane
                             article={queue.activeArticle}
+                            previousArticle={
+                                readerOpen
+                                    ? queue.articles[
+                                          queue.activeArticleIndex - 1
+                                      ]
+                                    : undefined
+                            }
                             nextArticle={
                                 readerOpen
                                     ? queue.articles[
@@ -355,20 +350,8 @@ export function ReaderWorkspace({
                             onBack={articleActions.returnToQueue}
                             onPrevious={() => articleActions.moveArticle(-1)}
                             onNext={() => articleActions.moveArticle(1)}
-                            onToggleRead={(article) =>
-                                void articleActions.changeArticleState(
-                                    article,
-                                    { isRead: !article.isRead },
-                                )
-                            }
-                            onToggleSave={(article) =>
-                                void articleActions.changeArticleState(
-                                    article,
-                                    {
-                                        isSaved: !article.isSaved,
-                                    },
-                                )
-                            }
+                            onToggleRead={articleActions.toggleRead}
+                            onToggleSave={articleActions.toggleSave}
                             onCopy={(article) =>
                                 void articleActions.copyArticleUrl(article)
                             }
@@ -439,16 +422,8 @@ export function ReaderWorkspace({
                             queue.selectArticle(article.id)
                         }
                         onMarkPassedRead={articleActions.markPassedArticlesRead}
-                        onToggleRead={(article) =>
-                            void articleActions.changeArticleState(article, {
-                                isRead: !article.isRead,
-                            })
-                        }
-                        onToggleSave={(article) =>
-                            void articleActions.changeArticleState(article, {
-                                isSaved: !article.isSaved,
-                            })
-                        }
+                        onToggleRead={articleActions.toggleRead}
+                        onToggleSave={articleActions.toggleSave}
                         onCopy={(article) =>
                             void articleActions.copyArticleUrl(article)
                         }

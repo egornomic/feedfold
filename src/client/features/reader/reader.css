@@ -290,6 +290,8 @@ img.article-card-image[data-status="loaded"] {
     color: var(--muted);
     font:
         var(--weight-regular) var(--type-supporting) / var(--leading-ui)
+        "IBM Plex Sans Variable",
+        "PingFang SC",
         var(--font-prose);
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -1145,6 +1147,23 @@ img.article-card-image[data-status="loaded"] {
     display: none;
 }
 
+.article-media-play {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: white;
+    touch-action: pan-y pinch-zoom;
+}
+
+.article-media-play svg {
+    padding: var(--space-12);
+    border-radius: 50%;
+    background: rgb(0 0 0 / 75%);
+}
+
 .telegram-media-state {
     display: flex;
     align-items: center;
@@ -1172,6 +1191,7 @@ img.article-card-image[data-status="loaded"] {
     padding-block: var(--space-4);
 }
 
+.article-media-placeholder,
 .telegram-media-gallery {
     display: grid;
     width: 100%;
@@ -1181,6 +1201,10 @@ img.article-card-image[data-status="loaded"] {
     border: var(--rule);
     border-radius: var(--radius-md);
     background: var(--bg);
+}
+
+.article-media-placeholder {
+    max-height: min(75vh, 760px);
 }
 
 .telegram-media-gallery.is-grouped {
@@ -1217,6 +1241,10 @@ img.article-card-image[data-status="loaded"] {
 .telegram-media-gallery:not(.is-grouped) > video {
     width: min(100%, 520px);
     justify-self: center;
+}
+
+.is-grouped img[data-image-lightbox-trigger] {
+    aspect-ratio: auto 1;
 }
 
 .telegram-media-gallery.is-grouped img,
@@ -1347,6 +1375,11 @@ img.article-card-image[data-status="loaded"] {
     margin-bottom: 0;
 }
 
+.article-content > :is(p, figure):nth-child(n + 12) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 5em;
+}
+
 .article-content p {
     margin: 0 0 var(--space-20);
 }
@@ -1423,6 +1456,22 @@ img.article-card-image[data-status="loaded"] {
 .article-content img {
     height: auto;
     border-radius: var(--radius-sm);
+}
+
+/* Reserve space until an unsized photo supplies its own aspect ratio. */
+.article-media-placeholder,
+img[data-image-lightbox-trigger],
+.article-content img[data-pending-size] {
+    aspect-ratio: auto 4 / 3;
+}
+
+.article-content img[data-pending-size] {
+    display: inline-block;
+}
+
+.article-content button:has(> img[data-pending-size]:not([width])),
+.article-content img[data-pending-size]:not([width]) {
+    width: 100%;
 }
 
 .article-content button[data-image-lightbox-trigger] {

@@ -466,6 +466,49 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     },
   );
 
+  it("saves and marks the next article unread while the previous read is pending", async () => {
+    const sample = seedReaderBacklog(database, "Queued shortcuts", 2);
+    const page = await open("expanded");
+    const pending = Promise.withResolvers<void>();
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await page.locator(".expanded-article").first().waitFor();
+      await page.route(
+        /\/api\/articles\/\d+\/state$/,
+        async (route) => {
+          await pending.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      for (const article of sample.articles) {
+        await page.keyboard.press("j");
+        await page
+          .locator(".expanded-article.is-active h2")
+          .filter({ hasText: article.title })
+          .waitFor();
+      }
+      const id = Number(
+        await page
+          .locator(".expanded-article.is-active")
+          .locator("..")
+          .getAttribute("data-article-id"),
+      );
+      await page.keyboard.press("s");
+      await page.keyboard.press("u");
+      pending.resolve();
+      await expect
+        .poll(() => database.articles.getArticle(1, id))
+        .toMatchObject({
+          isSaved: true,
+          isRead: false,
+        });
+    } finally {
+      pending.resolve();
+      await page.close();
+    }
+  });
+
   it("navigates beyond mounted rows and across page boundaries with the keyboard", async () => {
     const page = await open("expanded");
     try {

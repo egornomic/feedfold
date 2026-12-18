@@ -148,11 +148,20 @@ export function useReaderData() {
                 optimistic?: () => () => void,
             ): Promise<T> => {
                 const changed = new Set(articleIds);
-                // Another article's content carries no state this change
-                // replaces, so its preload continues.
-                const replaced = (query: Query) =>
-                    query.queryKey[1] !== "article" ||
-                    changed.has(query.queryKey[2] as number);
+                // Appending a page preserves the current pages. Let that
+                // download and unrelated article preloads finish.
+                const replaced = (query: Query) => {
+                    if (query.queryKey[1] === "articles") {
+                        return (
+                            query.state.fetchMeta?.fetchMore?.direction !==
+                            "forward"
+                        );
+                    }
+                    return (
+                        query.queryKey[1] !== "article" ||
+                        changed.has(query.queryKey[2] as number)
+                    );
+                };
                 const interrupted = client
                     .getQueryCache()
                     .findAll({

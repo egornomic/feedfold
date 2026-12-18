@@ -215,6 +215,7 @@ describe("live API, OPML, and filtering rules", () => {
         })
       ).json(),
     ).toEqual({
+      readerVersion: expect.any(String),
       user: {
         id: expect.stringMatching(/^[a-f0-9]{32}$/),
         username: "reader",

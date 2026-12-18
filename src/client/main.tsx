@@ -26,10 +26,10 @@ if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
         );
 }
 
-// Each script and style downloads on first use; fetch the ones articles commonly need up front,
-// so their text never appears in a fallback font and then re-wraps.
+// Prepare Cyrillic before opening a post. The shell already requests Latin.
+// Let the browser request other subsets only when their text is present.
 for (const style of ["normal", "italic"]) {
-    void document.fonts.load(`${style} 1em "IBM Plex Sans Variable"`, "aąЖ");
+    void document.fonts.load(`${style} 1em "IBM Plex Sans Variable"`, "Ж");
 }
 
 const root = document.getElementById("root");

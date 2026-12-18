@@ -12,11 +12,7 @@ import {
     shouldShowArticleDescription,
 } from "./article-content";
 import { ArticleHtml } from "./article-html";
-import {
-    ArticleMediaPlayer,
-    TelegramPostMedia,
-    XPostVideo,
-} from "./article-media";
+import { TelegramPostMedia, XPostVideo } from "./article-media";
 
 import { LinkifiedText } from "./linkified-text";
 
@@ -107,7 +103,6 @@ export function ArticleBody({
 
     return (
         <>
-            {article.media ? <ArticleMediaPlayer article={article} /> : null}
             <div
                 className="article-content-stage"
                 data-translation-ready={translation !== null}

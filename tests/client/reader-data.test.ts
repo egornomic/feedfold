@@ -71,6 +71,40 @@ async function dataFixture(count = 1) {
 }
 
 describe("reader query coordination", () => {
+  it("keeps changes to earlier articles when the next page arrives", async () => {
+    const fixture = await dataFixture(3);
+    const { InfiniteQueryObserver } = await import("@tanstack/react-query");
+    const pages = new InfiniteQueryObserver(
+      fixture.client,
+      fixture.queries.articlePagesQuery({ state: "all", limit: 2 }),
+    );
+    try {
+      const first = (await pages.refetch()).data?.pages[0]?.articles[0];
+      if (!first) throw new Error("Missing first article");
+      const delivery = fixture.hold("articles");
+      const next = pages.fetchNextPage();
+      await waitFor("next page request", () => delivery.held > 0);
+      const change = { isRead: true, isSaved: true };
+      fixture.database.articles.updateArticleState(1, first.id, change);
+      fixture.queries.updateCachedArticleStates(fixture.client, new Map([[first.id, change]]));
+      delivery.release();
+      const articles = (await next).data?.pages.flatMap((page) => page.articles);
+      expect(articles).toHaveLength(3);
+      expect(articles?.[0]).toMatchObject({ id: first.id, ...change });
+
+      fixture.database.articles.updateArticleState(1, first.id, { isSaved: false });
+      const refreshed = await pages.refetch();
+      expect(refreshed.data?.pages[0]?.articles[0]).toMatchObject({
+        id: first.id,
+        isSaved: false,
+        isRead: true,
+      });
+    } finally {
+      pages.destroy();
+      await fixture.close();
+    }
+  });
+
   it.each([false, true])(
     "reconciles deliveries and reconnects, including during startup (%s)",
     async (duringStartup) => {

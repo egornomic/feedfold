@@ -7,14 +7,18 @@ import {
     articleLabel,
     mediaTypeLabel,
 } from "../article/article-format";
-import { articleThumbnailUrl } from "../article/article-image-url";
+import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
 import { LinkifiedText } from "../article/linkified-text";
 import { VirtualArticles } from "./virtual-articles";
 
-const warmedThumbnails = new Set<string>();
-
-function ArticleListThumbnail({ imageUrl }: { imageUrl: string | null }) {
+function ArticleListThumbnail({
+    imageUrl,
+    first,
+}: {
+    imageUrl: string | null;
+    first: boolean;
+}) {
     const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
         "loading",
     );
@@ -23,9 +27,12 @@ function ArticleListThumbnail({ imageUrl }: { imageUrl: string | null }) {
         return (
             <img
                 className="article-card-image"
-                src={articleThumbnailUrl(imageUrl)}
+                src={articleImageUrl(imageUrl)}
                 alt=""
-                loading="lazy"
+                referrerPolicy="no-referrer"
+                loading={first ? "eager" : "lazy"}
+                fetchPriority={first ? "high" : "auto"}
+                decoding="async"
                 data-status={status}
                 onLoad={() => setStatus("loaded")}
                 onError={() => setStatus("failed")}
@@ -115,23 +122,6 @@ export function ArticleList({
             hasMore={hasMore}
             loadingMore={loadingMore}
             onLoadMore={onLoadMore}
-            onRangeChanged={({ endIndex }) => {
-                // Start downloading thumbnails just beyond the visible rows.
-                for (const { imageUrl } of articles.slice(
-                    endIndex + 1,
-                    endIndex + 21,
-                )) {
-                    if (!imageUrl) {
-                        continue;
-                    }
-                    const url = articleThumbnailUrl(imageUrl);
-                    if (warmedThumbnails.has(url)) {
-                        continue;
-                    }
-                    warmedThumbnails.add(url);
-                    new Image().src = url;
-                }
-            }}
         >
             {(article) => (
                 <div
@@ -161,6 +151,7 @@ export function ArticleList({
                         <ArticleListThumbnail
                             key={article.imageUrl}
                             imageUrl={article.imageUrl}
+                            first={article === articles[0]}
                         />
                         <span className="article-list-copy">
                             <span className="article-list-title">

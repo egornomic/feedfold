@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Play } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Article } from "../../../../shared/types";
@@ -9,12 +9,52 @@ import {
     telegramArticleMediaQuery,
     xArticleMediaQuery,
 } from "../../../api/query";
-import { articleImageUrl, articleThumbnailUrl } from "./article-image-url";
+import { articleImageUrl } from "./article-image-url";
 import {
     ImageLightbox,
     type ImageLightboxItem,
     type ImageLightboxState,
 } from "./image-lightbox";
+
+function PendingMedia({ article }: { article: Article }) {
+    return article.imageUrl ? (
+        <div className="article-media-placeholder" aria-busy="true" />
+    ) : null;
+}
+
+function ArticleVideo({
+    media,
+    label,
+    className,
+}: {
+    media: {
+        sourceUrl: string;
+        posterUrl: string | null;
+        aspectRatio: number | null;
+    };
+    label: string;
+    className?: string;
+}) {
+    return (
+        // biome-ignore lint/a11y/useMediaCaption: Remote media has no caption tracks.
+        <video
+            className={className}
+            src={articleImageUrl(media.sourceUrl)}
+            poster={
+                media.posterUrl ? articleImageUrl(media.posterUrl) : undefined
+            }
+            aria-label={label}
+            style={
+                media.aspectRatio
+                    ? { aspectRatio: media.aspectRatio }
+                    : undefined
+            }
+            controls
+            playsInline
+            preload={media.posterUrl ? "none" : "metadata"}
+        />
+    );
+}
 
 export function XPostVideo({
     article,
@@ -36,7 +76,8 @@ export function XPostVideo({
     }, [article.feedContentHtml, targetId]);
 
     if (mediaQuery.isPending) {
-        return null;
+        const pending = <PendingMedia article={article} />;
+        return portalTarget ? createPortal(pending, portalTarget) : pending;
     }
     const isQuotedPostVideo = xPostId(article.url) !== postId;
     if (mediaQuery.isError) {
@@ -66,28 +107,14 @@ export function XPostVideo({
     }
 
     const video = (
-        // biome-ignore lint/a11y/useMediaCaption: X does not expose captions.
-        <video
+        <ArticleVideo
             className="x-video-player"
-            src={articleImageUrl(mediaQuery.data.sourceUrl)}
-            poster={
-                mediaQuery.data.posterUrl
-                    ? articleImageUrl(mediaQuery.data.posterUrl)
-                    : undefined
-            }
-            aria-label={
+            media={mediaQuery.data}
+            label={
                 isQuotedPostVideo
                     ? "X video from quoted post"
                     : `X video from ${article.author ?? "this post"}`
             }
-            style={
-                mediaQuery.data.aspectRatio
-                    ? { aspectRatio: mediaQuery.data.aspectRatio }
-                    : undefined
-            }
-            controls
-            playsInline
-            preload="metadata"
         />
     );
     return portalTarget ? createPortal(video, portalTarget) : video;
@@ -97,7 +124,7 @@ export function TelegramPostMedia({ article }: { article: Article }) {
     const mediaQuery = useQuery(telegramArticleMediaQuery(article.id));
     const [lightbox, setLightbox] = useState<ImageLightboxState | null>(null);
     if (mediaQuery.isPending) {
-        return null;
+        return <PendingMedia article={article} />;
     }
     if (mediaQuery.isError) {
         return (
@@ -141,9 +168,6 @@ export function TelegramPostMedia({ article }: { article: Article }) {
                         `Telegram post ${item.kind} ` +
                         `${index + 1} of ` +
                         `${mediaQuery.data.items.length}`;
-                    const style = item.aspectRatio
-                        ? { aspectRatio: item.aspectRatio }
-                        : undefined;
                     if (item.kind === "image") {
                         const galleryIndex = mediaQuery.data.items
                             .slice(0, index)
@@ -176,20 +200,10 @@ export function TelegramPostMedia({ article }: { article: Article }) {
                         );
                     }
                     return (
-                        // biome-ignore lint/a11y/useMediaCaption: Telegram has no captions.
-                        <video
+                        <ArticleVideo
                             key={item.sourceUrl}
-                            src={articleImageUrl(item.sourceUrl)}
-                            poster={
-                                item.posterUrl
-                                    ? articleImageUrl(item.posterUrl)
-                                    : undefined
-                            }
-                            aria-label={label}
-                            style={style}
-                            controls
-                            playsInline
-                            preload="metadata"
+                            media={item}
+                            label={label}
                         />
                     );
                 })}
@@ -204,46 +218,71 @@ export function TelegramPostMedia({ article }: { article: Article }) {
     );
 }
 
-export function ArticleMediaPlayer({ article }: { article: Article }) {
+export function ArticleMediaPlayer({
+    article,
+    expanded,
+}: {
+    article: Article;
+    expanded: boolean;
+}) {
     const media = article.media;
+    const [showPreview, setShowPreview] = useState(true);
     const [interactive, setInteractive] = useState(false);
-    const [loaded, setLoaded] = useState(false);
     if (!media) {
         return null;
     }
+    const preview = showPreview && media.thumbnailUrl;
+    const previewOnly = expanded && preview && !interactive;
     const playerUrl = interactive
         ? `${media.embedUrl}?autoplay=1&playsinline=1`
         : media.embedUrl;
     return (
         <div className={`article-media-player ${media.type}`}>
-            <iframe
-                src={playerUrl}
-                onLoad={() => setLoaded(true)}
-                title={`Play ${article.title}`}
-                loading="lazy"
-                referrerPolicy="strict-origin-when-cross-origin"
-                allow={
-                    "accelerometer; autoplay; clipboard-write; " +
-                    "encrypted-media; gyroscope; picture-in-picture; " +
-                    "web-share"
-                }
-                allowFullScreen
-            />
-            {!loaded && media.thumbnailUrl ? (
+            {!previewOnly ? (
+                <iframe
+                    src={playerUrl}
+                    onLoad={() => setShowPreview(false)}
+                    title={`Play ${article.title}`}
+                    loading="lazy"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow={
+                        "accelerometer; autoplay; clipboard-write; " +
+                        "encrypted-media; gyroscope; picture-in-picture; " +
+                        "web-share"
+                    }
+                    allowFullScreen
+                />
+            ) : null}
+            {preview ? (
                 <img
                     className="article-media-preview"
-                    src={articleThumbnailUrl(media.thumbnailUrl)}
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    onError={() => setShowPreview(false)}
+                    src={articleImageUrl(preview)}
                     alt=""
                 />
             ) : null}
             {!interactive ? (
                 <button
-                    className="article-media-swipe-surface"
+                    className={
+                        previewOnly
+                            ? "article-media-play"
+                            : "article-media-swipe-surface"
+                    }
                     type="button"
                     aria-label={`Play ${article.title || "video"}`}
                     data-article-swipe-surface
                     onClick={() => setInteractive(true)}
-                />
+                >
+                    {previewOnly ? (
+                        <Play
+                            aria-hidden="true"
+                            size={52}
+                            fill="currentColor"
+                        />
+                    ) : null}
+                </button>
             ) : null}
         </div>
     );
