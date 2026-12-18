@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Play } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Article } from "../../../../shared/types";
 import { xPostId } from "../../../../shared/x";
@@ -218,35 +218,30 @@ export function TelegramPostMedia({ article }: { article: Article }) {
     );
 }
 
-export function ArticleMediaPlayer({ article }: { article: Article }) {
+export function ArticleMediaPlayer({
+    article,
+    expanded,
+}: {
+    article: Article;
+    expanded: boolean;
+}) {
     const media = article.media;
-    const player = useRef<HTMLDivElement>(null);
-    const [ready, setReady] = useState(!media?.thumbnailUrl);
-    useEffect(() => {
-        const element = player.current;
-        if (!element || ready) {
-            return;
-        }
-        // A stream needs only the thumbnail until Play. Keep preparing the
-        // adjacent players in advance in the single-article reader.
-        if (!element.closest(".expanded-stream")) {
-            setReady(true);
-        }
-    }, [ready]);
+    const [showPreview, setShowPreview] = useState(true);
     const [interactive, setInteractive] = useState(false);
-    const [loaded, setLoaded] = useState(false);
     if (!media) {
         return null;
     }
+    const preview = showPreview && media.thumbnailUrl;
+    const previewOnly = expanded && preview && !interactive;
     const playerUrl = interactive
         ? `${media.embedUrl}?autoplay=1&playsinline=1`
         : media.embedUrl;
     return (
-        <div ref={player} className={`article-media-player ${media.type}`}>
-            {ready || interactive ? (
+        <div className={`article-media-player ${media.type}`}>
+            {!previewOnly ? (
                 <iframe
                     src={playerUrl}
-                    onLoad={() => setLoaded(true)}
+                    onLoad={() => setShowPreview(false)}
                     title={`Play ${article.title}`}
                     loading="lazy"
                     referrerPolicy="strict-origin-when-cross-origin"
@@ -258,29 +253,29 @@ export function ArticleMediaPlayer({ article }: { article: Article }) {
                     allowFullScreen
                 />
             ) : null}
-            {!loaded && media.thumbnailUrl ? (
+            {preview ? (
                 <img
                     className="article-media-preview"
                     referrerPolicy="no-referrer"
                     decoding="async"
-                    onError={() => setReady(true)}
-                    src={articleImageUrl(media.thumbnailUrl)}
+                    onError={() => setShowPreview(false)}
+                    src={articleImageUrl(preview)}
                     alt=""
                 />
             ) : null}
             {!interactive ? (
                 <button
                     className={
-                        ready
-                            ? "article-media-swipe-surface"
-                            : "article-media-play"
+                        previewOnly
+                            ? "article-media-play"
+                            : "article-media-swipe-surface"
                     }
                     type="button"
                     aria-label={`Play ${article.title || "video"}`}
                     data-article-swipe-surface
                     onClick={() => setInteractive(true)}
                 >
-                    {!ready ? (
+                    {previewOnly ? (
                         <Play
                             aria-hidden="true"
                             size={52}

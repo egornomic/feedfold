@@ -174,19 +174,7 @@ export function ReaderPane({
         origin: AnimationOrigin,
     ) => void;
 }) {
-    const snapshot = article
-        ? {
-              article,
-              contentLoaded,
-              contentError,
-              fullContentVisible,
-              summaryState,
-              translationState,
-          }
-        : null;
-    const [surfaces, setSurfaces] = useState<MotionSurface[]>(() =>
-        snapshot ? [createSurface(snapshot)] : [],
-    );
+    const [surfaces, setSurfaces] = useState<MotionSurface[]>([]);
     const hasSurface = (id: number) =>
         surfaces.some(({ snapshot }) => snapshot.article.id === id);
     // Exclude active and outgoing layers. Unmount a player to stop playback
@@ -364,10 +352,14 @@ export function ReaderPane({
               }
             : null;
         const current = activeSurfaceRef.current;
+        if (!next && !current) {
+            return;
+        }
         if (
             next &&
             current &&
             next.article.id !== current.snapshot.article.id &&
+            !next.article.media &&
             !next.contentLoaded &&
             !next.contentError &&
             !showContentLoading

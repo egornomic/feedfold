@@ -42,14 +42,19 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   it("opens the responsive image selected by the browser in the keyboard viewer", async () => {
     const sample = seedReaderBacklog(database, "Responsive picture", 1);
     const selected = `${origin}delayed-image.svg`;
+    const fallback = `${origin}og.png`;
     const html = cleanArticleHtml(
-      `<picture><source media="(min-width: 1px)" srcset="${selected}"><img src="${origin}og.png" alt="Landscape"></picture>`,
+      `<picture><source media="(min-width: 1px)" srcset="${selected}"><img src="${fallback}" alt="Landscape"></picture>`,
     );
     database.connection
       .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ?")
       .run(html, sample.articles[0]?.title);
     const page = await open("magazine");
     try {
+      const images: string[] = [];
+      page.on("request", (request) => {
+        if (request.resourceType() === "image") images.push(request.url());
+      });
       await page.goto(`${origin}feeds/${sample.feed.id}/all`);
       await page.getByRole("button", { name: `Open ${sample.articles[0]?.title}` }).press("Enter");
       const enlarge = page.getByRole("button", { name: "Enlarge image: Landscape" });
@@ -64,6 +69,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         return img.currentSrc;
       });
       expect(displayed).toBe(selected);
+      expect(images).not.toContain(fallback);
       await page.keyboard.press("Escape");
       await expect
         .poll(() => enlarge.evaluate((button) => button.matches(":focus-visible")))
@@ -206,9 +212,16 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     });
   }
 
-  it("opens the next video with its player ready and stops it when going back", async () => {
+  it("keeps the prepared player while the article loads and stops it on return", async () => {
     const page = await open("magazine");
+    const details = Promise.withResolvers<void>();
     try {
+      await page.route("**/api/articles/2", async (route) => {
+        if (route.request().method() === "GET") await details.promise;
+        await route.continue();
+      });
+      // Start in magazine view without article text cached from expanded view.
+      await page.reload();
       await page.locator(".article-open-button").first().click();
       const player = page.locator(".article-media-player iframe");
       const frame = await (await player.elementHandle())?.contentFrame();
@@ -221,11 +234,16 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
 
       await page.keyboard.press("j");
       await player.waitFor({ state: "visible" });
+      const loading = page.getByRole("status", { name: "Loading article" });
+      await loading.waitFor();
+      details.resolve();
+      await loading.waitFor({ state: "hidden" });
       expect(frame.isDetached()).toBe(false);
       expect(await video.evaluate((node: HTMLVideoElement) => node.readyState)).toBeGreaterThan(1);
       await page.keyboard.press("k");
       await expect.poll(() => frame.isDetached()).toBe(true);
     } finally {
+      details.resolve();
       await page.close();
     }
   });

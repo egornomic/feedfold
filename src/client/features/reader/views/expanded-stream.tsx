@@ -125,6 +125,7 @@ export function ExpandedStream({
                         />
                     </div>
                     <ArticleDocument
+                        expanded
                         article={article}
                         titleId={`expanded-${article.id}-title`}
                         fullContentVisible={fullContentVisibleIds.has(

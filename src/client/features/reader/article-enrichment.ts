@@ -196,12 +196,12 @@ export function useArticleEnrichment({
                         template.content.querySelector<HTMLImageElement>(
                             "img:not([loading='lazy' i])",
                         );
-                    if (source) {
+                    if (source && !source.closest("picture")) {
                         const image = new Image();
                         image.fetchPriority = "low";
+                        image.referrerPolicy = "no-referrer";
                         image.sizes = source.sizes;
                         image.srcset = source.srcset;
-                        image.referrerPolicy = "no-referrer";
                         image.src = source.src;
                     }
                 }
