@@ -148,41 +148,12 @@ export function useAppShortcuts({
                 k: () => void articleActions.moveArticle(-1, true),
                 arrowright: () => void articleActions.moveArticle(1, true),
                 arrowleft: () => void articleActions.moveArticle(-1, true),
-                u: () => {
-                    if (!activeArticle) {
-                        return;
-                    }
-                    const nextRead = !activeArticle.isRead;
-                    void articleActions
-                        .changeArticleState(activeArticle, { isRead: nextRead })
-                        .then((saved) => {
-                            if (saved) {
-                                showToast(
-                                    nextRead
-                                        ? "Article marked as read"
-                                        : "Article marked as unread",
-                                );
-                            }
-                        });
-                },
-                s: () => {
-                    if (!activeArticle) {
-                        return;
-                    }
-                    void articleActions
-                        .changeArticleState(activeArticle, {
-                            isSaved: !activeArticle.isSaved,
-                        })
-                        .then((saved) => {
-                            if (saved) {
-                                showToast(
-                                    activeArticle.isSaved
-                                        ? "Removed from Saved"
-                                        : "Article saved",
-                                );
-                            }
-                        });
-                },
+                u: () =>
+                    activeArticle &&
+                    articleActions.toggleRead(activeArticle, true),
+                s: () =>
+                    activeArticle &&
+                    articleActions.toggleSave(activeArticle, true),
                 c: () => void articleActions.copyArticleUrl(activeArticle),
                 o: () => articleActions.openArticleSource(activeArticle),
                 w: () => {
