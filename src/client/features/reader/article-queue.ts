@@ -204,7 +204,6 @@ export function useArticleQueue({
                   )
                 : [article, ...current],
         );
-        setActiveArticleId(article.id);
         if (listAnchor.phase !== "awaiting-article") {
             return;
         }
@@ -369,13 +368,15 @@ export function useArticleQueue({
         setArticles(next);
         setLoadedReaderRoute(route.readerRoute);
         setDisplayedReadingMode(readingMode);
-        setActiveArticleId((id) =>
-            route.routedArticleId !== null
-                ? route.routedArticleId
-                : sameQueue && next.some((article) => article.id === id)
-                  ? id
-                  : null,
-        );
+        // A refresh can finish while the route still points to the previous article.
+        // Only navigation selects an article in the open reader.
+        if (route.routedArticleId === null) {
+            setActiveArticleId((id) =>
+                sameQueue && next.some((article) => article.id === id)
+                    ? id
+                    : null,
+            );
+        }
         if (!sameQueue) {
             setQueryRevision((revision) => revision + 1);
             setExpandedKeyboardTargetId(
