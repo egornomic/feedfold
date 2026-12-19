@@ -71,6 +71,7 @@ export function useArticleActions({
             change: ArticleStateChange,
             request: (ids: number[]) => Promise<{ updated: number } | Article>,
             failureMessage: string,
+            keepDownload = false,
         ): Promise<boolean> => {
             const ids = [...new Set(candidates.map((article) => article.id))];
             const pending = { ids, change };
@@ -88,7 +89,7 @@ export function useArticleActions({
             }
             try {
                 const result = await dataResource.runCounterMutation(
-                    ids,
+                    keepDownload ? [] : ids,
                     () => request(ids),
                     () => {
                         const rollback = updateReaderArticleStates(
@@ -172,6 +173,8 @@ export function useArticleActions({
                     { isRead: true },
                     (ids) => api.markRead({ articleIds: ids }),
                     "Could not update the article",
+                    // loadFullArticle merges this download with the new state.
+                    detail?.data === undefined,
                 );
                 void loadFullArticle(article, true);
             } else {

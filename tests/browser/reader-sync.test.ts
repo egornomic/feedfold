@@ -68,6 +68,52 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it("keeps a save made while the article is still downloading", async () => {
+    const { feed } = seedReaderBacklog(database, "Delayed article", 6);
+    const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
+      .articles[3];
+    if (!article) throw new Error("Missing article to save");
+    database.articles.updateArticleState(1, article.id, { isRead: true });
+    const page = await openFeed(context, feed.id);
+    const held = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const delivered = Promise.withResolvers<void>();
+    try {
+      await page.route(
+        `**/api/articles/${article.id}`,
+        async (route) => {
+          const response = await route.fetch();
+          held.resolve();
+          await release.promise;
+          await route.fulfill({ response });
+          delivered.resolve();
+        },
+        { times: 1 },
+      );
+      const open = page.getByRole("button", { name: `Open ${article.title}`, exact: true });
+      await open.hover();
+      await held.promise;
+      const saved = page.waitForResponse(`**/api/articles/${article.id}/state`);
+      await page.getByRole("button", { name: `Save ${article.title}`, exact: true }).click();
+      await (await saved).finished();
+      expect(database.articles.getArticle(1, article.id)?.isSaved).toBe(true);
+      release.resolve();
+      await delivered.promise;
+      await open.click();
+      await page
+        .locator(".article-swipe-layer.is-active .article-content")
+        .getByText("Introduction 3.")
+        .waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: `Remove ${article.title} from Saved`, exact: true })
+        .waitFor();
+    } finally {
+      release.resolve();
+      await page.close();
+    }
+  });
+
   it("shows the full article when returning to its feed after reading another feed", async () => {
     const first = seedReaderBacklog(database, "Return visit", 5);
     const second = seedReaderBacklog(database, "Other feed", 2);

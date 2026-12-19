@@ -135,19 +135,24 @@ export function useReaderData() {
             mutateBootstrap: (
                 update: (current: BootstrapData) => BootstrapData,
             ) => {
-                void client.cancelQueries({ queryKey: readerKeys.bootstrap });
+                const snapshot = { queryKey: readerKeys.bootstrap };
+                const interrupted = client.isFetching(snapshot) > 0;
+                void client.cancelQueries(snapshot);
                 client.setQueryData(
                     readerKeys.bootstrap,
                     (current: BootstrapData | undefined) =>
                         current ? update(current) : current,
                 );
+                if (interrupted) {
+                    void client.invalidateQueries(snapshot);
+                }
             },
             runCounterMutation: async <T>(
-                articleIds: readonly number[],
+                cancelArticleIds: readonly number[],
                 request: () => Promise<T>,
                 optimistic?: () => () => void,
             ): Promise<T> => {
-                const changed = new Set(articleIds);
+                const changed = new Set(cancelArticleIds);
                 // Appending a page preserves the current pages. Let that
                 // download and unrelated article preloads finish.
                 const replaced = (query: Query) => {
@@ -159,8 +164,7 @@ export function useReaderData() {
                     }
                     return (
                         query.queryKey[1] !== "article" ||
-                        (query.state.data !== undefined &&
-                            changed.has(query.queryKey[2] as number))
+                        changed.has(query.queryKey[2] as number)
                     );
                 };
                 const interrupted = client
