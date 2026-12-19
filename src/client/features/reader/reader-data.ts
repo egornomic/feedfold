@@ -14,6 +14,7 @@ import {
     counterMutationKey,
     invalidateReader,
     readerKeys,
+    rulesQuery,
 } from "../../api/query.js";
 
 export type ReaderDataMutations = Pick<
@@ -45,8 +46,7 @@ export function useReaderData() {
                 : false,
     });
     const rules = useQuery({
-        queryKey: readerKeys.rules,
-        queryFn: ({ signal }) => api.rules(signal),
+        ...rulesQuery(),
         enabled: !changingCounters,
     });
 

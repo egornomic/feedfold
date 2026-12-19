@@ -62,24 +62,6 @@ export function secureRequest(
     return publicOrigin(request, configuredOrigin).protocol === "https:";
 }
 
-function sendSession(
-    reply: FastifyReply,
-    request: FastifyRequest,
-    authService: AuthService,
-    session: LoginSession,
-    configuredOrigin: string | undefined,
-): FastifyReply {
-    return reply
-        .header(
-            "Set-Cookie",
-            authService.sessionCookie(
-                session.token,
-                secureRequest(request, configuredOrigin),
-            ),
-        )
-        .send({ user: authService.publicUser(session.user) });
-}
-
 function limited(
     reply: FastifyReply,
     retryAfter: number | null,
@@ -124,6 +106,27 @@ export async function authRoutes(
         beforeDeleteAccount?: (userId: number) => Promise<void>;
     },
 ): Promise<void> {
+    const sessionData = (user: LoginSession["user"]) => ({
+        user: authService.publicUser(user),
+        readerVersion: readerVersion(user.id),
+    });
+
+    function sendSession(
+        reply: FastifyReply,
+        request: FastifyRequest,
+        session: LoginSession,
+    ): FastifyReply {
+        return reply
+            .header(
+                "Set-Cookie",
+                authService.sessionCookie(
+                    session.token,
+                    secureRequest(request, configuredOrigin),
+                ),
+            )
+            .send(sessionData(session.user));
+    }
+
     app.get("/api/auth/config", publicRoute, async (request) => ({
         registrationAvailable: authService.registrationAvailable(),
         registrationMode: authService.registrationMode,
@@ -148,13 +151,7 @@ export async function authRoutes(
                 .send({ error: "The username or password is incorrect." });
         }
         authService.loginSucceeded(request.ip, session.user.username);
-        return sendSession(
-            reply,
-            request,
-            authService,
-            session,
-            configuredOrigin,
-        );
+        return sendSession(reply, request, session);
     });
 
     app.post("/api/auth/register", publicRoute, async (request, reply) => {
@@ -182,13 +179,7 @@ export async function authRoutes(
                 error: "The account could not be created. Choose another name or try again.",
             });
         }
-        return sendSession(
-            reply.code(201),
-            request,
-            authService,
-            session,
-            configuredOrigin,
-        );
+        return sendSession(reply.code(201), request, session);
     });
 
     app.post(
@@ -247,13 +238,7 @@ export async function authRoutes(
                     }
                     throw new Error("Passkey signup failed");
                 }
-                return sendSession(
-                    reply.code(201),
-                    request,
-                    authService,
-                    session,
-                    configuredOrigin,
-                );
+                return sendSession(reply.code(201), request, session);
             } catch (error) {
                 if (
                     error instanceof QuotaExceededError ||
@@ -311,10 +296,7 @@ export async function authRoutes(
         if (!user) {
             return reply.code(401).send({ error: "Sign in to continue." });
         }
-        return {
-            user: authService.publicUser(user),
-            readerVersion: readerVersion(user.id),
-        };
+        return sessionData(user);
     });
 
     app.post("/api/auth/logout", async (request, reply) => {
@@ -591,13 +573,7 @@ export async function authRoutes(
                 request.ip,
                 session.user.username,
             );
-            return sendSession(
-                reply,
-                request,
-                authService,
-                session,
-                configuredOrigin,
-            );
+            return sendSession(reply, request, session);
         } catch {
             return reply.code(401).send({
                 error: "The passkey could not sign you in. Try again.",

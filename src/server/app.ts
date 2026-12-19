@@ -189,6 +189,12 @@ export async function createApp(
                 error: "The signed-in account changed. Sign in again to continue.",
             });
         }
+        if (browserAccount && request.method === "GET") {
+            reply.header(
+                "X-Feedfold-Reader-Version",
+                services.refreshService.readerVersion(user.id),
+            );
+        }
         if (request.method === "POST" && path === "/api/auth/logout") {
             ai.deleteDeviceKeys(user.id, browserDeviceId(request));
         }

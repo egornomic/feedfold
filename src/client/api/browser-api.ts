@@ -26,9 +26,8 @@ export const readerTabId = Math.random().toString(36).slice(2);
 
 export function createBrowserRequest(
     httpRequest: HttpRequest,
+    accountId: string | null = null,
 ): ApiRuntime["request"] {
-    let accountId: string | null = null;
-
     return async <K extends ApiOperation>(
         operation: K,
         payload: ApiInput<NoInfer<K>>,

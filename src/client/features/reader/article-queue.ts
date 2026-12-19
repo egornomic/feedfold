@@ -33,8 +33,8 @@ import {
 import {
     appendUnseenArticles,
     articleMatchesState,
-    articleQueryForReaderRoute,
     firstUnseenArticlePage,
+    readerPageQuery,
 } from "./reader-state";
 
 export interface ArticleQueueController {
@@ -167,11 +167,7 @@ export function useArticleQueue({
         ...articleQuery(route.routedArticleId ?? 0),
         enabled: enabled && route.routedArticleId !== null && !changingCounters,
     });
-    const request = articleQueryForReaderRoute(route.readerRoute, {
-        limit: readingMode === "expanded" ? 20 : 100,
-        includeContent: readingMode === "expanded",
-        ...(anchor !== null ? { anchorId: anchor } : {}),
-    });
+    const request = readerPageQuery(route.readerRoute, readingMode, anchor);
     const options = articlePagesQuery(request);
     const requestKey = JSON.stringify(options.queryKey);
     const pages = useInfiniteQuery({

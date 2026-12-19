@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { browser, context, database, origin } from "./reader-browser-fixture.js";
 
@@ -31,6 +32,86 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("loads the requested feed during sign-in checks and waits for confirmation to show it", async () => {
+    const { feed } = seedReaderBacklog(database, "Returning reader", 3);
+    const page = await openFeed(context, feed.id);
+    const gate = Promise.withResolvers<void>();
+    try {
+      await page.route("**/api/auth/session", async (route) => {
+        await gate.promise;
+        await route.continue();
+      });
+      const requests: string[] = [];
+      page.on("request", (request) => {
+        const path = new URL(request.url()).pathname;
+        if (["/api/bootstrap", "/api/articles", "/api/rules"].includes(path)) requests.push(path);
+      });
+      const articles = page.waitForResponse((response) =>
+        response.url().includes("/api/articles?"),
+      );
+      const connected = page.waitForResponse("**/api/refresh/events?*");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      expect((await (await articles).json()).articles[0].feedId).toBe(feed.id);
+      expect(await page.locator(".virtual-article-row").count()).toBe(0);
+      gate.resolve();
+      await connected;
+      await page.getByText("Returning reader 0000", { exact: true }).waitFor();
+      expect(requests.sort()).toEqual(["/api/articles", "/api/bootstrap", "/api/rules"]);
+    } finally {
+      gate.resolve();
+      await page.close();
+    }
+  });
+
+  it("catches up with changes made while the session check is pending", async () => {
+    const { feed } = seedReaderBacklog(database, "Initial name", 3);
+    const page = await openFeed(context, feed.id);
+    const gate = Promise.withResolvers<void>();
+    try {
+      await page.route("**/api/auth/session", async (route) => {
+        await gate.promise;
+        await route.continue();
+      });
+      const bootstrap = page.waitForResponse("**/api/bootstrap");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await (await bootstrap).finished();
+      const renamed = await context.request.patch(`/api/feeds/${feed.id}`, {
+        data: { title: "Renamed during startup" },
+      });
+      expect(renamed.ok()).toBe(true);
+      gate.resolve();
+      await page.getByRole("heading", { name: "Renamed during startup" }).first().waitFor();
+    } finally {
+      gate.resolve();
+      await page.close();
+    }
+  });
+
+  it("discards the previous account's feed when another account signs in between visits", async () => {
+    const device = await otherDevice();
+    try {
+      const { feed } = seedReaderBacklog(database, "Private articles", 3);
+      const page = await openFeed(device, feed.id);
+      await page.goto("about:blank");
+      const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+      await auth.register("returning-new-reader", "reader-password");
+      const login = await device.request.post("/api/auth/login", {
+        data: { username: "returning-new-reader", password: "reader-password" },
+      });
+      expect(login.status()).toBe(200);
+      const current = page.waitForResponse(
+        (response) => response.url().endsWith("/api/bootstrap") && response.ok(),
+      );
+      await page.goto(`${origin}articles/unread`);
+      expect((await (await current).json()).feeds).toEqual([]);
+      await page.getByRole("button", { name: "Log out returning-new-reader" }).waitFor();
+      expect(await page.locator(".virtual-article-row").count()).toBe(0);
+      expect(await page.getByText("Private articles", { exact: true }).count()).toBe(0);
+    } finally {
+      await device.close();
+    }
+  });
+
   it("shows articles read and saved on another device while this one stays open", async () => {
     const sample = seedReaderBacklog(database, "Read on another device", 3);
     const device = await otherDevice();

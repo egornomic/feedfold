@@ -110,6 +110,14 @@ interface ReaderPreferencesState {
     toggleDesktopSidebar: () => void;
 }
 
+export function storedReadingMode(userId: string, storage: Storage) {
+    return storedValue<ReadingMode>(
+        storage,
+        accountStorageKey(userId, "reading-mode"),
+        "magazine",
+    );
+}
+
 function storedPreferences(userId: string, storage: Storage) {
     const storedFontSize = storage.getItem(
         accountStorageKey(userId, "article-font-size"),
@@ -117,11 +125,7 @@ function storedPreferences(userId: string, storage: Storage) {
     const fontSize =
         storedFontSize === null ? ARTICLE_FONT_DEFAULT : Number(storedFontSize);
     return {
-        readingMode: storedValue<ReadingMode>(
-            storage,
-            accountStorageKey(userId, "reading-mode"),
-            "magazine",
-        ),
+        readingMode: storedReadingMode(userId, storage),
         theme: storedValue<Theme>(
             storage,
             accountStorageKey(userId, "theme"),

@@ -6,6 +6,7 @@ import type {
     ArticleQuery,
     ArticleState,
     BootstrapData,
+    ReadingMode,
 } from "../../../shared/types.js";
 
 const FILTER_RULE_NAME_TEXT_LIMIT = 72;
@@ -107,6 +108,18 @@ export function readerRouteForSelection(
         };
     }
     return { kind: "reader", scope: "all", scopeId: null, state, search };
+}
+
+export function readerPageQuery(
+    route: ReaderRoute,
+    mode: ReadingMode,
+    anchor: number | null = null,
+) {
+    return articleQueryForReaderRoute(route, {
+        limit: mode === "expanded" ? 20 : 100,
+        includeContent: mode === "expanded",
+        ...(anchor !== null ? { anchorId: anchor } : {}),
+    });
 }
 
 export function articleQueryForReaderRoute(
