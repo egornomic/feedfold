@@ -31,9 +31,7 @@ function previousContract(legacy = false, oldCount = true): Plugin {
     transform(code, id) {
       if (legacy && id.endsWith("/src/client/main.tsx")) return legacyEntry;
       if (oldCount && id.endsWith("/features/navigation/sidebar.tsx"))
-        return code
-          .replace("bootstrap.counts.saved", "bootstrap.counts.starred")
-          .replace("formatNumber(count)", "count.toLocaleString()");
+        return code.replace("bootstrap.counts.saved", "bootstrap.counts.starred.toLocaleString()");
       return null;
     },
   };
