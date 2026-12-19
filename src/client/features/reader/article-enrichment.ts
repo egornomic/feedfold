@@ -263,6 +263,17 @@ export function useArticleEnrichment({
         if (readingMode !== "magazine" || queue.loading) {
             return;
         }
+        if (
+            queue.activeArticle &&
+            !queue.fullContentLoadedIds.current.has(queue.activeArticle.id)
+        ) {
+            void loadFullArticle(queue.activeArticle);
+            const next = queue.articles[queue.activeArticleIndex + 1];
+            if (next) {
+                void loadFullArticle(next);
+            }
+            return;
+        }
         // Keep the articles one step back and two steps ahead ready, so rapid
         // navigation never waits.
         const active = Math.max(0, queue.activeArticleIndex);

@@ -1,6 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Star } from "lucide-react";
 import { useCallback, useState } from "react";
 import type { Article } from "../../../../shared/types";
+import { articleQuery, counterMutationKey } from "../../../api/query";
+import { usePreloadOnIntent } from "../../../ui/loading";
 import { shouldShowArticleDescription } from "../article/article-content";
 import {
     articleDate,
@@ -83,6 +86,8 @@ export function ArticleList({
     onToggleRead: (article: Article) => void;
     onToggleSave: (article: Article) => void;
 }) {
+    const client = useQueryClient();
+    const onIntent = usePreloadOnIntent();
     const focusRow = useCallback(
         (button: HTMLButtonElement | null) => {
             const list = button?.closest<HTMLElement>('[role="list"]');
@@ -139,6 +144,18 @@ export function ArticleList({
                         aria-current={
                             article.id === activeId ? "true" : undefined
                         }
+                        {...onIntent(() => {
+                            if (
+                                !client.isMutating({
+                                    mutationKey: counterMutationKey,
+                                })
+                            ) {
+                                void client.prefetchQuery({
+                                    ...articleQuery(article.id),
+                                    retry: false,
+                                });
+                            }
+                        })}
                         onClick={(event) => onOpen(article, event.detail === 0)}
                     >
                         <span className="sr-only">

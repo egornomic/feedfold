@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
     type FormEvent,
     lazy,
@@ -23,6 +24,7 @@ import type {
     SessionUser,
 } from "../../shared/types";
 import { errorMessage } from "../api/api";
+import { articlePagesQuery, counterMutationKey } from "../api/query";
 import { SessionLoading } from "../features/auth/auth";
 import type { FeedActionHandler } from "../features/feeds/feed-management";
 import { folderPathLabel } from "../features/feeds/folder-hierarchy";
@@ -33,6 +35,7 @@ import { useArticleQueue } from "../features/reader/article-queue";
 import { useReaderData } from "../features/reader/reader-data";
 import {
     filterRuleName,
+    readerPageQuery,
     readerRouteForSelection,
     refreshFeedIds,
 } from "../features/reader/reader-state";
@@ -40,7 +43,7 @@ import { StartupError } from "../features/reader/reader-states";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-form-types";
 import { isDesktopApp } from "../platform/desktop";
-import { useDelayedPending } from "../ui/loading";
+import { useDelayedPending, usePreloadOnIntent } from "../ui/loading";
 import { type AnimationOrigin, interactionMotionIsInstant } from "../ui/motion";
 import { useAppRoute } from "./route";
 import {
@@ -241,6 +244,8 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     }, [loading, route.route.kind]);
 
     const { current, selectScope: selectRoute, readerRoute } = route;
+    const client = useQueryClient();
+    const onIntent = usePreloadOnIntent();
     const selectScope = useCallback(
         (
             feedId: number | null,
@@ -261,6 +266,36 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             setNavOpen(false);
         },
         [current, readerRoute.search, selectRoute, setNavOpen],
+    );
+    const scopeButton = useCallback(
+        (
+            feedId: number | null,
+            folderId: number | null,
+            state: ArticleState = "unread",
+        ) => ({
+            ...onIntent(() => {
+                if (client.isMutating({ mutationKey: counterMutationKey })) {
+                    return;
+                }
+                const target = readerRouteForSelection(
+                    state,
+                    feedId,
+                    folderId,
+                    readerRoute.search,
+                );
+                const options = articlePagesQuery(
+                    readerPageQuery(target, readingMode),
+                );
+                if (!client.getQueryData(options.queryKey)) {
+                    void client.prefetchInfiniteQuery({
+                        ...options,
+                        retry: false,
+                    });
+                }
+            }),
+            onClick: () => selectScope(feedId, folderId, state),
+        }),
+        [client, onIntent, readerRoute.search, readingMode, selectScope],
     );
 
     const navigateTo = useCallback(
@@ -530,8 +565,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 selectedFeedId={selectedFeedId}
                 selectedFolderId={selectedFolderId}
                 currentView={route.view}
-                onSelectState={(state) => selectScope(null, null, state)}
-                onSelectScope={selectScope}
+                scopeButton={scopeButton}
                 onAddFeed={openAddFeed}
                 onAddSubscription={(sourceType: AddFeedSourceType) => {
                     route.navigate({

@@ -84,8 +84,11 @@ interface SidebarProps {
     selectedFeedId: number | null;
     selectedFolderId: number | null;
     currentView: AppView;
-    onSelectState: (state: ArticleState) => void;
-    onSelectScope: (feedId: number | null, folderId: number | null) => void;
+    scopeButton: (
+        feedId: number | null,
+        folderId: number | null,
+        state?: ArticleState,
+    ) => React.ButtonHTMLAttributes<HTMLButtonElement>;
     onAddFeed: () => void;
     onAddSubscription: (sourceType: AddFeedSourceType) => void;
     onNavigate: (view: AppView) => void;
@@ -131,8 +134,7 @@ function SidebarContent({
     selectedFeedId,
     selectedFolderId,
     currentView,
-    onSelectState,
-    onSelectScope,
+    scopeButton,
     onAddFeed,
     onAddSubscription,
     onNavigate,
@@ -283,7 +285,7 @@ function SidebarContent({
                     <button
                         className="brand"
                         type="button"
-                        onClick={() => onSelectScope(null, null)}
+                        {...scopeButton(null, null)}
                     >
                         <BrandIdentity />
                     </button>
@@ -321,7 +323,7 @@ function SidebarContent({
                                         : undefined
                                 }
                                 type="button"
-                                onClick={() => onSelectState("unread")}
+                                {...scopeButton(null, null)}
                             >
                                 <Inbox aria-hidden="true" size={16} />
                                 <span>Feed</span>
@@ -341,7 +343,7 @@ function SidebarContent({
                                         : undefined
                                 }
                                 type="button"
-                                onClick={() => onSelectState("saved")}
+                                {...scopeButton(null, null, "saved")}
                             >
                                 <Star aria-hidden="true" size={16} />
                                 <span>Saved</span>
@@ -455,7 +457,7 @@ function SidebarContent({
                                         }
                                         currentView={currentView}
                                         feedDrag={feedDrag}
-                                        onSelectScope={onSelectScope}
+                                        scopeButton={scopeButton}
                                         onOpenFeedMenu={openFeedMenu}
                                         onOpenFolderMenu={openFolderMenu}
                                     />
@@ -469,7 +471,7 @@ function SidebarContent({
                                             selectedFeedId === feed.id
                                         }
                                         feedDrag={feedDrag}
-                                        onSelectScope={onSelectScope}
+                                        scopeButton={scopeButton}
                                         onOpenMenu={openFeedMenu}
                                     />
                                 ))}
@@ -712,7 +714,7 @@ const SidebarFolder = memo(function FolderBranch({
     selectedFolderPathIds,
     currentView,
     feedDrag,
-    onSelectScope,
+    scopeButton,
     onOpenFeedMenu,
     onOpenFolderMenu,
 }: {
@@ -724,7 +726,7 @@ const SidebarFolder = memo(function FolderBranch({
     selectedFolderPathIds: Set<number>;
     currentView: AppView;
     feedDrag: FeedDragState;
-    onSelectScope: (feedId: number | null, folderId: number | null) => void;
+    scopeButton: SidebarProps["scopeButton"];
     onOpenFeedMenu: (
         feed: Feed,
         trigger: HTMLButtonElement,
@@ -798,7 +800,7 @@ const SidebarFolder = memo(function FolderBranch({
                     }
                     type="button"
                     ref={dropRef}
-                    onClick={() => onSelectScope(null, folder.id)}
+                    {...scopeButton(null, folder.id)}
                     onContextMenu={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
@@ -868,7 +870,7 @@ const SidebarFolder = memo(function FolderBranch({
                             selectedFolderPathIds={selectedFolderPathIds}
                             currentView={currentView}
                             feedDrag={feedDrag}
-                            onSelectScope={onSelectScope}
+                            scopeButton={scopeButton}
                             onOpenFeedMenu={onOpenFeedMenu}
                             onOpenFolderMenu={onOpenFolderMenu}
                         />
@@ -882,7 +884,7 @@ const SidebarFolder = memo(function FolderBranch({
                                 selectedFeedId === feed.id
                             }
                             feedDrag={feedDrag}
-                            onSelectScope={onSelectScope}
+                            scopeButton={scopeButton}
                             onOpenMenu={onOpenFeedMenu}
                         />
                     ))}
@@ -896,13 +898,13 @@ const SidebarFeed = memo(function SidebarFeed({
     feed,
     selected,
     feedDrag,
-    onSelectScope,
+    scopeButton,
     onOpenMenu,
 }: {
     feed: Feed;
     selected: boolean;
     feedDrag: FeedDragState;
-    onSelectScope: SidebarProps["onSelectScope"];
+    scopeButton: SidebarProps["scopeButton"];
     onOpenMenu: (
         feed: Feed,
         trigger: HTMLButtonElement,
@@ -931,7 +933,7 @@ const SidebarFeed = memo(function SidebarFeed({
                     aria-busy={moving || undefined}
                     ref={dragRef}
                     type="button"
-                    onClick={() => onSelectScope(feed.id, null)}
+                    {...scopeButton(feed.id, null)}
                     onContextMenu={(event) => {
                         event.preventDefault();
                         event.stopPropagation();

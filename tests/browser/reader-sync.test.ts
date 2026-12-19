@@ -32,6 +32,42 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("prepares a feed and article on hover without navigating or marking anything read", async () => {
+    const first = seedReaderBacklog(database, "Current feed", 2);
+    const { feed } = seedReaderBacklog(database, "Prepared feed", 6);
+    const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
+      .articles[3];
+    if (!article) throw new Error("Missing article to prepare");
+    const page = await openFeed(context, first.feed.id);
+    try {
+      const before = await unreadCount(page);
+      const feedButton = page.locator(`button.feed-nav-item[data-management-feed-id="${feed.id}"]`);
+      const list = page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get("feedId") === String(feed.id),
+      );
+      await feedButton.hover();
+      await (await list).finished();
+      await page.getByText("Current feed 0000", { exact: true }).waitFor();
+      await feedButton.click();
+      const button = page.getByRole("button", { name: `Open ${article.title}`, exact: true });
+      const detail = page.waitForResponse(`**/api/articles/${article.id}`);
+      await button.hover();
+      await (await detail).finished();
+      expect(database.articles.getArticle(1, article.id)?.isRead).toBe(false);
+      expect(await unreadCount(page)).toBe(before);
+      expect(new URL(page.url()).pathname).toBe(`/feeds/${feed.id}/unread`);
+      await button.click();
+      await page
+        .locator(".article-swipe-layer.is-active .article-content")
+        .getByText("Introduction 3.")
+        .waitFor();
+      await expect.poll(() => database.articles.getArticle(1, article.id)?.isRead).toBe(true);
+      await expect.poll(() => unreadCount(page).then(Number)).toBe(Number(before) - 1);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("shows the full article when returning to its feed after reading another feed", async () => {
     const first = seedReaderBacklog(database, "Return visit", 5);
     const second = seedReaderBacklog(database, "Other feed", 2);

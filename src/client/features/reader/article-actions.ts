@@ -163,6 +163,7 @@ export function useArticleActions({
             const detail = client.getQueryState(readerKeys.article(article.id));
             if (
                 queue.fullContentLoadedIds.current.has(article.id) ||
+                detail?.data !== undefined ||
                 detail?.fetchStatus === "fetching" ||
                 pendingChanges.current.size > 0
             ) {
