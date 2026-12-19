@@ -6,6 +6,7 @@ async function openTouchReader(
   index = 3,
   reducedMotion: "reduce" | "no-preference" = "no-preference",
   cpuSlowdown = 1,
+  frames: "realtime" | "manual" = "realtime",
 ) {
   const touchContext = await browser.newContext({
     baseURL: origin,
@@ -16,12 +17,14 @@ async function openTouchReader(
     reducedMotion,
   });
   const page = await touchContext.newPage();
+  if (frames === "manual") await page.clock.install();
   page.setDefaultTimeout(5000);
   await page.goto(`${origin}feeds/${backlog.feed.id}/all`);
   await page.getByRole("button", { name: "Reader options", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Magazine", exact: true }).click();
   await page.locator(".article-open-button").nth(index).click();
   await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
+  if (frames === "manual") await page.clock.pauseAt(new Date(Date.now() + 1000));
   const session = await touchContext.newCDPSession(page);
   await session.send("Emulation.setCPUThrottlingRate", { rate: cpuSlowdown });
   const touch = async (
@@ -56,12 +59,16 @@ async function openTouchReader(
       await touch("touchStart", from);
       for (let step = 1; step <= 6; step++) {
         await touch("touchMove", from + ((to - from) * step) / 6);
-        await page.waitForTimeout(16);
+        if (frames === "manual") await page.clock.runFor(16);
+        else await page.waitForTimeout(16);
       }
       await touch(cancelled ? "touchCancel" : "touchEnd");
+      // Sample three frames into entry, even if the test runner pauses between commands.
+      if (frames === "manual") await page.clock.runFor(48);
     },
     title: () => page.locator(".article-swipe-layer.is-active .article-header h2").textContent(),
     settled: async () => {
+      if (frames === "manual") await page.clock.runFor(1000);
       await expect.poll(() => page.locator(".article-swipe-layer").count()).toBe(1);
       await expect
         .poll(() =>
@@ -168,7 +175,7 @@ describe("reader motion with touch input and the live API", () => {
 
   it("keeps the previous article beside the current one after reversing a swipe", async () => {
     const { expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
-      await openTouchReader();
+      await openTouchReader(3, "no-preference", 1, "manual");
     try {
       await swipe(320, 150);
       await expect.poll(title).toContain("0004");

@@ -147,25 +147,35 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         .click();
       await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
       await page.getByRole("button", { name: /104 Unread/ }).click();
+      await page.getByRole("button", { name: /104 Unread/, pressed: true }).waitFor();
       await page
         .getByRole("button", { name: `Open ${sample.feed.title} 0001`, exact: true })
         .waitFor();
       expect(await page.locator(".article-open-button").allTextContents()).not.toContain(
         `Open ${selected.title}`,
       );
-      const nextPage = page.waitForResponse((response) => response.url().includes("cursor="));
-      await bottom(page);
-      const response = await nextPage;
+      const last = page.getByRole("button", {
+        name: `Open ${sample.feed.title} 0104`,
+        exact: true,
+      });
+      const [response] = await Promise.all([
+        page.waitForResponse((response) => response.url().includes("cursor=")),
+        // Follow the end as the virtual list measures rows and appends the next page.
+        expect
+          .poll(
+            async () => {
+              await bottom(page);
+              return last.isVisible();
+            },
+            { timeout: 5000 },
+          )
+          .toBe(true),
+      ]);
       expect(response.status()).toBe(200);
       const result = await response.json();
       expect(result.articles.map((article: { id: number }) => article.id)).not.toContain(
         selected.id,
       );
-      await settle(page);
-      await bottom(page);
-      await page
-        .getByRole("button", { name: `Open ${sample.feed.title} 0104`, exact: true })
-        .waitFor();
       expect(await page.locator(".article-open-button").allTextContents()).not.toContain(
         `Open ${selected.title}`,
       );
