@@ -133,8 +133,8 @@ export function AppearanceSettingsSection() {
                             Show unread counts
                         </strong>
                         <p id="unread-counts-help">
-                            Turn this off to show a dot wherever you have unread
-                            articles.
+                            Turn this off to hide counts. A dot in the sidebar
+                            shows where you have unread articles.
                         </p>
                     </div>
                     <button
