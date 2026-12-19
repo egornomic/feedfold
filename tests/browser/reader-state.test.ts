@@ -567,7 +567,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await loaded.tap();
       } else {
         await page.keyboard.press("Enter");
-        await loaded.waitFor();
+        await expect.poll(() => loaded.isEnabled(), { timeout: 3000 }).toBe(true);
         await page.keyboard.press("End");
         await page.keyboard.press("ArrowUp");
         await page.keyboard.press("Enter");

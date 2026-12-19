@@ -38,6 +38,8 @@ async function openTouchReader(
       touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y, id: 1 }],
       ...(timestamp === undefined ? {} : { timestamp }),
     });
+    // Sample three frames into entry, even if the test runner pauses between commands.
+    if (frames === "manual" && type === "touchEnd") await page.clock.runFor(48);
   };
   return {
     page,
@@ -63,8 +65,6 @@ async function openTouchReader(
         else await page.waitForTimeout(16);
       }
       await touch(cancelled ? "touchCancel" : "touchEnd");
-      // Sample three frames into entry, even if the test runner pauses between commands.
-      if (frames === "manual") await page.clock.runFor(48);
     },
     title: () => page.locator(".article-swipe-layer.is-active .article-header h2").textContent(),
     settled: async () => {
@@ -146,7 +146,7 @@ describe("reader motion with touch input and the live API", () => {
     "restores cancelled and boundary swipes, then navigates and reverses without losing a visible page (%ix CPU slowdown)",
     async (cpuSlowdown) => {
       const { page, expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
-        await openTouchReader(0, "no-preference", cpuSlowdown);
+        await openTouchReader(0, "no-preference", cpuSlowdown, "manual");
       try {
         const original = await title();
         await swipe(320, 130, true);
@@ -162,7 +162,7 @@ describe("reader motion with touch input and the live API", () => {
         await expectAdjacentArticles();
         for (const x of [140, 170, 200, 230, 260]) {
           await touch("touchMove", x);
-          await page.waitForTimeout(16);
+          await page.clock.runFor(16);
         }
         await touch("touchEnd");
         await expect.poll(title).toBe(original);
