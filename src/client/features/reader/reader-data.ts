@@ -1,4 +1,5 @@
 import {
+    type MutationFilters,
     type Query,
     type QueryKey,
     useIsMutating,
@@ -7,13 +8,18 @@ import {
     useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { BootstrapData } from "../../../shared/types.js";
+import type {
+    Article,
+    ArticleQuery,
+    BootstrapData,
+} from "../../../shared/types.js";
 import { api } from "../../api/api.js";
 import {
     bootstrapQuery,
     counterMutationKey,
     invalidateReader,
     readerKeys,
+    rulesQuery,
 } from "../../api/query.js";
 
 export type ReaderDataMutations = Pick<
@@ -31,6 +37,26 @@ export type ReaderDataMutations = Pick<
     | "deleteRule"
 >;
 
+interface CounterMutation {
+    feedIds: Set<number | null>;
+    request: () => Promise<unknown>;
+    rollback: (() => void) | undefined;
+    interrupted: QueryKey[];
+}
+
+// An individual feed can load while another feed is updating. Combined
+// views may include the changed articles and must wait for their new state.
+export function counterMutationsForFeed(
+    feedId?: number | null,
+): MutationFilters {
+    return {
+        mutationKey: counterMutationKey,
+        predicate: ({ state }) =>
+            feedId == null ||
+            (state.variables as CounterMutation).feedIds.has(feedId),
+    };
+}
+
 export function useReaderData() {
     const client = useQueryClient();
     const [mutationRevision, setMutationRevision] = useState(0);
@@ -45,8 +71,7 @@ export function useReaderData() {
                 : false,
     });
     const rules = useQuery({
-        queryKey: readerKeys.rules,
-        queryFn: ({ signal }) => api.rules(signal),
+        ...rulesQuery(),
         enabled: !changingCounters,
     });
 
@@ -75,14 +100,7 @@ export function useReaderData() {
     const { mutateAsync: counterMutation } = useMutation({
         mutationKey: counterMutationKey,
         scope: { id: "article-state" },
-        mutationFn: async ({
-            request,
-            rollback,
-        }: {
-            request: () => Promise<unknown>;
-            rollback: (() => void) | undefined;
-            interrupted: QueryKey[];
-        }) => {
+        mutationFn: async ({ request, rollback }: CounterMutation) => {
             try {
                 return await request();
             } catch (error) {
@@ -90,11 +108,11 @@ export function useReaderData() {
                 throw error;
             }
         },
-        onSettled: (_data, _error, { interrupted }) => {
+        onSettled: (_data, error, { interrupted }) => {
             for (const queryKey of interrupted) {
                 void client.invalidateQueries({ queryKey, exact: true });
             }
-            if (client.isMutating({ mutationKey: counterMutationKey }) === 1) {
+            if (error) {
                 void client.invalidateQueries({
                     queryKey: readerKeys.bootstrap,
                 });
@@ -135,26 +153,39 @@ export function useReaderData() {
             mutateBootstrap: (
                 update: (current: BootstrapData) => BootstrapData,
             ) => {
-                void client.cancelQueries({ queryKey: readerKeys.bootstrap });
+                const snapshot = { queryKey: readerKeys.bootstrap };
+                const interrupted = client.isFetching(snapshot) > 0;
+                void client.cancelQueries(snapshot);
                 client.setQueryData(
                     readerKeys.bootstrap,
                     (current: BootstrapData | undefined) =>
                         current ? update(current) : current,
                 );
+                if (interrupted) {
+                    void client.invalidateQueries(snapshot);
+                }
             },
             runCounterMutation: async <T>(
-                articleIds: readonly number[],
+                articles: readonly Pick<Article, "id" | "feedId">[],
                 request: () => Promise<T>,
                 optimistic?: () => () => void,
+                keepDownload = false,
             ): Promise<T> => {
-                const changed = new Set(articleIds);
+                const feedIds = new Set(
+                    articles.map((article) => article.feedId),
+                );
+                const changed = new Set(
+                    keepDownload ? [] : articles.map((article) => article.id),
+                );
                 // Appending a page preserves the current pages. Let that
                 // download and unrelated article preloads finish.
                 const replaced = (query: Query) => {
                     if (query.queryKey[1] === "articles") {
+                        const { feedId } = query.queryKey[2] as ArticleQuery;
                         return (
+                            (feedId === undefined || feedIds.has(feedId)) &&
                             query.state.fetchMeta?.fetchMore?.direction !==
-                            "forward"
+                                "forward"
                         );
                     }
                     return (
@@ -167,10 +198,7 @@ export function useReaderData() {
                     .findAll({
                         queryKey: readerKeys.all,
                         fetchStatus: "fetching",
-                        predicate: (query) =>
-                            (query.queryKey[1] === "articles" ||
-                                query.queryKey[1] === "article") &&
-                            replaced(query),
+                        predicate: replaced,
                     })
                     .map((query) => query.queryKey);
                 // Cancel stale deliveries before applying the immediate article and count changes.
@@ -182,11 +210,20 @@ export function useReaderData() {
                     client.isMutating({ mutationKey: counterMutationKey }) > 0;
                 let rollback = queued ? undefined : optimistic?.();
                 return (await counterMutation({
+                    feedIds,
                     request: async () => {
                         await cancelled;
                         // A queued action starts from the preceding action's
                         // committed or restored state.
                         if (queued) {
+                            // Preserve a refresh requested by a different tab
+                            // before the next optimistic update clears it.
+                            if (
+                                client.getQueryState(readerKeys.bootstrap)
+                                    ?.isInvalidated
+                            ) {
+                                interrupted.push(readerKeys.bootstrap);
+                            }
                             rollback = optimistic?.();
                         }
                         return request();

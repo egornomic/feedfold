@@ -231,7 +231,7 @@ describe("reader query coordination", () => {
           counts: { ...data.counts, unread: 0 },
           feeds: data.feeds.map((feed) => ({ ...feed, unreadCount: 0 })),
         }));
-        mutation = fixture.current.data.runCounterMutation([article.id], async () => {
+        mutation = fixture.current.data.runCounterMutation([article], async () => {
           await gate;
           await fixture.application.invoke({
             operation: "updateArticleState",

@@ -3,6 +3,7 @@ import { ApiError, AUTH_REQUIRED_EVENT, appUrl } from "./api-contract.js";
 export async function httpRequest<T>(
     path: string,
     init?: RequestInit,
+    startupVersion?: () => Promise<string | undefined>,
 ): Promise<T> {
     const headers = new Headers(init?.headers);
     if (init?.body && !(init.body instanceof FormData)) {
@@ -33,6 +34,7 @@ export async function httpRequest<T>(
         }
         if (
             response.status === 401 &&
+            !startupVersion &&
             !path.startsWith("/api/auth/") &&
             typeof window !== "undefined"
         ) {
@@ -44,5 +46,14 @@ export async function httpRequest<T>(
     if (response.status === 204) {
         return undefined as T;
     }
-    return (await response.json()) as T;
+    const data = (await response.json()) as T;
+    if (
+        startupVersion &&
+        (await startupVersion()) !==
+            response.headers.get("X-Feedfold-Reader-Version")
+    ) {
+        // This read preceded a change that the update stream will not replay.
+        return httpRequest<T>(path, init);
+    }
+    return data;
 }

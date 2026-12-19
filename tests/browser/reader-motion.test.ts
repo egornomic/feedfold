@@ -6,6 +6,7 @@ async function openTouchReader(
   index = 3,
   reducedMotion: "reduce" | "no-preference" = "no-preference",
   cpuSlowdown = 1,
+  frames: "realtime" | "manual" = "realtime",
 ) {
   const touchContext = await browser.newContext({
     baseURL: origin,
@@ -16,12 +17,14 @@ async function openTouchReader(
     reducedMotion,
   });
   const page = await touchContext.newPage();
+  if (frames === "manual") await page.clock.install();
   page.setDefaultTimeout(5000);
   await page.goto(`${origin}feeds/${backlog.feed.id}/all`);
   await page.getByRole("button", { name: "Reader options", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Magazine", exact: true }).click();
   await page.locator(".article-open-button").nth(index).click();
   await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
+  if (frames === "manual") await page.clock.pauseAt(new Date(Date.now() + 1000));
   const session = await touchContext.newCDPSession(page);
   await session.send("Emulation.setCPUThrottlingRate", { rate: cpuSlowdown });
   const touch = async (
@@ -35,22 +38,37 @@ async function openTouchReader(
       touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y, id: 1 }],
       ...(timestamp === undefined ? {} : { timestamp }),
     });
+    // Sample three frames into entry, even if the test runner pauses between commands.
+    if (frames === "manual" && type === "touchEnd") await page.clock.runFor(48);
   };
   return {
     page,
     touchContext,
     session,
     touch,
+    expectAdjacentArticles: async () => {
+      const pages = await page.locator(".article-swipe-layer").evaluateAll((elements) =>
+        elements.map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, right: rect.right };
+        }),
+      );
+      const [left, right] = pages.sort((a, b) => a.left - b.left);
+      if (!left || !right) throw new Error("A visible article disappeared during entry");
+      expect(Math.abs(left.right - right.left)).toBeLessThan(1);
+    },
     swipe: async (from: number, to: number, cancelled = false) => {
       await touch("touchStart", from);
       for (let step = 1; step <= 6; step++) {
         await touch("touchMove", from + ((to - from) * step) / 6);
-        await page.waitForTimeout(16);
+        if (frames === "manual") await page.clock.runFor(16);
+        else await page.waitForTimeout(16);
       }
       await touch(cancelled ? "touchCancel" : "touchEnd");
     },
     title: () => page.locator(".article-swipe-layer.is-active .article-header h2").textContent(),
     settled: async () => {
+      if (frames === "manual") await page.clock.runFor(1000);
       await expect.poll(() => page.locator(".article-swipe-layer").count()).toBe(1);
       await expect
         .poll(() =>
@@ -127,11 +145,8 @@ describe("reader motion with touch input and the live API", () => {
   it.each([1, 6])(
     "restores cancelled and boundary swipes, then navigates and reverses without losing a visible page (%ix CPU slowdown)",
     async (cpuSlowdown) => {
-      const { page, touchContext, touch, swipe, title, settled } = await openTouchReader(
-        0,
-        "no-preference",
-        cpuSlowdown,
-      );
+      const { page, expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
+        await openTouchReader(0, "no-preference", cpuSlowdown, "manual");
       try {
         const original = await title();
         await swipe(320, 130, true);
@@ -144,18 +159,10 @@ describe("reader motion with touch input and the live API", () => {
         await expect.poll(title).toContain("0001");
         await touch("touchStart", 110);
         // A finger resting on an entering page must not discard its visible neighbour.
-        const pages = await page.locator(".article-swipe-layer").evaluateAll((elements) =>
-          elements.map((element) => {
-            const rect = element.getBoundingClientRect();
-            return { left: rect.left, right: rect.right };
-          }),
-        );
-        const [outgoing, incoming] = pages.sort((a, b) => a.left - b.left);
-        if (!outgoing || !incoming) throw new Error("A visible article disappeared during entry");
-        expect(Math.abs(outgoing.right - incoming.left)).toBeLessThan(1);
+        await expectAdjacentArticles();
         for (const x of [140, 170, 200, 230, 260]) {
           await touch("touchMove", x);
-          await page.waitForTimeout(16);
+          await page.clock.runFor(16);
         }
         await touch("touchEnd");
         await expect.poll(title).toBe(original);
@@ -165,6 +172,27 @@ describe("reader motion with touch input and the live API", () => {
       }
     },
   );
+
+  it("keeps the previous article beside the current one after reversing a swipe", async () => {
+    const { expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
+      await openTouchReader(3, "no-preference", 1, "manual");
+    try {
+      await swipe(320, 150);
+      await expect.poll(title).toContain("0004");
+      await swipe(100, 270);
+      await expect.poll(title).toContain("0003");
+      await settled();
+
+      await swipe(100, 270);
+      await expect.poll(title).toContain("0002");
+      await touch("touchStart", 200);
+      await expectAdjacentArticles();
+      await touch("touchEnd");
+      await settled();
+    } finally {
+      await touchContext.close();
+    }
+  });
 
   it("accepts repeated navigation and a keyboard interruption, with actions applying to the visible article", async () => {
     const { page, touchContext, swipe, title, settled } = await openTouchReader();

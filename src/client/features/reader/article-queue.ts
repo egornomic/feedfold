@@ -17,12 +17,7 @@ import {
 import { appRoutePath, type ReaderRoute } from "../../../shared/app-routes";
 import type { Article, ReadingMode } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
-import {
-    articlePagesQuery,
-    articleQuery,
-    counterMutationKey,
-    readerKeys,
-} from "../../api/query";
+import { articlePagesQuery, articleQuery, readerKeys } from "../../api/query";
 import type { AppRouteController } from "../../app/route";
 import { useDelayedPending } from "../../ui/loading";
 import { updateReaderArticleStates } from "./article-state";
@@ -30,11 +25,12 @@ import {
     articlesWithContextReturn,
     type ContextArticleReturn,
 } from "./contextual-filter";
+import { counterMutationsForFeed } from "./reader-data";
 import {
     appendUnseenArticles,
     articleMatchesState,
-    articleQueryForReaderRoute,
     firstUnseenArticlePage,
+    readerPageQuery,
 } from "./reader-state";
 
 export interface ArticleQueueController {
@@ -56,6 +52,7 @@ export interface ArticleQueueController {
     expandedKeyboardTargetId: number | null;
     queryRevision: number;
     fullContentLoadedIds: React.RefObject<Set<number>>;
+    openingArticleIds: React.RefObject<Set<number>>;
     loadArticles: () => Promise<void>;
     refreshQueue: () => Promise<void>;
     loadOlderArticles: () => Promise<Article[]>;
@@ -98,8 +95,6 @@ export function useArticleQueue({
     const client = useQueryClient();
     const [reloadRevision, setReloadRevision] = useState(0);
     const reconciliationRevision = mutationRevision + reloadRevision;
-    const changingCounters =
-        useIsMutating({ mutationKey: counterMutationKey }) > 0;
     const { data: articles = [] } = useQuery<Article[]>({
         queryKey: readerKeys.queue,
         initialData: [] as Article[],
@@ -144,6 +139,7 @@ export function useArticleQueue({
     >(route.routedArticleId);
     const [queryRevision, setQueryRevision] = useState(0);
     const fullContentLoadedIds = useRef(new Set<number>());
+    const openingArticleIds = useRef(new Set<number>());
     const contextReturn = useRef<
         (ContextArticleReturn & { route: ReaderRoute }) | null
     >(null);
@@ -163,14 +159,16 @@ export function useArticleQueue({
     const appliedDetail = useRef<Article | null>(null);
     const previousRouteKind = useRef(route.route.kind);
 
+    const request = readerPageQuery(route.readerRoute, readingMode, anchor);
+    const changingCounters =
+        useIsMutating(
+            counterMutationsForFeed(
+                route.routedArticleId === null ? request.feedId : null,
+            ),
+        ) > 0;
     const detail = useQuery({
         ...articleQuery(route.routedArticleId ?? 0),
         enabled: enabled && route.routedArticleId !== null && !changingCounters,
-    });
-    const request = articleQueryForReaderRoute(route.readerRoute, {
-        limit: readingMode === "expanded" ? 20 : 100,
-        includeContent: readingMode === "expanded",
-        ...(anchor !== null ? { anchorId: anchor } : {}),
     });
     const options = articlePagesQuery(request);
     const requestKey = JSON.stringify(options.queryKey);
@@ -191,7 +189,8 @@ export function useArticleQueue({
             !article ||
             article.id !== route.routedArticleId ||
             changingCounters ||
-            appliedDetail.current === article
+            (appliedDetail.current === article &&
+                fullContentLoadedIds.current.has(article.id))
         ) {
             return;
         }
@@ -205,7 +204,6 @@ export function useArticleQueue({
                   )
                 : [article, ...current],
         );
-        setActiveArticleId(article.id);
         if (listAnchor.phase !== "awaiting-article") {
             return;
         }
@@ -299,6 +297,13 @@ export function useArticleQueue({
                 : null;
         reconcileArticleStates(candidates);
         const current = getArticles();
+        const prepared = new Map(
+            current
+                .filter((article) =>
+                    fullContentLoadedIds.current.has(article.id),
+                )
+                .map((article) => [article.id, article]),
+        );
         // Background deliveries retain the reading queue; explicit changes
         // apply its new contents and order.
         const reading =
@@ -324,11 +329,8 @@ export function useArticleQueue({
             reading && (sameQueue || anchor === null)
                 ? appendUnseenArticles(retained, matchingCandidates).articles
                 : matchingCandidates.map((article) => {
-                      const complete = current.find(
-                          (item) => item.id === article.id,
-                      );
-                      return complete &&
-                          fullContentLoadedIds.current.has(article.id)
+                      const complete = prepared.get(article.id);
+                      return complete
                           ? {
                                 ...complete,
                                 isRead: article.isRead,
@@ -345,11 +347,18 @@ export function useArticleQueue({
                 ),
             });
         }
-        if (readingMode === "expanded") {
-            for (const article of candidates) {
-                fullContentLoadedIds.current.add(article.id);
-            }
-        }
+        // A returning feed can contain fresh summaries for previously opened
+        // articles. Only the bodies carried into this queue are ready to show.
+        fullContentLoadedIds.current = new Set(
+            next
+                .filter(
+                    (article) =>
+                        readingMode === "expanded" ||
+                        prepared.has(article.id) ||
+                        article.id === detail.data?.id,
+                )
+                .map((article) => article.id),
+        );
         applied.current = {
             key: requestKey,
             data: pages.data,
@@ -359,13 +368,15 @@ export function useArticleQueue({
         setArticles(next);
         setLoadedReaderRoute(route.readerRoute);
         setDisplayedReadingMode(readingMode);
-        setActiveArticleId((id) =>
-            route.routedArticleId !== null
-                ? route.routedArticleId
-                : sameQueue && next.some((article) => article.id === id)
-                  ? id
-                  : null,
-        );
+        // A refresh can finish while the route still points to the previous article.
+        // Only navigation selects an article in the open reader.
+        if (route.routedArticleId === null) {
+            setActiveArticleId((id) =>
+                sameQueue && next.some((article) => article.id === id)
+                    ? id
+                    : null,
+            );
+        }
         if (!sameQueue) {
             setQueryRevision((revision) => revision + 1);
             setExpandedKeyboardTargetId(
@@ -595,6 +606,7 @@ export function useArticleQueue({
         expandedKeyboardTargetId,
         queryRevision,
         fullContentLoadedIds,
+        openingArticleIds,
         loadArticles,
         refreshQueue,
         loadOlderArticles,

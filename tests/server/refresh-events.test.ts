@@ -169,6 +169,7 @@ describe("feed refresh delivery events", () => {
 
     const session = await fetch(`${origin}/api/auth/session`, { headers: { Cookie: cookie } });
     const { readerVersion } = (await session.json()) as { readerVersion: string };
+    expect(await registration.json()).toMatchObject({ readerVersion });
     const response = await fetch(`${origin}/api/refresh/events`, {
       headers: { Cookie: cookie },
       signal: controller.signal,

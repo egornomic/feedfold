@@ -37,15 +37,23 @@ export const readerKeys = {
 };
 export const counterMutationKey = ["article-state"];
 
-export const bootstrapQuery = () =>
+export const bootstrapQuery = (reader: Pick<typeof api, "bootstrap"> = api) =>
     queryOptions({
         queryKey: readerKeys.bootstrap,
-        queryFn: ({ signal }) => api.bootstrap(signal),
+        queryFn: ({ signal }) => reader.bootstrap(signal),
     });
-export const articleQuery = (id: number) =>
+export const rulesQuery = (reader: Pick<typeof api, "rules"> = api) =>
+    queryOptions({
+        queryKey: readerKeys.rules,
+        queryFn: ({ signal }) => reader.rules(signal),
+    });
+export const articleQuery = (
+    id: number,
+    reader: Pick<typeof api, "article"> = api,
+) =>
     queryOptions({
         queryKey: readerKeys.article(id),
-        queryFn: ({ signal }) => api.article(id, signal),
+        queryFn: ({ signal }) => reader.article(id, signal),
     });
 export const xArticleMediaQuery = (articleId: number, postId: string) =>
     queryOptions({
@@ -57,13 +65,16 @@ export const telegramArticleMediaQuery = (articleId: number) =>
         queryKey: ["article-media", articleId, "telegram"],
         queryFn: ({ signal }) => api.telegramArticleMedia(articleId, signal),
     });
-export const articlePagesQuery = (query: ArticleQuery) =>
+export const articlePagesQuery = (
+    query: ArticleQuery,
+    reader: Pick<typeof api, "articles"> = api,
+) =>
     infiniteQueryOptions({
         queryKey: [...readerKeys.lists, query],
         initialPageParam: null as string | null,
         queryFn: ({ pageParam, signal }) => {
             const { anchorId, ...rest } = query;
-            return api.articles(
+            return reader.articles(
                 pageParam ? { ...rest, cursor: pageParam } : query,
                 signal,
             );

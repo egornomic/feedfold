@@ -14,7 +14,7 @@ import {
     Search,
     X,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, memo, type ReactNode, useState } from "react";
 import type { BootstrapData, Feed, Folder } from "../../../shared/types";
 import { useInterfaceState } from "../../app/session-state";
 import { DropdownSelect } from "../../ui/dropdown";
@@ -180,17 +180,20 @@ function FeedsPageContent({
     const onFolderAction = useInterfaceState(
         (state) => state.openFolderManagement,
     );
+    const [subscriptionMenu] = useState(Menu.createHandle<Feed>);
     const [activeTab, setActiveTab] = useState<FeedsPageTab>("subscriptions");
     const [searchQuery, setSearchQuery] = useState("");
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [feedTypeFilter, setFeedTypeFilter] = useState<FeedTypeFilter>("all");
     const [feedStatusFilter, setFeedStatusFilter] =
         useState<FeedStatusFilter>("all");
-    const filteredFeeds = filterFeeds(bootstrap.feeds, bootstrap.folders, {
-        query: searchQuery,
-        type: feedTypeFilter,
-        status: feedStatusFilter,
-    });
+    const filteredFeeds = new Set(
+        filterFeeds(bootstrap.feeds, bootstrap.folders, {
+            query: searchQuery,
+            type: feedTypeFilter,
+            status: feedStatusFilter,
+        }),
+    );
     const filtersActive =
         searchQuery.trim() !== "" ||
         feedTypeFilter !== "all" ||
@@ -471,7 +474,7 @@ function FeedsPageContent({
                                         <>
                                             <strong>
                                                 {formatNumber(
-                                                    filteredFeeds.length,
+                                                    filteredFeeds.size,
                                                 )}
                                             </strong>{" "}
                                             of{" "}
@@ -512,7 +515,7 @@ function FeedsPageContent({
                                     Add your first feed
                                 </button>
                             </div>
-                        ) : filteredFeeds.length === 0 ? (
+                        ) : filteredFeeds.size === 0 ? (
                             <div className="section-empty filtered-empty">
                                 <ListFilter aria-hidden="true" size={22} />
                                 <h3>No matching feeds</h3>
@@ -532,8 +535,12 @@ function FeedsPageContent({
                                     Reset view
                                 </button>
                             </div>
-                        ) : (
-                            <div className="feed-management-list">
+                        ) : null}
+                        {bootstrap.feeds.length > 0 && (
+                            <div
+                                className="feed-management-list"
+                                hidden={!filteredFeeds.size}
+                            >
                                 <div
                                     className="feed-management-list-header"
                                     aria-hidden="true"
@@ -549,26 +556,56 @@ function FeedsPageContent({
                                     className="feed-management-rows"
                                     aria-label="Subscriptions"
                                 >
-                                    {filteredFeeds.map((feed) => (
-                                        <FeedRow
+                                    {bootstrap.feeds.map((feed) => (
+                                        <li
                                             key={feed.id}
-                                            feed={feed}
-                                            folders={bootstrap.folders}
-                                            manualRefreshEnabled={
-                                                bootstrap.capabilities
-                                                    .manualRefresh
-                                            }
-                                            onRefresh={() => onRefresh(feed.id)}
-                                            onAction={(action, origin) =>
-                                                onFeedAction(
-                                                    feed,
-                                                    action,
-                                                    origin,
-                                                )
-                                            }
-                                        />
+                                            className="feed-management-row"
+                                            data-feed-status={visibleFeedStatus(
+                                                feed,
+                                            )}
+                                            hidden={!filteredFeeds.has(feed)}
+                                        >
+                                            <FeedRowContent
+                                                feed={feed}
+                                                folders={bootstrap.folders}
+                                                manualRefreshEnabled={
+                                                    bootstrap.capabilities
+                                                        .manualRefresh
+                                                }
+                                                onRefresh={onRefresh}
+                                                onAction={onFeedAction}
+                                                menu={subscriptionMenu}
+                                            />
+                                        </li>
                                     ))}
                                 </ul>
+                                <Menu.Root
+                                    handle={subscriptionMenu}
+                                    modal={false}
+                                >
+                                    {({ payload: feed }) =>
+                                        feed && (
+                                            <MenuPopup
+                                                className="management-actions-popover dropdown-menu-surface context-action-menu"
+                                                aria-label={`${feed.title} actions`}
+                                            >
+                                                <FeedActionMenuItems
+                                                    feed={feed}
+                                                    onAction={(
+                                                        action,
+                                                        origin,
+                                                    ) =>
+                                                        onFeedAction(
+                                                            feed,
+                                                            action,
+                                                            origin,
+                                                        )
+                                                    }
+                                                />
+                                            </MenuPopup>
+                                        )
+                                    }
+                                </Menu.Root>
                             </div>
                         )}
                     </section>
@@ -736,25 +773,28 @@ function FeedSourceIcon({
     );
 }
 
-function FeedRow({
+const FeedRowContent = memo(function FeedRowContent({
     feed,
     folders,
     manualRefreshEnabled,
     onRefresh,
     onAction,
+    menu,
 }: {
     feed: Feed;
     folders: Folder[];
     manualRefreshEnabled: boolean;
-    onRefresh: () => void;
-    onAction: (action: FeedManagementAction, origin: AnimationOrigin) => void;
+    onRefresh: (feedId: number) => void;
+    onAction: FeedActionHandler<Feed>;
+    menu: Menu.Handle<Feed>;
 }) {
     const pollInterval = feed.pollIntervalMinutes;
     const status = visibleFeedStatus(feed);
     const sourceUrl = feed.siteUrl ?? feed.feedUrl;
+    const lastPost = formatRelativeDate(feed.lastPostAt);
 
     return (
-        <li className="feed-management-row" data-feed-status={status}>
+        <>
             <div className="feed-row-identity">
                 <FeedSourceIcon feed={feed} sourceUrl={sourceUrl} />
                 <div>
@@ -807,6 +847,7 @@ function FeedRow({
                             type="button"
                             onClick={(event) =>
                                 onAction(
+                                    feed,
                                     "selection",
                                     triggerCenter(event.currentTarget),
                                 )
@@ -836,12 +877,10 @@ function FeedRow({
                     dateTime={feed.lastPostAt ?? undefined}
                     title={formatDate(feed.lastPostAt)}
                 >
-                    <span className="sr-only">
-                        Last post {formatRelativeDate(feed.lastPostAt)}
-                    </span>
+                    <span className="sr-only">Last post {lastPost}</span>
                     <span aria-hidden="true">
                         <span className="feed-mobile-meta-label">post </span>
-                        {formatRelativeDate(feed.lastPostAt)}
+                        {lastPost}
                     </span>
                 </time>
             </div>
@@ -851,7 +890,7 @@ function FeedRow({
                         className="feed-refresh-button"
                         type="button"
                         disabled={feed.refreshing || feed.paused}
-                        onClick={onRefresh}
+                        onClick={() => onRefresh(feed.id)}
                         aria-label={`Refresh ${feed.title}`}
                         title="Refresh feed"
                     >
@@ -862,21 +901,19 @@ function FeedRow({
                         />
                     </button>
                 ) : null}
-                <AnchoredPopover
-                    label={`${feed.title} actions`}
-                    triggerClassName="feed-actions-trigger"
-                    triggerContent={
-                        <MoreHorizontal aria-hidden="true" size={17} />
-                    }
-                    variant="actions"
-                    managementTarget={{ kind: "feed", id: feed.id }}
+                <Menu.Trigger
+                    handle={menu}
+                    payload={feed}
+                    className="feed-actions-trigger"
+                    data-management-feed-id={feed.id}
+                    aria-label={`${feed.title} actions`}
                 >
-                    <FeedActionMenuItems feed={feed} onAction={onAction} />
-                </AnchoredPopover>
+                    <MoreHorizontal aria-hidden="true" size={17} />
+                </Menu.Trigger>
             </div>
-        </li>
+        </>
     );
-}
+});
 
 function FolderFeedRow({
     feed,

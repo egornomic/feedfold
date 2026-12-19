@@ -1,10 +1,12 @@
 import {
+    type QueryClient,
     QueryClientProvider,
     useMutation,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { parseAppRoute } from "../../shared/app-routes";
 import type { SessionUser } from "../../shared/types";
 import {
     ApiError,
@@ -13,11 +15,22 @@ import {
     appUrl,
     errorMessage,
 } from "../api/api";
-import { createQueryClient } from "../api/query";
+import {
+    articlePagesQuery,
+    articleQuery,
+    bootstrapQuery,
+    createQueryClient,
+    readerKeys,
+    rulesQuery,
+} from "../api/query";
 import { SessionLoading } from "../features/auth/auth";
 import { Homepage } from "../features/auth/homepage";
 import { onboardingStep } from "../features/auth/onboarding-state";
-import { restoreStartupAppearance } from "../features/reader/reader-preferences";
+import {
+    restoreStartupAppearance,
+    storedReadingMode,
+} from "../features/reader/reader-preferences";
+import { readerPageQuery } from "../features/reader/reader-state";
 import { StartupError } from "../features/reader/reader-states";
 import AppShell from "./app-shell";
 
@@ -30,15 +43,53 @@ export function App() {
     );
 }
 
+function preloadReader(client: QueryClient, session: Promise<SessionUser>) {
+    const startup = api.startupReader?.(session);
+    if (!startup || onboardingStep(startup.accountId)) {
+        return null;
+    }
+    const { reader, accountId } = startup;
+    const route = parseAppRoute(
+        location.pathname,
+        location.search,
+        import.meta.env.BASE_URL,
+    );
+    void client.prefetchQuery({ ...bootstrapQuery(reader), retry: false });
+    void client.prefetchQuery({ ...rulesQuery(reader), retry: false });
+    if (route.kind === "reader") {
+        const query = readerPageQuery(
+            route,
+            storedReadingMode(accountId, localStorage),
+        );
+        void client.prefetchInfiniteQuery({
+            ...articlePagesQuery(query, reader),
+            retry: false,
+        });
+    } else if (route.kind === "article") {
+        void client.prefetchQuery({
+            ...articleQuery(route.articleId, reader),
+            retry: false,
+        });
+    }
+    return accountId;
+}
+
 function Session() {
     const client = useQueryClient();
     const [onboardingComplete, setOnboardingComplete] = useState(false);
     const session = useQuery({
         queryKey: ["session"],
         queryFn: async () => {
+            const session = api.session();
+            const expected = preloadReader(client, session);
             try {
-                return await api.session();
+                const user = await session;
+                if (expected && user.id !== expected) {
+                    client.removeQueries({ queryKey: readerKeys.all });
+                }
+                return user;
             } catch (error) {
+                client.removeQueries({ queryKey: readerKeys.all });
                 if (error instanceof ApiError && error.status === 401) {
                     return null;
                 }

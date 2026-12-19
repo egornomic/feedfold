@@ -142,7 +142,7 @@
 }
 
 .feed-management-list-header,
-.feed-management-row {
+.feed-management-row:where(:not([hidden])) {
     display: grid;
     grid-template-columns:
         minmax(240px, 2.2fr) minmax(120px, 0.85fr) minmax(142px, 1fr)
@@ -162,6 +162,8 @@
 
 .feed-management-row {
     min-height: 56px;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--control-size);
     padding: var(--space-8) var(--space-12);
     border-top: var(--rule);
     color: var(--muted);
@@ -725,6 +727,8 @@
     }
 
     .feed-management-row {
+        --meta-line: calc(var(--type-meta) * var(--leading-ui));
+
         min-height: 64px;
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
@@ -734,7 +738,7 @@
         padding: var(--space-8);
     }
 
-    .feed-management-row:first-child {
+    .feed-management-row:nth-child(1 of :not([hidden])) {
         border-top: 0;
     }
 
@@ -789,6 +793,8 @@
 
     .feed-management-row:not([data-feed-status="healthy"]) {
         min-height: 82px;
+        contain-intrinsic-block-size: auto
+            calc(24px + var(--space-2) + 2 * var(--meta-line) + var(--space-4));
     }
 
     .feed-management-row:not([data-feed-status="healthy"]) .feed-row-meta {
@@ -889,7 +895,7 @@
         border: 0;
     }
 
-    .feed-management-rows .feed-management-row:first-child {
+    .feed-management-rows .feed-management-row:nth-child(1 of :not([hidden])) {
         border-top: 0;
     }
 
@@ -897,8 +903,15 @@
         grid-template-areas:
             "identity actions"
             "meta meta";
+        contain-intrinsic-block-size: auto
+            calc(var(--control-size) + var(--meta-line));
         gap: 0;
         padding: var(--space-4) var(--space-4) var(--space-12) var(--space-12);
+    }
+
+    .feed-management-row:not([data-feed-status="healthy"]) {
+        contain-intrinsic-block-size: auto
+            calc(var(--control-size) + 2 * var(--meta-line) + var(--space-8));
     }
 
     .feed-row-meta {

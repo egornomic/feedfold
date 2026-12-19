@@ -1,6 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Star } from "lucide-react";
 import { useCallback, useState } from "react";
 import type { Article } from "../../../../shared/types";
+import { articleQuery } from "../../../api/query";
+import { usePreloadOnIntent } from "../../../ui/loading";
 import { shouldShowArticleDescription } from "../article/article-content";
 import {
     articleDate,
@@ -10,6 +13,7 @@ import {
 import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
 import { LinkifiedText } from "../article/linkified-text";
+import { counterMutationsForFeed } from "../reader-data";
 import { VirtualArticles } from "./virtual-articles";
 
 function ArticleListThumbnail({
@@ -19,8 +23,12 @@ function ArticleListThumbnail({
     imageUrl: string | null;
     first: boolean;
 }) {
-    const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
-        "loading",
+    const client = useQueryClient();
+    const retryKey = ["thumbnail-retry", imageUrl];
+    const [status, setStatus] = useState<"loading" | "loaded" | "failed">(() =>
+        imageUrl && (client.getQueryData<number>(retryKey) ?? 0) > Date.now()
+            ? "failed"
+            : "loading",
     );
 
     if (imageUrl && status !== "failed") {
@@ -35,7 +43,11 @@ function ArticleListThumbnail({
                 decoding="async"
                 data-status={status}
                 onLoad={() => setStatus("loaded")}
-                onError={() => setStatus("failed")}
+                onError={() => {
+                    // Scrolling or reopening a list remounts its thumbnails.
+                    client.setQueryData(retryKey, Date.now() + 30_000);
+                    setStatus("failed");
+                }}
             />
         );
     }
@@ -83,24 +95,24 @@ export function ArticleList({
     onToggleRead: (article: Article) => void;
     onToggleSave: (article: Article) => void;
 }) {
+    const client = useQueryClient();
+    const onIntent = usePreloadOnIntent();
     const focusRow = useCallback(
         (button: HTMLButtonElement | null) => {
-            const list = button?.closest('[role="list"]');
+            const list = button?.closest<HTMLElement>('[role="list"]');
             if (!button || !list) {
                 return;
             }
-            const focusWhenVisible = () => {
-                if (getComputedStyle(button).visibility === "visible") {
-                    observer.disconnect();
-                    button.focus();
+            // Let Virtuoso measure the mounted rows and correct their offsets.
+            // There is no need to wait for the scroll-end timer to reveal them.
+            let frame = requestAnimationFrame(() => {
+                frame = requestAnimationFrame(() => {
+                    list.style.removeProperty("visibility");
+                    button.focus({ preventScroll: true });
                     onFocusArticle();
-                }
-            };
-            const observer = new MutationObserver(focusWhenVisible);
-            // Virtuoso mounts the row hidden and reveals it after its initial scroll.
-            observer.observe(list, { attributeFilter: ["style"] });
-            focusWhenVisible();
-            return () => observer.disconnect();
+                });
+            });
+            return () => cancelAnimationFrame(frame);
         },
         [onFocusArticle],
     );
@@ -141,6 +153,18 @@ export function ArticleList({
                         aria-current={
                             article.id === activeId ? "true" : undefined
                         }
+                        {...onIntent(() => {
+                            if (
+                                !client.isMutating(
+                                    counterMutationsForFeed(article.feedId),
+                                )
+                            ) {
+                                void client.prefetchQuery({
+                                    ...articleQuery(article.id),
+                                    retry: false,
+                                });
+                            }
+                        })}
                         onClick={(event) => onOpen(article, event.detail === 0)}
                     >
                         <span className="sr-only">

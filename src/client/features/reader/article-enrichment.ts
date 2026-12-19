@@ -19,6 +19,7 @@ import { ApiError, api, errorMessage } from "../../api/api";
 import {
     articleQuery,
     counterMutationKey,
+    readerKeys,
     telegramArticleMediaQuery,
     xArticleMediaQuery,
 } from "../../api/query";
@@ -163,7 +164,10 @@ export function useArticleEnrichment({
 
     const loadFullArticle = useCallback(
         async (article: Article, retry = false) => {
-            if (queue.fullContentLoadedIds.current.has(article.id)) {
+            if (
+                queue.fullContentLoadedIds.current.has(article.id) ||
+                queue.openingArticleIds.current.has(article.id)
+            ) {
                 return;
             }
             if (!retry && articleContentErrors.has(article.id)) {
@@ -184,11 +188,33 @@ export function useArticleEnrichment({
                 const fullArticle = await client.fetchQuery(
                     articleQuery(article.id),
                 );
-                if (fullContentVisibleIdsRef.current.has(article.id)) {
+                const current = queue
+                    .getArticles()
+                    .find((item) => item.id === article.id);
+                if (
+                    !current ||
+                    fullContentVisibleIdsRef.current.has(article.id) ||
+                    queue.fullContentLoadedIds.current.has(article.id)
+                ) {
                     return;
                 }
+                // A preload may have started before the user read or saved it.
+                if (
+                    current.isRead !== article.isRead ||
+                    current.isSaved !== article.isSaved
+                ) {
+                    client.setQueryData(readerKeys.article(article.id), {
+                        ...fullArticle,
+                        isRead: current.isRead,
+                        isSaved: current.isSaved,
+                    });
+                }
                 const html = fullArticle.feedContentHtml;
-                if (html?.includes("<img")) {
+                const currentRoute = route.current();
+                const visible =
+                    currentRoute.kind === "article" &&
+                    currentRoute.articleId === article.id;
+                if (!visible && html?.includes("<img")) {
                     // Only the lead image can be visible on opening a long post.
                     const template = document.createElement("template");
                     template.innerHTML = html;
@@ -230,11 +256,22 @@ export function useArticleEnrichment({
                 );
             }
         },
-        [articleContentErrors, client, queue],
+        [articleContentErrors, client, queue, route.current],
     );
 
     useEffect(() => {
         if (readingMode !== "magazine" || queue.loading) {
+            return;
+        }
+        if (
+            queue.activeArticle &&
+            !queue.fullContentLoadedIds.current.has(queue.activeArticle.id)
+        ) {
+            void loadFullArticle(queue.activeArticle);
+            const next = queue.articles[queue.activeArticleIndex + 1];
+            if (next) {
+                void loadFullArticle(next);
+            }
             return;
         }
         // Keep the articles one step back and two steps ahead ready, so rapid

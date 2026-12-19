@@ -7,6 +7,7 @@ import type {
     ReadingMode,
 } from "../../../shared/types";
 import { api, errorMessage } from "../../api/api";
+import { readerKeys } from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import type { AppRouteController } from "../../app/route";
 import { copyText } from "../../platform/clipboard";
@@ -68,8 +69,9 @@ export function useArticleActions({
         async (
             candidates: Article[],
             change: ArticleStateChange,
-            request: (ids: number[]) => Promise<unknown>,
+            request: (ids: number[]) => Promise<{ updated: number } | Article>,
             failureMessage: string,
+            keepDownload = false,
         ): Promise<boolean> => {
             const ids = [...new Set(candidates.map((article) => article.id))];
             const pending = { ids, change };
@@ -86,8 +88,8 @@ export function useArticleActions({
                 }
             }
             try {
-                await dataResource.runCounterMutation(
-                    ids,
+                const result = await dataResource.runCounterMutation(
+                    candidates,
                     () => request(ids),
                     () => {
                         const rollback = updateReaderArticleStates(
@@ -110,7 +112,16 @@ export function useArticleActions({
                             rollback();
                         };
                     },
+                    keepDownload,
                 );
+                // Feed-backed articles already updated their counts locally.
+                // Reconcile saved-only articles and partial changes with the server.
+                if (
+                    candidates.some((article) => article.feedId === null) ||
+                    ("updated" in result && result.updated !== ids.length)
+                ) {
+                    void dataResource.loadBootstrap();
+                }
                 return true;
             } catch (caught) {
                 showToast(`${failureMessage}: ${errorMessage(caught)}`);
@@ -126,10 +137,64 @@ export function useArticleActions({
             changeArticlesState(
                 [article],
                 change,
-                () => api.updateArticleState(article.id, change),
+                async () => {
+                    const updated = await api.updateArticleState(
+                        article.id,
+                        change,
+                    );
+                    client.setQueryData(
+                        readerKeys.article(article.id),
+                        updated,
+                    );
+                    return updated;
+                },
                 "Could not update the article",
             ),
-        [changeArticlesState],
+        [changeArticlesState, client],
+    );
+
+    const markOpenedArticleRead = useCallback(
+        (article: Article) => {
+            for (const { ids, change } of pendingChanges.current) {
+                if (change.isRead !== undefined && ids.includes(article.id)) {
+                    return;
+                }
+            }
+            // The state response includes the complete article. For articles
+            // already prepared, only ask the server for a count.
+            const detail = client.getQueryState(readerKeys.article(article.id));
+            if (
+                queue.fullContentLoadedIds.current.has(article.id) ||
+                detail?.data !== undefined ||
+                detail?.fetchStatus === "fetching" ||
+                pendingChanges.current.size > 0
+            ) {
+                void changeArticlesState(
+                    [article],
+                    { isRead: true },
+                    (ids) => api.markRead({ articleIds: ids }),
+                    "Could not update the article",
+                    // loadFullArticle merges this download with the new state.
+                    detail?.data === undefined,
+                );
+                void loadFullArticle(article, true);
+            } else {
+                queue.openingArticleIds.current.add(article.id);
+                void changeArticleState(article, { isRead: true }).then(() => {
+                    queue.openingArticleIds.current.delete(article.id);
+                    // A failed read update must not prevent opening the article.
+                    void loadFullArticle(article, true);
+                });
+            }
+        },
+        [
+            changeArticleState,
+            changeArticlesState,
+            client,
+            loadFullArticle,
+            queue.fullContentLoadedIds,
+            queue.openingArticleIds,
+        ],
     );
 
     // A second shortcut can arrive before an earlier change reaches the
@@ -168,11 +233,12 @@ export function useArticleActions({
         (article: Article, keyboardTarget = false) => {
             queue.selectArticle(article.id, keyboardTarget);
             if (!article.isRead) {
-                void changeArticleState(article, { isRead: true });
+                markOpenedArticleRead(article);
+            } else {
+                void loadFullArticle(article, true);
             }
-            void loadFullArticle(article, true);
         },
-        [changeArticleState, loadFullArticle, queue],
+        [markOpenedArticleRead, loadFullArticle, queue],
     );
 
     const openArticle = useCallback(
@@ -252,9 +318,9 @@ export function useArticleActions({
                 manuallyUnreadArticleIds.current,
             )
         ) {
-            void changeArticleState(queue.activeArticle, { isRead: true });
+            markOpenedArticleRead(queue.activeArticle);
         }
-    }, [changeArticleState, queue.activeArticle, route.routedArticleId]);
+    }, [markOpenedArticleRead, queue.activeArticle, route.routedArticleId]);
 
     const moveArticle = useCallback(
         async (direction: 1 | -1, keyboard = false): Promise<boolean> => {

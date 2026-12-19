@@ -1,6 +1,5 @@
 /* Reader toolbar */
 .reader-toolbar {
-    container-type: inline-size;
     position: relative;
     z-index: 5;
     flex: 0 0 auto;
@@ -55,6 +54,8 @@
 .search-presence {
     --search-field-height: calc(var(--control-size-compact) + 4px);
 
+    overflow: clip;
+    overflow-clip-margin: 2px;
     min-width: 180px;
     width: min(280px, 32vw);
     max-width: 280px;
@@ -78,7 +79,6 @@
 }
 
 .search-presence[data-motion-state="closed"] {
-    overflow: clip;
     min-width: 0;
     max-width: 0;
     margin-right: calc(-1 * var(--space-8));
@@ -87,10 +87,9 @@
 
 .search-form {
     display: flex;
-    min-width: 0;
+    min-width: 180px;
     width: 100%;
     height: var(--search-field-height);
-    max-height: 100%;
     align-items: center;
     gap: var(--space-8);
     margin-left: 0;
@@ -121,6 +120,12 @@
 }
 
 @starting-style {
+    .search-presence[data-motion-state="open"] {
+        min-width: 0;
+        max-width: 0;
+        margin-right: calc(-1 * var(--space-8));
+    }
+
     .search-form[data-motion-state="open"] {
         opacity: 0;
         transform: scale(0.97);

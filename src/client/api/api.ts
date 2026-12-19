@@ -8,6 +8,7 @@ import {
     type ApiRequestOptions,
     createApiClient,
     type ReaderDataInvalidation,
+    readerApi,
 } from "./api-client.js";
 import { ApiError, appUrl } from "./api-contract.js";
 import { createBrowserRequest, readerTabId } from "./browser-api.js";
@@ -26,23 +27,67 @@ export {
     errorMessage,
 } from "./api-contract.js";
 
+const STARTUP_ACCOUNT = "feedfold-startup-account";
 const browserRequest = createBrowserRequest(httpRequest);
 
 let sessionVersion: string | undefined;
 const STREAM_RECONNECT_DELAY_MS = 5_000;
 
 export const api = createApiClient({
+    startupReader(session) {
+        const accountId =
+            !isDesktopApp() && localStorage.getItem(STARTUP_ACCOUNT);
+        if (!accountId) {
+            return null;
+        }
+        // A cached public ID is only a hint. Check the session before accepting
+        // either the data or a 401 for a previously signed-in account.
+        const startupVersion = async () => {
+            if ((await session).id !== accountId) {
+                throw new DOMException("The account changed.", "AbortError");
+            }
+            return sessionVersion;
+        };
+        const request = createBrowserRequest(
+            (path, init) => httpRequest(path, init, startupVersion),
+            accountId,
+        );
+        return { accountId, reader: readerApi(request) };
+    },
     async request<K extends ApiOperation>(
         operation: K,
         payload: ApiInput<NoInfer<K>>,
         options?: ApiRequestOptions,
     ): Promise<ApiOutput<K>> {
         if (!isDesktopApp()) {
-            const result = await browserRequest<K>(operation, payload, options);
-            if (operation === "session") {
-                sessionVersion = (result as ApiOutput<"session">).readerVersion;
+            if (operation === "logout" || operation === "deleteAccount") {
+                localStorage.removeItem(STARTUP_ACCOUNT);
             }
-            return result;
+            try {
+                const result = await browserRequest<K>(
+                    operation,
+                    payload,
+                    options,
+                );
+                if (
+                    result &&
+                    typeof result === "object" &&
+                    "readerVersion" in result
+                ) {
+                    sessionVersion = result.readerVersion;
+                    localStorage.setItem(STARTUP_ACCOUNT, result.user.id);
+                }
+                return result;
+            } catch (error) {
+                if (
+                    operation === "session" &&
+                    error instanceof ApiError &&
+                    error.status === 401
+                ) {
+                    localStorage.removeItem(STARTUP_ACCOUNT);
+                }
+                throw error;
+            }
         }
         try {
             const promise = invokeDesktop<K>(operation, payload);

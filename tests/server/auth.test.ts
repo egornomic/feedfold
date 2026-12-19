@@ -108,6 +108,7 @@ describe("hosted account authentication", () => {
     ).toBe(2);
     for (const response of attempts.filter(({ statusCode }) => statusCode === 201)) {
       expect(response.json()).toEqual({
+        readerVersion: expect.any(String),
         user: {
           id: expect.stringMatching(/^[a-f0-9]{32}$/),
           username: expect.any(String),

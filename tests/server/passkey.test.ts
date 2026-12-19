@@ -218,6 +218,7 @@ describe("passkey authentication", () => {
         },
         loginStatus: 200,
         loginBody: {
+          readerVersion: result.sessionBody.readerVersion,
           user: {
             id: expect.stringMatching(/^[a-f0-9]{32}$/),
             username: "passkey-reader",

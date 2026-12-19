@@ -12,6 +12,35 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  it("keeps a missing thumbnail's placeholder on a quick return to a feed", async () => {
+    const sample = seedReaderBacklog(database, "Photo updates", 2);
+    const other = seedReaderBacklog(database, "Local updates", 1);
+    const missing = `${origin}test-media/missing-cover.png`;
+    const setCover = database.connection.prepare(
+      "UPDATE articles SET image_url = ? WHERE title = ?",
+    );
+    setCover.run(missing, sample.articles[0]?.title);
+    setCover.run(`${origin}delayed-image.svg`, sample.articles[1]?.title);
+    const page = await open("magazine");
+    try {
+      let attempts = 0;
+      page.on("request", (request) => {
+        if (request.url() === missing) attempts++;
+      });
+      for (const feed of [sample.feed, other.feed, sample.feed]) {
+        await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
+        await page.getByText(`${feed.title} 0000`, { exact: true }).waitFor();
+        if (feed === sample.feed) {
+          await page.locator(".article-card-image-placeholder").waitFor();
+          await page.locator('.article-card-image[data-status="loaded"]').waitFor();
+        }
+      }
+      expect(attempts).toBe(1);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("opens a photo below the first screen without jumping back to the heading", async () => {
     const sample = seedReaderBacklog(database, "Photo essay", 1);
     const html = `${"<p>Introduction</p>".repeat(24)}<figure><img src="${origin}delayed-image.svg" alt="Landscape"></figure>`;
@@ -435,11 +464,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         .prepare("UPDATE articles SET url = ?, feed_content_html = ? WHERE title = ?")
         .run(url, html, sample.articles[index]?.title);
     const page = await open("magazine");
-    const requestedMedia = new Set<string>();
+    const preparedMedia = new Set<string>();
+    const mediaPath = /\/api\/articles\/\d+\/(x|telegram)-media/;
+    page.on("requestfinished", (request) => {
+      const kind = mediaPath.exec(request.url())?.[1];
+      if (kind) preparedMedia.add(kind);
+    });
     let mediaAvailable = true;
-    await page.route(/\/api\/articles\/\d+\/(x|telegram)-media/, async (route) => {
+    await page.route(mediaPath, async (route) => {
       const kind = route.request().url().includes("/x-media/") ? "x" : "telegram";
-      requestedMedia.add(kind);
       if (!mediaAvailable) return;
       await route.fulfill({
         json:
@@ -496,7 +529,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page
         .getByRole("button", { name: `Open ${sample.feed.title} 0000`, exact: true })
         .click();
-      await expect.poll(() => [...requestedMedia].sort()).toEqual(["telegram", "x"]);
+      await expect.poll(() => [...preparedMedia].sort()).toEqual(["telegram", "x"]);
       // Media requested from here on never arrives, so only prepared media can show.
       mediaAvailable = false;
       await page.keyboard.press("j");

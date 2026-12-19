@@ -38,10 +38,34 @@ export interface ApiRuntime {
         payload: ApiInput<NoInfer<K>>,
         options?: ApiRequestOptions,
     ): Promise<ApiOutput<K>>;
+    startupReader?: (session: Promise<SessionUser>) => {
+        accountId: string;
+        reader: ReturnType<typeof readerApi>;
+    } | null;
     subscribeReaderDataInvalidations(
         listener: (reason: ReaderDataInvalidation) => void,
     ): () => void;
     exportOpml(): Promise<void>;
+}
+
+export function readerApi(request: ApiRuntime["request"]) {
+    return {
+        bootstrap: (signal?: AbortSignal) =>
+            request("bootstrap", undefined, { signal: signal ?? null }),
+
+        articles: (query: ArticleQuery, signal?: AbortSignal) =>
+            request("articles", query, { signal: signal ?? null }),
+
+        article: (id: number, signal?: AbortSignal) =>
+            request("article", { id }, { signal: signal ?? null }),
+
+        async rules(signal?: AbortSignal): Promise<Rule[]> {
+            const body = await request("rules", undefined, {
+                signal: signal ?? null,
+            });
+            return body.rules;
+        },
+    };
 }
 
 export function createApiClient(runtime: ApiRuntime) {
@@ -148,17 +172,10 @@ export function createApiClient(runtime: ApiRuntime) {
             return body.user;
         },
 
-        bootstrap: (signal?: AbortSignal) =>
-            request("bootstrap", undefined, { signal: signal ?? null }),
-
+        ...readerApi(request),
+        startupReader: runtime.startupReader,
         subscribeReaderDataInvalidations:
             runtime.subscribeReaderDataInvalidations,
-
-        articles: (query: ArticleQuery, signal?: AbortSignal) =>
-            request("articles", query, { signal: signal ?? null }),
-
-        article: (id: number, signal?: AbortSignal) =>
-            request("article", { id }, { signal: signal ?? null }),
 
         telegramArticleMedia: (id: number, signal?: AbortSignal) =>
             request("telegramArticleMedia", { id }, { signal: signal ?? null }),
@@ -232,13 +249,6 @@ export function createApiClient(runtime: ApiRuntime) {
             request("updateFolder", { id, input }),
 
         deleteFolder: (id: number) => request("deleteFolder", { id }),
-
-        async rules(signal?: AbortSignal): Promise<Rule[]> {
-            const body = await request("rules", undefined, {
-                signal: signal ?? null,
-            });
-            return body.rules;
-        },
 
         createRule: (input: RuleInput) => request("createRule", input),
 

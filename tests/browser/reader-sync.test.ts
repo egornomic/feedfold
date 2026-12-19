@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { browser, context, database, origin } from "./reader-browser-fixture.js";
 
@@ -31,6 +32,281 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("opens another feed while the previous feed is marking an article read", async () => {
+    const source = seedReaderBacklog(database, "First destination", 3);
+    const target = seedReaderBacklog(database, "Next destination", 3);
+    const page = await openFeed(context, source.feed.id);
+    const pending = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    try {
+      await page.route(/\/api\/articles\/(?:\d+\/state|mark-read)$/, async (route) => {
+        pending.resolve();
+        await release.promise;
+        await route.continue();
+      });
+      await page.getByRole("button", { name: "Open First destination 0000", exact: true }).click();
+      await pending.promise;
+      const select = (feedId: number) =>
+        page.locator(`button.feed-nav-item[data-management-feed-id="${feedId}"]`).click();
+      await select(target.feed.id);
+      await page.getByText("Next destination 0000", { exact: true }).waitFor();
+      const finished = page.waitForResponse(/\/api\/articles\/(?:\d+\/state|mark-read)$/);
+      release.resolve();
+      await (await finished).finished();
+      await select(source.feed.id);
+      await page.getByText("First destination 0001", { exact: true }).waitFor();
+      expect(await page.getByText("First destination 0000", { exact: true }).count()).toBe(0);
+    } finally {
+      release.resolve();
+      await page.close();
+    }
+  });
+
+  it("prepares a feed and article on hover without navigating or marking anything read", async () => {
+    const first = seedReaderBacklog(database, "Current feed", 2);
+    const { feed } = seedReaderBacklog(database, "Prepared feed", 6);
+    const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
+      .articles[3];
+    if (!article) throw new Error("Missing article to prepare");
+    const page = await openFeed(context, first.feed.id);
+    try {
+      const before = await unreadCount(page);
+      const feedButton = page.locator(`button.feed-nav-item[data-management-feed-id="${feed.id}"]`);
+      const list = page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get("feedId") === String(feed.id),
+      );
+      await feedButton.hover();
+      await (await list).finished();
+      await page.getByText("Current feed 0000", { exact: true }).waitFor();
+      await feedButton.click();
+      const button = page.getByRole("button", { name: `Open ${article.title}`, exact: true });
+      const detail = page.waitForResponse(`**/api/articles/${article.id}`);
+      await button.hover();
+      await (await detail).finished();
+      expect(database.articles.getArticle(1, article.id)?.isRead).toBe(false);
+      expect(await unreadCount(page)).toBe(before);
+      expect(new URL(page.url()).pathname).toBe(`/feeds/${feed.id}/unread`);
+      await button.click();
+      await page
+        .locator(".article-swipe-layer.is-active .article-content")
+        .getByText("Introduction 3.")
+        .waitFor();
+      await expect.poll(() => database.articles.getArticle(1, article.id)?.isRead).toBe(true);
+      await expect.poll(() => unreadCount(page).then(Number)).toBe(Number(before) - 1);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps a save made while the article is still downloading", async () => {
+    const { feed } = seedReaderBacklog(database, "Delayed article", 6);
+    const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
+      .articles[3];
+    if (!article) throw new Error("Missing article to save");
+    database.articles.updateArticleState(1, article.id, { isRead: true });
+    const page = await openFeed(context, feed.id);
+    const held = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const delivered = Promise.withResolvers<void>();
+    try {
+      await page.route(
+        `**/api/articles/${article.id}`,
+        async (route) => {
+          const response = await route.fetch();
+          held.resolve();
+          await release.promise;
+          await route.fulfill({ response });
+          delivered.resolve();
+        },
+        { times: 1 },
+      );
+      const open = page.getByRole("button", { name: `Open ${article.title}`, exact: true });
+      await open.hover();
+      await held.promise;
+      const saved = page.waitForResponse(`**/api/articles/${article.id}/state`);
+      await page.getByRole("button", { name: `Save ${article.title}`, exact: true }).click();
+      await (await saved).finished();
+      expect(database.articles.getArticle(1, article.id)?.isSaved).toBe(true);
+      release.resolve();
+      await delivered.promise;
+      await open.click();
+      await page
+        .locator(".article-swipe-layer.is-active .article-content")
+        .getByText("Introduction 3.")
+        .waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: `Remove ${article.title} from Saved`, exact: true })
+        .waitFor();
+    } finally {
+      release.resolve();
+      await page.close();
+    }
+  });
+
+  it("shows the full article when returning to its feed after reading another feed", async () => {
+    const first = seedReaderBacklog(database, "Return visit", 5);
+    const second = seedReaderBacklog(database, "Other feed", 2);
+    const page = await openFeed(context, first.feed.id);
+    const button = page.getByRole("button", { name: "Open Return visit 0002", exact: true });
+    const body = page.locator(".article-swipe-layer.is-active .article-content");
+    try {
+      await button.click();
+      await body.getByText("Introduction 2.").waitFor();
+      await page.getByRole("button", { name: "Back to articles", exact: true }).click();
+      await button.waitFor();
+      await page
+        .locator(`button.feed-nav-item[data-management-feed-id="${second.feed.id}"]`)
+        .click();
+      await page.getByText("Other feed 0000", { exact: true }).waitFor();
+      await page.goBack();
+      await button.click();
+      await body.getByText("Introduction 2.").waitFor();
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("downloads an unread article once and keeps its text while marking it read", async () => {
+    const { feed } = seedReaderBacklog(database, "First opening", 7);
+    const page = await openFeed(context, feed.id);
+    const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
+      .articles[3];
+    if (!article) throw new Error("Missing unread article");
+    const detail = `/api/articles/${article.id}`;
+    const bodies: string[] = [];
+    const gate = Promise.withResolvers<void>();
+    try {
+      await page.route(`**${detail}`, async (route) => {
+        await gate.promise;
+        await route.continue();
+      });
+      page.on("response", (response) => {
+        const path = new URL(response.url()).pathname;
+        if (path === detail || path === `${detail}/state`) bodies.push(path);
+      });
+      await page.getByRole("button", { name: `Open ${article.title}`, exact: true }).click();
+      await page
+        .locator(".article-swipe-layer.is-active .article-content")
+        .getByText("Introduction 3.")
+        .waitFor();
+      gate.resolve();
+      expect(database.articles.getArticle(1, article.id)?.isRead).toBe(true);
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: `Mark ${article.title} as unread`, exact: true })
+        .waitFor();
+      expect(bodies).toHaveLength(1);
+    } finally {
+      gate.resolve();
+      await page.close();
+    }
+  });
+
+  it("still opens the full text and preserves the unread count if the read update fails", async () => {
+    const { feed } = seedReaderBacklog(database, "Interrupted update", 5);
+    const page = await openFeed(context, feed.id);
+    try {
+      const before = await unreadCount(page);
+      await page.route(/\/api\/articles\/\d+\/state$/, (route) => route.abort());
+      await page.getByRole("button", { name: "Open Interrupted update 0003", exact: true }).click();
+      await page
+        .locator(".article-swipe-layer.is-active .article-content")
+        .getByText("Introduction 3.")
+        .waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: "Mark Interrupted update 0003 as read", exact: true })
+        .waitFor();
+      expect(await unreadCount(page)).toBe(before);
+      expect(
+        database.articles.listArticlePage(1, { feedId: feed.id, state: "unread" }).articles,
+      ).toHaveLength(5);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("loads the requested feed during sign-in checks and waits for confirmation to show it", async () => {
+    const { feed } = seedReaderBacklog(database, "Returning reader", 3);
+    const page = await openFeed(context, feed.id);
+    const gate = Promise.withResolvers<void>();
+    try {
+      await page.route("**/api/auth/session", async (route) => {
+        await gate.promise;
+        await route.continue();
+      });
+      const requests: string[] = [];
+      page.on("request", (request) => {
+        const path = new URL(request.url()).pathname;
+        if (["/api/bootstrap", "/api/articles", "/api/rules"].includes(path)) requests.push(path);
+      });
+      const articles = page.waitForResponse((response) =>
+        response.url().includes("/api/articles?"),
+      );
+      const connected = page.waitForResponse("**/api/refresh/events?*");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      expect((await (await articles).json()).articles[0].feedId).toBe(feed.id);
+      expect(await page.locator(".virtual-article-row").count()).toBe(0);
+      gate.resolve();
+      await connected;
+      await page.getByText("Returning reader 0000", { exact: true }).waitFor();
+      expect(requests.sort()).toEqual(["/api/articles", "/api/bootstrap", "/api/rules"]);
+    } finally {
+      gate.resolve();
+      await page.close();
+    }
+  });
+
+  it("catches up with changes made while the session check is pending", async () => {
+    const { feed } = seedReaderBacklog(database, "Initial name", 3);
+    const page = await openFeed(context, feed.id);
+    const gate = Promise.withResolvers<void>();
+    try {
+      await page.route("**/api/auth/session", async (route) => {
+        await gate.promise;
+        await route.continue();
+      });
+      const bootstrap = page.waitForResponse("**/api/bootstrap");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await (await bootstrap).finished();
+      const renamed = await context.request.patch(`/api/feeds/${feed.id}`, {
+        data: { title: "Renamed during startup" },
+      });
+      expect(renamed.ok()).toBe(true);
+      gate.resolve();
+      await page.getByRole("heading", { name: "Renamed during startup" }).first().waitFor();
+    } finally {
+      gate.resolve();
+      await page.close();
+    }
+  });
+
+  it("discards the previous account's feed when another account signs in between visits", async () => {
+    const device = await otherDevice();
+    try {
+      const { feed } = seedReaderBacklog(database, "Private articles", 3);
+      const page = await openFeed(device, feed.id);
+      await page.goto("about:blank");
+      const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+      await auth.register("returning-new-reader", "reader-password");
+      const login = await device.request.post("/api/auth/login", {
+        data: { username: "returning-new-reader", password: "reader-password" },
+      });
+      expect(login.status()).toBe(200);
+      const current = page.waitForResponse(
+        (response) => response.url().endsWith("/api/bootstrap") && response.ok(),
+      );
+      await page.goto(`${origin}articles/unread`);
+      expect((await (await current).json()).feeds).toEqual([]);
+      await page.getByRole("button", { name: "Log out returning-new-reader" }).waitFor();
+      expect(await page.locator(".virtual-article-row").count()).toBe(0);
+      expect(await page.getByText("Private articles", { exact: true }).count()).toBe(0);
+    } finally {
+      await device.close();
+    }
+  });
+
   it("shows articles read and saved on another device while this one stays open", async () => {
     const sample = seedReaderBacklog(database, "Read on another device", 3);
     const device = await otherDevice();
@@ -181,8 +457,7 @@ describe("reader state across devices and tabs", () => {
       await page.getByRole("button", { name: `Mark ${first.title} as read`, exact: true }).click();
       await saved;
       await page.waitForTimeout(500);
-      // The completed change refreshes its counts once; an echoed server event would reload the list too.
-      expect(reloads.filter((url) => url.includes("/api/articles?"))).toEqual([]);
+      expect(reloads).toEqual([]);
     } finally {
       await page.close();
     }

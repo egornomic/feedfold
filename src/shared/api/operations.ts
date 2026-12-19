@@ -51,16 +51,12 @@ type AuthInput<K extends keyof typeof authInputs> = z.input<
 type ResourceId = { id: number };
 type Operation<Payload, Result> = { input: Payload; output: Result };
 
+type SessionResponse = { user: SessionUser; readerVersion?: string };
+
 interface ApiOperations {
-    session: Operation<
-        undefined,
-        { user: SessionUser; readerVersion?: string }
-    >;
-    login: Operation<AuthInput<"loginCredentials">, { user: SessionUser }>;
-    register: Operation<
-        AuthInput<"registrationCredentials">,
-        { user: SessionUser }
-    >;
+    session: Operation<undefined, SessionResponse>;
+    login: Operation<AuthInput<"loginCredentials">, SessionResponse>;
+    register: Operation<AuthInput<"registrationCredentials">, SessionResponse>;
     passkeySignupOptions: Operation<
         AuthInput<"passkeySignup">,
         {
@@ -70,7 +66,7 @@ interface ApiOperations {
     >;
     completePasskeySignup: Operation<
         { registrationId: string; response: RegistrationResponseJSON },
-        { user: SessionUser }
+        SessionResponse
     >;
     logout: Operation<undefined, void>;
     authConfig: Operation<undefined, AuthConfig>;
@@ -124,7 +120,7 @@ interface ApiOperations {
     >;
     passkeyLogin: Operation<
         { ceremonyId: string; response: AuthenticationResponseJSON },
-        { user: SessionUser }
+        SessionResponse
     >;
     bootstrap: Operation<undefined, BootstrapData>;
     articles: Operation<Input<"articles">, ArticlePage>;
