@@ -435,11 +435,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         .prepare("UPDATE articles SET url = ?, feed_content_html = ? WHERE title = ?")
         .run(url, html, sample.articles[index]?.title);
     const page = await open("magazine");
-    const requestedMedia = new Set<string>();
+    const preparedMedia = new Set<string>();
+    const mediaPath = /\/api\/articles\/\d+\/(x|telegram)-media/;
+    page.on("requestfinished", (request) => {
+      const kind = mediaPath.exec(request.url())?.[1];
+      if (kind) preparedMedia.add(kind);
+    });
     let mediaAvailable = true;
-    await page.route(/\/api\/articles\/\d+\/(x|telegram)-media/, async (route) => {
+    await page.route(mediaPath, async (route) => {
       const kind = route.request().url().includes("/x-media/") ? "x" : "telegram";
-      requestedMedia.add(kind);
       if (!mediaAvailable) return;
       await route.fulfill({
         json:
@@ -496,7 +500,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page
         .getByRole("button", { name: `Open ${sample.feed.title} 0000`, exact: true })
         .click();
-      await expect.poll(() => [...requestedMedia].sort()).toEqual(["telegram", "x"]);
+      await expect.poll(() => [...preparedMedia].sort()).toEqual(["telegram", "x"]);
       // Media requested from here on never arrives, so only prepared media can show.
       mediaAvailable = false;
       await page.keyboard.press("j");
