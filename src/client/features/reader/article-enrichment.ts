@@ -147,12 +147,18 @@ export function useArticleEnrichment({
             return;
         }
         previousQueryRevision.current = queue.queryRevision;
-        fullContentVisibleIdsRef.current = new Set();
+        // The article can open before its surrounding queue arrives.
+        const current = route.routedArticleId;
+        const visible = new Set<number>();
+        if (current !== null && fullContentVisibleIdsRef.current.has(current)) {
+            visible.add(current);
+        }
+        fullContentVisibleIdsRef.current = visible;
         setArticleContentErrors(new Map());
         invalidate("translation");
-        setFullContentVisibleIds(new Set());
+        setFullContentVisibleIds(new Set(visible));
         setArticleTranslationStates(new Map());
-    }, [invalidate, queue.queryRevision]);
+    }, [invalidate, queue.queryRevision, route.routedArticleId]);
 
     useEffect(
         () => () => {

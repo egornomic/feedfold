@@ -109,6 +109,7 @@ interface PendingArticleNavigation {
 
 export function ReaderPane({
     article,
+    readerOpen,
     previousArticle,
     nextArticle,
     focusHeading,
@@ -140,6 +141,7 @@ export function ReaderPane({
     onFilterSelection,
 }: {
     article: Article | null;
+    readerOpen: boolean;
     previousArticle: Article | undefined;
     nextArticle: Article | undefined;
     focusHeading: number | undefined;
@@ -727,6 +729,9 @@ export function ReaderPane({
     ) => (
         <ArticleDocument
             article={surface.article}
+            resumeReading={
+                readerOpen && surface === activeSurface && surface.contentLoaded
+            }
             titleId={titleId}
             contentPlaceholder={
                 surface.contentLoaded ? undefined : surface.contentError ? (
