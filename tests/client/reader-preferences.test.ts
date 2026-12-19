@@ -70,6 +70,25 @@ describe("account reader preferences", () => {
     }
   });
 
+  it("keeps the unread display choice when another tab saves its theme", () => {
+    const dom = new JSDOM("", { url: "https://feedfold.test" });
+    try {
+      const storage = dom.window.localStorage;
+      const reader = createReaderPreferencesStore("alice", storage);
+      const settings = createReaderPreferencesStore("alice", storage);
+      settings.getState().setShowUnreadCounts(false);
+      reader.getState().setTheme("light");
+
+      expect(createReaderPreferencesStore("alice", storage).getState()).toMatchObject({
+        showUnreadCounts: false,
+        theme: "light",
+      });
+      expect(createReaderPreferencesStore("bob", storage).getState().showUnreadCounts).toBe(true);
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it("saves changes immediately and restores each account's choices independently", () => {
     const dom = new JSDOM("", { url: "https://feedfold.test" });
     try {

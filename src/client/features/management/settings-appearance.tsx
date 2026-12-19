@@ -7,6 +7,12 @@ import { SettingsSection } from "./shared";
 export function AppearanceSettingsSection() {
     const theme = useReaderPreferences((state) => state.theme);
     const colorPalettes = useReaderPreferences((state) => state.colorPalettes);
+    const showUnreadCounts = useReaderPreferences(
+        (state) => state.showUnreadCounts,
+    );
+    const setShowUnreadCounts = useReaderPreferences(
+        (state) => state.setShowUnreadCounts,
+    );
     const fontSize = useReaderPreferences((state) => state.articleFontSize);
     const onTheme = useReaderPreferences((state) => state.setTheme);
     const onColorPalette = useReaderPreferences(
@@ -121,6 +127,28 @@ export function AppearanceSettingsSection() {
                 ))}
             </SettingsSection>
             <SettingsSection title="Articles">
+                <div className="setting-row">
+                    <div>
+                        <strong id="unread-counts-label">
+                            Show unread counts
+                        </strong>
+                        <p id="unread-counts-help">
+                            Turn this off to hide counts. A dot in the sidebar
+                            shows where you have unread articles.
+                        </p>
+                    </div>
+                    <button
+                        className={`switch ${showUnreadCounts ? "is-on" : ""}`}
+                        type="button"
+                        role="switch"
+                        aria-labelledby="unread-counts-label"
+                        aria-describedby="unread-counts-help"
+                        aria-checked={showUnreadCounts}
+                        onClick={() => setShowUnreadCounts(!showUnreadCounts)}
+                    >
+                        <span />
+                    </button>
+                </div>
                 <div className="setting-row">
                     <div>
                         <strong>Article text size</strong>

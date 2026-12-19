@@ -230,6 +230,15 @@ textarea:focus-visible,
     outline-offset: 2px;
 }
 
+.unread-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    background: currentColor;
+    border-radius: 50%;
+    vertical-align: middle;
+}
+
 .sr-only {
     position: absolute;
     width: 1px;

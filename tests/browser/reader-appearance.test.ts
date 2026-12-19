@@ -1,6 +1,7 @@
 import type { Page } from "playwright-core";
 import { expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { browser, context, database, open, origin } from "./reader-browser-fixture.js";
 
 function appearance(page: Page) {
@@ -150,5 +151,40 @@ it("forgets the deleted account's appearance on the next startup", async () => {
     expect(await appearance(page)).toEqual(defaults);
   } finally {
     await account.close();
+  }
+});
+
+it("replaces unread counts with dots until the last article is read", async () => {
+  const { feed } = seedReaderBacklog(database, "Occasional posts", 1);
+  const folder = database.folders.createFolder(1, { name: "Essays" });
+  database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
+  const page = await open("magazine");
+  try {
+    const path = `/feeds/${feed.id}/all`;
+    const setting = page.getByRole("switch", { name: "Show unread counts" });
+    await page.goto(path);
+    await page.getByRole("button", { name: "1 Unread", exact: true }).waitFor();
+    await page.goto("/settings");
+    await setting.press("Space");
+    expect(await setting.getAttribute("aria-checked")).toBe("false");
+    await page.goto(path);
+    const filter = page.getByRole("button", { name: "Unread", exact: true });
+    await filter.waitFor();
+    const folderButton = page.getByRole("button", { name: /Essays Unread articles/ });
+    await folderButton.waitFor();
+    const feedButton = page.getByRole("button", { name: /Occasional posts Unread articles/ });
+    await feedButton.waitFor();
+    await page.getByRole("button", { name: /^Feed Unread articles/ }).waitFor();
+    await page.getByRole("button", { name: /^Saved 0/ }).waitFor();
+    await page.getByRole("button", { name: "Mark loaded articles as read" }).click();
+    await folderButton.waitFor({ state: "hidden" });
+    expect(await feedButton.count()).toBe(0);
+    expect(await filter.isVisible()).toBe(true);
+    await page.goto("/settings");
+    await setting.click();
+    await page.goto(path);
+    await page.getByRole("button", { name: "0 Unread", exact: true }).waitFor();
+  } finally {
+    await page.close();
   }
 });
