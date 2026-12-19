@@ -1,4 +1,11 @@
-import { AlertTriangle, Edit3, ListFilter, Plus, Trash2 } from "lucide-react";
+import {
+    AlertTriangle,
+    Edit3,
+    EyeOff,
+    ListFilter,
+    Plus,
+    Trash2,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
@@ -51,6 +58,7 @@ function RulesPage({
     error,
     draft,
     mutations,
+    onShowHidden,
     onClearDraft,
     onReturnToArticle,
     onRetry,
@@ -62,6 +70,7 @@ function RulesPage({
     error: string | null;
     draft: RuleFormDraft | null;
     mutations: ReaderDataMutations;
+    onShowHidden: () => void;
     onClearDraft: () => void;
     onReturnToArticle: (draft: RuleFormDraft) => void;
     onRetry: () => Promise<void> | void;
@@ -86,25 +95,32 @@ function RulesPage({
     };
 
     return (
-        <div className="management-page">
+        <div className="management-page rules-page">
             <PageHeader
                 title="Rules"
-                description={
-                    "Filter articles by their text or media type, then " +
-                    "choose what happens to matches."
-                }
+                description="Choose which articles to keep, hide, or mark as read."
                 actions={
-                    <button
-                        ref={addRuleRef}
-                        className="primary-button"
-                        type="button"
-                        onClick={(event) =>
-                            openRuleForm(event.currentTarget, null)
-                        }
-                    >
-                        <Plus aria-hidden="true" size={16} />
-                        Add rule
-                    </button>
+                    <>
+                        <button
+                            className="secondary-button"
+                            type="button"
+                            onClick={onShowHidden}
+                        >
+                            <EyeOff aria-hidden="true" size={16} />
+                            Hidden articles
+                        </button>
+                        <button
+                            ref={addRuleRef}
+                            className="primary-button"
+                            type="button"
+                            onClick={(event) =>
+                                openRuleForm(event.currentTarget, null)
+                            }
+                        >
+                            <Plus aria-hidden="true" size={16} />
+                            Add rule
+                        </button>
+                    </>
                 }
             />
 

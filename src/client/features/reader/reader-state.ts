@@ -171,6 +171,9 @@ export function readerScopeLabel(
     folderId: number | null,
     state: ArticleState,
 ): string {
+    if (state === "hidden") {
+        return "Hidden articles";
+    }
     if (feedId !== null) {
         return (
             bootstrap.feeds.find((feed) => feed.id === feedId)?.title ?? "Feed"

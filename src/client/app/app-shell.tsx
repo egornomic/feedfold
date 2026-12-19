@@ -555,7 +555,12 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 currentState={route.readerRoute.state}
                 selectedFeedId={selectedFeedId}
                 selectedFolderId={selectedFolderId}
-                currentView={route.view}
+                currentView={
+                    route.view === "reader" &&
+                    route.readerRoute.state === "hidden"
+                        ? "rules"
+                        : route.view
+                }
                 scopeButton={scopeButton}
                 onAddFeed={openAddFeed}
                 onAddSubscription={(sourceType: AddFeedSourceType) => {
@@ -645,6 +650,12 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                         error={rulesError}
                         draft={ruleDraft}
                         mutations={dataResource}
+                        onShowHidden={() =>
+                            route.navigate({
+                                ...DEFAULT_READER_ROUTE,
+                                state: "hidden",
+                            })
+                        }
                         onClearDraft={() => setRuleDraft(null)}
                         onReturnToArticle={returnToContextArticle}
                         onRetry={() => dataResource.reload()}

@@ -879,19 +879,18 @@ describe("live API, OPML, and filtering rules", () => {
     );
     const rules = await asReader<{ rules: Rule[] }>("/api/rules");
     expect(rules.rules[0]?.matchedCount).toBe(1);
-    const hidden = () =>
-      asReader<{ articles: Article[] }>(
-        `/api/articles?state=hidden&feedId=${bootstrap.feeds[0]?.id}&search=roundup`,
-      );
-    expect((await hidden()).articles).toMatchObject([
-      { title: "Noisy weekly roundup", hiddenByRuleIds: [rule.id] },
-    ]);
-    for (const scope of ["", `&folderId=${parent?.id}`]) {
-      const response = await fetch(`${apiBase}/api/articles?state=hidden${scope}`, {
-        headers: { cookie },
-      });
-      expect(response.status).toBe(400);
+    const hidden = (filter = "") =>
+      asReader<{ articles: Article[] }>(`/api/articles?state=hidden${filter}`);
+    for (const filter of [
+      "",
+      `&feedId=${bootstrap.feeds[0]?.id}&search=roundup`,
+      `&folderId=${parent?.id}`,
+    ]) {
+      expect((await hidden(filter)).articles).toMatchObject([
+        { title: "Noisy weekly roundup", hiddenByRuleIds: [rule.id] },
+      ]);
     }
+    expect((await hidden("&search=Keep")).articles).toEqual([]);
 
     const disabledRule = await asReader<Rule>(`/api/rules/${rule.id}`, {
       method: "PATCH",

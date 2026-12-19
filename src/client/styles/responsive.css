@@ -581,6 +581,14 @@
         grid-template-columns: var(--control-size-touch) minmax(0, 1fr);
         padding-block: var(--space-4);
     }
+    .hidden-feed-filter {
+        grid-column: 1 / -1;
+        width: 100%;
+    }
+    .hidden-feed-filter .dropdown-select-trigger {
+        height: var(--control-size-touch);
+    }
+    .rules-back-button,
     .menu-button {
         grid-area: menu;
         width: var(--control-size-touch);

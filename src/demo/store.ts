@@ -777,12 +777,6 @@ export class DemoStore {
     }
 
     private filteredArticles(query: ArticleQuery): Article[] {
-        if (
-            query.state === "hidden" &&
-            (query.feedId === undefined || query.folderId !== undefined)
-        ) {
-            throw new Error("Choose one feed to view hidden articles.");
-        }
         const folderIds =
             query.folderId === undefined
                 ? null

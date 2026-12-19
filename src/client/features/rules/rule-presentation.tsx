@@ -26,7 +26,8 @@ export const RULE_ACTION_COPY: Record<
     hide: {
         label: "Hide matching articles",
         shortLabel: "Hide matches",
-        description: "Move matches to the Hidden view in each feed.",
+        description:
+            "Hide matches from feeds. Review them under Rules in Hidden articles.",
     },
     keep: {
         label: "Keep only matching articles",

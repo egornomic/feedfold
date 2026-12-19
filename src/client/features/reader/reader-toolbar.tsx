@@ -1,4 +1,5 @@
 import {
+    ArrowLeft,
     Check,
     ChevronDown,
     ChevronRight,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import {
     type FormEvent,
-    type ReactNode,
+    lazy,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -23,6 +24,7 @@ import {
 import {
     ARTICLE_SEARCH_MAX_LENGTH,
     type ArticleState,
+    type Feed,
     MARK_READ_AGE_DAYS,
     type MarkReadAgeDays,
     type ReadingMode,
@@ -33,14 +35,18 @@ import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter, useMotionPresence } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 
-interface ArticleFilter {
-    state: "unread" | "all" | "hidden";
-    label: ReactNode;
-}
+const DropdownSelect = lazy(async () => ({
+    default: (await import("../../ui/dropdown")).DropdownSelect,
+}));
 
 interface ReaderToolbarProps {
     title: string;
-    singleFeed: boolean;
+    hiddenFilter: {
+        feeds: Feed[];
+        feedId: number | null;
+        onFeedChange: (feedId: number | null) => void;
+        onBack: () => void;
+    } | null;
     articleState: ArticleState;
     unreadCount: number;
     searchInput: string;
@@ -50,7 +56,7 @@ interface ReaderToolbarProps {
     markReadPending: boolean;
     readingArticle: boolean;
     manualRefreshEnabled: boolean;
-    onArticleStateChange: (state: ArticleFilter["state"]) => void;
+    onArticleStateChange: (state: "unread" | "all") => void;
     onSearchInput: (value: string) => void;
     onSearch: (event: FormEvent) => void;
     onClearSearch: () => void;
@@ -71,7 +77,7 @@ const MARK_OLDER_READ_LABEL = "Mark older articles as read";
 
 export function ReaderToolbar({
     title,
-    singleFeed,
+    hiddenFilter,
     articleState,
     unreadCount,
     searchInput,
@@ -102,27 +108,9 @@ export function ReaderToolbar({
     const searchExpanded = searchOpen || searchActive || Boolean(searchInput);
     const searchPresence = useMotionPresence(searchExpanded);
     const searchTooLong = searchInput.trim().length > ARTICLE_SEARCH_MAX_LENGTH;
-    const filters: ArticleFilter[] = [];
-    if (
+    const showArticleStateSwitcher =
         !readingArticle &&
-        articleState !== "saved" &&
-        articleState !== "read"
-    ) {
-        filters.push(
-            {
-                state: "unread",
-                label: (
-                    <>
-                        <span>{formatNumber(unreadCount)}</span> Unread
-                    </>
-                ),
-            },
-            { state: "all", label: "All articles" },
-        );
-        if (singleFeed) {
-            filters.push({ state: "hidden", label: "Hidden" });
-        }
-    }
+        (articleState === "unread" || articleState === "all");
 
     useLayoutEffect(() => {
         if (searchOpen) {
@@ -164,30 +152,64 @@ export function ReaderToolbar({
             }`}
         >
             <div className="reader-title-row">
-                <IconButton
-                    label="Open navigation"
-                    onClick={() => setNavOpen(true)}
-                    className="menu-button"
-                    tooltip
-                >
-                    <MenuIcon aria-hidden="true" size={19} />
-                </IconButton>
+                {hiddenFilter ? (
+                    <IconButton
+                        label="Back to rules"
+                        onClick={hiddenFilter.onBack}
+                        className="rules-back-button"
+                        tooltip
+                    >
+                        <ArrowLeft aria-hidden="true" size={19} />
+                    </IconButton>
+                ) : (
+                    <IconButton
+                        label="Open navigation"
+                        onClick={() => setNavOpen(true)}
+                        className="menu-button"
+                        tooltip
+                    >
+                        <MenuIcon aria-hidden="true" size={19} />
+                    </IconButton>
+                )}
                 <div className="scope-title">
                     <h1>{title}</h1>
                 </div>
-                {filters.length > 0 ? (
+                {hiddenFilter && hiddenFilter.feeds.length > 1 ? (
+                    <DropdownSelect
+                        className="hidden-feed-filter"
+                        ariaLabel="Filter by feed"
+                        value={String(hiddenFilter.feedId ?? "all")}
+                        options={[
+                            { value: "all", label: "All feeds" },
+                            ...hiddenFilter.feeds.map((feed) => ({
+                                value: String(feed.id),
+                                label: feed.title,
+                            })),
+                        ]}
+                        onChange={(value) =>
+                            hiddenFilter.onFeedChange(
+                                value === "all" ? null : Number(value),
+                            )
+                        }
+                    />
+                ) : null}
+                {showArticleStateSwitcher ? (
                     <fieldset className="segmented-control article-state-switcher">
                         <legend className="sr-only">Article filter</legend>
-                        {filters.map(({ state, label }) => (
-                            <button
-                                key={state}
-                                type="button"
-                                aria-pressed={articleState === state}
-                                onClick={() => onArticleStateChange(state)}
-                            >
-                                {label}
-                            </button>
-                        ))}
+                        <button
+                            type="button"
+                            aria-pressed={articleState === "unread"}
+                            onClick={() => onArticleStateChange("unread")}
+                        >
+                            <span>{formatNumber(unreadCount)}</span> Unread
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={articleState === "all"}
+                            onClick={() => onArticleStateChange("all")}
+                        >
+                            All articles
+                        </button>
                     </fieldset>
                 ) : null}
                 <button
@@ -315,7 +337,8 @@ export function ReaderToolbar({
                 {!readingArticle ? (
                     <ReaderOptionsMenu
                         articleState={articleState}
-                        filters={filters}
+                        unreadCount={unreadCount}
+                        showArticleFilters={showArticleStateSwitcher}
                         mode={mode}
                         disabled={markReadPending}
                         onArticleStateChange={onArticleStateChange}
@@ -379,7 +402,8 @@ const READER_OPTIONS_MENU_ID = "reader-options-menu";
 
 function ReaderOptionsMenu({
     articleState,
-    filters,
+    unreadCount,
+    showArticleFilters,
     mode,
     disabled,
     onArticleStateChange,
@@ -387,11 +411,13 @@ function ReaderOptionsMenu({
     onMarkRead,
     onMarkReadByAge,
 }: MarkReadActionProps & {
-    filters: ArticleFilter[];
-} & Pick<
-        ReaderToolbarProps,
-        "articleState" | "mode" | "onArticleStateChange" | "onModeChange"
-    >) {
+    articleState: ArticleState;
+    unreadCount: number;
+    showArticleFilters: boolean;
+    mode: ReadingMode;
+    onArticleStateChange: (state: "unread" | "all") => void;
+    onModeChange: (mode: ReadingMode) => void;
+}) {
     return (
         <Menu.Root modal={false}>
             <Menu.Trigger
@@ -405,7 +431,7 @@ function ReaderOptionsMenu({
                 className="reader-options-menu dropdown-select-menu dropdown-menu-surface"
                 aria-label="Reader options"
             >
-                {filters.length > 0 ? (
+                {showArticleFilters ? (
                     <Menu.RadioGroup
                         className="dropdown-select-group"
                         value={articleState}
@@ -418,7 +444,7 @@ function ReaderOptionsMenu({
                         >
                             Articles
                         </div>
-                        {filters.map(({ state, label }) => (
+                        {(["unread", "all"] as const).map((state) => (
                             <Menu.RadioItem
                                 key={state}
                                 value={state}
@@ -427,7 +453,11 @@ function ReaderOptionsMenu({
                                 nativeButton
                                 closeOnClick
                             >
-                                <span>{label}</span>
+                                <span>
+                                    {state === "unread"
+                                        ? `${formatNumber(unreadCount)} Unread`
+                                        : "All articles"}
+                                </span>
                                 <Menu.RadioItemIndicator>
                                     <Check aria-hidden="true" size={15} />
                                 </Menu.RadioItemIndicator>

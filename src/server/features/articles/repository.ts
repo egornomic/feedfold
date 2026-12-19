@@ -89,14 +89,6 @@ export class ArticleRepository {
             );
             values.push(query.folderId, userId, userId);
         }
-        if (
-            query.state === "hidden" &&
-            (query.feedId === undefined || query.folderId !== undefined)
-        ) {
-            throw new InvalidRequestError(
-                "Choose one feed to view hidden articles.",
-            );
-        }
         const visibility =
             query.state === "hidden" ? `NOT (${visibleClause})` : visibleClause;
         const queueWhere = savedOrder

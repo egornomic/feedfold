@@ -101,9 +101,11 @@ describe("static demo data", () => {
     });
     const search = { feedId, search: "solar-powered" };
     expect(store.articles({ ...search, state: "all" }).articles).toEqual([]);
-    expect(store.articles({ ...search, state: "hidden" }).articles).toEqual([
-      { ...article, hiddenByRuleIds: [rule.id] },
-    ]);
+    for (const filter of [search, { search: search.search }]) {
+      expect(store.articles({ ...filter, state: "hidden" }).articles).toEqual([
+        { ...article, hiddenByRuleIds: [rule.id] },
+      ]);
+    }
     store.invoke("deleteRule", { id: rule.id });
     expect(store.articles({ ...search, state: "hidden" }).articles).toEqual([]);
     expect(store.articles({ ...search, state: "all" }).articles).toEqual([article]);

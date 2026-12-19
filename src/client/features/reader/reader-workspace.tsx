@@ -91,6 +91,22 @@ export function ReaderWorkspace({
         displayedReaderRoute.state,
     );
 
+    // A bookmarked filter can outlive its subscription.
+    useLayoutEffect(() => {
+        const current = route.route;
+        if (
+            current.kind === "reader" &&
+            current.state === "hidden" &&
+            current.scope === "feed" &&
+            !bootstrap.feeds.some((feed) => feed.id === current.scopeId)
+        ) {
+            route.navigate(
+                { ...current, scope: "all", scopeId: null },
+                "replace",
+            );
+        }
+    }, [bootstrap.feeds, route.navigate, route.route]);
+
     const readerPath = appRoutePath(displayedReaderRoute);
     const { keyboardFocus, clearKeyboardFocus } = articleActions;
     const returningToQueue =
@@ -143,7 +159,18 @@ export function ReaderWorkspace({
             <ReaderToolbar
                 title={title}
                 articleState={displayedReaderRoute.state}
-                singleFeed={displayedFeedId !== null}
+                hiddenFilter={
+                    displayedReaderRoute.state === "hidden" && !readerOpen
+                        ? {
+                              feeds: bootstrap.feeds,
+                              feedId: displayedFeedId,
+                              onFeedChange: (feedId) =>
+                                  selectScope(feedId, null, "hidden"),
+                              onBack: () =>
+                                  route.navigate({ kind: "rules" }, "replace"),
+                          }
+                        : null
+                }
                 unreadCount={readerScopeUnreadCount(
                     bootstrap,
                     displayedFeedId,
