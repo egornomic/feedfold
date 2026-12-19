@@ -10,6 +10,7 @@ import { api, errorMessage } from "../../api/api";
 import { readerKeys } from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import type { AppRouteController } from "../../app/route";
+import { useReaderPreferences } from "../../app/session-state";
 import { copyText } from "../../platform/clipboard";
 import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
@@ -38,6 +39,16 @@ interface QueueFocus {
     index: number;
 }
 
+function articleQuantity(count: number) {
+    return `${count} ${count === 1 ? "article" : "articles"}`;
+}
+
+function markedReadMessage(count: number, showCounts: boolean) {
+    return showCounts
+        ? `Marked ${articleQuantity(count)} as read`
+        : "Articles marked as read";
+}
+
 export function useArticleActions({
     loadFullArticle,
     queue,
@@ -46,6 +57,7 @@ export function useArticleActions({
     readingMode,
     showToast,
 }: ArticleActionsOptions) {
+    const showCounts = useReaderPreferences((state) => state.showUnreadCounts);
     const client = useQueryClient();
     const { run: mutateRequest, isPending: markReadPending } =
         useRequestMutation();
@@ -468,13 +480,9 @@ export function useArticleActions({
             return;
         }
         if (await markArticleBatchRead(unreadArticles)) {
-            showToast(
-                `Marked ${unreadArticles.length} ` +
-                    `${unreadArticles.length === 1 ? "article" : "articles"}` +
-                    " as read",
-            );
+            showToast(markedReadMessage(unreadArticles.length, showCounts));
         }
-    }, [markArticleBatchRead, queue.articles, showToast]);
+    }, [markArticleBatchRead, queue.articles, showCounts, showToast]);
 
     const markOlderArticlesRead = useCallback(
         async (days: MarkReadAgeDays) => {
@@ -492,7 +500,9 @@ export function useArticleActions({
                     }
                     if (
                         !window.confirm(
-                            `Mark ${count} ${count === 1 ? "article" : "articles"} as read?`,
+                            showCounts
+                                ? `Mark ${articleQuantity(count)} as read?`
+                                : `Mark all articles older than ${days === 1 ? "a day" : `${days} days`} in this view as read?`,
                         )
                     ) {
                         return;
@@ -506,7 +516,7 @@ export function useArticleActions({
                     showToast(
                         updated === 0
                             ? noMatchesMessage
-                            : `Marked ${updated} ${updated === 1 ? "article" : "articles"} as read`,
+                            : markedReadMessage(updated, showCounts),
                     );
                 });
             } catch (caught) {
@@ -519,6 +529,7 @@ export function useArticleActions({
             loadArticles,
             loadBootstrap,
             route.readerRoute,
+            showCounts,
             showToast,
             mutateRequest,
         ],

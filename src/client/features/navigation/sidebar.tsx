@@ -43,7 +43,6 @@ import { BrandIdentity } from "../../ui/brand";
 import { IconButton, Kbd } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
-import { formatNumber } from "../../ui/number-format";
 import {
     FeedDragProvider,
     type FeedDragState,
@@ -59,18 +58,8 @@ import {
     FolderActionMenuItems,
 } from "../feeds/feed-management";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options";
+import { ArticleCount, UnreadIndicator } from "../reader/unread-indicator";
 import { useDrawerSwipe } from "./drawer-swipe";
-
-function ArticleCount({ count }: { count: number }) {
-    const exactCount = formatNumber(count);
-
-    return (
-        <span className="nav-count" title={exactCount}>
-            <span aria-hidden="true">{count > 999 ? "999+" : count}</span>
-            <span className="sr-only">{exactCount}</span>
-        </span>
-    );
-}
 
 interface SidebarProps {
     compact: boolean;
@@ -327,7 +316,10 @@ function SidebarContent({
                             >
                                 <Inbox aria-hidden="true" size={16} />
                                 <span>Feed</span>
-                                <ArticleCount count={bootstrap.counts.unread} />
+                                <UnreadIndicator
+                                    variant="navigation"
+                                    count={bootstrap.counts.unread}
+                                />
                                 <Kbd>g u</Kbd>
                             </button>
                         </li>
@@ -835,7 +827,10 @@ const SidebarFolder = memo(function FolderBranch({
                         {folder.name}
                     </span>
                     {folder.unreadCount > 0 ? (
-                        <ArticleCount count={folder.unreadCount} />
+                        <UnreadIndicator
+                            variant="navigation"
+                            count={folder.unreadCount}
+                        />
                     ) : null}
                 </button>
                 <button
@@ -972,7 +967,10 @@ const SidebarFeed = memo(function SidebarFeed({
                     />
                     <span className="truncate">{feed.title}</span>
                     {feed.unreadCount > 0 ? (
-                        <ArticleCount count={feed.unreadCount} />
+                        <UnreadIndicator
+                            variant="navigation"
+                            count={feed.unreadCount}
+                        />
                     ) : null}
                 </button>
                 <button

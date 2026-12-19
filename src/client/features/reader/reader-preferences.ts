@@ -36,6 +36,7 @@ export function clearReaderPreferences(userId: string): void {
         "color-palette-light",
         "color-palette-dark",
         "article-font-size",
+        "show-unread-counts",
         "desktop-sidebar-collapsed",
     ]) {
         window.localStorage.removeItem(accountStorageKey(userId, setting));
@@ -102,7 +103,9 @@ interface ReaderPreferencesState {
     theme: Theme;
     colorPalettes: ColorPalettes;
     articleFontSize: number;
+    showUnreadCounts: boolean;
     desktopSidebarCollapsed: boolean;
+    setShowUnreadCounts: (show: boolean) => void;
     setReadingMode: (mode: ReadingMode) => void;
     setTheme: (theme: Theme) => void;
     setColorPalette: (mode: ResolvedTheme, palette: ColorPalette) => void;
@@ -143,6 +146,9 @@ function storedPreferences(userId: string, storage: Storage) {
                 DEFAULT_COLOR_PALETTE,
             ),
         },
+        showUnreadCounts:
+            storage.getItem(accountStorageKey(userId, "show-unread-counts")) !==
+            "false",
         articleFontSize: Math.min(
             ARTICLE_FONT_MAX,
             Math.max(
@@ -157,12 +163,27 @@ function storedPreferences(userId: string, storage: Storage) {
     };
 }
 
+function preferenceValues(
+    state: ReaderPreferencesState,
+): Record<string, string | boolean | number> {
+    return {
+        "reading-mode": state.readingMode,
+        theme: state.theme,
+        "color-palette-light": state.colorPalettes.light,
+        "color-palette-dark": state.colorPalettes.dark,
+        "article-font-size": state.articleFontSize,
+        "show-unread-counts": state.showUnreadCounts,
+        "desktop-sidebar-collapsed": state.desktopSidebarCollapsed,
+    };
+}
+
 export function createReaderPreferencesStore(
     userId: string,
     storage = window.localStorage,
 ) {
     const store = createStore<ReaderPreferencesState>((set) => ({
         ...storedPreferences(userId, storage),
+        setShowUnreadCounts: (showUnreadCounts) => set({ showUnreadCounts }),
         setReadingMode: (readingMode) => set({ readingMode }),
         setTheme: (theme) => set({ theme }),
         setColorPalette: (mode, palette) =>
@@ -182,18 +203,19 @@ export function createReaderPreferencesStore(
             })),
     }));
 
+    // A second tab may still be saving its preferences. Leave unrelated keys alone.
+    let previous = preferenceValues(store.getState());
     store.subscribe((state) => {
-        const values = {
-            "reading-mode": state.readingMode,
-            theme: state.theme,
-            "color-palette-light": state.colorPalettes.light,
-            "color-palette-dark": state.colorPalettes.dark,
-            "article-font-size": state.articleFontSize,
-            "desktop-sidebar-collapsed": state.desktopSidebarCollapsed,
-        };
+        const values = preferenceValues(state);
         for (const [setting, value] of Object.entries(values)) {
-            storage.setItem(accountStorageKey(userId, setting), String(value));
+            if (value !== previous[setting]) {
+                storage.setItem(
+                    accountStorageKey(userId, setting),
+                    String(value),
+                );
+            }
         }
+        previous = values;
     });
     return store;
 }

@@ -33,7 +33,7 @@ import { useInterfaceState } from "../../app/session-state";
 import { IconButton } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter, useMotionPresence } from "../../ui/motion";
-import { formatNumber } from "../../ui/number-format";
+import { UnreadIndicator } from "./unread-indicator";
 
 const DropdownSelect = lazy(async () => ({
     default: (await import("../../ui/dropdown")).DropdownSelect,
@@ -201,7 +201,10 @@ export function ReaderToolbar({
                             aria-pressed={articleState === "unread"}
                             onClick={() => onArticleStateChange("unread")}
                         >
-                            <span>{formatNumber(unreadCount)}</span> Unread
+                            <UnreadIndicator
+                                variant="filter"
+                                count={unreadCount}
+                            />
                         </button>
                         <button
                             type="button"
@@ -454,9 +457,14 @@ function ReaderOptionsMenu({
                                 closeOnClick
                             >
                                 <span>
-                                    {state === "unread"
-                                        ? `${formatNumber(unreadCount)} Unread`
-                                        : "All articles"}
+                                    {state === "unread" ? (
+                                        <UnreadIndicator
+                                            variant="filter"
+                                            count={unreadCount}
+                                        />
+                                    ) : (
+                                        "All articles"
+                                    )}
                                 </span>
                                 <Menu.RadioItemIndicator>
                                     <Check aria-hidden="true" size={15} />
