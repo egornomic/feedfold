@@ -1,6 +1,7 @@
 import {
     AlertTriangle,
     CheckCheck,
+    EyeOff,
     Inbox,
     Plus,
     RefreshCw,
@@ -163,6 +164,19 @@ export function EmptyArticles({
     onManageFeeds: () => void;
     onClearSearch: () => void;
 }) {
+    if (state === "hidden" && !search) {
+        return (
+            <section className="inline-state empty-state">
+                <EyeOff aria-hidden="true" size={40} strokeWidth={1.7} />
+                <h2>No hidden articles</h2>
+                <p>
+                    {scope === "feed"
+                        ? "Your rules haven’t hidden any articles in this feed."
+                        : "Articles that your rules hide will appear here."}
+                </p>
+            </section>
+        );
+    }
     if (!hasFeeds) {
         return (
             <section className="inline-state empty-state">

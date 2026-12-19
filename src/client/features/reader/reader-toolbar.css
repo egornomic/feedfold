@@ -41,6 +41,19 @@
     white-space: nowrap;
 }
 
+.reader-title-row:has(> .hidden-feed-filter) {
+    flex-wrap: nowrap;
+}
+
+.rules-back-button + .scope-title {
+    flex: none;
+    margin-inline-end: var(--space-8);
+}
+
+.hidden-feed-filter {
+    width: clamp(120px, 14vw, 220px);
+}
+
 .toolbar-actions {
     display: flex;
     align-items: center;
@@ -295,8 +308,7 @@
     text-align: left;
     transition:
         background-color var(--duration-fast) ease,
-        border-color var(--duration-fast) ease,
-        transform var(--duration-fast) var(--ease-out);
+        border-color var(--duration-fast) ease;
 }
 
 .dropdown-select-trigger > span {
@@ -323,8 +335,9 @@
     }
 }
 
+/* The open menu measures the trigger width while the press is ending. */
 .dropdown-select-trigger:active:not(:disabled, :focus-visible) {
-    transform: scale(0.97);
+    background-color: rgb(from var(--text) r g b / 10%);
 }
 
 .dropdown-select-menu {

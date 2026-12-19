@@ -111,14 +111,28 @@ export function matchAppRoute(
         return DEFAULT_READER_ROUTE;
     }
     const segments = relativePath.split("/");
-    const query = new URLSearchParams(search).get("q")?.trim() ?? "";
+    const params = new URLSearchParams(search);
+    const query = params.get("q")?.trim() ?? "";
+
+    if (relativePath === "rules/hidden") {
+        const feedId = positiveId(params.get("feed") ?? undefined);
+        if (feedId === null && params.has("feed")) {
+            return null;
+        }
+        return readerRoute(
+            feedId === null ? "all" : "feed",
+            feedId,
+            "hidden",
+            query,
+        );
+    }
 
     if (
         segments[0] === "feeds" &&
         segments[1] === "add" &&
         segments.length === 2
     ) {
-        const sourceType = new URLSearchParams(search).get("type");
+        const sourceType = params.get("type");
         return {
             kind: "add-feed",
             sourceUrl: "",
@@ -220,11 +234,19 @@ export function appRoutePath(route: AppRoute): string {
         return `/${route.kind}`;
     }
 
-    const path =
-        route.scope === "all"
-            ? `/articles/${route.state}`
-            : `/${route.scope === "feed" ? "feeds" : "folders"}/${route.scopeId}/${route.state}`;
     const query = new URLSearchParams();
+    let path: string;
+    if (route.state === "hidden") {
+        path = "/rules/hidden";
+        if (route.scope === "feed" && route.scopeId !== null) {
+            query.set("feed", String(route.scopeId));
+        }
+    } else {
+        path =
+            route.scope === "all"
+                ? `/articles/${route.state}`
+                : `/${route.scope === "feed" ? "feeds" : "folders"}/${route.scopeId}/${route.state}`;
+    }
     if (route.search.trim()) {
         query.set("q", route.search.trim());
     }

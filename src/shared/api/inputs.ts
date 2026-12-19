@@ -96,7 +96,7 @@ const aiRequestCredential = z
     .strict();
 const articleFilters = z
     .object({
-        state: z.enum(["all", "unread", "read", "saved"]),
+        state: z.enum(["all", "unread", "read", "saved", "hidden"]),
         feedId: resourceId.exactOptional(),
         folderId: resourceId.exactOptional(),
         search: z

@@ -30,6 +30,9 @@ export function articleMatchesState(
     article: Article,
     state: ArticleState,
 ): boolean {
+    if (state === "hidden") {
+        return Boolean(article.hiddenByRuleIds);
+    }
     if (state === "unread") {
         return !article.isRead;
     }
@@ -168,6 +171,9 @@ export function readerScopeLabel(
     folderId: number | null,
     state: ArticleState,
 ): string {
+    if (state === "hidden") {
+        return "Hidden articles";
+    }
     if (feedId !== null) {
         return (
             bootstrap.feeds.find((feed) => feed.id === feedId)?.title ?? "Feed"

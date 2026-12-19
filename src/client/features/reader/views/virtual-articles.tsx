@@ -424,8 +424,8 @@ export function VirtualArticles({
                 }
                 heights.set(entry.target, height);
             }
-            // The browser has laid out newly mounted rows by this point.
-            if (!anchor) {
+            // Keep the first article fully visible when the toolbar changes height.
+            if (!anchor || scroller.scrollTop === 0) {
                 measure();
                 return;
             }

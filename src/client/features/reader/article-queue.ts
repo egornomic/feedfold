@@ -212,7 +212,12 @@ export function useArticleQueue({
             kind: "reader",
             scope: article.feedId === null ? "all" : "feed",
             scopeId: article.feedId,
-            state: article.feedId === null ? "saved" : "all",
+            state:
+                article.feedId === null
+                    ? "saved"
+                    : article.hiddenByRuleIds
+                      ? "hidden"
+                      : "all",
             search: "",
         };
         route.setArticleContext(surrounding, context?.articleIndex);
@@ -308,7 +313,9 @@ export function useArticleQueue({
         // apply its new contents and order.
         const reading =
             !reconcile && (route.routedArticleId !== null || sameQueue);
-        const delivered = new Set(candidates.map((article) => article.id));
+        const delivered = new Map(
+            candidates.map((article) => [article.id, article]),
+        );
         // Newer deliveries can push loaded articles past the refreshed pages without changing them.
         const refreshedThrough =
             pages.data.pages.at(-1)?.nextCursor === null
@@ -317,13 +324,18 @@ export function useArticleQueue({
         // Articles another reader moved out of this view leave it; this
         // reader's own changes keep their place.
         const retained = sameQueue
-            ? current.filter(
-                  (article, index) =>
-                      delivered.has(article.id) ||
-                      index > refreshedThrough ||
+            ? current.filter((article, index) => {
+                  if (delivered.has(article.id) || index > refreshedThrough) {
+                      return true;
+                  }
+                  if (route.readerRoute.state === "hidden") {
+                      return article.id === route.routedArticleId;
+                  }
+                  return (
                       article.id === activeArticleId ||
-                      !articleMatchesState(article, route.readerRoute.state),
-              )
+                      !articleMatchesState(article, route.readerRoute.state)
+                  );
+              })
             : current;
         let next =
             reading && (sameQueue || anchor === null)
@@ -347,6 +359,13 @@ export function useArticleQueue({
                 ),
             });
         }
+        // Retain prepared bodies and reading order, but use the latest rule matches.
+        next = next.map((article) => {
+            const fresh = delivered.get(article.id);
+            return fresh && fresh.hiddenByRuleIds !== article.hiddenByRuleIds
+                ? { ...article, hiddenByRuleIds: fresh.hiddenByRuleIds }
+                : article;
+        });
         // A returning feed can contain fresh summaries for previously opened
         // articles. Only the bodies carried into this queue are ready to show.
         fullContentLoadedIds.current = new Set(

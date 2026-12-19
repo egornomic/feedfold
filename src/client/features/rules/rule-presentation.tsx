@@ -1,5 +1,5 @@
 import { CheckCircle2, EyeOff, ListFilter } from "lucide-react";
-import type { RuleAction, RuleField } from "../../../shared/types";
+import type { Rule, RuleAction, RuleField } from "../../../shared/types";
 
 export const RULE_FIELD_LABELS: Record<RuleField, string> = {
     title: "Title",
@@ -10,6 +10,15 @@ export const RULE_FIELD_LABELS: Record<RuleField, string> = {
     any: "Any text",
 };
 
+export function ruleConditionDescription(rule: Rule) {
+    return rule.conditions
+        .map(
+            ({ field, pattern }) =>
+                `${RULE_FIELD_LABELS[field]} contains “${pattern}”`,
+        )
+        .join(rule.conditionOperator === "and" ? " AND " : " OR ");
+}
+
 export const RULE_ACTION_COPY: Record<
     RuleAction,
     { label: string; shortLabel: string; description: string }
@@ -18,7 +27,7 @@ export const RULE_ACTION_COPY: Record<
         label: "Hide matching articles",
         shortLabel: "Hide matches",
         description:
-            "Hide matching articles from every article list in this scope.",
+            "Hide matches from feeds. Review them under Rules in Hidden articles.",
     },
     keep: {
         label: "Keep only matching articles",

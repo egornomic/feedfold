@@ -38,6 +38,11 @@ describe("application routes", () => {
       "/folders/42/read?q=sqlite+wal",
     ],
     [{ kind: "reader", scope: "feed", scopeId: 7, state: "all", search: "" }, "/feeds/7/all"],
+    [{ kind: "reader", scope: "all", scopeId: null, state: "hidden", search: "" }, "/rules/hidden"],
+    [
+      { kind: "reader", scope: "feed", scopeId: 7, state: "hidden", search: "news" },
+      "/rules/hidden?feed=7&q=news",
+    ],
     [{ kind: "article", articleId: 123 }, "/articles/123"],
   ] satisfies Array<[AppRoute, string]>)("round-trips %#", (route, path) => {
     expect(appRoutePath(route)).toBe(path);
@@ -64,12 +69,16 @@ describe("application routes", () => {
       "/does-not-exist",
       "/assets/missing.js",
       "/articles/0",
+      "/articles/hidden",
+      "/folders/7/hidden",
+      "/feeds/7/hidden",
       "/feeds/add/%ZZ",
     ]) {
       expect(matchAppRoute(pathname, "", "/")).toBeNull();
       expect(matchAppRoute(`/demo${pathname}`, "", "/demo/")).toBeNull();
     }
     expect(matchAppRoute("/articles/unread", "", "/demo/")).toBeNull();
+    expect(matchAppRoute("/rules/hidden", "?feed=0", "/")).toBeNull();
   });
 
   it("keeps submitted search only on collection routes", () => {
@@ -115,6 +124,12 @@ describe("application routes", () => {
       scope: "all",
       scopeId: null,
       state: "saved",
+      search: "sqlite",
+    });
+    const hidden = { ...selectedFeedRoute, state: "hidden" } as const;
+    expect(routeAfterFeedDeletion(hidden, hidden, 7)).toEqual({
+      ...DEFAULT_READER_ROUTE,
+      state: "hidden",
       search: "sqlite",
     });
     expect(routeAfterFeedDeletion(DEFAULT_READER_ROUTE, DEFAULT_READER_ROUTE, 7)).toBeNull();

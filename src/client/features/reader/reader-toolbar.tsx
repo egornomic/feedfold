@@ -1,4 +1,5 @@
 import {
+    ArrowLeft,
     Check,
     ChevronDown,
     ChevronRight,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import {
     type FormEvent,
+    lazy,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -22,6 +24,7 @@ import {
 import {
     ARTICLE_SEARCH_MAX_LENGTH,
     type ArticleState,
+    type Feed,
     MARK_READ_AGE_DAYS,
     type MarkReadAgeDays,
     type ReadingMode,
@@ -32,8 +35,18 @@ import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter, useMotionPresence } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 
+const DropdownSelect = lazy(async () => ({
+    default: (await import("../../ui/dropdown")).DropdownSelect,
+}));
+
 interface ReaderToolbarProps {
     title: string;
+    hiddenFilter: {
+        feeds: Feed[];
+        feedId: number | null;
+        onFeedChange: (feedId: number | null) => void;
+        onBack: () => void;
+    } | null;
     articleState: ArticleState;
     unreadCount: number;
     searchInput: string;
@@ -64,6 +77,7 @@ const MARK_OLDER_READ_LABEL = "Mark older articles as read";
 
 export function ReaderToolbar({
     title,
+    hiddenFilter,
     articleState,
     unreadCount,
     searchInput,
@@ -138,17 +152,47 @@ export function ReaderToolbar({
             }`}
         >
             <div className="reader-title-row">
-                <IconButton
-                    label="Open navigation"
-                    onClick={() => setNavOpen(true)}
-                    className="menu-button"
-                    tooltip
-                >
-                    <MenuIcon aria-hidden="true" size={19} />
-                </IconButton>
+                {hiddenFilter ? (
+                    <IconButton
+                        label="Back to rules"
+                        onClick={hiddenFilter.onBack}
+                        className="rules-back-button"
+                        tooltip
+                    >
+                        <ArrowLeft aria-hidden="true" size={19} />
+                    </IconButton>
+                ) : (
+                    <IconButton
+                        label="Open navigation"
+                        onClick={() => setNavOpen(true)}
+                        className="menu-button"
+                        tooltip
+                    >
+                        <MenuIcon aria-hidden="true" size={19} />
+                    </IconButton>
+                )}
                 <div className="scope-title">
                     <h1>{title}</h1>
                 </div>
+                {hiddenFilter && hiddenFilter.feeds.length > 1 ? (
+                    <DropdownSelect
+                        className="hidden-feed-filter"
+                        ariaLabel="Filter by feed"
+                        value={String(hiddenFilter.feedId ?? "all")}
+                        options={[
+                            { value: "all", label: "All feeds" },
+                            ...hiddenFilter.feeds.map((feed) => ({
+                                value: String(feed.id),
+                                label: feed.title,
+                            })),
+                        ]}
+                        onChange={(value) =>
+                            hiddenFilter.onFeedChange(
+                                value === "all" ? null : Number(value),
+                            )
+                        }
+                    />
+                ) : null}
                 {showArticleStateSwitcher ? (
                     <fieldset className="segmented-control article-state-switcher">
                         <legend className="sr-only">Article filter</legend>

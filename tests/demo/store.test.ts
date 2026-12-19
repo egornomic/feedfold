@@ -87,6 +87,30 @@ describe("static demo data", () => {
     ).toHaveLength(1);
   });
 
+  it("shows why the demo hid a post and removes the reason when the rule changes", () => {
+    const store = new DemoStore(DEMO_NOW);
+    const article = store.article(10);
+    const feedId = article.feedId;
+    if (!feedId) throw new Error("Missing feed");
+    const rule = store.invoke("createRule", {
+      name: "Keep research",
+      feedId,
+      conditions: [{ field: "title", pattern: "research" }],
+      conditionOperator: "and",
+      action: "keep",
+    });
+    const search = { feedId, search: "solar-powered" };
+    expect(store.articles({ ...search, state: "all" }).articles).toEqual([]);
+    for (const filter of [search, { search: search.search }]) {
+      expect(store.articles({ ...filter, state: "hidden" }).articles).toEqual([
+        { ...article, hiddenByRuleIds: [rule.id] },
+      ]);
+    }
+    store.invoke("deleteRule", { id: rule.id });
+    expect(store.articles({ ...search, state: "hidden" }).articles).toEqual([]);
+    expect(store.articles({ ...search, state: "all" }).articles).toEqual([article]);
+  });
+
   it("explains which actions are unavailable without changing the demo session", async () => {
     await expect(demoApi.importOpml(new File(["<opml/>"], "feeds.opml"))).rejects.toThrow(
       "OPML import is unavailable in the demo.",
