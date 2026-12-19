@@ -12,14 +12,17 @@ import { useInterfaceState } from "../../app/session-state";
 import { Menu as BaseMenu } from "../../ui/menu";
 import type { ReaderDataMutations } from "../reader/reader-data";
 
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+});
+const relativeDateFormatter = new Intl.RelativeTimeFormat(undefined, {
+    numeric: "auto",
+    style: "short",
+});
+
 export function formatDate(value: string | null): string {
-    if (!value) {
-        return "Never";
-    }
-    return new Intl.DateTimeFormat(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-    }).format(new Date(value));
+    return value ? dateFormatter.format(new Date(value)) : "Never";
 }
 
 export function formatRelativeDate(value: string | null): string {
@@ -27,30 +30,26 @@ export function formatRelativeDate(value: string | null): string {
         return "Never";
     }
     const seconds = (new Date(value).getTime() - Date.now()) / 1000;
-    const formatter = new Intl.RelativeTimeFormat(undefined, {
-        numeric: "auto",
-        style: "short",
-    });
     if (Math.abs(seconds) < 60) {
-        return formatter.format(Math.round(seconds), "second");
+        return relativeDateFormatter.format(Math.round(seconds), "second");
     }
     const minutes = seconds / 60;
     if (Math.abs(minutes) < 60) {
-        return formatter.format(Math.round(minutes), "minute");
+        return relativeDateFormatter.format(Math.round(minutes), "minute");
     }
     const hours = minutes / 60;
     if (Math.abs(hours) < 24) {
-        return formatter.format(Math.round(hours), "hour");
+        return relativeDateFormatter.format(Math.round(hours), "hour");
     }
     const days = hours / 24;
     if (Math.abs(days) < 30) {
-        return formatter.format(Math.round(days), "day");
+        return relativeDateFormatter.format(Math.round(days), "day");
     }
     const months = days / 30;
     if (Math.abs(months) < 12) {
-        return formatter.format(Math.round(months), "month");
+        return relativeDateFormatter.format(Math.round(months), "month");
     }
-    return formatter.format(Math.round(months / 12), "year");
+    return relativeDateFormatter.format(Math.round(months / 12), "year");
 }
 
 export function formatRefreshInterval(minutes: number): string {
