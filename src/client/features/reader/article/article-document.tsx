@@ -20,6 +20,7 @@ import {
     triggerCenter,
 } from "../../../ui/motion";
 import type { FeedActionHandler } from "../../feeds/feed-management";
+import { useReadingProgress } from "../interaction/reading-progress";
 import {
     captureTextSelection,
     restoreTextSelection,
@@ -50,6 +51,7 @@ export function ArticleDocument({
     titleId,
     contentPlaceholder,
     expanded = false,
+    resumeReading,
     fullContentVisible,
     summaryState,
     translationState,
@@ -66,6 +68,7 @@ export function ArticleDocument({
     titleId: string;
     contentPlaceholder?: React.ReactNode;
     expanded?: boolean;
+    resumeReading: boolean;
     fullContentVisible: boolean;
     summaryState: ArticleSummaryViewState;
     translationState: ArticleTranslationViewState;
@@ -83,6 +86,13 @@ export function ArticleDocument({
     ) => void;
 }) {
     const documentRef = useRef<HTMLDivElement>(null);
+    useReadingProgress(
+        documentRef,
+        resumeReading,
+        article,
+        fullContentVisible,
+        onToggleFullContent,
+    );
     const reduced = Boolean(useReducedMotion());
     const menuRef = useRef<HTMLDivElement>(null);
     const [selectionMenu, setSelectionMenu] =

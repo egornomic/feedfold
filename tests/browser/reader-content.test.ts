@@ -12,6 +12,92 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  for (const mode of ["magazine", "expanded"] as const) {
+    it(`${mode}: resumes an opened article at the same paragraph after a reload and resize`, async () => {
+      const sample = seedReaderBacklog(database, `Long essay ${mode}`, 1);
+      const html = Array.from(
+        { length: 60 },
+        (_, i) => `<p>Section ${i}. ${"An essay with many lines of text. ".repeat(9)}</p>`,
+      ).join("");
+      const { id } = database.connection
+        .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
+        .get(html, sample.articles[0]?.title) as { id: number };
+      const page = await open(mode);
+      try {
+        await page.goto(`${origin}articles/${id}`);
+        const pane =
+          mode === "magazine" ? page.locator(".article-swipe-layer.is-active") : surface(page);
+        const paragraph = pane.locator(".article-content p").nth(28);
+        const offset = () =>
+          paragraph.evaluate((p) => {
+            const reader = p.closest(".article-swipe-layer, .expanded-stream");
+            if (!reader) throw new Error("Missing reader");
+            return Math.abs(p.getBoundingClientRect().top - reader.getBoundingClientRect().top);
+          });
+        await paragraph.evaluate((p) => p.scrollIntoView({ block: "start" }));
+        await expect.poll(offset).toBeLessThan(2);
+        await page.reload();
+        await paragraph.waitFor();
+        await expect.poll(offset).toBeLessThan(2);
+        await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+        await page.setViewportSize({ width: 420, height: 800 });
+        await page.goto(`${origin}articles/${id}`);
+        await paragraph.waitFor();
+        await expect.poll(offset).toBeLessThan(2);
+        await pane.evaluate((node) => {
+          node.scrollTop = 0;
+        });
+        await page.reload();
+        await paragraph.waitFor();
+        expect(await pane.evaluate((node) => node.scrollTop)).toBe(0);
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
+  it("resumes the full text after changing articles and clears the position at the end", async () => {
+    const sample = seedReaderBacklog(database, "Full essays", 2);
+    const full = "<p>Extracted paragraph.</p>".repeat(80);
+    database.connection
+      .prepare(
+        "UPDATE articles SET content_html = ?, extraction_status = 'complete' WHERE title = ?",
+      )
+      .run(full, sample.articles[0]?.title);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await page.getByRole("button", { name: `Open ${sample.articles[0]?.title}` }).click();
+      await page.getByRole("button", { name: /Show full article/ }).click();
+      const pane = page.locator(".article-swipe-layer.is-active");
+      const position = () => pane.evaluate((node) => node.scrollTop);
+      const paragraph = pane.getByText("Extracted paragraph.", { exact: true }).nth(24);
+      await paragraph.waitFor();
+      await pane.evaluate((node) => {
+        node.scrollTop = 1370;
+      });
+      const offset = () => paragraph.evaluate((p) => p.getBoundingClientRect().top);
+      const before = await offset();
+      await page.getByRole("button", { name: "Next article (J)", exact: true }).click();
+      await pane.getByText("Introduction 1.", { exact: true }).waitFor();
+      expect(await position()).toBe(0);
+      await page.getByRole("button", { name: "Previous article (K)", exact: true }).click();
+      await paragraph.waitFor();
+      await expect.poll(async () => Math.abs((await offset()) - before)).toBeLessThan(2);
+      await page.reload();
+      await paragraph.waitFor();
+      await expect.poll(async () => Math.abs((await offset()) - before)).toBeLessThan(2);
+      await pane.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+      });
+      await page.reload();
+      await pane.locator(".article-content").waitFor();
+      expect(await position()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps a missing thumbnail's placeholder on a quick return to a feed", async () => {
     const sample = seedReaderBacklog(database, "Photo updates", 2);
     const other = seedReaderBacklog(database, "Local updates", 1);

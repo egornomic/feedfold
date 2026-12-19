@@ -43,6 +43,31 @@ describe("theme preference", () => {
 });
 
 describe("account reader preferences", () => {
+  it("keeps reading positions separate for accounts and preserves saves from other tabs", () => {
+    const dom = new JSDOM("", { url: "https://feedfold.test" });
+    vi.stubGlobal("window", dom.window);
+    try {
+      const open = (id: string) => createReaderPreferencesStore(id).getState().progress;
+      const first = open("alice");
+      const second = open("alice");
+      const position = { block: 10, offset: 4, full: false };
+      first.save(1, position);
+      second.save(2, position);
+      expect(open("alice").get(1)).toMatchObject(position);
+      expect(open("bob").get(1)).toBeUndefined();
+      open("bob").save(1, position);
+      first.save(1, null);
+      expect(second.get(1)).toBeUndefined();
+      expect(first.get(2)).toMatchObject(position);
+      clearReaderPreferences("alice");
+      expect(open("alice").get(2)).toBeUndefined();
+      expect(open("bob").get(1)).toMatchObject(position);
+    } finally {
+      vi.unstubAllGlobals();
+      dom.window.close();
+    }
+  });
+
   it("restores every saved choice before the first render", () => {
     const dom = new JSDOM("", { url: "https://feedfold.test" });
     try {

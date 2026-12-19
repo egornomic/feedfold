@@ -107,6 +107,9 @@ export function ReaderWorkspace({
         }
     }, [bootstrap.feeds, route.navigate, route.route]);
 
+    const contentLoaded =
+        queue.activeArticle !== null &&
+        queue.fullContentLoadedIds.current.has(queue.activeArticle.id);
     const readerPath = appRoutePath(displayedReaderRoute);
     const { keyboardFocus, clearKeyboardFocus } = articleActions;
     const returningToQueue =
@@ -300,6 +303,7 @@ export function ReaderWorkspace({
                             onToggleSave={articleActions.toggleSave}
                         />
                         <ReaderPane
+                            readerOpen={readerOpen}
                             article={queue.activeArticle}
                             previousArticle={
                                 readerOpen
@@ -325,12 +329,7 @@ export function ReaderWorkspace({
                                     : undefined
                             }
                             onFocusHeading={clearKeyboardFocus}
-                            contentLoaded={
-                                queue.activeArticle !== null &&
-                                queue.fullContentLoadedIds.current.has(
-                                    queue.activeArticle.id,
-                                )
-                            }
+                            contentLoaded={contentLoaded}
                             contentError={
                                 queue.activeArticle
                                     ? (articleEnrichment.articleContentErrors.get(
@@ -411,6 +410,7 @@ export function ReaderWorkspace({
                     </>
                 ) : (
                     <ExpandedStream
+                        resumeReading={readerOpen && contentLoaded}
                         enabled={!queue.loading}
                         loadMoreError={queue.loadMoreError}
                         key={`expanded:${route.routedArticleId ?? readerPath}`}

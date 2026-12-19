@@ -31,6 +31,7 @@ function accountStorageKey(userId: string, setting: string): string {
 export function clearReaderPreferences(userId: string): void {
     window.localStorage.removeItem(STARTUP_APPEARANCE_KEY);
     for (const setting of [
+        "reading-progress",
         "reading-mode",
         "theme",
         "color-palette-light",
@@ -98,7 +99,30 @@ export function applyReaderAppearance(
     return () => colorScheme.removeEventListener("change", apply);
 }
 
+interface ReadingPosition {
+    id: number;
+    full: boolean;
+    block: number;
+    offset: number;
+}
+
+function createReadingProgress(storage: Storage, key: string) {
+    const read = (): ReadingPosition[] =>
+        JSON.parse(storage.getItem(key) ?? "[]");
+    return {
+        get: (id: number) => read().find((item) => item.id === id),
+        save(id: number, position: Omit<ReadingPosition, "id"> | null) {
+            const recent = read().filter((item) => item.id !== id);
+            if (position) {
+                recent.unshift({ id, ...position });
+            }
+            storage.setItem(key, JSON.stringify(recent.slice(0, 100)));
+        },
+    };
+}
+
 interface ReaderPreferencesState {
+    progress: ReturnType<typeof createReadingProgress>;
     readingMode: ReadingMode;
     theme: Theme;
     colorPalettes: ColorPalettes;
@@ -183,6 +207,10 @@ export function createReaderPreferencesStore(
 ) {
     const store = createStore<ReaderPreferencesState>((set) => ({
         ...storedPreferences(userId, storage),
+        progress: createReadingProgress(
+            storage,
+            accountStorageKey(userId, "reading-progress"),
+        ),
         setShowUnreadCounts: (showUnreadCounts) => set({ showUnreadCounts }),
         setReadingMode: (readingMode) => set({ readingMode }),
         setTheme: (theme) => set({ theme }),

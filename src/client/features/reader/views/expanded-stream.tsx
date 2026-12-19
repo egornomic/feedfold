@@ -13,6 +13,7 @@ import { VirtualArticles } from "./virtual-articles";
 
 export function ExpandedStream({
     enabled,
+    resumeReading,
     loadMoreError,
     articles,
     activeId,
@@ -42,6 +43,7 @@ export function ExpandedStream({
     onFilterSelection,
 }: {
     enabled: boolean;
+    resumeReading: boolean;
     loadMoreError: boolean;
     articles: Article[];
     activeId: number | null;
@@ -126,6 +128,7 @@ export function ExpandedStream({
                     </div>
                     <ArticleDocument
                         expanded
+                        resumeReading={resumeReading}
                         article={article}
                         titleId={`expanded-${article.id}-title`}
                         fullContentVisible={fullContentVisibleIds.has(
