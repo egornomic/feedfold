@@ -56,6 +56,7 @@ export interface ArticleQueueController {
     expandedKeyboardTargetId: number | null;
     queryRevision: number;
     fullContentLoadedIds: React.RefObject<Set<number>>;
+    openingArticleIds: React.RefObject<Set<number>>;
     loadArticles: () => Promise<void>;
     refreshQueue: () => Promise<void>;
     loadOlderArticles: () => Promise<Article[]>;
@@ -144,6 +145,7 @@ export function useArticleQueue({
     >(route.routedArticleId);
     const [queryRevision, setQueryRevision] = useState(0);
     const fullContentLoadedIds = useRef(new Set<number>());
+    const openingArticleIds = useRef(new Set<number>());
     const contextReturn = useRef<
         (ContextArticleReturn & { route: ReaderRoute }) | null
     >(null);
@@ -187,7 +189,8 @@ export function useArticleQueue({
             !article ||
             article.id !== route.routedArticleId ||
             changingCounters ||
-            appliedDetail.current === article
+            (appliedDetail.current === article &&
+                fullContentLoadedIds.current.has(article.id))
         ) {
             return;
         }
@@ -295,6 +298,13 @@ export function useArticleQueue({
                 : null;
         reconcileArticleStates(candidates);
         const current = getArticles();
+        const prepared = new Map(
+            current
+                .filter((article) =>
+                    fullContentLoadedIds.current.has(article.id),
+                )
+                .map((article) => [article.id, article]),
+        );
         // Background deliveries retain the reading queue; explicit changes
         // apply its new contents and order.
         const reading =
@@ -320,11 +330,8 @@ export function useArticleQueue({
             reading && (sameQueue || anchor === null)
                 ? appendUnseenArticles(retained, matchingCandidates).articles
                 : matchingCandidates.map((article) => {
-                      const complete = current.find(
-                          (item) => item.id === article.id,
-                      );
-                      return complete &&
-                          fullContentLoadedIds.current.has(article.id)
+                      const complete = prepared.get(article.id);
+                      return complete
                           ? {
                                 ...complete,
                                 isRead: article.isRead,
@@ -341,11 +348,18 @@ export function useArticleQueue({
                 ),
             });
         }
-        if (readingMode === "expanded") {
-            for (const article of candidates) {
-                fullContentLoadedIds.current.add(article.id);
-            }
-        }
+        // A returning feed can contain fresh summaries for previously opened
+        // articles. Only the bodies carried into this queue are ready to show.
+        fullContentLoadedIds.current = new Set(
+            next
+                .filter(
+                    (article) =>
+                        readingMode === "expanded" ||
+                        prepared.has(article.id) ||
+                        article.id === detail.data?.id,
+                )
+                .map((article) => article.id),
+        );
         applied.current = {
             key: requestKey,
             data: pages.data,
@@ -591,6 +605,7 @@ export function useArticleQueue({
         expandedKeyboardTargetId,
         queryRevision,
         fullContentLoadedIds,
+        openingArticleIds,
         loadArticles,
         refreshQueue,
         loadOlderArticles,

@@ -474,7 +474,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.goto(`${origin}feeds/${sample.feed.id}/all`);
       await page.locator(".expanded-article").first().waitFor();
       await page.route(
-        /\/api\/articles\/\d+\/state$/,
+        /\/api\/articles\/(?:\d+\/state|mark-read)$/,
         async (route) => {
           await pending.promise;
           await route.continue();

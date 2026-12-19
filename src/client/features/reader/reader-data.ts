@@ -90,11 +90,11 @@ export function useReaderData() {
                 throw error;
             }
         },
-        onSettled: (_data, _error, { interrupted }) => {
+        onSettled: (_data, error, { interrupted }) => {
             for (const queryKey of interrupted) {
                 void client.invalidateQueries({ queryKey, exact: true });
             }
-            if (client.isMutating({ mutationKey: counterMutationKey }) === 1) {
+            if (error) {
                 void client.invalidateQueries({
                     queryKey: readerKeys.bootstrap,
                 });
@@ -159,7 +159,8 @@ export function useReaderData() {
                     }
                     return (
                         query.queryKey[1] !== "article" ||
-                        changed.has(query.queryKey[2] as number)
+                        (query.state.data !== undefined &&
+                            changed.has(query.queryKey[2] as number))
                     );
                 };
                 const interrupted = client
@@ -167,10 +168,7 @@ export function useReaderData() {
                     .findAll({
                         queryKey: readerKeys.all,
                         fetchStatus: "fetching",
-                        predicate: (query) =>
-                            (query.queryKey[1] === "articles" ||
-                                query.queryKey[1] === "article") &&
-                            replaced(query),
+                        predicate: replaced,
                     })
                     .map((query) => query.queryKey);
                 // Cancel stale deliveries before applying the immediate article and count changes.
@@ -187,6 +185,14 @@ export function useReaderData() {
                         // A queued action starts from the preceding action's
                         // committed or restored state.
                         if (queued) {
+                            // Preserve a refresh requested by a different tab
+                            // before the next optimistic update clears it.
+                            if (
+                                client.getQueryState(readerKeys.bootstrap)
+                                    ?.isInvalidated
+                            ) {
+                                interrupted.push(readerKeys.bootstrap);
+                            }
                             rollback = optimistic?.();
                         }
                         return request();

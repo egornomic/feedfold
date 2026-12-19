@@ -32,6 +32,89 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("shows the full article when returning to its feed after reading another feed", async () => {
+    const first = seedReaderBacklog(database, "Return visit", 5);
+    const second = seedReaderBacklog(database, "Other feed", 2);
+    const page = await openFeed(context, first.feed.id);
+    const button = page.getByRole("button", { name: "Open Return visit 0002", exact: true });
+    const body = page.locator(".article-swipe-layer.is-active .article-content");
+    try {
+      await button.click();
+      await body.getByText("Introduction 2.").waitFor();
+      await page.getByRole("button", { name: "Back to articles", exact: true }).click();
+      await button.waitFor();
+      await page
+        .locator(`button.feed-nav-item[data-management-feed-id="${second.feed.id}"]`)
+        .click();
+      await page.getByText("Other feed 0000", { exact: true }).waitFor();
+      await page.goBack();
+      await button.click();
+      await body.getByText("Introduction 2.").waitFor();
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("downloads an unread article once and keeps its text while marking it read", async () => {
+    const { feed } = seedReaderBacklog(database, "First opening", 7);
+    const page = await openFeed(context, feed.id);
+    const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
+      .articles[3];
+    if (!article) throw new Error("Missing unread article");
+    const detail = `/api/articles/${article.id}`;
+    const bodies: string[] = [];
+    const gate = Promise.withResolvers<void>();
+    try {
+      await page.route(`**${detail}`, async (route) => {
+        await gate.promise;
+        await route.continue();
+      });
+      page.on("response", (response) => {
+        const path = new URL(response.url()).pathname;
+        if (path === detail || path === `${detail}/state`) bodies.push(path);
+      });
+      await page.getByRole("button", { name: `Open ${article.title}`, exact: true }).click();
+      await page
+        .locator(".article-swipe-layer.is-active .article-content")
+        .getByText("Introduction 3.")
+        .waitFor();
+      gate.resolve();
+      expect(database.articles.getArticle(1, article.id)?.isRead).toBe(true);
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: `Mark ${article.title} as unread`, exact: true })
+        .waitFor();
+      expect(bodies).toHaveLength(1);
+    } finally {
+      gate.resolve();
+      await page.close();
+    }
+  });
+
+  it("still opens the full text and preserves the unread count if the read update fails", async () => {
+    const { feed } = seedReaderBacklog(database, "Interrupted update", 5);
+    const page = await openFeed(context, feed.id);
+    try {
+      const before = await unreadCount(page);
+      await page.route(/\/api\/articles\/\d+\/state$/, (route) => route.abort());
+      await page.getByRole("button", { name: "Open Interrupted update 0003", exact: true }).click();
+      await page
+        .locator(".article-swipe-layer.is-active .article-content")
+        .getByText("Introduction 3.")
+        .waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: "Mark Interrupted update 0003 as read", exact: true })
+        .waitFor();
+      expect(await unreadCount(page)).toBe(before);
+      expect(
+        database.articles.listArticlePage(1, { feedId: feed.id, state: "unread" }).articles,
+      ).toHaveLength(5);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("loads the requested feed during sign-in checks and waits for confirmation to show it", async () => {
     const { feed } = seedReaderBacklog(database, "Returning reader", 3);
     const page = await openFeed(context, feed.id);
@@ -262,8 +345,7 @@ describe("reader state across devices and tabs", () => {
       await page.getByRole("button", { name: `Mark ${first.title} as read`, exact: true }).click();
       await saved;
       await page.waitForTimeout(500);
-      // The completed change refreshes its counts once; an echoed server event would reload the list too.
-      expect(reloads.filter((url) => url.includes("/api/articles?"))).toEqual([]);
+      expect(reloads).toEqual([]);
     } finally {
       await page.close();
     }
