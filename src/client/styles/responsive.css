@@ -1145,6 +1145,9 @@
         color: CanvasText;
     }
 
+    .unread-dot {
+        background: CanvasText;
+    }
     .status-dot {
         border: 1px solid CanvasText;
     }
