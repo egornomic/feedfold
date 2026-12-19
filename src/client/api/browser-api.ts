@@ -41,9 +41,21 @@ export function createBrowserRequest(
         let body = requestBody;
         const aiProvider = options?.aiProvider;
         const account = accountId;
-        const device = account
-            ? await aiDevice(account).catch(() => null)
-            : null;
+        const endSession =
+            operation === "logout" || operation === "deleteAccount";
+        // Opening the AI vault would put an IndexedDB transaction in front
+        // of every feed and article request.
+        const needsDevice =
+            endSession ||
+            operation === "bootstrap" ||
+            operation === "updateAiFeature" ||
+            operation === "saveAiProviderKey" ||
+            operation === "deleteAiProviderKey" ||
+            aiProvider != null;
+        const device =
+            account && needsDevice
+                ? await aiDevice(account).catch(() => null)
+                : null;
         const headers = new Headers({ [READER_TAB_HEADER]: readerTabId });
         if (account) {
             headers.set("X-Feedfold-Account", account);
@@ -126,10 +138,7 @@ export function createBrowserRequest(
             }
             return result;
         } finally {
-            if (
-                (operation === "logout" || operation === "deleteAccount") &&
-                account
-            ) {
+            if (endSession && account) {
                 accountId = null;
                 if (device) {
                     await forgetAiDevice(account);
