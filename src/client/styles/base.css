@@ -305,6 +305,11 @@ kbd {
     white-space: nowrap;
 }
 
+kbd .command-key {
+    font-family: system-ui;
+    margin-inline-end: var(--space-2);
+}
+
 .primary-button,
 .danger-button,
 .secondary-button,

@@ -1,6 +1,14 @@
 import type { MouseEventHandler, ReactNode } from "react";
 
 export function Kbd({ children }: { children: ReactNode }) {
+    if (typeof children === "string" && children.startsWith("⌘")) {
+        return (
+            <kbd>
+                <span className="command-key">⌘</span>
+                {children.slice(1)}
+            </kbd>
+        );
+    }
     return <kbd>{children}</kbd>;
 }
 
