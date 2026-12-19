@@ -143,7 +143,7 @@
     color: inherit;
     font-size: var(--type-meta);
     font-variant-numeric: tabular-nums;
-    text-align: left;
+    text-align: right;
 }
 
 .nav-count + kbd {
