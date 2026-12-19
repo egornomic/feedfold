@@ -12,16 +12,21 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
-  for (const mode of ["magazine", "expanded"] as const) {
-    it(`${mode}: resumes an opened article at the same paragraph after a reload and resize`, async () => {
-      const sample = seedReaderBacklog(database, `Long essay ${mode}`, 1);
-      const html = Array.from(
+  for (const [mode, context, start, end] of [
+    ["magazine", "plain text", "", ""],
+    ["expanded", "plain text", "", ""],
+    ["magazine", "nested list", "<ul><li>Intro<ul><li>", "</li></ul></li></ul>"],
+    ["magazine", "table", "<table><tr><td>", "</td></tr></table>"],
+  ] as const) {
+    it(`${mode}: resumes an opened article at the same paragraph in ${context} after a reload and resize`, async () => {
+      const sample = seedReaderBacklog(database, `Long essay ${mode} ${context}`, 1);
+      const paragraphs = Array.from(
         { length: 60 },
         (_, i) => `<p>Section ${i}. ${"An essay with many lines of text. ".repeat(9)}</p>`,
       ).join("");
       const { id } = database.connection
         .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
-        .get(html, sample.articles[0]?.title) as { id: number };
+        .get(start + paragraphs + end, sample.articles[0]?.title) as { id: number };
       const page = await open(mode);
       try {
         await page.goto(`${origin}articles/${id}`);

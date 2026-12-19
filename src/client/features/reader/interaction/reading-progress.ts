@@ -92,14 +92,23 @@ export function useReadingProgress(
                 progress.save(id, null);
                 return;
             }
-            const edge = pane.getBoundingClientRect().top;
+            const viewport = pane.getBoundingClientRect();
             const elements = blocks(root);
-            const block = Array.from(elements).findIndex(
-                (element) => element.getBoundingClientRect().bottom > edge,
-            );
-            const offset = elements[block]
-                ? edge - elements[block].getBoundingClientRect().top
-                : top;
+            let block = -1;
+            let offset = top;
+            // Document order puts a list item or table before its paragraphs.
+            // Descend into its first visible child, keeping the parent as fallback.
+            for (const [index, element] of elements.entries()) {
+                const parent = elements[block];
+                if (parent && !parent.contains(element)) {
+                    break;
+                }
+                const rect = element.getBoundingClientRect();
+                if (rect.bottom > viewport.top && rect.top < viewport.bottom) {
+                    block = index;
+                    offset = viewport.top - rect.top;
+                }
+            }
             progress.save(id, { full, block, offset });
         };
         const schedule = () => {
