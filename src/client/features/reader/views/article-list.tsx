@@ -23,8 +23,12 @@ function ArticleListThumbnail({
     imageUrl: string | null;
     first: boolean;
 }) {
-    const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
-        "loading",
+    const client = useQueryClient();
+    const retryKey = ["thumbnail-retry", imageUrl];
+    const [status, setStatus] = useState<"loading" | "loaded" | "failed">(() =>
+        imageUrl && (client.getQueryData<number>(retryKey) ?? 0) > Date.now()
+            ? "failed"
+            : "loading",
     );
 
     if (imageUrl && status !== "failed") {
@@ -39,7 +43,11 @@ function ArticleListThumbnail({
                 decoding="async"
                 data-status={status}
                 onLoad={() => setStatus("loaded")}
-                onError={() => setStatus("failed")}
+                onError={() => {
+                    // Scrolling or reopening a list remounts its thumbnails.
+                    client.setQueryData(retryKey, Date.now() + 30_000);
+                    setStatus("failed");
+                }}
             />
         );
     }
