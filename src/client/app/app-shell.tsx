@@ -24,7 +24,7 @@ import type {
     SessionUser,
 } from "../../shared/types";
 import { errorMessage } from "../api/api";
-import { articlePagesQuery, counterMutationKey } from "../api/query";
+import { articlePagesQuery } from "../api/query";
 import { SessionLoading } from "../features/auth/auth";
 import type { FeedActionHandler } from "../features/feeds/feed-management";
 import { folderPathLabel } from "../features/feeds/folder-hierarchy";
@@ -32,7 +32,10 @@ import { Sidebar } from "../features/navigation/sidebar";
 import { useArticleActions } from "../features/reader/article-actions";
 import { useArticleEnrichment } from "../features/reader/article-enrichment";
 import { useArticleQueue } from "../features/reader/article-queue";
-import { useReaderData } from "../features/reader/reader-data";
+import {
+    counterMutationsForFeed,
+    useReaderData,
+} from "../features/reader/reader-data";
 import {
     filterRuleName,
     readerPageQuery,
@@ -231,6 +234,21 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     const { current, selectScope: selectRoute, readerRoute } = route;
     const client = useQueryClient();
     const onIntent = usePreloadOnIntent();
+    const prepareScope = useCallback(
+        (target: ReaderRoute, speculative: boolean) => {
+            const query = readerPageQuery(target, readingMode);
+            if (client.isMutating(counterMutationsForFeed(query.feedId))) {
+                return;
+            }
+            const options = articlePagesQuery(query);
+            if (!client.getQueryData(options.queryKey)) {
+                void client.prefetchInfiniteQuery(
+                    speculative ? { ...options, retry: false } : options,
+                );
+            }
+        },
+        [client, readingMode],
+    );
     const selectScope = useCallback(
         (
             feedId: number | null,
@@ -247,10 +265,11 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 setNavOpen(false);
                 return;
             }
+            prepareScope(nextRoute, false);
             selectRoute(feedId, folderId, state);
             setNavOpen(false);
         },
-        [current, readerRoute.search, selectRoute, setNavOpen],
+        [current, prepareScope, readerRoute.search, selectRoute, setNavOpen],
     );
     const scopeButton = useCallback(
         (
@@ -258,29 +277,20 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             folderId: number | null,
             state: ArticleState = "unread",
         ) => ({
-            ...onIntent(() => {
-                if (client.isMutating({ mutationKey: counterMutationKey })) {
-                    return;
-                }
-                const target = readerRouteForSelection(
-                    state,
-                    feedId,
-                    folderId,
-                    readerRoute.search,
-                );
-                const options = articlePagesQuery(
-                    readerPageQuery(target, readingMode),
-                );
-                if (!client.getQueryData(options.queryKey)) {
-                    void client.prefetchInfiniteQuery({
-                        ...options,
-                        retry: false,
-                    });
-                }
-            }),
+            ...onIntent(() =>
+                prepareScope(
+                    readerRouteForSelection(
+                        state,
+                        feedId,
+                        folderId,
+                        readerRoute.search,
+                    ),
+                    true,
+                ),
+            ),
             onClick: () => selectScope(feedId, folderId, state),
         }),
-        [client, onIntent, readerRoute.search, readingMode, selectScope],
+        [onIntent, prepareScope, readerRoute.search, selectScope],
     );
 
     const navigateTo = useCallback(

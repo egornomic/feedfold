@@ -1,4 +1,5 @@
 import {
+    type MutationFilters,
     type Query,
     type QueryKey,
     useIsMutating,
@@ -7,7 +8,11 @@ import {
     useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { BootstrapData } from "../../../shared/types.js";
+import type {
+    Article,
+    ArticleQuery,
+    BootstrapData,
+} from "../../../shared/types.js";
 import { api } from "../../api/api.js";
 import {
     bootstrapQuery,
@@ -31,6 +36,26 @@ export type ReaderDataMutations = Pick<
     | "updateRule"
     | "deleteRule"
 >;
+
+interface CounterMutation {
+    feedIds: Set<number | null>;
+    request: () => Promise<unknown>;
+    rollback: (() => void) | undefined;
+    interrupted: QueryKey[];
+}
+
+// An individual feed can load while another feed is updating. Combined
+// views may include the changed articles and must wait for their new state.
+export function counterMutationsForFeed(
+    feedId?: number | null,
+): MutationFilters {
+    return {
+        mutationKey: counterMutationKey,
+        predicate: ({ state }) =>
+            feedId == null ||
+            (state.variables as CounterMutation).feedIds.has(feedId),
+    };
+}
 
 export function useReaderData() {
     const client = useQueryClient();
@@ -75,14 +100,7 @@ export function useReaderData() {
     const { mutateAsync: counterMutation } = useMutation({
         mutationKey: counterMutationKey,
         scope: { id: "article-state" },
-        mutationFn: async ({
-            request,
-            rollback,
-        }: {
-            request: () => Promise<unknown>;
-            rollback: (() => void) | undefined;
-            interrupted: QueryKey[];
-        }) => {
+        mutationFn: async ({ request, rollback }: CounterMutation) => {
             try {
                 return await request();
             } catch (error) {
@@ -148,18 +166,26 @@ export function useReaderData() {
                 }
             },
             runCounterMutation: async <T>(
-                cancelArticleIds: readonly number[],
+                articles: readonly Pick<Article, "id" | "feedId">[],
                 request: () => Promise<T>,
                 optimistic?: () => () => void,
+                keepDownload = false,
             ): Promise<T> => {
-                const changed = new Set(cancelArticleIds);
+                const feedIds = new Set(
+                    articles.map((article) => article.feedId),
+                );
+                const changed = new Set(
+                    keepDownload ? [] : articles.map((article) => article.id),
+                );
                 // Appending a page preserves the current pages. Let that
                 // download and unrelated article preloads finish.
                 const replaced = (query: Query) => {
                     if (query.queryKey[1] === "articles") {
+                        const { feedId } = query.queryKey[2] as ArticleQuery;
                         return (
+                            (feedId === undefined || feedIds.has(feedId)) &&
                             query.state.fetchMeta?.fetchMore?.direction !==
-                            "forward"
+                                "forward"
                         );
                     }
                     return (
@@ -184,6 +210,7 @@ export function useReaderData() {
                     client.isMutating({ mutationKey: counterMutationKey }) > 0;
                 let rollback = queued ? undefined : optimistic?.();
                 return (await counterMutation({
+                    feedIds,
                     request: async () => {
                         await cancelled;
                         // A queued action starts from the preceding action's

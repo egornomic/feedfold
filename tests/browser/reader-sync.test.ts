@@ -32,6 +32,36 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("opens another feed while the previous feed is marking an article read", async () => {
+    const source = seedReaderBacklog(database, "First destination", 3);
+    const target = seedReaderBacklog(database, "Next destination", 3);
+    const page = await openFeed(context, source.feed.id);
+    const pending = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    try {
+      await page.route(/\/api\/articles\/(?:\d+\/state|mark-read)$/, async (route) => {
+        pending.resolve();
+        await release.promise;
+        await route.continue();
+      });
+      await page.getByRole("button", { name: "Open First destination 0000", exact: true }).click();
+      await pending.promise;
+      const select = (feedId: number) =>
+        page.locator(`button.feed-nav-item[data-management-feed-id="${feedId}"]`).click();
+      await select(target.feed.id);
+      await page.getByText("Next destination 0000", { exact: true }).waitFor();
+      const finished = page.waitForResponse(/\/api\/articles\/(?:\d+\/state|mark-read)$/);
+      release.resolve();
+      await (await finished).finished();
+      await select(source.feed.id);
+      await page.getByText("First destination 0001", { exact: true }).waitFor();
+      expect(await page.getByText("First destination 0000", { exact: true }).count()).toBe(0);
+    } finally {
+      release.resolve();
+      await page.close();
+    }
+  });
+
   it("prepares a feed and article on hover without navigating or marking anything read", async () => {
     const first = seedReaderBacklog(database, "Current feed", 2);
     const { feed } = seedReaderBacklog(database, "Prepared feed", 6);

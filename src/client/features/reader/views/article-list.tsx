@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Star } from "lucide-react";
 import { useCallback, useState } from "react";
 import type { Article } from "../../../../shared/types";
-import { articleQuery, counterMutationKey } from "../../../api/query";
+import { articleQuery } from "../../../api/query";
 import { usePreloadOnIntent } from "../../../ui/loading";
 import { shouldShowArticleDescription } from "../article/article-content";
 import {
@@ -13,6 +13,7 @@ import {
 import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
 import { LinkifiedText } from "../article/linkified-text";
+import { counterMutationsForFeed } from "../reader-data";
 import { VirtualArticles } from "./virtual-articles";
 
 function ArticleListThumbnail({
@@ -146,9 +147,9 @@ export function ArticleList({
                         }
                         {...onIntent(() => {
                             if (
-                                !client.isMutating({
-                                    mutationKey: counterMutationKey,
-                                })
+                                !client.isMutating(
+                                    counterMutationsForFeed(article.feedId),
+                                )
                             ) {
                                 void client.prefetchQuery({
                                     ...articleQuery(article.id),

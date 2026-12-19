@@ -89,7 +89,7 @@ export function useArticleActions({
             }
             try {
                 const result = await dataResource.runCounterMutation(
-                    keepDownload ? [] : ids,
+                    candidates,
                     () => request(ids),
                     () => {
                         const rollback = updateReaderArticleStates(
@@ -112,6 +112,7 @@ export function useArticleActions({
                             rollback();
                         };
                     },
+                    keepDownload,
                 );
                 // Feed-backed articles already updated their counts locally.
                 // Reconcile saved-only articles and partial changes with the server.

@@ -17,12 +17,7 @@ import {
 import { appRoutePath, type ReaderRoute } from "../../../shared/app-routes";
 import type { Article, ReadingMode } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
-import {
-    articlePagesQuery,
-    articleQuery,
-    counterMutationKey,
-    readerKeys,
-} from "../../api/query";
+import { articlePagesQuery, articleQuery, readerKeys } from "../../api/query";
 import type { AppRouteController } from "../../app/route";
 import { useDelayedPending } from "../../ui/loading";
 import { updateReaderArticleStates } from "./article-state";
@@ -30,6 +25,7 @@ import {
     articlesWithContextReturn,
     type ContextArticleReturn,
 } from "./contextual-filter";
+import { counterMutationsForFeed } from "./reader-data";
 import {
     appendUnseenArticles,
     articleMatchesState,
@@ -99,8 +95,6 @@ export function useArticleQueue({
     const client = useQueryClient();
     const [reloadRevision, setReloadRevision] = useState(0);
     const reconciliationRevision = mutationRevision + reloadRevision;
-    const changingCounters =
-        useIsMutating({ mutationKey: counterMutationKey }) > 0;
     const { data: articles = [] } = useQuery<Article[]>({
         queryKey: readerKeys.queue,
         initialData: [] as Article[],
@@ -165,11 +159,17 @@ export function useArticleQueue({
     const appliedDetail = useRef<Article | null>(null);
     const previousRouteKind = useRef(route.route.kind);
 
+    const request = readerPageQuery(route.readerRoute, readingMode, anchor);
+    const changingCounters =
+        useIsMutating(
+            counterMutationsForFeed(
+                route.routedArticleId === null ? request.feedId : null,
+            ),
+        ) > 0;
     const detail = useQuery({
         ...articleQuery(route.routedArticleId ?? 0),
         enabled: enabled && route.routedArticleId !== null && !changingCounters,
     });
-    const request = readerPageQuery(route.readerRoute, readingMode, anchor);
     const options = articlePagesQuery(request);
     const requestKey = JSON.stringify(options.queryKey);
     const pages = useInfiniteQuery({
