@@ -194,22 +194,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         route.pending,
         appRoutePath(route.current()),
     );
-    const articlePending =
-        queue.readingMode === "magazine" &&
-        route.routedArticleId !== null &&
-        !queue.fullContentLoadedIds.current.has(route.routedArticleId) &&
-        !articleEnrichment.articleContentErrors.has(route.routedArticleId);
-    const showArticleLoading = useDelayedPending(
-        articlePending,
-        route.routedArticleId,
-    );
-    const readerWasOpen = useRef(false);
-    const readerOpen =
-        route.routedArticleId !== null &&
-        (readerWasOpen.current || !articlePending || showArticleLoading);
-    useLayoutEffect(() => {
-        readerWasOpen.current = readerOpen;
-    }, [readerOpen]);
+    const readerOpen = route.routedArticleId !== null;
     const displayedReaderRoute =
         route.route.kind === "reader" && !queue.showLoading && !queue.error
             ? (queue.loadedReaderRoute ?? route.readerRoute)
@@ -532,13 +517,9 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     }
 
     const selectedFeedId =
-        displayedReaderRoute.scope === "feed"
-            ? displayedReaderRoute.scopeId
-            : null;
+        route.readerRoute.scope === "feed" ? route.readerRoute.scopeId : null;
     const selectedFolderId =
-        displayedReaderRoute.scope === "folder"
-            ? displayedReaderRoute.scopeId
-            : null;
+        route.readerRoute.scope === "folder" ? route.readerRoute.scopeId : null;
     return (
         <div
             className={
@@ -561,7 +542,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 user={user}
                 localApp={isDesktopApp()}
                 sourceUrl={DEMO_SOURCE_URL}
-                currentState={displayedReaderRoute.state}
+                currentState={route.readerRoute.state}
                 selectedFeedId={selectedFeedId}
                 selectedFolderId={selectedFolderId}
                 currentView={route.view}

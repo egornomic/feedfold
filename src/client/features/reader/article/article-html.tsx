@@ -87,12 +87,15 @@ export const ArticleHtml = memo(function ArticleHtml({
             ) {
                 continue;
             }
+            // A linked image can be one of several inline images in the
+            // same paragraph. Only reserve a photo-sized box for a block.
+            const wrapper = image.closest("a") ?? image;
             if (
                 !image.hasAttribute("height") &&
-                (image === template.content.firstElementChild ||
+                (wrapper.parentNode === template.content ||
                     image.closest("figure") ||
-                    (image.parentElement?.firstElementChild === image &&
-                        !image.parentElement.textContent?.trim()))
+                    (wrapper.parentElement?.childElementCount === 1 &&
+                        !wrapper.parentElement.textContent?.trim()))
             ) {
                 image.dataset.pendingSize = "";
                 const clearSize = () =>

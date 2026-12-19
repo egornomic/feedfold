@@ -736,7 +736,7 @@ export function ReaderPane({
                         retry={() => onRetryContent(surface.article)}
                     />
                 ) : (
-                    <ArticleContentSkeleton />
+                    showContentLoading && <ArticleContentSkeleton />
                 )
             }
             fullContentVisible={surface.fullContentVisible}

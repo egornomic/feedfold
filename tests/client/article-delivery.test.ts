@@ -288,9 +288,15 @@ describe("live article delivery", () => {
       );
       const readerContent = () => container.querySelector(".article-swipe-layer.is-active");
       expect(readerContent()?.textContent).not.toContain("Starting article summary");
-      expect(readerContent()?.querySelector('[aria-label="Loading article"]')).not.toBeNull();
-      // Opening marks the article read, replacing the older content request with a fresh one.
-      await waitFor("content fetched after marking read", () => initialContentRequests === 2);
+      await waitFor("loading indicator while the first article is pending", () =>
+        Boolean(readerContent()?.querySelector('[aria-label="Loading article"]')),
+      );
+      await waitFor(
+        "the first article to be read before its content arrives",
+        () =>
+          database.articles.listArticlePage(TEST_USER_ID, { state: "unread" }).articles.length ===
+          1,
+      );
       await act(async () => releaseInitialContent());
       await waitFor(
         "formatted article content",
@@ -299,6 +305,7 @@ describe("live article delivery", () => {
           "Formatted opening",
       );
       expect(readerContent()?.querySelectorAll(".article-content p")).toHaveLength(2);
+      expect(initialContentRequests).toBe(1);
       expect(readerContent()?.querySelector('[aria-label="Loading article"]')).toBeNull();
       expect(nextArticleButton(container).disabled).toBe(false);
 
