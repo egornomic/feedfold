@@ -186,7 +186,10 @@ export function matchAppRoute(
         segments.length === 3
     ) {
         const id = positiveId(segments[1]);
-        const state = articleState(segments[2]);
+        const state =
+            segments[0] === "feeds" && segments[2] === "hidden"
+                ? "hidden"
+                : articleState(segments[2]);
         if (id !== null && state) {
             return readerRoute(
                 segments[0] === "feeds" ? "feed" : "folder",
@@ -237,9 +240,17 @@ export function routeAfterFeedDeletion(
     readerRoute: ReaderRoute,
     feedId: number,
 ): ReaderRoute | null {
-    const nextRoute =
+    const nextRoute: ReaderRoute =
         readerRoute.scope === "feed" && readerRoute.scopeId === feedId
-            ? { ...readerRoute, scope: "all" as const, scopeId: null }
+            ? {
+                  ...readerRoute,
+                  scope: "all",
+                  scopeId: null,
+                  state:
+                      readerRoute.state === "hidden"
+                          ? "unread"
+                          : readerRoute.state,
+              }
             : readerRoute;
     if (currentRoute.kind === "article") {
         return nextRoute;

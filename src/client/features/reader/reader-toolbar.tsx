@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
     type FormEvent,
+    type ReactNode,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -32,8 +33,14 @@ import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter, useMotionPresence } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 
+interface ArticleFilter {
+    state: "unread" | "all" | "hidden";
+    label: ReactNode;
+}
+
 interface ReaderToolbarProps {
     title: string;
+    singleFeed: boolean;
     articleState: ArticleState;
     unreadCount: number;
     searchInput: string;
@@ -43,7 +50,7 @@ interface ReaderToolbarProps {
     markReadPending: boolean;
     readingArticle: boolean;
     manualRefreshEnabled: boolean;
-    onArticleStateChange: (state: "unread" | "all") => void;
+    onArticleStateChange: (state: ArticleFilter["state"]) => void;
     onSearchInput: (value: string) => void;
     onSearch: (event: FormEvent) => void;
     onClearSearch: () => void;
@@ -64,6 +71,7 @@ const MARK_OLDER_READ_LABEL = "Mark older articles as read";
 
 export function ReaderToolbar({
     title,
+    singleFeed,
     articleState,
     unreadCount,
     searchInput,
@@ -94,9 +102,27 @@ export function ReaderToolbar({
     const searchExpanded = searchOpen || searchActive || Boolean(searchInput);
     const searchPresence = useMotionPresence(searchExpanded);
     const searchTooLong = searchInput.trim().length > ARTICLE_SEARCH_MAX_LENGTH;
-    const showArticleStateSwitcher =
+    const filters: ArticleFilter[] = [];
+    if (
         !readingArticle &&
-        (articleState === "unread" || articleState === "all");
+        articleState !== "saved" &&
+        articleState !== "read"
+    ) {
+        filters.push(
+            {
+                state: "unread",
+                label: (
+                    <>
+                        <span>{formatNumber(unreadCount)}</span> Unread
+                    </>
+                ),
+            },
+            { state: "all", label: "All articles" },
+        );
+        if (singleFeed) {
+            filters.push({ state: "hidden", label: "Hidden" });
+        }
+    }
 
     useLayoutEffect(() => {
         if (searchOpen) {
@@ -149,23 +175,19 @@ export function ReaderToolbar({
                 <div className="scope-title">
                     <h1>{title}</h1>
                 </div>
-                {showArticleStateSwitcher ? (
+                {filters.length > 0 ? (
                     <fieldset className="segmented-control article-state-switcher">
                         <legend className="sr-only">Article filter</legend>
-                        <button
-                            type="button"
-                            aria-pressed={articleState === "unread"}
-                            onClick={() => onArticleStateChange("unread")}
-                        >
-                            <span>{formatNumber(unreadCount)}</span> Unread
-                        </button>
-                        <button
-                            type="button"
-                            aria-pressed={articleState === "all"}
-                            onClick={() => onArticleStateChange("all")}
-                        >
-                            All articles
-                        </button>
+                        {filters.map(({ state, label }) => (
+                            <button
+                                key={state}
+                                type="button"
+                                aria-pressed={articleState === state}
+                                onClick={() => onArticleStateChange(state)}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </fieldset>
                 ) : null}
                 <button
@@ -293,8 +315,7 @@ export function ReaderToolbar({
                 {!readingArticle ? (
                     <ReaderOptionsMenu
                         articleState={articleState}
-                        unreadCount={unreadCount}
-                        showArticleFilters={showArticleStateSwitcher}
+                        filters={filters}
                         mode={mode}
                         disabled={markReadPending}
                         onArticleStateChange={onArticleStateChange}
@@ -358,8 +379,7 @@ const READER_OPTIONS_MENU_ID = "reader-options-menu";
 
 function ReaderOptionsMenu({
     articleState,
-    unreadCount,
-    showArticleFilters,
+    filters,
     mode,
     disabled,
     onArticleStateChange,
@@ -367,13 +387,11 @@ function ReaderOptionsMenu({
     onMarkRead,
     onMarkReadByAge,
 }: MarkReadActionProps & {
-    articleState: ArticleState;
-    unreadCount: number;
-    showArticleFilters: boolean;
-    mode: ReadingMode;
-    onArticleStateChange: (state: "unread" | "all") => void;
-    onModeChange: (mode: ReadingMode) => void;
-}) {
+    filters: ArticleFilter[];
+} & Pick<
+        ReaderToolbarProps,
+        "articleState" | "mode" | "onArticleStateChange" | "onModeChange"
+    >) {
     return (
         <Menu.Root modal={false}>
             <Menu.Trigger
@@ -387,7 +405,7 @@ function ReaderOptionsMenu({
                 className="reader-options-menu dropdown-select-menu dropdown-menu-surface"
                 aria-label="Reader options"
             >
-                {showArticleFilters ? (
+                {filters.length > 0 ? (
                     <Menu.RadioGroup
                         className="dropdown-select-group"
                         value={articleState}
@@ -400,7 +418,7 @@ function ReaderOptionsMenu({
                         >
                             Articles
                         </div>
-                        {(["unread", "all"] as const).map((state) => (
+                        {filters.map(({ state, label }) => (
                             <Menu.RadioItem
                                 key={state}
                                 value={state}
@@ -409,11 +427,7 @@ function ReaderOptionsMenu({
                                 nativeButton
                                 closeOnClick
                             >
-                                <span>
-                                    {state === "unread"
-                                        ? `${formatNumber(unreadCount)} Unread`
-                                        : "All articles"}
-                                </span>
+                                <span>{label}</span>
                                 <Menu.RadioItemIndicator>
                                     <Check aria-hidden="true" size={15} />
                                 </Menu.RadioItemIndicator>

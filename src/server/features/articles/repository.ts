@@ -27,6 +27,7 @@ import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
 import { recentSourcePosts } from "../feeds/schedule.js";
 import {
     deleteOrphanSources,
+    hiddenRuleIds,
     mapArticle,
     nextIdSql,
     now,
@@ -88,9 +89,19 @@ export class ArticleRepository {
             );
             values.push(query.folderId, userId, userId);
         }
+        if (
+            query.state === "hidden" &&
+            (query.feedId === undefined || query.folderId !== undefined)
+        ) {
+            throw new InvalidRequestError(
+                "Choose one feed to view hidden articles.",
+            );
+        }
+        const visibility =
+            query.state === "hidden" ? `NOT (${visibleClause})` : visibleClause;
         const queueWhere = savedOrder
             ? ["feed_articles.is_saved = 1"]
-            : [visibleClause];
+            : [visibility];
         const queueValues: Array<string | number> = [];
         if (query.state === "unread") {
             queueWhere.push("feed_articles.is_read = 0");
@@ -137,7 +148,7 @@ export class ArticleRepository {
             userId,
             query,
         );
-        if (query.anchorId === undefined) {
+        if (query.anchorId === undefined || query.state === "hidden") {
             where.push(...queueWhere);
             values.push(...queueValues);
         } else {
@@ -223,24 +234,34 @@ export class ArticleRepository {
             );
         }
         return {
-            articles: this.loadArticles(
-                userId,
-                page.entries,
-                query.includeContent === true,
-            ),
+            articles: this.loadArticles(userId, page.entries, {
+                includeContent: query.includeContent === true,
+                includeRules:
+                    query.state === "hidden" ||
+                    savedOrder ||
+                    query.anchorId !== undefined,
+            }),
             nextCursor: page.nextCursor,
             anchorIndex: page.anchorIndex,
         };
     }
 
     getArticle(userId: number, id: number): Article | null {
-        return this.loadArticles(userId, [{ id }], true)[0] ?? null;
+        return (
+            this.loadArticles(userId, [{ id }], {
+                includeContent: true,
+                includeRules: true,
+            })[0] ?? null
+        );
     }
 
     private loadArticles(
         userId: number,
         entries: { id: number; feedId?: number | null }[],
-        includeContent: boolean,
+        {
+            includeContent,
+            includeRules,
+        }: { includeContent: boolean; includeRules: boolean },
     ): Article[] {
         const ids = entries.map((entry) => entry.id);
         if (!ids.length) {
@@ -283,8 +304,10 @@ export class ArticleRepository {
                 articles.extraction_error AS extractionError,
                 feed_articles.is_read AS isRead,
                 feed_articles.is_saved AS isSaved,
+                ${includeRules ? `${hiddenRuleIds} AS hiddenByRuleIds,` : ""}
                 ${content}
              FROM account_articles AS feed_articles
+             ${includeRules ? "LEFT JOIN feeds ON feeds.id = feed_articles.feed_id" : ""}
              JOIN articles ON articles.id = feed_articles.article_id
              JOIN feed_sources ON feed_sources.id = articles.source_id
              ${summaries}

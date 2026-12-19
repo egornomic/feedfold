@@ -6,6 +6,7 @@ import {
     FeedActionMenuItems,
 } from "../../feeds/feed-management";
 import { articleDate, mediaTypeLabel } from "./article-format";
+import { HiddenRules } from "./hidden-rules";
 
 export function ArticleHeader({
     article,
@@ -49,11 +50,10 @@ export function ArticleHeader({
     return (
         <header
             className="article-header"
-            id={id}
             tabIndex={article.title ? undefined : -1}
         >
             {article.title ? (
-                <h2 tabIndex={-1}>
+                <h2 id={id} tabIndex={-1}>
                     {article.url ? (
                         <a href={article.url} target="_blank" rel="noreferrer">
                             {article.title}
@@ -67,7 +67,10 @@ export function ArticleHeader({
                     )}
                 </h2>
             ) : null}
-            <div className="article-source-row">
+            <div
+                className="article-source-row"
+                id={article.title ? undefined : id}
+            >
                 {source}
                 <span aria-hidden="true">·</span>
                 <time dateTime={article.publishedAt ?? article.discoveredAt}>
@@ -102,6 +105,9 @@ export function ArticleHeader({
                     </>
                 ) : null}
             </div>
+            {article.hiddenByRuleIds ? (
+                <HiddenRules ids={article.hiddenByRuleIds} />
+            ) : null}
         </header>
     );
 }

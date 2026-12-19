@@ -69,7 +69,7 @@ export function updateReaderArticleStates(
                     bootstrap = updateBootstrapCounts(
                         bootstrap,
                         article,
-                        change.isRead === undefined
+                        change.isRead === undefined || article.hiddenByRuleIds
                             ? 0
                             : Number(article.isRead) - Number(change.isRead),
                         change.isSaved === undefined

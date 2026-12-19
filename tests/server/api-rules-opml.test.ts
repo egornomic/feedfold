@@ -879,12 +879,26 @@ describe("live API, OPML, and filtering rules", () => {
     );
     const rules = await asReader<{ rules: Rule[] }>("/api/rules");
     expect(rules.rules[0]?.matchedCount).toBe(1);
+    const hidden = () =>
+      asReader<{ articles: Article[] }>(
+        `/api/articles?state=hidden&feedId=${bootstrap.feeds[0]?.id}&search=roundup`,
+      );
+    expect((await hidden()).articles).toMatchObject([
+      { title: "Noisy weekly roundup", hiddenByRuleIds: [rule.id] },
+    ]);
+    for (const scope of ["", `&folderId=${parent?.id}`]) {
+      const response = await fetch(`${apiBase}/api/articles?state=hidden${scope}`, {
+        headers: { cookie },
+      });
+      expect(response.status).toBe(400);
+    }
 
     const disabledRule = await asReader<Rule>(`/api/rules/${rule.id}`, {
       method: "PATCH",
       body: JSON.stringify({ enabled: false }),
     });
     expect(disabledRule).toMatchObject({ enabled: false, matchedCount: 1 });
+    expect((await hidden()).articles).toEqual([]);
     const visibleWhileDisabled = await asReader<{ articles: Article[] }>("/api/articles?state=all");
     expect(new Set(visibleWhileDisabled.articles.map((article) => article.title))).toEqual(
       new Set(["Noisy weekly roundup", "Keep this story"]),
@@ -907,6 +921,7 @@ describe("live API, OPML, and filtering rules", () => {
         body: JSON.stringify({ parentId: null }),
       }),
     ).toMatchObject({ parentId: null, unreadCount: 2 });
+    expect((await hidden()).articles).toEqual([]);
     const movedOut = await asReader<{ articles: Article[] }>("/api/articles?state=all");
     expect(new Set(movedOut.articles.map((article) => article.title))).toEqual(
       new Set(["Noisy weekly roundup", "Keep this story"]),

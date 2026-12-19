@@ -32,6 +32,66 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("explains hidden posts, follows rule changes and preserves the visible unread count", async () => {
+    const { feed } = seedReaderBacklog(database, "Filtered stories", 3);
+    const hide = database.rules.createRule(1, {
+      feedId: feed.id,
+      name: "Skip announcements",
+      action: "hide",
+      conditions: [{ field: "title", pattern: "0001" }],
+      conditionOperator: "and",
+    });
+    const page = await openFeed(context, feed.id);
+    const device = await otherDevice();
+    try {
+      const before = await unreadCount(page);
+      const post = page.getByRole("button", { name: "Open Filtered stories 0001" });
+      expect(await post.count()).toBe(0);
+      await page.getByRole("button", { name: "Hidden", exact: true }).click();
+      await post.waitFor();
+      const reason = page.getByText(/Hidden by “Skip announcements”/);
+      await reason.waitFor();
+      const added = await device.request.post("/api/rules", {
+        data: {
+          feedId: feed.id,
+          name: "Originals",
+          action: "keep",
+          conditions: [
+            { field: "title", pattern: "0000" },
+            { field: "title", pattern: "0002" },
+          ],
+          conditionOperator: "or",
+        },
+      });
+      expect(added.status()).toBe(200);
+      await expect.poll(() => reason.innerText()).toContain("Originals");
+      await post.click();
+      const active = page.locator(".article-swipe-layer.is-active");
+      await active.locator("summary").click();
+      await active.getByText(/Title contains “0001”/).waitFor();
+      await page.getByRole("button", { name: "Mark as unread (U)" }).waitFor();
+      await page.getByRole("button", { name: "Back to articles" }).click();
+      await post.waitFor();
+      expect(await unreadCount(page)).toBe(before);
+      await page.getByRole("button", { name: "2 Unread", exact: true }).waitFor();
+      await device.request.delete(`/api/rules/${hide.id}`);
+      await reason.waitFor({ state: "detached" });
+      await post.waitFor();
+      await page.getByRole("button", { name: "Expanded view" }).click();
+      const expanded = page.locator(".expanded-article");
+      await expanded.locator("summary").click();
+      await expanded.getByText(/Title contains “0000” OR Title contains “0002”/).waitFor();
+      await device.request.delete(`/api/rules/${(await added.json()).id}`);
+      await page.getByRole("heading", { name: "No hidden articles" }).waitFor();
+      await page.getByRole("button", { name: "Show all articles" }).click();
+      await page.getByRole("button", { name: "Magazine view" }).click();
+      await post.waitFor();
+    } finally {
+      await device.close();
+      await page.close();
+    }
+  });
+
   it("opens another feed while the previous feed is marking an article read", async () => {
     const source = seedReaderBacklog(database, "First destination", 3);
     const target = seedReaderBacklog(database, "Next destination", 3);

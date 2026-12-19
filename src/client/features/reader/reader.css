@@ -702,6 +702,45 @@ img.article-card-image[data-status="loaded"] {
     font-size: var(--type-supporting);
 }
 
+.hidden-rules {
+    color: var(--text);
+    font-size: var(--type-supporting);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+}
+
+.article-list-copy .hidden-rules {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-4);
+}
+
+.hidden-rules svg {
+    flex: none;
+    margin-top: var(--space-2);
+}
+
+.article-list-copy .hidden-rules > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.article-header .hidden-rules {
+    margin-top: var(--space-12);
+}
+
+.hidden-rules summary {
+    min-height: var(--control-size-compact);
+    cursor: pointer;
+}
+
+.hidden-rules > div {
+    margin-top: var(--space-4);
+    color: var(--muted);
+}
+
 .article-source-trigger {
     display: inline-flex;
     min-width: 0;

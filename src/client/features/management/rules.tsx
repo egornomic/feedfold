@@ -13,6 +13,7 @@ import {
     RULE_ACTION_COPY,
     RULE_FIELD_LABELS,
     RuleActionIcon,
+    ruleConditionDescription,
 } from "../rules/rule-presentation";
 import { PageHeader } from "./shared";
 import "./dialogs.css";
@@ -273,13 +274,7 @@ function RuleRow({
         RuleCondition,
         ...RuleCondition[],
     ];
-    const conditionJoin = rule.conditionOperator === "and" ? " AND " : " OR ";
-    const conditionDescription = rule.conditions
-        .map(
-            (condition) =>
-                `${RULE_FIELD_LABELS[condition.field]} contains “${condition.pattern}”`,
-        )
-        .join(conditionJoin);
+    const conditionDescription = ruleConditionDescription(rule);
 
     return (
         <tr className={rule.enabled ? "" : "is-disabled"}>

@@ -274,7 +274,7 @@ describe("article filtering rules", () => {
       "Other",
     ]);
 
-    database.rules.createRule(TEST_USER_ID, {
+    const hideRust = database.rules.createRule(TEST_USER_ID, {
       name: "Hide Rust",
       folderId,
       conditions: [{ field: "title", pattern: "rust" }],
@@ -282,6 +282,17 @@ describe("article filtering rules", () => {
       action: "hide",
     });
 
+    const hidden = () =>
+      database.articles.listArticlePage(TEST_USER_ID, {
+        feedId: scopedFeedId,
+        state: "hidden",
+      }).articles;
+    expect(hidden()).toMatchObject([
+      { title: "Alpha Rust", hiddenByRuleIds: [hideRust.id] },
+      { title: "Rust report", hiddenByRuleIds: [hideRust.id] },
+      { title: "Rust only", hiddenByRuleIds: [keepAlpha.id, keepAvery.id, hideRust.id] },
+      { title: "Plain", hiddenByRuleIds: [keepAlpha.id, keepAvery.id] },
+    ]);
     expect(titles(database)).toEqual(["Alpha only", "Outside unmatched", "Other"]);
     expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 3,
@@ -307,6 +318,11 @@ describe("article filtering rules", () => {
         matchedCount: 2,
       },
     );
+    expect(hidden()).toMatchObject([
+      { title: "Alpha Rust", hiddenByRuleIds: [hideRust.id] },
+      { title: "Rust report", hiddenByRuleIds: [hideRust.id] },
+      { title: "Rust only", hiddenByRuleIds: [hideRust.id] },
+    ]);
     expect(titles(database)).toEqual(["Alpha only", "Outside unmatched", "Other", "Plain"]);
     expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 4,

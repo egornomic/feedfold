@@ -143,6 +143,7 @@ export function ReaderWorkspace({
             <ReaderToolbar
                 title={title}
                 articleState={displayedReaderRoute.state}
+                singleFeed={displayedFeedId !== null}
                 unreadCount={readerScopeUnreadCount(
                     bootstrap,
                     displayedFeedId,

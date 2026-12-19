@@ -1,6 +1,7 @@
 import {
     AlertTriangle,
     CheckCheck,
+    EyeOff,
     Inbox,
     Plus,
     RefreshCw,
@@ -225,6 +226,24 @@ export function EmptyArticles({
                         Add more feeds
                     </button>
                 </div>
+            </section>
+        );
+    }
+    if (state === "hidden") {
+        return (
+            <section className="inline-state empty-state">
+                <EyeOff aria-hidden="true" size={40} strokeWidth={1.7} />
+                <h2>No hidden articles</h2>
+                <p>
+                    Articles that your rules hide in this feed will appear here.
+                </p>
+                <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={onShowAll}
+                >
+                    Show all articles
+                </button>
             </section>
         );
     }

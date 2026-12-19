@@ -12,6 +12,7 @@ import {
 } from "../article/article-format";
 import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
+import { HiddenRules } from "../article/hidden-rules";
 import { LinkifiedText } from "../article/linkified-text";
 import { counterMutationsForFeed } from "../reader-data";
 import { VirtualArticles } from "./virtual-articles";
@@ -150,6 +151,11 @@ export function ArticleList({
                             article.id === focusArticleId ? focusRow : undefined
                         }
                         type="button"
+                        aria-describedby={
+                            article.hiddenByRuleIds
+                                ? `article-${article.id}-rules`
+                                : undefined
+                        }
                         aria-current={
                             article.id === activeId ? "true" : undefined
                         }
@@ -209,6 +215,12 @@ export function ArticleList({
                                     {articleDate(article)}
                                 </time>
                             </span>
+                            {article.hiddenByRuleIds ? (
+                                <HiddenRules
+                                    ids={article.hiddenByRuleIds}
+                                    listDescriptionId={`article-${article.id}-rules`}
+                                />
+                            ) : null}
                             {article.title &&
                             article.summary &&
                             shouldShowArticleDescription(

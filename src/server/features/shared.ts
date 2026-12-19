@@ -134,6 +134,9 @@ export const feedRecordColumns = `feed_sources.id, feed_sources.title,
 export function mapArticle(row: Row): Article {
     const id = Number(row.id);
     const url = row.url === null ? null : String(row.url);
+    const hiddenByRuleIds = row.hiddenByRuleIds
+        ? (JSON.parse(String(row.hiddenByRuleIds)) as number[])
+        : undefined;
     return {
         id,
         feedId: row.feedId === null ? null : Number(row.feedId),
@@ -166,6 +169,7 @@ export function mapArticle(row: Row): Article {
         aiSummary: mapArticleAiSummary(row),
         isRead: toBoolean(row.isRead),
         isSaved: toBoolean(row.isSaved),
+        ...(hiddenByRuleIds?.length ? { hiddenByRuleIds } : {}),
     };
 }
 
@@ -239,18 +243,15 @@ export function mapStoredArticleAiTranslation(
     };
 }
 
-export const visibleClause = `NOT EXISTS (
-  SELECT 1
+const matchingHideRules = `SELECT arm.rule_id AS id
   FROM article_rule_matches arm
   JOIN rules hidden_rule ON hidden_rule.id = arm.rule_id
   WHERE arm.article_id = articles.id
     AND arm.feed_id = feeds.id
     AND hidden_rule.enabled = 1
-    AND hidden_rule.action = 'hide'
-)
-AND (
-  NOT EXISTS (
-    SELECT 1
+    AND hidden_rule.action = 'hide'`;
+
+const applicableKeepRules = `SELECT keep_rule.id
     FROM rules keep_rule
     WHERE keep_rule.user_id = feeds.user_id
       AND keep_rule.enabled = 1
@@ -271,17 +272,26 @@ AND (
           )
           SELECT 1 FROM folder_tree WHERE id = feeds.folder_id
         )
-      )
-  )
-  OR EXISTS (
-    SELECT 1
+      )`;
+
+const matchingKeepRules = `SELECT 1
     FROM article_rule_matches keep_match
     JOIN rules matched_keep_rule ON matched_keep_rule.id = keep_match.rule_id
     WHERE keep_match.article_id = articles.id
       AND keep_match.feed_id = feeds.id
       AND matched_keep_rule.enabled = 1
-      AND matched_keep_rule.action = 'keep'
-  )
+      AND matched_keep_rule.action = 'keep'`;
+
+export const visibleClause = `NOT EXISTS (${matchingHideRules})
+    AND (NOT EXISTS (${applicableKeepRules}) OR EXISTS (${matchingKeepRules}))`;
+
+// One keep match satisfies all applicable keep rules. A hide match still wins.
+export const hiddenRuleIds = `(
+    SELECT json_group_array(id ORDER BY id) FROM (
+        ${matchingHideRules}
+        UNION ALL
+        ${applicableKeepRules} AND NOT EXISTS (${matchingKeepRules})
+    )
 )`;
 
 const noSubscriptions = `NOT EXISTS (

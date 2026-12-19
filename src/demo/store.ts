@@ -226,14 +226,16 @@ export class DemoStore {
             throw new Error("This article page has expired. Reload the list.");
         }
         return clone({
-            articles: page.entries.map((entry) => entry.article),
+            articles: page.entries.map(({ article }) =>
+                this.withHiddenRules(article),
+            ),
             nextCursor: page.nextCursor,
             anchorIndex: page.anchorIndex,
         });
     }
 
     article(id: number): Article {
-        return clone(this.requireArticle(id));
+        return clone(this.withHiddenRules(this.requireArticle(id)));
     }
 
     updateArticleState(
@@ -255,7 +257,7 @@ export class DemoStore {
         if (article.feedId === null && !article.isSaved) {
             this.data.articles.splice(this.data.articles.indexOf(article), 1);
         }
-        return clone(article);
+        return clone(this.withHiddenRules(article));
     }
 
     previewMarkRead({
@@ -750,7 +752,37 @@ export class DemoStore {
         exportOpml: () => this.exportOpml(),
     };
 
+    private hiddenRuleIds(article: Article): number[] {
+        const rules = this.data.rules.filter(
+            (rule) => rule.enabled && this.ruleInScope(rule, article),
+        );
+        const values = searchableArticle(article);
+        const keep = rules.filter((rule) => rule.action === "keep");
+        const kept = keep.some((rule) => articleMatchesRule(values, rule));
+        return rules
+            .filter((rule) =>
+                rule.action === "keep"
+                    ? !kept
+                    : rule.action === "hide" &&
+                      articleMatchesRule(values, rule),
+            )
+            .map((rule) => rule.id);
+    }
+
+    private withHiddenRules(article: Article): Article {
+        const hiddenByRuleIds = this.hiddenRuleIds(article);
+        return hiddenByRuleIds.length
+            ? { ...article, hiddenByRuleIds }
+            : article;
+    }
+
     private filteredArticles(query: ArticleQuery): Article[] {
+        if (
+            query.state === "hidden" &&
+            (query.feedId === undefined || query.folderId !== undefined)
+        ) {
+            throw new Error("Choose one feed to view hidden articles.");
+        }
         const folderIds =
             query.folderId === undefined
                 ? null
@@ -769,30 +801,12 @@ export class DemoStore {
             ) {
                 return false;
             }
-            if (article.id === query.anchorId) {
+            if (article.id === query.anchorId && query.state !== "hidden") {
                 return true;
             }
-            const values = searchableArticle(article);
             if (query.state !== "saved") {
-                const rules = this.data.rules.filter(
-                    (rule) => rule.enabled && this.ruleInScope(rule, article),
-                );
-                if (
-                    rules.some(
-                        (rule) =>
-                            rule.action === "hide" &&
-                            articleMatchesRule(values, rule),
-                    )
-                ) {
-                    return false;
-                }
-                const keepRules = rules.filter(
-                    (rule) => rule.action === "keep",
-                );
-                if (
-                    keepRules.length &&
-                    !keepRules.some((rule) => articleMatchesRule(values, rule))
-                ) {
+                const hidden = this.hiddenRuleIds(article).length > 0;
+                if (hidden !== (query.state === "hidden")) {
                     return false;
                 }
             }
@@ -808,6 +822,7 @@ export class DemoStore {
             if (!contains) {
                 return true;
             }
+            const values = searchableArticle(article);
             return articleSearchColumns.some((column) =>
                 contains(values[column]),
             );

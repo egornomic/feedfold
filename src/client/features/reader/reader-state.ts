@@ -30,6 +30,9 @@ export function articleMatchesState(
     article: Article,
     state: ArticleState,
 ): boolean {
+    if (state === "hidden") {
+        return Boolean(article.hiddenByRuleIds);
+    }
     if (state === "unread") {
         return !article.isRead;
     }
