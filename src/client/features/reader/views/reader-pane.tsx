@@ -209,7 +209,9 @@ export function ReaderPane({
         article !== null && !contentLoaded && !contentError,
         article?.id ?? null,
     );
-    const activeLayerRef = useRef<HTMLDivElement>(null);
+    // A reversal can unmount the outgoing layer after its neighbour becomes active.
+    // The stage stays mounted and always spans the full swipe distance.
+    const stageRef = useRef<HTMLDivElement>(null);
     const activeMotion = useRef<AnimationPlaybackControls | null>(null);
     const swipeStart = useRef<SwipeGestureState | null>(null);
     const fullContentPullStart = useRef<FullContentPullGesture | null>(null);
@@ -309,7 +311,7 @@ export function ReaderPane({
                 return;
             }
             const navigate = direction === "next" ? onNext : onPrevious;
-            if (interactionMotionIsInstant() || !activeLayerRef.current) {
+            if (interactionMotionIsInstant() || !stageRef.current) {
                 void navigate();
                 return;
             }
@@ -390,7 +392,7 @@ export function ReaderPane({
             updateSurfaces(surface ? [surface] : []);
             return;
         }
-        const width = activeLayerRef.current?.clientWidth ?? 0;
+        const width = stageRef.current?.clientWidth ?? 0;
         const offset = request.direction === "next" ? width : -width;
         const existing = surfacesRef.current.find(
             (surface) => surface.snapshot.article.id === next.article.id,
@@ -442,10 +444,9 @@ export function ReaderPane({
         ) {
             return;
         }
-        const header =
-            activeLayerRef.current?.querySelector<HTMLElement>(
-                ".article-header",
-            );
+        const header = stageRef.current?.querySelector<HTMLElement>(
+            ".article-swipe-layer.is-active .article-header",
+        );
         const heading = header?.querySelector("h2") ?? header;
         if (heading) {
             heading.focus({ preventScroll: true });
@@ -500,7 +501,7 @@ export function ReaderPane({
             const active = activeSurfaceRef.current;
             if (
                 !active ||
-                !activeLayerRef.current ||
+                !stageRef.current ||
                 (target?.closest(ARTICLE_SWIPE_TARGETS) && !swipeSurface) ||
                 !window.getSelection()?.isCollapsed
             ) {
@@ -525,11 +526,11 @@ export function ReaderPane({
         (event: PointerEvent, info: PanInfo) => {
             const start = swipeStart.current;
             const active = activeSurfaceRef.current;
-            const surface = activeLayerRef.current;
+            const stage = stageRef.current;
             if (
                 !start ||
                 !active ||
-                !surface ||
+                !stage ||
                 event.pointerId !== start.pointerId
             ) {
                 return;
@@ -545,9 +546,10 @@ export function ReaderPane({
                 restoreActiveSurface();
                 return;
             }
+            const width = stage.clientWidth;
             const visualDistance = articleSwipeOffset(
                 info.offset.x,
-                surface.clientWidth,
+                width,
                 info.offset.x < 0 ? canNext : canPrevious,
             );
             if (!start.reducedMotion) {
@@ -560,11 +562,7 @@ export function ReaderPane({
                 Math.max(
                     0.18,
                     start.surfaceOpacity -
-                        Math.min(
-                            Math.abs(visualDistance) / surface.clientWidth,
-                            1,
-                        ) *
-                            0.18,
+                        Math.min(Math.abs(visualDistance) / width, 1) * 0.18,
                 ),
             );
         },
@@ -648,7 +646,9 @@ export function ReaderPane({
                 return;
             }
 
-            const surface = activeLayerRef.current;
+            const surface = stageRef.current?.querySelector<HTMLElement>(
+                ".article-swipe-layer.is-active",
+            );
             const snapshot = activeSurfaceRef.current?.snapshot;
             const target =
                 event.target instanceof Element ? event.target : null;
@@ -818,12 +818,11 @@ export function ReaderPane({
                     />
                 </div>
             </div>
-            <div className="article-swipe-stage">
+            <div className="article-swipe-stage" ref={stageRef}>
                 {layers.map((surface) => {
                     const active = surface === activeSurfaceRef.current;
                     return (
                         <motion.div
-                            ref={active ? activeLayerRef : undefined}
                             className={
                                 active
                                     ? "article-swipe-layer is-active"

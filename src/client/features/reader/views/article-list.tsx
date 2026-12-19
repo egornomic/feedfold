@@ -85,22 +85,20 @@ export function ArticleList({
 }) {
     const focusRow = useCallback(
         (button: HTMLButtonElement | null) => {
-            const list = button?.closest('[role="list"]');
+            const list = button?.closest<HTMLElement>('[role="list"]');
             if (!button || !list) {
                 return;
             }
-            const focusWhenVisible = () => {
-                if (getComputedStyle(button).visibility === "visible") {
-                    observer.disconnect();
-                    button.focus();
+            // Let Virtuoso measure the mounted rows and correct their offsets.
+            // There is no need to wait for the scroll-end timer to reveal them.
+            let frame = requestAnimationFrame(() => {
+                frame = requestAnimationFrame(() => {
+                    list.style.removeProperty("visibility");
+                    button.focus({ preventScroll: true });
                     onFocusArticle();
-                }
-            };
-            const observer = new MutationObserver(focusWhenVisible);
-            // Virtuoso mounts the row hidden and reveals it after its initial scroll.
-            observer.observe(list, { attributeFilter: ["style"] });
-            focusWhenVisible();
-            return () => observer.disconnect();
+                });
+            });
+            return () => cancelAnimationFrame(frame);
         },
         [onFocusArticle],
     );

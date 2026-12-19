@@ -71,6 +71,7 @@ export function ReaderWorkspace({
     filterSelectedText,
 }: ReaderWorkspaceProps) {
     const readingMode = useReaderPreferences((state) => state.readingMode);
+    const displayedMode = queue.showLoading ? readingMode : queue.readingMode;
     const selectedFeedId =
         route.readerRoute.scope === "feed" ? route.readerRoute.scopeId : null;
     const selectedFolderId =
@@ -149,7 +150,7 @@ export function ReaderWorkspace({
                 )}
                 searchInput={route.searchInput}
                 searchActive={Boolean(route.readerRoute.search)}
-                mode={queue.readingMode}
+                mode={displayedMode}
                 refreshing={bootstrap.feeds.some((feed) => feed.refreshing)}
                 markReadPending={
                     articleActions.markReadPending || queue.loading
@@ -184,14 +185,14 @@ export function ReaderWorkspace({
             <div
                 ref={readingWorkspaceRef}
                 className={
-                    `reading-workspace mode-${queue.readingMode}` +
+                    `reading-workspace mode-${displayedMode}` +
                     `${readerOpen ? " is-reading-article" : ""}`
                 }
                 aria-busy={queue.loading}
                 inert={queue.loading && !queue.showLoading}
             >
                 {queue.showLoading ? (
-                    <ArticleListSkeleton mode={queue.readingMode} />
+                    <ArticleListSkeleton mode={displayedMode} />
                 ) : waitingForQueue ||
                   (queue.loading &&
                       !queue.loadedReaderRoute) ? null : queue.error ? (

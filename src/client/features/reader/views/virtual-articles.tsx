@@ -606,6 +606,7 @@ export function VirtualArticles({
             data={articles}
             {...(expanded ? {} : { defaultItemHeight: 125 })}
             initialTopMostItemIndex={initialIndex}
+            skipAnimationFrameInResizeObserver={initialIndex !== undefined}
             computeItemKey={articleKey}
             components={components}
             context={{

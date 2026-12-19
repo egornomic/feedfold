@@ -41,6 +41,17 @@ async function openTouchReader(
     touchContext,
     session,
     touch,
+    expectAdjacentArticles: async () => {
+      const pages = await page.locator(".article-swipe-layer").evaluateAll((elements) =>
+        elements.map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, right: rect.right };
+        }),
+      );
+      const [left, right] = pages.sort((a, b) => a.left - b.left);
+      if (!left || !right) throw new Error("A visible article disappeared during entry");
+      expect(Math.abs(left.right - right.left)).toBeLessThan(1);
+    },
     swipe: async (from: number, to: number, cancelled = false) => {
       await touch("touchStart", from);
       for (let step = 1; step <= 6; step++) {
@@ -127,11 +138,8 @@ describe("reader motion with touch input and the live API", () => {
   it.each([1, 6])(
     "restores cancelled and boundary swipes, then navigates and reverses without losing a visible page (%ix CPU slowdown)",
     async (cpuSlowdown) => {
-      const { page, touchContext, touch, swipe, title, settled } = await openTouchReader(
-        0,
-        "no-preference",
-        cpuSlowdown,
-      );
+      const { page, expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
+        await openTouchReader(0, "no-preference", cpuSlowdown);
       try {
         const original = await title();
         await swipe(320, 130, true);
@@ -144,15 +152,7 @@ describe("reader motion with touch input and the live API", () => {
         await expect.poll(title).toContain("0001");
         await touch("touchStart", 110);
         // A finger resting on an entering page must not discard its visible neighbour.
-        const pages = await page.locator(".article-swipe-layer").evaluateAll((elements) =>
-          elements.map((element) => {
-            const rect = element.getBoundingClientRect();
-            return { left: rect.left, right: rect.right };
-          }),
-        );
-        const [outgoing, incoming] = pages.sort((a, b) => a.left - b.left);
-        if (!outgoing || !incoming) throw new Error("A visible article disappeared during entry");
-        expect(Math.abs(outgoing.right - incoming.left)).toBeLessThan(1);
+        await expectAdjacentArticles();
         for (const x of [140, 170, 200, 230, 260]) {
           await touch("touchMove", x);
           await page.waitForTimeout(16);
@@ -165,6 +165,27 @@ describe("reader motion with touch input and the live API", () => {
       }
     },
   );
+
+  it("keeps the previous article beside the current one after reversing a swipe", async () => {
+    const { expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
+      await openTouchReader();
+    try {
+      await swipe(320, 150);
+      await expect.poll(title).toContain("0004");
+      await swipe(100, 270);
+      await expect.poll(title).toContain("0003");
+      await settled();
+
+      await swipe(100, 270);
+      await expect.poll(title).toContain("0002");
+      await touch("touchStart", 200);
+      await expectAdjacentArticles();
+      await touch("touchEnd");
+      await settled();
+    } finally {
+      await touchContext.close();
+    }
+  });
 
   it("accepts repeated navigation and a keyboard interruption, with actions applying to the visible article", async () => {
     const { page, touchContext, swipe, title, settled } = await openTouchReader();

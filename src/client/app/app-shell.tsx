@@ -497,9 +497,13 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     }
 
     const selectedFeedId =
-        route.readerRoute.scope === "feed" ? route.readerRoute.scopeId : null;
+        displayedReaderRoute.scope === "feed"
+            ? displayedReaderRoute.scopeId
+            : null;
     const selectedFolderId =
-        route.readerRoute.scope === "folder" ? route.readerRoute.scopeId : null;
+        displayedReaderRoute.scope === "folder"
+            ? displayedReaderRoute.scopeId
+            : null;
     return (
         <div
             className={
@@ -522,7 +526,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 user={user}
                 localApp={isDesktopApp()}
                 sourceUrl={DEMO_SOURCE_URL}
-                currentState={route.readerRoute.state}
+                currentState={displayedReaderRoute.state}
                 selectedFeedId={selectedFeedId}
                 selectedFolderId={selectedFolderId}
                 currentView={route.view}
