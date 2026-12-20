@@ -1,4 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
+import { useCallback } from "react";
 
 export interface Footnote {
     reference: HTMLAnchorElement;
@@ -18,6 +19,17 @@ function jumpTo(target: HTMLElement) {
     target.focus({ preventScroll: true });
 }
 
+function highlightLine(reference: HTMLAnchorElement) {
+    // Keep the line's normal height and position, outside any superscript.
+    const line = document.createElement("span");
+    line.className = "footnote-return";
+    (reference.closest("sup") ?? reference).before(line);
+    line.animate(
+        [{ opacity: 1, offset: 0.55 }, { opacity: 0 }],
+        1600,
+    ).onfinish = () => line.remove();
+}
+
 type Preview = (footnote: Footnote | null) => void;
 
 function bindReference(
@@ -32,17 +44,11 @@ function bindReference(
             show();
         }
     };
-    reference.onpointerleave = (event) => {
-        if (event.pointerType === "mouse") {
-            hide();
-        }
-    };
     reference.onfocus = () => {
         if (reference.matches(":focus-visible")) {
             show();
         }
     };
-    reference.onblur = hide;
     // WebKit can report a tap as a mouse click after the touch ends.
     let tapped = false;
     reference.onpointerdown = (event) => {
@@ -98,6 +104,8 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
             back.onclick = (event) => {
                 event.preventDefault();
                 jumpTo(origin);
+                preview(null);
+                highlightLine(origin);
             };
         }
         for (const reference of links) {
@@ -109,6 +117,68 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
     }
 }
 
+function connectPreview(
+    reference: HTMLAnchorElement,
+    panel: HTMLDivElement,
+    onClose: () => void,
+) {
+    let timeout: number;
+    function leave(event: PointerEvent) {
+        if (event.pointerType !== "mouse" || event.buttons) {
+            return;
+        }
+        window.clearTimeout(timeout);
+        timeout = window.setTimeout(() => {
+            if (
+                !reference.matches(":hover, :focus-visible") &&
+                !panel.matches(":hover, :has(:focus-visible)")
+            ) {
+                onClose();
+            }
+        }, 180);
+    }
+    reference.onpointerleave = panel.onpointerleave = leave;
+    reference.onblur = ({ relatedTarget }) => {
+        if (!(relatedTarget instanceof Node && panel.contains(relatedTarget))) {
+            onClose();
+        }
+    };
+    // Place the portal's links immediately after the reference in the tab order.
+    const links = [
+        reference,
+        ...panel.querySelectorAll<HTMLAnchorElement>("a[href]"),
+    ];
+    reference.onkeydown = panel.onkeydown = (event) => {
+        if (event.key === "Escape") {
+            event.stopPropagation();
+            reference.focus({ preventScroll: true });
+            onClose();
+            return;
+        }
+        if (
+            event.key !== "Tab" ||
+            !(event.target instanceof HTMLAnchorElement)
+        ) {
+            return;
+        }
+        const index = links.indexOf(event.target);
+        const next = links[index + (event.shiftKey ? -1 : 1)];
+        if (next) {
+            event.preventDefault();
+            next.focus();
+        } else if (!event.shiftKey) {
+            // Let the browser continue to the next link in the article.
+            reference.focus({ preventScroll: true });
+            onClose();
+        }
+    };
+    return () => {
+        window.clearTimeout(timeout);
+        reference.onpointerleave = panel.onpointerleave = null;
+        reference.onblur = reference.onkeydown = panel.onkeydown = null;
+    };
+}
+
 export function FootnotePreview({
     footnote: { reference, note },
     onClose,
@@ -116,6 +186,14 @@ export function FootnotePreview({
     footnote: Footnote;
     onClose: () => void;
 }) {
+    const setContent = useCallback(
+        (element: HTMLDivElement | null) => {
+            if (element) {
+                previewContent(element, note);
+            }
+        },
+        [note],
+    );
     return (
         <Popover.Root
             open
@@ -127,26 +205,25 @@ export function FootnotePreview({
         >
             <Popover.Portal>
                 <Popover.Positioner
-                    className="overlay-positioner footnote-positioner"
+                    className="overlay-positioner"
                     anchor={reference}
                     side="top"
                     sideOffset={6}
                     collisionPadding={8}
                 >
                     <Popover.Popup
+                        ref={(panel) =>
+                            panel
+                                ? connectPreview(reference, panel, onClose)
+                                : undefined
+                        }
                         className="article-content footnote-preview"
                         aria-label={`Footnote ${reference.textContent}`}
                         initialFocus={false}
                         finalFocus={false}
                     >
                         <Popover.Arrow className="footnote-arrow" />
-                        <div
-                            ref={(element) => {
-                                if (element) {
-                                    previewContent(element, note);
-                                }
-                            }}
-                        />
+                        <div ref={setContent} />
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>

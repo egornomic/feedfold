@@ -1489,10 +1489,20 @@ img.article-card-image[data-status="loaded"] {
     }
 }
 
-@media (hover: hover) {
-    .footnote-positioner {
-        pointer-events: none;
-    }
+/* Keep the gap under the arrow hoverable on either side of the reference. */
+.footnote-preview::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    height: 7px;
+}
+
+.footnote-preview[data-side="top"]::before {
+    top: 100%;
+}
+
+.footnote-preview[data-side="bottom"]::before {
+    bottom: 100%;
 }
 
 .article-content.footnote-preview {
@@ -1541,6 +1551,28 @@ img.article-card-image[data-status="loaded"] {
 .article-content a[data-reader-note-ref]:not(sup a, :has(sup)) {
     font-size: smaller;
     vertical-align: super;
+}
+
+.article-content
+    :is(
+        a[data-reader-note-ref],
+        sup:has(a[data-reader-note-ref]),
+        a[data-reader-note-ref] sup
+    ) {
+    line-height: 0;
+}
+
+.article-content:has(.footnote-return) {
+    position: relative;
+}
+
+.footnote-return {
+    position: absolute;
+    inset-inline: 0;
+    height: 1lh;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+    pointer-events: none;
 }
 
 .article-content [data-reader-note]:focus {

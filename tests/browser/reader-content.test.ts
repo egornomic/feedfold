@@ -23,7 +23,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   it("previews a footnote and follows both links inside the open article", async () => {
     const url = seedFootnoteArticle(
       "Notes",
-      `<p>First claim<sup><a href="#fn:1">1</a></sup>.</p>
+      `<p>Before<br>First claim<sup><a href="#fn:1">1</a></sup>.<br>After</p>
       ${"<p>More text.</p>".repeat(50)}
       <ol><li><p>A <em>useful</em> detail.<img src="/delayed-image.svg" alt=""> <a href="#fnref:1">↩</a></p></li></ol>`,
     );
@@ -58,6 +58,54 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         .toBe(true);
       await back.click();
       await expect.poll(() => reference.evaluate((a) => a === document.activeElement)).toBe(true);
+      const highlight = page.locator(".footnote-return");
+      const line = await highlight.boundingBox();
+      const paragraph = await page.getByText("First claim").boundingBox();
+      if (!line || !paragraph) throw new Error("Missing return highlight");
+      expect(line.y).toBeCloseTo(paragraph.y + paragraph.height / 3, 0);
+      expect(line.height).toBeCloseTo(paragraph.height / 3, 0);
+      expect(line.width).toBeCloseTo(paragraph.width, 0);
+      await highlight.waitFor({ state: "hidden" });
+      expect(page.url()).toBe(url);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("lets a reader select text and follow a link in the footnote preview", async () => {
+    const url = seedFootnoteArticle(
+      "Interactive notes",
+      `<p>Read the claim<sup id="claim"><a href="#source">1</a></sup>.</p>
+      <ol><li id="source"><p>Details from the <a href="/player">original source</a>.
+      <a href="#claim">↩</a></p></li></ol>`,
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const reference = page.getByRole("link", { name: "1", exact: true });
+      const preview = page.getByRole("dialog", { name: "Footnote 1" });
+      const link = preview.getByRole("link", { name: "original source" });
+      await reference.hover();
+      await preview.getByText("Details from").dblclick({ position: { x: 8, y: 8 } });
+      expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe("Details");
+      if (!desktopAppPath) {
+        const [source] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+        expect(source.url()).toBe(`${origin}player`);
+        await source.close();
+      }
+      await page.mouse.move(0, 0);
+      await preview.waitFor({ state: "hidden" });
+      await page.keyboard.press("Tab");
+      await reference.focus();
+      await preview.waitFor();
+      await page.keyboard.press("Tab");
+      expect(await link.evaluate((a) => a === document.activeElement)).toBe(true);
+      await page.keyboard.press("Shift+Tab");
+      expect(await reference.evaluate((a) => a === document.activeElement)).toBe(true);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Escape");
+      await preview.waitFor({ state: "hidden" });
+      expect(await reference.evaluate((a) => a === document.activeElement)).toBe(true);
       expect(page.url()).toBe(url);
     } finally {
       await page.close();
@@ -79,6 +127,12 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     try {
       await page.goto(url);
       const paragraph = page.getByText("First claim", { exact: false }).first();
+      const spacing = await paragraph.evaluate((p) => {
+        const height = p.getBoundingClientRect().height;
+        const lineHeight = parseFloat(getComputedStyle(p).lineHeight);
+        return height - Math.round(height / lineHeight) * lineHeight;
+      });
+      expect(spacing).toBeCloseTo(0, 0);
       const links = paragraph.getByRole("link");
       const preview = page.getByRole("dialog", { name: /Footnote/ });
       for (const [index, text] of [
