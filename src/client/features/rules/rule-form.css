@@ -1,87 +1,85 @@
-.rule-form-sections {
+.management-dialog:has(> .rule-form) {
     display: grid;
-    gap: var(--space-16);
+    grid-template-rows: minmax(0, 1fr);
 }
 
-.rule-form-section {
-    min-width: 0;
-    padding-top: var(--space-16);
-    border-top: var(--rule);
-}
-
-.rule-form-section:first-child {
-    padding-top: 0;
-    border-top: 0;
-}
-
-.rule-form-section-heading {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-16);
-    margin-bottom: var(--space-8);
-}
-
-.rule-form-section-heading h3 {
-    margin: 0;
-    color: var(--text);
-    font-size: var(--type-body);
-}
-
-.rule-form-section-heading p {
-    max-width: 68ch;
-    margin: 0;
-    color: var(--muted);
+.rule-form {
+    container: rule / inline-size;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     font-size: var(--type-supporting);
 }
 
-.rule-basics-grid {
-    grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr);
-}
-
-.rule-condition-group,
-.rule-action-options {
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.rule-condition-columns,
-.rule-condition-row {
+.rule-form-body {
+    position: relative;
     display: grid;
-    grid-template-columns: 76px minmax(130px, 0.85fr) 76px minmax(190px, 1.4fr) var(
-            --control-size
-        );
-    gap: var(--space-8);
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: var(--space-16);
 }
 
-.rule-condition-columns {
-    align-items: end;
-    padding: var(--space-8) var(--space-8) var(--space-4);
-    border: var(--rule);
-    border-bottom: 0;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-    background: var(--surface);
-    color: var(--muted);
-    font-size: var(--type-meta);
+.rule-form-sections,
+.rule-preview {
+    min-inline-size: 0;
+    padding: var(--space-24);
+    overflow-wrap: anywhere;
+}
+
+.rule-form-sections {
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-24);
+}
+
+.rule-form h3,
+.rule-form .field {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--type-supporting);
     font-weight: var(--weight-semibold);
 }
 
-.rule-condition-list {
-    margin: 0;
+.rule-form .field {
+    gap: var(--space-8);
+}
+
+.rule-form .field input {
+    font-weight: var(--weight-regular);
+}
+
+.rule-form p {
+    margin: var(--space-8) 0 0;
+    color: var(--muted);
+    line-height: var(--leading-compact);
+}
+
+.rule-preview-heading,
+.rule-condition-heading,
+.rule-condition-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+}
+
+.rule-condition-list,
+.rule-preview ul {
     padding: 0;
-    border: var(--rule);
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-    background: var(--bg);
+    margin: 0;
     list-style: none;
 }
 
 .rule-condition-row {
+    display: grid;
+    grid-template-columns: minmax(8.5rem, 0.6fr) auto minmax(0, 1fr);
+    grid-auto-flow: column;
     align-items: center;
-    padding: var(--space-8);
-    opacity: 1;
-    transform: translateY(0);
+    gap: var(--space-12);
+    margin-block-start: var(--space-8);
     transition:
         opacity var(--duration-surface) var(--ease-out),
         transform var(--duration-surface) var(--ease-out);
@@ -102,19 +100,9 @@
     }
 }
 
-.rule-condition-row + .rule-condition-row {
-    border-top: var(--rule);
-}
-
-.rule-condition-connector {
-    padding-left: var(--space-2);
-    color: var(--muted);
-    font-size: var(--type-supporting);
-    font-weight: var(--weight-semibold);
-}
-
-.rule-condition-operator .dropdown-select,
-.rule-condition-control .dropdown-select {
+.rule-condition-control,
+.rule-condition-row .dropdown-select {
+    min-width: 0;
     width: 100%;
 }
 
@@ -124,288 +112,227 @@
     padding: var(--space-8);
     border: var(--control-border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
 }
 
-.rule-condition-control input::placeholder {
-    color: var(--muted);
-    opacity: 1;
-}
-
-.rule-condition-comparator {
-    color: var(--muted);
-    font-size: var(--type-supporting);
-    font-weight: var(--weight-semibold);
-    text-align: center;
-}
-
+.rule-condition-control input::placeholder,
+.rule-condition-comparator,
 .rule-condition-remove,
-.rule-condition-remove-spacer {
-    width: var(--control-size);
-    height: var(--control-size);
-}
-
-.rule-condition-remove {
-    color: var(--muted);
-}
-
-.rule-condition-actions {
-    display: flex;
-    min-height: var(--control-size);
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-12);
-    margin-top: var(--space-8);
-}
-
 .rule-condition-actions small {
     color: var(--muted);
-    font-size: var(--type-meta);
+}
+
+.rule-condition-actions,
+.rule-action-options {
+    margin-block-start: var(--space-8);
+}
+
+.rule-condition-actions .quiet-button {
+    padding-inline-start: var(--space-8);
 }
 
 .rule-action-options {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-inline-size: 0;
+    margin-inline: 0;
+    padding: 0;
+    border: 0;
     gap: var(--space-8);
 }
 
-.rule-action-option {
-    display: grid;
-    min-width: 0;
-    min-height: 76px;
-    grid-template-columns: auto auto minmax(0, 1fr);
-    align-items: flex-start;
-    font-size: var(--type-supporting);
+.rule-action-option,
+.rule-preview-filters button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     gap: var(--space-8);
+    min-height: var(--control-height);
     padding: var(--space-8);
     border: var(--rule);
     border-radius: var(--radius-sm);
-    background: var(--bg);
+    background: transparent;
     color: var(--muted);
+    font-weight: var(--weight-medium);
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     transition:
         transform var(--duration-fast) var(--ease-out),
         background-color var(--duration-fast) ease,
-        border-color var(--duration-fast) ease;
+        color var(--duration-fast) ease;
+}
+
+.rule-action-option svg {
+    flex-shrink: 0;
 }
 
 .rule-action-option.is-selected {
     border-color: var(--accent);
-    background: rgb(from var(--accent) r g b / 14%);
-}
-
-.rule-action-option input {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--accent);
-}
-
-.rule-action-option input,
-.rule-action-icon,
-.rule-enabled-field input {
-    margin: 0;
-    translate: 0 calc(0.5lh - 50%);
-}
-
-.rule-action-icon {
-    display: inline-flex;
-    color: var(--muted);
-}
-
-.rule-action-option.is-selected .rule-action-icon {
+    background: rgb(from var(--accent) r g b / 10%);
     color: var(--accent);
 }
 
-.rule-action-option strong,
-.rule-action-option small {
-    display: block;
+.rule-action-option:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
-.rule-action-option strong {
-    color: var(--text);
-}
-
-.rule-action-option small {
-    margin-top: var(--space-2);
+.rule-preview {
+    background: var(--bg);
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.rule-preview-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-12);
+    margin-block: var(--space-12) var(--space-20);
+    border-block-end: var(--rule);
+}
+
+.rule-preview-filters button {
+    padding-inline: var(--space-2);
+    border: 0;
+    border-block-end: 2px solid transparent;
+    border-radius: 0;
+    margin-block-end: -1px;
+}
+
+.rule-preview-filters button[aria-pressed="true"] {
+    border-color: currentColor;
+    color: var(--accent);
+}
+
+.rule-preview-filters span {
     font-size: var(--type-meta);
-    line-height: var(--leading-compact);
+    font-weight: var(--weight-semibold);
+}
+
+.rule-preview[aria-busy="true"] :is(ul, p, button span) {
+    opacity: 0.45;
+}
+
+.rule-preview li + li {
+    margin-block-start: var(--space-16);
+}
+
+.rule-preview li span {
+    display: block;
+    color: var(--text);
+    font-size: var(--type-body);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-heading);
+}
+
+.rule-preview small {
+    display: block;
+    margin-block-start: var(--space-2);
+    font-size: var(--type-meta);
+}
+
+.rule-form > .form-actions {
+    margin: 0;
+    padding: var(--space-12) var(--space-24);
+    border-block-start: var(--rule);
+    flex-wrap: wrap;
 }
 
 .rule-enabled-field {
-    padding-top: var(--space-12);
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    margin-inline-end: auto;
+    cursor: pointer;
 }
 
 @media (hover: hover) and (pointer: fine) {
-    .rule-condition-remove:hover:not(:disabled) {
-        border-color: rgb(from var(--text) r g b / 14%);
+    .rule-condition-remove:hover,
+    .rule-action-option:not(.is-selected):hover {
         background: rgb(from var(--text) r g b / 7%);
         color: var(--text);
     }
 
-    .rule-action-option:hover {
-        border-color: rgb(from var(--text) r g b / 32%);
-        background: rgb(from var(--text) r g b / 7%);
-    }
-
-    .rule-action-option.is-selected:hover {
-        border-color: var(--accent);
-        background: rgb(from var(--accent) r g b / 14%);
+    .rule-preview-filters button:not([aria-pressed="true"]):hover {
+        color: var(--text);
     }
 }
 
-.rule-action-option:active {
-    transform: scale(0.97);
-}
-
-@media (max-width: 760px) {
-    .rule-condition-columns {
-        display: none;
-    }
-    .rule-condition-list {
-        border-radius: var(--radius-md);
-    }
-    .rule-condition-row {
-        grid-template-areas:
-            "logic field field remove"
-            ". comparator value .";
-        grid-template-columns: 70px 76px minmax(190px, 1fr) var(--control-size);
-        gap: var(--space-8);
-        padding: var(--space-8);
-    }
-    .rule-condition-connector,
-    .rule-condition-operator {
-        grid-area: logic;
-        justify-self: stretch;
-    }
-    .rule-condition-connector {
-        align-self: center;
-        padding-left: var(--space-2);
-    }
-    .rule-condition-field-control {
-        grid-area: field;
-    }
-    .rule-condition-comparator {
-        grid-area: comparator;
-    }
-    .rule-condition-value-control {
-        grid-area: value;
-    }
-    .rule-condition-remove,
-    .rule-condition-remove-spacer {
-        grid-area: remove;
-    }
-    .rule-action-options {
-        grid-template-columns: 1fr;
+@media (prefers-reduced-motion: no-preference) {
+    .rule-action-option:active,
+    .rule-preview-filters button:active:not(:focus-visible) {
+        transform: scale(0.97);
     }
 }
 
-@media (max-width: 620px) {
-    .rule-basics-grid {
+@container rule (max-width: 51rem) {
+    .rule-form-body {
         grid-template-columns: minmax(0, 1fr);
     }
-    .rule-form-section-heading {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: var(--space-2);
+
+    .rule-preview,
+    .rule-form-sections {
+        padding: var(--space-16);
     }
-    .rule-condition-row {
-        grid-template-areas:
-            "logic remove"
-            "field field"
-            "comparator comparator"
-            "value value";
-        grid-template-columns: minmax(0, 1fr) var(--control-size);
-        gap: var(--space-8);
-        padding: var(--space-8);
+
+    .rule-form > .form-actions {
+        padding-inline: var(--space-16);
     }
-    .rule-condition-connector,
-    .rule-condition-operator {
-        grid-area: logic;
-        justify-self: start;
+}
+
+@container rule (max-width: 30rem) {
+    .rule-form .form-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
-    .rule-condition-connector {
-        align-self: center;
-        padding-left: 0;
+
+    .rule-form-sections {
+        gap: var(--space-16);
     }
-    .rule-condition-operator {
-        width: 92px;
-    }
-    .rule-condition-field-control {
-        grid-area: field;
-    }
-    .rule-condition-comparator {
-        grid-area: comparator;
-        justify-self: start;
-        padding-left: var(--space-2);
-        color: var(--muted);
-        font-size: var(--type-meta);
-    }
-    .rule-condition-value-control {
-        grid-area: value;
-    }
-    .rule-condition-remove,
-    .rule-condition-remove-spacer {
-        grid-area: remove;
-    }
-    .rule-condition-actions {
-        align-items: flex-start;
+
+    .rule-action-option {
         flex-direction: column;
         gap: var(--space-4);
+        padding-inline: var(--space-4);
+        text-align: center;
+        line-height: var(--leading-heading);
     }
-    .rule-enabled-field {
-        padding-top: var(--space-12);
+
+    .rule-condition-row + .rule-condition-row {
+        margin-block-start: var(--space-16);
+    }
+
+    .rule-condition-row {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-auto-flow: row;
+        gap: var(--space-8);
+    }
+
+    .rule-condition-row:has(.rule-condition-remove) {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .rule-condition-field-control {
+        grid-column: 1 / -1;
+    }
+
+    .rule-form > .form-actions {
+        padding: var(--space-8) var(--space-12);
     }
 }
 
-.rule-preview {
-    margin-top: var(--space-12);
-    padding: var(--space-8) var(--space-12);
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    font-size: var(--type-supporting);
-}
+@container rule (max-width: 24rem) {
+    /* The header close button keeps the same cancel action. */
+    .form-actions .secondary-button {
+        display: none;
+    }
 
-.rule-preview-heading,
-.rule-preview li {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-8);
-}
+    .rule-form-sections,
+    .rule-preview {
+        padding: var(--space-12);
+    }
 
-.rule-preview-heading {
-    flex-wrap: wrap;
-    align-items: center;
-    min-height: var(--control-height);
-}
-
-.rule-preview[aria-busy="true"] > :not(.rule-preview-heading),
-.rule-preview[aria-busy="true"] button {
-    visibility: hidden;
-}
-
-.rule-preview ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.rule-preview li {
-    padding-block: var(--space-4);
-    border-top: var(--rule);
-}
-
-.rule-preview li > * {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.rule-preview small {
-    flex: none;
-    max-width: 35%;
-    color: var(--muted);
-    font-size: var(--type-meta);
+    .rule-preview-filters {
+        gap: var(--space-8);
+    }
 }

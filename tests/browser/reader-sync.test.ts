@@ -50,12 +50,11 @@ describe("reader state across devices and tabs", () => {
       await matches.getByText("Draft stories 0001").waitFor();
       const pattern = dialog.getByLabel("Text to match for condition 1");
       await pattern.fill("draft");
-      await dialog.getByText("Matches · 5 of 5 articles").waitFor();
+      await dialog.getByRole("button", { name: "Matches 5", exact: true }).waitFor();
       expect(await matches.getByRole("listitem").count()).toBe(3);
       await pattern.fill("0003");
       await matches.getByText("Draft stories 0003").waitFor();
-      await dialog.getByRole("button", { name: "Show non-matches" }).click();
-      await dialog.getByText("Non-matches · 4 of 5 articles").waitFor();
+      await dialog.getByRole("button", { name: "Non-matches 4" }).click();
       const others = dialog.getByRole("list", { name: "Non-matching articles" });
       expect(await others.getByRole("listitem").count()).toBe(3);
       expect(await others.innerText()).not.toContain("0003");

@@ -204,40 +204,6 @@
     }
 }
 
-.management-dialog > .rule-form {
-    max-width: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    transform: none;
-}
-
-.management-dialog > .rule-form > .inline-editor-heading {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    margin: 0;
-    padding: var(--space-16);
-    border-bottom: var(--rule);
-    background: var(--surface);
-}
-
-.management-dialog > .rule-form > .rule-form-sections {
-    padding: var(--space-16);
-}
-
-.management-dialog > .rule-form > .form-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    margin: 0;
-    padding: var(--space-12) var(--space-16);
-    border-top: var(--rule);
-    background: var(--surface);
-}
-
 .dialog-icon {
     display: inline-flex;
     width: 30px;

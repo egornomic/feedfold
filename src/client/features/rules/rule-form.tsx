@@ -1,4 +1,4 @@
-import { Check, LoaderCircle, Plus, X } from "lucide-react";
+import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type {
     BootstrapData,
@@ -126,20 +126,17 @@ export function RuleForm({
                     .finally(() => setSaving(false));
             }}
         >
-            <div className="inline-editor-heading">
-                <div>
-                    <h2>
-                        {initial
-                            ? "Edit rule"
-                            : preset?.pattern
-                              ? "Filter selected text"
-                              : "Add rule"}
-                    </h2>
-                    <p>
-                        The rule checks saved articles when you save it, then
-                        checks new articles at refresh.
-                    </p>
-                </div>
+            <div className="management-dialog-heading">
+                <span className="dialog-icon">
+                    <ListFilter size={18} aria-hidden="true" />
+                </span>
+                <h2>
+                    {initial
+                        ? "Edit rule"
+                        : preset?.pattern
+                          ? "Filter selected text"
+                          : "Add rule"}
+                </h2>
                 <button
                     className="icon-button"
                     type="button"
@@ -151,15 +148,9 @@ export function RuleForm({
                     <X aria-hidden="true" size={18} />
                 </button>
             </div>
-            <div className="rule-form-sections">
-                <section
-                    className="rule-form-section"
-                    aria-labelledby="rule-basics-heading"
-                >
-                    <div className="rule-form-section-heading">
-                        <h3 id="rule-basics-heading">Name and scope</h3>
-                    </div>
-                    <div className="form-grid rule-basics-grid">
+            <div className="rule-form-body">
+                <div className="rule-form-sections">
+                    <div className="form-grid">
                         <label className="field">
                             <span>Rule name</span>
                             <input
@@ -194,42 +185,30 @@ export function RuleForm({
                             />
                         </div>
                     </div>
-                </section>
 
-                <section
-                    className="rule-form-section"
-                    aria-labelledby="rule-conditions-heading"
-                >
-                    <div className="rule-form-section-heading">
-                        <h3 id="rule-conditions-heading">Conditions</h3>
-                        <p id="rule-conditions-description">
-                            Like search, rules ignore case for A–Z. Choose
-                            whether every condition or any condition must match.
-                        </p>
-                    </div>
-                    <fieldset
-                        className="rule-condition-group"
-                        aria-describedby="rule-conditions-description"
-                    >
-                        <legend className="sr-only">
-                            Article matching conditions
-                        </legend>
-                        <div
-                            className="rule-condition-columns"
-                            aria-hidden="true"
-                        >
-                            <span>Combine</span>
-                            <span>Field</span>
-                            <span>Test</span>
-                            <span>Text</span>
-                            <span />
+                    <section aria-labelledby="rule-conditions-heading">
+                        <div className="rule-condition-heading">
+                            <h3 id="rule-conditions-heading">Conditions</h3>
+                            {criteria.conditions.length > 1 && (
+                                <DropdownSelect
+                                    ariaLabel="Join all conditions with"
+                                    value={conditionOperator}
+                                    options={[
+                                        { value: "and", label: "Match all" },
+                                        { value: "or", label: "Match any" },
+                                    ]}
+                                    onChange={(value) =>
+                                        setConditionOperator(
+                                            value as RuleConditionOperator,
+                                        )
+                                    }
+                                />
+                            )}
                         </div>
                         <ol className="rule-condition-list">
                             {conditions.map((condition, index) => {
                                 const fieldId = `rule-condition-field-${condition.id}`;
                                 const valueId = `rule-condition-value-${condition.id}`;
-                                const connector =
-                                    conditionOperator === "and" ? "And" : "Or";
                                 return (
                                     <li
                                         className="rule-condition-row"
@@ -251,41 +230,6 @@ export function RuleForm({
                                                 : undefined
                                         }
                                     >
-                                        {index === 0 ? (
-                                            <span className="rule-condition-connector">
-                                                If
-                                            </span>
-                                        ) : index === 1 ? (
-                                            <div className="rule-condition-operator">
-                                                <span className="sr-only">
-                                                    Join all conditions with
-                                                </span>
-                                                <DropdownSelect
-                                                    ariaLabel="Join all conditions with"
-                                                    value={conditionOperator}
-                                                    options={[
-                                                        {
-                                                            value: "and",
-                                                            label: "And",
-                                                        },
-                                                        {
-                                                            value: "or",
-                                                            label: "Or",
-                                                        },
-                                                    ]}
-                                                    onChange={(value) =>
-                                                        setConditionOperator(
-                                                            value as RuleConditionOperator,
-                                                        )
-                                                    }
-                                                />
-                                            </div>
-                                        ) : (
-                                            <span className="rule-condition-connector">
-                                                {connector}
-                                            </span>
-                                        )}
-
                                         <div
                                             className={
                                                 "rule-condition-control " +
@@ -296,8 +240,7 @@ export function RuleForm({
                                                 className="sr-only"
                                                 htmlFor={fieldId}
                                             >
-                                                Look in for condition{" "}
-                                                {index + 1}
+                                                Field for condition {index + 1}
                                             </label>
                                             <DropdownSelect
                                                 id={fieldId}
@@ -328,12 +271,7 @@ export function RuleForm({
                                             contains
                                         </span>
 
-                                        <div
-                                            className={
-                                                "rule-condition-control " +
-                                                "rule-condition-value-control"
-                                            }
-                                        >
+                                        <div className="rule-condition-control">
                                             <label
                                                 className="sr-only"
                                                 htmlFor={valueId}
@@ -516,125 +454,107 @@ export function RuleForm({
                                                     size={16}
                                                 />
                                             </button>
-                                        ) : (
-                                            <span
-                                                className="rule-condition-remove-spacer"
-                                                aria-hidden="true"
-                                            />
-                                        )}
+                                        ) : null}
                                     </li>
                                 );
                             })}
                         </ol>
-                    </fieldset>
-                    <div className="rule-condition-actions">
-                        <button
-                            ref={addConditionButtonRef}
-                            className="quiet-button"
-                            type="button"
-                            onClick={() => {
-                                const id = nextConditionId.current;
-                                nextConditionId.current += 1;
-                                setConditions((current) => [
-                                    ...current,
-                                    {
-                                        id,
-                                        field:
-                                            current[current.length - 1]
-                                                ?.field ?? "title",
-                                        pattern: "",
-                                        animatePresence: true,
-                                    },
-                                ]);
-                                window.requestAnimationFrame(() =>
-                                    conditionInputs.current.get(id)?.focus(),
-                                );
-                            }}
-                        >
-                            <Plus aria-hidden="true" size={15} />
-                            Add condition
-                        </button>
-                        {conditions.some(
-                            (condition) => condition.field === "media",
-                        ) ? (
-                            <small>
-                                For media type, use <code>short</code>,{" "}
-                                <code>video</code>, <code>article</code>, or{" "}
-                                <code>youtube</code>.
-                            </small>
-                        ) : null}
-                    </div>
-                    {complete && <RulePreview criteria={criteria} />}
-                </section>
-
-                <section
-                    className="rule-form-section"
-                    aria-labelledby="rule-action-heading"
-                >
-                    <div className="rule-form-section-heading">
+                        <div className="rule-condition-actions">
+                            <button
+                                ref={addConditionButtonRef}
+                                className="quiet-button"
+                                type="button"
+                                onClick={() => {
+                                    const id = nextConditionId.current;
+                                    nextConditionId.current += 1;
+                                    setConditions((current) => [
+                                        ...current,
+                                        {
+                                            id,
+                                            field:
+                                                current[current.length - 1]
+                                                    ?.field ?? "title",
+                                            pattern: "",
+                                            animatePresence: true,
+                                        },
+                                    ]);
+                                    window.requestAnimationFrame(() =>
+                                        conditionInputs.current
+                                            .get(id)
+                                            ?.focus(),
+                                    );
+                                }}
+                            >
+                                <Plus aria-hidden="true" size={15} />
+                                Add condition
+                            </button>
+                            {conditions.some(
+                                (condition) => condition.field === "media",
+                            ) ? (
+                                <small>
+                                    For media type, use <code>short</code>,{" "}
+                                    <code>video</code>, <code>article</code>, or{" "}
+                                    <code>youtube</code>.
+                                </small>
+                            ) : null}
+                        </div>
+                    </section>
+                    <section aria-labelledby="rule-action-heading">
                         <h3 id="rule-action-heading">Action</h3>
-                        <p>
-                            Choose what feedfold does when an article matches.
-                        </p>
-                    </div>
-                    <fieldset className="rule-action-options">
-                        <legend className="sr-only">Rule action</legend>
-                        {(["hide", "keep", "mark_read"] as const).map(
-                            (value) => (
-                                <label
-                                    className={
-                                        "rule-action-option" +
-                                        `${action === value ? " is-selected" : ""}`
-                                    }
-                                    key={value}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="rule-action"
-                                        value={value}
-                                        checked={action === value}
-                                        onChange={() => setAction(value)}
-                                    />
-                                    <span className="rule-action-icon">
+                        <fieldset
+                            className="rule-action-options"
+                            aria-describedby="rule-action-description"
+                        >
+                            <legend className="sr-only">Rule action</legend>
+                            {(["hide", "keep", "mark_read"] as const).map(
+                                (value) => (
+                                    <label
+                                        className={
+                                            "rule-action-option" +
+                                            `${action === value ? " is-selected" : ""}`
+                                        }
+                                        key={value}
+                                    >
+                                        <input
+                                            type="radio"
+                                            className="sr-only"
+                                            aria-label={
+                                                RULE_ACTION_COPY[value].label
+                                            }
+                                            name="rule-action"
+                                            value={value}
+                                            checked={action === value}
+                                            onChange={() => setAction(value)}
+                                        />
                                         <RuleActionIcon
                                             action={value}
-                                            size={17}
+                                            size={16}
                                         />
-                                    </span>
-                                    <span>
-                                        <strong>
-                                            {RULE_ACTION_COPY[value].label}
-                                        </strong>
-                                        <small>
-                                            {
-                                                RULE_ACTION_COPY[value]
-                                                    .description
-                                            }
-                                        </small>
-                                    </span>
-                                </label>
-                            ),
-                        )}
-                    </fieldset>
-                    <label className="checkbox-field rule-enabled-field">
-                        <input
-                            type="checkbox"
-                            checked={enabled}
-                            onChange={(event) =>
-                                setEnabled(event.target.checked)
-                            }
-                        />
-                        <span>
-                            <strong>Enable rule</strong>
-                            <small>
-                                Turn this off to save the rule without applying
-                                it.
-                            </small>
-                        </span>
-                    </label>
-                </section>
+                                        {RULE_ACTION_COPY[value].shortLabel}
+                                    </label>
+                                ),
+                            )}
+                        </fieldset>
+                        <p id="rule-action-description">
+                            {RULE_ACTION_COPY[action].description}
+                        </p>
+                    </section>
+                </div>
+                <RulePreview criteria={criteria} complete={complete} />
             </div>
             <div className="form-actions">
+                <label className="rule-enabled-field">
+                    <button
+                        className={enabled ? "switch is-on" : "switch"}
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        onClick={() => setEnabled(!enabled)}
+                    >
+                        <span />
+                    </button>
+                    Enable rule
+                </label>
                 <button
                     className="secondary-button"
                     type="button"
