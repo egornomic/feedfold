@@ -28,6 +28,7 @@ import { articlePagesQuery } from "../api/query";
 import { SessionLoading } from "../features/auth/auth";
 import type { FeedActionHandler } from "../features/feeds/feed-management";
 import { folderPathLabel } from "../features/feeds/folder-hierarchy";
+import { JumpDialog } from "../features/navigation/jump-dialog";
 import { Sidebar } from "../features/navigation/sidebar";
 import { useArticleActions } from "../features/reader/article-actions";
 import { useArticleEnrichment } from "../features/reader/article-enrichment";
@@ -103,6 +104,16 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     const shortcutHelpOrigin = useInterfaceState(
         (state) => state.shortcutHelpOrigin,
     );
+    const setSearchOpen = useInterfaceState((state) => state.setSearchOpen);
+    const rememberDestination = useReaderPreferences(
+        (state) => state.rememberDestination,
+    );
+    const { scope, scopeId } = route.readerRoute;
+    useEffect(() => {
+        if (scopeId !== null) {
+            rememberDestination(`${scope}:${scopeId}`);
+        }
+    }, [rememberDestination, scope, scopeId]);
     const navOpen = useInterfaceState((state) => state.navOpen);
     const setNavOpen = useInterfaceState((state) => state.setNavOpen);
     const setShortcutHelpOpen = useInterfaceState(
@@ -210,6 +221,14 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     }, [route.route, setNavOpen]);
 
     const loading = !bootstrap;
+    const [focusQueue, setFocusQueue] = useState(false);
+    useLayoutEffect(() => {
+        if (focusQueue && !route.pending && !loading) {
+            mainRef.current?.focus();
+            setFocusQueue(false);
+        }
+    }, [focusQueue, loading, route.pending]);
+
     const previousPage = useRef<string | null>(null);
     useLayoutEffect(() => {
         if (loading) {
@@ -231,7 +250,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         }
     }, [loading, route.route.kind]);
 
-    const { current, selectScope: selectRoute, readerRoute } = route;
+    const { current, navigate, readerRoute } = route;
     const client = useQueryClient();
     const onIntent = usePreloadOnIntent();
     const prepareScope = useCallback(
@@ -254,22 +273,23 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             feedId: number | null,
             folderId: number | null,
             state: ArticleState = "unread",
+            search = readerRoute.search,
         ) => {
             const nextRoute = readerRouteForSelection(
                 state,
                 feedId,
                 folderId,
-                readerRoute.search,
+                search,
             );
             if (appRoutePath(current()) === appRoutePath(nextRoute)) {
                 setNavOpen(false);
                 return;
             }
             prepareScope(nextRoute, false);
-            selectRoute(feedId, folderId, state);
+            navigate(nextRoute);
             setNavOpen(false);
         },
-        [current, prepareScope, readerRoute.search, selectRoute, setNavOpen],
+        [current, navigate, prepareScope, readerRoute.search, setNavOpen],
     );
     const scopeButton = useCallback(
         (
@@ -577,6 +597,20 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 onLogout={onLogout}
             />
 
+            <JumpDialog
+                bootstrap={bootstrap}
+                onJump={({ scope, id }) => {
+                    setFocusQueue(true);
+                    setSearchOpen(false);
+                    route.setSearchInput("");
+                    selectScope(
+                        scope === "feed" ? id : null,
+                        scope === "folder" ? id : null,
+                        "unread",
+                        "",
+                    );
+                }}
+            />
             {showRouteLoading ? (
                 <div className="route-loading-status" role="status">
                     Opening page…

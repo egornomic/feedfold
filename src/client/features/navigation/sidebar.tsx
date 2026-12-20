@@ -2,6 +2,7 @@ import {
     AlertTriangle,
     ChevronDown,
     ChevronRight,
+    CornerDownRight,
     Ellipsis,
     ExternalLink,
     Folder,
@@ -60,6 +61,7 @@ import {
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options";
 import { ArticleCount, UnreadIndicator } from "../reader/unread-indicator";
 import { useDrawerSwipe } from "./drawer-swipe";
+import { jumpShortcut } from "./jump";
 
 interface SidebarProps {
     compact: boolean;
@@ -130,6 +132,7 @@ function SidebarContent({
     onRefresh,
     onLogout,
 }: SidebarProps) {
+    const setJumpOpen = useInterfaceState((state) => state.setJumpOpen);
     const collapsed = useReaderPreferences(
         (state) => state.desktopSidebarCollapsed,
     );
@@ -341,6 +344,19 @@ function SidebarContent({
                                 <span>Saved</span>
                                 <ArticleCount count={bootstrap.counts.saved} />
                                 <Kbd>g s</Kbd>
+                            </button>
+                        </li>
+                        <li>
+                            <button
+                                type="button"
+                                className="nav-item jump-trigger"
+                                aria-haspopup="dialog"
+                                aria-keyshortcuts="Meta+K Control+K"
+                                onClick={() => setJumpOpen(true)}
+                            >
+                                <CornerDownRight aria-hidden="true" size={16} />
+                                <span>Jump to…</span>
+                                <Kbd>{jumpShortcut()}</Kbd>
                             </button>
                         </li>
                     </ul>

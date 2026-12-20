@@ -176,6 +176,11 @@ it("replaces unread counts with dots until the last article is read", async () =
     await feedButton.waitFor();
     await page.getByRole("button", { name: /^Feed Unread articles/ }).waitFor();
     await page.getByRole("button", { name: /^Saved 0/ }).waitFor();
+    await page.keyboard.press("Control+k");
+    const destination = page.getByRole("option", { name: /Occasional posts/ });
+    await destination.waitFor();
+    expect(await destination.innerText()).toContain("Unread articles");
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Mark loaded articles as read" }).click();
     await folderButton.waitFor({ state: "hidden" });
     expect(await feedButton.count()).toBe(0);

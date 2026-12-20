@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { Kbd } from "../../ui/controls";
 import { Modal } from "../../ui/dialog";
 import type { AnimationOrigin } from "../../ui/motion";
+import { jumpShortcut } from "../navigation/jump";
 import "./shortcut-help.css";
 
 const shortcuts = [
@@ -52,6 +53,12 @@ export function ShortcutReference({
             <div className="shortcut-groups">
                 <h3>Go to</h3>
                 <dl>
+                    <div>
+                        <dt>
+                            <Kbd>{jumpShortcut()}</Kbd>
+                        </dt>
+                        <dd>Jump to a feed or folder</dd>
+                    </div>
                     <div>
                         <dt>
                             <Kbd>g u</Kbd>

@@ -9,6 +9,10 @@ import { createStore } from "./store.js";
 
 interface InterfaceState {
     navOpen: boolean;
+    jumpOpen: boolean;
+    setJumpOpen: (open: boolean) => void;
+    searchOpen: boolean;
+    setSearchOpen: (open: boolean) => void;
     shortcutHelpOpen: boolean;
     shortcutHelpOrigin: AnimationOrigin | undefined;
     managementRequest: ManagementRequest | null;
@@ -22,6 +26,10 @@ interface InterfaceState {
 export function createInterfaceStore() {
     return createStore<InterfaceState>((set) => ({
         navOpen: false,
+        jumpOpen: false,
+        setJumpOpen: (jumpOpen) => set({ jumpOpen }),
+        searchOpen: false,
+        setSearchOpen: (searchOpen) => set({ searchOpen }),
         shortcutHelpOpen: false,
         shortcutHelpOrigin: undefined,
         managementRequest: null,
