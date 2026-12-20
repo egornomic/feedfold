@@ -12,6 +12,54 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  it("previews a footnote and follows both links inside the open article", async () => {
+    const sample = seedReaderBacklog(database, "Notes", 1);
+    const html = cleanArticleHtml(
+      `<p>First claim<sup><a href="#fn:1">1</a></sup>.</p>
+      ${"<p>More text.</p>".repeat(50)}
+      <ol><li><p>A <em>useful</em> detail.<img src="/delayed-image.svg" alt=""> <a href="#fnref:1">↩</a></p></li></ol>`,
+      origin,
+    );
+    const { id } = database.connection
+      .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
+      .get(html, sample.articles[0]?.title) as { id: number };
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}articles/${id}`);
+      const reference = page.getByRole("link", { name: "1", exact: true });
+      const preview = page.getByRole("dialog", { name: "Footnote 1" });
+      await reference.hover();
+      await preview.waitFor();
+      expect((await preview.innerText()).trim()).toBe("A useful detail.");
+      await expect
+        .poll(() =>
+          preview.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await page.mouse.move(0, 0);
+      await preview.waitFor({ state: "hidden" });
+      await reference.click();
+      const back = page.getByRole("link", { name: "↩" });
+      await expect
+        .poll(() =>
+          back.evaluate((a) => {
+            const rect = a.getBoundingClientRect();
+            return (
+              a.closest("li") === document.activeElement &&
+              rect.top >= 0 &&
+              rect.bottom <= innerHeight
+            );
+          }),
+        )
+        .toBe(true);
+      await back.click();
+      await expect.poll(() => reference.evaluate((a) => a === document.activeElement)).toBe(true);
+      expect(page.url()).toBe(`${origin}articles/${id}`);
+    } finally {
+      await page.close();
+    }
+  });
+
   for (const [mode, context, start, end] of [
     ["magazine", "plain text", "", ""],
     ["expanded", "plain text", "", ""],
