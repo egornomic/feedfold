@@ -540,7 +540,16 @@ export function RuleForm({
                         )}
                     </fieldset>
                     <p id="rule-action-description">
-                        {RULE_ACTION_COPY[action].description}
+                        {Object.entries(RULE_ACTION_COPY).map(
+                            ([value, copy]) => (
+                                <span
+                                    key={value}
+                                    aria-hidden={action !== value}
+                                >
+                                    {copy.description}
+                                </span>
+                            ),
+                        )}
                     </p>
                 </section>
             </div>

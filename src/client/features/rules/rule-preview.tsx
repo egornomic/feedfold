@@ -47,7 +47,7 @@ export function RulePreview({
         retry: false,
     });
     const checking = complete && !isError && (!data || isPlaceholderData);
-    const canOpenTab = !checking && !isDesktopApp();
+    const supportsTabs = !isDesktopApp();
     const first = data?.pages[0];
     const count = first?.matchedCount ?? 0;
     const canExpand = count > COLLAPSED_MATCHES;
@@ -91,25 +91,23 @@ export function RulePreview({
             aria-busy={checking}
         >
             <div className="rule-preview-heading">
-                <h3 id="rule-preview-heading">
-                    Preview{showAll && !checking && <span>{summary}</span>}
-                </h3>
+                <h3 id="rule-preview-heading">Preview</h3>
                 <div aria-live="polite">
-                    {checking ? (
-                        "Checking…"
-                    ) : canExpand ? (
+                    <span>{checking ? "Checking…" : count > 0 && summary}</span>
+                    {!checking && canExpand && (
                         <button
                             type="button"
                             className="rule-preview-toggle"
+                            aria-label={
+                                expanded ? "Show less" : `Show all ${summary}`
+                            }
                             aria-expanded={expanded}
                             aria-controls="rule-preview-results"
                             onClick={() => setExpanded(!expanded)}
                         >
-                            {expanded ? "Show less" : `Show all ${summary}`}
+                            {expanded ? "Show less" : "Show all"}
                             <ChevronDown size={16} aria-hidden="true" />
                         </button>
-                    ) : (
-                        count > 0 && summary
                     )}
                 </div>
             </div>
@@ -146,7 +144,7 @@ export function RulePreview({
                             <li key={id}>
                                 <a
                                     href={
-                                        canOpenTab
+                                        supportsTabs && !checking
                                             ? routeUrl({
                                                   kind: "article",
                                                   articleId: id,
@@ -160,17 +158,17 @@ export function RulePreview({
                                         <span>{title}</span>
                                         <small>{feedTitle}</small>
                                     </span>
-                                    {canOpenTab && (
-                                        <>
-                                            <span className="sr-only">
-                                                {" "}
-                                                (opens in a new tab)
-                                            </span>
-                                            <ArrowUpRight
-                                                size={16}
-                                                aria-hidden="true"
-                                            />
-                                        </>
+                                    {supportsTabs && !checking && (
+                                        <span className="sr-only">
+                                            {" "}
+                                            (opens in a new tab)
+                                        </span>
+                                    )}
+                                    {supportsTabs && (
+                                        <ArrowUpRight
+                                            size={16}
+                                            aria-hidden="true"
+                                        />
                                     )}
                                 </a>
                             </li>
