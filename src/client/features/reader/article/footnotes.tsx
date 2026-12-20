@@ -83,7 +83,7 @@ function noteListItem(source: HTMLElement) {
     return item;
 }
 
-function returnLink(note: HTMLElement, reference: HTMLAnchorElement) {
+function returnLinks(note: HTMLElement, reference: HTMLAnchorElement) {
     const links = note.querySelectorAll<HTMLAnchorElement>(
         "a[data-reader-note-back]",
     );
@@ -99,7 +99,12 @@ function returnLink(note: HTMLElement, reference: HTMLAnchorElement) {
     back.href ||= reference.href;
     back.dataset.readerNoteBack = "";
     back.textContent = "↩";
-    back.ariaLabel = `Return to reference ${reference.textContent.trim()}`;
+    const label = reference.textContent.trim();
+    back.ariaLabel = `Return to reference ${label}`;
+    const marker = back.cloneNode(false) as HTMLAnchorElement;
+    marker.dataset.readerNoteLabel = "";
+    marker.textContent = `${label}.`;
+    marker.ariaLabel = `${label}. Return to text`;
 
     // Follow the last paragraph through any block wrappers.
     let end = note;
@@ -113,7 +118,8 @@ function returnLink(note: HTMLElement, reference: HTMLAnchorElement) {
         end.append("\u00a0");
     }
     end.append(back);
-    return back;
+    note.prepend(marker);
+    return [marker, back];
 }
 
 export function linkFootnotes(article: DocumentFragment, preview: Preview) {
@@ -121,6 +127,7 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
         article.querySelectorAll<HTMLAnchorElement>("a[data-reader-note-ref]"),
         (link) => link.dataset.readerNoteRef,
     );
+    let numberOffset: number | undefined;
     for (const source of article.querySelectorAll<HTMLElement>(
         "[data-reader-note]",
     )) {
@@ -132,14 +139,25 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
         note.tabIndex = -1;
         // A single note may be cited at several points in the article.
         let origin = links[0];
-        note.dataset.readerNoteLabel = origin.textContent.trim();
-        const back = returnLink(note, origin);
-        back.onclick = (event) => {
-            event.preventDefault();
-            jumpTo(origin);
-            preview(null);
-            highlightLine(origin);
-        };
+        // Restart feed-wide numbering at one, preserving gaps for uncited items.
+        const label = origin.textContent.trim();
+        if (/^\d+$/.test(label)) {
+            numberOffset ??= Number(label) - 1;
+            if (numberOffset) {
+                for (const reference of links) {
+                    (reference.querySelector("sup") ?? reference).textContent =
+                        String(Number(label) - numberOffset);
+                }
+            }
+        }
+        for (const back of returnLinks(note, origin)) {
+            back.onclick = (event) => {
+                event.preventDefault();
+                jumpTo(origin);
+                preview(null);
+                highlightLine(origin);
+            };
+        }
         for (const reference of links) {
             bindReference({ reference, note }, preview, () => {
                 origin = reference;

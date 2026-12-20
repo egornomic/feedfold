@@ -1575,16 +1575,27 @@ img.article-card-image[data-status="loaded"] {
     background: color-mix(in srgb, currentColor 15%, transparent);
 }
 
-.article-content li[data-reader-note-label]::marker {
-    content: attr(data-reader-note-label) ". ";
-    color: var(--text);
+.article-content li:has(> a[data-reader-note-label]) {
+    position: relative;
+    list-style: none;
+}
+
+.article-content a[data-reader-note-label] {
+    position: absolute;
+    inset-inline-end: 100%;
+    top: 0;
+    min-width: 24px;
+    padding-inline-end: 0.25em;
+    text-align: end;
+    overflow-wrap: normal;
+    white-space: nowrap;
 }
 
 .article-content li[data-reader-note] + li[data-reader-note] {
     margin-top: var(--space-20);
 }
 
-.article-content a[data-reader-note-back] {
+.article-content a[data-reader-note-back]:not([data-reader-note-label]) {
     font-size: smaller;
     line-height: 0;
     vertical-align: super;

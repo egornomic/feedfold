@@ -144,14 +144,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  it("previews notes by destination and returns to the reference the reader followed", async () => {
+  it("numbers notes per article and returns from a clickable label to the reference the reader followed", async () => {
     const url = seedFootnoteArticle(
       "References",
-      `<p>First claim<a id="here" href="#detail">1</a>.
+      `<p>First claim<a id="here" href="#detail">11</a>.
       Second claim<sup id="first"><a href="#sources%3Athree">a</a></sup>.
       Third claim<sup id="other"><a href="#sources%3Athree">a</a></sup>.
-      Fourth claim<a href="/essay#extra" title="A &lt;strong&gt;short&lt;/strong&gt; note"><sup>11</sup></a>.</p>
-      <div><a id="detail" href="#here">1</a><div><p>First note</p></div></div>
+      Fourth claim<a href="/essay#extra" title="A &lt;strong&gt;short&lt;/strong&gt; note"><sup>12</sup></a>.</p>
+      <div><a id="detail" href="#here">11</a><div><p>First note</p></div></div>
       <ol><li id="sources:three">Shared source <a href="#first">↩</a></li></ol>`,
       "https://example.test/essay?utm_source=rss",
     );
@@ -166,6 +166,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       });
       expect(spacing).toBeCloseTo(0, 0);
       const links = paragraph.getByRole("link");
+      expect(await links.allTextContents()).toEqual(["1", "a", "a", "2"]);
       const preview = page.getByRole("dialog", { name: /Footnote/ });
       for (const [index, text] of [
         "First note",
@@ -179,13 +180,16 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await page.mouse.move(0, 0);
         await preview.waitFor({ state: "hidden" });
       }
-      const markers = await page
-        .locator(".article-content li")
-        .evaluateAll((items) => items.map((item) => getComputedStyle(item, "::marker").content));
-      expect(markers).toEqual(["1.", "a.", "11."].map((label) => expect.stringContaining(label)));
+      const markers = page.getByRole("link", { name: /Return to text/ });
+      expect(await markers.allTextContents()).toEqual(["1.", "a.", "2."]);
+      await markers.first().click();
+      expect(await links.first().evaluate((a) => a === document.activeElement)).toBe(true);
       const repeated = links.nth(2);
       await repeated.click();
-      await page.getByText("Shared source").getByRole("link").click();
+      await markers.nth(1).click();
+      expect(await repeated.evaluate((a) => a === document.activeElement)).toBe(true);
+      await repeated.click();
+      await page.getByRole("link", { name: "Return to reference a" }).click();
       expect(await repeated.evaluate((a) => a === document.activeElement)).toBe(true);
       expect(page.url()).toBe(url);
     } finally {
