@@ -109,6 +109,19 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
     allowProtocolRelative: false,
 };
 
+export function removeMarginToggles(html: string): string {
+    if (!html.includes("margin-toggle")) {
+        return html;
+    }
+    const fragment = JSDOM.fragment(html);
+    for (const label of fragment.querySelectorAll("label.margin-toggle")) {
+        if (label.textContent.trim() === "⊕") {
+            label.remove();
+        }
+    }
+    return fragmentHtml(fragment);
+}
+
 function preserveArticleMath(html: string): string {
     if (!/<math\b/i.test(html)) {
         return html;
@@ -266,7 +279,9 @@ export function cleanArticleHtml(html: string, baseUrl?: string): string {
           }
         : undefined;
     const sanitized = sanitizeHtml(
-        preserveArticleMath(removeGeneratedArticleQuoteMarkers(html)),
+        preserveArticleMath(
+            removeGeneratedArticleQuoteMarkers(removeMarginToggles(html)),
+        ),
         {
             ...sanitizeOptions,
             transformTags,
