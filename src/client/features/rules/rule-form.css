@@ -1,6 +1,7 @@
 .management-dialog:has(> .rule-form) {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
+    overflow: clip;
 }
 
 .rule-form {
@@ -182,7 +183,7 @@
     display: grid;
     grid-template-rows: auto minmax(calc(3 * var(--control-height)), 1fr);
     gap: var(--space-4);
-    padding: var(--space-4);
+    padding: 0 var(--space-4) var(--space-4);
     border-radius: var(--radius-md);
     background: var(--bg);
     color: var(--muted);
@@ -190,9 +191,13 @@
 }
 
 .rule-preview-heading {
-    padding-inline: var(--space-8);
-    padding-block-end: var(--space-4);
+    position: sticky;
+    /* Cover the fractional gap at the scroll edge when zoomed. */
+    inset-block-start: -1px;
+    z-index: 1;
+    padding: var(--space-4) var(--space-8);
     border-block-end: var(--rule);
+    background: var(--bg);
 }
 
 .rule-preview-heading > div {
@@ -231,13 +236,14 @@
 
 .rule-preview-results {
     padding-inline: var(--space-8);
-    max-block-size: clamp(calc(3 * var(--control-height)), 40dvh, 16rem);
-    overflow: auto;
-    overscroll-behavior: contain;
 }
 
 .rule-preview-results .quiet-button {
     width: 100%;
+}
+
+.rule-preview-results :is(a, button) {
+    scroll-margin-block-start: calc(var(--control-size) + var(--space-12));
 }
 
 .rule-preview-results a:focus-visible {

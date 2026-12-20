@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiInput } from "../../../shared/api/operations";
 import { api } from "../../api/api";
 import { routeUrl } from "../../app/route";
@@ -57,6 +57,32 @@ export function RulePreview({
             ? data?.pages.flatMap((page) => page.matches)
             : first?.matches.slice(0, COLLAPSED_MATCHES)) ?? [];
     const canLoadMore = showAll && hasNextPage && !checking;
+    const loadMore = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        const button = loadMore.current;
+        if (
+            !button ||
+            !canLoadMore ||
+            isFetchingNextPage ||
+            isFetchNextPageError
+        ) {
+            return;
+        }
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (entry?.isIntersecting) {
+                    void fetchNextPage();
+                }
+            },
+            {
+                root: button.closest(".rule-form-body"),
+                rootMargin: "200px 0px",
+            },
+        );
+        observer.observe(button);
+        return () => observer.disconnect();
+    }, [canLoadMore, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+
     const summary = count === 1 ? "1 match" : `${formatNumber(count)} matches`;
     return (
         <section
@@ -110,25 +136,7 @@ export function RulePreview({
                 </p>
             )}
             {matches.length > 0 && (
-                <div
-                    id="rule-preview-results"
-                    className="rule-preview-results"
-                    key={JSON.stringify(criteria)}
-                    onScroll={({ currentTarget: list }) => {
-                        const remaining =
-                            list.scrollHeight -
-                            list.scrollTop -
-                            list.clientHeight;
-                        if (
-                            canLoadMore &&
-                            !isFetchingNextPage &&
-                            !isFetchNextPageError &&
-                            remaining < 200
-                        ) {
-                            void fetchNextPage();
-                        }
-                    }}
-                >
+                <div id="rule-preview-results" className="rule-preview-results">
                     <ul aria-label="Matching articles">
                         {matches.map(({ id, title, feedTitle }) => (
                             <li key={id}>
@@ -166,6 +174,7 @@ export function RulePreview({
                     </ul>
                     {canLoadMore && (
                         <button
+                            ref={loadMore}
                             className="quiet-button"
                             type="button"
                             onClick={() => void fetchNextPage()}
