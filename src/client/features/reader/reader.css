@@ -1516,6 +1516,10 @@ img.article-card-image[data-status="loaded"] {
     overscroll-behavior: contain;
 }
 
+.footnote-preview p:empty {
+    display: none;
+}
+
 .footnote-preview p:last-child {
     margin-bottom: 0;
 }
@@ -1534,8 +1538,17 @@ img.article-card-image[data-status="loaded"] {
     border-bottom-color: var(--muted);
 }
 
-.article-content li[tabindex="-1"]:focus {
+.article-content a[data-reader-note-ref]:not(sup a, :has(sup)) {
+    font-size: smaller;
+    vertical-align: super;
+}
+
+.article-content [data-reader-note]:focus {
     background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.article-content li[data-reader-note-label]::marker {
+    content: attr(data-reader-note-label) ". ";
 }
 
 .article-content img,

@@ -11,21 +11,25 @@ import {
   surface,
 } from "./reader-browser-fixture.js";
 
+function seedFootnoteArticle(title: string, html: string, url = origin) {
+  const sample = seedReaderBacklog(database, title, 1);
+  const { id } = database.connection
+    .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
+    .get(cleanArticleHtml(html, url), sample.articles[0]?.title) as { id: number };
+  return `${origin}articles/${id}`;
+}
+
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
   it("previews a footnote and follows both links inside the open article", async () => {
-    const sample = seedReaderBacklog(database, "Notes", 1);
-    const html = cleanArticleHtml(
+    const url = seedFootnoteArticle(
+      "Notes",
       `<p>First claim<sup><a href="#fn:1">1</a></sup>.</p>
       ${"<p>More text.</p>".repeat(50)}
       <ol><li><p>A <em>useful</em> detail.<img src="/delayed-image.svg" alt=""> <a href="#fnref:1">↩</a></p></li></ol>`,
-      origin,
     );
-    const { id } = database.connection
-      .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
-      .get(html, sample.articles[0]?.title) as { id: number };
     const page = await open("magazine");
     try {
-      await page.goto(`${origin}articles/${id}`);
+      await page.goto(url);
       const reference = page.getByRole("link", { name: "1", exact: true });
       const preview = page.getByRole("dialog", { name: "Footnote 1" });
       await reference.hover();
@@ -54,7 +58,50 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         .toBe(true);
       await back.click();
       await expect.poll(() => reference.evaluate((a) => a === document.activeElement)).toBe(true);
-      expect(page.url()).toBe(`${origin}articles/${id}`);
+      expect(page.url()).toBe(url);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("previews notes by destination and returns to the reference the reader followed", async () => {
+    const url = seedFootnoteArticle(
+      "References",
+      `<p>First claim<a id="here" href="#detail">1</a>.
+      Second claim<sup id="first"><a href="#sources%3Athree">a</a></sup>.
+      Third claim<sup id="other"><a href="#sources%3Athree">a</a></sup>.
+      Fourth claim<a href="/essay#extra" title="A &lt;strong&gt;short&lt;/strong&gt; note"><sup>11</sup></a>.</p>
+      <div><a id="detail" href="#here">1</a><div><p>First note</p></div></div>
+      <ol><li id="sources:three">Shared source <a href="#first">↩</a></li></ol>`,
+      "https://example.test/essay?utm_source=rss",
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const paragraph = page.getByText("First claim", { exact: false }).first();
+      const links = paragraph.getByRole("link");
+      const preview = page.getByRole("dialog", { name: /Footnote/ });
+      for (const [index, text] of [
+        "First note",
+        "Shared source",
+        "Shared source",
+        "A short note",
+      ].entries()) {
+        await links.nth(index).hover();
+        await preview.waitFor();
+        expect((await preview.innerText()).trim()).toBe(text);
+        await page.mouse.move(0, 0);
+        await preview.waitFor({ state: "hidden" });
+      }
+      const markers = await page
+        .locator(".article-content li")
+        .evaluateAll((items) => items.map((item) => getComputedStyle(item, "::marker").content));
+      expect(markers).toEqual([expect.stringContaining("a."), expect.stringContaining("11.")]);
+      const repeated = links.nth(2);
+      await repeated.click();
+      await page.getByText("Shared source").getByRole("link").click();
+      expect(await repeated.evaluate((a) => a === document.activeElement)).toBe(true);
+      expect(page.url()).toBe(url);
     } finally {
       await page.close();
     }

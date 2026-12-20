@@ -110,6 +110,39 @@ describe("feed refresh and full-text extraction", () => {
     expect(text?.match(/f\(x\)/g)).toHaveLength(1);
   });
 
+  it("keeps link-heavy notes in order and restores referenced notes from the footer", async () => {
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end(`<html><head><title>Measurements</title></head><body>
+        <article><h1>Measurements</h1>
+          <p>These observations are from the field guide<a id="where" href="#detail">1</a>.
+          We collected data<a id="values" href="#data">2</a> at the same time each day<a id="when" href="#time">3</a>.
+          See the appendix<sup><a href="#appendix">4</a></sup>.</p>
+          ${"<p>The team collected measurements along the shoreline, from early morning to late afternoon.</p>".repeat(6)}
+          <div><a id="detail" href="#where">1</a><p>We used the edition published in 2024.</p></div>
+          <div><a id="data" href="#values">2</a><div><p>See <a href="/table">the original table</a>.</p></div></div>
+          <div><a id="time" href="#when">3</a><p>All times in the table are local to the observation site.</p></div>
+        </article>
+        <footer><ol><li id="appendix">Appendix A lists the instruments.</li></ol>
+          <p>Unrelated footer text.</p>
+        </footer></body></html>`);
+    });
+    const url = await listen(server);
+    const outcome = await extractArticle({ id: 1, url }, 2_000, fetch);
+    expect(outcome.status).toBe("complete");
+    const content = JSDOM.fragment(outcome.contentHtml ?? "");
+    expect(content.textContent).not.toContain("Unrelated footer text.");
+    expect(
+      [...content.querySelectorAll("[data-reader-note]")].map((note) => note.textContent),
+    ).toEqual([
+      expect.stringContaining("edition published in 2024"),
+      expect.stringContaining("the original table"),
+      expect.stringContaining("local to the observation site"),
+      "Appendix A lists the instruments.",
+    ]);
+    expect(content.querySelector(`a[href="${url}/table"]`)?.textContent).toBe("the original table");
+  });
+
   it("limits initial subscriptions to 10 articles and delivers newly qualifying older entries", async () => {
     let latestArticle = 12;
     let includeOlderArticle = false;

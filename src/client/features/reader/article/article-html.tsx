@@ -120,7 +120,7 @@ export const ArticleHtml = memo(function ArticleHtml({
             }
         }
         setFootnote(null);
-        if (sanitizedHtml.includes("#fnref")) {
+        if (sanitizedHtml.includes("data-reader-note-ref")) {
             linkFootnotes(template.content, (preview) => {
                 // A preview can be visible long before its endnote scrolls into view.
                 if (preview) {

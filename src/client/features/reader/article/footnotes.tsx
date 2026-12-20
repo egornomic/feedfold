@@ -2,12 +2,12 @@ import { Popover } from "@base-ui/react/popover";
 
 export interface Footnote {
     reference: HTMLAnchorElement;
-    note: HTMLLIElement;
+    note: HTMLElement;
 }
 
-function previewContent(element: HTMLDivElement, note: HTMLLIElement) {
-    const copy = note.cloneNode(true) as HTMLLIElement;
-    for (const back of copy.querySelectorAll('a[href*="#fnref"]')) {
+function previewContent(element: HTMLDivElement, note: HTMLElement) {
+    const copy = note.cloneNode(true) as HTMLElement;
+    for (const back of copy.querySelectorAll("[data-reader-note-back]")) {
         back.remove();
     }
     element.replaceChildren(...copy.childNodes);
@@ -18,63 +18,94 @@ function jumpTo(target: HTMLElement) {
     target.focus({ preventScroll: true });
 }
 
-export function linkFootnotes(
-    article: DocumentFragment,
-    preview: (footnote: Footnote | null) => void,
+type Preview = (footnote: Footnote | null) => void;
+
+function bindReference(
+    { reference, note }: Footnote,
+    preview: Preview,
+    follow: () => void,
 ) {
-    // Sanitization removes publisher IDs. Pair the two surviving links within
-    // this article so identical note numbers in other posts never collide.
-    const backlinks = new Map<string, HTMLAnchorElement>();
-    for (const back of article.querySelectorAll<HTMLAnchorElement>(
-        'li a[href*="#fnref"]',
-    )) {
-        backlinks.set(back.href.replace("#fnref", "#fn"), back);
+    const show = () => preview({ reference, note });
+    const hide = () => preview(null);
+    reference.onpointerenter = (event) => {
+        if (event.pointerType === "mouse") {
+            show();
+        }
+    };
+    reference.onpointerleave = (event) => {
+        if (event.pointerType === "mouse") {
+            hide();
+        }
+    };
+    reference.onfocus = () => {
+        if (reference.matches(":focus-visible")) {
+            show();
+        }
+    };
+    reference.onblur = hide;
+    // WebKit can report a tap as a mouse click after the touch ends.
+    let tapped = false;
+    reference.onpointerdown = (event) => {
+        tapped = event.pointerType === "touch";
+    };
+    reference.onclick = (event) => {
+        event.preventDefault();
+        if (tapped && event.detail > 0) {
+            show();
+            return;
+        }
+        hide();
+        follow();
+    };
+}
+
+function returnLinks(note: HTMLElement, reference: HTMLAnchorElement) {
+    const links = [
+        ...note.querySelectorAll<HTMLAnchorElement>("a[data-reader-note-back]"),
+    ];
+    if (links.length) {
+        return links;
     }
-    for (const reference of article.querySelectorAll<HTMLAnchorElement>(
-        'a[href*="#fn"]',
+    const back = document.createElement("a");
+    back.href = reference.href;
+    back.dataset.readerNoteBack = "";
+    note.append(" ", back);
+    return [back];
+}
+
+export function linkFootnotes(article: DocumentFragment, preview: Preview) {
+    const references = Map.groupBy(
+        article.querySelectorAll<HTMLAnchorElement>("a[data-reader-note-ref]"),
+        (link) => link.dataset.readerNoteRef,
+    );
+    for (const note of article.querySelectorAll<HTMLElement>(
+        "[data-reader-note]",
     )) {
-        const back = backlinks.get(reference.href);
-        const note = back?.closest("li");
-        if (!back || !note) {
+        const links = references.get(note.dataset.readerNote);
+        if (!links?.[0]) {
             continue;
         }
         note.tabIndex = -1;
-        const show = () => preview({ reference, note });
-        const hide = () => preview(null);
-        reference.onpointerenter = (event) => {
-            if (event.pointerType === "mouse") {
-                show();
+        // A single note may be cited at several points in the article.
+        let origin = links[0];
+        if (note.tagName === "LI") {
+            note.dataset.readerNoteLabel = origin.textContent.trim();
+        }
+        for (const back of returnLinks(note, origin)) {
+            if (!back.textContent.trim()) {
+                back.textContent = "↩";
             }
-        };
-        reference.onpointerleave = (event) => {
-            if (event.pointerType === "mouse") {
-                hide();
-            }
-        };
-        reference.onfocus = () => {
-            if (reference.matches(":focus-visible")) {
-                show();
-            }
-        };
-        reference.onblur = hide;
-        // WebKit can report a tap as a mouse click after the touch ends.
-        let tapped = false;
-        reference.onpointerdown = (event) => {
-            tapped = event.pointerType === "touch";
-        };
-        reference.onclick = (event) => {
-            event.preventDefault();
-            if (tapped && event.detail > 0) {
-                show();
-                return;
-            }
-            hide();
-            jumpTo(note);
-        };
-        back.onclick = (event) => {
-            event.preventDefault();
-            jumpTo(reference);
-        };
+            back.onclick = (event) => {
+                event.preventDefault();
+                jumpTo(origin);
+            };
+        }
+        for (const reference of links) {
+            bindReference({ reference, note }, preview, () => {
+                origin = reference;
+                jumpTo(note);
+            });
+        }
     }
 }
 
