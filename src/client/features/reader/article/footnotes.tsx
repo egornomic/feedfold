@@ -123,8 +123,23 @@ function returnLinks(note: HTMLElement, reference: HTMLAnchorElement) {
 }
 
 export function linkFootnotes(article: DocumentFragment, preview: Preview) {
+    const anchors = article.querySelectorAll<HTMLAnchorElement>(
+        "a[data-reader-note-ref]",
+    );
+    // Check actual siblings so we keep any text or punctuation between links.
+    let previous: Element | undefined;
+    for (const anchor of anchors) {
+        const marker = anchor.closest("sup") ?? anchor;
+        if (marker.previousSibling === previous) {
+            const separator = document.createElement("sup");
+            separator.className = "footnote-separator";
+            separator.textContent = ",\u00a0";
+            marker.before(separator);
+        }
+        previous = marker;
+    }
     const references = Map.groupBy(
-        article.querySelectorAll<HTMLAnchorElement>("a[data-reader-note-ref]"),
+        anchors,
         (link) => link.dataset.readerNoteRef,
     );
     let numberOffset: number | undefined;

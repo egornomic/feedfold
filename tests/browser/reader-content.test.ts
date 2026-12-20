@@ -144,6 +144,33 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("separates adjacent footnotes and opens each source independently", async () => {
+    const url = seedFootnoteArticle(
+      "Adjacent notes",
+      `<p>First claim.<sup><a href="#one">1</a></sup><sup><a href="#two">2</a></sup>
+      Second claim.<sup><a href="#three">3</a></sup></p>
+      <ol><li id="one">First source</li><li id="two">Second source</li><li id="three">Third source</li></ol>`,
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const paragraph = page.getByText("First claim");
+      expect((await paragraph.innerText()).replace(/\s+/g, " ")).toBe(
+        "First claim.1, 2 Second claim.3",
+      );
+      for (const [index, source] of ["First source", "Second source"].entries()) {
+        const reference = paragraph.getByRole("link").nth(index);
+        await reference.click();
+        const note = page.getByRole("listitem").filter({ hasText: source });
+        expect(await note.evaluate((item) => item === document.activeElement)).toBe(true);
+        await note.getByRole("link", { name: /Return to text/ }).click();
+        expect(await reference.evaluate((a) => a === document.activeElement)).toBe(true);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it("numbers notes per article and returns from a clickable label to the reference the reader followed", async () => {
     const url = seedFootnoteArticle(
       "References",

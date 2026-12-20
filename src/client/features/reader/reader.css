@@ -1552,6 +1552,7 @@ img.article-card-image[data-status="loaded"] {
 .article-content
     :is(
         a[data-reader-note-ref],
+        .footnote-separator,
         sup:has(a[data-reader-note-ref]),
         a[data-reader-note-ref] sup
     ) {
