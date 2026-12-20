@@ -43,7 +43,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.mouse.move(0, 0);
       await preview.waitFor({ state: "hidden" });
       await reference.click();
-      const back = page.getByRole("link", { name: "↩" });
+      const back = page.getByRole("link", { name: "Return to reference 1" });
       await expect
         .poll(() =>
           back.evaluate((a) => {
@@ -112,6 +112,38 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("aligns standalone footnotes with the first line and returns from the last paragraph", async () => {
+    const url = seedFootnoteArticle(
+      "Aligned notes",
+      `<p>First<sup><a id="one" href="#first">1</a></sup> and second<a id="two" href="#second">2</a>.</p>
+      <div id="first"><p><a href="#one">1</a></p><div><p>First line</p><p>Last paragraph</p></div></div>
+      <div><a id="second" href="#two">2</a><div><p>Second note</p></div></div>`,
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const items = page.locator(".article-content ol > li");
+      await items.first().waitFor();
+      const offsets = await items.evaluateAll((notes) =>
+        notes.map((note) => {
+          const first = note.querySelector("p");
+          if (!first) throw new Error("Missing footnote text");
+          return first.getBoundingClientRect().top - note.getBoundingClientRect().top;
+        }),
+      );
+      expect(offsets).toEqual([0, 0]);
+      const back = page
+        .getByText("Last paragraph")
+        .getByRole("link", { name: "Return to reference 1" });
+      expect(await back.innerText()).toBe("↩");
+      await back.click();
+      const reference = page.getByRole("link", { name: "1", exact: true });
+      expect(await reference.evaluate((a) => a === document.activeElement)).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("previews notes by destination and returns to the reference the reader followed", async () => {
     const url = seedFootnoteArticle(
       "References",
@@ -150,7 +182,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       const markers = await page
         .locator(".article-content li")
         .evaluateAll((items) => items.map((item) => getComputedStyle(item, "::marker").content));
-      expect(markers).toEqual([expect.stringContaining("a."), expect.stringContaining("11.")]);
+      expect(markers).toEqual(["1.", "a.", "11."].map((label) => expect.stringContaining(label)));
       const repeated = links.nth(2);
       await repeated.click();
       await page.getByText("Shared source").getByRole("link").click();

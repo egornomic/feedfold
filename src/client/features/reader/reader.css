@@ -1526,10 +1526,6 @@ img.article-card-image[data-status="loaded"] {
     overscroll-behavior: contain;
 }
 
-.footnote-preview p:empty {
-    display: none;
-}
-
 .footnote-preview p:last-child {
     margin-bottom: 0;
 }
@@ -1581,6 +1577,18 @@ img.article-card-image[data-status="loaded"] {
 
 .article-content li[data-reader-note-label]::marker {
     content: attr(data-reader-note-label) ". ";
+    color: var(--text);
+}
+
+.article-content li[data-reader-note] + li[data-reader-note] {
+    margin-top: var(--space-20);
+}
+
+.article-content a[data-reader-note-back] {
+    font-size: smaller;
+    line-height: 0;
+    vertical-align: super;
+    text-decoration: none;
 }
 
 .article-content img,

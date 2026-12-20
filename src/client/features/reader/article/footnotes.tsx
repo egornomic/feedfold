@@ -65,18 +65,55 @@ function bindReference(
     };
 }
 
-function returnLinks(note: HTMLElement, reference: HTMLAnchorElement) {
-    const links = [
-        ...note.querySelectorAll<HTMLAnchorElement>("a[data-reader-note-back]"),
-    ];
-    if (links.length) {
-        return links;
+// Keep each run of standalone endnotes in its original place in the article.
+function noteListItem(source: HTMLElement) {
+    if (source.tagName === "LI") {
+        return source;
     }
-    const back = document.createElement("a");
-    back.href = reference.href;
+    let list = source.previousElementSibling;
+    if (!list?.matches("ol:has(> li[data-reader-note]:last-child)")) {
+        list = document.createElement("ol");
+        source.before(list);
+    }
+    const item = document.createElement("li");
+    item.dataset.readerNote = source.dataset.readerNote;
+    item.append(...source.childNodes);
+    list.append(item);
+    source.remove();
+    return item;
+}
+
+function returnLink(note: HTMLElement, reference: HTMLAnchorElement) {
+    const links = note.querySelectorAll<HTMLAnchorElement>(
+        "a[data-reader-note-back]",
+    );
+    for (const link of links) {
+        const parent = link.parentElement;
+        link.remove();
+        if (parent?.matches("p:empty")) {
+            parent.remove();
+        }
+    }
+
+    const back = links[0] ?? document.createElement("a");
+    back.href ||= reference.href;
     back.dataset.readerNoteBack = "";
-    note.append(" ", back);
-    return [back];
+    back.textContent = "↩";
+    back.ariaLabel = `Return to reference ${reference.textContent.trim()}`;
+
+    // Follow the last paragraph through any block wrappers.
+    let end = note;
+    while (
+        end.lastElementChild instanceof HTMLElement &&
+        end.lastElementChild.matches("div, p")
+    ) {
+        end = end.lastElementChild;
+    }
+    if (!/\s$/.test(end.textContent)) {
+        end.append("\u00a0");
+    }
+    end.append(back);
+    return back;
 }
 
 export function linkFootnotes(article: DocumentFragment, preview: Preview) {
@@ -84,30 +121,25 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
         article.querySelectorAll<HTMLAnchorElement>("a[data-reader-note-ref]"),
         (link) => link.dataset.readerNoteRef,
     );
-    for (const note of article.querySelectorAll<HTMLElement>(
+    for (const source of article.querySelectorAll<HTMLElement>(
         "[data-reader-note]",
     )) {
-        const links = references.get(note.dataset.readerNote);
+        const links = references.get(source.dataset.readerNote);
         if (!links?.[0]) {
             continue;
         }
+        const note = noteListItem(source);
         note.tabIndex = -1;
         // A single note may be cited at several points in the article.
         let origin = links[0];
-        if (note.tagName === "LI") {
-            note.dataset.readerNoteLabel = origin.textContent.trim();
-        }
-        for (const back of returnLinks(note, origin)) {
-            if (!back.textContent.trim()) {
-                back.textContent = "↩";
-            }
-            back.onclick = (event) => {
-                event.preventDefault();
-                jumpTo(origin);
-                preview(null);
-                highlightLine(origin);
-            };
-        }
+        note.dataset.readerNoteLabel = origin.textContent.trim();
+        const back = returnLink(note, origin);
+        back.onclick = (event) => {
+            event.preventDefault();
+            jumpTo(origin);
+            preview(null);
+            highlightLine(origin);
+        };
         for (const reference of links) {
             bindReference({ reference, note }, preview, () => {
                 origin = reference;
