@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import type { ApiInput } from "../../../shared/api/operations";
 import { api } from "../../api/api";
+import { routeUrl } from "../../app/route";
+import { isDesktopApp } from "../../platform/desktop";
 import { formatNumber } from "../../ui/number-format";
 
 export function RulePreview({
@@ -25,6 +28,7 @@ export function RulePreview({
         retry: false,
     });
     const checking = complete && !isError && (!data || isPlaceholderData);
+    const canOpenTab = !checking && !isDesktopApp();
     const examples = showMatches ? data?.matches : data?.nonMatches;
     return (
         <section
@@ -89,8 +93,35 @@ export function RulePreview({
                         >
                             {examples.map(({ id, title, feedTitle }) => (
                                 <li key={id}>
-                                    <span>{title}</span>
-                                    <small>{feedTitle}</small>
+                                    <a
+                                        href={
+                                            canOpenTab
+                                                ? routeUrl({
+                                                      kind: "article",
+                                                      articleId: id,
+                                                  })
+                                                : undefined
+                                        }
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >
+                                        <span>
+                                            {title}
+                                            <small>{feedTitle}</small>
+                                        </span>
+                                        {canOpenTab && (
+                                            <>
+                                                <span className="sr-only">
+                                                    {" "}
+                                                    (opens in a new tab)
+                                                </span>
+                                                <ArrowUpRight
+                                                    size={16}
+                                                    aria-hidden="true"
+                                                />
+                                            </>
+                                        )}
+                                    </a>
                                 </li>
                             ))}
                         </ul>
