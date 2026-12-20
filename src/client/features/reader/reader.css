@@ -1481,7 +1481,15 @@ img.article-card-image[data-status="loaded"] {
     text-decoration-thickness: 0.07em;
 }
 
+.article-content a[data-reader-note-ref] {
+    text-decoration-line: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
+    .article-content a[data-reader-note-ref]:hover {
+        text-decoration-line: underline;
+    }
+
     .article-content a:hover {
         color: var(--text);
         text-decoration-color: var(--accent);
