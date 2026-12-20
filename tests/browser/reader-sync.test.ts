@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator, Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
@@ -42,12 +42,14 @@ describe("reader state across devices and tabs", () => {
       await dialog.getByLabel("Text to match for condition 1").fill("Journal issues 0001");
       await dialog.getByRole("button", { name: "Add condition" }).click();
       await dialog.getByLabel("Text to match for condition 2").fill("Journal issues 0002");
-      const either = dialog.getByRole("button", { name: "Matches 2", exact: true });
-      await either.waitFor();
+      const matches = dialog.getByRole("list", { name: "Matching articles" });
+      await matches.getByText("Journal issues 0001").waitFor();
+      await matches.getByText("Journal issues 0002").waitFor();
       await dialog.getByRole("button", { name: "Match all" }).click();
-      await dialog.getByRole("button", { name: "Matches 0", exact: true }).waitFor();
+      await dialog.getByText("No matching articles.").waitFor();
+      expect(await matches.count()).toBe(0);
       await dialog.getByRole("button", { name: "Match any" }).click();
-      await either.waitFor();
+      await dialog.getByText("2 matches", { exact: true }).waitFor();
     } finally {
       await page.close();
     }
@@ -71,30 +73,22 @@ describe("reader state across devices and tabs", () => {
       await matches.getByText("Draft stories 0001").waitFor();
       const pattern = dialog.getByLabel("Text to match for condition 1");
       await pattern.fill("draft");
-      await dialog.getByRole("button", { name: "Matches 5", exact: true }).waitFor();
+      await dialog.getByText("Showing 3 of 5 matches").waitFor();
       expect(await matches.getByRole("listitem").count()).toBe(3);
       await pattern.fill("0003");
-      const openPreview = async (link: Locator) => {
-        const [title] = (await link.innerText()).split("\n");
-        if (!title) throw new Error("Missing preview title");
-        const popup = page.waitForEvent("popup");
-        await link.click();
-        const article = await popup;
-        try {
-          await article.getByRole("heading", { name: title }).waitFor({ timeout: 5000 });
-          expect(new URL(article.url()).pathname).toMatch(/^\/articles\/\d+$/);
-        } finally {
-          await article.close();
-        }
-      };
-      await openPreview(matches.getByRole("link", { name: /Draft stories 0003/ }));
+      const popup = page.waitForEvent("popup");
+      await matches.getByRole("link", { name: /Draft stories 0003/ }).click();
+      const article = await popup;
+      try {
+        await article
+          .getByRole("heading", { name: "Draft stories 0003" })
+          .waitFor({ timeout: 5000 });
+        expect(new URL(article.url()).pathname).toMatch(/^\/articles\/\d+$/);
+      } finally {
+        await article.close();
+      }
+      expect(await matches.getByRole("listitem").count()).toBe(1);
       expect(await pattern.inputValue()).toBe("0003");
-      await dialog.getByRole("button", { name: "Non-matches 4" }).click();
-      const others = dialog.getByRole("list", { name: "Non-matching articles" });
-      expect(await others.getByRole("listitem").count()).toBe(3);
-      expect(await others.innerText()).not.toContain("0003");
-      await openPreview(others.getByRole("link").first());
-      await others.waitFor();
       expect(database.rules.getRule(1, rule.id)).toEqual(rule);
       await dialog.getByRole("button", { name: "Save rule" }).click();
       await dialog.waitFor({ state: "hidden" });

@@ -865,13 +865,19 @@ describe("live API, OPML, and filtering rules", () => {
       asReader("/api/rules/preview", { method: "POST", body: JSON.stringify(criteria) });
     expect(await preview()).toMatchObject({ total: 2, matchedCount: 0, matches: [] });
     criteria.conditionOperator = "or";
-    expect(await preview()).toMatchObject({ total: 2, matchedCount: 2, nonMatches: [] });
+    expect(await preview()).toMatchObject({
+      total: 2,
+      matchedCount: 2,
+      matches: expect.arrayContaining([
+        expect.objectContaining({ title: "Keep this story" }),
+        expect.objectContaining({ title: "Noisy weekly roundup" }),
+      ]),
+    });
     criteria.conditions.pop();
     expect(await preview()).toMatchObject({
       total: 2,
       matchedCount: 1,
       matches: [{ title: "Noisy weekly roundup", feedTitle: "My saved label" }],
-      nonMatches: [{ title: "Keep this story" }],
     });
     expect(await asReader("/api/rules")).toEqual({ rules: [] });
     expect((await asReader<BootstrapData>("/api/bootstrap")).counts.unread).toBe(2);

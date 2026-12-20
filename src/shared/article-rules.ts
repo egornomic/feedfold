@@ -14,18 +14,16 @@ export function previewRule<
         total: 0,
         matchedCount: 0,
         matches: [],
-        nonMatches: [],
     };
     for (const article of articles) {
         preview.total++;
-        const matched = matches(article);
-        if (matched) {
-            preview.matchedCount++;
+        if (!matches(article)) {
+            continue;
         }
-        const examples = matched ? preview.matches : preview.nonMatches;
-        if (examples.length < 3) {
+        preview.matchedCount++;
+        if (preview.matches.length < 3) {
             const { id, title, feedTitle } = article;
-            examples.push({ id, title, feedTitle });
+            preview.matches.push({ id, title, feedTitle });
         }
     }
     return preview;

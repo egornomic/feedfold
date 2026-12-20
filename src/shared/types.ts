@@ -331,7 +331,6 @@ export interface RulePreview {
     total: number;
     matchedCount: number;
     matches: Pick<Article, "id" | "title" | "feedTitle">[];
-    nonMatches: Pick<Article, "id" | "title" | "feedTitle">[];
 }
 
 export interface Rule {

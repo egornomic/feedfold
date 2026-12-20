@@ -513,6 +513,7 @@ export function RuleForm({
                             ) : null}
                         </div>
                     </section>
+                    <RulePreview criteria={criteria} complete={complete} />
                     <section aria-labelledby="rule-action-heading">
                         <h3 id="rule-action-heading">Action</h3>
                         <fieldset
@@ -554,7 +555,6 @@ export function RuleForm({
                         </p>
                     </section>
                 </div>
-                <RulePreview criteria={criteria} complete={complete} />
             </div>
             <div className="form-actions">
                 <label className="rule-enabled-field">

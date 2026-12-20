@@ -12,26 +12,17 @@
 }
 
 .rule-form-body {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     overflow: auto;
     overscroll-behavior: contain;
     scroll-padding-block: var(--space-16);
 }
 
-.rule-form-sections,
-.rule-preview {
-    min-inline-size: 0;
-    padding: var(--space-24);
-    overflow-wrap: anywhere;
-}
-
 .rule-form-sections {
     display: grid;
-    align-content: start;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-24);
+    gap: var(--space-16);
+    padding: var(--space-16);
+    overflow-wrap: anywhere;
 }
 
 .rule-form h3,
@@ -152,8 +143,7 @@
     gap: var(--space-8);
 }
 
-.rule-action-option,
-.rule-preview-filters button {
+.rule-action-option {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -189,38 +179,28 @@
 }
 
 .rule-preview {
+    display: grid;
+    grid-template-rows: auto minmax(calc(3 * var(--control-height)), 1fr);
+    padding: var(--space-4) var(--space-12) var(--space-8);
+    border-radius: var(--radius-md);
     background: var(--bg);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
 }
 
-.rule-preview-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-12);
-    margin-block: var(--space-12);
+.rule-preview-heading {
+    min-block-size: var(--control-height);
     border-block-end: var(--rule);
 }
 
-.rule-preview-filters button {
-    padding-inline: var(--space-2);
-    border: 0;
-    border-block-end: 2px solid transparent;
-    border-radius: 0;
-    margin-block-end: -1px;
+.rule-preview > p,
+.rule-preview-error {
+    align-self: center;
+    margin: 0;
+    text-align: center;
 }
 
-.rule-preview-filters button[aria-pressed="true"] {
-    border-color: currentColor;
-    color: var(--accent);
-}
-
-.rule-preview-filters span {
-    font-size: var(--type-meta);
-    font-weight: var(--weight-semibold);
-}
-
-.rule-preview[aria-busy="true"] :is(ul, p, button span) {
+.rule-preview[aria-busy="true"] ul {
     opacity: 0.45;
 }
 
@@ -229,6 +209,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-12);
+    min-block-size: var(--control-height);
     width: calc(100% + 2 * var(--space-8));
     margin-inline: calc(-1 * var(--space-8));
     padding: var(--space-8);
@@ -246,18 +227,22 @@
     background: rgb(from var(--text) r g b / 12%);
 }
 
-.rule-preview li a > span:first-child {
+.rule-preview-article {
     min-width: 0;
-    display: block;
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-12);
     color: var(--text);
-    font-size: var(--type-body);
     font-weight: var(--weight-medium);
     line-height: var(--leading-heading);
 }
 
 .rule-preview small {
-    display: block;
-    margin-block-start: var(--space-2);
+    flex: none;
+    max-inline-size: 35%;
+    text-align: end;
     font-size: var(--type-meta);
     color: var(--muted);
     font-weight: var(--weight-regular);
@@ -265,7 +250,7 @@
 
 .rule-form > .form-actions {
     margin: 0;
-    padding: var(--space-12) var(--space-24);
+    padding: var(--space-12) var(--space-16);
     border-block-start: var(--rule);
     flex-wrap: wrap;
 }
@@ -285,31 +270,11 @@
         background: rgb(from var(--text) r g b / 7%);
         color: var(--text);
     }
-
-    .rule-preview-filters button:not([aria-pressed="true"]):hover {
-        color: var(--text);
-    }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .rule-action-option:active,
-    .rule-preview-filters button:active:not(:focus-visible) {
+    .rule-action-option:active {
         transform: scale(0.97);
-    }
-}
-
-@container rule (max-width: 51rem) {
-    .rule-form-body {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .rule-preview,
-    .rule-form-sections {
-        padding: var(--space-16);
-    }
-
-    .rule-form > .form-actions {
-        padding-inline: var(--space-16);
     }
 }
 
@@ -318,8 +283,14 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .rule-form-sections {
-        gap: var(--space-16);
+    .rule-preview-article {
+        flex-direction: column;
+        gap: var(--space-2);
+    }
+
+    .rule-preview small {
+        max-inline-size: 100%;
+        text-align: start;
     }
 
     .rule-action-option {
@@ -359,12 +330,7 @@
         display: none;
     }
 
-    .rule-form-sections,
-    .rule-preview {
+    .rule-form-sections {
         padding: var(--space-12);
-    }
-
-    .rule-preview-filters {
-        gap: var(--space-8);
     }
 }

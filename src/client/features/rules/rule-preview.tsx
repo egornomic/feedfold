@@ -1,11 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
-import { useState } from "react";
 import type { ApiInput } from "../../../shared/api/operations";
 import { api } from "../../api/api";
 import { routeUrl } from "../../app/route";
 import { isDesktopApp } from "../../platform/desktop";
 import { formatNumber } from "../../ui/number-format";
+
+function matchSummary(shown: number, count: number) {
+    if (!count) {
+        return null;
+    }
+    if (count === 1) {
+        return "1 match";
+    }
+    const total = `${formatNumber(count)} matches`;
+    return shown < count ? `Showing ${shown} of ${total}` : total;
+}
 
 export function RulePreview({
     criteria,
@@ -14,7 +24,6 @@ export function RulePreview({
     criteria: ApiInput<"previewRule">;
     complete: boolean;
 }) {
-    const [showMatches, setShowMatches] = useState(true);
     const { data, isError, isPlaceholderData, refetch } = useQuery({
         queryKey: ["rule-preview", criteria],
         enabled: complete,
@@ -29,7 +38,7 @@ export function RulePreview({
     });
     const checking = complete && !isError && (!data || isPlaceholderData);
     const canOpenTab = !checking && !isDesktopApp();
-    const examples = showMatches ? data?.matches : data?.nonMatches;
+    const matches = data?.matches ?? [];
     return (
         <section
             className="rule-preview"
@@ -42,14 +51,14 @@ export function RulePreview({
                     {checking
                         ? "Checking…"
                         : data &&
-                          `${formatNumber(data.total)} ${data.total === 1 ? "article" : "articles"}`}
+                          matchSummary(matches.length, data.matchedCount)}
                 </span>
             </div>
             {!complete && (
                 <p>Enter text for each condition to see matching articles.</p>
             )}
             {isError && (
-                <div>
+                <div className="rule-preview-error">
                     <p>Preview unavailable.</p>
                     <button
                         className="quiet-button"
@@ -60,79 +69,49 @@ export function RulePreview({
                     </button>
                 </div>
             )}
-            {data?.total === 0 && <p>No articles in this selection.</p>}
-            {data && data.total > 0 && (
-                <>
-                    <div className="rule-preview-filters" aria-live="polite">
-                        <button
-                            type="button"
-                            aria-pressed={showMatches}
-                            onClick={() => setShowMatches(true)}
-                        >
-                            Matches{" "}
-                            <span>{formatNumber(data.matchedCount)}</span>
-                        </button>
-                        <button
-                            type="button"
-                            aria-pressed={!showMatches}
-                            onClick={() => setShowMatches(false)}
-                        >
-                            Non-matches{" "}
-                            <span>
-                                {formatNumber(data.total - data.matchedCount)}
-                            </span>
-                        </button>
-                    </div>
-                    {examples?.length ? (
-                        <ul
-                            aria-label={
-                                showMatches
-                                    ? "Matching articles"
-                                    : "Non-matching articles"
-                            }
-                        >
-                            {examples.map(({ id, title, feedTitle }) => (
-                                <li key={id}>
-                                    <a
-                                        href={
-                                            canOpenTab
-                                                ? routeUrl({
-                                                      kind: "article",
-                                                      articleId: id,
-                                                  })
-                                                : undefined
-                                        }
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                    >
-                                        <span>
-                                            {title}
-                                            <small>{feedTitle}</small>
+            {!checking && data && !matches.length && (
+                <p role="status">
+                    {data.total
+                        ? "No matching articles."
+                        : "No articles in this selection."}
+                </p>
+            )}
+            {matches.length > 0 && (
+                <ul aria-label="Matching articles">
+                    {matches.map(({ id, title, feedTitle }) => (
+                        <li key={id}>
+                            <a
+                                href={
+                                    canOpenTab
+                                        ? routeUrl({
+                                              kind: "article",
+                                              articleId: id,
+                                          })
+                                        : undefined
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                <span className="rule-preview-article">
+                                    <span>{title}</span>
+                                    <small>{feedTitle}</small>
+                                </span>
+                                {canOpenTab && (
+                                    <>
+                                        <span className="sr-only">
+                                            {" "}
+                                            (opens in a new tab)
                                         </span>
-                                        {canOpenTab && (
-                                            <>
-                                                <span className="sr-only">
-                                                    {" "}
-                                                    (opens in a new tab)
-                                                </span>
-                                                <ArrowUpRight
-                                                    size={16}
-                                                    aria-hidden="true"
-                                                />
-                                            </>
-                                        )}
-                                    </a>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p>
-                            {showMatches
-                                ? "No matching articles."
-                                : "All articles match."}
-                        </p>
-                    )}
-                </>
+                                        <ArrowUpRight
+                                            size={16}
+                                            aria-hidden="true"
+                                        />
+                                    </>
+                                )}
+                            </a>
+                        </li>
+                    ))}
+                </ul>
             )}
         </section>
     );

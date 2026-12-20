@@ -343,15 +343,11 @@ describe("local application API", () => {
         conditionOperator: "and" as const,
       };
       const preview = await client.previewRule(criteria);
-      expect(preview.total).toBe(3);
-      expect(preview.matchedCount).toBe(1);
-      expect(preview.matches).toEqual([
-        { id: article.id, title: article.title, feedTitle: article.feedTitle },
-      ]);
-      expect(preview.nonMatches.map(({ title }) => title).sort()).toEqual([
-        "Second story",
-        "Third story",
-      ]);
+      expect(preview).toEqual({
+        total: 3,
+        matchedCount: 1,
+        matches: [{ id: article.id, title: article.title, feedTitle: article.feedTitle }],
+      });
       expect((await client.article(article.id)).isRead).toBe(false);
       const rule = await client.createRule({
         ...criteria,

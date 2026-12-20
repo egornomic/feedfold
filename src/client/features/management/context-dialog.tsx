@@ -1086,7 +1086,7 @@ function ContextManagementDialog({
     const isRule =
         request.kind === "create-feed-rule" ||
         request.kind === "create-folder-rule";
-    const isWide = isRule || request.kind === "web-feed-selection";
+    const isWide = request.kind === "web-feed-selection";
 
     const targetRemoved =
         ("feedId" in request && !feed) ||
