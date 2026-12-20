@@ -2027,6 +2027,19 @@ const migrations: Migration[] = [
               );
               ALTER TABLE folders DROP COLUMN previous_direction;`,
     },
+    {
+        // Stored HTML has lost the label class. Match only this publisher's figure and note markup.
+        sql: `UPDATE articles
+              SET feed_content_html = replace(replace(feed_content_html,
+                    '<figure>\n ⊕\n \n <span><img', '<figure><span><img'),
+                    '<div>⊕<span>', '<div><span>'),
+                  summary = CASE WHEN summary LIKE '⊕ %' THEN substr(summary, 3)
+                                 ELSE replace(summary, ' ⊕', ' ') END,
+                  content_revision = content_revision + 1
+              WHERE url LIKE 'https://rudolf.observer/%'
+                AND (feed_content_html LIKE '%<figure>\n ⊕\n \n <span><img%'
+                  OR feed_content_html LIKE '%<div>⊕<span>%');`,
+    },
 ];
 
 export function migrateDatabase(
