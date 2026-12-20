@@ -16,7 +16,6 @@ import {
     type ReaderRoute,
 } from "../../shared/app-routes";
 import type { ArticleState } from "../../shared/types";
-import { readerRouteForSelection } from "../features/reader/reader-state";
 
 interface AppHistoryState {
     feedfold?: true;
@@ -56,6 +55,12 @@ function readerRouteFromReturnPath(
     return route.kind === "reader" ? route : null;
 }
 
+export type SelectScope = (
+    feedId: number | null,
+    folderId: number | null,
+    state?: ArticleState,
+) => void;
+
 export interface AppRouteController {
     route: AppRoute;
     readerRoute: ReaderRoute;
@@ -70,11 +75,6 @@ export interface AppRouteController {
         articleIndex?: number,
     ) => void;
     navigateToView: (view: AppView) => void;
-    selectScope: (
-        feedId: number | null,
-        folderId: number | null,
-        state?: ArticleState,
-    ) => void;
     setArticleContext: (route: ReaderRoute, articleIndex?: number) => void;
     openRulesFromArticle: (returnRoute: ReaderRoute) => void;
     returnToContextArticle: (
@@ -250,24 +250,6 @@ export function useAppRoute(basePath: string): AppRouteController {
         [navigate],
     );
 
-    const selectScope = useCallback(
-        (
-            feedId: number | null,
-            folderId: number | null,
-            state = readerRoute.state,
-        ) => {
-            navigate(
-                readerRouteForSelection(
-                    state,
-                    feedId,
-                    folderId,
-                    readerRoute.search,
-                ),
-            );
-        },
-        [navigate, readerRoute],
-    );
-
     const openRulesFromArticle = useCallback(
         (returnRoute: ReaderRoute) => {
             const fromReaderRoute = currentRoute.current.kind === "reader";
@@ -345,7 +327,6 @@ export function useAppRoute(basePath: string): AppRouteController {
         setSearchInput,
         navigate,
         navigateToView,
-        selectScope,
         setArticleContext,
         openRulesFromArticle,
         returnToContextArticle,

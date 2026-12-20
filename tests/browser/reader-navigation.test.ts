@@ -13,6 +13,81 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  it("cancels a jump without changing article search and opens the selected unread queue on confirmation", async () => {
+    const parent = database.folders.createFolder(1, { name: "Journals" });
+    const child = database.folders.createFolder(1, { name: "Design", parentId: parent.id });
+    const { feed } = seedReaderBacklog(database, "Interface Notes", 3);
+    database.feeds.updateFeed(1, feed.id, { folderId: child.id });
+    const page = await open("magazine");
+    try {
+      const search = page.getByRole("searchbox", { name: "Search articles" });
+      await page.keyboard.press("Control+f");
+      await search.fill("missing headline");
+      await search.press("Enter");
+      await page.getByRole("heading", { name: /No articles match/ }).waitFor();
+      const before = page.url();
+      await search.focus();
+      const jump = page.getByRole("combobox", { name: "Feed or folder name" });
+      await page.keyboard.press("Control+k");
+      await jump.waitFor();
+      await expect.poll(() => jump.evaluate((el) => el === document.activeElement)).toBe(true);
+      await page.keyboard.type("unmatched");
+      await page.getByText("No feeds or folders found").waitFor();
+      await page.keyboard.press("Enter");
+      expect(page.url()).toBe(before);
+      await page.keyboard.press("Escape");
+      await jump.waitFor({ state: "hidden" });
+      expect(page.url()).toBe(before);
+      expect(await search.inputValue()).toBe("missing headline");
+      await expect.poll(() => search.evaluate((el) => el === document.activeElement)).toBe(true);
+
+      await page.keyboard.press("Meta+k");
+      await jump.waitFor();
+      expect(await jump.inputValue()).toBe("");
+      await jump.fill("journals notes");
+      await page
+        .getByRole("option", { name: /Interface Notes.*Journals \/ Design.*3 unread/ })
+        .waitFor();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(`**/feeds/${feed.id}/unread`);
+      await page.getByRole("heading", { name: feed.title, exact: true }).waitFor();
+      await expect.poll(() => page.locator(".article-open-button").count()).toBe(3);
+      expect(await search.isVisible()).toBe(false);
+      await expect
+        .poll(() => page.getByRole("main").evaluate((el) => el === document.activeElement))
+        .toBe(true);
+      expect(await page.getByRole("button", { name: "Collapse Journals" }).isVisible()).toBe(true);
+      await page.getByRole("button", { name: /Jump to/ }).click();
+      const recent = page.getByRole("group", { name: "Recent" });
+      await recent.getByRole("option", { name: /Interface Notes/ }).waitFor();
+      await jump.fill("design");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(`**/folders/${child.id}/unread`);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it.skipIf(Boolean(desktopAppPath))(
+    "opens a subscription from the mobile drawer and dismisses both panels",
+    async () => {
+      const page = await open("magazine");
+      try {
+        await page.setViewportSize({ width: 320, height: 700 });
+        await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+        await page.getByRole("button", { name: /Jump to/ }).click();
+        await page.getByRole("option", { name: /Other queue/ }).click();
+        await page.getByRole("heading", { name: "Other queue", exact: true }).waitFor();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        expect(new URL(page.url()).pathname).toMatch(/^\/feeds\/\d+\/unread$/);
+      } finally {
+        await page.close();
+      }
+    },
+  );
+
   it.skipIf(Boolean(desktopAppPath))(
     "keeps keyboard focus in the mobile navigation drawer",
     async () => {
@@ -621,4 +696,30 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.close();
     }
   }, 20_000);
+
+  it("can jump to the last result in a long list and narrow it to one match", async () => {
+    const feeds = Array.from({ length: 70 }, (_, i) =>
+      database.feeds.createFeed(1, {
+        title: `Bulletin ${i + 10}`,
+        feedUrl: `https://example.test/bulletin/${i}.xml`,
+        paused: true,
+      }),
+    );
+    const page = await open("magazine");
+    try {
+      const field = page.getByRole("combobox", { name: "Feed or folder name" });
+      await page.keyboard.press("Control+k");
+      await field.fill("bulletin");
+      await field.press("ArrowUp");
+      await page.getByRole("option", { name: /Bulletin 79/ }).waitFor();
+      await field.press("Enter");
+      await page.waitForURL(`**/feeds/${feeds.at(-1)?.id}/unread`);
+      await page.keyboard.press("Control+k");
+      await field.fill("bulletin 37");
+      await field.press("Enter");
+      await page.waitForURL(`**/feeds/${feeds[27]?.id}/unread`);
+    } finally {
+      await page.close();
+    }
+  });
 });

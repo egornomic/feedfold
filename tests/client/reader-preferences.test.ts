@@ -68,6 +68,30 @@ describe("account reader preferences", () => {
     }
   });
 
+  it("remembers only the last five distinct destinations for each account across reloads", () => {
+    const dom = new JSDOM("", { url: "https://feedfold.test" });
+    try {
+      const storage = dom.window.localStorage;
+      const preferences = () => createReaderPreferencesStore("alice", storage).getState();
+      const { rememberDestination } = preferences();
+      for (const key of ["feed:1", "folder:1", "feed:2", "feed:3", "feed:4", "feed:5", "feed:2"]) {
+        rememberDestination(key);
+      }
+      expect(preferences().recentDestinations).toEqual([
+        "feed:2",
+        "feed:5",
+        "feed:4",
+        "feed:3",
+        "folder:1",
+      ]);
+      expect(createReaderPreferencesStore("bob", storage).getState().recentDestinations).toEqual(
+        [],
+      );
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it("restores every saved choice before the first render", () => {
     const dom = new JSDOM("", { url: "https://feedfold.test" });
     try {

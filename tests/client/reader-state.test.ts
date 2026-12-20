@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { assert, describe, expect, it } from "vitest";
 import { articlePagesQuery, readerKeys } from "../../src/client/api/query.js";
+import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
 import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
 import {
   appendUnseenArticles,
@@ -131,6 +132,38 @@ function summarizedArticle(id: number, promptId: string | null): Article {
     },
   };
 }
+
+describe("jump to a feed or folder", () => {
+  const items = destinations({
+    folders: [folder(1, null, "Design"), folder(2, 1, "Interfaces")],
+    feeds: [
+      feed(1, null, "Design Weekly"),
+      feed(2, 2, "Daily Notes"),
+      feed(3, null, "A Design Journal"),
+    ],
+  });
+
+  it("ranks exact and prefix names before matches in the middle or parent folder", () => {
+    const results = jumpResults(items, ["feed:2"], " DESIGN ");
+    expect(results[0]?.items.map((item) => item.name)).toEqual([
+      "Design",
+      "Design Weekly",
+      "A Design Journal",
+      "Daily Notes",
+      "Interfaces",
+    ]);
+    expect(jumpResults(items, [], "notes design")[0]?.items).toMatchObject([
+      { name: "Daily Notes", path: "Design / Interfaces" },
+    ]);
+    expect(jumpResults(items, [], "notes other")).toEqual([]);
+  });
+
+  it("keeps recent feeds and folders distinct and omits deleted subscriptions", () => {
+    const results = jumpResults(items, ["feed:1", "folder:1", "feed:90"], "");
+    expect(results[0]?.items.map((item) => item.name)).toEqual(["Design Weekly", "Design"]);
+    expect(results.flatMap((group) => group.items)).toHaveLength(items.length);
+  });
+});
 
 describe("reader state", () => {
   it("builds one canonical route and API query for each reader scope", () => {

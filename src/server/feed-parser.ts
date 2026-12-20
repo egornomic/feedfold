@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { parseFeed } from "feedsmith";
 import { DomUtils, parseDocument } from "htmlparser2";
 import sanitizeHtml from "sanitize-html";
+import { removeMarginToggles } from "./article-html.js";
 import { firstSafeImageUrl } from "./article-image.js";
 import { youtubeMediaFromUrl } from "./article-media.js";
 import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
@@ -81,7 +82,7 @@ export function plainText(value: string | null): string {
 }
 
 export function feedSummary(html: string | null): string {
-    return plainText(html).slice(0, 1_000);
+    return plainText(html && removeMarginToggles(html)).slice(0, 1_000);
 }
 
 function fallbackId(parts: Array<string | null>): string {

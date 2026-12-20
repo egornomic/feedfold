@@ -5,7 +5,7 @@ import type {
     BootstrapData,
     ReadingMode,
 } from "../../../shared/types";
-import type { AppRouteController } from "../../app/route";
+import type { AppRouteController, SelectScope } from "../../app/route";
 import { useReaderPreferences } from "../../app/session-state";
 import type { AnimationOrigin } from "../../ui/motion";
 import type { FeedActionHandler } from "../feeds/feed-management";
@@ -40,7 +40,7 @@ interface ReaderWorkspaceProps {
     displayedReaderRoute: ReaderRoute;
     readerOpen: boolean;
     readingWorkspaceRef: RefObject<HTMLDivElement | null>;
-    selectScope: AppRouteController["selectScope"];
+    selectScope: SelectScope;
     submitSearch: (event: FormEvent) => void;
     changeReadingMode: (mode: ReadingMode) => void;
     refresh: (feedId?: number, forceAll?: boolean) => Promise<void>;

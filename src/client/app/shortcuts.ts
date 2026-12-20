@@ -8,7 +8,7 @@ import {
     ARTICLE_FONT_MAX,
     ARTICLE_FONT_MIN,
 } from "../features/reader/reader-preferences";
-import type { AppRouteController } from "./route";
+import type { AppRouteController, SelectScope } from "./route";
 import { useInterfaceState, useReaderPreferences } from "./session-state";
 
 interface AppShortcuts {
@@ -18,7 +18,7 @@ interface AppShortcuts {
     queue: ArticleQueueController;
     articleActions: ReturnType<typeof useArticleActions>;
     articleEnrichment: ArticleEnrichmentController;
-    selectScope: AppRouteController["selectScope"];
+    selectScope: SelectScope;
     navigateTo: AppRouteController["navigateToView"];
     refresh: (feedId?: number, forceAll?: boolean) => Promise<void>;
     scrollArticlePage: (direction: 1 | -1) => boolean;
@@ -41,6 +41,8 @@ export function useAppShortcuts({
     const managementRequest = useInterfaceState(
         (state) => state.managementRequest,
     );
+    const jumpOpen = useInterfaceState((state) => state.jumpOpen);
+    const setJumpOpen = useInterfaceState((state) => state.setJumpOpen);
     const shortcutHelpOpen = useInterfaceState(
         (state) => state.shortcutHelpOpen,
     );
@@ -60,8 +62,26 @@ export function useAppShortcuts({
                 event.defaultPrevented ||
                 managementRequest ||
                 shortcutHelpOpen ||
-                drawerOpen
+                jumpOpen
             ) {
+                return;
+            }
+            if (
+                (event.metaKey || event.ctrlKey) &&
+                !event.shiftKey &&
+                !event.altKey &&
+                event.key.toLowerCase() === "k" &&
+                bootstrap &&
+                !document.querySelector(
+                    '[role="dialog"]:not(.sidebar), [role="menu"]',
+                )
+            ) {
+                event.preventDefault();
+                sequence.current = null;
+                setJumpOpen(true);
+                return;
+            }
+            if (drawerOpen) {
                 return;
             }
             if (event.key === "Escape") {
@@ -217,8 +237,9 @@ export function useAppShortcuts({
     }, [
         articleActions,
         articleEnrichment,
-        bootstrap?.capabilities.manualRefresh,
-        bootstrap?.settings.singleKeyShortcuts,
+        bootstrap,
+        jumpOpen,
+        setJumpOpen,
         changeReadingMode,
         drawerOpen,
         managementRequest,

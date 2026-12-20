@@ -19,7 +19,6 @@ import {
     useEffect,
     useLayoutEffect,
     useRef,
-    useState,
 } from "react";
 import {
     ARTICLE_SEARCH_MAX_LENGTH,
@@ -102,7 +101,8 @@ export function ReaderToolbar({
     const setShortcutHelpOpen = useInterfaceState(
         (state) => state.setShortcutHelpOpen,
     );
-    const [searchOpen, setSearchOpen] = useState(false);
+    const searchOpen = useInterfaceState((state) => state.searchOpen);
+    const setSearchOpen = useInterfaceState((state) => state.setSearchOpen);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const searchToggleRef = useRef<HTMLButtonElement>(null);
     const searchExpanded = searchOpen || searchActive || Boolean(searchInput);
@@ -123,6 +123,10 @@ export function ReaderToolbar({
             if (
                 (event.metaKey || event.ctrlKey) &&
                 event.key.toLowerCase() === "f" &&
+                !(
+                    event.target instanceof Element &&
+                    event.target.closest('[role="dialog"]')
+                ) &&
                 !readingArticle &&
                 !navOpen
             ) {
@@ -133,7 +137,7 @@ export function ReaderToolbar({
         };
         window.addEventListener("keydown", find);
         return () => window.removeEventListener("keydown", find);
-    }, [navOpen, readingArticle]);
+    }, [navOpen, readingArticle, setSearchOpen]);
 
     function closeSearch() {
         setSearchOpen(false);

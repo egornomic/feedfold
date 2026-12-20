@@ -2,12 +2,23 @@ import { JSDOM } from "jsdom";
 import katex from "katex";
 import { describe, expect, it } from "vitest";
 import { cleanArticleHtml } from "../../src/server/article-html.js";
+import { feedSummary } from "../../src/server/feed-parser.js";
 
 function articleBody(html: string): HTMLElement {
   return new JSDOM(`<body>${html}</body>`).window.document.body;
 }
 
 describe("article HTML rendering", () => {
+  it("omits margin toggles but keeps the image, caption and mathematical symbols", () => {
+    const source = `<figure><label class="margin-toggle" for="mf-0">&#8853;</label>
+      <input type="checkbox" id="mf-0" class="margin-toggle">
+      <span class="marginnote"><img src="/diagram.png"><br>A ⊕ B</span></figure>`;
+    const body = articleBody(cleanArticleHtml(source));
+    expect(body.querySelector("img")?.getAttribute("src")).toBe("/diagram.png");
+    expect(body.textContent?.trim()).toBe("A ⊕ B");
+    expect(feedSummary(source)).toBe("A ⊕ B");
+  });
+
   it("leaves navigation, unrelated pages and missing destinations as ordinary links", () => {
     const body = articleBody(
       cleanArticleHtml(
