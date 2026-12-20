@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
+import type { ApiInput } from "../../../shared/api/operations.js";
 import {
     articleMatchesRule,
     previewRule,
@@ -111,16 +112,14 @@ export class RuleRepository {
         return this.listRules(userId).find((rule) => rule.id === id) ?? null;
     }
 
-    previewRule(
-        userId: number,
-        input: Pick<
-            Rule,
-            "feedId" | "folderId" | "conditions" | "conditionOperator"
-        >,
-    ) {
+    previewRule(userId: number, input: ApiInput<"previewRule">) {
         this.assertRuleScope(userId, input.feedId, input.folderId);
         const filters = ["feeds.user_id = ?"];
         const values = [userId];
+        if (input.cursor) {
+            filters.push("(feeds.id, feed_articles.article_id) >= (?, ?)");
+            values.push(input.cursor.feedId, input.cursor.articleId);
+        }
         if (input.feedId !== null) {
             filters.push("feeds.id = ?");
             values.push(input.feedId);
@@ -137,7 +136,7 @@ export class RuleRepository {
         const content = fields.has("content") || fields.has("any");
         const rows = this.sqlite
             .prepare(
-                `SELECT articles.id, feeds.title AS feedTitle, article_search.title,
+                `SELECT articles.id, feeds.id AS feedId, feeds.title AS feedTitle, article_search.title,
                     article_search.author, article_search.summary
                     ${content ? ", article_search.feed_text, article_search.content_text" : ""}
                     ${fields.has("media") ? ", articles.media_json" : ""}
@@ -145,13 +144,17 @@ export class RuleRepository {
              JOIN feed_articles ON feed_articles.feed_id = feeds.id
              JOIN articles ON articles.id = feed_articles.article_id
              JOIN article_search ON article_search.rowid = articles.id
-             WHERE ${filters.join(" AND ")}`,
+             WHERE ${filters.join(" AND ")}
+             ORDER BY feeds.id, feed_articles.article_id`,
             )
             .iterate(...values) as Iterable<
-            Row & Pick<Article, "id" | "title" | "feedTitle">
+            Row &
+                Pick<Article, "id" | "title" | "feedTitle"> & { feedId: number }
         >;
-        return previewRule(rows, (row) =>
-            articleMatchesRule(ruleArticle(row), input),
+        return previewRule(
+            rows,
+            (row) => articleMatchesRule(ruleArticle(row), input),
+            !input.cursor,
         );
     }
 

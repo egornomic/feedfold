@@ -193,6 +193,50 @@
     border-block-end: var(--rule);
 }
 
+.rule-preview-heading h3 span {
+    margin-inline-start: var(--space-8);
+    color: var(--muted);
+    font-weight: var(--weight-regular);
+}
+
+.rule-preview-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-block-size: var(--control-size);
+    padding: var(--space-4) var(--space-8);
+    margin-inline-end: calc(-1 * var(--space-8));
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--accent);
+    font-weight: var(--weight-medium);
+}
+
+.rule-preview-toggle svg {
+    flex-shrink: 0;
+}
+
+.rule-preview-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+.rule-preview-results {
+    margin-inline: calc(-1 * var(--space-8));
+    padding-inline: var(--space-8);
+    max-block-size: clamp(calc(3 * var(--control-height)), 40dvh, 16rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.rule-preview-results .quiet-button {
+    width: 100%;
+}
+
+.rule-preview-results a:focus-visible {
+    outline-offset: -2px;
+}
+
 .rule-preview > p,
 .rule-preview-error {
     align-self: center;
@@ -264,6 +308,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+    .rule-preview-toggle:hover,
     .rule-preview li a[href]:hover,
     .rule-condition-remove:hover,
     .rule-action-option:not(.is-selected):hover {

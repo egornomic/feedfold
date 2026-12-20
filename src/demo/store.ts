@@ -690,14 +690,24 @@ export class DemoStore {
         rules: () => ({
             rules: this.data.rules.map((rule) => this.ruleWithCount(rule)),
         }),
-        previewRule: (input) =>
-            previewRule(
-                this.data.articles.filter((article) =>
-                    this.ruleInScope(input, article),
-                ),
+        previewRule: (input) => {
+            const { cursor } = input;
+            const articles = this.data.articles
+                .filter((article) => this.ruleInScope(input, article))
+                .filter(
+                    ({ feedId, id }) =>
+                        !cursor ||
+                        feedId > cursor.feedId ||
+                        (feedId === cursor.feedId && id >= cursor.articleId),
+                )
+                .sort((a, b) => a.feedId - b.feedId || a.id - b.id);
+            return previewRule(
+                articles,
                 (article) =>
                     articleMatchesRule(searchableArticle(article), input),
-            ),
+                !cursor,
+            );
+        },
         createRule: (input) => {
             const now = new Date().toISOString();
             const rule: Rule = {
@@ -835,7 +845,7 @@ export class DemoStore {
     private ruleInScope(
         rule: Pick<Rule, "feedId" | "folderId">,
         article: Article,
-    ): boolean {
+    ): article is Article & { feedId: number } {
         if (article.feedId === null) {
             return false;
         }

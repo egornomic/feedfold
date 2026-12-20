@@ -180,7 +180,13 @@ export const inputs = {
             conditions: true,
             conditionOperator: true,
         })
-        .required(),
+        .required()
+        .extend({
+            cursor: z
+                .object({ feedId: resourceId, articleId: resourceId })
+                .strict()
+                .exactOptional(),
+        }),
     createRule: ruleFields,
     updateRule: ruleFields.exactPartial(),
     updateSettings: z

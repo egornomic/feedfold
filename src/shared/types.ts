@@ -328,8 +328,10 @@ export interface Article {
 }
 
 export interface RulePreview {
-    total: number;
-    matchedCount: number;
+    // Only the first page scans the entire selection to count matches.
+    total?: number;
+    matchedCount?: number;
+    nextCursor?: { feedId: number; articleId: number };
     matches: Pick<Article, "id" | "title" | "feedTitle">[];
 }
 

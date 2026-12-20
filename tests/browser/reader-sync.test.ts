@@ -73,21 +73,32 @@ describe("reader state across devices and tabs", () => {
       await matches.getByText("Draft stories 0001").waitFor();
       const pattern = dialog.getByLabel("Text to match for condition 1");
       await pattern.fill("draft");
-      await dialog.getByText("Showing 3 of 5 matches").waitFor();
+      const expand = dialog.getByRole("button", { name: "Show all 5 matches" });
+      await expand.waitFor();
       expect(await matches.getByRole("listitem").count()).toBe(3);
-      await pattern.fill("0003");
+      await expand.click();
+      const links = matches.getByRole("link");
+      expect(await links.count()).toBe(5);
+      const title = await links
+        .last()
+        .getByText(/Draft stories \d{4}/)
+        .innerText();
       const popup = page.waitForEvent("popup");
-      await matches.getByRole("link", { name: /Draft stories 0003/ }).click();
+      await links.last().click();
       const article = await popup;
       try {
-        await article
-          .getByRole("heading", { name: "Draft stories 0003" })
-          .waitFor({ timeout: 5000 });
+        await article.getByRole("heading", { name: title }).waitFor({ timeout: 5000 });
         expect(new URL(article.url()).pathname).toMatch(/^\/articles\/\d+$/);
       } finally {
         await article.close();
       }
-      expect(await matches.getByRole("listitem").count()).toBe(1);
+      expect(await pattern.inputValue()).toBe("draft");
+      await dialog.getByRole("button", { name: "Show less" }).click();
+      expect(await links.count()).toBe(3);
+      await pattern.fill("0003");
+      await dialog.getByText("1 match", { exact: true }).waitFor();
+      await matches.getByText("Draft stories 0003").waitFor();
+      expect(await links.count()).toBe(1);
       expect(await pattern.inputValue()).toBe("0003");
       expect(database.rules.getRule(1, rule.id)).toEqual(rule);
       await dialog.getByRole("button", { name: "Save rule" }).click();
@@ -97,6 +108,40 @@ describe("reader state across devices and tabs", () => {
       ]);
     } finally {
       database.rules.deleteRule(1, rule.id);
+      await page.close();
+    }
+  });
+
+  it("reaches every matching article across preview pages and resets when the draft changes", async () => {
+    const { feed, articles } = seedReaderBacklog(database, "Collected notes A", 53);
+    const second = seedReaderBacklog(database, "Collected notes B", 60);
+    const expected = [...articles, ...second.articles].map(({ title }) => title).sort();
+    const page = await openFeed(context, feed.id);
+    try {
+      await page.getByRole("button", { name: /^Rules/ }).click();
+      await page.getByRole("button", { name: "Add rule", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      const pattern = dialog.getByLabel("Text to match for condition 1");
+      await pattern.fill("Collected notes");
+      await dialog.getByRole("button", { name: "Show all 113 matches" }).click();
+      const list = dialog.getByRole("list", { name: "Matching articles" });
+      const titles = list.getByText(/^Collected notes [AB] \d{4}$/);
+      let loaded = await titles.count();
+      while (loaded < expected.length) {
+        await titles.last().scrollIntoViewIfNeeded();
+        await expect.poll(() => titles.count()).toBeGreaterThan(loaded);
+        loaded = await titles.count();
+      }
+      expect((await titles.allTextContents()).sort()).toEqual(expected);
+      await pattern.fill("Collected notes B 004");
+      await dialog.getByText("10 matches", { exact: true }).waitFor();
+      expect(await titles.count()).toBe(10);
+      expect(
+        (await titles.allTextContents()).every((title) =>
+          title.startsWith("Collected notes B 004"),
+        ),
+      ).toBe(true);
+    } finally {
       await page.close();
     }
   });

@@ -7,26 +7,36 @@ export type RuleArticle = Record<
 > &
     Pick<Article, "media">;
 
+const PREVIEW_PAGE_SIZE = 50;
+
 export function previewRule<
-    T extends Pick<Article, "id" | "title" | "feedTitle">,
->(articles: Iterable<T>, matches: (article: T) => boolean): RulePreview {
-    const preview: RulePreview = {
-        total: 0,
-        matchedCount: 0,
-        matches: [],
-    };
+    T extends Pick<Article, "id" | "title" | "feedTitle"> & { feedId: number },
+>(
+    articles: Iterable<T>,
+    matchesRule: (article: T) => boolean,
+    countMatches: boolean,
+): RulePreview {
+    const page: RulePreview = { matches: [] };
+    let total = 0;
+    let matchedCount = 0;
     for (const article of articles) {
-        preview.total++;
-        if (!matches(article)) {
+        total++;
+        if (!matchesRule(article)) {
             continue;
         }
-        preview.matchedCount++;
-        if (preview.matches.length < 3) {
+        matchedCount++;
+        if (matchedCount <= PREVIEW_PAGE_SIZE) {
             const { id, title, feedTitle } = article;
-            preview.matches.push({ id, title, feedTitle });
+            page.matches.push({ id, title, feedTitle });
+        } else if (!page.nextCursor) {
+            // Resume at the first unreturned match, even for sparse rules.
+            page.nextCursor = { feedId: article.feedId, articleId: article.id };
+            if (!countMatches) {
+                break;
+            }
         }
     }
-    return preview;
+    return countMatches ? { ...page, total, matchedCount } : page;
 }
 
 export function ruleBehaviorChanged(rule: Rule, input: Partial<Rule>): boolean {
