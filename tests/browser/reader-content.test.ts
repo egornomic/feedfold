@@ -11,7 +11,219 @@ import {
   surface,
 } from "./reader-browser-fixture.js";
 
+function seedFootnoteArticle(title: string, html: string, url = origin) {
+  const sample = seedReaderBacklog(database, title, 1);
+  const { id } = database.connection
+    .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
+    .get(cleanArticleHtml(html, url), sample.articles[0]?.title) as { id: number };
+  return `${origin}articles/${id}`;
+}
+
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  it("previews a footnote and follows both links inside the open article", async () => {
+    const url = seedFootnoteArticle(
+      "Notes",
+      `<p>Before<br>First claim<sup><a href="#fn:1">1</a></sup>.<br>After</p>
+      ${"<p>More text.</p>".repeat(50)}
+      <ol><li><p>A <em>useful</em> detail.<img src="/delayed-image.svg" alt=""> <a href="#fnref:1">↩</a></p></li></ol>`,
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const reference = page.getByRole("link", { name: "1", exact: true });
+      const preview = page.getByRole("dialog", { name: "Footnote 1" });
+      await reference.hover();
+      await preview.waitFor();
+      expect((await preview.innerText()).trim()).toBe("A useful detail.");
+      await expect
+        .poll(() =>
+          preview.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await page.mouse.move(0, 0);
+      await preview.waitFor({ state: "hidden" });
+      await reference.click();
+      const back = page.getByRole("link", { name: "Return to reference 1" });
+      await expect
+        .poll(() =>
+          back.evaluate((a) => {
+            const rect = a.getBoundingClientRect();
+            return (
+              a.closest("li") === document.activeElement &&
+              rect.top >= 0 &&
+              rect.bottom <= innerHeight
+            );
+          }),
+        )
+        .toBe(true);
+      await back.click();
+      await expect.poll(() => reference.evaluate((a) => a === document.activeElement)).toBe(true);
+      const highlight = page.locator(".footnote-return");
+      const line = await highlight.boundingBox();
+      const paragraph = await page.getByText("First claim").boundingBox();
+      if (!line || !paragraph) throw new Error("Missing return highlight");
+      expect(line.y).toBeCloseTo(paragraph.y + paragraph.height / 3, 0);
+      expect(line.height).toBeCloseTo(paragraph.height / 3, 0);
+      expect(line.width).toBeCloseTo(paragraph.width, 0);
+      await highlight.waitFor({ state: "hidden" });
+      expect(page.url()).toBe(url);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("lets a reader select text and follow a link in the footnote preview", async () => {
+    const url = seedFootnoteArticle(
+      "Interactive notes",
+      `<p>Read the claim<sup id="claim"><a href="#source">1</a></sup>.</p>
+      <ol><li id="source"><p>Details from the <a href="/player">original source</a>.
+      <a href="#claim">↩</a></p></li></ol>`,
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const reference = page.getByRole("link", { name: "1", exact: true });
+      const preview = page.getByRole("dialog", { name: "Footnote 1" });
+      const link = preview.getByRole("link", { name: "original source" });
+      await reference.hover();
+      await preview.getByText("Details from").dblclick({ position: { x: 8, y: 8 } });
+      expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe("Details");
+      if (!desktopAppPath) {
+        const [source] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+        expect(source.url()).toBe(`${origin}player`);
+        await source.close();
+      }
+      await page.mouse.move(0, 0);
+      await preview.waitFor({ state: "hidden" });
+      await page.keyboard.press("Tab");
+      await reference.focus();
+      await preview.waitFor();
+      await page.keyboard.press("Tab");
+      expect(await link.evaluate((a) => a === document.activeElement)).toBe(true);
+      await page.keyboard.press("Shift+Tab");
+      expect(await reference.evaluate((a) => a === document.activeElement)).toBe(true);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Escape");
+      await preview.waitFor({ state: "hidden" });
+      expect(await reference.evaluate((a) => a === document.activeElement)).toBe(true);
+      expect(page.url()).toBe(url);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("aligns standalone footnotes with the first line and returns from the last paragraph", async () => {
+    const url = seedFootnoteArticle(
+      "Aligned notes",
+      `<p>First<sup><a id="one" href="#first">1</a></sup> and second<a id="two" href="#second">2</a>.</p>
+      <div id="first"><p><a href="#one">1</a></p><div><p>First line</p><p>Last paragraph</p></div></div>
+      <div><a id="second" href="#two">2</a><div><p>Second note</p></div></div>`,
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const items = page.locator(".article-content ol > li");
+      await items.first().waitFor();
+      const offsets = await items.evaluateAll((notes) =>
+        notes.map((note) => {
+          const first = note.querySelector("p");
+          if (!first) throw new Error("Missing footnote text");
+          return first.getBoundingClientRect().top - note.getBoundingClientRect().top;
+        }),
+      );
+      expect(offsets).toEqual([0, 0]);
+      const back = page
+        .getByText("Last paragraph")
+        .getByRole("link", { name: "Return to reference 1" });
+      expect(await back.innerText()).toBe("↩");
+      await back.click();
+      const reference = page.getByRole("link", { name: "1", exact: true });
+      expect(await reference.evaluate((a) => a === document.activeElement)).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("separates adjacent footnotes and opens each source independently", async () => {
+    const url = seedFootnoteArticle(
+      "Adjacent notes",
+      `<p>First claim.<sup><a href="#one">1</a></sup><sup><a href="#two">2</a></sup>
+      Second claim.<sup><a href="#three">3</a></sup></p>
+      <ol><li id="one">First source</li><li id="two">Second source</li><li id="three">Third source</li></ol>`,
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const paragraph = page.getByText("First claim");
+      expect((await paragraph.innerText()).replace(/\s+/g, " ")).toBe(
+        "First claim.1, 2 Second claim.3",
+      );
+      for (const [index, source] of ["First source", "Second source"].entries()) {
+        const reference = paragraph.getByRole("link").nth(index);
+        await reference.click();
+        const note = page.getByRole("listitem").filter({ hasText: source });
+        expect(await note.evaluate((item) => item === document.activeElement)).toBe(true);
+        await note.getByRole("link", { name: /Return to text/ }).click();
+        expect(await reference.evaluate((a) => a === document.activeElement)).toBe(true);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("numbers notes per article and returns from a clickable label to the reference the reader followed", async () => {
+    const url = seedFootnoteArticle(
+      "References",
+      `<p>First claim<a id="here" href="#detail">11</a>.
+      Second claim<sup id="first"><a href="#sources%3Athree">a</a></sup>.
+      Third claim<sup id="other"><a href="#sources%3Athree">a</a></sup>.
+      Fourth claim<a href="/essay#extra" title="A &lt;strong&gt;short&lt;/strong&gt; note"><sup>12</sup></a>.</p>
+      <div><a id="detail" href="#here">11</a><div><p>First note</p></div></div>
+      <ol><li id="sources:three">Shared source <a href="#first">↩</a></li></ol>`,
+      "https://example.test/essay?utm_source=rss",
+    );
+    const page = await open("magazine");
+    try {
+      await page.goto(url);
+      const paragraph = page.getByText("First claim", { exact: false }).first();
+      const spacing = await paragraph.evaluate((p) => {
+        const height = p.getBoundingClientRect().height;
+        const lineHeight = parseFloat(getComputedStyle(p).lineHeight);
+        return height - Math.round(height / lineHeight) * lineHeight;
+      });
+      expect(spacing).toBeCloseTo(0, 0);
+      const links = paragraph.getByRole("link");
+      expect(await links.allTextContents()).toEqual(["1", "a", "a", "2"]);
+      const preview = page.getByRole("dialog", { name: /Footnote/ });
+      for (const [index, text] of [
+        "First note",
+        "Shared source",
+        "Shared source",
+        "A short note",
+      ].entries()) {
+        await links.nth(index).hover();
+        await preview.waitFor();
+        expect((await preview.innerText()).trim()).toBe(text);
+        await page.mouse.move(0, 0);
+        await preview.waitFor({ state: "hidden" });
+      }
+      const markers = page.getByRole("link", { name: /Return to text/ });
+      expect(await markers.allTextContents()).toEqual(["1.", "a.", "2."]);
+      await markers.first().click();
+      expect(await links.first().evaluate((a) => a === document.activeElement)).toBe(true);
+      const repeated = links.nth(2);
+      await repeated.click();
+      await markers.nth(1).click();
+      expect(await repeated.evaluate((a) => a === document.activeElement)).toBe(true);
+      await repeated.click();
+      await page.getByRole("link", { name: "Return to reference a" }).click();
+      expect(await repeated.evaluate((a) => a === document.activeElement)).toBe(true);
+      expect(page.url()).toBe(url);
+    } finally {
+      await page.close();
+    }
+  });
+
   for (const [mode, context, start, end] of [
     ["magazine", "plain text", "", ""],
     ["expanded", "plain text", "", ""],

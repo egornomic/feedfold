@@ -19,6 +19,44 @@ describe("article HTML rendering", () => {
     expect(feedSummary(source)).toBe("A ⊕ B");
   });
 
+  it("leaves navigation, unrelated pages and missing destinations as ordinary links", () => {
+    const body = articleBody(
+      cleanArticleHtml(
+        `<a href="#chapter">Chapter</a><div id="chapter">Chapter text</div>
+       <sup><a href="https://elsewhere.test/essay#detail">1</a></sup>
+       <sup><a href="/other#detail">2</a></sup>
+       <sup><a href="#missing">3</a></sup>
+       <ol><li id="detail">Unrelated item</li></ol>`,
+        "https://example.test/essay",
+      ),
+    );
+    expect([...body.querySelectorAll("a")].map((link) => link.href)).toEqual([
+      "https://example.test/essay#chapter",
+      "https://elsewhere.test/essay#detail",
+      "https://example.test/other#detail",
+      "https://example.test/essay#missing",
+    ]);
+    expect(body.querySelectorAll("[data-reader-note-ref]")).toHaveLength(0);
+  });
+
+  it("uses the destination before a tooltip and keeps only safe formatting from tooltip notes", () => {
+    const url = "https://example.test/essay";
+    const html = cleanArticleHtml(
+      `<p><a role="doc-noteref" href="#extra" title="Abbreviated">a</a>
+       <a href="#second" title="More &lt;a href='/sources'&gt;&lt;em onclick='bad()'&gt;detail&lt;/em&gt;&lt;/a&gt;&lt;script&gt;bad()&lt;/script&gt;"><sup>2</sup></a></p>
+       <aside id="extra" role="doc-footnote">Full note</aside>`,
+      url,
+    );
+    const body = articleBody(html);
+    expect(
+      [...body.querySelectorAll("[data-reader-note]")].map((note) => note.textContent),
+    ).toEqual(["Full note", "More detail"]);
+    expect(body.querySelector("em")?.textContent).toBe("detail");
+    expect(body.querySelector("li a")?.getAttribute("href")).toBe("https://example.test/sources");
+    expect(body.querySelector("script, [onclick], [id], [title]")).toBeNull();
+    expect(cleanArticleHtml(html, url)).toBe(html);
+  });
+
   it.each(["mathml", "htmlAndMathml"] as const)(
     "preserves publisher equations from %s as one renderable formula",
     (output) => {

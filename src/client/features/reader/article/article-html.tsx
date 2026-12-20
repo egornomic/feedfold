@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CopyCodeButton } from "./code-block.js";
+import { type Footnote, FootnotePreview, linkFootnotes } from "./footnotes.js";
 import {
     ImageLightbox,
     type ImageLightboxItem,
@@ -19,6 +20,14 @@ import {
 const MATH_DELIMITER = /\$\$|\\[([]|\\begin\{/;
 const ARTICLE_IMAGES = "img[src], img[data-original-src]";
 const TRACKING_PIXEL_SIZE = 1;
+
+function loadImage(image: HTMLImageElement) {
+    image.loading = "eager";
+    if (image.dataset.originalSrc) {
+        image.src = image.dataset.originalSrc;
+        delete image.dataset.originalSrc;
+    }
+}
 
 function imageLabel(image: HTMLImageElement): string {
     return (
@@ -59,6 +68,7 @@ export const ArticleHtml = memo(function ArticleHtml({
     className?: string;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const [footnote, setFootnote] = useState<Footnote | null>(null);
     const [lightbox, setLightbox] = useState<ImageLightboxState | null>(null);
     const [codeBlocks, setCodeBlocks] = useState<
         Array<{ block: HTMLPreElement; wrapper: HTMLDivElement }>
@@ -109,6 +119,18 @@ export const ArticleHtml = memo(function ArticleHtml({
                 image.removeAttribute("src");
             }
         }
+        setFootnote(null);
+        if (sanitizedHtml.includes("data-reader-note-ref")) {
+            linkFootnotes(template.content, (preview) => {
+                // A preview can be visible long before its endnote scrolls into view.
+                if (preview) {
+                    for (const image of preview.note.querySelectorAll("img")) {
+                        loadImage(image);
+                    }
+                }
+                setFootnote(preview);
+            });
+        }
         container.replaceChildren(template.content);
         if (!pending.length) {
             return;
@@ -119,11 +141,7 @@ export const ArticleHtml = memo(function ArticleHtml({
                     if (entry.isIntersecting) {
                         const image = entry.target as HTMLImageElement;
                         observer.unobserve(image);
-                        image.loading = "eager";
-                        if (image.dataset.originalSrc) {
-                            image.src = image.dataset.originalSrc;
-                            delete image.dataset.originalSrc;
-                        }
+                        loadImage(image);
                     }
                 }
             },
@@ -326,6 +344,12 @@ export const ArticleHtml = memo(function ArticleHtml({
                 String(index),
             ),
         ),
+        footnote
+            ? createElement(FootnotePreview, {
+                  footnote,
+                  onClose: () => setFootnote(null),
+              })
+            : null,
         lightbox
             ? createElement(ImageLightbox, {
                   state: lightbox,

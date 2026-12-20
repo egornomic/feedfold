@@ -1,6 +1,7 @@
 import { Readability } from "@mozilla/readability";
 import { JSDOM, VirtualConsole } from "jsdom";
 import sanitizeHtml from "sanitize-html";
+import { articleSerializer } from "../../article-footnotes.js";
 import { cleanArticleHtml } from "../../article-html.js";
 import { firstSafeImageUrl } from "../../article-image.js";
 import { USER_AGENT } from "../../feed-http.js";
@@ -78,6 +79,7 @@ export async function extractArticle(
             });
             try {
                 const result = new Readability(dom.window.document, {
+                    serializer: articleSerializer(dom.window.document),
                     classesToPreserve: ["katex", "katex-display"],
                 }).parse();
                 if (!result?.content) {

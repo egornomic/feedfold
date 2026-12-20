@@ -1481,12 +1481,140 @@ img.article-card-image[data-status="loaded"] {
     text-decoration-thickness: 0.07em;
 }
 
+.article-content a[data-reader-note-ref] {
+    text-decoration-line: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
+    .article-content a[data-reader-note-ref]:hover {
+        text-decoration-line: underline;
+    }
+
     .article-content a:hover {
         color: var(--text);
         text-decoration-color: var(--accent);
         text-decoration-thickness: 0.11em;
     }
+}
+
+/* Keep the gap under the arrow hoverable on either side of the reference. */
+.footnote-preview::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    height: 7px;
+}
+
+.footnote-preview[data-side="top"]::before {
+    top: 100%;
+}
+
+.footnote-preview[data-side="bottom"]::before {
+    bottom: 100%;
+}
+
+.article-content.footnote-preview {
+    width: max-content;
+    max-width: min(400px, 90vw);
+    padding: var(--space-8) var(--space-12);
+    border: 1px solid var(--muted);
+    background: var(--bg);
+    font-size: calc(var(--article-font-size) * 0.9);
+    line-height: 1.4;
+    transition: opacity 250ms ease;
+
+    @starting-style {
+        opacity: 0;
+    }
+}
+
+.footnote-preview > div:last-child {
+    max-height: min(50dvh, var(--available-height));
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.footnote-preview p:last-child {
+    margin-bottom: 0;
+}
+
+.footnote-arrow {
+    border: 6px solid transparent;
+}
+
+.footnote-arrow[data-side="top"] {
+    top: 100%;
+    border-top-color: var(--muted);
+}
+
+.footnote-arrow[data-side="bottom"] {
+    bottom: 100%;
+    border-bottom-color: var(--muted);
+}
+
+/* Raise the link with its underline, even when the source wraps only the digit. */
+.article-content a[data-reader-note-ref]:not(sup a) {
+    font-size: smaller;
+    vertical-align: super;
+}
+
+.article-content a[data-reader-note-ref] sup {
+    font-size: inherit;
+    vertical-align: baseline;
+}
+
+.article-content
+    :is(
+        a[data-reader-note-ref],
+        .footnote-separator,
+        sup:has(a[data-reader-note-ref]),
+        a[data-reader-note-ref] sup
+    ) {
+    line-height: 0;
+}
+
+.article-content:has(.footnote-return) {
+    position: relative;
+}
+
+.footnote-return {
+    position: absolute;
+    inset-inline: 0;
+    height: 1lh;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+    pointer-events: none;
+}
+
+.article-content [data-reader-note]:focus {
+    background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.article-content li:has(> a[data-reader-note-label]) {
+    position: relative;
+    list-style: none;
+}
+
+.article-content a[data-reader-note-label] {
+    position: absolute;
+    inset-inline-end: 100%;
+    top: 0;
+    min-width: 24px;
+    padding-inline-end: 0.25em;
+    text-align: end;
+    overflow-wrap: normal;
+    white-space: nowrap;
+}
+
+.article-content li[data-reader-note] + li[data-reader-note] {
+    margin-top: var(--space-20);
+}
+
+.article-content a[data-reader-note-back]:not([data-reader-note-label]) {
+    font-size: smaller;
+    line-height: 0;
+    vertical-align: super;
+    text-decoration: none;
 }
 
 .article-content img,

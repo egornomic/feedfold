@@ -1,6 +1,7 @@
 import { JSDOM } from "jsdom";
 import parseSrcset from "parse-srcset";
 import sanitizeHtml from "sanitize-html";
+import { markFootnotes } from "./article-footnotes.js";
 
 const TABLE_SCROLL_CLASS = "article-table-scroll";
 const QUOTE_FIGURE_CLASS = "article-quote";
@@ -77,7 +78,15 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
     ],
     allowedAttributes: {
         div: ["class"],
-        a: ["href", "title", "target", "rel"],
+        "*": ["data-reader-note"],
+        a: [
+            "href",
+            "title",
+            "target",
+            "rel",
+            "data-reader-note-ref",
+            "data-reader-note-back",
+        ],
         img: ["src", "srcset", "alt", "title", "width", "height", "loading"],
         video: [
             "src",
@@ -122,11 +131,20 @@ export function removeMarginToggles(html: string): string {
     return fragmentHtml(fragment);
 }
 
-function preserveArticleMath(html: string): string {
-    if (!/<math\b/i.test(html)) {
+function prepareArticleHtml(html: string, baseUrl?: string): string {
+    const hasMath = /<math\b/i.test(html);
+    const mayHaveNotes =
+        !html.includes("data-reader-note-ref=") && /<a\b[^>]*#/i.test(html);
+    if (!hasMath && !mayHaveNotes) {
         return html;
     }
     const fragment = JSDOM.fragment(html);
+    const noteCount = mayHaveNotes
+        ? markFootnotes(fragment, baseUrl).length
+        : 0;
+    if (!noteCount && !hasMath) {
+        return html;
+    }
     for (const math of fragment.querySelectorAll("math")) {
         const source = math.querySelector(
             'annotation[encoding="application/x-tex"]',
@@ -279,8 +297,9 @@ export function cleanArticleHtml(html: string, baseUrl?: string): string {
           }
         : undefined;
     const sanitized = sanitizeHtml(
-        preserveArticleMath(
+        prepareArticleHtml(
             removeGeneratedArticleQuoteMarkers(removeMarginToggles(html)),
+            baseUrl,
         ),
         {
             ...sanitizeOptions,
