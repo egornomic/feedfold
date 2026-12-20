@@ -1544,9 +1544,15 @@ img.article-card-image[data-status="loaded"] {
     border-bottom-color: var(--muted);
 }
 
-.article-content a[data-reader-note-ref]:not(sup a, :has(sup)) {
+/* Raise the link with its underline, even when the source wraps only the digit. */
+.article-content a[data-reader-note-ref]:not(sup a) {
     font-size: smaller;
     vertical-align: super;
+}
+
+.article-content a[data-reader-note-ref] sup {
+    font-size: inherit;
+    vertical-align: baseline;
 }
 
 .article-content
