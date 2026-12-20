@@ -173,6 +173,14 @@ export const inputs = {
     updateWebFeedSelection: z.object({ config: webFeedConfig }).strict(),
     createFolder: folderFields,
     updateFolder: folderFields.exactPartial(),
+    previewRule: ruleFields
+        .pick({
+            feedId: true,
+            folderId: true,
+            conditions: true,
+            conditionOperator: true,
+        })
+        .required(),
     createRule: ruleFields,
     updateRule: ruleFields.exactPartial(),
     updateSettings: z

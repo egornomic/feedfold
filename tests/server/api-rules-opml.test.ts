@@ -852,19 +852,36 @@ describe("live API, OPML, and filtering rules", () => {
     });
     expect(bootstrap.counts).toMatchObject({ unread: 2, all: 2 });
 
+    const criteria = {
+      feedId: null,
+      folderId: parent?.id,
+      conditions: [
+        { field: "title", pattern: "weekly roundup" },
+        { field: "content", pattern: "WORTH READING" },
+      ],
+      conditionOperator: "and",
+    };
+    const preview = () =>
+      asReader("/api/rules/preview", { method: "POST", body: JSON.stringify(criteria) });
+    expect(await preview()).toMatchObject({ total: 2, matchedCount: 0, matches: [] });
+    criteria.conditionOperator = "or";
+    expect(await preview()).toMatchObject({ total: 2, matchedCount: 2, nonMatches: [] });
+    criteria.conditions.pop();
+    expect(await preview()).toMatchObject({
+      total: 2,
+      matchedCount: 1,
+      matches: [{ title: "Noisy weekly roundup", feedTitle: "My saved label" }],
+      nonMatches: [{ title: "Keep this story" }],
+    });
+    expect(await asReader("/api/rules")).toEqual({ rules: [] });
+    expect((await asReader<BootstrapData>("/api/bootstrap")).counts.unread).toBe(2);
+
     const rule = await asReader<Rule>("/api/rules", {
       method: "POST",
-      body: JSON.stringify({
-        name: "Remove roundups",
-        feedId: null,
-        folderId: parent?.id,
-        conditions: [{ field: "title", pattern: "weekly roundup" }],
-        conditionOperator: "and",
-        action: "hide",
-        enabled: true,
-      }),
+      body: JSON.stringify({ ...criteria, name: "Remove roundups", action: "hide", enabled: true }),
     });
     expect(rule.matchedCount).toBe(1);
+    expect(await preview()).toMatchObject({ total: 2, matchedCount: 1 });
     database.rules.recomputeRulesForArticle(
       database.connection
         .prepare("SELECT id FROM articles WHERE external_id = 'noise'")

@@ -18,6 +18,7 @@ import {
     RULE_FIELD_LABELS,
     RuleActionIcon,
 } from "./rule-presentation";
+import { RulePreview } from "./rule-preview";
 import "./rule-form.css";
 
 interface EditableRuleCondition extends RuleCondition {
@@ -87,26 +88,27 @@ export function RuleForm({
         [],
     );
 
+    const [scopeType, rawId] = scope.split(":");
+    const criteria = {
+        feedId: scopeType === "feed" ? Number(rawId) : null,
+        folderId: scopeType === "folder" ? Number(rawId) : null,
+        conditions: conditions
+            .filter(({ id }) => !removingConditionIds.has(id))
+            .map(({ field, pattern }) => ({ field, pattern: pattern.trim() })),
+        conditionOperator,
+    };
+    const complete = criteria.conditions.every(
+        ({ pattern }) => pattern.length > 0,
+    );
+
     return (
         <form
             className="rule-form"
             onSubmit={(event) => {
                 event.preventDefault();
-                const [scopeType, rawId] = scope.split(":");
                 const input: RuleInput = {
+                    ...criteria,
                     name: name.trim(),
-                    feedId: scopeType === "feed" ? Number(rawId) : null,
-                    folderId: scopeType === "folder" ? Number(rawId) : null,
-                    conditions: conditions
-                        .filter(
-                            (condition) =>
-                                !removingConditionIds.has(condition.id),
-                        )
-                        .map(({ field, pattern }) => ({
-                            field,
-                            pattern: pattern.trim(),
-                        })),
-                    conditionOperator,
                     action,
                     enabled,
                 };
@@ -562,6 +564,7 @@ export function RuleForm({
                             </small>
                         ) : null}
                     </div>
+                    {complete && <RulePreview criteria={criteria} />}
                 </section>
 
                 <section
@@ -643,13 +646,7 @@ export function RuleForm({
                     className="primary-button"
                     type="submit"
                     aria-busy={saving}
-                    disabled={
-                        saving ||
-                        !name.trim() ||
-                        conditions.some(
-                            (condition) => !condition.pattern.trim(),
-                        )
-                    }
+                    disabled={saving || !name.trim() || !complete}
                 >
                     {saving ? (
                         <LoaderCircle

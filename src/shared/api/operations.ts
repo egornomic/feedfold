@@ -21,6 +21,7 @@ import type {
     RefreshResult,
     RegistrationMode,
     Rule,
+    RulePreview,
     SessionUser,
     TelegramArticleMedia,
     WebFeedAnalysis,
@@ -164,6 +165,7 @@ interface ApiOperations {
     >;
     deleteFolder: Operation<ResourceId, void>;
     rules: Operation<undefined, { rules: Rule[] }>;
+    previewRule: Operation<Input<"previewRule">, RulePreview>;
     createRule: Operation<Input<"createRule">, Rule>;
     updateRule: Operation<ResourceId & { input: Input<"updateRule"> }, Rule>;
     deleteRule: Operation<ResourceId, void>;
@@ -248,6 +250,7 @@ export const API_OPERATIONS = [
     "updateFolder",
     "deleteFolder",
     "rules",
+    "previewRule",
     "createRule",
     "updateRule",
     "deleteRule",

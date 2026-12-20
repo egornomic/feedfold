@@ -8,6 +8,7 @@ import { articleOrdering, savedStream } from "../shared/article-ordering.js";
 import { articlePage } from "../shared/article-page.js";
 import {
     articleMatchesRule,
+    previewRule,
     type RuleArticle,
     ruleBehaviorChanged,
 } from "../shared/article-rules.js";
@@ -689,6 +690,14 @@ export class DemoStore {
         rules: () => ({
             rules: this.data.rules.map((rule) => this.ruleWithCount(rule)),
         }),
+        previewRule: (input) =>
+            previewRule(
+                this.data.articles.filter((article) =>
+                    this.ruleInScope(input, article),
+                ),
+                (article) =>
+                    articleMatchesRule(searchableArticle(article), input),
+            ),
         createRule: (input) => {
             const now = new Date().toISOString();
             const rule: Rule = {
@@ -823,7 +832,10 @@ export class DemoStore {
         });
     }
 
-    private ruleInScope(rule: Rule, article: Article): boolean {
+    private ruleInScope(
+        rule: Pick<Rule, "feedId" | "folderId">,
+        article: Article,
+    ): boolean {
         if (article.feedId === null) {
             return false;
         }

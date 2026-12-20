@@ -336,11 +336,26 @@ describe("local application API", () => {
       await expect(client.updateArticleState(article.id, {})).rejects.toThrow();
       expect((await client.article(article.id)).isSaved).toBe(true);
 
-      const rule = await client.createRule({
-        name: "Read updates",
+      const criteria = {
         feedId: feed.id,
-        conditions: [{ field: "title", pattern: "Contract" }],
-        conditionOperator: "and",
+        folderId: null,
+        conditions: [{ field: "title" as const, pattern: "Contract" }],
+        conditionOperator: "and" as const,
+      };
+      const preview = await client.previewRule(criteria);
+      expect(preview.total).toBe(3);
+      expect(preview.matchedCount).toBe(1);
+      expect(preview.matches).toEqual([
+        { id: article.id, title: article.title, feedTitle: article.feedTitle },
+      ]);
+      expect(preview.nonMatches.map(({ title }) => title).sort()).toEqual([
+        "Second story",
+        "Third story",
+      ]);
+      expect((await client.article(article.id)).isRead).toBe(false);
+      const rule = await client.createRule({
+        ...criteria,
+        name: "Read updates",
         action: "mark_read",
       });
       expect(rule).toMatchObject({ enabled: true, folderId: null, matchedCount: 1 });

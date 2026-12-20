@@ -1,11 +1,35 @@
 import { articleSearchColumns, articleTextMatcher } from "./article-search.js";
-import type { Article, Rule, RuleCondition } from "./types.js";
+import type { Article, Rule, RuleCondition, RulePreview } from "./types.js";
 
 export type RuleArticle = Record<
     (typeof articleSearchColumns)[number],
     string
 > &
     Pick<Article, "media">;
+
+export function previewRule<
+    T extends Pick<Article, "id" | "title" | "feedTitle">,
+>(articles: Iterable<T>, matches: (article: T) => boolean): RulePreview {
+    const preview: RulePreview = {
+        total: 0,
+        matchedCount: 0,
+        matches: [],
+        nonMatches: [],
+    };
+    for (const article of articles) {
+        preview.total++;
+        const matched = matches(article);
+        if (matched) {
+            preview.matchedCount++;
+        }
+        const examples = matched ? preview.matches : preview.nonMatches;
+        if (examples.length < 3) {
+            const { id, title, feedTitle } = article;
+            examples.push({ id, title, feedTitle });
+        }
+    }
+    return preview;
+}
 
 export function ruleBehaviorChanged(rule: Rule, input: Partial<Rule>): boolean {
     const next = { ...rule, ...input };

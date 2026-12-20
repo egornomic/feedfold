@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
 import {
     articleMatchesRule,
+    previewRule,
     type RuleArticle,
     ruleBehaviorChanged,
 } from "../../../shared/article-rules.js";
 import type {
+    Article,
     Rule,
     RuleAction,
     RuleCondition,
@@ -19,6 +21,24 @@ import {
     type Row,
     toBoolean,
 } from "../shared.js";
+
+const folderTree = `WITH RECURSIVE folder_tree(id) AS (
+    SELECT id FROM folders WHERE id = ? AND user_id = ?
+    UNION ALL
+    SELECT folders.id FROM folders JOIN folder_tree ON folders.parent_id = folder_tree.id
+    WHERE folders.user_id = ?
+)`;
+
+function ruleArticle(article: Row): RuleArticle {
+    return {
+        title: String(article.title ?? ""),
+        author: String(article.author ?? ""),
+        summary: String(article.summary ?? ""),
+        feed_text: String(article.feed_text ?? ""),
+        content_text: String(article.content_text ?? ""),
+        media: parseArticleMedia(article.media_json ?? null),
+    };
+}
 
 export class RuleRepository {
     private readonly findArticle;
@@ -40,12 +60,7 @@ export class RuleRepository {
              WHERE articles.id = ? AND feeds.id = ?`,
         );
         this.inFolder = sqlite.prepare(
-            `WITH RECURSIVE folder_tree(id) AS (
-                 SELECT id FROM folders WHERE id = ? AND user_id = ?
-                 UNION ALL
-                 SELECT folders.id FROM folders JOIN folder_tree ON folders.parent_id = folder_tree.id
-                 WHERE folders.user_id = ?
-             )
+            `${folderTree}
              SELECT 1 FROM folder_tree WHERE id = ?`,
         );
         this.findRule = sqlite.prepare("SELECT * FROM rules WHERE id = ?");
@@ -94,6 +109,50 @@ export class RuleRepository {
 
     getRule(userId: number, id: number): Rule | null {
         return this.listRules(userId).find((rule) => rule.id === id) ?? null;
+    }
+
+    previewRule(
+        userId: number,
+        input: Pick<
+            Rule,
+            "feedId" | "folderId" | "conditions" | "conditionOperator"
+        >,
+    ) {
+        this.assertRuleScope(userId, input.feedId, input.folderId);
+        const filters = ["feeds.user_id = ?"];
+        const values = [userId];
+        if (input.feedId !== null) {
+            filters.push("feeds.id = ?");
+            values.push(input.feedId);
+        }
+        if (input.folderId !== null) {
+            filters.push(
+                `feeds.folder_id IN (${folderTree} SELECT id FROM folder_tree)`,
+            );
+            values.push(input.folderId, userId, userId);
+        }
+
+        // Leave article bodies in SQLite for title, author and media rules.
+        const fields = new Set(input.conditions.map(({ field }) => field));
+        const content = fields.has("content") || fields.has("any");
+        const rows = this.sqlite
+            .prepare(
+                `SELECT articles.id, feeds.title AS feedTitle, article_search.title,
+                    article_search.author, article_search.summary
+                    ${content ? ", article_search.feed_text, article_search.content_text" : ""}
+                    ${fields.has("media") ? ", articles.media_json" : ""}
+             FROM feeds
+             JOIN feed_articles ON feed_articles.feed_id = feeds.id
+             JOIN articles ON articles.id = feed_articles.article_id
+             JOIN article_search ON article_search.rowid = articles.id
+             WHERE ${filters.join(" AND ")}`,
+            )
+            .iterate(...values) as Iterable<
+            Row & Pick<Article, "id" | "title" | "feedTitle">
+        >;
+        return previewRule(rows, (row) =>
+            articleMatchesRule(ruleArticle(row), input),
+        );
     }
 
     createRule(
@@ -357,14 +416,7 @@ export class RuleRepository {
                 return null;
             }
         }
-        return {
-            title: String(article.title ?? ""),
-            author: String(article.author ?? ""),
-            summary: String(article.summary ?? ""),
-            feed_text: String(article.feed_text),
-            content_text: String(article.content_text),
-            media: parseArticleMedia(article.media_json),
-        };
+        return ruleArticle(article);
     }
 
     private applyRuleToArticle(

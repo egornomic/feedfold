@@ -32,6 +32,45 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("previews edits against hidden and visible posts without applying them until saved", async () => {
+    const { feed } = seedReaderBacklog(database, "Draft stories", 5);
+    const rule = database.rules.createRule(1, {
+      feedId: feed.id,
+      name: "Skip drafts",
+      action: "hide",
+      conditions: [{ field: "title", pattern: "0001" }],
+      conditionOperator: "or",
+    });
+    const page = await openFeed(context, feed.id);
+    try {
+      await page.getByRole("button", { name: /^Rules/ }).click();
+      await page.getByRole("button", { name: "Edit Skip drafts" }).click();
+      const dialog = page.getByRole("dialog");
+      const matches = dialog.getByRole("list", { name: "Matching articles", exact: true });
+      await matches.getByText("Draft stories 0001").waitFor();
+      const pattern = dialog.getByLabel("Text to match for condition 1");
+      await pattern.fill("draft");
+      await dialog.getByText("Matches · 5 of 5 articles").waitFor();
+      expect(await matches.getByRole("listitem").count()).toBe(3);
+      await pattern.fill("0003");
+      await matches.getByText("Draft stories 0003").waitFor();
+      await dialog.getByRole("button", { name: "Show non-matches" }).click();
+      await dialog.getByText("Non-matches · 4 of 5 articles").waitFor();
+      const others = dialog.getByRole("list", { name: "Non-matching articles" });
+      expect(await others.getByRole("listitem").count()).toBe(3);
+      expect(await others.innerText()).not.toContain("0003");
+      expect(database.rules.getRule(1, rule.id)).toEqual(rule);
+      await dialog.getByRole("button", { name: "Save rule" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      expect(database.rules.getRule(1, rule.id)?.conditions).toEqual([
+        { field: "title", pattern: "0003" },
+      ]);
+    } finally {
+      database.rules.deleteRule(1, rule.id);
+      await page.close();
+    }
+  });
+
   it("explains hidden posts, follows rule changes and preserves the visible unread count", async () => {
     const { feed } = seedReaderBacklog(database, "Filtered stories", 3);
     const hide = database.rules.createRule(1, {

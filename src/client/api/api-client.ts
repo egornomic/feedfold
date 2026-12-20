@@ -250,6 +250,9 @@ export function createApiClient(runtime: ApiRuntime) {
 
         deleteFolder: (id: number) => request("deleteFolder", { id }),
 
+        previewRule: (input: ApiInput<"previewRule">, signal?: AbortSignal) =>
+            request("previewRule", input, { signal: signal ?? null }),
+
         createRule: (input: RuleInput) => request("createRule", input),
 
         updateRule: (id: number, input: Partial<RuleInput>) =>
