@@ -190,19 +190,33 @@ export function RuleForm({
                         <div className="rule-condition-heading">
                             <h3 id="rule-conditions-heading">Conditions</h3>
                             {criteria.conditions.length > 1 && (
-                                <DropdownSelect
-                                    ariaLabel="Join all conditions with"
-                                    value={conditionOperator}
-                                    options={[
-                                        { value: "and", label: "Match all" },
-                                        { value: "or", label: "Match any" },
-                                    ]}
-                                    onChange={(value) =>
-                                        setConditionOperator(
-                                            value as RuleConditionOperator,
-                                        )
-                                    }
-                                />
+                                <fieldset className="segmented-control">
+                                    <legend className="sr-only">
+                                        How to match conditions
+                                    </legend>
+                                    <button
+                                        type="button"
+                                        aria-pressed={
+                                            conditionOperator === "or"
+                                        }
+                                        onClick={() =>
+                                            setConditionOperator("or")
+                                        }
+                                    >
+                                        Match any
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-pressed={
+                                            conditionOperator === "and"
+                                        }
+                                        onClick={() =>
+                                            setConditionOperator("and")
+                                        }
+                                    >
+                                        Match all
+                                    </button>
+                                </fieldset>
                             )}
                         </div>
                         <ol className="rule-condition-list">

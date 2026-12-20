@@ -61,9 +61,19 @@
 .rule-condition-actions {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
     gap: var(--space-8);
+}
+
+.rule-preview-heading,
+.rule-condition-actions {
+    justify-content: space-between;
+}
+
+.rule-condition-heading .segmented-control {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin: 0;
 }
 
 .rule-condition-list,

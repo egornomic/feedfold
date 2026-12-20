@@ -32,6 +32,27 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("previews either condition by default and narrows the results when both are required", async () => {
+    const { feed } = seedReaderBacklog(database, "Journal issues", 3);
+    const page = await openFeed(context, feed.id);
+    try {
+      await page.getByRole("button", { name: /^Rules/ }).click();
+      await page.getByRole("button", { name: "Add rule", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Text to match for condition 1").fill("Journal issues 0001");
+      await dialog.getByRole("button", { name: "Add condition" }).click();
+      await dialog.getByLabel("Text to match for condition 2").fill("Journal issues 0002");
+      const either = dialog.getByRole("button", { name: "Matches 2", exact: true });
+      await either.waitFor();
+      await dialog.getByRole("button", { name: "Match all" }).click();
+      await dialog.getByRole("button", { name: "Matches 0", exact: true }).waitFor();
+      await dialog.getByRole("button", { name: "Match any" }).click();
+      await either.waitFor();
+    } finally {
+      await page.close();
+    }
+  });
+
   it("previews edits against hidden and visible posts without applying them until saved", async () => {
     const { feed } = seedReaderBacklog(database, "Draft stories", 5);
     const rule = database.rules.createRule(1, {
