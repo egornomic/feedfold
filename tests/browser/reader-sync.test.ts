@@ -32,6 +32,52 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("previews a folder and saves only the feed selected by its address", async () => {
+    const parent = database.folders.createFolder(1, { name: "Research" });
+    const child = database.folders.createFolder(1, { name: "Journals", parentId: parent.id });
+    const first = seedReaderBacklog(database, "Publication A", 1);
+    const second = seedReaderBacklog(database, "Publication B", 2);
+    for (const { feed } of [first, second]) {
+      database.feeds.updateFeed(1, feed.id, { folderId: child.id, title: "Weekly" });
+    }
+    const rule = database.rules.createRule(1, {
+      feedId: first.feed.id,
+      name: "Skip publications",
+      action: "hide",
+      conditions: [{ field: "title", pattern: "Publication" }],
+      conditionOperator: "or",
+    });
+    const page = await openFeed(context, second.feed.id);
+    try {
+      await page.getByRole("button", { name: /^Rules/ }).click();
+      await page.getByRole("button", { name: "Edit Skip publications" }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit rule" });
+      const scope = dialog.getByRole("combobox", { name: "Apply to" });
+      const search = page.getByRole("combobox", { name: "Search feeds or folders" });
+      await dialog.getByText("1 match", { exact: true }).waitFor();
+      await scope.click();
+      await search.fill("research journals");
+      await page.getByRole("option", { name: "Research / Journals", exact: true }).click();
+      await dialog.getByText("3 matches", { exact: true }).waitFor();
+      await scope.click();
+      await search.fill("weekly publication%20B.xml");
+      await search.press("Enter");
+      await dialog.getByText("2 matches", { exact: true }).waitFor();
+      await scope.click();
+      await search.fill("Publication%20A.xml");
+      await search.press("Escape");
+      await dialog.getByRole("button", { name: "Save rule" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      expect(database.rules.getRule(1, rule.id)).toMatchObject({
+        feedId: second.feed.id,
+        folderId: null,
+      });
+    } finally {
+      database.rules.deleteRule(1, rule.id);
+      await page.close();
+    }
+  });
+
   it("previews either condition by default and narrows the results when both are required", async () => {
     const { feed } = seedReaderBacklog(database, "Journal issues", 3);
     const page = await openFeed(context, feed.id);

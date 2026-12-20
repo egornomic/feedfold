@@ -19,6 +19,7 @@ import {
     RuleActionIcon,
 } from "./rule-presentation";
 import { RulePreview } from "./rule-preview";
+import { RuleScopeSelect } from "./rule-scope-select";
 import "./rule-form.css";
 
 interface EditableRuleCondition extends RuleCondition {
@@ -164,23 +165,10 @@ export function RuleForm({
                             />
                         </label>
                         <div className="field">
-                            <span>Apply to</span>
-                            <DropdownSelect
-                                ariaLabel="Apply to"
+                            <RuleScopeSelect
+                                folders={bootstrap.folders}
+                                feeds={bootstrap.feeds}
                                 value={scope}
-                                options={[
-                                    { value: "all", label: "All feeds" },
-                                    ...bootstrap.folders.map((folder) => ({
-                                        value: `folder:${folder.id}`,
-                                        label: folder.name,
-                                        group: "Folders",
-                                    })),
-                                    ...bootstrap.feeds.map((feed) => ({
-                                        value: `feed:${feed.id}`,
-                                        label: feed.title,
-                                        group: "Feeds",
-                                    })),
-                                ]}
                                 onChange={setScope}
                             />
                         </div>

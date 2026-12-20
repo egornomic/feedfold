@@ -446,3 +446,81 @@
         }
     }
 }
+
+.rule-scope-menu {
+    --scope-menu-height: 24rem;
+    display: flex;
+    flex-direction: column;
+    width: min(max(25rem, var(--anchor-width)), calc(100vw - 16px));
+    max-height: min(var(--scope-menu-height), var(--available-height));
+    overflow: clip;
+    font-size: var(--type-supporting);
+}
+
+.rule-scope-search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    padding-inline: var(--space-8);
+    margin-block-end: var(--space-4);
+    border-block-end: var(--rule);
+    color: var(--muted);
+}
+
+.rule-scope-search input {
+    flex: 1;
+    min-width: 0;
+    height: var(--control-height);
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+}
+
+.rule-scope-search input::placeholder {
+    color: var(--muted);
+}
+
+.rule-scope-empty:not(:empty) {
+    padding: var(--space-16);
+    text-align: center;
+    color: var(--muted);
+}
+
+.rule-scope-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.rule-scope-list:has(> .rule-scope-scroll) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.rule-scope-list > .rule-scope-scroll {
+    overscroll-behavior: contain;
+}
+
+.rule-scope-list .dropdown-select-option {
+    grid-template-columns: 16px minmax(0, 1fr) 16px;
+    color: var(--text);
+}
+
+.rule-scope-list .dropdown-select-option > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.rule-scope-list .dropdown-select-option > svg,
+.rule-scope-list small {
+    color: var(--muted);
+}
+
+.rule-scope-list small {
+    display: block;
+    margin-block-start: var(--space-2);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-regular);
+}
