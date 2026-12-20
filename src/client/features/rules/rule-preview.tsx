@@ -75,7 +75,7 @@ export function RulePreview({
                 }
             },
             {
-                root: button.closest(".rule-form-body"),
+                root: button.closest(".rule-preview-results"),
                 rootMargin: "200px 0px",
             },
         );
@@ -136,7 +136,11 @@ export function RulePreview({
                 </p>
             )}
             {matches.length > 0 && (
-                <div id="rule-preview-results" className="rule-preview-results">
+                <div
+                    id="rule-preview-results"
+                    className="rule-preview-results"
+                    key={JSON.stringify([criteria, showAll])}
+                >
                     <ul aria-label="Matching articles">
                         {matches.map(({ id, title, feedTitle }) => (
                             <li key={id}>

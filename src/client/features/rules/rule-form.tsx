@@ -513,48 +513,48 @@ export function RuleForm({
                             ) : null}
                         </div>
                     </section>
-                    <RulePreview criteria={criteria} complete={complete} />
-                    <section aria-labelledby="rule-action-heading">
-                        <h3 id="rule-action-heading">Action</h3>
-                        <fieldset
-                            className="rule-action-options"
-                            aria-describedby="rule-action-description"
-                        >
-                            <legend className="sr-only">Rule action</legend>
-                            {(["hide", "keep", "mark_read"] as const).map(
-                                (value) => (
-                                    <label
-                                        className={
-                                            "rule-action-option" +
-                                            `${action === value ? " is-selected" : ""}`
-                                        }
-                                        key={value}
-                                    >
-                                        <input
-                                            type="radio"
-                                            className="sr-only"
-                                            aria-label={
-                                                RULE_ACTION_COPY[value].label
-                                            }
-                                            name="rule-action"
-                                            value={value}
-                                            checked={action === value}
-                                            onChange={() => setAction(value)}
-                                        />
-                                        <RuleActionIcon
-                                            action={value}
-                                            size={16}
-                                        />
-                                        {RULE_ACTION_COPY[value].shortLabel}
-                                    </label>
-                                ),
-                            )}
-                        </fieldset>
-                        <p id="rule-action-description">
-                            {RULE_ACTION_COPY[action].description}
-                        </p>
-                    </section>
                 </div>
+                <RulePreview criteria={criteria} complete={complete} />
+                <section
+                    className="rule-action"
+                    aria-labelledby="rule-action-heading"
+                >
+                    <h3 id="rule-action-heading">Action</h3>
+                    <fieldset
+                        className="rule-action-options"
+                        aria-describedby="rule-action-description"
+                    >
+                        <legend className="sr-only">Rule action</legend>
+                        {(["hide", "keep", "mark_read"] as const).map(
+                            (value) => (
+                                <label
+                                    className={
+                                        "rule-action-option" +
+                                        `${action === value ? " is-selected" : ""}`
+                                    }
+                                    key={value}
+                                >
+                                    <input
+                                        type="radio"
+                                        className="sr-only"
+                                        aria-label={
+                                            RULE_ACTION_COPY[value].label
+                                        }
+                                        name="rule-action"
+                                        value={value}
+                                        checked={action === value}
+                                        onChange={() => setAction(value)}
+                                    />
+                                    <RuleActionIcon action={value} size={16} />
+                                    {RULE_ACTION_COPY[value].shortLabel}
+                                </label>
+                            ),
+                        )}
+                    </fieldset>
+                    <p id="rule-action-description">
+                        {RULE_ACTION_COPY[action].description}
+                    </p>
+                </section>
             </div>
             <div className="form-actions">
                 <label className="rule-enabled-field">
