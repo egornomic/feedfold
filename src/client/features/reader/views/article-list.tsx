@@ -186,6 +186,9 @@ export function ArticleList({
                 >
                     <button
                         className="article-open-button"
+                        title={
+                            grouped && singleFeed ? article.title : undefined
+                        }
                         ref={
                             article.id === focusArticleId ? focusRow : undefined
                         }

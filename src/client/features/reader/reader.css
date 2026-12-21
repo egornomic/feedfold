@@ -2250,14 +2250,11 @@ img[data-image-lightbox-trigger],
 
 @container (width > 630px) {
     .mode-grouped[data-scope="feed"] .article-list-title {
+        display: block;
         min-height: 2lh;
         align-content: center;
         font-size: var(--type-lead);
         line-height: 1.2;
-    }
-
-    .mode-grouped[data-scope="feed"] .article-list-title[data-untitled] {
-        display: block;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
