@@ -40,9 +40,9 @@ const DropdownSelect = lazy(async () => ({
 }));
 
 const readingViews = [
-    { mode: "magazine", label: "Magazine", icon: LayoutList },
-    { mode: "expanded", label: "Expanded", icon: FileText },
-    { mode: "grouped", label: "Grouped", icon: ListTree },
+    { mode: "magazine", label: "Magazine", icon: LayoutList, shortcut: 1 },
+    { mode: "grouped", label: "Grouped", icon: ListTree, shortcut: 3 },
+    { mode: "expanded", label: "Expanded", icon: FileText, shortcut: 2 },
 ] as const;
 
 interface ReaderToolbarProps {
@@ -330,12 +330,12 @@ export function ReaderToolbar({
                 <fieldset className="view-switcher">
                     <legend className="sr-only">Reading view</legend>
                     {readingViews.map(
-                        ({ mode: view, label, icon: Icon }, index) => (
+                        ({ mode: view, label, icon: Icon, shortcut }) => (
                             <button
                                 key={view}
                                 type="button"
                                 aria-label={`${label} view`}
-                                data-tooltip={`${label} view (${index + 1})`}
+                                data-tooltip={`${label} view (${shortcut})`}
                                 aria-pressed={mode === view}
                                 onClick={() => onModeChange(view)}
                             >
