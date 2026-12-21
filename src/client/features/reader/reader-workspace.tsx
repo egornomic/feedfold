@@ -287,6 +287,7 @@ export function ReaderWorkspace({
                 ) : queue.readingMode !== "expanded" ? (
                     <>
                         <ArticleList
+                            feeds={bootstrap.feeds}
                             key={
                                 displayedMode === "grouped"
                                     ? readerPath

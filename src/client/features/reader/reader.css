@@ -2194,15 +2194,10 @@ img[data-image-lightbox-trigger],
     background: transparent;
 }
 
-.group-initial {
-    display: grid;
+.group-heading .feed-favicon {
     width: 22px;
     height: 22px;
     flex-shrink: 0;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    background: rgb(from var(--accent) r g b / 12%);
-    font: var(--weight-bold) var(--type-meta) / 1 var(--font-ui);
 }
 
 .mode-grouped .article-list-item {

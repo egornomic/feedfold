@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Star } from "lucide-react";
 import { useCallback, useState } from "react";
-import type { Article } from "../../../../shared/types";
+import type { Article, Feed } from "../../../../shared/types";
 import { articleQuery } from "../../../api/query";
 import { usePreloadOnIntent } from "../../../ui/loading";
+import { FeedFavicon } from "../../feeds/feed-favicon";
 import { shouldShowArticleDescription } from "../article/article-content";
 import {
     articleDate,
@@ -65,16 +66,20 @@ function ArticleListThumbnail({
 
 function FeedHeading({
     article: { feedId, feedTitle },
+    feeds,
     onOpenFeed,
 }: {
     article: Article;
+    feeds: Feed[];
     onOpenFeed: (id: number) => void;
 }) {
+    const feed = feeds.find((item) => item.id === feedId);
     const label = (
         <>
-            <span className="group-initial" aria-hidden="true">
-                {Array.from(feedTitle)[0]?.toUpperCase()}
-            </span>
+            <FeedFavicon
+                title={feedTitle}
+                sourceUrl={feed?.siteUrl ?? feed?.feedUrl}
+            />
             <span>{feedTitle}</span>
         </>
     );
@@ -95,6 +100,7 @@ export function ArticleList({
     enabled,
     loadMoreError,
     articles,
+    feeds,
     activeId,
     focusArticleId,
     onFocusArticle,
@@ -112,6 +118,7 @@ export function ArticleList({
     enabled: boolean;
     loadMoreError: boolean;
     articles: Article[];
+    feeds: Feed[];
     activeId: number | null;
     focusArticleId: number | undefined;
     onFocusArticle: () => void;
@@ -159,7 +166,11 @@ export function ArticleList({
         return (
             <>
                 {onOpenFeed && startsFeed && (
-                    <FeedHeading article={article} onOpenFeed={onOpenFeed} />
+                    <FeedHeading
+                        feeds={feeds}
+                        article={article}
+                        onOpenFeed={onOpenFeed}
+                    />
                 )}
                 <div
                     className={
