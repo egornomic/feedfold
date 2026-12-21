@@ -8,6 +8,7 @@ import {
     ARTICLE_FONT_MAX,
     ARTICLE_FONT_MIN,
 } from "../features/reader/reader-preferences";
+import { readingViews } from "../features/reader/reading-views";
 import type { AppRouteController, SelectScope } from "./route";
 import { useInterfaceState, useReaderPreferences } from "./session-state";
 
@@ -169,6 +170,13 @@ export function useAppShortcuts({
                 return;
             }
 
+            const view = readingViews.find((item) => item.shortcut === key);
+            if (view) {
+                event.preventDefault();
+                changeReadingMode(view.mode);
+                return;
+            }
+
             const activeArticle = queue.activeArticle;
             const actions: Record<string, () => void> = {
                 j: () => void articleActions.moveArticle(1, true),
@@ -229,9 +237,6 @@ export function useAppShortcuts({
                     setArticleFontSize(next);
                     showToast(`Article text size set to ${next}px`);
                 },
-                "1": () => changeReadingMode("magazine"),
-                "2": () => changeReadingMode("expanded"),
-                "3": () => changeReadingMode("grouped"),
                 "?": () => setShortcutHelpOpen(true),
             };
             if (actions[key]) {

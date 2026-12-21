@@ -5,9 +5,6 @@ import {
     ChevronRight,
     CircleHelp,
     Ellipsis,
-    FileText,
-    LayoutList,
-    ListTree,
     Menu as MenuIcon,
     RefreshCw,
     Rss,
@@ -33,17 +30,12 @@ import { useInterfaceState } from "../../app/session-state";
 import { IconButton } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter, useMotionPresence } from "../../ui/motion";
+import { readingViews } from "./reading-views";
 import { UnreadIndicator } from "./unread-indicator";
 
 const DropdownSelect = lazy(async () => ({
     default: (await import("../../ui/dropdown")).DropdownSelect,
 }));
-
-const readingViews = [
-    { mode: "magazine", label: "Magazine", icon: LayoutList, shortcut: 1 },
-    { mode: "grouped", label: "Grouped", icon: ListTree, shortcut: 3 },
-    { mode: "expanded", label: "Expanded", icon: FileText, shortcut: 2 },
-] as const;
 
 interface ReaderToolbarProps {
     title: string;

@@ -509,10 +509,29 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("switches reading views with the number keys in selector order", async () => {
+    const page = await open("magazine");
+    try {
+      for (const [key, view] of [
+        ["2", "Grouped"],
+        ["3", "Expanded"],
+        ["1", "Magazine"],
+      ] as const) {
+        await page.keyboard.press(key);
+        await page.getByRole("button", { name: `${view} view`, pressed: true }).waitFor();
+        await page
+          .locator(`.reading-workspace.mode-${view.toLowerCase()}[aria-busy="false"]`)
+          .waitFor();
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps the reader's place when returning to the grouped headlines", async () => {
     const page = await open("magazine");
     try {
-      await page.keyboard.press("3");
+      await page.keyboard.press("2");
       await page.locator(".mode-grouped .article-open-button").first().waitFor();
       await surface(page).evaluate((element) => {
         element.scrollTop = 2200;
@@ -546,7 +565,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.getByRole("button", { name: "Open Notebook 0003", exact: true }).click();
       const title = page.locator(".article-swipe-layer.is-active h2");
       await title.waitFor();
-      await page.keyboard.press("3");
+      await page.keyboard.press("2");
       await page.locator(".mode-grouped .article-swipe-layer.is-active").waitFor();
       expect(await title.textContent()).toContain("Notebook 0003");
       await page.keyboard.press("Escape");

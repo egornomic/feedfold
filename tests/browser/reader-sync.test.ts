@@ -840,7 +840,7 @@ describe("reader state across devices and tabs", () => {
       await page.locator(".mode-magazine").waitFor();
       await page.getByRole("button", { name: "All articles", exact: true }).click();
       await story.waitFor();
-      await page.keyboard.press("3");
+      await page.keyboard.press("2");
       await page.waitForURL(`${feed}/unread`);
       await story.waitFor({ state: "detached" });
       await page.goto(origin);
