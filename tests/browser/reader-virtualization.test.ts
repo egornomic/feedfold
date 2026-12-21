@@ -15,7 +15,7 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
-  it("marks the first grouped story read only after the headline passes the top", async () => {
+  it("keeps grouped stories unread when scrolling even with automatic reading enabled", async () => {
     const sample = seedReaderBacklog(database, "Scroll past the feed name", 3);
     const page = await open("magazine");
     try {
@@ -32,6 +32,12 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.waitForTimeout(400);
       expect(read()).toBe(false);
       await page.mouse.wheel(0, headline.height + 5);
+      await expect
+        .poll(() => surface(page).evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(headline.y + headline.height - list.y);
+      await page.waitForTimeout(400);
+      expect(read()).toBe(false);
+      await first.locator(".list-read-button").click();
       await expect.poll(read).toBe(true);
     } finally {
       await page.close();

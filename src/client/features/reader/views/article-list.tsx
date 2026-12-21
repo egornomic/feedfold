@@ -342,7 +342,7 @@ export function ArticleList({
             }
             enabled={enabled}
             loadMoreError={loadMoreError}
-            markReadOnScroll={markReadOnScroll}
+            markReadOnScroll={!grouped && markReadOnScroll}
             onMarkPassedRead={onMarkPassedRead}
             hasMore={hasMore}
             loadingMore={loadingMore}

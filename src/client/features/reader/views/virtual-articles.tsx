@@ -282,8 +282,7 @@ export function VirtualArticles({
             const radii: [HTMLElement, string][] = [];
             let first: HTMLElement | undefined;
             for (const row of rows()) {
-                // A grouped row can start with a feed heading before the story.
-                const card = row.lastElementChild ?? row;
+                const card = row.firstElementChild ?? row;
                 const rect = card.getBoundingClientRect();
                 const actions = expanded
                     ? row.querySelector<HTMLElement>(".expanded-actions")
