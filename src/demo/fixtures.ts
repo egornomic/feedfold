@@ -1,11 +1,12 @@
 import { assert } from "../shared/assert.js";
-import type {
-    AiSettings,
-    AppSettings,
-    Article,
-    Feed,
-    Folder,
-    Rule,
+import {
+    type AiSettings,
+    type AppSettings,
+    type Article,
+    DEFAULT_ARTICLE_ORDERING,
+    type Feed,
+    type Folder,
+    type Rule,
 } from "../shared/types.js";
 
 export interface DemoData {
@@ -629,7 +630,7 @@ export function createDemoData(now = new Date()): DemoData {
     });
 
     const settings: AppSettings = {
-        ordering: "chronological",
+        ordering: DEFAULT_ARTICLE_ORDERING,
         sortDirection: "newest",
         pollIntervalMinutes: 30,
         duplicateArticleWindowDays: 7,

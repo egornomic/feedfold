@@ -206,6 +206,7 @@ describe("static demo data", () => {
 
     for (const state of ["all", "unread", "saved"] as const) {
       expect(store.articles({ state }).articles[0]?.id).toBe(release.id);
+      expect(store.articles({ state, groupBy: "feed" }).articles[0]?.id).toBe(release.id);
     }
   });
 

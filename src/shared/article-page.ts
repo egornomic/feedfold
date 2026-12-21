@@ -61,6 +61,7 @@ function groupedPage<T extends QueueEntry>(
     entries: T[],
     query: ArticleQuery,
     limit: number,
+    direction: SortDirection,
 ) {
     const cursor = query.cursor
         ? decodeCursor(query.cursor, feedCursor)
@@ -74,7 +75,8 @@ function groupedPage<T extends QueueEntry>(
     const feedKey = (entry: T) => entry.feedId ?? -entry.id;
     const groups = new Map<number, T[]>();
     const ranked: T[] = [];
-    for (const entry of entries.sort(newest)) {
+    // The first appearance of each feed in the reading order sets its position.
+    for (const { entry } of rankEntries(entries, direction)) {
         const key = feedKey(entry);
         if (entry.id === pendingId) {
             ranked.push(entry);
@@ -130,26 +132,12 @@ function comparePriority(
     return date + b.order.bonus - a.order.bonus || compare(a, b);
 }
 
-export function articlePage<T extends QueueEntry>(
+function rankEntries<T extends QueueEntry>(
     entries: T[],
-    query: ArticleQuery,
     direction: SortDirection,
+    cursor: Cursor = new Map(),
+    limit = Infinity,
 ) {
-    const limit = Math.max(1, Math.min(query.limit ?? 200, 500));
-    if (query.groupBy === "feed" && query.feedId === undefined) {
-        return groupedPage(entries, query, limit);
-    }
-    const rows = query.cursor ? decodeCursor(query.cursor, boundaries) : [];
-    if (!rows) {
-        return null;
-    }
-    const cursor: Cursor = new Map(
-        rows.map(([stream, group, sortAt, id, consumed]) => [
-            stream,
-            { group, sortAt, id, consumed },
-        ]),
-    );
-    const findAnchor = query.anchorId !== undefined && !query.cursor;
     // Include streams that have disappeared from Unread since the last page.
     const consumed = new Map<number, number>();
     for (const boundary of cursor.values()) {
@@ -177,10 +165,7 @@ export function articlePage<T extends QueueEntry>(
                 continue;
             }
             group.push({ entry, streamRound: streamRound++, round: 0 });
-            if (
-                !findAnchor &&
-                streamRound > (boundary?.consumed ?? 0) + limit
-            ) {
+            if (streamRound > (boundary?.consumed ?? 0) + limit) {
                 break;
             }
         }
@@ -198,9 +183,37 @@ export function articlePage<T extends QueueEntry>(
             ranked.push(item);
         }
     }
-    ranked.sort(
+    return ranked.sort(
         (a, b) =>
             a.round - b.round || comparePriority(a.entry, b.entry, direction),
+    );
+}
+
+export function articlePage<T extends QueueEntry>(
+    entries: T[],
+    query: ArticleQuery,
+    direction: SortDirection,
+) {
+    const limit = Math.max(1, Math.min(query.limit ?? 200, 500));
+    if (query.groupBy === "feed" && query.feedId === undefined) {
+        return groupedPage(entries, query, limit, direction);
+    }
+    const rows = query.cursor ? decodeCursor(query.cursor, boundaries) : [];
+    if (!rows) {
+        return null;
+    }
+    const cursor: Cursor = new Map(
+        rows.map(([stream, group, sortAt, id, consumed]) => [
+            stream,
+            { group, sortAt, id, consumed },
+        ]),
+    );
+    const findAnchor = query.anchorId !== undefined && !query.cursor;
+    const ranked = rankEntries(
+        entries,
+        direction,
+        cursor,
+        findAnchor ? Infinity : limit,
     );
     const anchor = findAnchor
         ? ranked.findIndex(({ entry }) => entry.id === query.anchorId)

@@ -206,7 +206,7 @@ export class DemoStore {
         );
         const entries = articles.map((article) => {
             const published =
-                article.id === DEMO_RELEASE_ARTICLE_ID && !query.groupBy
+                article.id === DEMO_RELEASE_ARTICLE_ID
                     ? Number.MAX_SAFE_INTEGER
                     : Date.parse(article.publishedAt ?? article.discoveredAt);
             return {

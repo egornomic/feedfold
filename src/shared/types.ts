@@ -23,6 +23,7 @@ export type ArticleState = "all" | "unread" | "read" | "saved" | "hidden";
 export const ARTICLE_SEARCH_MAX_LENGTH = 300;
 export const ARTICLE_ORDERINGS = ["chronological", "balanced"] as const;
 export type ArticleOrdering = (typeof ARTICLE_ORDERINGS)[number];
+export const DEFAULT_ARTICLE_ORDERING: ArticleOrdering = "balanced";
 export type SortDirection = "newest" | "oldest";
 export type ReadingMode = "magazine" | "expanded" | "grouped";
 type ExtractionStatus =

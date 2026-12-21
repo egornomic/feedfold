@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 describe("grouped articles", () => {
-  it("finds the latest matching pair per feed before pagination and keeps a whole feed accessible", async () => {
+  it("uses each feed's direction for its first matching pair and keeps the full feed accessible", async () => {
     const db = new AppDatabase(":memory:");
     const auth = new AuthService(db.auth);
     const reader = await auth.register("reader", "reader-password");
@@ -44,14 +44,14 @@ describe("grouped articles", () => {
       quiet.id,
       quiet.id,
     ]);
-    expect(page.articles.slice(0, 2).map((item) => item.title)).toEqual(["Busy 0000", "Busy 0001"]);
+    expect(page.articles.slice(0, 2).map((item) => item.title)).toEqual(["Busy 0134", "Busy 0133"]);
     expect(page.nextCursor).toBeNull();
     const query = { groupBy: "feed", state: "all" } as const;
     const single = db.articles.listArticlePage(id, { ...query, feedId: busy.id });
     expect(single.articles).toHaveLength(135);
     expect(single.articles[0]?.title).toBe("Busy 0134");
     const search = db.articles.listArticlePage(id, { ...query, search: "Busy 011" });
-    expect(search.articles.map((item) => item.title)).toEqual(["Busy 0110", "Busy 0111"]);
+    expect(search.articles.map((item) => item.title)).toEqual(["Busy 0119", "Busy 0118"]);
   });
 
   it("continues a split pair without repeating a feed when the previous page is read", async () => {
@@ -204,10 +204,21 @@ describe("folder article sorting", () => {
     const titles = (page: ArticlePage) => page.articles.map((article) => article.title);
     const blogs = () =>
       titles(db.articles.listArticlePage(user, { state: "all", folderId: parent.id }));
+    const grouped = (folderId?: number) =>
+      titles(
+        db.articles.listArticlePage(user, {
+          state: "all",
+          groupBy: "feed",
+          ...(folderId ? { folderId } : {}),
+        }),
+      );
+    db.settings.updateSettings(user, { ordering: "chronological" });
     expect(blogs()).toEqual(["Busy0", "Busy1", "Busy2", "Weekly0", "Weekly1"]);
+    expect(grouped(parent.id)).toEqual(["Busy0", "Busy1", "Weekly0", "Weekly1"]);
     db.settings.updateSettings(user, { ordering: "balanced" });
     // A weekly post from 18 hours ago wins its round. Last week's post does not.
     expect(blogs()).toEqual(["Weekly0", "Busy0", "Busy1", "Weekly1", "Busy2"]);
+    expect(grouped()).toEqual(["Weekly0", "Weekly1", "Other0", "Other1", "Busy0", "Busy1"]);
     const all = db.articles.listArticlePage(user, { state: "unread" });
     expect(titles(all)).toEqual([
       "Weekly0",
@@ -241,9 +252,11 @@ describe("folder article sorting", () => {
 
     db.settings.updateSettings(user, { ordering: "chronological", sortDirection: "oldest" });
     expect(blogs()).toEqual(["Weekly1", "Weekly0", "Busy2", "Busy1", "Busy0"]);
+    expect(grouped(parent.id)).toEqual(["Weekly1", "Weekly0", "Busy2", "Busy1"]);
     db.folders.updateFolder(user, parent.id, { ordering: "balanced", sortDirection: "newest" });
     db.feeds.updateFeed(user, busy, { sortDirection: "oldest" });
     expect(blogs()).toEqual(["Weekly0", "Busy2", "Busy1", "Weekly1", "Busy0"]);
+    expect(grouped(parent.id)).toEqual(["Weekly0", "Weekly1", "Busy2", "Busy1"]);
     expect(
       titles(db.articles.listArticlePage(user, { state: "all" })).filter((title) =>
         title.startsWith("Busy"),
@@ -275,6 +288,7 @@ describe("folder article sorting", () => {
     const setCookie = registration.headers["set-cookie"];
     const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
     expect(registration.statusCode).toBe(201);
+    expect(database.settings.getSettings(1).ordering).toBe("balanced");
     expect(cookie).toBeTruthy();
     const request = (options: InjectOptions) =>
       app.inject({ ...options, headers: { ...options.headers, cookie } });
