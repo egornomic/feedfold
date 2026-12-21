@@ -8,6 +8,7 @@ import {
 export type Theme = "auto" | "dark" | "light";
 export type ResolvedTheme = Exclude<Theme, "auto">;
 export type ColorPalettes = Record<ResolvedTheme, ColorPalette>;
+export type ArticleFilter = "unread" | "all";
 
 const STARTUP_APPEARANCE_KEY = "feedfold-startup-appearance";
 
@@ -15,7 +16,7 @@ export const ARTICLE_FONT_MIN = 16;
 export const ARTICLE_FONT_MAX = 23;
 const ARTICLE_FONT_DEFAULT = 18;
 
-function storedValue<T extends string>(
+function storedValue<T extends string | null>(
     storage: Storage,
     key: string,
     fallback: T,
@@ -33,6 +34,9 @@ export function clearReaderPreferences(userId: string): void {
     for (const setting of [
         "reading-progress",
         "reading-mode",
+        "article-filter-magazine",
+        "article-filter-expanded",
+        "article-filter-grouped",
         "theme",
         "color-palette-light",
         "color-palette-dark",
@@ -125,6 +129,7 @@ function createReadingProgress(storage: Storage, key: string) {
 interface ReaderPreferencesState {
     progress: ReturnType<typeof createReadingProgress>;
     readingMode: ReadingMode;
+    articleFilters: Record<ReadingMode, ArticleFilter | null>;
     theme: Theme;
     colorPalettes: ColorPalettes;
     articleFontSize: number;
@@ -134,6 +139,7 @@ interface ReaderPreferencesState {
     rememberDestination: (key: string) => void;
     setShowUnreadCounts: (show: boolean) => void;
     setReadingMode: (mode: ReadingMode) => void;
+    setArticleFilter: (filter: ArticleFilter) => void;
     setTheme: (theme: Theme) => void;
     setColorPalette: (mode: ResolvedTheme, palette: ColorPalette) => void;
     setArticleFontSize: (size: number | ((current: number) => number)) => void;
@@ -148,6 +154,18 @@ export function storedReadingMode(userId: string, storage: Storage) {
     );
 }
 
+export function storedArticleFilter(
+    userId: string,
+    storage: Storage,
+    mode: ReadingMode,
+) {
+    return storedValue<ArticleFilter | null>(
+        storage,
+        accountStorageKey(userId, `article-filter-${mode}`),
+        mode === "grouped" ? "all" : null,
+    );
+}
+
 function storedPreferences(userId: string, storage: Storage) {
     const storedFontSize = storage.getItem(
         accountStorageKey(userId, "article-font-size"),
@@ -156,6 +174,11 @@ function storedPreferences(userId: string, storage: Storage) {
         storedFontSize === null ? ARTICLE_FONT_DEFAULT : Number(storedFontSize);
     return {
         readingMode: storedReadingMode(userId, storage),
+        articleFilters: {
+            magazine: storedArticleFilter(userId, storage, "magazine"),
+            expanded: storedArticleFilter(userId, storage, "expanded"),
+            grouped: storedArticleFilter(userId, storage, "grouped"),
+        },
         theme: storedValue<Theme>(
             storage,
             accountStorageKey(userId, "theme"),
@@ -197,9 +220,12 @@ function storedPreferences(userId: string, storage: Storage) {
 
 function preferenceValues(
     state: ReaderPreferencesState,
-): Record<string, string | boolean | number> {
+): Record<string, string | boolean | number | null> {
     return {
         "reading-mode": state.readingMode,
+        "article-filter-magazine": state.articleFilters.magazine,
+        "article-filter-expanded": state.articleFilters.expanded,
+        "article-filter-grouped": state.articleFilters.grouped,
         theme: state.theme,
         "color-palette-light": state.colorPalettes.light,
         "color-palette-dark": state.colorPalettes.dark,
@@ -222,6 +248,10 @@ export function createReaderPreferencesStore(
         ),
         setShowUnreadCounts: (showUnreadCounts) => set({ showUnreadCounts }),
         setReadingMode: (readingMode) => set({ readingMode }),
+        setArticleFilter: (filter) =>
+            set(({ articleFilters, readingMode }) => ({
+                articleFilters: { ...articleFilters, [readingMode]: filter },
+            })),
         setTheme: (theme) => set({ theme }),
         setColorPalette: (mode, palette) =>
             set((state) => ({
@@ -252,7 +282,7 @@ export function createReaderPreferencesStore(
     store.subscribe((state) => {
         const values = preferenceValues(state);
         for (const [setting, value] of Object.entries(values)) {
-            if (value !== previous[setting]) {
+            if (value !== null && value !== previous[setting]) {
                 storage.setItem(
                     accountStorageKey(userId, setting),
                     String(value),

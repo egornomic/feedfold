@@ -88,8 +88,12 @@ export default function AppShell(props: AppShellProps) {
 }
 
 function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
-    const route = useAppRoute(APP_BASE_PATH);
     const readingMode = useReaderPreferences((state) => state.readingMode);
+    const articleFilters = useReaderPreferences(
+        (state) => state.articleFilters,
+    );
+    const filter = articleFilters[readingMode] ?? "unread";
+    const route = useAppRoute(APP_BASE_PATH, filter);
     const setReadingMode = useReaderPreferences(
         (state) => state.setReadingMode,
     );
@@ -273,7 +277,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         (
             feedId: number | null,
             folderId: number | null,
-            state: ArticleState = "unread",
+            state: ArticleState = filter,
             search = readerRoute.search,
         ) => {
             const nextRoute = readerRouteForSelection(
@@ -290,13 +294,20 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             navigate(nextRoute);
             setNavOpen(false);
         },
-        [current, navigate, prepareScope, readerRoute.search, setNavOpen],
+        [
+            current,
+            filter,
+            navigate,
+            prepareScope,
+            readerRoute.search,
+            setNavOpen,
+        ],
     );
     const scopeButton = useCallback(
         (
             feedId: number | null,
             folderId: number | null,
-            state: ArticleState = "unread",
+            state: ArticleState = filter,
         ) => ({
             ...onIntent(() =>
                 prepareScope(
@@ -311,7 +322,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             ),
             onClick: () => selectScope(feedId, folderId, state),
         }),
-        [onIntent, prepareScope, readerRoute.search, selectScope],
+        [filter, onIntent, prepareScope, readerRoute.search, selectScope],
     );
 
     const navigateTo = useCallback(
@@ -493,9 +504,34 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     const changeReadingMode = useCallback(
         (mode: ReadingMode) => {
             queue.clearKeyboardTarget();
+            const target = current();
+            const nextFilter = articleFilters[mode];
+            if (
+                mode !== readingMode &&
+                nextFilter &&
+                (readerRoute.state === "all" ||
+                    readerRoute.state === "unread") &&
+                readerRoute.state !== nextFilter
+            ) {
+                const next = { ...readerRoute, state: nextFilter };
+                if (target.kind === "article") {
+                    route.setArticleContext(next);
+                } else if (target.kind === "reader") {
+                    navigate(next, "replace");
+                }
+            }
             setReadingMode(mode);
         },
-        [setReadingMode, queue],
+        [
+            articleFilters,
+            current,
+            navigate,
+            readerRoute,
+            route.setArticleContext,
+            readingMode,
+            setReadingMode,
+            queue,
+        ],
     );
 
     const scrollArticlePage = useCallback(
@@ -607,7 +643,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                     selectScope(
                         scope === "feed" ? id : null,
                         scope === "folder" ? id : null,
-                        "unread",
+                        filter,
                         "",
                     );
                 }}

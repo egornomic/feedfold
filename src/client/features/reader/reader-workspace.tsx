@@ -71,6 +71,9 @@ export function ReaderWorkspace({
     filterSelectedText,
 }: ReaderWorkspaceProps) {
     const readingMode = useReaderPreferences((state) => state.readingMode);
+    const setArticleFilter = useReaderPreferences(
+        (state) => state.setArticleFilter,
+    );
     const displayedMode = queue.showLoading ? readingMode : queue.readingMode;
     const selectedFeedId =
         route.readerRoute.scope === "feed" ? route.readerRoute.scopeId : null;
@@ -194,9 +197,10 @@ export function ReaderWorkspace({
                 }
                 readingArticle={readerOpen && queue.readingMode !== "expanded"}
                 manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
-                onArticleStateChange={(state) =>
-                    selectScope(displayedFeedId, displayedFolderId, state)
-                }
+                onArticleStateChange={(state) => {
+                    setArticleFilter(state);
+                    selectScope(displayedFeedId, displayedFolderId, state);
+                }}
                 onSearchInput={route.setSearchInput}
                 onSearch={submitSearch}
                 onClearSearch={() => {
@@ -255,7 +259,8 @@ export function ReaderWorkspace({
                         state={displayedReaderRoute.state}
                         onAddFeed={openAddFeed}
                         onShowSaved={() => selectScope(null, null, "saved")}
-                        onShowAll={() =>
+                        onShowAll={() => {
+                            setArticleFilter("all");
                             route.navigate(
                                 displayedReaderRoute.state === "all"
                                     ? readerRouteForSelection(
@@ -265,8 +270,8 @@ export function ReaderWorkspace({
                                           "",
                                       )
                                     : { ...displayedReaderRoute, state: "all" },
-                            )
-                        }
+                            );
+                        }}
                         onManageFeeds={() => route.navigate({ kind: "feeds" })}
                         onClearSearch={() => {
                             route.navigate(

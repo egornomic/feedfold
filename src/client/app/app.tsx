@@ -6,7 +6,6 @@ import {
     useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { parseAppRoute } from "../../shared/app-routes";
 import type { SessionUser } from "../../shared/types";
 import {
     ApiError,
@@ -28,11 +27,13 @@ import { Homepage } from "../features/auth/homepage";
 import { onboardingStep } from "../features/auth/onboarding-state";
 import {
     restoreStartupAppearance,
+    storedArticleFilter,
     storedReadingMode,
 } from "../features/reader/reader-preferences";
 import { readerPageQuery } from "../features/reader/reader-state";
 import { StartupError } from "../features/reader/reader-states";
 import AppShell from "./app-shell";
+import { startupRoute } from "./route";
 
 export function App() {
     const [client] = useState(createQueryClient);
@@ -49,18 +50,15 @@ function preloadReader(client: QueryClient, session: Promise<SessionUser>) {
         return null;
     }
     const { reader, accountId } = startup;
-    const route = parseAppRoute(
-        location.pathname,
-        location.search,
+    const mode = storedReadingMode(accountId, localStorage);
+    const route = startupRoute(
         import.meta.env.BASE_URL,
+        storedArticleFilter(accountId, localStorage, mode) ?? "unread",
     );
     void client.prefetchQuery({ ...bootstrapQuery(reader), retry: false });
     void client.prefetchQuery({ ...rulesQuery(reader), retry: false });
     if (route.kind === "reader") {
-        const query = readerPageQuery(
-            route,
-            storedReadingMode(accountId, localStorage),
-        );
+        const query = readerPageQuery(route, mode);
         void client.prefetchInfiniteQuery({
             ...articlePagesQuery(query, reader),
             retry: false,

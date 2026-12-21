@@ -542,7 +542,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     const titles = () => page.locator(".mode-grouped .article-list-title").allTextContents();
     const expected = ["Notebook 0000", "Notebook 0001", "Field notes 0000", "Field notes 0001"];
     try {
-      await page.goto(`${origin}folders/${folder.id}/all`);
+      await page.goto(`${origin}folders/${folder.id}/unread`);
       await page.getByRole("button", { name: "Open Notebook 0003", exact: true }).click();
       const title = page.locator(".article-swipe-layer.is-active h2");
       await title.waitFor();
@@ -550,13 +550,18 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.locator(".mode-grouped .article-swipe-layer.is-active").waitFor();
       expect(await title.textContent()).toContain("Notebook 0003");
       await page.keyboard.press("Escape");
+      await page.waitForURL(`**/folders/${folder.id}/all`);
       await expect.poll(titles).toEqual(expected);
       await page.reload();
       await expect.poll(titles).toEqual(expected);
-      for (const headline of expected.slice(0, 3)) {
+      for (const headline of expected) {
         await page.keyboard.press("j");
         await expect.poll(() => title.textContent()).toContain(headline);
       }
+      await page.getByRole("button", { name: "Mark as unread (U)" }).waitFor();
+      await page.keyboard.press("j");
+      await page.waitForURL(`**/folders/${folder.id}/all`);
+      await expect.poll(titles).toEqual(expected);
     } finally {
       await page.close();
     }
@@ -571,6 +576,9 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     try {
       await page.goto(`${origin}folders/${folder.id}/unread`);
       await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      await page.getByRole("button", { name: "All articles", pressed: true }).waitFor();
+      await page.getByRole("button", { name: "4 Unread", exact: true }).click();
+      await page.waitForURL(`**/folders/${folder.id}/unread`);
       await expect.poll(headlines).toEqual(["Reports 0000", "Reports 0001"]);
       await page.getByRole("button", { name: "Open Reports 0000", exact: true }).click();
       await page.locator(".article-swipe-layer.is-active .article-content").waitFor();

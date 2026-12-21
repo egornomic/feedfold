@@ -201,7 +201,8 @@ describe("reader state across devices and tabs", () => {
       conditions: [{ field: "title", pattern: "0001" }],
       conditionOperator: "and",
     });
-    const page = await openFeed(context, feed.id);
+    const reader = await otherDevice();
+    const page = await openFeed(reader, feed.id);
     const device = await otherDevice();
     try {
       const before = await unreadCount(page);
@@ -254,7 +255,7 @@ describe("reader state across devices and tabs", () => {
       await post.waitFor();
     } finally {
       await device.close();
-      await page.close();
+      await reader.close();
     }
   });
 
@@ -811,6 +812,48 @@ describe("reader state across devices and tabs", () => {
     } finally {
       await settings.close();
       await reader.close();
+    }
+  });
+
+  it("starts Grouped on All articles and remembers each view's filter across visits", async () => {
+    const sample = seedReaderBacklog(database, "Filter choices", 3);
+    const [first] = database.articles.listArticlePage(1, {
+      feedId: sample.feed.id,
+      state: "all",
+    }).articles;
+    if (!first) throw new Error("Missing first story");
+    database.articles.updateArticleState(1, first.id, { isRead: true });
+    const device = await otherDevice();
+    const page = await device.newPage();
+    page.setDefaultTimeout(5000);
+    const feed = `${origin}feeds/${sample.feed.id}`;
+    const story = page.getByRole("button", { name: `Open ${first.title}`, exact: true });
+    try {
+      await page.goto(`${feed}/unread`);
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      await page.waitForURL(`${feed}/all`);
+      await story.waitFor();
+      await page.getByRole("button", { name: "2 Unread", exact: true }).click();
+      await page.waitForURL(`${feed}/unread`);
+      await story.waitFor({ state: "detached" });
+      await page.keyboard.press("1");
+      await page.locator(".mode-magazine").waitFor();
+      await page.getByRole("button", { name: "All articles", exact: true }).click();
+      await story.waitFor();
+      await page.keyboard.press("3");
+      await page.waitForURL(`${feed}/unread`);
+      await story.waitFor({ state: "detached" });
+      await page.goto(origin);
+      await page.waitForURL("**/articles/unread");
+      await page.getByRole("button", { name: "Grouped view", pressed: true }).waitFor();
+      await page.keyboard.press("1");
+      await page.waitForURL("**/articles/all");
+      await page.goto(origin);
+      await page.waitForURL("**/articles/all");
+      await page.goto(`${feed}/unread`);
+      await page.getByRole("button", { name: "2 Unread", pressed: true }).waitFor();
+    } finally {
+      await device.close();
     }
   });
 

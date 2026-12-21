@@ -55,6 +55,9 @@ export function useAppShortcuts({
     const setArticleFontSize = useReaderPreferences(
         (state) => state.setArticleFontSize,
     );
+    const setArticleFilter = useReaderPreferences(
+        (state) => state.setArticleFilter,
+    );
     const sequence = useRef<{ startedAt: number } | null>(null);
     useEffect(() => {
         const handleKey = (event: KeyboardEvent) => {
@@ -111,10 +114,14 @@ export function useAppShortcuts({
                 Date.now() - sequence.current.startedAt < 1200
             ) {
                 sequence.current = null;
+                const openFilter = (filter: "unread" | "all") => {
+                    setArticleFilter(filter);
+                    selectScope(null, null, filter);
+                };
                 const destinations: Record<string, () => void> = {
-                    u: () => selectScope(null, null, "unread"),
+                    u: () => openFilter("unread"),
                     s: () => selectScope(null, null, "saved"),
-                    a: () => selectScope(null, null, "all"),
+                    a: () => openFilter("all"),
                     f: () => navigateTo("feeds"),
                     r: () => navigateTo("rules"),
                     ",": () => navigateTo("settings"),
@@ -246,6 +253,7 @@ export function useAppShortcuts({
         managementRequest,
         navigateTo,
         articleFontSize,
+        setArticleFilter,
         setArticleFontSize,
         queue.activeArticle,
         queue.loading,
