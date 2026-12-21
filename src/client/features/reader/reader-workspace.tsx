@@ -230,6 +230,7 @@ export function ReaderWorkspace({
                     (displayedMode === "expanded" ? "" : " mode-list") +
                     `${readerOpen ? " is-reading-article" : ""}`
                 }
+                data-scope={displayedReaderRoute.scope}
                 aria-busy={queue.loading}
                 inert={queue.loading && !queue.showLoading}
             >

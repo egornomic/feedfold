@@ -2239,6 +2239,21 @@ img[data-image-lightbox-trigger],
     transform: none;
 }
 
+.mode-grouped[data-scope="feed"] .article-list-item {
+    border-radius: 0;
+    border-bottom: 1px solid rgb(from var(--text) r g b / 8%);
+}
+
+.mode-grouped[data-scope="feed"] .article-card-content {
+    padding-block: var(--space-8);
+}
+
+.mode-grouped[data-scope="feed"] .article-list-title {
+    min-height: 2lh;
+    align-content: center;
+    text-wrap: pretty;
+}
+
 @media (hover: hover) and (pointer: fine) {
     .group-heading button:hover span:last-child,
     .mode-grouped
