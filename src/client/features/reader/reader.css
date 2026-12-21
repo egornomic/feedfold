@@ -2194,15 +2194,9 @@ img[data-image-lightbox-trigger],
     background: transparent;
 }
 
-.group-heading .feed-favicon {
-    width: 22px;
-    height: 22px;
-    flex-shrink: 0;
-}
-
 .mode-grouped .article-list-item {
     gap: var(--space-12);
-    margin-left: 30px;
+    margin-left: calc(var(--space-20) + var(--space-8));
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;

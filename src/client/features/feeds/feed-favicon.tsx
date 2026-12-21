@@ -24,10 +24,8 @@ export function FeedFavicon({
 
     return (
         <span className="feed-favicon" aria-hidden="true">
-            <span className="feed-source-icon-fallback">{fallbackLabel}</span>
             {faviconUrl && failedFavicon !== faviconUrl ? (
                 <img
-                    className="feed-source-favicon"
                     src={faviconUrl}
                     alt=""
                     loading="lazy"
@@ -35,7 +33,9 @@ export function FeedFavicon({
                     referrerPolicy="no-referrer"
                     onError={() => setFailedFavicon(faviconUrl)}
                 />
-            ) : null}
+            ) : (
+                fallbackLabel
+            )}
         </span>
     );
 }

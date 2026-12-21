@@ -1,28 +1,21 @@
 .feed-favicon {
-    position: relative;
     display: grid;
-    width: 100%;
-    height: 100%;
+    width: var(--space-20);
+    height: var(--space-20);
+    flex-shrink: 0;
     place-items: center;
-    overflow: hidden;
-    border: var(--rule);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: rgb(from var(--accent) r g b / 12%);
+    color: var(--accent);
+    font: var(--weight-semibold) var(--type-meta) / 1 var(--font-ui);
 }
 
-.feed-source-icon-fallback {
-    color: var(--muted);
-    font-size: var(--type-meta);
-    font-weight: var(--weight-semibold);
-    line-height: 1;
-}
-
-.feed-source-favicon {
-    position: absolute;
-    inset: 0;
+.feed-favicon img {
     width: 100%;
     height: 100%;
-    padding: var(--space-2);
-    background: var(--surface);
+    border-radius: inherit;
+    background: light-dark(#fff, #e6e8e5);
+    outline: var(--rule);
+    outline-offset: -1px;
     object-fit: contain;
 }

@@ -188,7 +188,8 @@
 
 .feed-source-icon {
     position: relative;
-    display: block;
+    display: grid;
+    place-items: center;
     width: 24px;
     height: 24px;
 }
