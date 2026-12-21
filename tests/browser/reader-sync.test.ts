@@ -32,6 +32,166 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 describe("reader state across devices and tabs", () => {
+  it("previews a folder and saves only the feed selected by its address", async () => {
+    const parent = database.folders.createFolder(1, { name: "Research" });
+    const child = database.folders.createFolder(1, { name: "Journals", parentId: parent.id });
+    const first = seedReaderBacklog(database, "Publication A", 1);
+    const second = seedReaderBacklog(database, "Publication B", 2);
+    for (const { feed } of [first, second]) {
+      database.feeds.updateFeed(1, feed.id, { folderId: child.id, title: "Weekly" });
+    }
+    const rule = database.rules.createRule(1, {
+      feedId: first.feed.id,
+      name: "Skip publications",
+      action: "hide",
+      conditions: [{ field: "title", pattern: "Publication" }],
+      conditionOperator: "or",
+    });
+    const page = await openFeed(context, second.feed.id);
+    try {
+      await page.getByRole("button", { name: /^Rules/ }).click();
+      await page.getByRole("button", { name: "Edit Skip publications" }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit rule" });
+      const scope = dialog.getByRole("combobox", { name: "Apply to" });
+      const search = page.getByRole("combobox", { name: "Search feeds or folders" });
+      await dialog.getByText("1 match", { exact: true }).waitFor();
+      await scope.click();
+      await search.fill("research journals");
+      await page.getByRole("option", { name: "Research / Journals", exact: true }).click();
+      await dialog.getByText("3 matches", { exact: true }).waitFor();
+      await scope.click();
+      await search.fill("weekly publication%20B.xml");
+      await search.press("Enter");
+      await dialog.getByText("2 matches", { exact: true }).waitFor();
+      await scope.click();
+      await search.fill("Publication%20A.xml");
+      await search.press("Escape");
+      await dialog.getByRole("button", { name: "Save rule" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      expect(database.rules.getRule(1, rule.id)).toMatchObject({
+        feedId: second.feed.id,
+        folderId: null,
+      });
+    } finally {
+      database.rules.deleteRule(1, rule.id);
+      await page.close();
+    }
+  });
+
+  it("previews either condition by default and narrows the results when both are required", async () => {
+    const { feed } = seedReaderBacklog(database, "Journal issues", 3);
+    const page = await openFeed(context, feed.id);
+    try {
+      await page.getByRole("button", { name: /^Rules/ }).click();
+      await page.getByRole("button", { name: "Add rule", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Text to match for condition 1").fill("Journal issues 0001");
+      await dialog.getByRole("button", { name: "Add condition" }).click();
+      await dialog.getByLabel("Text to match for condition 2").fill("Journal issues 0002");
+      const matches = dialog.getByRole("list", { name: "Matching articles" });
+      await matches.getByText("Journal issues 0001").waitFor();
+      await matches.getByText("Journal issues 0002").waitFor();
+      await dialog.getByRole("button", { name: "Match all" }).click();
+      await dialog.getByText("No matching articles.").waitFor();
+      expect(await matches.count()).toBe(0);
+      await dialog.getByRole("button", { name: "Match any" }).click();
+      await dialog.getByText("2 matches", { exact: true }).waitFor();
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("previews edits against hidden and visible posts without applying them until saved", async () => {
+    const { feed } = seedReaderBacklog(database, "Draft stories", 5);
+    const rule = database.rules.createRule(1, {
+      feedId: feed.id,
+      name: "Skip drafts",
+      action: "hide",
+      conditions: [{ field: "title", pattern: "0001" }],
+      conditionOperator: "or",
+    });
+    const page = await openFeed(context, feed.id);
+    try {
+      await page.getByRole("button", { name: /^Rules/ }).click();
+      await page.getByRole("button", { name: "Edit Skip drafts" }).click();
+      const dialog = page.getByRole("dialog");
+      const matches = dialog.getByRole("list", { name: "Matching articles", exact: true });
+      await matches.getByText("Draft stories 0001").waitFor();
+      const pattern = dialog.getByLabel("Text to match for condition 1");
+      await pattern.fill("draft");
+      const expand = dialog.getByRole("button", { name: "Show all 5 matches" });
+      await expand.waitFor();
+      expect(await matches.getByRole("listitem").count()).toBe(3);
+      await expand.click();
+      const links = matches.getByRole("link");
+      expect(await links.count()).toBe(5);
+      const title = await links
+        .last()
+        .getByText(/Draft stories \d{4}/)
+        .innerText();
+      const popup = page.waitForEvent("popup");
+      await links.last().click();
+      const article = await popup;
+      try {
+        await article.getByRole("heading", { name: title }).waitFor({ timeout: 5000 });
+        expect(new URL(article.url()).pathname).toMatch(/^\/articles\/\d+$/);
+      } finally {
+        await article.close();
+      }
+      expect(await pattern.inputValue()).toBe("draft");
+      await dialog.getByRole("button", { name: "Show less" }).click();
+      expect(await links.count()).toBe(3);
+      await pattern.fill("0003");
+      await dialog.getByText("1 match", { exact: true }).waitFor();
+      await matches.getByText("Draft stories 0003").waitFor();
+      expect(await links.count()).toBe(1);
+      expect(await pattern.inputValue()).toBe("0003");
+      expect(database.rules.getRule(1, rule.id)).toEqual(rule);
+      await dialog.getByRole("button", { name: "Save rule" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      expect(database.rules.getRule(1, rule.id)?.conditions).toEqual([
+        { field: "title", pattern: "0003" },
+      ]);
+    } finally {
+      database.rules.deleteRule(1, rule.id);
+      await page.close();
+    }
+  });
+
+  it("reaches every matching article across preview pages and resets when the draft changes", async () => {
+    const { feed, articles } = seedReaderBacklog(database, "Collected notes A", 53);
+    const second = seedReaderBacklog(database, "Collected notes B", 60);
+    const expected = [...articles, ...second.articles].map(({ title }) => title).sort();
+    const page = await openFeed(context, feed.id);
+    try {
+      await page.getByRole("button", { name: /^Rules/ }).click();
+      await page.getByRole("button", { name: "Add rule", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      const pattern = dialog.getByLabel("Text to match for condition 1");
+      await pattern.fill("Collected notes");
+      await dialog.getByRole("button", { name: "Show all 113 matches" }).click();
+      const list = dialog.getByRole("list", { name: "Matching articles" });
+      const titles = list.getByText(/^Collected notes [AB] \d{4}$/);
+      let loaded = await titles.count();
+      while (loaded < expected.length) {
+        await titles.last().scrollIntoViewIfNeeded();
+        await expect.poll(() => titles.count()).toBeGreaterThan(loaded);
+        loaded = await titles.count();
+      }
+      expect((await titles.allTextContents()).sort()).toEqual(expected);
+      await pattern.fill("Collected notes B 004");
+      await dialog.getByText("10 matches", { exact: true }).waitFor();
+      expect(await titles.count()).toBe(10);
+      expect(
+        (await titles.allTextContents()).every((title) =>
+          title.startsWith("Collected notes B 004"),
+        ),
+      ).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("explains hidden posts, follows rule changes and preserves the visible unread count", async () => {
     const { feed } = seedReaderBacklog(database, "Filtered stories", 3);
     const hide = database.rules.createRule(1, {

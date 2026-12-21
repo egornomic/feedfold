@@ -1,11 +1,43 @@
 import { articleSearchColumns, articleTextMatcher } from "./article-search.js";
-import type { Article, Rule, RuleCondition } from "./types.js";
+import type { Article, Rule, RuleCondition, RulePreview } from "./types.js";
 
 export type RuleArticle = Record<
     (typeof articleSearchColumns)[number],
     string
 > &
     Pick<Article, "media">;
+
+const PREVIEW_PAGE_SIZE = 50;
+
+export function previewRule<
+    T extends Pick<Article, "id" | "title" | "feedTitle"> & { feedId: number },
+>(
+    articles: Iterable<T>,
+    matchesRule: (article: T) => boolean,
+    countMatches: boolean,
+): RulePreview {
+    const page: RulePreview = { matches: [] };
+    let total = 0;
+    let matchedCount = 0;
+    for (const article of articles) {
+        total++;
+        if (!matchesRule(article)) {
+            continue;
+        }
+        matchedCount++;
+        if (matchedCount <= PREVIEW_PAGE_SIZE) {
+            const { id, title, feedTitle } = article;
+            page.matches.push({ id, title, feedTitle });
+        } else if (!page.nextCursor) {
+            // Resume at the first unreturned match, even for sparse rules.
+            page.nextCursor = { feedId: article.feedId, articleId: article.id };
+            if (!countMatches) {
+                break;
+            }
+        }
+    }
+    return countMatches ? { ...page, total, matchedCount } : page;
+}
 
 export function ruleBehaviorChanged(rule: Rule, input: Partial<Rule>): boolean {
     const next = { ...rule, ...input };

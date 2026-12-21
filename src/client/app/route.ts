@@ -28,7 +28,10 @@ function historyState(): AppHistoryState {
     return (window.history.state ?? {}) as AppHistoryState;
 }
 
-function routeUrl(route: AppRoute, basePath: string): string {
+export function routeUrl(
+    route: AppRoute,
+    basePath = import.meta.env.BASE_URL,
+): string {
     const path = appRouteUrl(route, basePath);
     if (!import.meta.env.DEV) {
         return path;

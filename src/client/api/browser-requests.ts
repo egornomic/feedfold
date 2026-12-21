@@ -95,6 +95,7 @@ export const browserRequests: {
     updateFolder: ({ id, input }) => patch(`/api/folders/${id}`, input),
     deleteFolder: ({ id }) => remove(`/api/folders/${id}`),
     rules: () => get("/api/rules"),
+    previewRule: (payload) => post("/api/rules/preview", payload),
     createRule: (payload) => post("/api/rules", payload),
     updateRule: ({ id, input }) => patch(`/api/rules/${id}`, input),
     deleteRule: ({ id }) => remove(`/api/rules/${id}`),

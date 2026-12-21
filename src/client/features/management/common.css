@@ -304,24 +304,6 @@
     }
 }
 
-.inline-editor-heading {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-16);
-    margin-bottom: var(--space-16);
-}
-
-.inline-editor-heading h2 {
-    margin: 0 0 var(--space-2);
-    font-size: var(--type-lead);
-}
-.inline-editor-heading p {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--type-supporting);
-}
-
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

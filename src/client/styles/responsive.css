@@ -870,16 +870,13 @@
         width: calc(100vw - 16px);
         max-height: calc(100dvh - 16px);
     }
-    .management-dialog-heading,
-    .management-dialog > .rule-form > .inline-editor-heading {
+    .management-dialog-heading {
         padding: var(--space-12);
     }
-    .management-dialog-body,
-    .management-dialog > .rule-form > .rule-form-sections {
+    .management-dialog-body {
         padding: var(--space-16) var(--space-12);
     }
-    .management-dialog-footer,
-    .management-dialog > .rule-form > .form-actions {
+    .management-dialog-footer {
         align-items: stretch;
         flex-direction: column;
         padding: var(--space-12);

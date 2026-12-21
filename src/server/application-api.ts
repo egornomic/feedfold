@@ -324,6 +324,11 @@ export class ApplicationApi {
         rules: async () => {
             return { rules: this.#database.rules.listRules(this.#userId) };
         },
+        previewRule: async (payload) =>
+            this.#database.rules.previewRule(
+                this.#userId,
+                inputs.previewRule.parse(payload),
+            ),
         createRule: async (payload) => {
             const body = inputs.createRule.parse(payload);
             return this.#database.rules.createRule(this.#userId, body);

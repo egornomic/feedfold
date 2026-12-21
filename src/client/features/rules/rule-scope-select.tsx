@@ -1,0 +1,203 @@
+import { Combobox } from "@base-ui/react/combobox";
+import { Check, ChevronDown, Folder, Layers, Rss, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+import type { BootstrapData } from "../../../shared/types";
+import { feedHost } from "../feeds/feed-format";
+import { folderHierarchy } from "../feeds/folder-hierarchy";
+
+type Scopes = Pick<BootstrapData, "feeds" | "folders">;
+
+function scopeOptions({ feeds, folders }: Scopes) {
+    const hierarchy = folderHierarchy(folders);
+    const paths = new Map(
+        hierarchy.map(({ folder, path }) => [folder.id, path]),
+    );
+    const byTitle = Map.groupBy(feeds, (feed) => feed.title);
+    const collator = new Intl.Collator(undefined, {
+        numeric: true,
+        sensitivity: "base",
+    });
+    return [
+        {
+            value: "all",
+            label: "All feeds",
+            icon: Layers,
+            detail: "",
+            search: "",
+        },
+        ...hierarchy.map(({ folder, path }) => ({
+            value: `folder:${folder.id}`,
+            label: path,
+            icon: Folder,
+            detail: "",
+            search: "",
+        })),
+        ...feeds
+            .toSorted((a, b) => collator.compare(a.title, b.title))
+            .map((feed) => {
+                const path =
+                    feed.folderId === null ? "" : paths.get(feed.folderId);
+                const source =
+                    byTitle.get(feed.title)?.length === 1
+                        ? feedHost(feed.siteUrl ?? feed.feedUrl)
+                        : feedHost(feed.feedUrl) +
+                          new URL(feed.feedUrl).pathname;
+                return {
+                    value: `feed:${feed.id}`,
+                    label: feed.title,
+                    icon: Rss,
+                    detail: path ? `${path} · ${source}` : source,
+                    search: [feed.title, path, feed.siteUrl, feed.feedUrl]
+                        .join(" ")
+                        .toLocaleLowerCase(),
+                };
+            }),
+    ];
+}
+
+type ScopeOption = ReturnType<typeof scopeOptions>[number];
+
+function filterScopes(options: ScopeOption[], query: string) {
+    if (!query.trim()) {
+        return options;
+    }
+    const words = query.trim().toLocaleLowerCase().split(/\s+/);
+    const matches = (text: string) =>
+        words.every((word) => text.includes(word));
+    const names: ScopeOption[] = [];
+    const others: ScopeOption[] = [];
+    for (const option of options) {
+        if (matches(option.label.toLocaleLowerCase())) {
+            names.push(option);
+        } else if (matches(option.search)) {
+            others.push(option);
+        }
+    }
+    return names.concat(others);
+}
+
+export function RuleScopeSelect({
+    feeds,
+    folders,
+    value,
+    onChange,
+}: Scopes & { value: string; onChange: (value: string) => void }) {
+    const options = useMemo(
+        () => scopeOptions({ feeds, folders }),
+        [feeds, folders],
+    );
+    const [query, setQuery] = useState("");
+    const list = useRef<VirtuosoHandle>(null);
+    const filtered = useMemo(
+        () => filterScopes(options, query),
+        [options, query],
+    );
+    const selectedIndex = options.findIndex((option) => option.value === value);
+    const selected = options[selectedIndex];
+    const virtualized = filtered.length > 12;
+
+    function renderOption(option: ScopeOption, index: number) {
+        return (
+            <Combobox.Item
+                key={option.value}
+                aria-posinset={index + 1}
+                aria-setsize={filtered.length}
+                index={index}
+                value={option}
+                className="dropdown-select-option"
+            >
+                <option.icon size={16} aria-hidden="true" />
+                <span>
+                    {option.label}
+                    {option.detail && <small>{option.detail}</small>}
+                </span>
+                <Combobox.ItemIndicator>
+                    <Check size={15} aria-hidden="true" />
+                </Combobox.ItemIndicator>
+            </Combobox.Item>
+        );
+    }
+
+    return (
+        <Combobox.Root
+            items={options}
+            value={selected ?? null}
+            onValueChange={(option) => {
+                if (option) {
+                    onChange(option.value);
+                }
+            }}
+            inputValue={query}
+            onInputValueChange={setQuery}
+            filteredItems={filtered}
+            virtualized={virtualized}
+            onItemHighlighted={(_, { index, reason }) => {
+                if (index >= 0 && reason !== "pointer") {
+                    list.current?.scrollIntoView({ index });
+                }
+            }}
+            autoHighlight
+        >
+            <Combobox.Label>Apply to</Combobox.Label>
+            <Combobox.Trigger
+                className="dropdown-select-trigger"
+                title={selected?.label}
+            >
+                <span>{selected?.label}</span>
+                <Combobox.Icon>
+                    <ChevronDown aria-hidden="true" size={16} />
+                </Combobox.Icon>
+            </Combobox.Trigger>
+            <Combobox.Portal>
+                <Combobox.Positioner
+                    className="overlay-positioner"
+                    align="end"
+                    sideOffset={6}
+                    collisionPadding={8}
+                >
+                    <Combobox.Popup className="overlay-menu dropdown-menu-surface rule-scope-menu">
+                        <div className="rule-scope-search">
+                            <Search size={16} aria-hidden="true" />
+                            <Combobox.Input
+                                aria-label="Search feeds or folders"
+                                placeholder="Search feeds or folders"
+                                type="search"
+                            />
+                        </div>
+                        <Combobox.Empty className="rule-scope-empty">
+                            No feeds or folders found.
+                        </Combobox.Empty>
+                        <Combobox.List className="rule-scope-list">
+                            {virtualized ? (
+                                <Virtuoso
+                                    ref={list}
+                                    className="rule-scope-scroll"
+                                    style={{
+                                        height: "var(--scope-menu-height)",
+                                    }}
+                                    data={filtered}
+                                    initialTopMostItemIndex={
+                                        query || selectedIndex === 0
+                                            ? 0
+                                            : {
+                                                  index: selectedIndex,
+                                                  align: "center",
+                                              }
+                                    }
+                                    tabIndex={-1}
+                                    computeItemKey={(_, option) => option.value}
+                                    itemContent={(index, option) =>
+                                        renderOption(option, index)
+                                    }
+                                />
+                            ) : (
+                                filtered.map(renderOption)
+                            )}
+                        </Combobox.List>
+                    </Combobox.Popup>
+                </Combobox.Positioner>
+            </Combobox.Portal>
+        </Combobox.Root>
+    );
+}

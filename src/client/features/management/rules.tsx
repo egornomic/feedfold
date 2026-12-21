@@ -127,7 +127,7 @@ function RulesPage({
             <Modal
                 dialog={dialog}
                 origin={draft?.origin ?? dialog.origin}
-                className="management-dialog is-wide"
+                className="management-dialog"
                 aria-label={editing ? "Edit rule" : "Add rule"}
             >
                 <RuleForm

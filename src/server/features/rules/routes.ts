@@ -11,6 +11,13 @@ export async function ruleRoutes(
         rules: rules.listRules(userId(request)),
     }));
 
+    app.post("/api/rules/preview", async (request) =>
+        rules.previewRule(
+            userId(request),
+            inputs.previewRule.parse(request.body),
+        ),
+    );
+
     app.post("/api/rules", async (request) =>
         rules.createRule(
             userId(request),

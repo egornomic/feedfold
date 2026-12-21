@@ -327,6 +327,14 @@ export interface Article {
     hiddenByRuleIds?: number[] | undefined;
 }
 
+export interface RulePreview {
+    // Only the first page scans the entire selection to count matches.
+    total?: number;
+    matchedCount?: number;
+    nextCursor?: { feedId: number; articleId: number };
+    matches: Pick<Article, "id" | "title" | "feedTitle">[];
+}
+
 export interface Rule {
     id: number;
     name: string;
