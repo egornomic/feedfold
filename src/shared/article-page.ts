@@ -53,6 +53,36 @@ function oldest(a: ArticlePosition, b: ArticlePosition) {
     return -newest(a, b);
 }
 
+function pageWindow<T extends QueueEntry>(
+    ranked: Ranked<T>[],
+    query: ArticleQuery,
+    limit: number,
+) {
+    const findAnchor = query.anchorId !== undefined && !query.cursor;
+    const anchor = findAnchor
+        ? ranked.findIndex(({ entry }) => entry.id === query.anchorId)
+        : -1;
+    const start = Math.max(0, anchor - Math.floor(limit / 2));
+    // Stop after a complete post so large newsletters do not hold up the
+    // first screen. Keep the requested window around a linked article.
+    let end = start + limit;
+    if (query.includeContent && !findAnchor) {
+        let bytes = 0;
+        for (let index = start; index < Math.min(end, ranked.length); index++) {
+            bytes += ranked[index]?.entry.contentBytes ?? 0;
+            if (bytes >= 128 * 1024 && index > start) {
+                end = index + 1;
+                break;
+            }
+        }
+    }
+    return {
+        end,
+        entries: ranked.slice(start, end).map(({ entry }) => entry),
+        anchorIndex: anchor < 0 ? null : anchor - start,
+    };
+}
+
 // A feed can drop out of Unread or expose older articles between requests.
 // Remember the feeds already shown and, for a split pair, its second article.
 const feedCursor = z.tuple([z.int().positive().nullable(), z.array(z.int())]);
@@ -72,43 +102,40 @@ function groupedPage<T extends QueueEntry>(
     const [pendingId, previous] = cursor;
     const seen = new Set(previous);
     // A detached save has no subscription to open for its older articles.
-    const feedKey = (entry: T) => entry.feedId ?? -entry.id;
-    const groups = new Map<number, T[]>();
-    const ranked: T[] = [];
+    const feedKey = ({ entry }: Ranked<T>) => entry.feedId ?? -entry.id;
+    const groups = new Map<number, Ranked<T>[]>();
+    const ranked: Ranked<T>[] = [];
     // The first appearance of each feed in the reading order sets its position.
-    for (const { entry } of rankEntries(entries, direction)) {
-        const key = feedKey(entry);
-        if (entry.id === pendingId) {
-            ranked.push(entry);
+    for (const item of rankEntries(entries, direction)) {
+        const key = feedKey(item);
+        if (item.entry.id === pendingId) {
+            ranked.push(item);
         } else if (!seen.has(key)) {
             const group = groups.get(key);
             if (!group) {
-                groups.set(key, [entry]);
+                groups.set(key, [item]);
             } else if (group.length < 2) {
-                group.push(entry);
-            } else if (entry.id === query.anchorId) {
-                group[1] = entry;
+                group.push(item);
+            } else if (!query.cursor && item.entry.id === query.anchorId) {
+                group[1] = item;
             }
         }
     }
     for (const group of groups.values()) {
         ranked.push(...group);
     }
-    const anchor = ranked.findIndex((entry) => entry.id === query.anchorId);
-    const start = Math.max(0, anchor - Math.floor(limit / 2));
-    const end = start + limit;
+    const { end, ...page } = pageWindow(ranked, query, limit);
     const next = ranked[end];
     if (next) {
-        for (const entry of ranked.slice(0, end)) {
-            seen.add(feedKey(entry));
+        for (const item of ranked.slice(0, end)) {
+            seen.add(feedKey(item));
         }
     }
     return {
-        entries: ranked.slice(start, end),
-        anchorIndex: anchor < 0 ? null : anchor - start,
+        ...page,
         nextCursor: next
             ? encodeCursor([
-                  seen.has(feedKey(next)) ? next.id : null,
+                  seen.has(feedKey(next)) ? next.entry.id : null,
                   [...seen],
               ])
             : null,
@@ -215,23 +242,7 @@ export function articlePage<T extends QueueEntry>(
         cursor,
         findAnchor ? Infinity : limit,
     );
-    const anchor = findAnchor
-        ? ranked.findIndex(({ entry }) => entry.id === query.anchorId)
-        : -1;
-    const start = Math.max(0, anchor - Math.floor(limit / 2));
-    // Stop after a complete post so large newsletters do not hold up the
-    // first screen. Keep the requested window around a linked article.
-    let end = start + limit;
-    if (query.includeContent && !findAnchor) {
-        let bytes = 0;
-        for (let index = start; index < Math.min(end, ranked.length); index++) {
-            bytes += ranked[index]?.entry.contentBytes ?? 0;
-            if (bytes >= 128 * 1024 && index > start) {
-                end = index + 1;
-                break;
-            }
-        }
-    }
+    const { end, ...page } = pageWindow(ranked, query, limit);
     const more = end < ranked.length;
     if (more) {
         for (const { entry, streamRound } of ranked.slice(0, end)) {
@@ -244,8 +255,7 @@ export function articlePage<T extends QueueEntry>(
         }
     }
     return {
-        entries: ranked.slice(start, end).map(({ entry }) => entry),
-        anchorIndex: anchor < 0 ? null : anchor - start,
+        ...page,
         nextCursor: more
             ? encodeCursor(
                   Array.from(cursor, ([stream, item]) => [
