@@ -160,6 +160,7 @@ export function useArticleQueue({
     const previousRouteKind = useRef(route.route.kind);
 
     const request = readerPageQuery(route.readerRoute, readingMode, anchor);
+    const grouped = request.groupBy === "feed" && request.feedId === undefined;
     const changingCounters =
         useIsMutating(
             counterMutationsForFeed(
@@ -180,6 +181,7 @@ export function useArticleQueue({
             route.view === "reader" &&
             !changingCounters,
     });
+    const refetchPages = pages.refetch;
     const latestRequestKey = useRef(requestKey);
     latestRequestKey.current = requestKey;
 
@@ -251,6 +253,10 @@ export function useArticleQueue({
         setListAnchor({ phase: "unanchored" });
         setActiveArticleId(null);
         setExpandedKeyboardTargetId(null);
+        if (grouped) {
+            // The open article may have been outside its feed's latest pair.
+            applied.current = null;
+        }
         const target = contextReturn.current;
         setArticles((current) =>
             current.filter(
@@ -263,6 +269,7 @@ export function useArticleQueue({
         route.route.kind,
         route.routedArticleId,
         route.readerRoute.state,
+        grouped,
         setArticles,
     ]);
 
@@ -291,9 +298,6 @@ export function useArticleQueue({
             [],
             pages.data.pages.flatMap((page) => page.articles),
         ).articles;
-        const matchingCandidates = candidates.filter((article) =>
-            articleMatchesState(article, route.readerRoute.state),
-        );
         const target = contextReturn.current;
         const returnTarget =
             target &&
@@ -302,6 +306,26 @@ export function useArticleQueue({
                 : null;
         reconcileArticleStates(candidates);
         const current = getArticles();
+        // A grouped delivery replaces whole pairs in feed order. Keep locally
+        // marked rows in place while they still belong to the delivered pair.
+        const visibleIds =
+            grouped && sameQueue && !reconcile
+                ? new Set(current.map((article) => article.id))
+                : null;
+        const matchingCandidates = candidates.filter(
+            (article) =>
+                visibleIds?.has(article.id) ||
+                articleMatchesState(article, route.readerRoute.state),
+        );
+        // The next matching headline is outside the cached pair after a read.
+        if (
+            grouped &&
+            !sameQueue &&
+            anchor === null &&
+            matchingCandidates.length < candidates.length
+        ) {
+            void refetchPages({ cancelRefetch: false });
+        }
         const prepared = new Map(
             current
                 .filter((article) =>
@@ -338,7 +362,7 @@ export function useArticleQueue({
               })
             : current;
         let next =
-            reading && (sameQueue || anchor === null)
+            !grouped && reading && (sameQueue || anchor === null)
                 ? appendUnseenArticles(retained, matchingCandidates).articles
                 : matchingCandidates.map((article) => {
                       const complete = prepared.get(article.id);
@@ -412,9 +436,11 @@ export function useArticleQueue({
         pages.dataUpdatedAt,
         pages.isFetching,
         pages.isStale,
+        refetchPages,
         reconciliationRevision,
         activeArticleId,
         anchor,
+        grouped,
         requestKey,
         readingMode,
         route.view,

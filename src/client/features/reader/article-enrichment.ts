@@ -266,7 +266,7 @@ export function useArticleEnrichment({
     );
 
     useEffect(() => {
-        if (readingMode !== "magazine" || queue.loading) {
+        if (readingMode === "expanded" || queue.loading) {
             return;
         }
         if (

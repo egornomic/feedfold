@@ -24,7 +24,7 @@ export const ARTICLE_SEARCH_MAX_LENGTH = 300;
 export const ARTICLE_ORDERINGS = ["chronological", "balanced"] as const;
 export type ArticleOrdering = (typeof ARTICLE_ORDERINGS)[number];
 export type SortDirection = "newest" | "oldest";
-export type ReadingMode = "magazine" | "expanded";
+export type ReadingMode = "magazine" | "expanded" | "grouped";
 type ExtractionStatus =
     | "pending"
     | "processing"
@@ -386,6 +386,7 @@ export interface ArticleFilters {
 }
 
 export interface ArticleQuery extends ArticleFilters {
+    groupBy?: "feed";
     limit?: number;
     cursor?: string;
     anchorId?: number;

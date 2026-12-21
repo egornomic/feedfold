@@ -509,6 +509,78 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("keeps the reader's place when returning to the grouped headlines", async () => {
+    const page = await open("magazine");
+    try {
+      await page.keyboard.press("3");
+      await page.locator(".mode-grouped .article-open-button").first().waitFor();
+      await surface(page).evaluate((element) => {
+        element.scrollTop = 2200;
+      });
+      await settle(page);
+      const position = await anchor(page);
+      const box = await surface(page).boundingBox();
+      if (!box) throw new Error("Missing headline list");
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
+      await page.getByRole("button", { name: "Back to articles", exact: true }).click();
+      await page.locator(".mode-grouped .article-list-title").first().waitFor();
+      await settle(page);
+      await expect.poll(() => anchor(page)).toEqual(position);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("can switch to Grouped from an older story and follow the new order with the keyboard", async () => {
+    const folder = database.folders.createFolder(1, { name: "Group navigation" });
+    for (const name of ["Field notes", "Notebook"]) {
+      const { feed } = seedReaderBacklog(database, name, 5);
+      database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
+    }
+    const page = await open("magazine");
+    const titles = () => page.locator(".mode-grouped .article-list-title").allTextContents();
+    const expected = ["Notebook 0000", "Notebook 0001", "Field notes 0000", "Field notes 0001"];
+    try {
+      await page.goto(`${origin}folders/${folder.id}/all`);
+      await page.getByRole("button", { name: "Open Notebook 0003", exact: true }).click();
+      const title = page.locator(".article-swipe-layer.is-active h2");
+      await title.waitFor();
+      await page.keyboard.press("3");
+      await page.locator(".mode-grouped .article-swipe-layer.is-active").waitFor();
+      expect(await title.textContent()).toContain("Notebook 0003");
+      await page.keyboard.press("Escape");
+      await expect.poll(titles).toEqual(expected);
+      await page.reload();
+      await expect.poll(titles).toEqual(expected);
+      for (const headline of expected.slice(0, 3)) {
+        await page.keyboard.press("j");
+        await expect.poll(() => title.textContent()).toContain(headline);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("fills the grouped unread list with the next story after reading one", async () => {
+    const folder = database.folders.createFolder(1, { name: "Unread stack" });
+    const { feed } = seedReaderBacklog(database, "Reports", 4);
+    database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
+    const page = await open("magazine");
+    const headlines = () => page.locator(".mode-grouped .article-list-title").allTextContents();
+    try {
+      await page.goto(`${origin}folders/${folder.id}/unread`);
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      await expect.poll(headlines).toEqual(["Reports 0000", "Reports 0001"]);
+      await page.getByRole("button", { name: "Open Reports 0000", exact: true }).click();
+      await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
+      await page.goBack();
+      await expect.poll(headlines).toEqual(["Reports 0001", "Reports 0002"]);
+    } finally {
+      await page.close();
+    }
+  });
+
   it.each(["back button", "browser back"] as const)(
     "returns from an article to an unselected magazine at the top using %s",
     async (navigation) => {

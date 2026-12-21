@@ -206,12 +206,13 @@ export class DemoStore {
         );
         const entries = articles.map((article) => {
             const published =
-                article.id === DEMO_RELEASE_ARTICLE_ID
+                article.id === DEMO_RELEASE_ARTICLE_ID && !query.groupBy
                     ? Number.MAX_SAFE_INTEGER
                     : Date.parse(article.publishedAt ?? article.discoveredAt);
             return {
                 article,
                 id: article.id,
+                feedId: article.feedId,
                 order: saved
                     ? savedStream
                     : (streams.get(article.feedId ?? 0) ?? savedStream),

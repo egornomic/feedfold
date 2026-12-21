@@ -813,4 +813,59 @@ describe("reader state across devices and tabs", () => {
       await reader.close();
     }
   });
+
+  it("keeps the newest two stories together after a delivery and opens the complete feed", async () => {
+    const folder = database.folders.createFolder(1, { name: "Reading stack" });
+    const first = seedReaderBacklog(database, "Journal", 4);
+    const second = seedReaderBacklog(database, "Dispatch", 3);
+    for (const { feed } of [first, second]) {
+      database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
+    }
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    const headlines = () => page.locator(".mode-grouped .article-list-title").allTextContents();
+    try {
+      const connected = page.waitForResponse((response) =>
+        response.url().includes("/api/refresh/events"),
+      );
+      await page.goto(`${origin}folders/${folder.id}/all`);
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      await connected;
+      await expect
+        .poll(headlines)
+        .toEqual(["Dispatch 0000", "Dispatch 0001", "Journal 0000", "Journal 0001"]);
+
+      database.feeds.updateFeed(1, first.feed.id, { paused: false });
+      const [issue] = first.articles;
+      if (!issue) throw new Error("Missing journal issue");
+      database.feeds.completeSourceRefresh(first.sourceId, {
+        ...first.refresh,
+        parsed: {
+          title: first.feed.title,
+          siteUrl: null,
+          articles: [
+            {
+              ...issue,
+              externalId: "latest",
+              url: "https://example.test/journal/latest",
+              title: "Latest issue",
+              publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
+            },
+          ],
+        },
+      });
+      const response = await context.request.patch(`/api/feeds/${first.feed.id}`, {
+        data: { title: "New Journal" },
+      });
+      expect(response.status()).toBe(200);
+      await expect
+        .poll(headlines)
+        .toEqual(["Latest issue", "Journal 0000", "Dispatch 0000", "Dispatch 0001"]);
+      await page.getByRole("heading", { name: "New Journal" }).getByRole("button").click();
+      await page.waitForURL(`**/feeds/${first.feed.id}/all`);
+      await expect.poll(headlines).toEqual(["Latest issue", ...first.articles.map((a) => a.title)]);
+    } finally {
+      await page.close();
+    }
+  });
 });

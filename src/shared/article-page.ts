@@ -8,6 +8,7 @@ interface ArticlePosition {
 }
 
 export interface QueueEntry extends ArticlePosition {
+    feedId: number | null;
     order: ArticleStream;
     contentBytes?: number | undefined;
 }
@@ -27,33 +28,17 @@ const boundaries = z.array(
     ]),
 );
 
-function decodeCursor(value: string): Cursor | null {
+function decodeCursor<T>(value: string, schema: z.ZodType<T>): T | null {
     try {
-        const rows = boundaries.parse(
+        return schema.parse(
             JSON.parse(atob(value.replaceAll("-", "+").replaceAll("_", "/"))),
-        );
-        return new Map(
-            rows.map(([stream, group, sortAt, id, consumed]) => [
-                stream,
-                { group, sortAt, id, consumed },
-            ]),
         );
     } catch {
         return null;
     }
 }
 
-function encodeCursor(cursor: Cursor): string {
-    const rows = Array.from(
-        cursor,
-        ([stream, { group, sortAt, id, consumed }]) => [
-            stream,
-            group,
-            sortAt,
-            id,
-            consumed,
-        ],
-    );
+function encodeCursor(rows: unknown): string {
     return btoa(JSON.stringify(rows))
         .replaceAll("+", "-")
         .replaceAll("/", "_")
@@ -66,6 +51,66 @@ function newest(a: ArticlePosition, b: ArticlePosition) {
 
 function oldest(a: ArticlePosition, b: ArticlePosition) {
     return -newest(a, b);
+}
+
+// A feed can drop out of Unread or expose older articles between requests.
+// Remember the feeds already shown and, for a split pair, its second article.
+const feedCursor = z.tuple([z.int().positive().nullable(), z.array(z.int())]);
+
+function groupedPage<T extends QueueEntry>(
+    entries: T[],
+    query: ArticleQuery,
+    limit: number,
+) {
+    const cursor = query.cursor
+        ? decodeCursor(query.cursor, feedCursor)
+        : ([null, []] as const);
+    if (!cursor) {
+        return null;
+    }
+    const [pendingId, previous] = cursor;
+    const seen = new Set(previous);
+    // A detached save has no subscription to open for its older articles.
+    const feedKey = (entry: T) => entry.feedId ?? -entry.id;
+    const groups = new Map<number, T[]>();
+    const ranked: T[] = [];
+    for (const entry of entries.sort(newest)) {
+        const key = feedKey(entry);
+        if (entry.id === pendingId) {
+            ranked.push(entry);
+        } else if (!seen.has(key)) {
+            const group = groups.get(key);
+            if (!group) {
+                groups.set(key, [entry]);
+            } else if (group.length < 2) {
+                group.push(entry);
+            } else if (entry.id === query.anchorId) {
+                group[1] = entry;
+            }
+        }
+    }
+    for (const group of groups.values()) {
+        ranked.push(...group);
+    }
+    const anchor = ranked.findIndex((entry) => entry.id === query.anchorId);
+    const start = Math.max(0, anchor - Math.floor(limit / 2));
+    const end = start + limit;
+    const next = ranked[end];
+    if (next) {
+        for (const entry of ranked.slice(0, end)) {
+            seen.add(feedKey(entry));
+        }
+    }
+    return {
+        entries: ranked.slice(start, end),
+        anchorIndex: anchor < 0 ? null : anchor - start,
+        nextCursor: next
+            ? encodeCursor([
+                  seen.has(feedKey(next)) ? next.id : null,
+                  [...seen],
+              ])
+            : null,
+    };
 }
 
 interface Ranked<T> {
@@ -90,13 +135,20 @@ export function articlePage<T extends QueueEntry>(
     query: ArticleQuery,
     direction: SortDirection,
 ) {
-    const cursor: Cursor | null = query.cursor
-        ? decodeCursor(query.cursor)
-        : new Map();
-    if (!cursor) {
+    const limit = Math.max(1, Math.min(query.limit ?? 200, 500));
+    if (query.groupBy === "feed" && query.feedId === undefined) {
+        return groupedPage(entries, query, limit);
+    }
+    const rows = query.cursor ? decodeCursor(query.cursor, boundaries) : [];
+    if (!rows) {
         return null;
     }
-    const limit = Math.max(1, Math.min(query.limit ?? 200, 500));
+    const cursor: Cursor = new Map(
+        rows.map(([stream, group, sortAt, id, consumed]) => [
+            stream,
+            { group, sortAt, id, consumed },
+        ]),
+    );
     const findAnchor = query.anchorId !== undefined && !query.cursor;
     // Include streams that have disappeared from Unread since the last page.
     const consumed = new Map<number, number>();
@@ -181,6 +233,16 @@ export function articlePage<T extends QueueEntry>(
     return {
         entries: ranked.slice(start, end).map(({ entry }) => entry),
         anchorIndex: anchor < 0 ? null : anchor - start,
-        nextCursor: more ? encodeCursor(cursor) : null,
+        nextCursor: more
+            ? encodeCursor(
+                  Array.from(cursor, ([stream, item]) => [
+                      stream,
+                      item.group,
+                      item.sortAt,
+                      item.id,
+                      item.consumed,
+                  ]),
+              )
+            : null,
     };
 }

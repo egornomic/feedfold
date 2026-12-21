@@ -16,6 +16,73 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
+describe("grouped articles", () => {
+  it("finds the latest matching pair per feed before pagination and keeps a whole feed accessible", async () => {
+    const db = new AppDatabase(":memory:");
+    const auth = new AuthService(db.auth);
+    const reader = await auth.register("reader", "reader-password");
+    if (!reader) throw new Error("Missing reader");
+    const { app, close } = await createTestApp(db, auth);
+    cleanups.push(() => db.close(), close);
+    const id = reader.user.id;
+    const { feed: busy } = seedReaderBacklog(db, "Busy", 135);
+    const { feed: quiet } = seedReaderBacklog(db, "Quiet", 3);
+    db.connection
+      .prepare("UPDATE articles SET published_at = '2025-01-01T00:00:00.000Z' WHERE source_id = ?")
+      .run(db.feeds.sourceIdForFeed(quiet.id));
+    db.feeds.updateFeed(id, busy.id, { sortDirection: "oldest" });
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/articles?state=all&groupBy=feed&limit=100",
+      headers: { cookie: `feedfold_session=${reader.token}` },
+    });
+    expect(response.statusCode).toBe(200);
+    const page = response.json<ArticlePage>();
+    expect(page.articles.map((item) => item.feedId)).toEqual([
+      busy.id,
+      busy.id,
+      quiet.id,
+      quiet.id,
+    ]);
+    expect(page.articles.slice(0, 2).map((item) => item.title)).toEqual(["Busy 0000", "Busy 0001"]);
+    expect(page.nextCursor).toBeNull();
+    const query = { groupBy: "feed", state: "all" } as const;
+    const single = db.articles.listArticlePage(id, { ...query, feedId: busy.id });
+    expect(single.articles).toHaveLength(135);
+    expect(single.articles[0]?.title).toBe("Busy 0134");
+    const search = db.articles.listArticlePage(id, { ...query, search: "Busy 011" });
+    expect(search.articles.map((item) => item.title)).toEqual(["Busy 0110", "Busy 0111"]);
+  });
+
+  it("continues a split pair without repeating a feed when the previous page is read", async () => {
+    const db = new AppDatabase(":memory:");
+    cleanups.push(() => db.close());
+    const reader = await new AuthService(db.auth).register("reader", "reader-password");
+    if (!reader) throw new Error("Missing reader");
+    const id = reader.user.id;
+    for (const name of ["A", "B", "C", "D"]) seedReaderBacklog(db, name, 5);
+    const query = { groupBy: "feed", state: "unread" } as const;
+    const initial = db.articles.listArticlePage(id, query);
+    const expected = initial.articles.map((article) => article.id);
+    expect(expected).toHaveLength(8);
+    const seen: number[] = [];
+    let cursor: string | undefined;
+    do {
+      const { articles, nextCursor } = db.articles.listArticlePage(id, {
+        ...query,
+        limit: 3,
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const article of articles) {
+        seen.push(article.id);
+        db.articles.updateArticleState(id, article.id, { isRead: true });
+      }
+      cursor = nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen).toEqual(expected);
+  });
+});
+
 describe("folder article sorting", () => {
   it("pages long posts without splitting an article or skipping the next one", async () => {
     const db = new AppDatabase(":memory:");

@@ -224,6 +224,7 @@ export function useAppShortcuts({
                 },
                 "1": () => changeReadingMode("magazine"),
                 "2": () => changeReadingMode("expanded"),
+                "3": () => changeReadingMode("grouped"),
                 "?": () => setShortcutHelpOpen(true),
             };
             if (actions[key]) {

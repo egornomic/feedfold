@@ -298,7 +298,7 @@ export function useArticleActions({
         const current = route.current();
         if (
             keyboard &&
-            queue.readingMode === "magazine" &&
+            queue.readingMode !== "expanded" &&
             current.kind === "article"
         ) {
             const path = appRoutePath(route.readerRoute);
@@ -341,7 +341,7 @@ export function useArticleActions({
             }
             const currentRoute = route.current();
             const routed = currentRoute.kind === "article";
-            const openReader = readingMode === "magazine" || routed;
+            const openReader = readingMode !== "expanded" || routed;
             const open = (article: Article) => {
                 if (openReader) {
                     openArticle(article, keyboard, routed ? "replace" : "push");

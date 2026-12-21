@@ -29,7 +29,7 @@ interface ListContext {
     retained: ReadonlySet<number>;
     offsets: Map<number, number>;
     articles: Article[];
-    renderArticle: (article: Article) => ReactNode;
+    renderArticle: (article: Article, index: number) => ReactNode;
     hasMore: boolean;
     loadingMore: boolean;
     loadMoreError: boolean;
@@ -44,14 +44,18 @@ function ArticleRow({
     ...props
 }: RowProps) {
     const { renderArticle } = context;
-    const content = useMemo(() => renderArticle(item), [renderArticle, item]);
+    const index = props["data-item-index"];
+    const content = useMemo(
+        () => renderArticle(item, index),
+        [renderArticle, item, index],
+    );
     return (
         <li
             {...props}
             data-index={retained ? undefined : props["data-index"]}
             data-article-id={item.id}
             className="virtual-article-row"
-            aria-posinset={props["data-item-index"] + 1}
+            aria-posinset={index + 1}
             aria-setsize={context.articles.length}
         >
             {content}
@@ -182,7 +186,7 @@ export function VirtualArticles({
     loadingMore: boolean;
     loadMoreError: boolean;
     onLoadMore: () => void;
-    children: (article: Article) => ReactNode;
+    children: (article: Article, index: number) => ReactNode;
 }) {
     const virtuoso = useRef<VirtuosoHandle>(null);
     const [scroller, setScroller] = useState<HTMLElement | null>(null);
@@ -278,7 +282,8 @@ export function VirtualArticles({
             const radii: [HTMLElement, string][] = [];
             let first: HTMLElement | undefined;
             for (const row of rows()) {
-                const card = row.firstElementChild ?? row;
+                // A grouped row can start with a feed heading before the story.
+                const card = row.lastElementChild ?? row;
                 const rect = card.getBoundingClientRect();
                 const actions = expanded
                     ? row.querySelector<HTMLElement>(".expanded-actions")

@@ -21,6 +21,7 @@ import type {
     Article,
     ArticleState,
     Feed,
+    ReadingMode,
     SessionUser,
 } from "../../shared/types";
 import { errorMessage } from "../api/api";
@@ -490,7 +491,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     );
 
     const changeReadingMode = useCallback(
-        (mode: "magazine" | "expanded") => {
+        (mode: ReadingMode) => {
             queue.clearKeyboardTarget();
             setReadingMode(mode);
         },

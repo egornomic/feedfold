@@ -63,6 +63,34 @@ function ArticleListThumbnail({
     );
 }
 
+function FeedHeading({
+    article: { feedId, feedTitle },
+    onOpenFeed,
+}: {
+    article: Article;
+    onOpenFeed: (id: number) => void;
+}) {
+    const label = (
+        <>
+            <span className="group-initial" aria-hidden="true">
+                {Array.from(feedTitle)[0]?.toUpperCase()}
+            </span>
+            <span>{feedTitle}</span>
+        </>
+    );
+    return (
+        <h2 className="group-heading">
+            {feedId === null ? (
+                label
+            ) : (
+                <button type="button" onClick={() => onOpenFeed(feedId)}>
+                    {label}
+                </button>
+            )}
+        </h2>
+    );
+}
+
 export function ArticleList({
     enabled,
     loadMoreError,
@@ -76,6 +104,7 @@ export function ArticleList({
     loadingMore,
     onLoadMore,
     onOpen,
+    onOpenFeed,
     onMarkPassedRead,
     onToggleRead,
     onToggleSave,
@@ -92,6 +121,7 @@ export function ArticleList({
     loadingMore: boolean;
     onLoadMore: () => void;
     onOpen: (article: Article, keyboard: boolean) => void;
+    onOpenFeed: ((id: number) => void) | undefined;
     onMarkPassedRead: (articles: Article[]) => Promise<unknown>;
     onToggleRead: (article: Article) => void;
     onToggleSave: (article: Article) => void;
@@ -117,28 +147,21 @@ export function ArticleList({
         },
         [onFocusArticle],
     );
-    return (
-        <VirtualArticles
-            articles={articles}
-            activeId={activeId}
-            initialIndex={
-                focusArticleId === undefined
-                    ? undefined
-                    : articles.findIndex(
-                          (article) => article.id === focusArticleId,
-                      )
-            }
-            enabled={enabled}
-            loadMoreError={loadMoreError}
-            markReadOnScroll={markReadOnScroll}
-            onMarkPassedRead={onMarkPassedRead}
-            hasMore={hasMore}
-            loadingMore={loadingMore}
-            onLoadMore={onLoadMore}
-        >
-            {(article) => (
+
+    const grouped = onOpenFeed !== undefined;
+    function renderArticle(article: Article, index: number) {
+        const previous = articles[index - 1];
+        const startsFeed =
+            previous?.feedId !== article.feedId ||
+            (article.feedId === null &&
+                previous?.feedTitle !== article.feedTitle);
+        const date = article.publishedAt ?? article.discoveredAt;
+        return (
+            <>
+                {onOpenFeed && startsFeed && (
+                    <FeedHeading article={article} onOpenFeed={onOpenFeed} />
+                )}
                 <div
-                    key={article.id}
                     className={
                         "article-list-item" +
                         `${article.id === activeId ? " is-active" : ""}` +
@@ -178,38 +201,46 @@ export function ArticleList({
                         </span>
                     </button>
                     <div className="article-card-content">
-                        <ArticleListThumbnail
-                            key={article.imageUrl}
-                            imageUrl={article.imageUrl}
-                            first={article === articles[0]}
-                        />
+                        {!grouped && (
+                            <ArticleListThumbnail
+                                key={article.imageUrl}
+                                imageUrl={article.imageUrl}
+                                first={index === 0}
+                            />
+                        )}
                         <span className="article-list-copy">
                             <span className="article-list-title">
                                 {articleLabel(article)}
                             </span>
                             <span className="article-list-meta">
-                                <span className="article-feed-identity">
-                                    <span className="feed-name truncate">
-                                        {article.feedTitle}
-                                    </span>
-                                </span>
-                                {article.media ? (
-                                    <span
-                                        className={`article-media-badge ${article.media.type}`}
-                                    >
-                                        {mediaTypeLabel(article)}
-                                    </span>
-                                ) : null}
-                                <span
-                                    className="article-meta-divider"
-                                    aria-hidden="true"
-                                >
-                                    ·
-                                </span>
+                                {!grouped && (
+                                    <>
+                                        <span className="article-feed-identity">
+                                            <span className="feed-name truncate">
+                                                {article.feedTitle}
+                                            </span>
+                                        </span>
+                                        {article.media && (
+                                            <span
+                                                className={`article-media-badge ${article.media.type}`}
+                                            >
+                                                {mediaTypeLabel(article)}
+                                            </span>
+                                        )}
+                                        <span
+                                            className="article-meta-divider"
+                                            aria-hidden="true"
+                                        >
+                                            ·
+                                        </span>
+                                    </>
+                                )}
                                 <time
-                                    dateTime={
-                                        article.publishedAt ??
-                                        article.discoveredAt
+                                    dateTime={date}
+                                    title={
+                                        grouped
+                                            ? new Date(date).toLocaleString()
+                                            : undefined
                                     }
                                 >
                                     {articleDate(article)}
@@ -221,7 +252,8 @@ export function ArticleList({
                                     listDescriptionId={`article-${article.id}-rules`}
                                 />
                             ) : null}
-                            {article.title &&
+                            {!grouped &&
+                            article.title &&
                             article.summary &&
                             shouldShowArticleDescription(
                                 article,
@@ -277,7 +309,30 @@ export function ArticleList({
                         </button>
                     </div>
                 </div>
-            )}
+            </>
+        );
+    }
+
+    return (
+        <VirtualArticles
+            articles={articles}
+            activeId={activeId}
+            initialIndex={
+                focusArticleId === undefined
+                    ? undefined
+                    : articles.findIndex(
+                          (article) => article.id === focusArticleId,
+                      )
+            }
+            enabled={enabled}
+            loadMoreError={loadMoreError}
+            markReadOnScroll={markReadOnScroll}
+            onMarkPassedRead={onMarkPassedRead}
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            onLoadMore={onLoadMore}
+        >
+            {renderArticle}
         </VirtualArticles>
     );
 }

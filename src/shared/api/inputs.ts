@@ -115,6 +115,7 @@ export const inputs = {
     url: z.object({ url: httpUrl }).strict(),
     articles: articleFilters.extend({
         state: articleFilters.shape.state.default("unread"),
+        groupBy: z.literal("feed").exactOptional(),
         limit: z.number().int().min(1).max(500).exactOptional(),
         cursor: z.string().min(1).max(50_000).exactOptional(),
         anchorId: resourceId.exactOptional(),

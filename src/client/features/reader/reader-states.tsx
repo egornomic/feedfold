@@ -90,18 +90,36 @@ export function ArticleListSkeleton({ mode }: { mode: ReadingMode }) {
                 aria-label="Loading articles"
             >
                 <ol aria-hidden="true">
-                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((key) => (
-                        <li className="article-list-item" key={key}>
-                            <div className="article-card-content">
-                                <div className="article-card-image" />
-                                <div className="article-list-copy">
-                                    <div className="article-list-title skeleton-line wide" />
-                                    <div className="article-list-meta skeleton-line short" />
-                                    <div className="article-list-summary-text skeleton-line" />
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((key) =>
+                        mode === "grouped" ? (
+                            <li key={key}>
+                                <div className="group-heading">
+                                    <span className="skeleton-line short" />
                                 </div>
-                            </div>
-                        </li>
-                    ))}
+                                {[0, 1].map((row) => (
+                                    <div
+                                        className="article-list-item"
+                                        key={row}
+                                    >
+                                        <div className="article-card-content">
+                                            <div className="article-list-title skeleton-line wide" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </li>
+                        ) : (
+                            <li className="article-list-item" key={key}>
+                                <div className="article-card-content">
+                                    <div className="article-card-image" />
+                                    <div className="article-list-copy">
+                                        <div className="article-list-title skeleton-line wide" />
+                                        <div className="article-list-meta skeleton-line short" />
+                                        <div className="article-list-summary-text skeleton-line" />
+                                    </div>
+                                </div>
+                            </li>
+                        ),
+                    )}
                 </ol>
             </div>
             <div
