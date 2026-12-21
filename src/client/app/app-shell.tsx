@@ -505,10 +505,14 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         (mode: ReadingMode) => {
             queue.clearKeyboardTarget();
             const target = current();
-            const nextFilter = articleFilters[mode];
+            // Keep explicit links intact. Only Grouped defaults to All.
+            const nextFilter =
+                articleFilters[mode] ??
+                (readingMode === "grouped" && readerRoute.state === filter
+                    ? "unread"
+                    : readerRoute.state);
             if (
                 mode !== readingMode &&
-                nextFilter &&
                 (readerRoute.state === "all" ||
                     readerRoute.state === "unread") &&
                 readerRoute.state !== nextFilter
@@ -525,6 +529,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         [
             articleFilters,
             current,
+            filter,
             navigate,
             readerRoute,
             route.setArticleContext,

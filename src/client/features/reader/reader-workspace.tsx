@@ -115,11 +115,7 @@ export function ReaderWorkspace({
         queue.fullContentLoadedIds.current.has(queue.activeArticle.id);
     const readerPath = appRoutePath(displayedReaderRoute);
     const openFeed = (id: number) =>
-        selectScope(
-            id,
-            null,
-            displayedReaderRoute.state === "hidden" ? "hidden" : "all",
-        );
+        selectScope(id, null, displayedReaderRoute.state);
     const { keyboardFocus, clearKeyboardFocus } = articleActions;
     const returningToQueue =
         keyboardFocus?.kind === "queue" &&

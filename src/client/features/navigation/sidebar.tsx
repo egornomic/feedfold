@@ -133,6 +133,9 @@ function SidebarContent({
     onLogout,
 }: SidebarProps) {
     const setJumpOpen = useInterfaceState((state) => state.setJumpOpen);
+    const feedShortcut = useReaderPreferences((state) =>
+        state.articleFilters[state.readingMode] === "all" ? "g a" : "g u",
+    );
     const collapsed = useReaderPreferences(
         (state) => state.desktopSidebarCollapsed,
     );
@@ -323,7 +326,7 @@ function SidebarContent({
                                     variant="navigation"
                                     count={bootstrap.counts.unread}
                                 />
-                                <Kbd>g u</Kbd>
+                                <Kbd>{feedShortcut}</Kbd>
                             </button>
                         </li>
                         <li>

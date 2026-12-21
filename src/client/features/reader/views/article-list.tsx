@@ -75,13 +75,14 @@ function FeedHeading({
     onOpenFeed: (id: number) => void;
 }) {
     const feed = feeds.find((item) => item.id === feedId);
+    const title = feed?.title ?? feedTitle;
     const label = (
         <>
             <FeedFavicon
-                title={feedTitle}
+                title={title}
                 sourceUrl={feed?.siteUrl ?? feed?.feedUrl}
             />
-            <span>{feedTitle}</span>
+            <span>{title}</span>
         </>
     );
     return (
