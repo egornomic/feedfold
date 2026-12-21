@@ -1,0 +1,111 @@
+.proto-picker {
+    --control-target-min: 0px;
+}
+.grouped {
+    scroll-padding-bottom: var(--space-96);
+    scrollbar-gutter: stable;
+}
+.groups {
+    width: min(100%, 944px);
+    margin-inline: auto;
+    padding: var(--space-8) var(--space-32) var(--space-96);
+}
+.feed-group,
+.headlines,
+.headline-open,
+.feed-group h2 {
+    min-width: 0;
+}
+.feed-group h2 {
+    margin: 0;
+    font:
+        var(--weight-semibold) var(--type-supporting) / var(--leading-heading)
+        var(--font-ui);
+    color: var(--accent);
+}
+.source-link,
+.headline-open {
+    display: flex;
+    align-items: center;
+    border: 0;
+    padding: 0;
+    gap: var(--space-8);
+    background: transparent;
+    border-radius: var(--radius-sm);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.source-link {
+    min-height: var(--control-size-compact);
+}
+.source-mark {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    color: var(--accent);
+    background: rgb(from var(--accent) r g b / 12%);
+    font: var(--weight-bold) var(--type-meta) / 1 var(--font-ui);
+    border-radius: var(--radius-sm);
+}
+.headline {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-sm);
+    gap: var(--space-12);
+}
+.headline-open {
+    flex: 1;
+    justify-content: space-between;
+    padding-block: var(--space-4);
+    min-height: var(--control-size);
+    gap: var(--space-16);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-compact);
+}
+.headline[data-read="true"] .headline-open span {
+    font-weight: var(--weight-regular);
+    color: var(--muted);
+}
+.headline time {
+    flex-shrink: 0;
+    white-space: nowrap;
+    color: var(--muted);
+    font:
+        var(--weight-regular) var(--type-meta) / var(--leading-ui)
+        var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+}
+.headline-actions {
+    display: flex;
+    gap: var(--space-2);
+}
+@media (hover: hover) and (pointer: fine) {
+    .headline:not(:hover, :focus-within)
+        .headline-actions
+        button:not(.is-saved) {
+        opacity: 0;
+    }
+    .headline-open:hover span,
+    .source-link:hover span:last-child {
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.16em;
+    }
+}
+@container (max-width: 630px) {
+    .groups {
+        padding-inline: var(--space-16);
+    }
+    .headline-open {
+        flex-direction: column;
+        align-items: start;
+        gap: var(--space-2);
+        padding-block: var(--space-8);
+    }
+    .headline {
+        gap: var(--space-4);
+    }
+}
