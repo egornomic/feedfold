@@ -5,6 +5,9 @@
     flex-shrink: 0;
     place-items: center;
     border-radius: var(--radius-sm);
+}
+
+.feed-favicon:not(:has(img)) {
     background: rgb(from var(--accent) r g b / 12%);
     color: var(--accent);
     font: var(--weight-semibold) var(--type-meta) / 1 var(--font-ui);
@@ -14,8 +17,17 @@
     width: 100%;
     height: 100%;
     border-radius: inherit;
-    background: light-dark(#fff, #e6e8e5);
+    object-fit: contain;
+}
+
+:root[data-theme="light"] .feed-favicon img {
+    background: white;
     outline: var(--rule);
     outline-offset: -1px;
-    object-fit: contain;
+}
+
+:root:not([data-theme="light"])
+    .feed-favicon
+    img[src="https://github.com/favicon.ico"] {
+    filter: invert(1);
 }
