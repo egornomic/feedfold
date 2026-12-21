@@ -209,7 +209,12 @@ export function ArticleList({
                             />
                         )}
                         <span className="article-list-copy">
-                            <span className="article-list-title">
+                            <span
+                                className="article-list-title"
+                                data-untitled={
+                                    !article.title.trim() || undefined
+                                }
+                            >
                                 {articleLabel(article)}
                             </span>
                             <span className="article-list-meta">

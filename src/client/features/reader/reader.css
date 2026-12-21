@@ -2230,9 +2230,12 @@ img[data-image-lightbox-trigger],
 }
 
 .mode-grouped .article-list-title {
-    display: block;
     font-size: var(--type-title);
     line-height: var(--leading-heading);
+}
+
+.mode-grouped .article-list-title:not([data-untitled]) {
+    display: block;
 }
 
 .mode-grouped .is-read .article-list-title {
