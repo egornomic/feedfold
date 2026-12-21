@@ -10,6 +10,7 @@ import {
     articleDate,
     articleLabel,
     mediaTypeLabel,
+    sharedListHeading,
 } from "../article/article-format";
 import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
@@ -100,6 +101,7 @@ export function ArticleList({
     enabled,
     loadMoreError,
     articles,
+    singleFeed,
     feeds,
     activeId,
     focusArticleId,
@@ -118,6 +120,7 @@ export function ArticleList({
     enabled: boolean;
     loadMoreError: boolean;
     articles: Article[];
+    singleFeed: boolean;
     feeds: Feed[];
     activeId: number | null;
     focusArticleId: number | undefined;
@@ -156,7 +159,9 @@ export function ArticleList({
     );
 
     const grouped = onOpenFeed !== undefined;
+    const heading = grouped && singleFeed ? sharedListHeading(articles) : "";
     function renderArticle(article: Article, index: number) {
+        const label = articleLabel(article).slice(heading.length);
         const previous = articles[index - 1];
         const startsFeed =
             previous?.feedId !== article.feedId ||
@@ -207,9 +212,7 @@ export function ArticleList({
                         })}
                         onClick={(event) => onOpen(article, event.detail === 0)}
                     >
-                        <span className="sr-only">
-                            Open {articleLabel(article)}
-                        </span>
+                        <span className="sr-only">Open {label}</span>
                     </button>
                     <div className="article-card-content">
                         {!grouped && (
@@ -226,7 +229,7 @@ export function ArticleList({
                                     !article.title.trim() || undefined
                                 }
                             >
-                                {articleLabel(article)}
+                                {label}
                             </span>
                             <span className="article-list-meta">
                                 {!grouped && (
@@ -287,8 +290,8 @@ export function ArticleList({
                             type="button"
                             aria-label={
                                 article.isRead
-                                    ? `Mark ${articleLabel(article)} as unread`
-                                    : `Mark ${articleLabel(article)} as read`
+                                    ? `Mark ${label} as unread`
+                                    : `Mark ${label} as read`
                             }
                             title={
                                 article.isRead
@@ -308,8 +311,8 @@ export function ArticleList({
                             type="button"
                             aria-label={
                                 article.isSaved
-                                    ? `Remove ${articleLabel(article)} from Saved`
-                                    : `Save ${articleLabel(article)}`
+                                    ? `Remove ${label} from Saved`
+                                    : `Save ${label}`
                             }
                             title={
                                 article.isSaved ? "Remove from Saved" : "Save"

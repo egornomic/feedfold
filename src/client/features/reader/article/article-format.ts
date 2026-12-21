@@ -29,6 +29,22 @@ export function articleLabel(article: Article): string {
     return article.title.trim() || article.summary.trim() || "Untitled article";
 }
 
+export function sharedListHeading(articles: Article[]): string {
+    if (articles.length < 2) {
+        return "";
+    }
+    const heading = articles[0]?.summary.trim().match(/^\S+ • /u)?.[0];
+    if (!heading) {
+        return "";
+    }
+    return articles.every(
+        ({ title, summary }) =>
+            !title.trim() && summary.trim().startsWith(heading),
+    )
+        ? heading
+        : "";
+}
+
 export function mediaTypeLabel(article: Article): string | null {
     if (!article.media) {
         return null;

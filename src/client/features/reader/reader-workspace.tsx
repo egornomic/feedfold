@@ -289,6 +289,7 @@ export function ReaderWorkspace({
                     <>
                         <ArticleList
                             feeds={bootstrap.feeds}
+                            singleFeed={displayedFeedId !== null}
                             key={
                                 displayedMode === "grouped"
                                     ? readerPath

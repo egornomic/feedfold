@@ -2244,12 +2244,22 @@ img[data-image-lightbox-trigger],
     text-wrap: pretty;
 }
 
+.mode-grouped[data-scope="feed"] .article-list-title[data-untitled] {
+    -webkit-line-clamp: 2;
+}
+
 @container (width > 630px) {
     .mode-grouped[data-scope="feed"] .article-list-title {
         min-height: 2lh;
         align-content: center;
         font-size: var(--type-lead);
         line-height: 1.2;
+    }
+
+    .mode-grouped[data-scope="feed"] .article-list-title[data-untitled] {
+        display: block;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 }
 
