@@ -121,6 +121,7 @@ export function readerPageQuery(
     return articleQueryForReaderRoute(route, {
         limit: mode === "expanded" ? 20 : 100,
         includeContent: mode === "expanded",
+        ...(mode === "grouped" ? { groupBy: "feed" } : {}),
         ...(anchor !== null ? { anchorId: anchor } : {}),
     });
 }
@@ -129,7 +130,7 @@ export function articleQueryForReaderRoute(
     route: ReaderRoute,
     options: Pick<
         ArticleQuery,
-        "limit" | "includeContent" | "cursor" | "anchorId"
+        "limit" | "includeContent" | "cursor" | "anchorId" | "groupBy"
     > = {},
 ): ArticleQuery {
     return {

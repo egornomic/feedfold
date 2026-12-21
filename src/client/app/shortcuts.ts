@@ -8,6 +8,7 @@ import {
     ARTICLE_FONT_MAX,
     ARTICLE_FONT_MIN,
 } from "../features/reader/reader-preferences";
+import { readingViews } from "../features/reader/reading-views";
 import type { AppRouteController, SelectScope } from "./route";
 import { useInterfaceState, useReaderPreferences } from "./session-state";
 
@@ -54,6 +55,9 @@ export function useAppShortcuts({
     );
     const setArticleFontSize = useReaderPreferences(
         (state) => state.setArticleFontSize,
+    );
+    const setArticleFilter = useReaderPreferences(
+        (state) => state.setArticleFilter,
     );
     const sequence = useRef<{ startedAt: number } | null>(null);
     useEffect(() => {
@@ -111,10 +115,14 @@ export function useAppShortcuts({
                 Date.now() - sequence.current.startedAt < 1200
             ) {
                 sequence.current = null;
+                const openFilter = (filter: "unread" | "all") => {
+                    setArticleFilter(filter);
+                    selectScope(null, null, filter);
+                };
                 const destinations: Record<string, () => void> = {
-                    u: () => selectScope(null, null, "unread"),
+                    u: () => openFilter("unread"),
                     s: () => selectScope(null, null, "saved"),
-                    a: () => selectScope(null, null, "all"),
+                    a: () => openFilter("all"),
                     f: () => navigateTo("feeds"),
                     r: () => navigateTo("rules"),
                     ",": () => navigateTo("settings"),
@@ -159,6 +167,13 @@ export function useAppShortcuts({
                 if (scrollArticlePage(event.shiftKey ? -1 : 1)) {
                     event.preventDefault();
                 }
+                return;
+            }
+
+            const view = readingViews.find((item) => item.shortcut === key);
+            if (view) {
+                event.preventDefault();
+                changeReadingMode(view.mode);
                 return;
             }
 
@@ -222,8 +237,6 @@ export function useAppShortcuts({
                     setArticleFontSize(next);
                     showToast(`Article text size set to ${next}px`);
                 },
-                "1": () => changeReadingMode("magazine"),
-                "2": () => changeReadingMode("expanded"),
                 "?": () => setShortcutHelpOpen(true),
             };
             if (actions[key]) {
@@ -245,6 +258,7 @@ export function useAppShortcuts({
         managementRequest,
         navigateTo,
         articleFontSize,
+        setArticleFilter,
         setArticleFontSize,
         queue.activeArticle,
         queue.loading,

@@ -71,6 +71,9 @@ export function ReaderWorkspace({
     filterSelectedText,
 }: ReaderWorkspaceProps) {
     const readingMode = useReaderPreferences((state) => state.readingMode);
+    const setArticleFilter = useReaderPreferences(
+        (state) => state.setArticleFilter,
+    );
     const displayedMode = queue.showLoading ? readingMode : queue.readingMode;
     const selectedFeedId =
         route.readerRoute.scope === "feed" ? route.readerRoute.scopeId : null;
@@ -111,6 +114,8 @@ export function ReaderWorkspace({
         queue.activeArticle !== null &&
         queue.fullContentLoadedIds.current.has(queue.activeArticle.id);
     const readerPath = appRoutePath(displayedReaderRoute);
+    const openFeed = (id: number) =>
+        selectScope(id, null, displayedReaderRoute.state);
     const { keyboardFocus, clearKeyboardFocus } = articleActions;
     const returningToQueue =
         keyboardFocus?.kind === "queue" &&
@@ -186,11 +191,12 @@ export function ReaderWorkspace({
                 markReadPending={
                     articleActions.markReadPending || queue.loading
                 }
-                readingArticle={readerOpen && queue.readingMode === "magazine"}
+                readingArticle={readerOpen && queue.readingMode !== "expanded"}
                 manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
-                onArticleStateChange={(state) =>
-                    selectScope(displayedFeedId, displayedFolderId, state)
-                }
+                onArticleStateChange={(state) => {
+                    setArticleFilter(state);
+                    selectScope(displayedFeedId, displayedFolderId, state);
+                }}
                 onSearchInput={route.setSearchInput}
                 onSearch={submitSearch}
                 onClearSearch={() => {
@@ -217,8 +223,10 @@ export function ReaderWorkspace({
                 ref={readingWorkspaceRef}
                 className={
                     `reading-workspace mode-${displayedMode}` +
+                    (displayedMode === "expanded" ? "" : " mode-list") +
                     `${readerOpen ? " is-reading-article" : ""}`
                 }
+                data-scope={displayedReaderRoute.scope}
                 aria-busy={queue.loading}
                 inert={queue.loading && !queue.showLoading}
             >
@@ -248,7 +256,8 @@ export function ReaderWorkspace({
                         state={displayedReaderRoute.state}
                         onAddFeed={openAddFeed}
                         onShowSaved={() => selectScope(null, null, "saved")}
-                        onShowAll={() =>
+                        onShowAll={() => {
+                            setArticleFilter("all");
                             route.navigate(
                                 displayedReaderRoute.state === "all"
                                     ? readerRouteForSelection(
@@ -258,8 +267,8 @@ export function ReaderWorkspace({
                                           "",
                                       )
                                     : { ...displayedReaderRoute, state: "all" },
-                            )
-                        }
+                            );
+                        }}
                         onManageFeeds={() => route.navigate({ kind: "feeds" })}
                         onClearSearch={() => {
                             route.navigate(
@@ -272,10 +281,21 @@ export function ReaderWorkspace({
                             );
                         }}
                     />
-                ) : queue.readingMode === "magazine" ? (
+                ) : queue.readingMode !== "expanded" ? (
                     <>
                         <ArticleList
-                            key={`${readerPath}:${readerOpen}`}
+                            feeds={bootstrap.feeds}
+                            singleFeed={displayedFeedId !== null}
+                            key={
+                                displayedMode === "grouped"
+                                    ? readerPath
+                                    : `${readerPath}:${readerOpen}`
+                            }
+                            onOpenFeed={
+                                queue.readingMode === "grouped"
+                                    ? openFeed
+                                    : undefined
+                            }
                             enabled={!queue.loading && !readerOpen}
                             loadMoreError={queue.loadMoreError}
                             articles={queue.articles}

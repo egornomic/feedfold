@@ -1,0 +1,33 @@
+.feed-favicon {
+    display: grid;
+    width: var(--space-20);
+    height: var(--space-20);
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: var(--radius-sm);
+}
+
+.feed-favicon:not(:has(img)) {
+    background: rgb(from var(--accent) r g b / 12%);
+    color: var(--accent);
+    font: var(--weight-semibold) var(--type-meta) / 1 var(--font-ui);
+}
+
+.feed-favicon img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: contain;
+}
+
+:root[data-theme="light"] .feed-favicon img {
+    background: white;
+    outline: var(--rule);
+    outline-offset: -1px;
+}
+
+:root:not([data-theme="light"])
+    .feed-favicon
+    img[src="https://github.com/favicon.ico"] {
+    filter: invert(1);
+}

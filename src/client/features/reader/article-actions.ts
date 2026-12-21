@@ -58,6 +58,9 @@ export function useArticleActions({
     showToast,
 }: ArticleActionsOptions) {
     const showCounts = useReaderPreferences((state) => state.showUnreadCounts);
+    const filter = useReaderPreferences(
+        (state) => state.articleFilters[readingMode],
+    );
     const client = useQueryClient();
     const { run: mutateRequest, isPending: markReadPending } =
         useRequestMutation();
@@ -298,7 +301,7 @@ export function useArticleActions({
         const current = route.current();
         if (
             keyboard &&
-            queue.readingMode === "magazine" &&
+            queue.readingMode !== "expanded" &&
             current.kind === "article"
         ) {
             const path = appRoutePath(route.readerRoute);
@@ -341,7 +344,7 @@ export function useArticleActions({
             }
             const currentRoute = route.current();
             const routed = currentRoute.kind === "article";
-            const openReader = readingMode === "magazine" || routed;
+            const openReader = readingMode !== "expanded" || routed;
             const open = (article: Article) => {
                 if (openReader) {
                     openArticle(article, keyboard, routed ? "replace" : "push");
@@ -400,7 +403,9 @@ export function useArticleActions({
                     return true;
                 }
                 route.navigate(
-                    { ...route.readerRoute, state: "unread" },
+                    filter === "all" && route.readerRoute.state === "all"
+                        ? route.readerRoute
+                        : { ...route.readerRoute, state: "unread" },
                     routed ? "replace" : "push",
                 );
                 return true;
@@ -416,7 +421,7 @@ export function useArticleActions({
             }
             return false;
         },
-        [activateArticle, openArticle, queue, readingMode, route],
+        [activateArticle, filter, openArticle, queue, readingMode, route],
     );
 
     const copyArticleUrl = useCallback(

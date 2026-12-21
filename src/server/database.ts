@@ -1,5 +1,8 @@
 import Sqlite from "better-sqlite3";
-import { normalizeFeedPollInterval } from "../shared/types.js";
+import {
+    DEFAULT_ARTICLE_ORDERING,
+    normalizeFeedPollInterval,
+} from "../shared/types.js";
 import { AiRepository } from "./features/ai/repository.js";
 import { ArticleRepository } from "./features/articles/repository.js";
 import { AuthRepository } from "./features/auth/repository.js";
@@ -53,12 +56,15 @@ export class AppDatabase {
                 .get() === undefined;
         migrateDatabase(this.connection, WEB_FEED_POLL_INTERVAL_MINUTES);
         this.quotas = new QuotaService(this.connection, servicePolicy);
-        if (this.wasNewDatabase && defaultPollIntervalMinutes !== 30) {
+        if (this.wasNewDatabase) {
             this.connection
                 .prepare(
-                    "UPDATE settings SET poll_interval_minutes = ? WHERE user_id = 1",
+                    "UPDATE settings SET ordering = ?, poll_interval_minutes = ? WHERE user_id = 1",
                 )
-                .run(normalizeFeedPollInterval(defaultPollIntervalMinutes));
+                .run(
+                    DEFAULT_ARTICLE_ORDERING,
+                    normalizeFeedPollInterval(defaultPollIntervalMinutes),
+                );
         }
         this.connection
             .prepare(

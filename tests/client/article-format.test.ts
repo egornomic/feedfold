@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { articleLabel } from "../../src/client/features/reader/article/article-format.js";
+import {
+  articleLabel,
+  sharedListHeading,
+} from "../../src/client/features/reader/article/article-format.js";
 import { createDemoData } from "../../src/demo/fixtures.js";
 
 describe("article labels", () => {
   const article = createDemoData().articles[0];
   if (!article) throw new Error("Demo article is missing");
+
+  it("skips a repeated bullet heading only when every preview starts with it", () => {
+    const first = { ...article, title: "", summary: "Highlights • A new bridge" };
+    const next = { ...first, summary: "Highlights • A second story" };
+    expect(sharedListHeading([first, next])).toBe("Highlights • ");
+    expect(sharedListHeading([first])).toBe("");
+    expect(sharedListHeading([first, { ...next, title: "News" }])).toBe("");
+    expect(sharedListHeading([first, { ...next, summary: "Other • Another story" }])).toBe("");
+  });
 
   it.each([
     ["A normal titled article", "Useful description", "A normal titled article"],

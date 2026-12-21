@@ -212,6 +212,7 @@ export class DemoStore {
             return {
                 article,
                 id: article.id,
+                feedId: article.feedId,
                 order: saved
                     ? savedStream
                     : (streams.get(article.feedId ?? 0) ?? savedStream),

@@ -30,6 +30,7 @@ import {
     useFeedDraggable,
     useFeedDropTarget,
 } from "../feeds/feed-drag";
+import { FeedFavicon } from "../feeds/feed-favicon";
 import {
     FEED_STATUS_LABELS,
     type FeedStatusFilter,
@@ -65,10 +66,6 @@ import {
 import "./feeds.css";
 
 type FeedsPageTab = "subscriptions" | "folders";
-
-const feedTitleSegmenter = new Intl.Segmenter(undefined, {
-    granularity: "grapheme",
-});
 
 function AnchoredPopover({
     label,
@@ -735,32 +732,9 @@ function FeedSourceIcon({
     sourceUrl: string;
     status?: VisibleFeedStatus;
 }) {
-    const faviconUrl = new URL("/favicon.ico", sourceUrl).toString();
-    const [failedFavicon, setFailedFavicon] = useState<string | null>(null);
-    const firstGrapheme = feedTitleSegmenter
-        .segment(feed.title.trim())
-        [Symbol.iterator]()
-        .next().value?.segment;
-    const fallbackLabel = firstGrapheme?.toLocaleUpperCase() ?? "•";
-
     return (
         <span className="feed-source-icon">
-            <span className="feed-source-icon-visual" aria-hidden="true">
-                <span className="feed-source-icon-fallback">
-                    {fallbackLabel}
-                </span>
-                {failedFavicon !== faviconUrl ? (
-                    <img
-                        className="feed-source-favicon"
-                        src={faviconUrl}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        onError={() => setFailedFavicon(faviconUrl)}
-                    />
-                ) : null}
-            </span>
+            <FeedFavicon title={feed.title} sourceUrl={sourceUrl} />
             {status && status !== "healthy" ? (
                 <span
                     className="feed-health-dot"

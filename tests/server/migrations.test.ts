@@ -1031,6 +1031,7 @@ Return only the summary in plain text.`,
       const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
       const registration = await authService.register("reader", "reader-password");
       expect(registration?.user).toMatchObject({ id: 1, username: "reader" });
+      expect(database.settings.getSettings(1).ordering).toBe("balanced");
       expect(await authService.login("reader", "wrong-password")).toBeNull();
       expect((await authService.login("READER", "reader-password"))?.user).toMatchObject({
         id: 1,
@@ -1073,11 +1074,13 @@ Return only the summary in plain text.`,
       expect(storedUser.passwordHash).toMatch(/^\$argon2id\$/);
       expect(storedUser.passwordHash).not.toContain("reader-password");
 
+      database.settings.updateSettings(1, { ordering: "chronological" });
       const partner = await authService.register("partner", "partner-password");
+      expect(database.settings.getSettings(1).ordering).toBe("chronological");
       expect(partner?.user).toMatchObject({ id: 2, username: "partner" });
       expect(database.feeds.listFeeds(2)).toEqual([]);
       expect(database.settings.getSettings(2)).toEqual({
-        ordering: "chronological",
+        ordering: "balanced",
         sortDirection: "newest",
         pollIntervalMinutes: 30,
         duplicateArticleWindowDays: 7,

@@ -587,7 +587,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     });
     const child = database.folders.createFolder(1, { name: "Weekend", parentId: parent.id });
     const folder = database.folders.createFolder(1, { name: "Reading list" });
-    database.settings.updateSettings(1, { ordering: "balanced" });
     const page = await open("magazine");
     try {
       await page.getByRole("button", { name: `Manage ${folder.name}`, exact: true }).click();
@@ -608,11 +607,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       expect(await direction.textContent()).toContain("Use account default (Newest first)");
     } finally {
       await page.close();
-      database.settings.updateSettings(1, { ordering: "chronological" });
     }
   });
 
   it("balances the open folder after changing the account default in Reading settings", async () => {
+    database.settings.updateSettings(1, { ordering: "chronological" });
     const folder = database.folders.createFolder(1, { name: "Balanced reading" });
     const quiet = seedReaderBacklog(database, "Occasional posts", 1);
     const busy = seedReaderBacklog(database, "Frequent posts", 3);
@@ -636,7 +635,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await expect.poll(second).toContain(quiet.articles[0]?.title);
     } finally {
       await page.close();
-      database.settings.updateSettings(1, { ordering: "chronological" });
+      database.settings.updateSettings(1, { ordering: "balanced" });
     }
   });
 

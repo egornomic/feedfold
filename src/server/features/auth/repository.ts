@@ -5,9 +5,10 @@ import {
     DEFAULT_CUSTOM_PROMPTS,
 } from "../../../shared/ai-prompts.js";
 import { INVITE_EXPIRATION_MS } from "../../../shared/auth.js";
-import type {
-    InvitationAllowance,
-    InvitationSummary,
+import {
+    DEFAULT_ARTICLE_ORDERING,
+    type InvitationAllowance,
+    type InvitationSummary,
 } from "../../../shared/types.js";
 import type { QuotaService } from "../../quota.js";
 import type { FeedService } from "../feeds/service.js";
@@ -331,6 +332,10 @@ export class AuthRepository {
                     legacy.id,
                 );
             id = legacy.id;
+            // An unclaimed server can predate the current signup default.
+            this.sqlite
+                .prepare("UPDATE settings SET ordering = ? WHERE user_id = ?")
+                .run(DEFAULT_ARTICLE_ORDERING, id);
         } else {
             const result = this.sqlite
                 .prepare(
@@ -353,13 +358,14 @@ export class AuthRepository {
             this.sqlite
                 .prepare(
                     `INSERT INTO settings (
-           user_id, poll_interval_minutes, single_key_shortcuts, mark_read_on_scroll,
+           user_id, ordering, poll_interval_minutes, single_key_shortcuts, mark_read_on_scroll,
            show_youtube_descriptions, translation_language, summary_prompt,
            translation_prompt, custom_prompts_json
-         ) VALUES (?, ?, 1, 1, 0, 'English', ?, ?, ?)`,
+         ) VALUES (?, ?, ?, 1, 1, 0, 'English', ?, ?, ?)`,
                 )
                 .run(
                     id,
+                    DEFAULT_ARTICLE_ORDERING,
                     pollIntervalMinutes,
                     DEFAULT_ARTICLE_SUMMARY_PROMPT,
                     DEFAULT_ARTICLE_TRANSLATION_PROMPT,

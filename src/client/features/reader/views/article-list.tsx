@@ -1,14 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Star } from "lucide-react";
 import { useCallback, useState } from "react";
-import type { Article } from "../../../../shared/types";
+import type { Article, Feed } from "../../../../shared/types";
 import { articleQuery } from "../../../api/query";
 import { usePreloadOnIntent } from "../../../ui/loading";
+import { FeedFavicon } from "../../feeds/feed-favicon";
 import { shouldShowArticleDescription } from "../article/article-content";
 import {
     articleDate,
     articleLabel,
     mediaTypeLabel,
+    sharedListHeading,
 } from "../article/article-format";
 import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
@@ -63,10 +65,45 @@ function ArticleListThumbnail({
     );
 }
 
+function FeedHeading({
+    article: { feedId, feedTitle },
+    feeds,
+    onOpenFeed,
+}: {
+    article: Article;
+    feeds: Feed[];
+    onOpenFeed: (id: number) => void;
+}) {
+    const feed = feeds.find((item) => item.id === feedId);
+    const title = feed?.title ?? feedTitle;
+    const label = (
+        <>
+            <FeedFavicon
+                title={title}
+                sourceUrl={feed?.siteUrl ?? feed?.feedUrl}
+            />
+            <span>{title}</span>
+        </>
+    );
+    return (
+        <h2 className="group-heading">
+            {feedId === null ? (
+                label
+            ) : (
+                <button type="button" onClick={() => onOpenFeed(feedId)}>
+                    {label}
+                </button>
+            )}
+        </h2>
+    );
+}
+
 export function ArticleList({
     enabled,
     loadMoreError,
     articles,
+    singleFeed,
+    feeds,
     activeId,
     focusArticleId,
     onFocusArticle,
@@ -76,6 +113,7 @@ export function ArticleList({
     loadingMore,
     onLoadMore,
     onOpen,
+    onOpenFeed,
     onMarkPassedRead,
     onToggleRead,
     onToggleSave,
@@ -83,6 +121,8 @@ export function ArticleList({
     enabled: boolean;
     loadMoreError: boolean;
     articles: Article[];
+    singleFeed: boolean;
+    feeds: Feed[];
     activeId: number | null;
     focusArticleId: number | undefined;
     onFocusArticle: () => void;
@@ -92,6 +132,7 @@ export function ArticleList({
     loadingMore: boolean;
     onLoadMore: () => void;
     onOpen: (article: Article, keyboard: boolean) => void;
+    onOpenFeed: ((id: number) => void) | undefined;
     onMarkPassedRead: (articles: Article[]) => Promise<unknown>;
     onToggleRead: (article: Article) => void;
     onToggleSave: (article: Article) => void;
@@ -117,28 +158,27 @@ export function ArticleList({
         },
         [onFocusArticle],
     );
-    return (
-        <VirtualArticles
-            articles={articles}
-            activeId={activeId}
-            initialIndex={
-                focusArticleId === undefined
-                    ? undefined
-                    : articles.findIndex(
-                          (article) => article.id === focusArticleId,
-                      )
-            }
-            enabled={enabled}
-            loadMoreError={loadMoreError}
-            markReadOnScroll={markReadOnScroll}
-            onMarkPassedRead={onMarkPassedRead}
-            hasMore={hasMore}
-            loadingMore={loadingMore}
-            onLoadMore={onLoadMore}
-        >
-            {(article) => (
+
+    const grouped = onOpenFeed !== undefined;
+    const heading = grouped && singleFeed ? sharedListHeading(articles) : "";
+    function renderArticle(article: Article, index: number) {
+        const label = articleLabel(article).slice(heading.length);
+        const previous = articles[index - 1];
+        const startsFeed =
+            previous?.feedId !== article.feedId ||
+            (article.feedId === null &&
+                previous?.feedTitle !== article.feedTitle);
+        const date = article.publishedAt ?? article.discoveredAt;
+        return (
+            <>
+                {onOpenFeed && startsFeed && (
+                    <FeedHeading
+                        feeds={feeds}
+                        article={article}
+                        onOpenFeed={onOpenFeed}
+                    />
+                )}
                 <div
-                    key={article.id}
                     className={
                         "article-list-item" +
                         `${article.id === activeId ? " is-active" : ""}` +
@@ -147,6 +187,9 @@ export function ArticleList({
                 >
                     <button
                         className="article-open-button"
+                        title={
+                            grouped && singleFeed ? article.title : undefined
+                        }
                         ref={
                             article.id === focusArticleId ? focusRow : undefined
                         }
@@ -173,43 +216,54 @@ export function ArticleList({
                         })}
                         onClick={(event) => onOpen(article, event.detail === 0)}
                     >
-                        <span className="sr-only">
-                            Open {articleLabel(article)}
-                        </span>
+                        <span className="sr-only">Open {label}</span>
                     </button>
                     <div className="article-card-content">
-                        <ArticleListThumbnail
-                            key={article.imageUrl}
-                            imageUrl={article.imageUrl}
-                            first={article === articles[0]}
-                        />
+                        {!grouped && (
+                            <ArticleListThumbnail
+                                key={article.imageUrl}
+                                imageUrl={article.imageUrl}
+                                first={index === 0}
+                            />
+                        )}
                         <span className="article-list-copy">
-                            <span className="article-list-title">
-                                {articleLabel(article)}
+                            <span
+                                className="article-list-title"
+                                data-untitled={
+                                    !article.title.trim() || undefined
+                                }
+                            >
+                                {label}
                             </span>
                             <span className="article-list-meta">
-                                <span className="article-feed-identity">
-                                    <span className="feed-name truncate">
-                                        {article.feedTitle}
-                                    </span>
-                                </span>
-                                {article.media ? (
-                                    <span
-                                        className={`article-media-badge ${article.media.type}`}
-                                    >
-                                        {mediaTypeLabel(article)}
-                                    </span>
-                                ) : null}
-                                <span
-                                    className="article-meta-divider"
-                                    aria-hidden="true"
-                                >
-                                    ·
-                                </span>
+                                {!grouped && (
+                                    <>
+                                        <span className="article-feed-identity">
+                                            <span className="feed-name truncate">
+                                                {article.feedTitle}
+                                            </span>
+                                        </span>
+                                        {article.media && (
+                                            <span
+                                                className={`article-media-badge ${article.media.type}`}
+                                            >
+                                                {mediaTypeLabel(article)}
+                                            </span>
+                                        )}
+                                        <span
+                                            className="article-meta-divider"
+                                            aria-hidden="true"
+                                        >
+                                            ·
+                                        </span>
+                                    </>
+                                )}
                                 <time
-                                    dateTime={
-                                        article.publishedAt ??
-                                        article.discoveredAt
+                                    dateTime={date}
+                                    title={
+                                        grouped
+                                            ? new Date(date).toLocaleString()
+                                            : undefined
                                     }
                                 >
                                     {articleDate(article)}
@@ -221,7 +275,8 @@ export function ArticleList({
                                     listDescriptionId={`article-${article.id}-rules`}
                                 />
                             ) : null}
-                            {article.title &&
+                            {!grouped &&
+                            article.title &&
                             article.summary &&
                             shouldShowArticleDescription(
                                 article,
@@ -239,8 +294,8 @@ export function ArticleList({
                             type="button"
                             aria-label={
                                 article.isRead
-                                    ? `Mark ${articleLabel(article)} as unread`
-                                    : `Mark ${articleLabel(article)} as read`
+                                    ? `Mark ${label} as unread`
+                                    : `Mark ${label} as read`
                             }
                             title={
                                 article.isRead
@@ -260,8 +315,8 @@ export function ArticleList({
                             type="button"
                             aria-label={
                                 article.isSaved
-                                    ? `Remove ${articleLabel(article)} from Saved`
-                                    : `Save ${articleLabel(article)}`
+                                    ? `Remove ${label} from Saved`
+                                    : `Save ${label}`
                             }
                             title={
                                 article.isSaved ? "Remove from Saved" : "Save"
@@ -277,7 +332,30 @@ export function ArticleList({
                         </button>
                     </div>
                 </div>
-            )}
+            </>
+        );
+    }
+
+    return (
+        <VirtualArticles
+            articles={articles}
+            activeId={activeId}
+            initialIndex={
+                focusArticleId === undefined
+                    ? undefined
+                    : articles.findIndex(
+                          (article) => article.id === focusArticleId,
+                      )
+            }
+            enabled={enabled}
+            loadMoreError={loadMoreError}
+            markReadOnScroll={!grouped && markReadOnScroll}
+            onMarkPassedRead={onMarkPassedRead}
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            onLoadMore={onLoadMore}
+        >
+            {renderArticle}
         </VirtualArticles>
     );
 }

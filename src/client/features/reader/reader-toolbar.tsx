@@ -5,8 +5,6 @@ import {
     ChevronRight,
     CircleHelp,
     Ellipsis,
-    FileText,
-    LayoutList,
     Menu as MenuIcon,
     RefreshCw,
     Rss,
@@ -32,6 +30,7 @@ import { useInterfaceState } from "../../app/session-state";
 import { IconButton } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter, useMotionPresence } from "../../ui/motion";
+import { readingViews } from "./reading-views";
 import { UnreadIndicator } from "./unread-indicator";
 
 const DropdownSelect = lazy(async () => ({
@@ -322,24 +321,20 @@ export function ReaderToolbar({
                 ) : null}
                 <fieldset className="view-switcher">
                     <legend className="sr-only">Reading view</legend>
-                    <button
-                        type="button"
-                        aria-label="Magazine view"
-                        data-tooltip="Magazine view (1)"
-                        aria-pressed={mode === "magazine"}
-                        onClick={() => onModeChange("magazine")}
-                    >
-                        <LayoutList aria-hidden="true" size={16} />
-                    </button>
-                    <button
-                        type="button"
-                        aria-label="Expanded view"
-                        data-tooltip="Expanded view (2)"
-                        aria-pressed={mode === "expanded"}
-                        onClick={() => onModeChange("expanded")}
-                    >
-                        <FileText aria-hidden="true" size={16} />
-                    </button>
+                    {readingViews.map(
+                        ({ mode: view, label, icon: Icon, shortcut }) => (
+                            <button
+                                key={view}
+                                type="button"
+                                aria-label={`${label} view`}
+                                data-tooltip={`${label} view (${shortcut})`}
+                                aria-pressed={mode === view}
+                                onClick={() => onModeChange(view)}
+                            >
+                                <Icon aria-hidden="true" size={16} />
+                            </button>
+                        ),
+                    )}
                 </fieldset>
                 {!readingArticle ? (
                     <ReaderOptionsMenu
@@ -489,7 +484,7 @@ function ReaderOptionsMenu({
                     >
                         Reading view
                     </div>
-                    {(["magazine", "expanded"] as const).map((view) => (
+                    {readingViews.map(({ mode: view, label }) => (
                         <Menu.RadioItem
                             key={view}
                             value={view}
@@ -498,9 +493,7 @@ function ReaderOptionsMenu({
                             nativeButton
                             closeOnClick
                         >
-                            <span>
-                                {view === "magazine" ? "Magazine" : "Expanded"}
-                            </span>
+                            <span>{label}</span>
                             <Menu.RadioItemIndicator>
                                 <Check aria-hidden="true" size={15} />
                             </Menu.RadioItemIndicator>

@@ -201,7 +201,8 @@ describe("reader state across devices and tabs", () => {
       conditions: [{ field: "title", pattern: "0001" }],
       conditionOperator: "and",
     });
-    const page = await openFeed(context, feed.id);
+    const reader = await otherDevice();
+    const page = await openFeed(reader, feed.id);
     const device = await otherDevice();
     try {
       const before = await unreadCount(page);
@@ -254,7 +255,7 @@ describe("reader state across devices and tabs", () => {
       await post.waitFor();
     } finally {
       await device.close();
-      await page.close();
+      await reader.close();
     }
   });
 
@@ -811,6 +812,143 @@ describe("reader state across devices and tabs", () => {
     } finally {
       await settings.close();
       await reader.close();
+    }
+  });
+
+  it("starts Grouped on All articles and remembers each view's filter across visits", async () => {
+    const sample = seedReaderBacklog(database, "Filter choices", 3);
+    const [first] = database.articles.listArticlePage(1, {
+      feedId: sample.feed.id,
+      state: "all",
+    }).articles;
+    if (!first) throw new Error("Missing first story");
+    database.articles.updateArticleState(1, first.id, { isRead: true });
+    const device = await otherDevice();
+    const page = await device.newPage();
+    page.setDefaultTimeout(5000);
+    const feed = `${origin}feeds/${sample.feed.id}`;
+    const story = page.getByRole("button", { name: `Open ${first.title}`, exact: true });
+    try {
+      await page.goto(`${feed}/unread`);
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      await page.waitForURL(`${feed}/all`);
+      await story.waitFor();
+      await page.keyboard.press("1");
+      await page.locator(".mode-magazine").waitFor();
+      expect(page.url()).toBe(`${feed}/unread`);
+      await story.waitFor({ state: "detached" });
+      await page.keyboard.press("2");
+      await story.waitFor();
+      await page.getByRole("button", { name: "2 Unread", exact: true }).click();
+      await page.waitForURL(`${feed}/unread`);
+      await story.waitFor({ state: "detached" });
+      await page.keyboard.press("1");
+      await page.locator(".mode-magazine").waitFor();
+      await page.getByRole("button", { name: "All articles", exact: true }).click();
+      await story.waitFor();
+      await page.keyboard.press("2");
+      await page.waitForURL(`${feed}/unread`);
+      await story.waitFor({ state: "detached" });
+      await page.goto(origin);
+      await page.waitForURL("**/articles/unread");
+      await page.getByRole("button", { name: "Grouped view", pressed: true }).waitFor();
+      await page.keyboard.press("1");
+      await page.waitForURL("**/articles/all");
+      await page.goto(origin);
+      await page.waitForURL("**/articles/all");
+      await page.goto(`${feed}/unread`);
+      await page.getByRole("button", { name: "2 Unread", pressed: true }).waitFor();
+    } finally {
+      await device.close();
+    }
+  });
+
+  it("opens all saved stories from a grouped feed without mixing in unsaved stories", async () => {
+    const { feed } = seedReaderBacklog(database, "Saved issues", 4);
+    const { articles } = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" });
+    const saved = articles.slice(1);
+    for (const article of saved) {
+      database.articles.updateArticleState(1, article.id, { isSaved: true });
+    }
+    const device = await otherDevice();
+    const page = await device.newPage();
+    page.setDefaultTimeout(5000);
+    try {
+      await page.goto("/articles/saved?q=Saved+issues");
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      const headlines = () => page.locator(".mode-grouped .article-list-title").allTextContents();
+      await expect.poll(headlines).toHaveLength(2);
+      await page.getByRole("heading", { name: feed.title }).getByRole("button").click();
+      await expect
+        .poll(async () => (await headlines()).sort())
+        .toEqual(saved.map((article) => article.title));
+    } finally {
+      await device.close();
+    }
+  });
+
+  it("keeps the newest two stories together after a delivery and opens the complete feed", async () => {
+    const folder = database.folders.createFolder(1, { name: "Reading stack" });
+    const first = seedReaderBacklog(database, "Journal", 4);
+    const second = seedReaderBacklog(database, "Dispatch", 3);
+    for (const { feed } of [first, second]) {
+      database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
+    }
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    const headlines = () => page.locator(".mode-grouped .article-list-title").allTextContents();
+    try {
+      const connected = page.waitForResponse((response) =>
+        response.url().includes("/api/refresh/events"),
+      );
+      await page.goto(`${origin}folders/${folder.id}/all`);
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      await connected;
+      await expect
+        .poll(headlines)
+        .toEqual(["Dispatch 0000", "Dispatch 0001", "Journal 0000", "Journal 0001"]);
+
+      await page.getByRole("button", { name: "Open Dispatch 0000", exact: true }).click();
+      await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
+      await page.goBack();
+      await page.getByRole("heading", { name: "Dispatch" }).waitFor();
+      const renamed = await context.request.patch(`/api/feeds/${second.feed.id}`, {
+        data: { title: "News desk" },
+      });
+      expect(renamed.status()).toBe(200);
+      await page.getByRole("heading", { name: "News desk", exact: true }).waitFor();
+
+      database.feeds.updateFeed(1, first.feed.id, { paused: false });
+      const [issue] = first.articles;
+      if (!issue) throw new Error("Missing journal issue");
+      database.feeds.completeSourceRefresh(first.sourceId, {
+        ...first.refresh,
+        parsed: {
+          title: first.feed.title,
+          siteUrl: null,
+          articles: [
+            {
+              ...issue,
+              externalId: "latest",
+              url: "https://example.test/journal/latest",
+              title: "Latest issue",
+              publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
+            },
+          ],
+        },
+      });
+      const response = await context.request.patch(`/api/feeds/${first.feed.id}`, {
+        data: { title: "New Journal" },
+      });
+      expect(response.status()).toBe(200);
+      await expect
+        .poll(headlines)
+        .toEqual(["Latest issue", "Journal 0000", "Dispatch 0000", "Dispatch 0001"]);
+      await page.getByRole("heading", { name: "New Journal" }).getByRole("button").click();
+      await page.waitForURL(`**/feeds/${first.feed.id}/all`);
+      await expect.poll(headlines).toEqual(["Latest issue", ...first.articles.map((a) => a.title)]);
+    } finally {
+      await page.close();
     }
   });
 });

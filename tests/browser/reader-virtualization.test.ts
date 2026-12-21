@@ -15,6 +15,35 @@ import {
 } from "./reader-browser-fixture.js";
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+  it("keeps grouped stories unread when scrolling even with automatic reading enabled", async () => {
+    const sample = seedReaderBacklog(database, "Scroll past the feed name", 3);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      const first = page.locator(".mode-grouped .virtual-article-row").first();
+      const headline = await first.locator(".article-list-item").boundingBox();
+      const list = await surface(page).boundingBox();
+      if (!headline || !list) throw new Error("Missing grouped article");
+      const id = Number(await first.getAttribute("data-article-id"));
+      const read = () => database.articles.getArticle(1, id)?.isRead;
+      await page.mouse.move(list.x + list.width / 2, list.y + 200);
+      await page.mouse.wheel(0, headline.y - list.y);
+      await page.waitForTimeout(400);
+      expect(read()).toBe(false);
+      await page.mouse.wheel(0, headline.height + 5);
+      await expect
+        .poll(() => surface(page).evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(headline.y + headline.height - list.y);
+      await page.waitForTimeout(400);
+      expect(read()).toBe(false);
+      await first.locator(".list-read-button").click();
+      await expect.poll(read).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
   for (const mode of ["magazine", "expanded"] as const) {
     for (const count of [1, 3]) {
       it.each([true, false])(

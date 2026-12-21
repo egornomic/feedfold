@@ -16,35 +16,110 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-describe("folder article sorting", () => {
-  it("pages long posts without splitting an article or skipping the next one", async () => {
+describe("grouped articles", () => {
+  it("uses each feed's direction for its first matching pair and keeps the full feed accessible", async () => {
+    const db = new AppDatabase(":memory:");
+    const auth = new AuthService(db.auth);
+    const reader = await auth.register("reader", "reader-password");
+    if (!reader) throw new Error("Missing reader");
+    const { app, close } = await createTestApp(db, auth);
+    cleanups.push(() => db.close(), close);
+    const id = reader.user.id;
+    const { feed: busy } = seedReaderBacklog(db, "Busy", 135);
+    const { feed: quiet } = seedReaderBacklog(db, "Quiet", 3);
+    db.connection
+      .prepare("UPDATE articles SET published_at = '2025-01-01T00:00:00.000Z' WHERE source_id = ?")
+      .run(db.feeds.sourceIdForFeed(quiet.id));
+    db.feeds.updateFeed(id, busy.id, { sortDirection: "oldest" });
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/articles?state=all&groupBy=feed&limit=100",
+      headers: { cookie: `feedfold_session=${reader.token}` },
+    });
+    expect(response.statusCode).toBe(200);
+    const page = response.json<ArticlePage>();
+    expect(page.articles.map((item) => item.feedId)).toEqual([
+      busy.id,
+      busy.id,
+      quiet.id,
+      quiet.id,
+    ]);
+    expect(page.articles.slice(0, 2).map((item) => item.title)).toEqual(["Busy 0134", "Busy 0133"]);
+    expect(page.nextCursor).toBeNull();
+    const query = { groupBy: "feed", state: "all" } as const;
+    const single = db.articles.listArticlePage(id, { ...query, feedId: busy.id });
+    expect(single.articles).toHaveLength(135);
+    expect(single.articles[0]?.title).toBe("Busy 0134");
+    const search = db.articles.listArticlePage(id, { ...query, search: "Busy 011" });
+    expect(search.articles.map((item) => item.title)).toEqual(["Busy 0119", "Busy 0118"]);
+  });
+
+  it("continues a split pair without repeating a feed when the previous page is read", async () => {
     const db = new AppDatabase(":memory:");
     cleanups.push(() => db.close());
-    const account = await new AuthService(db.auth).register("reader", "reader-password");
-    if (!account) throw new Error("Missing reader");
-    const {
-      user: { id },
-    } = account;
-    const { feed } = seedReaderBacklog(db, "Newsletters", 4);
-    const post = `<p>${"Reading ".repeat(12000)}</p>`;
-    db.connection.prepare("UPDATE articles SET feed_content_html = ?").run(post);
-    const query = { feedId: feed.id, state: "all", limit: 4 } as const;
-    const list = db.articles.listArticlePage(id, query);
-    const expanded = { ...query, includeContent: true };
-    const first = db.articles.listArticlePage(id, expanded);
-    expect(first.articles.map((a) => a.feedContentHtml)).toEqual([post, post]);
-    if (!first.nextCursor) throw new Error("Missing continuation");
-    const next = db.articles.listArticlePage(id, { ...expanded, cursor: first.nextCursor });
-    expect(next.nextCursor).toBeNull();
-    expect([...first.articles, ...next.articles].map((a) => a.id)).toEqual(
-      list.articles.map((a) => a.id),
-    );
-    const [target] = next.articles;
-    if (!target) throw new Error("Missing linked article");
-    const linked = db.articles.listArticlePage(id, { ...expanded, anchorId: target.id });
-    expect(linked.articles).toHaveLength(4);
-    expect(linked.anchorIndex).toBe(2);
+    const reader = await new AuthService(db.auth).register("reader", "reader-password");
+    if (!reader) throw new Error("Missing reader");
+    const id = reader.user.id;
+    for (const name of ["A", "B", "C", "D"]) seedReaderBacklog(db, name, 5);
+    const query = { groupBy: "feed", state: "unread" } as const;
+    const initial = db.articles.listArticlePage(id, query);
+    const expected = initial.articles.map((article) => article.id);
+    expect(expected).toHaveLength(8);
+    const seen: number[] = [];
+    let cursor: string | undefined;
+    do {
+      const { articles, nextCursor } = db.articles.listArticlePage(id, {
+        ...query,
+        limit: 3,
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const article of articles) {
+        seen.push(article.id);
+        db.articles.updateArticleState(id, article.id, { isRead: true });
+      }
+      cursor = nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen).toEqual(expected);
   });
+});
+
+describe("folder article sorting", () => {
+  it.each(["feed", "grouped"])(
+    "pages long posts without splitting or skipping articles in a %s list",
+    async (view) => {
+      const db = new AppDatabase(":memory:");
+      cleanups.push(() => db.close());
+      const account = await new AuthService(db.auth).register("reader", "reader-password");
+      if (!account) throw new Error("Missing reader");
+      const {
+        user: { id },
+      } = account;
+      const { feed } = seedReaderBacklog(db, "Newsletters", 4);
+      if (view === "grouped") seedReaderBacklog(db, "Reports", 2);
+      const post = `<p>${"Reading ".repeat(12000)}</p>`;
+      db.connection.prepare("UPDATE articles SET feed_content_html = ?").run(post);
+      const query = {
+        ...(view === "grouped" ? { groupBy: "feed" as const } : { feedId: feed.id }),
+        state: "all",
+        limit: 4,
+      } as const;
+      const list = db.articles.listArticlePage(id, query);
+      const expanded = { ...query, includeContent: true };
+      const first = db.articles.listArticlePage(id, expanded);
+      expect(first.articles.map((a) => a.feedContentHtml)).toEqual([post, post]);
+      if (!first.nextCursor) throw new Error("Missing continuation");
+      const next = db.articles.listArticlePage(id, { ...expanded, cursor: first.nextCursor });
+      expect(next.nextCursor).toBeNull();
+      expect([...first.articles, ...next.articles].map((a) => a.id)).toEqual(
+        list.articles.map((a) => a.id),
+      );
+      const [target] = next.articles;
+      if (!target) throw new Error("Missing linked article");
+      const linked = db.articles.listArticlePage(id, { ...expanded, anchorId: target.id });
+      expect(linked.articles).toHaveLength(4);
+      expect(linked.anchorIndex).toBe(2);
+    },
+  );
 
   const modes = ["chronological", "balanced"] as const;
   it.each(modes)("pages through 300 folders over HTTP in %s order", async (ordering) => {
@@ -137,10 +212,21 @@ describe("folder article sorting", () => {
     const titles = (page: ArticlePage) => page.articles.map((article) => article.title);
     const blogs = () =>
       titles(db.articles.listArticlePage(user, { state: "all", folderId: parent.id }));
+    const grouped = (folderId?: number) =>
+      titles(
+        db.articles.listArticlePage(user, {
+          state: "all",
+          groupBy: "feed",
+          ...(folderId ? { folderId } : {}),
+        }),
+      );
+    db.settings.updateSettings(user, { ordering: "chronological" });
     expect(blogs()).toEqual(["Busy0", "Busy1", "Busy2", "Weekly0", "Weekly1"]);
+    expect(grouped(parent.id)).toEqual(["Busy0", "Busy1", "Weekly0", "Weekly1"]);
     db.settings.updateSettings(user, { ordering: "balanced" });
     // A weekly post from 18 hours ago wins its round. Last week's post does not.
     expect(blogs()).toEqual(["Weekly0", "Busy0", "Busy1", "Weekly1", "Busy2"]);
+    expect(grouped()).toEqual(["Weekly0", "Weekly1", "Other0", "Other1", "Busy0", "Busy1"]);
     const all = db.articles.listArticlePage(user, { state: "unread" });
     expect(titles(all)).toEqual([
       "Weekly0",
@@ -174,9 +260,11 @@ describe("folder article sorting", () => {
 
     db.settings.updateSettings(user, { ordering: "chronological", sortDirection: "oldest" });
     expect(blogs()).toEqual(["Weekly1", "Weekly0", "Busy2", "Busy1", "Busy0"]);
+    expect(grouped(parent.id)).toEqual(["Weekly1", "Weekly0", "Busy2", "Busy1"]);
     db.folders.updateFolder(user, parent.id, { ordering: "balanced", sortDirection: "newest" });
     db.feeds.updateFeed(user, busy, { sortDirection: "oldest" });
     expect(blogs()).toEqual(["Weekly0", "Busy2", "Busy1", "Weekly1", "Busy0"]);
+    expect(grouped(parent.id)).toEqual(["Weekly0", "Weekly1", "Busy2", "Busy1"]);
     expect(
       titles(db.articles.listArticlePage(user, { state: "all" })).filter((title) =>
         title.startsWith("Busy"),
@@ -208,6 +296,7 @@ describe("folder article sorting", () => {
     const setCookie = registration.headers["set-cookie"];
     const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
     expect(registration.statusCode).toBe(201);
+    expect(database.settings.getSettings(1).ordering).toBe("balanced");
     expect(cookie).toBeTruthy();
     const request = (options: InjectOptions) =>
       app.inject({ ...options, headers: { ...options.headers, cookie } });

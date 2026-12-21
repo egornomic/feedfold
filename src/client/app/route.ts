@@ -16,6 +16,7 @@ import {
     type ReaderRoute,
 } from "../../shared/app-routes";
 import type { ArticleState } from "../../shared/types";
+import type { ArticleFilter } from "../features/reader/reader-preferences";
 
 interface AppHistoryState {
     feedfold?: true;
@@ -89,14 +90,24 @@ export interface AppRouteController {
     current: () => AppRoute;
 }
 
-export function useAppRoute(basePath: string): AppRouteController {
-    const initialRoute = useRef(
-        parseAppRoute(
-            window.location.pathname,
-            window.location.search,
-            basePath,
-        ),
-    ).current;
+export function startupRoute(
+    basePath: string,
+    filter: ArticleFilter,
+): AppRoute {
+    const route = parseAppRoute(
+        window.location.pathname,
+        window.location.search,
+        basePath,
+    );
+    // Explicit article, feed and folder links already specify their filter.
+    return route === DEFAULT_READER_ROUTE ? { ...route, state: filter } : route;
+}
+
+export function useAppRoute(
+    basePath: string,
+    filter: ArticleFilter,
+): AppRouteController {
+    const [initialRoute] = useState(() => startupRoute(basePath, filter));
     const initialArticleReturnRoute = useRef(
         initialRoute.kind === "article"
             ? readerRouteFromReturnPath(historyState().returnTo, basePath)
@@ -110,7 +121,7 @@ export function useAppRoute(basePath: string): AppRouteController {
                     ...DEFAULT_READER_ROUTE,
                     state: "all",
                 })
-              : DEFAULT_READER_ROUTE,
+              : { ...DEFAULT_READER_ROUTE, state: filter },
     ).current;
     const [route, setRoute] = useState<AppRoute>(initialRoute);
     const [pending, startTransition] = useTransition();
@@ -174,11 +185,7 @@ export function useAppRoute(basePath: string): AppRouteController {
     );
 
     useEffect(() => {
-        const parsed = parseAppRoute(
-            window.location.pathname,
-            window.location.search,
-            basePath,
-        );
+        const parsed = startupRoute(basePath, filter);
         const url = new URL(routeUrl(parsed, basePath), window.location.origin);
         if (parsed.kind === "settings" && parsed.category === "feeds") {
             const result = new URLSearchParams(window.location.search).get(
@@ -198,17 +205,11 @@ export function useAppRoute(basePath: string): AppRouteController {
             `${url.pathname}${url.search}`,
         );
         const restoreRoute = () => {
-            applyRoute(
-                parseAppRoute(
-                    window.location.pathname,
-                    window.location.search,
-                    basePath,
-                ),
-            );
+            applyRoute(startupRoute(basePath, filter));
         };
         window.addEventListener("popstate", restoreRoute);
         return () => window.removeEventListener("popstate", restoreRoute);
-    }, [applyRoute, basePath]);
+    }, [applyRoute, basePath, filter]);
 
     const readerRoute = useMemo(() => {
         void historyRevision;
@@ -227,10 +228,15 @@ export function useAppRoute(basePath: string): AppRouteController {
     const setArticleContext = useCallback(
         (nextReaderRoute: ReaderRoute, articleIndex?: number) => {
             lastReaderRoute.current = nextReaderRoute;
+            const previous = historyState();
+            const returnTo = appRoutePath(nextReaderRoute);
             const nextState: AppHistoryState = {
-                ...historyState(),
+                ...previous,
                 feedfold: true,
-                returnTo: appRoutePath(nextReaderRoute),
+                returnTo,
+                returnsWithBack:
+                    previous.returnsWithBack === true &&
+                    previous.returnTo === returnTo,
                 ...(articleIndex === undefined ? {} : { articleIndex }),
             };
             window.history.replaceState(nextState, "");

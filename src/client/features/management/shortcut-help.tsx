@@ -4,6 +4,7 @@ import { Kbd } from "../../ui/controls";
 import { Modal } from "../../ui/dialog";
 import type { AnimationOrigin } from "../../ui/motion";
 import { jumpShortcut } from "../navigation/jump";
+import { readingViews } from "../reader/reading-views";
 import "./shortcut-help.css";
 
 const shortcuts = [
@@ -21,8 +22,9 @@ const shortcuts = [
     ["Shift R", "Refresh all feeds"],
     ["[", "Decrease article text size"],
     ["]", "Increase article text size"],
-    ["1", "Magazine view"],
-    ["2", "Expanded view"],
+    ...readingViews.map(
+        ({ shortcut, label }) => [shortcut, `${label} view`] as const,
+    ),
     ["?", "Show shortcut reference"],
 ] as const;
 
