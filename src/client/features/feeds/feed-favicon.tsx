@@ -8,13 +8,15 @@ const feedTitleSegmenter = new Intl.Segmenter(undefined, {
 export function FeedFavicon({
     title,
     sourceUrl,
+    iconUrl,
 }: {
     title: string;
-    sourceUrl: string | undefined;
+    sourceUrl?: string | undefined;
+    iconUrl?: string;
 }) {
-    const faviconUrl = sourceUrl
-        ? new URL("/favicon.ico", sourceUrl).toString()
-        : null;
+    const faviconUrl =
+        iconUrl ??
+        (sourceUrl ? new URL("/favicon.ico", sourceUrl).toString() : null);
     const [failedFavicon, setFailedFavicon] = useState<string | null>(null);
     const firstGrapheme = feedTitleSegmenter
         .segment(title.trim())

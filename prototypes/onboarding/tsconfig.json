@@ -1,5 +1,0 @@
-{
-  "extends": "../../tsconfig.json",
-  "compilerOptions": { "types": ["node", "vite/client"] },
-  "include": ["*.tsx", "*.ts", "../../src/server/parse-srcset.d.ts"]
-}

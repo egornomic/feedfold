@@ -2,57 +2,49 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import {
   finishOnboarding,
-  nextOnboardingStep,
-  type OnboardingStep,
-  onboardingStep,
-  previousOnboardingStep,
-  saveOnboardingStep,
+  onboardingFeedKey,
+  onboardingSource,
+  saveOnboardingSource,
 } from "../../src/client/features/auth/onboarding-state.js";
 import { exposeBrowserGlobals } from "./react-harness.js";
 
 describe("onboarding source selection", () => {
-  it("keeps setup progress separate for each account and clears it when finished", () => {
+  it("resumes the selected source per account until that reader finishes setup", () => {
     const browser = new JSDOM("", { url: "https://feedfold.test" });
     const restore = exposeBrowserGlobals(browser.window);
     try {
-      expect(onboardingStep("new-reader")).toBeNull();
-      saveOnboardingStep("new-reader", "feeds");
-      saveOnboardingStep("other-reader", "x");
-      expect(onboardingStep("new-reader")).toBe("feeds");
-      saveOnboardingStep("new-reader", "youtube");
-      expect(onboardingStep("new-reader")).toBe("youtube");
-      saveOnboardingStep("new-reader", "youtube-manual");
-      expect(onboardingStep("new-reader")).toBe("youtube-manual");
+      expect(onboardingSource("new-reader")).toBeNull();
+      saveOnboardingSource("other-reader", "x");
+      for (const source of ["rss", "telegram", "x", "youtube"] as const) {
+        saveOnboardingSource("new-reader", source);
+        expect(onboardingSource("new-reader")).toBe(source);
+      }
       finishOnboarding("new-reader");
-      expect(onboardingStep("new-reader")).toBeNull();
-      expect(onboardingStep("other-reader")).toBe("x");
+      expect(onboardingSource("new-reader")).toBeNull();
+      expect(onboardingSource("other-reader")).toBe("x");
     } finally {
       restore();
       browser.window.close();
     }
   });
 
-  it("continues through the main steps without opening manual channel selection", () => {
-    const visited: OnboardingStep[] = [];
-    let step: OnboardingStep | null = "feeds";
-    while (step) {
-      visited.push(step);
-      step = nextOnboardingStep(step);
-    }
-    expect(visited).toEqual(["feeds", "youtube", "x"]);
-    for (let index = visited.length - 1; index > 0; index--) {
-      expect(previousOnboardingStep(visited[index] as OnboardingStep)).toBe(visited[index - 1]);
-    }
+  it.each([
+    ["https://x.com/NASA", "https://x.com/nasa/rss"],
+    ["https://t.me/Telegram", "https://t.me/s/telegram"],
+  ])("recognizes %s when already subscribed with a different spelling", (profile, feed) => {
+    expect(onboardingFeedKey(profile)).toBe(onboardingFeedKey(feed));
   });
 
-  it("lets manual channel selection continue to X or go back to the YouTube choices", () => {
-    expect(nextOnboardingStep("youtube-manual")).toBe("x");
-    expect(previousOnboardingStep("youtube-manual")).toBe("youtube");
-  });
-
-  it("returns to the YouTube choices after skipping YouTube", () => {
-    const next = nextOnboardingStep("youtube");
-    expect(next).toBe("x");
-    expect(previousOnboardingStep(next as OnboardingStep)).toBe("youtube");
+  it("keeps channels, profiles and case-sensitive feed addresses distinct", () => {
+    const feeds = [
+      "https://www.nasa.gov/feed/",
+      "https://x.com/NASA",
+      "https://x.com/NASA/media",
+      "https://www.youtube.com/feeds/videos.xml?channel_id=UCAb",
+      "https://www.youtube.com/feeds/videos.xml?channel_id=UCab",
+      "https://example.com/Research",
+      "https://example.com/research",
+    ];
+    expect(new Set(feeds.map(onboardingFeedKey)).size).toBe(feeds.length);
   });
 });

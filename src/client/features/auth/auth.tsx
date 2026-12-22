@@ -27,7 +27,7 @@ import { BrandIdentity } from "../../ui/brand.js";
 import { Modal, useDialog } from "../../ui/dialog.js";
 import type { AnimationOrigin } from "../../ui/motion.js";
 import { Onboarding } from "./onboarding.js";
-import { finishOnboarding, saveOnboardingStep } from "./onboarding-state.js";
+import { finishOnboarding, saveOnboardingSource } from "./onboarding-state.js";
 
 export function SessionLoading() {
     return (
@@ -178,7 +178,7 @@ export function LoginDialog({
             window.history.replaceState(null, "", appUrl("/"));
         }
         if (created) {
-            saveOnboardingStep(user.id, "feeds");
+            saveOnboardingSource(user.id, "rss");
             setPassword("");
             setStage({ kind: "onboarding", user });
         } else {

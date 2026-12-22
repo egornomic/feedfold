@@ -1,11 +1,13 @@
 import { JSDOM } from "jsdom";
-import { telegramPostIdentity, telegramUrlPath } from "../shared/telegram.js";
+import {
+    telegramChannelName,
+    telegramPostIdentity,
+} from "../shared/telegram.js";
 import { firstSafeImageUrl } from "./article-image.js";
 import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
 import { plainText } from "./feed-parser.js";
 
 const TELEGRAM_HOST = "t.me";
-const CHANNEL_NAME = /^[a-zA-Z0-9_]{5,32}$/;
 const POST_ID = /^\d+$/;
 
 export interface TelegramChannelUrls {
@@ -14,17 +16,8 @@ export interface TelegramChannelUrls {
 }
 
 export function telegramChannelUrls(value: string): TelegramChannelUrls | null {
-    const path = telegramUrlPath(value);
-    if (!path) {
-        return null;
-    }
-    const channel =
-        path.length === 1
-            ? path[0]
-            : path.length === 2 && path[0] === "s"
-              ? path[1]
-              : null;
-    if (!channel || !CHANNEL_NAME.test(channel)) {
+    const channel = telegramChannelName(value);
+    if (!channel) {
         return null;
     }
     return {

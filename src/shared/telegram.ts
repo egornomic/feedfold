@@ -22,6 +22,20 @@ export function telegramUrlPath(value: string | null): string[] | null {
     }
 }
 
+export function telegramChannelName(value: string): string | null {
+    const path = telegramUrlPath(value);
+    if (!path) {
+        return null;
+    }
+    const channel =
+        path.length === 1
+            ? path[0]
+            : path.length === 2 && path[0] === "s"
+              ? path[1]
+              : null;
+    return channel && CHANNEL_NAME.test(channel) ? channel : null;
+}
+
 export function telegramPostIdentity(
     value: string | null,
 ): TelegramPostIdentity | null {
