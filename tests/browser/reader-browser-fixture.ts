@@ -125,6 +125,13 @@ beforeAll(async () => {
     const page = await open("magazine");
     await page.close();
   }
+  const settings = desktop ? await desktop.firstWindow() : await context.newPage();
+  await settings.goto(`${origin}settings`);
+  const counts = settings.getByRole("switch", { name: "Show unread counts" });
+  expect(await counts.getAttribute("aria-checked")).toBe("false");
+  await counts.click();
+  if (desktop) await settings.goto(origin);
+  else await settings.close();
 }, 30_000);
 
 afterAll(async () => {
