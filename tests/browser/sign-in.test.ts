@@ -58,28 +58,28 @@ it("saves suggestions from each selected source and resumes setup after a reload
     await register(page, "mixed-reader");
     const website = page.getByRole("textbox", { name: "Website or feed URL" });
     await website.fill("example.com");
-    await button("Add NASA").click();
+    await button("Add Dynomight").click();
     await button("YouTube channel").click();
-    await button("Add Kurzgesagt").click();
+    await button("Add Colin Furze").click();
     await button("Telegram channel").click();
-    await button("Add Telegram News").click();
+    await button("Add Circuitry Passion").click();
     await button("X profile").click();
-    await button("Add NASA").press("Enter");
+    await button("Add Naval Ravikant").press("Enter");
     await button("4 feeds added").waitFor();
-    await expect.poll(() => button("Remove NASA").isEnabled()).toBe(true);
+    await expect.poll(() => button("Remove Naval Ravikant").isEnabled()).toBe(true);
     await page.keyboard.press("Enter");
     await button("3 feeds added").waitFor();
-    await button("Add NASA").click();
+    await button("Add Naval Ravikant").click();
     await button("4 feeds added").waitFor();
     await button("Website or feed").click();
     expect(await website.inputValue()).toBe("example.com");
-    await button("Remove NASA").click();
+    await button("Remove Dynomight").click();
     await button("3 feeds added").waitFor();
     await button("Telegram channel").click();
     await page.reload();
-    await button("Remove Telegram News").waitFor();
+    await button("Remove Circuitry Passion").waitFor();
     await button("3 feeds added").click();
-    await button("Remove Kurzgesagt from youtube.com").click();
+    await button("Remove Colin Furze from youtube.com").click();
     await button("2 feeds added").click();
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
@@ -90,7 +90,7 @@ it("saves suggestions from each selected source and resumes setup after a reload
       mimeType: "application/xml",
       buffer: Buffer.from(`<opml version="2.0"><body>
         <outline text="Reading"><outline text="Blog" xmlUrl="https://example.test/blog.xml"/></outline>
-        <outline text="Telegram" xmlUrl="https://t.me/telegram"/>
+        <outline text="Telegram" xmlUrl="https://t.me/circuitry_passion"/>
         <outline text="Unavailable" xmlUrl="ftp://example.test/feed"/>
       </body></opml>`),
     });
@@ -104,8 +104,8 @@ it("saves suggestions from each selected source and resumes setup after a reload
     const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
     expect(data.feeds.map((feed) => feed.feedUrl).sort()).toEqual([
       "https://example.test/blog.xml",
-      "https://t.me/telegram",
-      "https://x.com/NASA/rss",
+      "https://t.me/circuitry_passion",
+      "https://x.com/naval/rss",
     ]);
     const imported = data.feeds.find((feed) => feed.title === "Blog");
     expect(data.folders.find((folder) => folder.id === imported?.folderId)?.name).toBe("Reading");

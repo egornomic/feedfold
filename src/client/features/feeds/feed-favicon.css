@@ -38,6 +38,9 @@
 
 :root:not([data-theme="light"])
     .feed-favicon
-    img[src="https://github.com/favicon.ico"] {
+    img:is(
+        [src="https://github.com/favicon.ico"],
+        [src="https://ciechanow.ski/favicon.ico"]
+    ) {
     filter: invert(1);
 }

@@ -498,6 +498,16 @@ body:has(.onboarding-dialog) .homepage {
 }
 
 @media (max-width: 359px) {
+    .onboarding-suggestions li > div {
+        min-height: calc(
+            2 *
+            var(--leading-compact) *
+            var(--type-body) +
+            1lh +
+            var(--space-2)
+        );
+    }
+
     .onboarding-youtube {
         grid-template-columns: var(--control-size-touch) auto;
     }

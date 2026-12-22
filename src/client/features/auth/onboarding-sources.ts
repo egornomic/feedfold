@@ -16,13 +16,11 @@ interface Source {
     suggestions: Suggestion[];
 }
 
-const nasaIcon =
-    "https://www.nasa.gov/wp-content/plugins/nasa-hds-core-setup/assets/favicons/favicon-96x96.png";
-
-function youtubeChannel(id: string) {
+function youtubeChannel(handle: string, id: string, avatar: string) {
     return {
         feedUrl: `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`,
-        siteUrl: `https://www.youtube.com/channel/${id}`,
+        siteUrl: feedSourceUrl("youtube", handle),
+        iconUrl: `https://yt3.googleusercontent.com/ytc/${avatar}=s88-c-k-c0x00ffffff-no-rj`,
     };
 }
 
@@ -35,9 +33,13 @@ function telegramChannel(handle: string) {
     };
 }
 
-function xProfile(handle: string) {
+function xProfile(handle: string, avatar: string) {
     const url = feedSourceUrl("x", handle);
-    return { feedUrl: url, siteUrl: url };
+    return {
+        feedUrl: url,
+        siteUrl: url,
+        iconUrl: `https://pbs.twimg.com/profile_images/${avatar}_bigger.jpg`,
+    };
 }
 
 export const onboardingSources: Record<AddFeedSourceType, Source> = {
@@ -47,26 +49,26 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
         heading: "Suggested feeds",
         suggestions: [
             {
-                title: "Hacker News",
-                topic: "Technology and independent projects",
-                feedUrl: "https://hnrss.org/frontpage",
-                siteUrl: "https://news.ycombinator.com/",
-                iconUrl: "https://news.ycombinator.com/y18.svg",
+                title: "Dynomight",
+                topic: "Data, science and everyday puzzles",
+                feedUrl: "https://dynomight.net/feed.xml",
+                siteUrl: "https://dynomight.net/",
+                iconUrl: "https://dynomight.net/favicon.png",
             },
             {
-                title: "Ars Technica",
-                topic: "Science, technology and policy",
-                feedUrl: "https://feeds.arstechnica.com/arstechnica/index",
-                siteUrl: "https://arstechnica.com/",
+                title: "Bartosz Ciechanowski",
+                topic: "Interactive essays on how things work",
+                feedUrl: "https://ciechanow.ski/atom.xml",
+                siteUrl: "https://ciechanow.ski/",
+                iconUrl: "https://ciechanow.ski/favicon.ico",
+            },
+            {
+                title: "Schneier on Security",
+                topic: "Privacy, security and public policy",
+                feedUrl: "https://www.schneier.com/feed/",
+                siteUrl: "https://www.schneier.com/",
                 iconUrl:
-                    "https://cdn.arstechnica.net/wp-content/uploads/2016/10/cropped-ars-logo-512_480-60x60.png",
-            },
-            {
-                title: "NASA",
-                topic: "Space exploration and discoveries",
-                feedUrl: "https://www.nasa.gov/feed/",
-                siteUrl: "https://www.nasa.gov/",
-                iconUrl: nasaIcon,
+                    "https://www.schneier.com/wp-content/uploads/2020/06/cropped-favicon-1-192x192.png",
             },
         ],
     },
@@ -76,22 +78,31 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
         heading: "Suggested channels",
         suggestions: [
             {
-                title: "Veritasium",
-                topic: "Science experiments and engineering",
-                ...youtubeChannel("UCHnyfMqiRRG1u-2MsSQLbXA"),
-                iconUrl: "https://www.veritasium.com/favicon.ico",
+                title: "Baumgartner Restoration",
+                topic: "Fine art conservation",
+                ...youtubeChannel(
+                    "BaumgartnerRestoration",
+                    "UCvZe6ZCbF9xgbbbdkiodPKQ",
+                    "AIdro_kURERXGW-CCCJMZvxZqvuqfifpqQgltNzRJOE-_4r5Pw",
+                ),
             },
             {
-                title: "Kurzgesagt",
-                topic: "Animated explanations of life and space",
-                ...youtubeChannel("UCsXVk37bltHxD1rDPwtNM8Q"),
-                iconUrl: "https://kurzgesagt.org/duck-favicon.png",
+                title: "Colin Furze",
+                topic: "Inventions and secret tunnels",
+                ...youtubeChannel(
+                    "colinfurze",
+                    "UCp68_FLety0O-n9QU6phsgw",
+                    "AIdro_nx0_jjIdix_fYOdMrts1Qk3GsxLzurlxZecRi93qEw-js",
+                ),
             },
             {
-                title: "NASA",
-                topic: "Rocket launches and mission updates",
-                ...youtubeChannel("UCLA_DiR1FfKNvjuUpBHmylQ"),
-                iconUrl: nasaIcon,
+                title: "Mortismal Gaming",
+                topic: "RPG reviews after 100% completion",
+                ...youtubeChannel(
+                    "MortismalGaming",
+                    "UCEQ7KR9enYdQsB6kcMnw0NA",
+                    "AIdro_n4ZPhOeF8KQ0OPuzkUdjTlnveQk9FPX0cxELz_bo6Dlrs",
+                ),
             },
         ],
     },
@@ -101,19 +112,19 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
         heading: "Suggested Telegram channels",
         suggestions: [
             {
-                title: "Telegram News",
-                topic: "@telegram · New features and updates",
-                ...telegramChannel("telegram"),
+                title: "Circuitry Passion",
+                topic: "DIY synths and vintage electronics",
+                ...telegramChannel("circuitry_passion"),
             },
             {
-                title: "Science",
-                topic: "@science · Physics, space and technology",
-                ...telegramChannel("science"),
+                title: "Dagmawi Babi",
+                topic: "Software and hardware experiments",
+                ...telegramChannel("dagmawi_babi"),
             },
             {
-                title: "Pavel Durov",
-                topic: "@durov · Notes from Telegram’s founder",
-                ...telegramChannel("durov"),
+                title: "GameDev Pulse",
+                topic: "Indie games and developer tools",
+                ...telegramChannel("GameDev"),
             },
         ],
     },
@@ -123,23 +134,19 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
         heading: "Suggested X profiles",
         suggestions: [
             {
-                title: "NASA",
-                topic: "@NASA · Space and exploration",
-                ...xProfile("NASA"),
-                iconUrl: nasaIcon,
+                title: "Naval Ravikant",
+                topic: "@naval · Wealth and philosophy",
+                ...xProfile("naval", "1256841238298292232/ycqwaMI2"),
             },
             {
-                title: "The Verge",
-                topic: "@verge · Technology and culture",
-                ...xProfile("verge"),
-                iconUrl:
-                    "https://www.theverge.com/static-assets/icons/favicon-96x96.png",
+                title: "Mitchell Hashimoto",
+                topic: "@mitchellh · Building Ghostty",
+                ...xProfile("mitchellh", "2082830624415698944/bRo7PB2S"),
             },
             {
-                title: "GitHub",
-                topic: "@github · Open source and developer news",
-                ...xProfile("github"),
-                iconUrl: "https://github.com/favicon.ico",
+                title: "John Carmack",
+                topic: "@ID_AA_Carmack · Games and AI",
+                ...xProfile("ID_AA_Carmack", "1560764938083352577/B1X3m4NN"),
             },
         ],
     },
