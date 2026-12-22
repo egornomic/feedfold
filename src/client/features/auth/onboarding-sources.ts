@@ -140,7 +140,7 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
             },
             {
                 title: "Mitchell Hashimoto",
-                topic: "@mitchellh · Building Ghostty",
+                topic: "@mitchellh · Software and open source",
                 ...xProfile("mitchellh", "2082830624415698944/bRo7PB2S"),
             },
             {
