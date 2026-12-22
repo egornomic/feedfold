@@ -38,7 +38,7 @@ beforeAll(async () => {
   database = new AppDatabase(join(directory, "feedfold.db"));
   server = await createTestApp(
     database,
-    new AuthService(database.auth, 20, { registrationMode: "open" }),
+    new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 4 }),
   );
   server.app.get("/delayed-image.svg", async (_request, reply) => {
     if (delayedImage.held)

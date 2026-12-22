@@ -105,9 +105,9 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
         );
       });
       await waitFor(
-        "onboarding to allow the next step",
+        "onboarding to accept subscriptions",
         () =>
-          browser.window.document.querySelector(".onboarding-footer .primary-button:enabled") !==
+          browser.window.document.querySelector(".onboarding-footer .onboarding-import:enabled") !==
           null,
       );
       const initial = await act(() => api.bootstrap());

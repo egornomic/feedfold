@@ -1,37 +1,33 @@
+import type { AddFeedSourceType } from "../../../shared/app-routes.js";
+import { telegramChannelName } from "../../../shared/telegram.js";
+import { xFeedUrl } from "../../../shared/x.js";
 import type { RuleInput } from "../../api/api-contract.js";
-
-export type OnboardingStep = "feeds" | "youtube" | "youtube-manual" | "x";
-
-export function nextOnboardingStep(
-    step: OnboardingStep,
-): OnboardingStep | null {
-    if (step === "feeds") {
-        return "youtube";
-    }
-    return step === "x" ? null : "x";
-}
-
-export function previousOnboardingStep(step: OnboardingStep): OnboardingStep {
-    if (step === "youtube-manual" || step === "x") {
-        return "youtube";
-    }
-    return "feeds";
-}
 
 const storageKey = (userId: string) => `feedfold:onboarding:${userId}`;
 
-export function onboardingStep(userId: string): OnboardingStep | null {
-    const step = window.sessionStorage.getItem(storageKey(userId));
-    return step === "feeds" ||
-        step === "youtube" ||
-        step === "youtube-manual" ||
-        step === "x"
-        ? step
+export function onboardingSource(userId: string): AddFeedSourceType | null {
+    const source = window.sessionStorage.getItem(storageKey(userId));
+    return source === "rss" ||
+        source === "youtube" ||
+        source === "telegram" ||
+        source === "x"
+        ? source
         : null;
 }
 
-export function saveOnboardingStep(userId: string, step: OnboardingStep): void {
-    window.sessionStorage.setItem(storageKey(userId), step);
+export function saveOnboardingSource(
+    userId: string,
+    source: AddFeedSourceType,
+): void {
+    window.sessionStorage.setItem(storageKey(userId), source);
+}
+
+export function onboardingFeedKey(url: string): string {
+    const channel = telegramChannelName(url);
+    if (channel) {
+        return `https://t.me/${channel.toLowerCase()}`;
+    }
+    return xFeedUrl(url)?.toLowerCase() ?? url;
 }
 
 export function finishOnboarding(userId: string): void {

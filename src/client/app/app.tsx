@@ -24,7 +24,7 @@ import {
 } from "../api/query";
 import { SessionLoading } from "../features/auth/auth";
 import { Homepage } from "../features/auth/homepage";
-import { onboardingStep } from "../features/auth/onboarding-state";
+import { onboardingSource } from "../features/auth/onboarding-state";
 import {
     restoreStartupAppearance,
     storedArticleFilter,
@@ -46,7 +46,7 @@ export function App() {
 
 function preloadReader(client: QueryClient, session: Promise<SessionUser>) {
     const startup = api.startupReader?.(session);
-    if (!startup || onboardingStep(startup.accountId)) {
+    if (!startup || onboardingSource(startup.accountId)) {
         return null;
     }
     const { reader, accountId } = startup;
@@ -141,7 +141,7 @@ function Session() {
         );
     }
     const user = session.data;
-    const needsSetup = user && !onboardingComplete && onboardingStep(user.id);
+    const needsSetup = user && !onboardingComplete && onboardingSource(user.id);
     if (!user || needsSetup) {
         return (
             <Homepage

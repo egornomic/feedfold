@@ -1,465 +1,567 @@
-.login-dialog.onboarding-dialog {
-    --onboarding-top: max(var(--space-16), env(safe-area-inset-top, 0));
-    --onboarding-right: max(var(--space-16), env(safe-area-inset-right, 0));
-    --onboarding-bottom: max(var(--space-16), env(safe-area-inset-bottom, 0));
-    --onboarding-left: max(var(--space-16), env(safe-area-inset-left, 0));
-    inset: var(--onboarding-top) var(--onboarding-right)
-        var(--onboarding-bottom) var(--onboarding-left);
-    width: min(
-        560px,
-        calc(100vw - var(--onboarding-left) - var(--onboarding-right))
-    );
-    max-height: min(
-        800px,
-        calc(100dvh - var(--onboarding-top) - var(--onboarding-bottom))
-    );
-    max-width: none;
-    overflow: hidden;
+body:has(.onboarding-dialog) .homepage {
+    visibility: hidden;
 }
 
-.onboarding-dialog .login-panel {
-    padding: var(--space-24) var(--space-32);
-    max-height: inherit;
+.login-dialog.onboarding-dialog {
+    --edge: var(--space-16);
+    --inset: var(--space-32);
+    --top: max(var(--edge), env(safe-area-inset-top, 0px));
+    --right: max(var(--edge), env(safe-area-inset-right, 0px));
+    --bottom: max(var(--edge), env(safe-area-inset-bottom, 0px));
+    --left: max(var(--edge), env(safe-area-inset-left, 0px));
     display: flex;
     flex-direction: column;
+    inset: var(--top) var(--right) var(--bottom) var(--left);
+    width: min(560px, calc(100vw - var(--left) - var(--right)));
+    max-height: min(800px, calc(100dvh - var(--top) - var(--bottom)));
+    overflow: hidden;
+    border: var(--rule);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 16%);
+    transform-origin: center;
+    transition-duration: 200ms;
 }
 
+.onboarding-dialog .login-panel,
 .onboarding {
     display: flex;
     flex-direction: column;
-    flex: 1;
     min-height: 0;
+    padding: 0;
+}
+
+.onboarding .login-topbar {
+    flex: none;
+    height: 70px;
+    padding: var(--space-12) var(--inset) 0;
+}
+
+.onboarding button {
+    border-radius: var(--radius-md);
+    transition: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :root:not([data-input-modality="keyboard"])
+        .onboarding
+        button:not(.switch) {
+        transition: transform 100ms var(--ease-out);
+    }
+
+    :root:not([data-input-modality="keyboard"])
+        .onboarding
+        button:not(.switch):active {
+        transition-duration: 160ms;
+    }
+}
+
+.onboarding button:active:not(:disabled) {
+    opacity: 1;
+}
+
+.onboarding[data-saving="true"]
+    button:disabled:not(.onboarding-address button) {
+    opacity: 1;
+    cursor: progress;
+}
+
+:root[data-input-modality="keyboard"] .onboarding .spin {
+    animation: none;
+}
+
+.onboarding .quiet-button {
+    border-color: transparent;
+    background: transparent;
+}
+
+.onboarding .onboarding-count {
+    color: var(--accent);
+    margin-right: -12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.onboarding-count[aria-expanded="true"] svg {
+    transform: rotate(180deg);
 }
 
 .onboarding-content {
-    flex: 1;
     min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior-y: contain;
-    padding-inline: var(--space-4);
+    padding: var(--space-8) var(--inset) var(--space-16);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--muted) transparent;
+    scroll-padding-block: var(--space-8);
 }
 
-.onboarding-progress,
-.onboarding-footer,
-.onboarding-dialog .login-topbar {
-    flex-shrink: 0;
-}
-
-.onboarding-progress {
-    color: var(--muted);
-    font-size: var(--type-supporting);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.onboarding-stage {
-    opacity: 1;
-    transform: translateX(0);
-    transition:
-        opacity 180ms var(--ease-out),
-        transform 240ms var(--ease-out);
-}
-
-@starting-style {
-    .onboarding-stage {
-        opacity: 0;
-        transform: translateX(10px);
-    }
-
-    .onboarding-stage:where([data-direction="backward"]) {
-        transform: translateX(-10px);
-    }
-}
-
-.onboarding .login-heading {
-    margin: var(--space-16) 0;
-}
-
-.onboarding .login-heading h2 {
-    font-size: var(--type-heading);
-    line-height: 1.2;
-    text-wrap: balance;
-}
-
-.onboarding .login-heading p {
-    margin-top: var(--space-8);
-    line-height: 1.5;
-    max-width: 46ch;
-}
-
-.onboarding-import,
-.onboarding-connection,
-.onboarding-shorts {
-    display: flex;
-    align-items: center;
-    gap: var(--space-16);
-}
-
-.onboarding-import {
-    justify-content: space-between;
-    padding-bottom: var(--space-16);
-    border-bottom: var(--rule);
-    margin-bottom: var(--space-16);
-}
-
-.onboarding strong {
-    font-size: var(--type-body);
+.onboarding h2 {
+    font-size: 1.625rem;
+    line-height: var(--leading-heading);
     font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-story);
+    margin: 0 0 var(--space-20);
 }
 
-.onboarding-import p,
-.onboarding-suggestions p,
-.onboarding-connection p,
-.onboarding-shorts small,
-.onboarding-note {
-    display: block;
-    margin: var(--space-4) 0 0;
-    color: var(--muted);
-    font-size: var(--type-supporting);
-    line-height: 1.5;
-}
-
-.onboarding-import button,
-.onboarding-suggestions button,
-.onboarding-connection > svg {
-    flex-shrink: 0;
+.onboarding h2:focus-visible {
+    outline: none;
 }
 
 .onboarding-address {
     display: flex;
-    align-items: flex-end;
     gap: var(--space-8);
 }
 
 .onboarding-address label {
+    position: relative;
     flex: 1;
+    justify-content: center;
 }
 
-.onboarding-address > button {
-    height: var(--control-height);
+.onboarding-address label svg {
+    position: absolute;
+    left: var(--space-12);
 }
 
-.onboarding-suggestion-heading {
-    margin: var(--space-16) 0 var(--space-4);
+.onboarding-address .login-field input {
+    border: 1px solid rgb(from var(--text) r g b / 25%);
+    border-radius: var(--radius-md);
+    padding-left: var(--space-40);
+    font-weight: var(--weight-regular);
+}
+
+.onboarding-address input::placeholder {
+    color: var(--muted);
+}
+
+.onboarding-address button {
+    padding-inline: var(--space-16);
+}
+
+.onboarding-sources {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin: var(--space-4) 0;
     color: var(--muted);
     font-size: var(--type-supporting);
-    font-weight: var(--weight-medium);
 }
 
-.onboarding-suggestions {
+.onboarding-sources button {
+    padding-inline: var(--space-8);
+    gap: 6px;
+    font-weight: var(--weight-medium);
+    color: var(--text);
+}
+
+.onboarding .onboarding-sources button[aria-pressed="true"] {
+    border-color: transparent;
+    background: rgb(from var(--accent) r g b / 10%);
+    color: var(--accent);
+}
+
+.onboarding-sources svg {
+    color: var(--muted);
+}
+
+.onboarding-context {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    min-height: var(--control-size-touch);
+    font-size: var(--type-supporting);
+    line-height: var(--leading-compact);
+}
+
+.onboarding h3 {
+    font-size: var(--type-supporting);
+    font-weight: var(--weight-medium);
+    color: var(--muted);
+    margin: 0;
+}
+
+.onboarding ul {
     list-style: none;
     margin: 0;
     padding: 0;
 }
 
 .onboarding-suggestions li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    padding: var(--space-8) 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: var(--space-12);
+    padding: var(--space-12) 0;
+}
+
+.onboarding-suggestions li + li {
+    border-top: var(--rule);
+}
+
+.onboarding-suggestions .feed-favicon {
+    grid-template: 100% / 100%;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    margin-top: var(--space-4);
 }
 
 .onboarding-suggestions li > div {
-    flex: 1;
-    min-width: 0;
+    color: var(--muted);
+    font-size: var(--type-supporting);
+    line-height: var(--leading-compact);
+    overflow-wrap: anywhere;
 }
 
-.onboarding-suggestions button {
-    min-width: 78px;
+.onboarding-suggestions strong {
+    display: block;
+    font-size: var(--type-body);
+    font-weight: var(--weight-semibold);
+    color: var(--text);
+    margin-bottom: var(--space-2);
 }
 
-.onboarding-suggestion-label {
-    display: grid;
+.onboarding-suggestions .onboarding-toggle {
+    width: 94px;
+    padding: 0 var(--space-8);
+    color: var(--text);
+    font-weight: var(--weight-medium);
 }
 
-.onboarding-suggestion-label > span {
-    grid-area: 1 / 1;
+.onboarding-toggle span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
-.onboarding-suggestion-remove {
-    visibility: hidden;
+.onboarding-toggle[aria-pressed="true"] {
+    color: var(--accent);
+    background: rgb(from var(--accent) r g b / 7%);
+    border-color: transparent;
 }
 
-.onboarding-suggestions
-    button[aria-pressed="true"]:focus-visible
-    .onboarding-suggestion-status {
-    visibility: hidden;
+.onboarding-toggle .onboarding-remove {
+    display: none;
 }
 
-.onboarding-suggestions
-    button[aria-pressed="true"]:focus-visible
-    .onboarding-suggestion-remove {
-    visibility: visible;
+.onboarding-toggle:focus-visible .onboarding-added {
+    display: none;
+}
+
+.onboarding-toggle:focus-visible .onboarding-remove {
+    display: flex;
 }
 
 @media (hover: hover) and (pointer: fine) {
-    .onboarding-suggestions
-        button[aria-pressed="true"]:hover
-        .onboarding-suggestion-status {
-        visibility: hidden;
+    .onboarding-toggle:hover .onboarding-remove {
+        display: flex;
     }
 
-    .onboarding-suggestions
-        button[aria-pressed="true"]:hover
-        .onboarding-suggestion-remove {
-        visibility: visible;
+    .onboarding-toggle:hover .onboarding-added {
+        display: none;
     }
 }
 
-@media (hover: none) {
-    .onboarding-suggestions
-        button[aria-pressed="true"]
-        .onboarding-suggestion-status {
-        visibility: hidden;
-    }
-
-    .onboarding-suggestions
-        button[aria-pressed="true"]
-        .onboarding-suggestion-remove {
-        visibility: visible;
-    }
-}
-
-.onboarding-source-mark {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    flex-shrink: 0;
-    border-radius: 8px;
-    background: var(--bg);
-    color: var(--muted);
-    font-weight: var(--weight-semibold);
-    font-size: var(--type-supporting);
-}
-
-.onboarding-connection {
-    padding: 0 0 var(--space-12);
-}
-
-.onboarding-connection > svg {
-    color: var(--accent);
-}
-
-.onboarding-connect {
-    width: 100%;
+.onboarding .onboarding-chosen {
+    max-height: 150px;
+    overflow: auto;
     margin-bottom: var(--space-16);
-}
-
-.onboarding-shorts {
-    justify-content: space-between;
-    padding: var(--space-12) 0;
-    border-top: var(--rule);
     border-bottom: var(--rule);
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
 }
 
-.onboarding-address + .onboarding-shorts {
-    margin-top: var(--space-16);
-}
-
-.onboarding-shorts:active:has(.switch:not(:disabled)) .switch {
-    opacity: 0.75;
-}
-
-.onboarding-note {
-    margin-top: var(--space-16);
-}
-
-.onboarding-feedback {
-    flex-shrink: 0;
-    margin-top: var(--space-16);
-    color: var(--accent);
-    font-size: var(--type-supporting);
-}
-
-.onboarding-feedback p {
+.onboarding-chosen li {
     display: flex;
-    align-items: flex-start;
-    gap: var(--space-8);
-    margin: 0;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--type-supporting);
+    overflow-wrap: anywhere;
 }
 
-.onboarding .login-error {
-    margin-top: var(--space-12);
+.onboarding-chosen small {
+    color: var(--muted);
+}
+
+.onboarding-failures,
+.onboarding-feedback,
+.onboarding-context .login-error {
+    overflow-wrap: anywhere;
 }
 
 .onboarding-failures {
-    margin-top: var(--space-12);
     font-size: var(--type-supporting);
+    margin-bottom: var(--space-16);
+}
+
+.onboarding-context .login-error {
+    padding: 0;
+    background: transparent;
+    line-height: var(--leading-compact);
+}
+
+.onboarding-feedback:empty {
+    display: none;
+}
+
+.onboarding-feedback {
+    color: var(--accent);
+}
+
+.onboarding-failures summary {
+    cursor: pointer;
 }
 
 .onboarding-failures ul {
     max-height: 140px;
     overflow: auto;
-    overflow-wrap: anywhere;
 }
 
-.onboarding-footer,
-.onboarding-footer > div {
+.onboarding-shorts,
+.onboarding-footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-8);
 }
 
-.onboarding-footer {
-    margin-top: var(--space-16);
-    padding-top: var(--space-16);
-    border-top: var(--rule);
+.onboarding-youtube {
+    display: grid;
+    /* Keep the connection slot while the server checks sync availability. */
+    grid-template-columns: 10.25rem auto;
+    align-items: center;
+    gap: var(--space-8);
+    flex: none;
+    margin-left: auto;
 }
 
-.onboarding-footer button {
-    height: var(--control-height);
-    white-space: nowrap;
-    flex-shrink: 0;
+.onboarding-synced {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.onboarding-youtube .quiet-button {
+    color: var(--accent);
+}
+
+.onboarding-shorts {
+    grid-column: 2;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.onboarding-shorts:has(:disabled) {
+    visibility: hidden;
+}
+
+.onboarding-shorts .switch span {
+    transition: transform var(--duration-fast) var(--ease-in-out);
+}
+
+.onboarding-footer {
+    flex: none;
+    justify-content: space-between;
+    border-top: var(--rule);
+    padding: var(--space-16) var(--inset);
+}
+
+.onboarding-import {
+    margin-left: -12px;
+}
+
+.onboarding-action {
+    display: grid;
+}
+
+.onboarding-action span {
+    grid-area: 1 / 1;
+}
+
+.onboarding-action [aria-hidden="true"] {
+    visibility: hidden;
+}
+
+.onboarding .onboarding-skip {
+    color: var(--text);
+}
+
+@media (max-width: 520px), (max-height: 690px) {
+    .login-dialog.onboarding-dialog {
+        --inset: var(--space-20);
+    }
+
+    .onboarding .login-topbar {
+        height: 60px;
+        padding-top: var(--space-8);
+    }
+
+    .onboarding h2 {
+        font-size: var(--type-heading);
+        margin-bottom: var(--space-16);
+    }
+
+    .onboarding-footer {
+        padding-block: var(--space-12);
+    }
+
+    .onboarding-suggestions li {
+        padding-block: var(--space-8);
+    }
 }
 
 @media (max-width: 480px) {
-    .onboarding-dialog .login-panel {
-        padding: var(--space-24) var(--space-20) var(--space-20);
+    .login-dialog.onboarding-dialog {
+        --edge: var(--space-8);
+        --inset: var(--space-16);
     }
 
-    .onboarding-import {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: var(--space-12);
+    .onboarding-sources {
+        justify-content: space-between;
+        gap: 0;
     }
 
-    .onboarding-source-mark {
-        display: none;
-    }
-
-    .onboarding-footer > button {
-        width: var(--control-height);
-        padding: 0;
-        flex-shrink: 0;
-    }
-
-    .onboarding-footer > button span {
-        display: none;
-    }
-
-    .onboarding-footer > div {
-        margin-left: auto;
-    }
-
-    .onboarding-footer > div button {
-        padding-inline: var(--space-8);
-    }
-
-    .onboarding-footer .primary-button svg {
-        display: none;
-    }
-}
-
-@media (max-width: 360px) {
-    .onboarding-footer,
-    .onboarding-footer > div {
+    .onboarding-sources button {
+        padding-inline: var(--space-4);
         gap: var(--space-4);
     }
 
-    .onboarding-footer > div button {
-        padding-inline: var(--space-4);
-    }
-}
-
-@media (max-height: 800px), (max-width: 480px) {
-    .onboarding-dialog .login-panel {
-        padding: var(--space-16) var(--space-20);
-    }
-
-    .onboarding .login-heading {
-        margin: var(--space-12) 0;
-    }
-
-    .onboarding .login-heading p,
-    .onboarding-suggestions p,
-    .onboarding-shorts small,
-    .onboarding-import p {
-        display: none;
-    }
-
-    .onboarding-connection strong {
-        display: none;
-    }
-
     .onboarding-suggestions li {
-        padding: var(--space-4) 0;
+        column-gap: var(--space-8);
     }
 
-    .onboarding-suggestion-heading {
-        margin-top: var(--space-12);
+    .onboarding-suggestions .feed-favicon {
+        width: 32px;
+        height: 32px;
+    }
+
+    .onboarding-suggestions .onboarding-toggle {
+        width: var(--control-size-touch);
+        font-size: 0;
+    }
+
+    .onboarding-toggle span {
+        gap: 0;
+    }
+
+    .onboarding-toggle svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .onboarding-address button {
+        padding-inline: var(--space-12);
+    }
+
+    .onboarding-footer button {
+        padding-inline: var(--space-8);
     }
 
     .onboarding-import {
-        flex-direction: row;
-        align-items: center;
-        gap: var(--space-8);
-        padding-bottom: var(--space-12);
-        margin-bottom: var(--space-12);
-    }
-
-    .onboarding-feedback {
-        margin-top: var(--space-8);
-    }
-
-    .onboarding-footer {
-        margin-top: var(--space-12);
-        padding-top: var(--space-12);
+        margin-left: -8px;
     }
 }
 
-@media (max-height: 700px) {
-    .onboarding .login-heading {
-        margin: var(--space-8) 0;
+@media (max-width: 580px) {
+    .onboarding-youtube {
+        grid-template-columns: 3.75rem auto;
     }
 
-    .onboarding-connection {
-        padding-bottom: var(--space-8);
+    .onboarding-youtube .quiet-button svg,
+    .onboarding-youtube .quiet-button span span,
+    .onboarding-synced span {
+        display: none;
     }
 
-    .onboarding-connect {
-        margin-bottom: var(--space-8);
+    .onboarding-youtube .quiet-button {
+        padding: 0;
+    }
+}
+
+@media (max-width: 560px) {
+    .onboarding-suggestions li > div {
+        min-height: calc(
+            var(--leading-compact) *
+            var(--type-body) +
+            2lh +
+            var(--space-2)
+        );
     }
 
+    .onboarding-sources button:last-child span {
+        display: none;
+    }
+}
+
+@media (max-width: 400px) {
+    .onboarding-context,
     .onboarding-shorts {
-        padding: var(--space-4) 0;
+        gap: 0;
+    }
+}
+
+@media (max-width: 359px) {
+    .onboarding-suggestions li > div {
+        min-height: calc(
+            2 *
+            var(--leading-compact) *
+            var(--type-body) +
+            1lh +
+            var(--space-2)
+        );
+    }
+
+    .onboarding-youtube {
+        grid-template-columns: var(--control-size-touch) auto;
+    }
+
+    .onboarding-youtube .quiet-button svg {
+        display: block;
+    }
+
+    .onboarding-youtube .quiet-button span {
+        display: none;
+    }
+}
+
+@media (max-width: 370px) {
+    .onboarding-context .login-error,
+    .onboarding-feedback {
+        font-size: var(--type-meta);
+    }
+
+    .onboarding h2 {
+        font-size: var(--type-title);
+    }
+
+    .onboarding-sources button:not(:last-child) svg,
+    .onboarding-address label svg,
+    .onboarding-address button svg:not(.spin) {
+        display: none;
+    }
+
+    .onboarding-address .login-field input {
+        padding-left: var(--space-8);
+    }
+}
+
+@media (max-height: 600px) {
+    .onboarding-content {
+        padding-block: var(--space-4);
     }
 
     .onboarding-suggestions li {
-        padding: var(--space-2) 0;
+        padding-block: var(--space-4);
     }
 
-    .onboarding-footer {
-        margin-top: var(--space-8);
-        padding-top: var(--space-8);
+    .onboarding h2 {
+        margin-bottom: var(--space-4);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .onboarding-stage {
-        transform: none;
-        transition: opacity 120ms ease;
-    }
-
-    @starting-style {
-        .onboarding-stage {
-            transform: none;
-        }
-    }
-
     .onboarding-shorts .switch span {
         transition: none;
     }
 }
 
-:root[data-input-modality="keyboard"] .onboarding-stage,
 :root[data-input-modality="keyboard"] .onboarding-shorts .switch span {
     transition: none;
 }

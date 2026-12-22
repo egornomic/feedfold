@@ -1,46 +1,87 @@
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
+import { telegramChannelName } from "../../../shared/telegram.js";
+import { isYouTubeChannelFeed } from "../../../shared/youtube.js";
 
-export const TELEGRAM_HANDLE_PATTERN = "@?[A-Za-z0-9_]{5,32}";
-export const X_HANDLE_PATTERN = "@?[A-Za-z0-9_]{1,15}";
-export const YOUTUBE_HANDLE_PATTERN = "@?[^\\s\\/@?#]+";
+const youtubeHosts = new Set([
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+]);
+const xHosts = new Set([
+    "x.com",
+    "www.x.com",
+    "twitter.com",
+    "www.twitter.com",
+]);
 
-const telegramHandle = new RegExp(`^${TELEGRAM_HANDLE_PATTERN}$`);
-const xHandle = new RegExp(`^${X_HANDLE_PATTERN}$`);
-const youtubeHandle = new RegExp(`^${YOUTUBE_HANDLE_PATTERN}$`);
+function websiteUrl(value: string) {
+    return /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+}
+
+function sourceLink(value: string) {
+    if (!value.includes("/")) {
+        return null;
+    }
+    const url = URL.parse(websiteUrl(value));
+    if (
+        !url ||
+        !["http:", "https:"].includes(url.protocol) ||
+        url.username ||
+        url.password
+    ) {
+        return null;
+    }
+    return url;
+}
 
 export function feedSourceUrl(
     sourceType: AddFeedSourceType,
     input: string,
 ): string {
     const value = input.trim();
+    if (sourceType === "rss") {
+        return websiteUrl(value);
+    }
+
+    const link = sourceLink(value);
     const handle = value.replace(/^@/, "");
 
     if (sourceType === "youtube") {
-        if (!youtubeHandle.test(value)) {
-            throw new Error(
-                "Enter a YouTube channel handle, such as @kurzgesagt, rather than a link.",
+        const base = "https://www.youtube.com";
+        if (link && youtubeHosts.has(link.host)) {
+            if (isYouTubeChannelFeed(link.href)) {
+                const id = link.searchParams.get("channel_id");
+                return `${base}/feeds/videos.xml?channel_id=${encodeURIComponent(id ?? "")}`;
+            }
+            const channel = link.pathname.match(
+                /^\/(?:@[^/@]+|(?:channel|user|c)\/[^/]+)(?=\/|$)/,
             );
+            if (channel) {
+                return base + channel[0];
+            }
         }
-        return `https://www.youtube.com/@${encodeURIComponent(handle)}`;
+        if (/^[^\s/@?#]+$/.test(handle)) {
+            return `${base}/@${encodeURIComponent(handle)}`;
+        }
+        throw new Error("Enter a YouTube channel URL or @handle.");
     }
 
     if (sourceType === "telegram") {
-        if (!telegramHandle.test(value)) {
-            throw new Error(
-                "Enter a Telegram handle with 5–32 letters, numbers, or underscores.",
-            );
+        const channel = telegramChannelName(
+            link?.href ?? `https://t.me/${encodeURIComponent(handle)}`,
+        );
+        if (channel) {
+            return `https://t.me/${channel}`;
         }
-        return `https://t.me/${handle}`;
+        throw new Error("Enter a public Telegram channel URL or @handle.");
     }
 
-    if (sourceType === "x") {
-        if (!xHandle.test(value)) {
-            throw new Error(
-                "Enter an X handle with 1–15 letters, numbers, or underscores.",
-            );
-        }
-        return `https://x.com/${handle}`;
+    const profile =
+        link && xHosts.has(link.host)
+            ? link.pathname.slice(1).replace(/\/$/, "")
+            : handle;
+    if (/^[A-Za-z0-9_]{1,15}$/.test(profile)) {
+        return `https://x.com/${profile}`;
     }
-
-    return /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+    throw new Error("Enter an X profile URL or @handle.");
 }

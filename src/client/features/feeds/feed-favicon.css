@@ -7,10 +7,20 @@
     border-radius: var(--radius-sm);
 }
 
-.feed-favicon:not(:has(img)) {
+.feed-favicon:not(:has(img)),
+.feed-favicon:has(span) {
     background: rgb(from var(--accent) r g b / 12%);
     color: var(--accent);
     font: var(--weight-semibold) var(--type-meta) / 1 var(--font-ui);
+}
+
+.feed-favicon span,
+.feed-favicon span + img {
+    grid-area: 1 / 1;
+}
+
+.feed-favicon span + img {
+    opacity: 0;
 }
 
 .feed-favicon img {
@@ -28,6 +38,9 @@
 
 :root:not([data-theme="light"])
     .feed-favicon
-    img[src="https://github.com/favicon.ico"] {
+    img:is(
+        [src="https://github.com/favicon.ico"],
+        [src="https://ciechanow.ski/favicon.ico"]
+    ) {
     filter: invert(1);
 }

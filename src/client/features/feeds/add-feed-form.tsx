@@ -37,12 +37,7 @@ import {
     FeedPreviewSkeleton,
 } from "./feed-entries-preview";
 import { feedHost } from "./feed-format";
-import {
-    feedSourceUrl,
-    TELEGRAM_HANDLE_PATTERN,
-    X_HANDLE_PATTERN,
-    YOUTUBE_HANDLE_PATTERN,
-} from "./feed-source";
+import { feedSourceUrl } from "./feed-source";
 import { ADD_FEED_SOURCE_OPTIONS } from "./feed-source-options";
 import { folderPathLabel } from "./folder-hierarchy";
 import { WebFeedSetup } from "./web-feed-setup";
@@ -55,8 +50,6 @@ const ADD_FEED_INPUTS: Record<
         heading: string;
         placeholder: string;
         help: string;
-        prefix: string | null;
-        pattern?: string;
         action: string;
         loading: string;
         add: string;
@@ -67,40 +60,33 @@ const ADD_FEED_INPUTS: Record<
         heading: "Which website or feed do you want to follow?",
         placeholder: "gwern.net/blog",
         help: "Enter a website or feed address. No need to include https://.",
-        prefix: null,
         action: "Find feed",
         loading: "Finding the published feed",
         add: "Add feed",
     },
     youtube: {
-        label: "YouTube channel handle",
+        label: "YouTube channel handle or URL",
         heading: "Which YouTube channel?",
         placeholder: "@kurzgesagt",
-        help: "Enter the channel handle, with or without @. Links aren't supported.",
-        prefix: "youtube.com/",
-        pattern: YOUTUBE_HANDLE_PATTERN,
+        help: "Paste a channel URL or enter the handle with or without @.",
         action: "Preview channel",
         loading: "Loading channel",
         add: "Add YouTube feed",
     },
     telegram: {
-        label: "Telegram channel handle",
+        label: "Telegram channel handle or URL",
         heading: "Which public Telegram channel?",
         placeholder: "durov",
-        help: "Enter the public channel handle, with or without @. Links aren't supported.",
-        prefix: "t.me/",
-        pattern: TELEGRAM_HANDLE_PATTERN,
+        help: "Paste a public channel URL or enter the handle with or without @.",
         action: "Preview channel",
         loading: "Loading channel",
         add: "Add Telegram feed",
     },
     x: {
-        label: "X profile handle",
+        label: "X profile handle or URL",
         heading: "Which X profile?",
         placeholder: "egornomic",
-        help: "Enter the handle, with or without @. Links aren't supported.",
-        prefix: "x.com/",
-        pattern: X_HANDLE_PATTERN,
+        help: "Paste a profile URL or enter the handle with or without @.",
         action: "Preview profile",
         loading: "Loading profile",
         add: "Add X feed",
@@ -803,18 +789,7 @@ export function AddFeedForm({
                     >
                         <label className="field feed-url-field">
                             <span>{inputConfig.label}</span>
-                            <span
-                                className={
-                                    inputConfig.prefix
-                                        ? "feed-source-input has-prefix"
-                                        : "feed-source-input"
-                                }
-                            >
-                                {inputConfig.prefix ? (
-                                    <span aria-hidden="true">
-                                        {inputConfig.prefix}
-                                    </span>
-                                ) : null}
+                            <span className="feed-source-input">
                                 <input
                                     ref={addressInputRef}
                                     type="text"
@@ -825,7 +800,6 @@ export function AddFeedForm({
                                     }
                                     required
                                     value={sourceInput}
-                                    pattern={inputConfig.pattern}
                                     title={inputConfig.help}
                                     placeholder={inputConfig.placeholder}
                                     autoCapitalize="none"

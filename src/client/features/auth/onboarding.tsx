@@ -1,122 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-    ArrowLeft,
     ArrowRight,
     Check,
+    ChevronDown,
     Link2,
     LoaderCircle,
+    Minus,
     Plus,
-    RefreshCw,
     Rss,
     Upload,
+    X,
 } from "lucide-react";
-import {
-    type ChangeEvent,
-    useEffect,
-    useLayoutEffect,
-    useRef,
-    useState,
-} from "react";
-import type { ImportResult, Rule, SessionUser } from "../../../shared/types.js";
-import { xFeedUrl } from "../../../shared/x.js";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { AddFeedSourceType } from "../../../shared/app-routes.js";
+import type {
+    Feed,
+    ImportResult,
+    Rule,
+    SessionUser,
+} from "../../../shared/types.js";
 import { api, appUrl, errorMessage } from "../../api/api.js";
 import { httpRequest } from "../../api/http-request.js";
 import { readerKeys, youtubeQuery } from "../../api/query.js";
-import { useRequestMutation } from "../../api/use-request-mutation.js";
 import { BrandIdentity } from "../../ui/brand.js";
+import { useDelayedPending } from "../../ui/loading.js";
+import { FeedFavicon } from "../feeds/feed-favicon.js";
+import { feedHost } from "../feeds/feed-format.js";
 import { feedSourceUrl } from "../feeds/feed-source.js";
+import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
+import { folderPathLabel } from "../feeds/folder-hierarchy.js";
 import { useReaderData } from "../reader/reader-data.js";
+import { onboardingSources } from "./onboarding-sources.js";
 import {
     HIDE_SHORTS_RULE,
-    nextOnboardingStep,
-    type OnboardingStep,
-    onboardingStep,
-    previousOnboardingStep,
-    saveOnboardingStep,
+    onboardingFeedKey,
+    onboardingSource,
+    saveOnboardingSource,
 } from "./onboarding-state.js";
 import "./onboarding.css";
-
-const suggestions = {
-    feeds: [
-        {
-            title: "Hacker News",
-            description: "Technology, ideas, and independent projects",
-            url: "https://hnrss.org/frontpage",
-            mark: "Y",
-        },
-        {
-            title: "Ars Technica",
-            description: "A closer look at science and technology",
-            url: "https://feeds.arstechnica.com/arstechnica/index",
-            mark: "ars",
-        },
-        {
-            title: "NASA",
-            description: "Discoveries from Earth to deep space",
-            url: "https://www.nasa.gov/feed/",
-            mark: "N",
-        },
-    ],
-    youtube: [
-        {
-            title: "Veritasium",
-            description: "Science, experiments, and surprising discoveries",
-            url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCHnyfMqiRRG1u-2MsSQLbXA",
-            mark: "V",
-        },
-        {
-            title: "Kurzgesagt",
-            description: "Animated explanations of science and the universe",
-            url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q",
-            mark: "K",
-        },
-        {
-            title: "NASA",
-            description: "Space missions and discoveries, straight from NASA",
-            url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCLA_DiR1FfKNvjuUpBHmylQ",
-            mark: "N",
-        },
-    ],
-    x: [
-        {
-            title: "NASA",
-            description: "@NASA · Space, exploration, and discovery",
-            url: "https://x.com/NASA",
-            mark: "N",
-        },
-        {
-            title: "The Verge",
-            description: "@verge · Technology and culture",
-            url: "https://x.com/verge",
-            mark: "V",
-        },
-        {
-            title: "GitHub",
-            description: "@github · Open source and developer news",
-            url: "https://x.com/github",
-            mark: "GH",
-        },
-    ],
-};
-
-const headings = {
-    feeds: [
-        "What would you like to read?",
-        "Bring your subscriptions, add a favorite, or try something new.",
-    ],
-    youtube: [
-        "Sync YouTube subscriptions",
-        "Bring the channels you follow into your reading queue.",
-    ],
-    "youtube-manual": [
-        "Add YouTube channels",
-        "Choose channels to follow. No YouTube connection needed.",
-    ],
-    x: [
-        "Follow accounts on X",
-        "Keep up with public posts in the same quiet queue.",
-    ],
-};
 
 const isShortsRule = (rule: Rule) =>
     rule.action === "hide" &&
@@ -126,34 +47,10 @@ const isShortsRule = (rule: Rule) =>
     rule.conditions[0]?.field === "media" &&
     rule.conditions[0].pattern === "youtube short";
 
-export function Onboarding({
-    user,
-    onFinish,
-}: {
-    user: SessionUser;
-    onFinish: () => void;
-}) {
-    const { run: mutateRequest } = useRequestMutation();
-    const [step, setStep] = useState<OnboardingStep>(
-        () => onboardingStep(user.id) ?? "feeds",
-    );
-    const [direction, setDirection] = useState<"forward" | "backward">(
-        "forward",
-    );
+function useDefaultShortsRule(userId: string, rules: Rule[] | undefined) {
     const client = useQueryClient();
-    const {
-        data: mutations,
-        bootstrap: bootstrapResult,
-        rules: rulesResult,
-    } = useReaderData();
-    const youtubeResult = useQuery(youtubeQuery(user.id));
-    const feeds = bootstrapResult.data?.feeds ?? [];
-    const rules = rulesResult.data ?? [];
-    const youtube = youtubeResult.data ?? null;
-    const loaded =
-        !!bootstrapResult.data && !!rulesResult.data && !!youtubeResult.data;
     const defaultRule = useMutation({
-        mutationKey: ["onboarding-default-rule", user.id],
+        mutationKey: ["onboarding-default-rule", userId],
         mutationFn: () => api.createRule(HIDE_SHORTS_RULE),
         onSuccess: (rule) => {
             client.setQueryData(
@@ -162,54 +59,144 @@ export function Onboarding({
             );
         },
     });
-    const [busy, setBusy] = useState<string | null>(null);
-    const [savingShorts, setSavingShorts] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [notice, setNotice] = useState("");
-    const [importResult, setImportResult] = useState<ImportResult | null>(null);
-    const [addresses, setAddresses] = useState({
-        feeds: "",
-        "youtube-manual": "",
-        x: "",
-    });
-    const headingRef = useRef<HTMLHeadingElement>(null);
-    const contentRef = useRef<HTMLDivElement>(null);
-    const fileRef = useRef<HTMLInputElement>(null);
-    const headers = { "X-Feedfold-Account": user.id };
-
     useEffect(() => {
         if (
-            rulesResult.data &&
-            !rulesResult.data.some(isShortsRule) &&
-            !defaultRule.isError &&
+            rules &&
+            !rules.some(isShortsRule) &&
+            defaultRule.isIdle &&
             client.isMutating({
-                mutationKey: ["onboarding-default-rule", user.id],
+                mutationKey: ["onboarding-default-rule", userId],
             }) === 0
         ) {
             defaultRule.mutate();
         }
-    }, [
-        rulesResult.data,
-        defaultRule.mutate,
-        defaultRule.isError,
-        client,
-        user.id,
-    ]);
-    useEffect(() => {
-        const failure =
-            bootstrapResult.error ??
-            rulesResult.error ??
-            youtubeResult.error ??
-            defaultRule.error;
-        if (failure) {
-            setError(errorMessage(failure));
-        }
-    }, [
-        bootstrapResult.error,
-        rulesResult.error,
-        youtubeResult.error,
-        defaultRule.error,
-    ]);
+    }, [rules, defaultRule.mutate, defaultRule.isIdle, client, userId]);
+    return defaultRule;
+}
+
+function SuggestionButton({
+    title,
+    added,
+    working,
+    showProgress,
+    disabled,
+    onClick,
+}: {
+    title: string;
+    added: boolean;
+    working: boolean;
+    showProgress: boolean;
+    disabled: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <button
+            className="secondary-button onboarding-toggle"
+            type="button"
+            aria-label={`${added ? "Remove" : "Add"} ${title}`}
+            aria-pressed={added}
+            aria-busy={working}
+            aria-disabled={working || undefined}
+            disabled={disabled && !working}
+            onClick={working ? undefined : onClick}
+        >
+            {showProgress ? (
+                <LoaderCircle className="spin" size={16} aria-hidden="true" />
+            ) : added ? (
+                <>
+                    <span className="onboarding-added">
+                        <Check size={16} aria-hidden="true" /> Added
+                    </span>
+                    <span className="onboarding-remove">
+                        <Minus size={16} aria-hidden="true" /> Remove
+                    </span>
+                </>
+            ) : (
+                <span>
+                    <Plus size={16} aria-hidden="true" /> Add
+                </span>
+            )}
+        </button>
+    );
+}
+
+export function Onboarding({
+    user,
+    onFinish,
+}: {
+    user: SessionUser;
+    onFinish: () => void;
+}) {
+    const [source, setSource] = useState<AddFeedSourceType>(
+        () => onboardingSource(user.id) ?? "rss",
+    );
+    const [addresses, setAddresses] = useState({
+        rss: "",
+        youtube: "",
+        telegram: "",
+        x: "",
+    });
+    const [expanded, setExpanded] = useState(false);
+    const [notice, setNotice] = useState("");
+    const [failed, setFailed] = useState<ImportResult["failed"]>([]);
+    const headingRef = useRef<HTMLHeadingElement>(null);
+    const countRef = useRef<HTMLButtonElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const fileRef = useRef<HTMLInputElement>(null);
+    const address = addresses[source];
+    const { addressLabel, heading } = onboardingSources[source];
+    const SourceIcon =
+        ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === source)
+            ?.icon ?? Rss;
+
+    const { data: mutations, bootstrap, rules } = useReaderData();
+    const feeds = bootstrap.data?.feeds ?? [];
+    const folders = bootstrap.data?.folders ?? [];
+    const subscriptions = useMemo(
+        () =>
+            new Map(
+                feeds.map((feed) => [onboardingFeedKey(feed.feedUrl), feed]),
+            ),
+        [feeds],
+    );
+    const youtube = useQuery({
+        ...youtubeQuery(user.id),
+        enabled: source === "youtube",
+    });
+    const shortsRule = rules.data?.find(isShortsRule);
+    const defaultRule = useDefaultShortsRule(user.id, rules.data);
+    const request = useMutation({
+        mutationFn: ({ run }: { key: string; run: () => Promise<unknown> }) =>
+            run(),
+    });
+    const busy = request.isPending ? request.variables.key : null;
+    const showProgress = useDelayedPending(request.isPending, busy);
+    const updatingShorts = busy === "hide-shorts" || busy === "show-shorts";
+    const hideShorts = updatingShorts
+        ? busy === "hide-shorts"
+        : shortsRule?.enabled;
+    const disabled = !!busy || !bootstrap.data;
+    const setupError =
+        bootstrap.error ??
+        rules.error ??
+        defaultRule.error ??
+        (source === "youtube" ? youtube.error : null);
+    const error =
+        request.error ??
+        setupError ??
+        (source === "youtube" ? youtube.data?.error : null);
+    const feedback =
+        showProgress && busy === "address"
+            ? "Looking for a feed…"
+            : showProgress && busy === "import"
+              ? "Importing subscriptions…"
+              : notice;
+
+    useLayoutEffect(() => {
+        headingRef.current?.focus({ preventScroll: true });
+    }, []);
+
     useEffect(() => {
         const result = new URLSearchParams(window.location.search).get(
             "youtube",
@@ -217,483 +204,284 @@ export function Onboarding({
         if (result) {
             setNotice(
                 result === "connected"
-                    ? "YouTube connected. Your subscriptions are synced."
+                    ? "YouTube subscriptions synced."
                     : result === "cancelled"
-                      ? "Connection cancelled. You can try again or skip this step."
-                      : "YouTube could not connect. Try again or skip this step.",
+                      ? "YouTube connection cancelled."
+                      : "YouTube could not connect. Try again.",
             );
             window.history.replaceState(null, "", appUrl("/"));
         }
     }, []);
 
-    useLayoutEffect(() => {
-        void step;
+    useEffect(() => {
+        function handleEscape(event: KeyboardEvent) {
+            if (event.key === "Escape" && !event.isComposing && !busy) {
+                onFinish();
+            }
+        }
+        // The sign-in dialog stops Escape before it bubbles to the document.
+        document.addEventListener("keydown", handleEscape, true);
+        return () =>
+            document.removeEventListener("keydown", handleEscape, true);
+    }, [busy, onFinish]);
+
+    function clearMessages() {
+        request.reset();
+        setNotice("");
+        setFailed([]);
+    }
+
+    function perform(key: string, run: () => Promise<unknown>) {
+        clearMessages();
+        request.mutate({ key, run });
+    }
+
+    function toggleShorts() {
+        if (!shortsRule || disabled) {
+            return;
+        }
+        const enabled = !shortsRule.enabled;
+        perform(enabled ? "hide-shorts" : "show-shorts", () =>
+            mutations.updateRule(shortsRule.id, { enabled }),
+        );
+    }
+
+    function add({
+        title,
+        feedUrl,
+        siteUrl,
+    }: Pick<Feed, "title" | "feedUrl" | "siteUrl">) {
+        return mutations.createFeed({
+            sourceKind: "published",
+            title,
+            feedUrl,
+            siteUrl,
+        });
+    }
+
+    async function addAddress() {
+        const url = feedSourceUrl(source, address);
+        const result = await api.discoverFeed(url);
+        if (result.kind !== "published") {
+            throw new Error(
+                "No published feed found. Try a direct feed URL. You can set up a web feed later in the reader.",
+            );
+        }
+        const existing = subscriptions.get(
+            onboardingFeedKey(result.preview.feedUrl),
+        );
+        if (existing) {
+            setNotice(`${existing.title} is already in your feeds.`);
+        } else {
+            const feed = await add(result.preview);
+            setNotice(`${feed.title} added.`);
+        }
+        setAddresses({ ...addresses, [source]: "" });
+    }
+
+    function remove(feed: Feed, fromList = false) {
+        perform(onboardingFeedKey(feed.feedUrl), async () => {
+            await mutations.deleteFeed(feed.id);
+            if (feeds.length === 1) {
+                setExpanded(false);
+            }
+            if (fromList) {
+                const target = feeds.length === 1 ? headingRef : countRef;
+                target.current?.focus();
+            }
+        });
+    }
+
+    async function importFile(file: File) {
+        setExpanded(false);
         if (contentRef.current) {
             contentRef.current.scrollTop = 0;
         }
-        headingRef.current?.focus({ preventScroll: true });
-    }, [step]);
-
-    const steps: OnboardingStep[] = ["feeds", "youtube", "x"];
-    const progressStep = step === "youtube-manual" ? "youtube" : step;
-    const position = steps.indexOf(progressStep);
-    const isYouTubeStep = progressStep === "youtube";
-    const shortsRule = rules.find(isShortsRule);
-    const added = (url: string) =>
-        feeds.find(
-            (feed) =>
-                feed.feedUrl === url ||
-                (xFeedUrl(url) !== null &&
-                    xFeedUrl(feed.feedUrl)?.toLowerCase() ===
-                        xFeedUrl(url)?.toLowerCase()),
+        const result = await mutations.importOpml(file);
+        setFailed(result.failed);
+        setNotice(
+            `${result.imported} imported · ${result.duplicates} already added`,
         );
+    }
 
-    const go = (
-        next: OnboardingStep,
-        direction: "forward" | "backward" = "forward",
-    ) => {
-        saveOnboardingStep(user.id, next);
-        setDirection(direction);
-        setStep(next);
-        setNotice("");
-        setError(null);
-    };
-
-    const add = async (address: string) => {
-        setBusy(address);
-        setError(null);
-        setNotice("");
-        try {
-            const sourceType =
-                step === "x" && !address.includes("://")
-                    ? "x"
-                    : step === "youtube-manual" && !address.includes("/")
-                      ? "youtube"
-                      : "rss";
-            const url = feedSourceUrl(sourceType, address);
-            if (step === "x" && !xFeedUrl(url)) {
-                throw new Error("Enter a public X profile URL or an @handle.");
-            }
-            const result = await mutateRequest(() => api.discoverFeed(url));
-            if (result.kind !== "published") {
-                throw new Error(
-                    "No published feed found. Try another website or a " +
-                        "direct RSS link. You can set up feeds without RSS in " +
-                        "the reader later.",
-                );
-            }
-            if (added(result.preview.feedUrl)) {
-                setNotice(`${result.preview.title} is already added.`);
-                return;
-            }
-            const feed = await mutations.createFeed({
-                sourceKind: "published",
-                title: result.preview.title,
-                feedUrl: result.preview.feedUrl,
-                siteUrl: result.preview.siteUrl,
-            });
-
-            setNotice(`${feed.title} added.`);
-            if (step !== "youtube") {
-                setAddresses((current) => ({ ...current, [step]: "" }));
-            }
-        } catch (caught) {
-            setError(errorMessage(caught));
-        } finally {
-            setBusy(null);
-        }
-    };
-
-    const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (!file) {
-            return;
-        }
-        setBusy("import");
-        setError(null);
-        setNotice("");
-        try {
-            const result = await mutations.importOpml(file);
-            setImportResult(result);
-            setNotice(
-                `${result.imported} imported · ` +
-                    `${result.duplicates} already added` +
-                    `${result.failed.length ? ` · ${result.failed.length} failed` : ""}`,
-            );
-        } catch (caught) {
-            setError(errorMessage(caught));
-        } finally {
-            setBusy(null);
-        }
-    };
-
-    const toggleSuggestion = async (url: string) => {
-        const feed = added(url);
-        if (!feed) {
-            return add(url);
-        }
-        setBusy(url);
-        setError(null);
-        setNotice("");
-        try {
-            await mutations.deleteFeed(feed.id);
-
-            setNotice(`${feed.title} removed.`);
-        } catch (caught) {
-            setError(errorMessage(caught));
-        } finally {
-            setBusy(null);
-        }
-    };
-
-    const toggleShorts = async () => {
-        setSavingShorts(true);
-        setError(null);
-        try {
-            const rule = shortsRule
-                ? await mutations.updateRule(shortsRule.id, {
-                      enabled: !shortsRule.enabled,
-                  })
-                : await mutations.createRule(HIDE_SHORTS_RULE);
-            client.setQueryData(
-                readerKeys.rules,
-                (current: Rule[] | undefined) => [
-                    ...(current ?? []).filter((item) => item.id !== rule.id),
-                    rule,
-                ],
-            );
-        } catch (caught) {
-            setError(errorMessage(caught));
-        } finally {
-            setSavingShorts(false);
-        }
-    };
-
-    const connect = async () => {
-        setBusy("youtube");
-        setError(null);
-        try {
-            const { url } = await mutateRequest(() =>
-                httpRequest<{ url: string }>("/api/youtube/connect", {
-                    method: "POST",
-                    headers,
-                }),
-            );
-            window.location.assign(url);
-        } catch (caught) {
-            setError(errorMessage(caught));
-            setBusy(null);
-        }
-    };
+    async function connect() {
+        const { url } = await httpRequest<{ url: string }>(
+            "/api/youtube/connect",
+            {
+                method: "POST",
+                headers: { "X-Feedfold-Account": user.id },
+            },
+        );
+        window.location.assign(url);
+    }
 
     return (
-        <div className="onboarding">
+        <div className="onboarding" data-saving={!!busy}>
             <div className="login-topbar">
                 <BrandIdentity className="login-brand" />
-                <span className="onboarding-progress">
-                    <span className="sr-only">Setup step </span>
-                    {position + 1} of 3
-                </span>
+                <div aria-live="polite">
+                    {feeds.length > 0 && (
+                        <button
+                            ref={countRef}
+                            className="quiet-button onboarding-count"
+                            type="button"
+                            aria-expanded={expanded}
+                            onClick={() => {
+                                setExpanded(!expanded);
+                                if (contentRef.current) {
+                                    contentRef.current.scrollTop = 0;
+                                }
+                            }}
+                        >
+                            {feeds.length}{" "}
+                            {feeds.length === 1 ? "feed" : "feeds"} added
+                            <ChevronDown size={16} aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
             </div>
             <div className="onboarding-content" ref={contentRef}>
-                <div
-                    className="onboarding-stage"
-                    data-direction={direction}
-                    key={step}
-                >
-                    <header className="login-heading">
-                        <h2 id="auth-heading" ref={headingRef} tabIndex={-1}>
-                            {headings[step][0]}
-                        </h2>
-                        <p>{headings[step][1]}</p>
-                    </header>
-                    {step === "youtube" ? (
-                        <>
-                            {youtube?.available ? (
-                                <div className="onboarding-connection">
-                                    <RefreshCw
-                                        size={32}
-                                        strokeWidth={1.5}
-                                        aria-hidden="true"
-                                    />
-                                    <div>
-                                        <strong>
-                                            {youtube?.connected
-                                                ? (youtube.channelTitle ??
-                                                  "YouTube connected")
-                                                : "Sync all your subscriptions"}
-                                        </strong>
-                                        <p>
-                                            {youtube?.connected
-                                                ? `${youtube.feedCount} channels synced`
-                                                : "Updates daily with read-only access."}
-                                        </p>
-                                    </div>
-                                </div>
-                            ) : loaded ? (
-                                <p className="onboarding-note">
-                                    YouTube sync is unavailable here. You can
-                                    still add channels manually.
-                                </p>
-                            ) : null}
-                            {youtube?.available && !youtube.connected ? (
-                                <button
-                                    className="primary-button onboarding-connect"
-                                    type="button"
-                                    disabled={!!busy || !loaded}
-                                    onClick={() => void connect()}
-                                >
-                                    {busy === "youtube" ? (
-                                        <LoaderCircle
-                                            className="spin"
-                                            size={16}
-                                            aria-hidden="true"
-                                        />
-                                    ) : (
-                                        <Link2 size={16} aria-hidden="true" />
-                                    )}
-                                    Connect YouTube
-                                </button>
-                            ) : null}
-                            <button
-                                className="secondary-button onboarding-connect"
-                                type="button"
-                                disabled={!!busy || !loaded}
-                                onClick={() => go("youtube-manual")}
-                            >
-                                <Plus size={16} aria-hidden="true" />
-                                Add channels manually
-                            </button>
-                            {youtube?.error ? (
-                                <p className="login-error" role="alert">
-                                    {youtube.error}
-                                </p>
-                            ) : null}
-                        </>
-                    ) : (
-                        <>
-                            {step === "feeds" ? (
-                                <div className="onboarding-import">
-                                    <div>
-                                        <strong>
-                                            Already use a feed reader?
-                                        </strong>
-                                        <p>
-                                            Import an OPML file. Your folders
-                                            come with it.
-                                        </p>
-                                    </div>
-                                    <input
-                                        ref={fileRef}
-                                        hidden
-                                        type="file"
-                                        accept=".opml,.xml,text/xml,application/xml"
-                                        onChange={(event) =>
-                                            void importFile(event)
-                                        }
-                                    />
-                                    <button
-                                        className="secondary-button"
-                                        type="button"
-                                        disabled={!!busy || !loaded}
-                                        onClick={() => fileRef.current?.click()}
-                                    >
-                                        {busy === "import" ? (
-                                            <LoaderCircle
-                                                className="spin"
-                                                size={16}
-                                                aria-hidden="true"
-                                            />
-                                        ) : (
-                                            <Upload
-                                                size={16}
-                                                aria-hidden="true"
-                                            />
+                {expanded && feeds.length > 0 && (
+                    <ul className="onboarding-chosen" aria-label="Added feeds">
+                        {feeds.map((feed) => {
+                            const host = feedHost(feed.siteUrl ?? feed.feedUrl);
+                            return (
+                                <li key={feed.id}>
+                                    <span>
+                                        {feed.folderId !== null && (
+                                            <small>
+                                                {folderPathLabel(
+                                                    feed.folderId,
+                                                    folders,
+                                                )}{" "}
+                                                /{" "}
+                                            </small>
                                         )}
-                                        Import OPML
+                                        {feed.title} <small>{host}</small>
+                                    </span>
+                                    <button
+                                        className="icon-button"
+                                        disabled={disabled}
+                                        type="button"
+                                        aria-label={`Remove ${feed.title} from ${host}`}
+                                        onClick={() => remove(feed, true)}
+                                    >
+                                        <X size={16} aria-hidden="true" />
                                     </button>
-                                </div>
-                            ) : null}
-                            <form
-                                className="onboarding-address"
-                                onSubmit={(event) => {
-                                    event.preventDefault();
-                                    void add(addresses[step]);
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+                <h2
+                    id="auth-heading"
+                    ref={headingRef}
+                    tabIndex={-1}
+                    data-dialog-initial-focus
+                >
+                    What would you like to read?
+                </h2>
+                <form
+                    className="onboarding-address"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        perform("address", addAddress);
+                    }}
+                >
+                    <label className="login-field">
+                        <SourceIcon size={18} aria-hidden="true" />
+                        <input
+                            ref={inputRef}
+                            name="feed-address"
+                            type="text"
+                            inputMode={source === "rss" ? "url" : "text"}
+                            enterKeyHint="go"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            autoComplete="off"
+                            spellCheck={false}
+                            aria-label={addressLabel}
+                            placeholder={
+                                source === "rss"
+                                    ? addressLabel
+                                    : "@handle or URL"
+                            }
+                            value={address}
+                            readOnly={!!busy}
+                            onChange={(event) => {
+                                clearMessages();
+                                setAddresses({
+                                    ...addresses,
+                                    [source]: event.target.value,
+                                });
+                            }}
+                        />
+                    </label>
+                    <button
+                        className="primary-button"
+                        type="submit"
+                        disabled={disabled || !address.trim()}
+                    >
+                        {showProgress && busy === "address" ? (
+                            <LoaderCircle
+                                className="spin"
+                                size={16}
+                                aria-hidden="true"
+                            />
+                        ) : (
+                            <Plus size={16} aria-hidden="true" />
+                        )}
+                        Add
+                    </button>
+                </form>
+                <div className="onboarding-sources">
+                    {ADD_FEED_SOURCE_OPTIONS.map(
+                        ({ value, label, icon: Icon }) => (
+                            <button
+                                type="button"
+                                key={value}
+                                aria-label={label}
+                                aria-pressed={value === source}
+                                className="quiet-button"
+                                disabled={!!busy}
+                                onMouseDown={(event) => {
+                                    if (
+                                        document.activeElement ===
+                                        inputRef.current
+                                    ) {
+                                        event.preventDefault();
+                                    }
+                                }}
+                                onClick={(event) => {
+                                    clearMessages();
+                                    saveOnboardingSource(user.id, value);
+                                    setSource(value);
+                                    if (
+                                        event.detail === 0 ||
+                                        window.matchMedia("(pointer: fine)")
+                                            .matches
+                                    ) {
+                                        inputRef.current?.focus({
+                                            preventScroll: true,
+                                        });
+                                    }
                                 }}
                             >
-                                <label className="login-field">
-                                    <span>
-                                        {step === "feeds"
-                                            ? "Website or feed URL"
-                                            : step === "youtube-manual"
-                                              ? "YouTube channel URL or handle"
-                                              : "X profile URL or handle"}
-                                    </span>
-                                    <input
-                                        type="text"
-                                        inputMode={
-                                            step === "feeds" ? "url" : "text"
-                                        }
-                                        enterKeyHint="go"
-                                        autoCapitalize="none"
-                                        autoCorrect="off"
-                                        spellCheck={false}
-                                        placeholder={
-                                            step === "feeds"
-                                                ? "example.com"
-                                                : step === "youtube-manual"
-                                                  ? "@channel"
-                                                  : "@username"
-                                        }
-                                        value={addresses[step]}
-                                        onChange={(event) =>
-                                            setAddresses((current) => ({
-                                                ...current,
-                                                [step]: event.target.value,
-                                            }))
-                                        }
-                                    />
-                                </label>
-                                <button
-                                    className="secondary-button"
-                                    type="submit"
-                                    disabled={
-                                        !!busy ||
-                                        !loaded ||
-                                        !addresses[step].trim()
-                                    }
-                                >
-                                    {busy === addresses[step] ? (
-                                        <LoaderCircle
-                                            className="spin"
-                                            size={16}
-                                            aria-hidden="true"
-                                        />
-                                    ) : (
-                                        <Plus size={16} aria-hidden="true" />
-                                    )}
-                                    Add
-                                </button>
-                            </form>
-                        </>
-                    )}
-                    {isYouTubeStep ? (
-                        <label
-                            className="onboarding-shorts"
-                            htmlFor="onboarding-hide-shorts"
-                        >
-                            <span>
-                                <strong>Hide Shorts</strong>
-                                <small>
-                                    Keep short videos out of your queue. Change
-                                    this later in Rules.
-                                </small>
-                            </span>
-                            <button
-                                id="onboarding-hide-shorts"
-                                className={`switch ${shortsRule?.enabled ? "is-on" : ""}`}
-                                type="button"
-                                role="switch"
-                                aria-label="Hide Shorts"
-                                aria-checked={shortsRule?.enabled ?? false}
-                                aria-busy={savingShorts}
-                                disabled={!!busy || savingShorts || !loaded}
-                                onClick={() => void toggleShorts()}
-                            >
-                                <span />
+                                <Icon size={16} aria-hidden="true" />
+                                <span>{onboardingSources[value].label}</span>
                             </button>
-                        </label>
-                    ) : null}
-                    {step !== "youtube" ? (
-                        <>
-                            <h3 className="onboarding-suggestion-heading">
-                                A few to get you started
-                            </h3>
-                            <ul className="onboarding-suggestions">
-                                {suggestions[progressStep].map((item) => (
-                                    <li key={item.url}>
-                                        <span
-                                            className="onboarding-source-mark"
-                                            aria-hidden="true"
-                                        >
-                                            {item.mark}
-                                        </span>
-                                        <div>
-                                            <strong>{item.title}</strong>
-                                            <p>{item.description}</p>
-                                        </div>
-                                        <button
-                                            className="secondary-button"
-                                            type="button"
-                                            aria-label={
-                                                `${added(item.url) ? "Remove" : "Add"}` +
-                                                ` ${item.title}`
-                                            }
-                                            aria-pressed={!!added(item.url)}
-                                            title={
-                                                added(item.url)
-                                                    ? `Remove ${item.title}`
-                                                    : undefined
-                                            }
-                                            disabled={!!busy || !loaded}
-                                            onClick={() =>
-                                                void toggleSuggestion(item.url)
-                                            }
-                                        >
-                                            {busy === item.url ? (
-                                                <LoaderCircle
-                                                    className="spin"
-                                                    size={15}
-                                                    aria-hidden="true"
-                                                />
-                                            ) : added(item.url) ? (
-                                                <Check
-                                                    size={15}
-                                                    aria-hidden="true"
-                                                />
-                                            ) : (
-                                                <Plus
-                                                    size={15}
-                                                    aria-hidden="true"
-                                                />
-                                            )}
-                                            <span
-                                                className="onboarding-suggestion-label"
-                                                aria-hidden="true"
-                                            >
-                                                <span className="onboarding-suggestion-status">
-                                                    {added(item.url)
-                                                        ? "Added"
-                                                        : "Add"}
-                                                </span>
-                                                <span className="onboarding-suggestion-remove">
-                                                    Remove
-                                                </span>
-                                            </span>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        </>
-                    ) : null}
-                    {step === "x" ? (
-                        <p className="onboarding-note">
-                            Public accounts only. No X sign-in needed.
-                        </p>
-                    ) : null}
+                        ),
+                    )}
                 </div>
-                {step === "feeds" && importResult?.failed.length ? (
+                {failed.length > 0 && (
                     <details className="onboarding-failures">
                         <summary>
-                            {importResult.failed.length}{" "}
-                            {importResult.failed.length === 1
-                                ? "feed"
-                                : "feeds"}{" "}
-                            could not be imported
+                            {failed.length}{" "}
+                            {failed.length === 1 ? "feed" : "feeds"} could not
+                            be imported
                         </summary>
                         <ul>
-                            {importResult.failed.map((failure) => (
+                            {failed.map((failure) => (
                                 <li key={failure.url}>
                                     <strong>
                                         {failure.title || failure.url}
@@ -703,104 +491,182 @@ export function Onboarding({
                             ))}
                         </ul>
                     </details>
-                ) : null}
-                {error ? (
-                    <div className="login-error" role="alert">
-                        {error}
-                        {!loaded || defaultRule.isError ? (
-                            <button
-                                className="quiet-button"
-                                type="button"
-                                onClick={() => {
-                                    setError(null);
-                                    void Promise.all([
-                                        bootstrapResult.refetch(),
-                                        rulesResult.refetch(),
-                                        youtubeResult.refetch(),
-                                    ]).then(() => {
+                )}
+                <div className="onboarding-context">
+                    <h3
+                        id="suggestions-heading"
+                        aria-live="polite"
+                        className={error || feedback ? "sr-only" : undefined}
+                    >
+                        {heading}
+                    </h3>
+                    {error && (
+                        <div className="login-error" role="alert">
+                            {typeof error === "string"
+                                ? error
+                                : errorMessage(error)}
+                            {error === setupError && (
+                                <button
+                                    className="quiet-button"
+                                    type="button"
+                                    onClick={() => {
+                                        if (bootstrap.error) {
+                                            void bootstrap.refetch();
+                                        }
+                                        if (rules.error) {
+                                            void rules.refetch();
+                                        }
+                                        if (youtube.error) {
+                                            void youtube.refetch();
+                                        }
                                         if (defaultRule.isError) {
                                             defaultRule.reset();
                                         }
-                                    });
-                                }}
-                            >
-                                Retry
-                            </button>
-                        ) : null}
+                                    }}
+                                >
+                                    Retry
+                                </button>
+                            )}
+                        </div>
+                    )}
+                    <div role="status" className="onboarding-feedback">
+                        {feedback}
                     </div>
-                ) : null}
-            </div>
-            <div className="onboarding-feedback" aria-live="polite">
-                {!loaded && !error ? (
-                    <p>
-                        <LoaderCircle
-                            className="spin"
-                            size={14}
-                            aria-hidden="true"
-                        />
-                        Loading setup…
-                    </p>
-                ) : notice ? (
-                    <p>
-                        <Check size={14} aria-hidden="true" />
-                        {notice}
-                    </p>
-                ) : feeds.length ? (
-                    <p>
-                        <Rss size={14} aria-hidden="true" />
-                        {feeds.length} {feeds.length === 1 ? "feed" : "feeds"}{" "}
-                        in your queue.
-                    </p>
-                ) : null}
+                    {source === "youtube" && (
+                        <div className="onboarding-youtube">
+                            {youtube.data?.available &&
+                                (youtube.data.connected ? (
+                                    <span
+                                        className="onboarding-synced"
+                                        title="YouTube channels synced"
+                                    >
+                                        <Check size={16} aria-hidden="true" />
+                                        {youtube.data.feedCount}{" "}
+                                        <span>channels synced</span>
+                                    </span>
+                                ) : (
+                                    <button
+                                        className="quiet-button"
+                                        type="button"
+                                        disabled={disabled}
+                                        aria-label="Connect YouTube"
+                                        title="Connect YouTube to sync subscriptions daily with read-only access"
+                                        onClick={() =>
+                                            perform("youtube", connect)
+                                        }
+                                    >
+                                        <Link2 size={16} aria-hidden="true" />
+                                        <span>
+                                            Connect<span> YouTube</span>
+                                        </span>
+                                    </button>
+                                ))}
+                            <label
+                                className="onboarding-shorts"
+                                htmlFor="onboarding-hide-shorts"
+                            >
+                                Hide Shorts
+                                <button
+                                    id="onboarding-hide-shorts"
+                                    className={`switch ${hideShorts ? "is-on" : ""}`}
+                                    type="button"
+                                    role="switch"
+                                    aria-label="Hide Shorts"
+                                    aria-checked={hideShorts ?? false}
+                                    aria-busy={updatingShorts || !shortsRule}
+                                    aria-disabled={disabled || undefined}
+                                    disabled={!shortsRule}
+                                    onClick={toggleShorts}
+                                >
+                                    {shortsRule && <span />}
+                                </button>
+                            </label>
+                        </div>
+                    )}
+                </div>
+                {/* Keep loaded icons mounted when revisiting a source. */}
+                {ADD_FEED_SOURCE_OPTIONS.map(({ value }) => (
+                    <ul
+                        key={value}
+                        hidden={value !== source}
+                        className="onboarding-suggestions"
+                        aria-labelledby="suggestions-heading"
+                    >
+                        {onboardingSources[value].suggestions.map((item) => {
+                            const key = onboardingFeedKey(item.feedUrl);
+                            const feed = subscriptions.get(key);
+                            return (
+                                <li key={item.feedUrl}>
+                                    <FeedFavicon
+                                        title={item.title}
+                                        iconUrl={item.iconUrl}
+                                    />
+                                    <div>
+                                        <strong>{item.title}</strong>
+                                        {item.topic}
+                                    </div>
+                                    <SuggestionButton
+                                        title={item.title}
+                                        added={!!feed}
+                                        working={busy === key}
+                                        showProgress={
+                                            showProgress && busy === key
+                                        }
+                                        disabled={disabled}
+                                        onClick={() => {
+                                            if (feed) {
+                                                remove(feed);
+                                            } else {
+                                                perform(key, () => add(item));
+                                            }
+                                        }}
+                                    />
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ))}
             </div>
             <footer className="onboarding-footer">
-                {position > 0 ? (
-                    <button
-                        className="quiet-button"
-                        type="button"
-                        disabled={!!busy}
-                        aria-label="Back"
-                        onClick={() =>
-                            go(previousOnboardingStep(step), "backward")
+                <input
+                    ref={fileRef}
+                    name="subscriptions"
+                    hidden
+                    type="file"
+                    accept=".opml,.xml,text/xml,application/xml"
+                    onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) {
+                            perform("import", () => importFile(file));
                         }
-                    >
-                        <ArrowLeft size={15} aria-hidden="true" />
-                        <span>Back</span>
-                    </button>
-                ) : (
-                    <span />
-                )}
-                <div>
-                    {step !== "x" ? (
-                        <button
-                            className="quiet-button"
-                            type="button"
-                            onClick={onFinish}
-                        >
-                            Start reading
-                        </button>
-                    ) : null}
-                    <button
-                        className="primary-button"
-                        type="button"
-                        disabled={!!busy || !loaded}
-                        onClick={() => {
-                            const next = nextOnboardingStep(step);
-                            if (next) {
-                                go(next);
-                            } else {
-                                onFinish();
-                            }
-                        }}
-                    >
-                        {step === "x"
-                            ? "Start reading"
-                            : step === "youtube" && !youtube?.connected
-                              ? "Skip YouTube"
-                              : "Continue"}
-                        <ArrowRight size={15} aria-hidden="true" />
-                    </button>
-                </div>
+                    }}
+                />
+                <button
+                    className="quiet-button onboarding-import"
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => fileRef.current?.click()}
+                    title="Bring feeds and folders from another reader"
+                >
+                    <Upload size={16} aria-hidden="true" /> Import OPML
+                </button>
+                <button
+                    className={
+                        feeds.length
+                            ? "primary-button"
+                            : "quiet-button onboarding-skip"
+                    }
+                    type="button"
+                    disabled={!!busy}
+                    onClick={onFinish}
+                >
+                    <span className="onboarding-action">
+                        <span aria-hidden={!feeds.length}>Start reading</span>
+                        <span aria-hidden={!!feeds.length}>Skip for now</span>
+                    </span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                </button>
             </footer>
         </div>
     );
