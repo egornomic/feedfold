@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import { browser, context, database, origin } from "./reader-browser-fixture.js";
+import { browser, context, database, enableUnreadCounts, origin } from "./reader-browser-fixture.js";
 
 async function otherDevice(): Promise<BrowserContext> {
   const device = await browser.newContext({ baseURL: origin });
@@ -10,6 +10,7 @@ async function otherDevice(): Promise<BrowserContext> {
     data: { username: "virtual-reader", password: "reader-password" },
   });
   expect(login.status()).toBe(200);
+  await enableUnreadCounts(device);
   return device;
 }
 
