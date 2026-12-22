@@ -33,13 +33,36 @@ describe("add feed source input", () => {
     expect(feedSourceUrl("x", "@banteg")).toBe("https://x.com/banteg");
   });
 
-  it("rejects profile URLs where the form requires a handle", () => {
-    expect(() => feedSourceUrl("youtube", "https://www.youtube.com/@kurzgesagt")).toThrow(
-      "Enter a YouTube channel handle",
+  it.each([
+    ["youtube", " https://www.youtube.com/@kurzgesagt?si=abc ", "kurzgesagt"],
+    ["youtube", "m.youtube.com/@kurzgesagt/videos", "@kurzgesagt"],
+    ["telegram", "https://t.me/example", "@example"],
+    ["telegram", "t.me/s/example/?before=123", "example"],
+    ["x", "https://x.com/banteg?s=21", "@banteg"],
+    ["x", "x.com/banteg/", "banteg"],
+  ] as const)("resolves %s links like handles: %s", (source, link, handle) => {
+    expect(feedSourceUrl(source, link)).toBe(feedSourceUrl(source, handle));
+  });
+
+  it("keeps the channel ID in YouTube channel and feed links", () => {
+    const id = "UCsXVk37bltHxD1rDPwtNM8Q";
+    const feed = `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`;
+    expect(feedSourceUrl("youtube", `youtube.com/channel/${id}`)).toBe(
+      `https://www.youtube.com/channel/${id}`,
     );
-    expect(() => feedSourceUrl("telegram", "https://t.me/example")).toThrow(
-      "Enter a Telegram handle",
-    );
-    expect(() => feedSourceUrl("x", "https://x.com/banteg")).toThrow("Enter an X handle");
+    expect(feedSourceUrl("youtube", feed)).toBe(feed);
+  });
+
+  it.each([
+    ["youtube", "https://www.youtube.com/watch?v=abc"],
+    ["youtube", "https://example.com/@kurzgesagt"],
+    ["telegram", "https://t.me/example/123"],
+    ["telegram", "https://x.com/example"],
+    ["telegram", "abcd"],
+    ["x", "https://x.com/banteg/status/123"],
+    ["x", "https://x.com.example.com/banteg"],
+    ["x", "@too_long_for_a_handle"],
+  ] as const)("rejects an invalid %s source: %s", (source, input) => {
+    expect(() => feedSourceUrl(source, input)).toThrow();
   });
 });

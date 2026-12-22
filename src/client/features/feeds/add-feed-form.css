@@ -180,45 +180,6 @@
     font-weight: var(--weight-regular);
 }
 
-.field .feed-source-input.has-prefix {
-    display: flex;
-    height: var(--control-height);
-    align-items: center;
-    overflow: hidden;
-    border: var(--rule);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-}
-
-.feed-source-input.has-prefix > span {
-    flex: 0 0 auto;
-    padding-left: var(--space-8);
-    color: var(--muted);
-    font-size: var(--type-supporting);
-    font-weight: var(--weight-medium);
-}
-
-.field .feed-source-input.has-prefix input {
-    height: var(--control-size);
-    min-width: 0;
-    padding-left: var(--space-2);
-    border: 0;
-    background: transparent;
-}
-
-.feed-source-input.has-prefix:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-
-.field .feed-source-input.has-prefix input:focus-visible {
-    outline: 0;
-}
-
-.feed-source-input.has-prefix:has(input:disabled) {
-    opacity: 0.5;
-}
-
 .add-feed-address-form {
     display: grid;
     gap: var(--space-16);
@@ -570,7 +531,7 @@
 @media (prefers-contrast: more) {
     .add-feed-source-list,
     .add-feed-fallback,
-    .field .feed-source-input.has-prefix,
+    .add-feed-address-form .field input,
     .feed-confirmation-bar {
         border-color: rgb(from var(--text) r g b / 32%);
     }

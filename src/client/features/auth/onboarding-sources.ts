@@ -11,7 +11,7 @@ interface Suggestion {
 
 interface Source {
     label: string;
-    placeholder: string;
+    addressLabel: string;
     heading: string;
     suggestions: Suggestion[];
 }
@@ -43,7 +43,7 @@ function xProfile(handle: string) {
 export const onboardingSources: Record<AddFeedSourceType, Source> = {
     rss: {
         label: "Website",
-        placeholder: "Website or feed URL",
+        addressLabel: "Website or feed URL",
         heading: "Suggested feeds",
         suggestions: [
             {
@@ -72,7 +72,7 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
     },
     youtube: {
         label: "YouTube",
-        placeholder: "YouTube @handle",
+        addressLabel: "YouTube @handle or URL",
         heading: "Suggested channels",
         suggestions: [
             {
@@ -97,7 +97,7 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
     },
     telegram: {
         label: "Telegram",
-        placeholder: "Telegram @handle",
+        addressLabel: "Telegram @handle or URL",
         heading: "Suggested Telegram channels",
         suggestions: [
             {
@@ -119,7 +119,7 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
     },
     x: {
         label: "profile",
-        placeholder: "X @handle",
+        addressLabel: "X @handle or URL",
         heading: "Suggested X profiles",
         suggestions: [
             {

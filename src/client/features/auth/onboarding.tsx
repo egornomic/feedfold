@@ -145,7 +145,7 @@ export function Onboarding({
     const inputRef = useRef<HTMLInputElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const address = addresses[source];
-    const { placeholder, heading } = onboardingSources[source];
+    const { addressLabel, heading } = onboardingSources[source];
     const SourceIcon =
         ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === source)
             ?.icon ?? Rss;
@@ -400,8 +400,12 @@ export function Onboarding({
                             autoCorrect="off"
                             autoComplete="off"
                             spellCheck={false}
-                            aria-label={placeholder}
-                            placeholder={placeholder}
+                            aria-label={addressLabel}
+                            placeholder={
+                                source === "rss"
+                                    ? addressLabel
+                                    : "@handle or URL"
+                            }
                             value={address}
                             readOnly={!!busy}
                             onChange={(event) => {
