@@ -2,7 +2,13 @@ import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import { browser, context, database, enableUnreadCounts, origin } from "./reader-browser-fixture.js";
+import {
+  browser,
+  context,
+  database,
+  enableUnreadCounts,
+  origin,
+} from "./reader-browser-fixture.js";
 
 async function otherDevice(): Promise<BrowserContext> {
   const device = await browser.newContext({ baseURL: origin });

@@ -129,7 +129,7 @@ beforeAll(async () => {
 }, 30_000);
 
 export async function enableUnreadCounts(device: BrowserContext, window?: Page) {
-  const settings = window ?? await device.newPage();
+  const settings = window ?? (await device.newPage());
   await settings.goto(`${origin}settings`);
   const counts = settings.getByRole("switch", { name: "Show unread counts" });
   expect(await counts.getAttribute("aria-checked")).toBe("false");
