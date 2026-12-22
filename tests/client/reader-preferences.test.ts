@@ -125,14 +125,14 @@ describe("account reader preferences", () => {
       const storage = dom.window.localStorage;
       const reader = createReaderPreferencesStore("alice", storage);
       const settings = createReaderPreferencesStore("alice", storage);
-      settings.getState().setShowUnreadCounts(false);
+      settings.getState().setShowUnreadCounts(true);
       reader.getState().setTheme("light");
 
       expect(createReaderPreferencesStore("alice", storage).getState()).toMatchObject({
-        showUnreadCounts: false,
+        showUnreadCounts: true,
         theme: "light",
       });
-      expect(createReaderPreferencesStore("bob", storage).getState().showUnreadCounts).toBe(true);
+      expect(createReaderPreferencesStore("bob", storage).getState().showUnreadCounts).toBe(false);
     } finally {
       dom.window.close();
     }

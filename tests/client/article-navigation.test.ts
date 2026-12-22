@@ -18,6 +18,7 @@ describe("reader navigation", () => {
     "restores a rejected bulk read before a background reload can finish (queued unread: %s)",
     async (queuedUnread) => {
       const fixture = readerFixture("/articles/all", 3);
+      fixture.dom.window.localStorage.setItem("feedfold-account-local-show-unread-counts", "true");
       try {
         await fixture.mount();
         await waitFor(

@@ -197,8 +197,8 @@ function storedPreferences(userId: string, storage: Storage) {
             ),
         },
         showUnreadCounts:
-            storage.getItem(accountStorageKey(userId, "show-unread-counts")) !==
-            "false",
+            storage.getItem(accountStorageKey(userId, "show-unread-counts")) ===
+            "true",
         articleFontSize: Math.min(
             ARTICLE_FONT_MAX,
             Math.max(
