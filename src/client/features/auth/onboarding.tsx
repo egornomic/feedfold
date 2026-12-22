@@ -174,7 +174,16 @@ export function Onboarding({
         rules.error ??
         defaultRule.error ??
         (source === "youtube" ? youtube.error : null);
-    const error = request.error ?? setupError;
+    const error =
+        request.error ??
+        setupError ??
+        (source === "youtube" ? youtube.data?.error : null);
+    const feedback =
+        busy === "address"
+            ? "Looking for a feed…"
+            : busy === "import"
+              ? "Importing subscriptions…"
+              : notice;
 
     useLayoutEffect(() => {
         headingRef.current?.focus({ preventScroll: true });
@@ -187,10 +196,10 @@ export function Onboarding({
         if (result) {
             setNotice(
                 result === "connected"
-                    ? "YouTube connected. Your subscriptions are synced."
+                    ? "YouTube subscriptions synced."
                     : result === "cancelled"
-                      ? "YouTube connection cancelled. Your feeds have not changed."
-                      : "YouTube could not connect. Try again or add a channel by hand.",
+                      ? "YouTube connection cancelled."
+                      : "YouTube could not connect. Try again.",
             );
             window.history.replaceState(null, "", appUrl("/"));
         }
@@ -404,66 +413,33 @@ export function Onboarding({
                     </button>
                 </form>
                 <div className="onboarding-sources">
-                    <span>Or add</span>
-                    {ADD_FEED_SOURCE_OPTIONS.filter(
-                        (option) => option.value !== source,
-                    ).map(({ value, label, icon: Icon }) => (
-                        <button
-                            type="button"
-                            key={value}
-                            aria-label={label}
-                            className="quiet-button"
-                            disabled={!!busy}
-                            onClick={(event) => {
-                                clearMessages();
-                                saveOnboardingSource(user.id, value);
-                                setSource(value);
-                                if (
-                                    event.detail === 0 ||
-                                    window.matchMedia("(pointer: fine)").matches
-                                ) {
-                                    inputRef.current?.focus();
-                                }
-                            }}
-                        >
-                            <Icon size={16} aria-hidden="true" />
-                            {onboardingSources[value].label}
-                        </button>
-                    ))}
-                </div>
-                {error && (
-                    <div className="login-error" role="alert">
-                        {errorMessage(error)}
-                        {error === setupError && (
+                    {ADD_FEED_SOURCE_OPTIONS.map(
+                        ({ value, label, icon: Icon }) => (
                             <button
-                                className="quiet-button"
                                 type="button"
-                                onClick={() => {
-                                    if (bootstrap.error) {
-                                        void bootstrap.refetch();
-                                    }
-                                    if (rules.error) {
-                                        void rules.refetch();
-                                    }
-                                    if (youtube.error) {
-                                        void youtube.refetch();
-                                    }
-                                    if (defaultRule.isError) {
-                                        defaultRule.reset();
+                                key={value}
+                                aria-label={label}
+                                aria-pressed={value === source}
+                                className="quiet-button"
+                                disabled={!!busy}
+                                onClick={(event) => {
+                                    clearMessages();
+                                    saveOnboardingSource(user.id, value);
+                                    setSource(value);
+                                    if (
+                                        event.detail === 0 ||
+                                        window.matchMedia("(pointer: fine)")
+                                            .matches
+                                    ) {
+                                        inputRef.current?.focus();
                                     }
                                 }}
                             >
-                                Retry
+                                <Icon size={16} aria-hidden="true" />
+                                <span>{onboardingSources[value].label}</span>
                             </button>
-                        )}
-                    </div>
-                )}
-                <div role="status" className="onboarding-feedback">
-                    {busy === "address"
-                        ? "Looking for a feed…"
-                        : busy === "import"
-                          ? "Importing subscriptions…"
-                          : notice}
+                        ),
+                    )}
                 </div>
                 {failed.length > 0 && (
                     <details className="onboarding-failures">
@@ -484,9 +460,113 @@ export function Onboarding({
                         </ul>
                     </details>
                 )}
-                <h3 id="suggestions-heading" aria-live="polite">
-                    {heading}
-                </h3>
+                <div className="onboarding-context">
+                    <h3
+                        id="suggestions-heading"
+                        aria-live="polite"
+                        className={error || feedback ? "sr-only" : undefined}
+                    >
+                        {heading}
+                    </h3>
+                    {error && (
+                        <div className="login-error" role="alert">
+                            {typeof error === "string"
+                                ? error
+                                : errorMessage(error)}
+                            {error === setupError && (
+                                <button
+                                    className="quiet-button"
+                                    type="button"
+                                    onClick={() => {
+                                        if (bootstrap.error) {
+                                            void bootstrap.refetch();
+                                        }
+                                        if (rules.error) {
+                                            void rules.refetch();
+                                        }
+                                        if (youtube.error) {
+                                            void youtube.refetch();
+                                        }
+                                        if (defaultRule.isError) {
+                                            defaultRule.reset();
+                                        }
+                                    }}
+                                >
+                                    Retry
+                                </button>
+                            )}
+                        </div>
+                    )}
+                    <div role="status" className="onboarding-feedback">
+                        {feedback}
+                    </div>
+                    {source === "youtube" && (
+                        <div className="onboarding-youtube">
+                            {youtube.data?.available &&
+                                (youtube.data.connected ? (
+                                    <span
+                                        className="onboarding-synced"
+                                        title="YouTube channels synced"
+                                    >
+                                        <Check size={16} aria-hidden="true" />
+                                        {youtube.data.feedCount}{" "}
+                                        <span>channels synced</span>
+                                    </span>
+                                ) : (
+                                    <button
+                                        className="quiet-button"
+                                        type="button"
+                                        disabled={disabled}
+                                        aria-label="Connect YouTube"
+                                        title="Connect YouTube to sync subscriptions daily with read-only access"
+                                        onClick={() =>
+                                            perform("youtube", connect)
+                                        }
+                                    >
+                                        <Link2 size={16} aria-hidden="true" />
+                                        <span>
+                                            Connect<span> YouTube</span>
+                                        </span>
+                                    </button>
+                                ))}
+                            <label
+                                className="onboarding-shorts"
+                                htmlFor="onboarding-hide-shorts"
+                            >
+                                Hide Shorts
+                                <button
+                                    id="onboarding-hide-shorts"
+                                    className={`switch ${shortsRule?.enabled ? "is-on" : ""}`}
+                                    type="button"
+                                    role="switch"
+                                    aria-label="Hide Shorts"
+                                    aria-checked={shortsRule?.enabled ?? false}
+                                    aria-busy={
+                                        busy === "shorts" ||
+                                        defaultRule.isPending
+                                    }
+                                    aria-disabled={disabled || undefined}
+                                    disabled={!shortsRule}
+                                    onClick={() => {
+                                        if (shortsRule && !disabled) {
+                                            perform("shorts", () =>
+                                                mutations.updateRule(
+                                                    shortsRule.id,
+                                                    {
+                                                        enabled:
+                                                            !shortsRule.enabled,
+                                                    },
+                                                ),
+                                            );
+                                        }
+                                    }}
+                                >
+                                    <span />
+                                </button>
+                            </label>
+                        </div>
+                    )}
+                </div>
                 <ul
                     className="onboarding-suggestions"
                     aria-labelledby="suggestions-heading"
@@ -521,66 +601,6 @@ export function Onboarding({
                         );
                     })}
                 </ul>
-                {source === "youtube" && (
-                    <div className="onboarding-youtube">
-                        {youtube.data?.available &&
-                            (youtube.data.connected ? (
-                                <span>
-                                    {youtube.data.feedCount} channels synced
-                                </span>
-                            ) : (
-                                <button
-                                    className="quiet-button"
-                                    type="button"
-                                    disabled={disabled}
-                                    title="Sync subscriptions daily with read-only access"
-                                    onClick={() => perform("youtube", connect)}
-                                >
-                                    <Link2 size={16} aria-hidden="true" />
-                                    Connect YouTube
-                                </button>
-                            ))}
-                        <label
-                            className="onboarding-shorts"
-                            htmlFor="onboarding-hide-shorts"
-                        >
-                            Hide Shorts
-                            <button
-                                id="onboarding-hide-shorts"
-                                className={`switch ${shortsRule?.enabled ? "is-on" : ""}`}
-                                type="button"
-                                role="switch"
-                                aria-label="Hide Shorts"
-                                aria-checked={shortsRule?.enabled ?? false}
-                                aria-busy={
-                                    busy === "shorts" || defaultRule.isPending
-                                }
-                                aria-disabled={disabled || undefined}
-                                disabled={!shortsRule}
-                                onClick={() => {
-                                    if (shortsRule && !disabled) {
-                                        perform("shorts", () =>
-                                            mutations.updateRule(
-                                                shortsRule.id,
-                                                {
-                                                    enabled:
-                                                        !shortsRule.enabled,
-                                                },
-                                            ),
-                                        );
-                                    }
-                                }}
-                            >
-                                <span />
-                            </button>
-                        </label>
-                        {youtube.data?.error && (
-                            <p className="login-error" role="alert">
-                                {youtube.data.error}
-                            </p>
-                        )}
-                    </div>
-                )}
             </div>
             <footer className="onboarding-footer">
                 <input
@@ -616,7 +636,10 @@ export function Onboarding({
                     disabled={!!busy}
                     onClick={onFinish}
                 >
-                    {feeds.length ? "Start reading" : "Skip for now"}
+                    <span className="onboarding-action">
+                        <span aria-hidden={!feeds.length}>Start reading</span>
+                        <span aria-hidden={!!feeds.length}>Skip for now</span>
+                    </span>
                     <ArrowRight size={16} aria-hidden="true" />
                 </button>
             </footer>

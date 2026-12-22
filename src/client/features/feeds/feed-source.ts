@@ -17,9 +17,7 @@ export function feedSourceUrl(
 
     if (sourceType === "youtube") {
         if (!youtubeHandle.test(value)) {
-            throw new Error(
-                "Enter a YouTube channel handle, such as @kurzgesagt, rather than a link.",
-            );
+            throw new Error("Enter a YouTube channel handle.");
         }
         return `https://www.youtube.com/@${encodeURIComponent(handle)}`;
     }

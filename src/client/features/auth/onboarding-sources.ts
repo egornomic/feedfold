@@ -73,7 +73,7 @@ export const onboardingSources: Record<AddFeedSourceType, Source> = {
     youtube: {
         label: "YouTube",
         placeholder: "YouTube @handle",
-        heading: "Suggested YouTube channels",
+        heading: "Suggested channels",
         suggestions: [
             {
                 title: "Veritasium",
