@@ -17,7 +17,9 @@ export function FeedFavicon({
     const faviconUrl =
         iconUrl ??
         (sourceUrl ? new URL("/favicon.ico", sourceUrl).toString() : null);
-    const [failedFavicon, setFailedFavicon] = useState<string | null>(null);
+    const [result, setResult] = useState<{ url: string; loaded: boolean }>();
+    const loaded = result?.url === faviconUrl ? result.loaded : undefined;
+    const loading = iconUrl && loaded === undefined;
     const firstGrapheme = feedTitleSegmenter
         .segment(title.trim())
         [Symbol.iterator]()
@@ -26,14 +28,22 @@ export function FeedFavicon({
 
     return (
         <span className="feed-favicon" aria-hidden="true">
-            {faviconUrl && failedFavicon !== faviconUrl ? (
+            {loading && <span>{fallbackLabel}</span>}
+            {faviconUrl && loaded !== false ? (
                 <img
                     src={faviconUrl}
                     alt=""
                     loading="lazy"
                     decoding="async"
                     referrerPolicy="no-referrer"
-                    onError={() => setFailedFavicon(faviconUrl)}
+                    onLoad={
+                        iconUrl
+                            ? () => setResult({ url: faviconUrl, loaded: true })
+                            : undefined
+                    }
+                    onError={() =>
+                        setResult({ url: faviconUrl, loaded: false })
+                    }
                 />
             ) : (
                 fallbackLabel

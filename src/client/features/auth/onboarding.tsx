@@ -23,6 +23,7 @@ import { api, appUrl, errorMessage } from "../../api/api.js";
 import { httpRequest } from "../../api/http-request.js";
 import { readerKeys, youtubeQuery } from "../../api/query.js";
 import { BrandIdentity } from "../../ui/brand.js";
+import { useDelayedPending } from "../../ui/loading.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
 import { feedHost } from "../feeds/feed-format.js";
 import { feedSourceUrl } from "../feeds/feed-source.js";
@@ -77,12 +78,14 @@ function SuggestionButton({
     title,
     added,
     working,
+    showProgress,
     disabled,
     onClick,
 }: {
     title: string;
     added: boolean;
     working: boolean;
+    showProgress: boolean;
     disabled: boolean;
     onClick: () => void;
 }) {
@@ -97,7 +100,7 @@ function SuggestionButton({
             disabled={disabled && !working}
             onClick={working ? undefined : onClick}
         >
-            {working ? (
+            {showProgress ? (
                 <LoaderCircle className="spin" size={16} aria-hidden="true" />
             ) : added ? (
                 <>
@@ -142,7 +145,7 @@ export function Onboarding({
     const inputRef = useRef<HTMLInputElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const address = addresses[source];
-    const { placeholder, heading, suggestions } = onboardingSources[source];
+    const { placeholder, heading } = onboardingSources[source];
     const SourceIcon =
         ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === source)
             ?.icon ?? Rss;
@@ -168,6 +171,11 @@ export function Onboarding({
             run(),
     });
     const busy = request.isPending ? request.variables.key : null;
+    const showProgress = useDelayedPending(request.isPending, busy);
+    const updatingShorts = busy === "hide-shorts" || busy === "show-shorts";
+    const hideShorts = updatingShorts
+        ? busy === "hide-shorts"
+        : shortsRule?.enabled;
     const disabled = !!busy || !bootstrap.data;
     const setupError =
         bootstrap.error ??
@@ -179,9 +187,9 @@ export function Onboarding({
         setupError ??
         (source === "youtube" ? youtube.data?.error : null);
     const feedback =
-        busy === "address"
+        showProgress && busy === "address"
             ? "Looking for a feed…"
-            : busy === "import"
+            : showProgress && busy === "import"
               ? "Importing subscriptions…"
               : notice;
 
@@ -226,6 +234,16 @@ export function Onboarding({
     function perform(key: string, run: () => Promise<unknown>) {
         clearMessages();
         request.mutate({ key, run });
+    }
+
+    function toggleShorts() {
+        if (!shortsRule || disabled) {
+            return;
+        }
+        const enabled = !shortsRule.enabled;
+        perform(enabled ? "hide-shorts" : "show-shorts", () =>
+            mutations.updateRule(shortsRule.id, { enabled }),
+        );
     }
 
     function add({
@@ -298,7 +316,7 @@ export function Onboarding({
     }
 
     return (
-        <div className="onboarding">
+        <div className="onboarding" data-saving={!!busy}>
             <div className="login-topbar">
                 <BrandIdentity className="login-brand" />
                 <div aria-live="polite">
@@ -400,7 +418,7 @@ export function Onboarding({
                         type="submit"
                         disabled={disabled || !address.trim()}
                     >
-                        {busy === "address" ? (
+                        {showProgress && busy === "address" ? (
                             <LoaderCircle
                                 className="spin"
                                 size={16}
@@ -422,6 +440,14 @@ export function Onboarding({
                                 aria-pressed={value === source}
                                 className="quiet-button"
                                 disabled={!!busy}
+                                onMouseDown={(event) => {
+                                    if (
+                                        document.activeElement ===
+                                        inputRef.current
+                                    ) {
+                                        event.preventDefault();
+                                    }
+                                }}
                                 onClick={(event) => {
                                     clearMessages();
                                     saveOnboardingSource(user.id, value);
@@ -431,7 +457,9 @@ export function Onboarding({
                                         window.matchMedia("(pointer: fine)")
                                             .matches
                                     ) {
-                                        inputRef.current?.focus();
+                                        inputRef.current?.focus({
+                                            preventScroll: true,
+                                        });
                                     }
                                 }}
                             >
@@ -536,71 +564,64 @@ export function Onboarding({
                                 Hide Shorts
                                 <button
                                     id="onboarding-hide-shorts"
-                                    className={`switch ${shortsRule?.enabled ? "is-on" : ""}`}
+                                    className={`switch ${hideShorts ? "is-on" : ""}`}
                                     type="button"
                                     role="switch"
                                     aria-label="Hide Shorts"
-                                    aria-checked={shortsRule?.enabled ?? false}
-                                    aria-busy={
-                                        busy === "shorts" ||
-                                        defaultRule.isPending
-                                    }
+                                    aria-checked={hideShorts ?? false}
+                                    aria-busy={updatingShorts || !shortsRule}
                                     aria-disabled={disabled || undefined}
                                     disabled={!shortsRule}
-                                    onClick={() => {
-                                        if (shortsRule && !disabled) {
-                                            perform("shorts", () =>
-                                                mutations.updateRule(
-                                                    shortsRule.id,
-                                                    {
-                                                        enabled:
-                                                            !shortsRule.enabled,
-                                                    },
-                                                ),
-                                            );
-                                        }
-                                    }}
+                                    onClick={toggleShorts}
                                 >
-                                    <span />
+                                    {shortsRule && <span />}
                                 </button>
                             </label>
                         </div>
                     )}
                 </div>
-                <ul
-                    className="onboarding-suggestions"
-                    aria-labelledby="suggestions-heading"
-                >
-                    {suggestions.map((item) => {
-                        const key = onboardingFeedKey(item.feedUrl);
-                        const feed = subscriptions.get(key);
-                        return (
-                            <li key={item.feedUrl}>
-                                <FeedFavicon
-                                    title={item.title}
-                                    iconUrl={item.iconUrl}
-                                />
-                                <div>
-                                    <strong>{item.title}</strong>
-                                    {item.topic}
-                                </div>
-                                <SuggestionButton
-                                    title={item.title}
-                                    added={!!feed}
-                                    working={busy === key}
-                                    disabled={disabled}
-                                    onClick={() => {
-                                        if (feed) {
-                                            remove(feed);
-                                        } else {
-                                            perform(key, () => add(item));
+                {/* Keep loaded icons mounted when revisiting a source. */}
+                {ADD_FEED_SOURCE_OPTIONS.map(({ value }) => (
+                    <ul
+                        key={value}
+                        hidden={value !== source}
+                        className="onboarding-suggestions"
+                        aria-labelledby="suggestions-heading"
+                    >
+                        {onboardingSources[value].suggestions.map((item) => {
+                            const key = onboardingFeedKey(item.feedUrl);
+                            const feed = subscriptions.get(key);
+                            return (
+                                <li key={item.feedUrl}>
+                                    <FeedFavicon
+                                        title={item.title}
+                                        iconUrl={item.iconUrl}
+                                    />
+                                    <div>
+                                        <strong>{item.title}</strong>
+                                        {item.topic}
+                                    </div>
+                                    <SuggestionButton
+                                        title={item.title}
+                                        added={!!feed}
+                                        working={busy === key}
+                                        showProgress={
+                                            showProgress && busy === key
                                         }
-                                    }}
-                                />
-                            </li>
-                        );
-                    })}
-                </ul>
+                                        disabled={disabled}
+                                        onClick={() => {
+                                            if (feed) {
+                                                remove(feed);
+                                            } else {
+                                                perform(key, () => add(item));
+                                            }
+                                        }}
+                                    />
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ))}
             </div>
             <footer className="onboarding-footer">
                 <input

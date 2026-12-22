@@ -1,3 +1,7 @@
+body:has(.onboarding-dialog) .homepage {
+    visibility: hidden;
+}
+
 .login-dialog.onboarding-dialog {
     --edge: var(--space-16);
     --inset: var(--space-32);
@@ -13,6 +17,8 @@
     overflow: hidden;
     border: var(--rule);
     box-shadow: 0 16px 48px rgb(0 0 0 / 16%);
+    transform-origin: center;
+    transition-duration: 200ms;
 }
 
 .onboarding-dialog .login-panel,
@@ -31,6 +37,35 @@
 
 .onboarding button {
     border-radius: var(--radius-md);
+    transition: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :root:not([data-input-modality="keyboard"])
+        .onboarding
+        button:not(.switch) {
+        transition: transform 100ms var(--ease-out);
+    }
+
+    :root:not([data-input-modality="keyboard"])
+        .onboarding
+        button:not(.switch):active {
+        transition-duration: 160ms;
+    }
+}
+
+.onboarding button:active:not(:disabled) {
+    opacity: 1;
+}
+
+.onboarding[data-saving="true"]
+    button:disabled:not(.onboarding-address button) {
+    opacity: 1;
+    cursor: progress;
+}
+
+:root[data-input-modality="keyboard"] .onboarding .spin {
+    animation: none;
 }
 
 .onboarding .quiet-button {
@@ -117,7 +152,8 @@
     color: var(--text);
 }
 
-.onboarding-sources [aria-pressed="true"] {
+.onboarding .onboarding-sources button[aria-pressed="true"] {
+    border-color: transparent;
     background: rgb(from var(--accent) r g b / 10%);
     color: var(--accent);
 }
@@ -162,6 +198,7 @@
 }
 
 .onboarding-suggestions .feed-favicon {
+    grid-template: 100% / 100%;
     width: 36px;
     height: 36px;
     border-radius: var(--radius-md);
@@ -309,6 +346,14 @@
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
+}
+
+.onboarding-shorts:has(:disabled) {
+    visibility: hidden;
+}
+
+.onboarding-shorts .switch span {
+    transition: transform var(--duration-fast) var(--ease-in-out);
 }
 
 .onboarding-footer {
