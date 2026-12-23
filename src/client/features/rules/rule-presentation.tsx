@@ -1,4 +1,4 @@
-import { CheckCircle2, EyeOff, ListFilter } from "lucide-react";
+import { CheckCircle2, EyeOff, ListFilter, TextSelect } from "lucide-react";
 import type { Rule, RuleAction, RuleField } from "../../../shared/types";
 
 export const RULE_FIELD_LABELS: Record<RuleField, string> = {
@@ -12,9 +12,10 @@ export const RULE_FIELD_LABELS: Record<RuleField, string> = {
 
 export function ruleConditionDescription(rule: Rule) {
     return rule.conditions
-        .map(
-            ({ field, pattern }) =>
-                `${RULE_FIELD_LABELS[field]} contains “${pattern}”`,
+        .map((condition) =>
+            condition.field === "paragraph"
+                ? `Hide ${condition.target}s containing “${condition.pattern}”${condition.wholeWords ? ", whole words only" : ""}`
+                : `${RULE_FIELD_LABELS[condition.field]} contains “${condition.pattern}”`,
         )
         .join(rule.conditionOperator === "and" ? " AND " : " OR ");
 }
@@ -23,6 +24,12 @@ export const RULE_ACTION_COPY: Record<
     RuleAction,
     { label: string; shortLabel: string; description: string }
 > = {
+    hide_content: {
+        label: "Hide from article",
+        shortLabel: "Hide content",
+        description:
+            "Hide matching text when reading. Keep the original article.",
+    },
     hide: {
         label: "Hide matching articles",
         shortLabel: "Hide matches",
@@ -50,6 +57,9 @@ export function RuleActionIcon({
     action: RuleAction;
     size: number;
 }) {
+    if (action === "hide_content") {
+        return <TextSelect aria-hidden="true" size={size} />;
+    }
     if (action === "hide") {
         return <EyeOff aria-hidden="true" size={size} />;
     }

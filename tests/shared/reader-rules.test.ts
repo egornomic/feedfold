@@ -144,6 +144,51 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
     };
   }
 
+  it("rejects a paragraph rule that would mark entire articles read", async () => {
+    const input = rule([
+      { field: "paragraph", pattern: "bodyneedle", wholeWords: true, target: "paragraph" },
+    ]);
+    await expect(api.createRule({ ...input, action: "mark_read" })).rejects.toThrow();
+    const created = await api.createRule({ ...input, action: "hide_content" });
+    await expect(api.updateRule(created.id, { action: "mark_read" })).rejects.toThrow();
+    expect(await titles({ state: "unread" })).toHaveLength(4);
+  });
+
+  it("counts paragraphs in nested folders without changing the queue, search or source", async () => {
+    const condition = {
+      field: "paragraph",
+      pattern: "bodyneedle visible",
+      wholeWords: true,
+      target: "paragraph",
+    } as const;
+    const criteria = {
+      feedId: null,
+      folderId: parentId,
+      conditions: [condition],
+      conditionOperator: "or" as const,
+    };
+    const before = await api.article(alphaId);
+    const preview = await api.previewRule(criteria);
+    expect(preview).toMatchObject({ total: 3, matchedCount: 3, blockCount: 3 });
+    expect(preview.matches[0]?.excerpt).toBe("Bodyneedle visible 50%_done");
+    const created = await api.createRule({ ...criteria, name: "Clean up", action: "hide_content" });
+    expect(created.matchedCount).toBe(3);
+    expect(await titles({ state: "unread" })).toHaveLength(4);
+    expect(await titles({ state: "hidden" })).toEqual([]);
+    expect(await titles({ state: "all", search: "bodyneedle" })).toHaveLength(4);
+    expect(await api.article(alphaId)).toEqual(before);
+    const partial = { ...condition, pattern: "needle" };
+    expect((await api.updateRule(created.id, { conditions: [partial] })).matchedCount).toBe(0);
+    expect(
+      (await api.updateRule(created.id, { conditions: [{ ...partial, wholeWords: false }] }))
+        .matchedCount,
+    ).toBe(3);
+    expect(
+      (await api.updateRule(created.id, { conditions: [{ ...condition, target: "section" }] }))
+        .matchedCount,
+    ).toBe(0);
+  });
+
   it("applies hide rules immediately, updates counts, and keeps saved articles available", async () => {
     const lastPostAt = (await api.bootstrap()).feeds.find(
       (feed) => feed.id === scopedFeedId,

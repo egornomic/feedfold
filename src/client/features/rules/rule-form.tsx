@@ -1,10 +1,13 @@
 import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { contentMatcher, matchContent } from "../../../shared/content-filter";
+import { folderPath } from "../../../shared/folder-tree";
 import type {
+    ArticleCondition,
     BootstrapData,
+    ParagraphCondition,
     Rule,
     RuleAction,
-    RuleCondition,
     RuleConditionOperator,
     RuleField,
 } from "../../../shared/types";
@@ -12,6 +15,7 @@ import { errorMessage, type RuleInput } from "../../api/api";
 import { DropdownSelect } from "../../ui/dropdown";
 import { collapseWhileExiting, motionExitDuration } from "../../ui/motion";
 import type { ReaderDataMutations } from "../reader/reader-data";
+import { filterRuleName } from "../reader/reader-state";
 import type { RuleFormPreset } from "./rule-form-types";
 import {
     RULE_ACTION_COPY,
@@ -22,7 +26,7 @@ import { RulePreview } from "./rule-preview";
 import { RuleScopeSelect } from "./rule-scope-select";
 import "./rule-form.css";
 
-interface EditableRuleCondition extends RuleCondition {
+interface EditableRuleCondition extends ArticleCondition {
     id: number;
     animatePresence?: boolean;
 }
@@ -62,7 +66,9 @@ export function RuleForm({
     const addConditionButtonRef = useRef<HTMLButtonElement>(null);
     const [conditions, setConditions] = useState<EditableRuleCondition[]>(
         () => {
-            const values = initial?.conditions ?? [
+            const values = initial?.conditions.filter(
+                (c) => c.field !== "paragraph",
+            ) ?? [
                 {
                     field: preset?.field ?? "title",
                     pattern: preset?.pattern ?? "",
@@ -77,6 +83,20 @@ export function RuleForm({
         ReadonlySet<number>
     >(() => new Set());
     const [action, setAction] = useState<RuleAction>(initial?.action ?? "hide");
+    const [contentMode, setContentMode] = useState(
+        Boolean(preset?.content) || initial?.action === "hide_content",
+    );
+    const [paragraph, setParagraph] = useState<ParagraphCondition>(() => {
+        const first = initial?.conditions[0];
+        return first?.field === "paragraph"
+            ? first
+            : {
+                  field: "paragraph",
+                  pattern: preset?.pattern ?? "",
+                  target: "paragraph",
+                  wholeWords: true,
+              };
+    });
     const [enabled, setEnabled] = useState(initial?.enabled ?? true);
     const [saving, setSaving] = useState(false);
 
@@ -93,24 +113,64 @@ export function RuleForm({
     const criteria = {
         feedId: scopeType === "feed" ? Number(rawId) : null,
         folderId: scopeType === "folder" ? Number(rawId) : null,
-        conditions: conditions
-            .filter(({ id }) => !removingConditionIds.has(id))
-            .map(({ field, pattern }) => ({ field, pattern: pattern.trim() })),
+        conditions: contentMode
+            ? [{ ...paragraph, pattern: paragraph.pattern.trim() }]
+            : conditions
+                  .filter(({ id }) => !removingConditionIds.has(id))
+                  .map(({ field, pattern }) => ({
+                      field,
+                      pattern: pattern.trim(),
+                  })),
         conditionOperator,
     };
     const complete = criteria.conditions.every(
-        ({ pattern }) => pattern.length > 0,
+        ({ pattern }) =>
+            pattern.length > 0 && (!contentMode || pattern.length <= 500),
     );
+    const selection = preset?.content;
+    const currentExample = useMemo(() => {
+        if (!selection || !complete) {
+            return null;
+        }
+        const { article, full } = selection;
+        if (
+            (criteria.feedId !== null && criteria.feedId !== article.feedId) ||
+            (criteria.folderId !== null &&
+                !folderPath(article.folderId, bootstrap.folders).some(
+                    (folder) => folder.id === criteria.folderId,
+                ))
+        ) {
+            return null;
+        }
+        return matchContent(
+            full ? article.contentHtml : article.feedContentHtml,
+            article.summary,
+            [contentMatcher(paragraph)],
+        );
+    }, [
+        selection,
+        complete,
+        criteria.feedId,
+        criteria.folderId,
+        bootstrap.folders,
+        paragraph,
+    ]);
+    const defaultName =
+        contentMode && paragraph.pattern.trim()
+            ? filterRuleName(paragraph.pattern.trim())
+            : "";
 
     return (
         <form
-            className="rule-form"
+            className={
+                contentMode ? "rule-form content-rule-form" : "rule-form"
+            }
             onSubmit={(event) => {
                 event.preventDefault();
                 const input: RuleInput = {
                     ...criteria,
-                    name: name.trim(),
-                    action,
+                    name: name.trim() || defaultName,
+                    action: contentMode ? "hide_content" : action,
                     enabled,
                 };
                 setSaving(true);
@@ -132,11 +192,13 @@ export function RuleForm({
                     <ListFilter size={18} aria-hidden="true" />
                 </span>
                 <h2>
-                    {initial
-                        ? "Edit rule"
-                        : preset?.pattern
-                          ? "Filter selected text"
-                          : "Add rule"}
+                    {selection
+                        ? "Hide from article"
+                        : initial
+                          ? "Edit rule"
+                          : preset?.pattern
+                            ? "Filter selected text"
+                            : "Add rule"}
                 </h2>
                 <button
                     className="icon-button"
@@ -151,14 +213,40 @@ export function RuleForm({
             </div>
             <div className="rule-form-body">
                 <div className="rule-form-sections">
+                    {!initial && !preset?.pattern && (
+                        <fieldset className="segmented-control rule-type">
+                            <legend className="sr-only">Rule type</legend>
+                            <button
+                                type="button"
+                                aria-pressed={!contentMode}
+                                onClick={() => setContentMode(false)}
+                            >
+                                Filter articles
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={contentMode}
+                                onClick={() => setContentMode(true)}
+                            >
+                                Hide from article
+                            </button>
+                        </fieldset>
+                    )}
                     <div className="form-grid">
                         <label className="field">
                             <span>Rule name</span>
                             <input
-                                data-dialog-initial-focus
-                                required
+                                data-dialog-initial-focus={
+                                    contentMode ? undefined : true
+                                }
+                                required={!contentMode}
+                                maxLength={200}
                                 value={name}
-                                placeholder="Skip weekly sponsor posts"
+                                placeholder={
+                                    contentMode
+                                        ? defaultName || "Use word or phrase"
+                                        : "Skip weekly sponsor posts"
+                                }
                                 onChange={(event) =>
                                     setName(event.target.value)
                                 }
@@ -174,7 +262,78 @@ export function RuleForm({
                         </div>
                     </div>
 
-                    <section aria-labelledby="rule-conditions-heading">
+                    {contentMode && (
+                        <div className="content-rule-fields">
+                            <label className="field">
+                                <span>Contains</span>
+                                <textarea
+                                    required
+                                    data-dialog-initial-focus
+                                    rows={2}
+                                    placeholder="Word or phrase"
+                                    value={paragraph.pattern}
+                                    onChange={(event) =>
+                                        setParagraph({
+                                            ...paragraph,
+                                            pattern: event.target.value,
+                                        })
+                                    }
+                                />
+                            </label>
+                            {paragraph.pattern.trim().length > 500 && (
+                                <p role="alert">
+                                    Shorten the phrase to 500 characters or
+                                    fewer.
+                                </p>
+                            )}
+                            <div className="content-rule-options">
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        checked={paragraph.wholeWords}
+                                        onChange={(event) =>
+                                            setParagraph({
+                                                ...paragraph,
+                                                wholeWords:
+                                                    event.target.checked,
+                                            })
+                                        }
+                                    />
+                                    Whole words only
+                                </label>
+                                {(!selection ||
+                                    currentExample?.hasSection ||
+                                    paragraph.target === "section") && (
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            checked={
+                                                paragraph.target === "section"
+                                            }
+                                            onChange={(event) =>
+                                                setParagraph({
+                                                    ...paragraph,
+                                                    target: event.target.checked
+                                                        ? "section"
+                                                        : "paragraph",
+                                                })
+                                            }
+                                        />
+                                        Hide surrounding section
+                                    </label>
+                                )}
+                            </div>
+                            <p>
+                                {paragraph.target === "section"
+                                    ? "Hide only sections that group a matching paragraph with a heading or image."
+                                    : "Hide each matching paragraph. Keep the rest of the article."}
+                            </p>
+                        </div>
+                    )}
+                    <section
+                        hidden={contentMode}
+                        aria-labelledby="rule-conditions-heading"
+                    >
                         <div className="rule-condition-heading">
                             <h3 id="rule-conditions-heading">Conditions</h3>
                             {criteria.conditions.length > 1 && (
@@ -298,6 +457,7 @@ export function RuleForm({
                                                     }
                                                 }}
                                                 required
+                                                disabled={contentMode}
                                                 value={condition.pattern}
                                                 placeholder={
                                                     condition.field === "media"
@@ -502,56 +662,66 @@ export function RuleForm({
                         </div>
                     </section>
                 </div>
-                <RulePreview criteria={criteria} complete={complete} />
-                <section
-                    className="rule-action"
-                    aria-labelledby="rule-action-heading"
-                >
-                    <h3 id="rule-action-heading">Action</h3>
-                    <fieldset
-                        className="rule-action-options"
-                        aria-describedby="rule-action-description"
+                <RulePreview
+                    criteria={criteria}
+                    complete={complete}
+                    example={currentExample}
+                    currentId={selection?.article.id}
+                />
+                {!contentMode && (
+                    <section
+                        className="rule-action"
+                        aria-labelledby="rule-action-heading"
                     >
-                        <legend className="sr-only">Rule action</legend>
-                        {(["hide", "keep", "mark_read"] as const).map(
-                            (value) => (
-                                <label
-                                    className={
-                                        "rule-action-option" +
-                                        `${action === value ? " is-selected" : ""}`
-                                    }
-                                    key={value}
-                                >
-                                    <input
-                                        type="radio"
-                                        className="sr-only"
-                                        aria-label={
-                                            RULE_ACTION_COPY[value].label
+                        <h3 id="rule-action-heading">Action</h3>
+                        <fieldset
+                            className="rule-action-options"
+                            aria-describedby="rule-action-description"
+                        >
+                            <legend className="sr-only">Rule action</legend>
+                            {(["hide", "keep", "mark_read"] as const).map(
+                                (value) => (
+                                    <label
+                                        className={
+                                            "rule-action-option" +
+                                            `${action === value ? " is-selected" : ""}`
                                         }
-                                        name="rule-action"
-                                        value={value}
-                                        checked={action === value}
-                                        onChange={() => setAction(value)}
-                                    />
-                                    <RuleActionIcon action={value} size={16} />
-                                    {RULE_ACTION_COPY[value].shortLabel}
-                                </label>
-                            ),
-                        )}
-                    </fieldset>
-                    <p id="rule-action-description">
-                        {Object.entries(RULE_ACTION_COPY).map(
-                            ([value, copy]) => (
-                                <span
-                                    key={value}
-                                    aria-hidden={action !== value}
-                                >
-                                    {copy.description}
-                                </span>
-                            ),
-                        )}
-                    </p>
-                </section>
+                                        key={value}
+                                    >
+                                        <input
+                                            type="radio"
+                                            className="sr-only"
+                                            aria-label={
+                                                RULE_ACTION_COPY[value].label
+                                            }
+                                            name="rule-action"
+                                            value={value}
+                                            checked={action === value}
+                                            onChange={() => setAction(value)}
+                                        />
+                                        <RuleActionIcon
+                                            action={value}
+                                            size={16}
+                                        />
+                                        {RULE_ACTION_COPY[value].shortLabel}
+                                    </label>
+                                ),
+                            )}
+                        </fieldset>
+                        <p id="rule-action-description">
+                            {Object.entries(RULE_ACTION_COPY).map(
+                                ([value, copy]) => (
+                                    <span
+                                        key={value}
+                                        aria-hidden={action !== value}
+                                    >
+                                        {copy.description}
+                                    </span>
+                                ),
+                            )}
+                        </p>
+                    </section>
+                )}
             </div>
             <div className="form-actions">
                 <label className="rule-enabled-field">
@@ -577,7 +747,9 @@ export function RuleForm({
                     className="primary-button"
                     type="submit"
                     aria-busy={saving}
-                    disabled={saving || !name.trim() || !complete}
+                    disabled={
+                        saving || (!name.trim() && !defaultName) || !complete
+                    }
                 >
                     {saving ? (
                         <LoaderCircle

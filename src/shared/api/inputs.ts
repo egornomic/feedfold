@@ -67,8 +67,8 @@ const ruleFields = z
         folderId: nullableId.exactOptional(),
         conditions: z
             .array(
-                z
-                    .object({
+                z.discriminatedUnion("field", [
+                    z.strictObject({
                         field: z.enum([
                             "title",
                             "author",
@@ -78,12 +78,24 @@ const ruleFields = z
                             "any",
                         ]),
                         pattern: z.string().trim().min(1).max(500),
-                    })
-                    .strict(),
+                    }),
+                    z.strictObject({
+                        field: z.literal("paragraph"),
+                        pattern: z.string().trim().min(1).max(500),
+                        wholeWords: z.boolean(),
+                        target: z.enum(["paragraph", "section"]),
+                    }),
+                ]),
             )
-            .min(1),
+            .min(1)
+            .refine(
+                (conditions) =>
+                    conditions.length === 1 ||
+                    conditions.every(({ field }) => field !== "paragraph"),
+                "Use one word or phrase per content rule.",
+            ),
         conditionOperator: z.enum(["and", "or"]),
-        action: z.enum(["hide", "keep", "mark_read"]),
+        action: z.enum(["hide", "keep", "mark_read", "hide_content"]),
         enabled: z.boolean().exactOptional(),
     })
     .strict();

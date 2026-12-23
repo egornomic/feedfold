@@ -98,7 +98,7 @@ function RulesPage({
         <div className="management-page rules-page">
             <PageHeader
                 title="Rules"
-                description="Choose which articles to keep, hide, or mark as read."
+                description="Filter articles or hide parts of them while you read."
                 actions={
                     <>
                         <button
@@ -157,8 +157,7 @@ function RulesPage({
                     <div>
                         <h2 id="active-rules-heading">Saved rules</h2>
                         <p>
-                            Enabled rules check saved articles now and new
-                            articles during each refresh.
+                            Rules apply to existing articles and new arrivals.
                         </p>
                     </div>
                     {rules !== null ? (
@@ -197,8 +196,8 @@ function RulesPage({
                         <ListFilter aria-hidden="true" size={22} />
                         <h3>No rules yet</h3>
                         <p>
-                            Create a rule to keep wanted articles, hide noise,
-                            or mark matches as read.
+                            Create a rule to filter articles or hide repeated
+                            text.
                         </p>
                         <button
                             className="secondary-button"
@@ -332,14 +331,22 @@ function RuleRow({
                 <span className="rule-condition" title={conditionDescription}>
                     <span className="sr-only">{conditionDescription}</span>
                     <small aria-hidden="true">
-                        {rule.conditionOperator === "and"
-                            ? "Match all"
-                            : "Match any"}
+                        {firstCondition.field === "paragraph"
+                            ? firstCondition.wholeWords
+                                ? "Whole words"
+                                : "Contains"
+                            : rule.conditionOperator === "and"
+                              ? "Match all"
+                              : "Match any"}
                     </small>
                     <span className="rule-condition-summary" aria-hidden="true">
                         <code>
-                            {RULE_FIELD_LABELS[firstCondition.field]}:{" "}
-                            {firstCondition.pattern}
+                            {firstCondition.field === "paragraph"
+                                ? firstCondition.target === "section"
+                                    ? "Section"
+                                    : "Paragraph"
+                                : RULE_FIELD_LABELS[firstCondition.field]}
+                            : {firstCondition.pattern}
                         </code>
                         {rule.conditions.length > 1 ? (
                             <span className="rule-condition-count">

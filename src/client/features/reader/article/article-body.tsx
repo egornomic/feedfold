@@ -18,18 +18,19 @@ import { LinkifiedText } from "./linkified-text";
 
 export function ArticleBody({
     article,
+    filteredHtml,
     fullContentVisible,
     translationState,
     showYouTubeDescriptions,
     onToggleFullContent,
 }: {
     article: Article;
+    filteredHtml: string | undefined;
     fullContentVisible: boolean;
     translationState: ArticleTranslationViewState;
     showYouTubeDescriptions: boolean;
     onToggleFullContent: (article: Article) => void;
 }) {
-    const videoPostIds = xVideoPostIds(article.url, article.feedContentHtml);
     const translation = shouldShowArticleDescription(
         article,
         showYouTubeDescriptions,
@@ -40,15 +41,23 @@ export function ArticleBody({
         translationState.kind === "translated" && translation !== null;
     const contentView = articleContentView(article, fullContentVisible);
     const inlineXVideos = contentView !== "full" && !translationVisible;
+    const feedHtml =
+        contentView === "full" || filteredHtml === undefined
+            ? article.feedContentHtml || null
+            : filteredHtml;
+    const videoPostIds = xVideoPostIds(article.url, feedHtml);
     const feedText = (
         <FeedArticleText
             article={article}
+            feedHtml={feedHtml}
             showYouTubeDescriptions={showYouTubeDescriptions}
         />
     );
     let original = feedText;
     if (contentView === "full" && article.contentHtml) {
-        original = <ArticleHtml sanitizedHtml={article.contentHtml} />;
+        original = (
+            <ArticleHtml sanitizedHtml={filteredHtml ?? article.contentHtml} />
+        );
     } else if (contentView === "loading") {
         original = (
             <>
@@ -151,18 +160,20 @@ export function ArticleBody({
 
 function FeedArticleText({
     article,
+    feedHtml,
     showYouTubeDescriptions,
 }: {
     article: Article;
+    feedHtml: string | null;
     showYouTubeDescriptions: boolean;
 }) {
     if (!shouldShowArticleDescription(article, showYouTubeDescriptions)) {
         return null;
     }
-    if (article.feedContentHtml) {
-        const html = xVideoPostIds(article.url, article.feedContentHtml).reduce(
+    if (feedHtml !== null) {
+        const html = xVideoPostIds(article.url, feedHtml).reduce(
             (html, postId) => withXVideoPlaceholder(html, postId, article.id),
-            article.feedContentHtml,
+            feedHtml,
         );
         return <ArticleHtml sanitizedHtml={html} />;
     }

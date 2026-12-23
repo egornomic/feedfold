@@ -2040,6 +2040,14 @@ const migrations: Migration[] = [
                 AND (feed_content_html LIKE '%<figure>\n ⊕\n \n <span><img%'
                   OR feed_content_html LIKE '%<div>⊕<span>%');`,
     },
+    {
+        // Replace the action constraint in place to preserve rule references and matches.
+        sql: `ALTER TABLE rules RENAME COLUMN action TO old_action;
+              ALTER TABLE rules ADD COLUMN action TEXT NOT NULL DEFAULT 'hide'
+                CHECK(action IN ('hide', 'mark_read', 'keep', 'hide_content'));
+              UPDATE rules SET action = old_action;
+              ALTER TABLE rules DROP COLUMN old_action;`,
+    },
 ];
 
 export function migrateDatabase(

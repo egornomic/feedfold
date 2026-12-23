@@ -7,7 +7,8 @@ import type {
 import { articleOrdering, savedStream } from "../shared/article-ordering.js";
 import { articlePage } from "../shared/article-page.js";
 import {
-    articleMatchesRule,
+    assertRuleAction,
+    matchRule,
     previewRule,
     type RuleArticle,
     ruleBehaviorChanged,
@@ -56,6 +57,7 @@ const DEMO_USER: SessionUser = {
 
 function searchableArticle(article: Article): RuleArticle {
     return {
+        loadContent: () => article,
         title: article.title,
         author: article.author ?? "",
         summary: article.summary,
@@ -704,12 +706,12 @@ export class DemoStore {
                 .sort((a, b) => a.feedId - b.feedId || a.id - b.id);
             return previewRule(
                 articles,
-                (article) =>
-                    articleMatchesRule(searchableArticle(article), input),
+                (article) => matchRule(searchableArticle(article), input),
                 !cursor,
             );
         },
         createRule: (input) => {
+            assertRuleAction(input);
             const now = new Date().toISOString();
             const rule: Rule = {
                 id: this.nextRuleId++,
@@ -732,6 +734,7 @@ export class DemoStore {
             if (!rule) {
                 throw new Error("The demo rule no longer exists.");
             }
+            assertRuleAction({ ...rule, ...input });
             const reapply = ruleBehaviorChanged(rule, input);
             Object.assign(rule, input, { updatedAt: new Date().toISOString() });
             if (reapply) {
@@ -778,13 +781,12 @@ export class DemoStore {
         );
         const values = searchableArticle(article);
         const keep = rules.filter((rule) => rule.action === "keep");
-        const kept = keep.some((rule) => articleMatchesRule(values, rule));
+        const kept = keep.some((rule) => matchRule(values, rule));
         return rules
             .filter((rule) =>
                 rule.action === "keep"
                     ? !kept
-                    : rule.action === "hide" &&
-                      articleMatchesRule(values, rule),
+                    : rule.action === "hide" && matchRule(values, rule),
             )
             .map((rule) => rule.id);
     }
@@ -866,7 +868,7 @@ export class DemoStore {
             matchedCount: this.data.articles.filter(
                 (article) =>
                     this.ruleInScope(rule, article) &&
-                    articleMatchesRule(searchableArticle(article), rule),
+                    matchRule(searchableArticle(article), rule),
             ).length,
         });
     }
@@ -878,7 +880,7 @@ export class DemoStore {
         for (const article of articles) {
             if (
                 this.ruleInScope(rule, article) &&
-                articleMatchesRule(searchableArticle(article), rule)
+                matchRule(searchableArticle(article), rule)
             ) {
                 article.isRead = true;
             }

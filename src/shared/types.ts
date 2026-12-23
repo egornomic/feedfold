@@ -50,7 +50,7 @@ export type RuleField =
     | "content"
     | "media"
     | "any";
-export type RuleAction = "hide" | "keep" | "mark_read";
+export type RuleAction = "hide" | "keep" | "mark_read" | "hide_content";
 export type RuleConditionOperator = "and" | "or";
 export type AiProvider = "gemini" | "openai" | "anthropic";
 export interface AiRequestCredential {
@@ -159,10 +159,19 @@ export interface ArticleAiTranslation {
     usage: AiUsage;
 }
 
-export interface RuleCondition {
+export interface ArticleCondition {
     field: RuleField;
     pattern: string;
 }
+
+export interface ParagraphCondition {
+    field: "paragraph";
+    pattern: string;
+    wholeWords: boolean;
+    target: "paragraph" | "section";
+}
+
+export type RuleCondition = ArticleCondition | ParagraphCondition;
 
 export interface ArticleMedia {
     provider: "youtube";
@@ -333,7 +342,10 @@ export interface RulePreview {
     total?: number;
     matchedCount?: number;
     nextCursor?: { feedId: number; articleId: number };
-    matches: Pick<Article, "id" | "title" | "feedTitle">[];
+    blockCount?: number;
+    matches: (Pick<Article, "id" | "title" | "feedTitle"> & {
+        excerpt?: string;
+    })[];
 }
 
 export interface Rule {

@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { ListFilter } from "lucide-react";
+import { EyeOff, ListFilter } from "lucide-react";
 import {
     AnimatePresence,
     LayoutGroup,
@@ -14,6 +14,7 @@ import {
     useState,
 } from "react";
 import type { AiCustomPrompt, Article } from "../../../../shared/types";
+import { useInterfaceState } from "../../../app/session-state";
 import {
     type AnimationOrigin,
     surfaceTransition,
@@ -26,6 +27,7 @@ import {
     restoreTextSelection,
     type TextSelectionSnapshot,
 } from "../interaction/text-selection";
+import { ArticleContentSkeleton } from "../reader-states";
 import {
     ArticleSummaryPanel,
     ArticleTranslationNotice,
@@ -35,11 +37,17 @@ import type {
     ArticleTranslationViewState,
 } from "./article-ai-state";
 import { ArticleBody } from "./article-body";
+import {
+    articleContentView,
+    shouldShowArticleDescription,
+} from "./article-content";
 import { ArticleHeader } from "./article-header";
 import { ArticleMediaPlayer } from "./article-media";
+import { useFilteredContent } from "./content-rules";
 
 interface SelectionMenuState {
     text: string;
+    inParagraph: boolean;
     selection: TextSelectionSnapshot;
     left: number;
     top: number;
@@ -86,6 +94,15 @@ export function ArticleDocument({
     ) => void;
 }) {
     const documentRef = useRef<HTMLDivElement>(null);
+    const setManagementRequest = useInterfaceState(
+        (state) => state.setManagementRequest,
+    );
+    const full = articleContentView(article, fullContentVisible) === "full";
+    const { loading, filtered } = useFilteredContent(article, full);
+    const placeholder =
+        contentPlaceholder ?? (loading ? <ArticleContentSkeleton /> : null);
+    const [original, setOriginal] = useState<typeof filtered>(null);
+    const revealed = original === filtered;
     useReadingProgress(
         documentRef,
         resumeReading,
@@ -122,8 +139,9 @@ export function ArticleDocument({
         }
 
         const selectionSnapshot = captureTextSelection(root, selection);
-        const text = selectionSnapshot?.text.replace(/\s+/g, " ").trim() ?? "";
-        const bounds = selection.getRangeAt(0).getBoundingClientRect();
+        const text = selection.toString().replace(/\s+/g, " ").trim();
+        const range = selection.getRangeAt(0);
+        const bounds = range.getBoundingClientRect();
         if (
             !selectionSnapshot ||
             !text ||
@@ -134,8 +152,17 @@ export function ArticleDocument({
         }
 
         const placement = bounds.top < 56 ? "below" : "above";
+        const start = range.startContainer;
+        const paragraph = (
+            start instanceof Element ? start : start.parentElement
+        )?.closest<HTMLParagraphElement>(
+            ".article-content-layer.is-original .article-content p",
+        );
         setSelectionMenu({
             text,
+            inParagraph: Boolean(
+                paragraph?.innerText.replace(/\s+/gu, " ").includes(text),
+            ),
             selection: selectionSnapshot,
             left: Math.min(
                 window.innerWidth - 52,
@@ -191,7 +218,31 @@ export function ArticleDocument({
                     article={article}
                     id={titleId}
                     onFeedAction={onFeedAction}
-                />
+                >
+                    {filtered &&
+                        !placeholder &&
+                        translationState.kind !== "translated" &&
+                        (full ||
+                            shouldShowArticleDescription(
+                                article,
+                                showYouTubeDescriptions,
+                            )) && (
+                            <div className="article-content-notice">
+                                {revealed ? "Original article" : filtered.label}
+                                <span aria-hidden="true">·</span>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setOriginal(revealed ? null : filtered)
+                                    }
+                                >
+                                    {revealed
+                                        ? "Apply filters"
+                                        : "Show original"}
+                                </button>
+                            </div>
+                        )}
+                </ArticleHeader>
                 <div className="article-document-flow">
                     <LayoutGroup>
                         <AnimatePresence initial={false} custom={{ reduced }}>
@@ -225,9 +276,12 @@ export function ArticleDocument({
                                     expanded={expanded}
                                 />
                             ) : null}
-                            {contentPlaceholder ?? (
+                            {placeholder ?? (
                                 <ArticleBody
                                     article={article}
+                                    filteredHtml={
+                                        revealed ? undefined : filtered?.html
+                                    }
                                     fullContentVisible={fullContentVisible}
                                     translationState={translationState}
                                     showYouTubeDescriptions={
@@ -283,7 +337,6 @@ export function ArticleDocument({
                             >
                                 <button
                                     type="button"
-                                    aria-label="Filter selected text"
                                     onPointerDown={(event) =>
                                         event.preventDefault()
                                     }
@@ -298,8 +351,32 @@ export function ArticleDocument({
                                     }}
                                 >
                                     <ListFilter aria-hidden="true" size={15} />
-                                    Filter
+                                    Filter articles
                                 </button>
+                                {displayedSelectionMenu.inParagraph && (
+                                    <button
+                                        type="button"
+                                        onPointerDown={(event) =>
+                                            event.preventDefault()
+                                        }
+                                        onClick={(event) => {
+                                            setSelectionMenu(null);
+                                            setManagementRequest({
+                                                kind: "create-content-rule",
+                                                article,
+                                                full,
+                                                pattern:
+                                                    displayedSelectionMenu.text,
+                                                origin: triggerCenter(
+                                                    event.currentTarget,
+                                                ),
+                                            });
+                                        }}
+                                    >
+                                        <EyeOff aria-hidden="true" size={15} />
+                                        Hide from article
+                                    </button>
+                                )}
                             </Popover.Popup>
                         </Popover.Positioner>
                     </Popover.Portal>

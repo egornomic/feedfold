@@ -13,6 +13,7 @@ export interface RuleFormDraft {
 }
 
 export interface RuleFormPreset {
+    content?: { article: Article; full: boolean };
     name?: string;
     feedId?: number | null;
     folderId?: number;
