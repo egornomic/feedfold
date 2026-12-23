@@ -1084,6 +1084,7 @@ function ContextManagementDialog({
 
     const close = dialog.close;
     const isRule =
+        request.kind === "create-content-rule" ||
         request.kind === "create-feed-rule" ||
         request.kind === "create-folder-rule";
     const isWide = request.kind === "web-feed-selection";
@@ -1157,15 +1158,31 @@ function ContextManagementDialog({
             finalFocus={false}
             className={`management-dialog${isWide ? " is-wide" : ""}`}
             aria-labelledby={isRule ? undefined : "management-dialog-title"}
-            aria-label={isRule ? "Create rule" : undefined}
+            aria-label={
+                request.kind === "create-content-rule"
+                    ? "Hide from article"
+                    : isRule
+                      ? "Create rule"
+                      : undefined
+            }
         >
             {isRule ? (
                 <RuleForm
                     bootstrap={bootstrap}
                     preset={
-                        request.kind === "create-feed-rule"
-                            ? { feedId: request.feedId }
-                            : { folderId: request.folderId }
+                        request.kind === "create-content-rule"
+                            ? {
+                                  feedId: request.article.feedId,
+                                  pattern: request.pattern,
+                                  content: {
+                                      article: request.article,
+                                      full: request.full,
+                                      sourceLine: request.sourceLine,
+                                  },
+                              }
+                            : request.kind === "create-feed-rule"
+                              ? { feedId: request.feedId }
+                              : { folderId: request.folderId }
                     }
                     mutations={mutations}
                     onCancel={close}

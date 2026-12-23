@@ -9,6 +9,7 @@ import {
     useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { PassageToggle } from "../../../ui/passage-fold.js";
 import { CopyCodeButton } from "./code-block.js";
 import { type Footnote, FootnotePreview, linkFootnotes } from "./footnotes.js";
 import {
@@ -59,6 +60,29 @@ function isPreviewableImage(image: HTMLImageElement): boolean {
     return !isDeclaredTrackingPixel && !isLoadedTrackingPixel;
 }
 
+export function HiddenPassage({
+    unit,
+    count,
+    children,
+}: {
+    unit: string;
+    count: number;
+    children: React.ReactNode;
+}) {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <PassageToggle
+                unit={unit}
+                count={count}
+                open={open}
+                onToggle={() => setOpen(!open)}
+            />
+            {open && children}
+        </>
+    );
+}
+
 // Replacing unchanged inner HTML collapses any native text range inside it.
 export const ArticleHtml = memo(function ArticleHtml({
     sanitizedHtml,
@@ -70,6 +94,9 @@ export const ArticleHtml = memo(function ArticleHtml({
     const containerRef = useRef<HTMLDivElement>(null);
     const [footnote, setFootnote] = useState<Footnote | null>(null);
     const [lightbox, setLightbox] = useState<ImageLightboxState | null>(null);
+    const [passages, setPassages] = useState<
+        Array<{ wrapper: HTMLDivElement; source: HTMLTemplateElement }>
+    >([]);
     const [codeBlocks, setCodeBlocks] = useState<
         Array<{ block: HTMLPreElement; wrapper: HTMLDivElement }>
     >([]);
@@ -82,6 +109,20 @@ export const ArticleHtml = memo(function ArticleHtml({
         if (!container) {
             return;
         }
+        const hidden = Array.from(
+            template.content.querySelectorAll<HTMLTemplateElement>(
+                "template[data-reader-hidden]",
+            ),
+            (source) => {
+                const wrapper = document.createElement("div");
+                wrapper.className = "article-hidden-passage";
+                source.replaceWith(wrapper);
+                return { wrapper, source };
+            },
+        );
+        setPassages((current) =>
+            hidden.length || current.length ? hidden : current,
+        );
         // Native lazy loading can request several screens at once on slow links.
         // Leave picture and srcset selection to the browser.
         const pending: HTMLImageElement[] = [];
@@ -335,6 +376,21 @@ export const ArticleHtml = memo(function ArticleHtml({
         Fragment,
         null,
         createElement("div", { ref: containerRef, className }),
+        ...passages.map(({ wrapper, source }, index) =>
+            createPortal(
+                <HiddenPassage
+                    unit={source.dataset.readerHidden ?? "paragraph"}
+                    count={source.content.childElementCount}
+                >
+                    <ArticleHtml
+                        sanitizedHtml={source.innerHTML}
+                        className="article-original-passage"
+                    />
+                </HiddenPassage>,
+                wrapper,
+                `passage-${index}`,
+            ),
+        ),
         ...codeBlocks.map(({ block, wrapper }, index) =>
             createPortal(
                 createElement(CopyCodeButton, {

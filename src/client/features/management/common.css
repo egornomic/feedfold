@@ -150,6 +150,42 @@
     font-size: var(--type-supporting);
 }
 
+.management-search {
+    display: flex;
+    width: min(320px, 28vw);
+    min-width: 210px;
+    height: var(--control-height);
+    align-items: center;
+    gap: var(--space-8);
+    padding-inline: var(--space-8);
+    border: var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--muted);
+}
+
+.management-search:focus-within {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.management-search input,
+.management-search input:focus-visible {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+}
+
+.management-search input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
 .table-scroll {
     overflow-x: auto;
     border: var(--rule);

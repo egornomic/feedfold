@@ -2,8 +2,13 @@ import {
     AlertTriangle,
     Edit3,
     EyeOff,
+    Folder,
+    Layers,
     ListFilter,
     Plus,
+    Rss,
+    Search,
+    SearchX,
     Trash2,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -13,7 +18,9 @@ import { Modal, useDialog } from "../../ui/dialog";
 import { useDelayedPending } from "../../ui/loading";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
+import { folderPathLabel } from "../feeds/folder-hierarchy";
 import type { ReaderDataMutations } from "../reader/reader-data";
+import { filterRuleName } from "../reader/reader-state";
 import { RuleForm } from "../rules/rule-form";
 import type { RuleFormDraft } from "../rules/rule-form-types";
 import {
@@ -26,14 +33,34 @@ import { PageHeader } from "./shared";
 import "./dialogs.css";
 import "./rules.css";
 
-const ruleColumns = [
-    "Rule",
-    "Scope",
-    "Conditions",
-    "Action",
-    "Matched",
-    "Actions",
-];
+const ruleColumns = ["Rule", "Applies to", "Action", "Articles", "Actions"];
+
+function describeRule(rule: Rule, { feeds, folders }: BootstrapData) {
+    const scope = rule.feedId
+        ? (feeds.find((feed) => feed.id === rule.feedId)?.title ??
+          "Deleted feed")
+        : rule.folderId
+          ? folderPathLabel(rule.folderId, folders) || "Deleted folder"
+          : "All feeds";
+    const first = rule.conditions[0] as RuleCondition;
+    const automatic = rule.name === filterRuleName(first.pattern);
+    const description = ruleConditionDescription(rule);
+    const title = automatic ? first.pattern : rule.name;
+    const action =
+        first.field === "paragraph"
+            ? `Hide ${first.target}s`
+            : RULE_ACTION_COPY[rule.action].shortLabel;
+    let detail = description;
+    if (first.field === "paragraph") {
+        const match = first.wholeWords
+            ? "Whole words only"
+            : "Partial words included";
+        detail = automatic ? match : `${match} · “${first.pattern}”`;
+    } else if (automatic && rule.conditions.length === 1) {
+        detail = RULE_FIELD_LABELS[first.field];
+    }
+    return { rule, scope, title, action, detail, description };
+}
 
 function RuleSkeleton() {
     return (
@@ -77,6 +104,16 @@ function RulesPage({
     showToast: (message: string) => void;
 }) {
     const showLoading = useDelayedPending(rules === null && !error, "rules");
+    const [query, setQuery] = useState("");
+    const words = query.trim().toLocaleLowerCase().split(/\s+/);
+    const rows = rules
+        ?.map((rule) => describeRule(rule, bootstrap))
+        .filter(({ rule, scope, action, detail, description }) => {
+            const text = [rule.name, scope, action, detail, description]
+                .join(" ")
+                .toLocaleLowerCase();
+            return words.every((word) => text.includes(word));
+        });
     const addRuleRef = useRef<HTMLButtonElement>(null);
     const [editing, setEditing] = useState<Rule | null>(null);
     const dialog = useDialog(
@@ -98,7 +135,7 @@ function RulesPage({
         <div className="management-page rules-page">
             <PageHeader
                 title="Rules"
-                description="Choose which articles to keep, hide, or mark as read."
+                description="Filter articles or hide parts of them while you read."
                 actions={
                     <>
                         <button
@@ -155,25 +192,36 @@ function RulesPage({
             >
                 <div className="section-title-row">
                     <div>
-                        <h2 id="active-rules-heading">Saved rules</h2>
+                        <h2 id="active-rules-heading">
+                            Saved rules
+                            {rules !== null && (
+                                <span className="rules-count">
+                                    {formatNumber(
+                                        rules.filter((rule) => rule.enabled)
+                                            .length,
+                                    )}{" "}
+                                    active
+                                </span>
+                            )}
+                        </h2>
                         <p>
-                            Enabled rules check saved articles now and new
-                            articles during each refresh.
+                            Rules apply to existing articles and new arrivals.
                         </p>
                     </div>
-                    {rules !== null ? (
-                        <span className="rules-count">
-                            {formatNumber(
-                                rules.filter((rule) => rule.enabled).length,
-                            )}{" "}
-                            active
-                        </span>
-                    ) : !error ? (
-                        <span
-                            className="rules-count skeleton-line"
-                            aria-hidden="true"
-                        />
-                    ) : null}
+                    {rules && rules.length > 0 && (
+                        <label className="management-search rule-search-field">
+                            <Search aria-hidden="true" size={16} />
+                            <input
+                                type="search"
+                                aria-label="Search rules"
+                                placeholder="Search rules"
+                                value={query}
+                                onChange={(event) =>
+                                    setQuery(event.target.value)
+                                }
+                            />
+                        </label>
+                    )}
                 </div>
 
                 {error ? (
@@ -197,8 +245,8 @@ function RulesPage({
                         <ListFilter aria-hidden="true" size={22} />
                         <h3>No rules yet</h3>
                         <p>
-                            Create a rule to keep wanted articles, hide noise,
-                            or mark matches as read.
+                            Create a rule to filter articles or hide repeated
+                            text.
                         </p>
                         <button
                             className="secondary-button"
@@ -208,6 +256,18 @@ function RulesPage({
                             }
                         >
                             Create your first rule
+                        </button>
+                    </div>
+                ) : rows?.length === 0 ? (
+                    <div className="section-empty" role="status">
+                        <SearchX aria-hidden="true" size={22} />
+                        <h3>No matching rules</h3>
+                        <button
+                            className="secondary-button"
+                            type="button"
+                            onClick={() => setQuery("")}
+                        >
+                            Clear search
                         </button>
                     </div>
                 ) : (
@@ -232,23 +292,22 @@ function RulesPage({
                                 </tr>
                             </thead>
                             <tbody>
-                                {rules === null ? (
+                                {!rows ? (
                                     <>
                                         <RuleSkeleton />
                                         <RuleSkeleton />
                                     </>
                                 ) : (
-                                    rules.map((rule) => (
+                                    rows.map((row) => (
                                         <RuleRow
-                                            key={rule.id}
-                                            rule={rule}
-                                            bootstrap={bootstrap}
+                                            key={row.rule.id}
+                                            row={row}
                                             mutations={mutations}
                                             onDeleted={() =>
                                                 addRuleRef.current?.focus()
                                             }
                                             onEdit={(trigger) =>
-                                                openRuleForm(trigger, rule)
+                                                openRuleForm(trigger, row.rule)
                                             }
                                             showToast={showToast}
                                         />
@@ -264,33 +323,21 @@ function RulesPage({
 }
 
 function RuleRow({
-    rule,
-    bootstrap,
+    row,
     mutations,
     onDeleted,
     onEdit,
     showToast,
 }: {
-    rule: Rule;
-    bootstrap: BootstrapData;
+    row: ReturnType<typeof describeRule>;
     mutations: ReaderDataMutations;
     onDeleted: () => void;
     onEdit: (trigger: HTMLButtonElement) => void;
     showToast: (message: string) => void;
 }) {
     const [busy, setBusy] = useState(false);
-    const scope = rule.feedId
-        ? (bootstrap.feeds.find((feed) => feed.id === rule.feedId)?.title ??
-          "Deleted feed")
-        : rule.folderId
-          ? (bootstrap.folders.find((folder) => folder.id === rule.folderId)
-                ?.name ?? "Deleted folder")
-          : "All feeds";
-    const [firstCondition] = rule.conditions as [
-        RuleCondition,
-        ...RuleCondition[],
-    ];
-    const conditionDescription = ruleConditionDescription(rule);
+    const { rule, title, detail, action, scope, description } = row;
+    const ScopeIcon = rule.feedId ? Rss : rule.folderId ? Folder : Layers;
 
     return (
         <tr className={rule.enabled ? "" : "is-disabled"}>
@@ -324,40 +371,30 @@ function RuleRow({
                     >
                         <span />
                     </button>
-                    <strong>{rule.name}</strong>
+                    <span className="rule-condition" title={description}>
+                        <strong>{title}</strong>
+                        <small>{detail}</small>
+                    </span>
                 </div>
             </td>
-            <td data-label="Scope">{scope}</td>
-            <td data-label="Conditions">
-                <span className="rule-condition" title={conditionDescription}>
-                    <span className="sr-only">{conditionDescription}</span>
-                    <small aria-hidden="true">
-                        {rule.conditionOperator === "and"
-                            ? "Match all"
-                            : "Match any"}
-                    </small>
-                    <span className="rule-condition-summary" aria-hidden="true">
-                        <code>
-                            {RULE_FIELD_LABELS[firstCondition.field]}:{" "}
-                            {firstCondition.pattern}
-                        </code>
-                        {rule.conditions.length > 1 ? (
-                            <span className="rule-condition-count">
-                                +{formatNumber(rule.conditions.length - 1)}
-                            </span>
-                        ) : null}
-                    </span>
+            <td data-label="Applies to">
+                <span className="rule-scope">
+                    <ScopeIcon size={15} aria-hidden="true" />
+                    {scope}
                 </span>
             </td>
             <td data-label="Action">
                 <span className={`action-badge ${rule.action}`}>
-                    <RuleActionIcon action={rule.action} size={13} />
-                    {RULE_ACTION_COPY[rule.action].shortLabel}
+                    <RuleActionIcon action={rule.action} size={16} />
+                    {action}
                 </span>
             </td>
-            <td data-label="Matched">
+            <td data-label="Articles">
                 <span className="numeric-cell">
                     {formatNumber(rule.matchedCount)}
+                    <span className="rule-match-unit">
+                        {rule.matchedCount === 1 ? " article" : " articles"}
+                    </span>
                 </span>
             </td>
             <td className="row-actions">

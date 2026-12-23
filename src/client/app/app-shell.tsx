@@ -676,6 +676,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 {route.view === "reader" ? (
                     <ReaderWorkspace
                         bootstrap={bootstrap}
+                        rules={rulesLoading ? null : (rules ?? [])}
                         queue={queue}
                         articleActions={articleActions}
                         articleEnrichment={articleEnrichment}

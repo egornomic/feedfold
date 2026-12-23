@@ -93,6 +93,45 @@ function titles(database: AppDatabase, state: "all" | "unread" = "all"): string[
 }
 
 describe("article filtering rules", () => {
+  it("previews a plain summary as one paragraph only when the feed has no body", () => {
+    const { database, scopedFeedId } = seededDatabase();
+    const item = {
+      ...article("summary", "Brief", "Editor", "2026-07-17T00:00:00.000Z"),
+      summary: "Support   our\nwork",
+    };
+    completeFeedRefresh(database.feeds, scopedFeedId, {
+      httpStatus: 200,
+      etag: null,
+      lastModified: null,
+      parsed: {
+        title: "Scoped feed",
+        siteUrl: null,
+        articles: [
+          item,
+          {
+            ...item,
+            externalId: "body",
+            title: "Full story",
+            feedContentHtml: "<p>Other text.</p>",
+          },
+        ],
+      },
+    });
+    const preview = database.rules.previewRule(TEST_USER_ID, {
+      feedId: scopedFeedId,
+      folderId: null,
+      conditionOperator: "or",
+      conditions: [
+        { field: "paragraph", pattern: "support our work", wholeWords: true, target: "paragraph" },
+      ],
+    });
+    expect(preview).toMatchObject({
+      matchedCount: 1,
+      blockCount: 1,
+      matches: [{ title: "Brief", excerpt: "Support our work" }],
+    });
+  });
+
   it("keeps Saved independent while unread and total counts follow visible subscriptions", () => {
     const { database, scopedFeedId, outsideFeedId } = seededDatabase();
     const articles = database.articles.listArticlePage(TEST_USER_ID, { state: "all" }).articles;

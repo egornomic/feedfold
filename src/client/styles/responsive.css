@@ -1150,7 +1150,7 @@
     }
     .article-list-item.is-active,
     .expanded-article.is-active,
-    .rule-action-option.is-selected,
+    .rule-action-option:has(:checked),
     .tree-row.is-feed-drop-target .tree-nav-item,
     .sidebar-top-level-drop.is-feed-drop-target {
         outline: 2px solid Highlight;

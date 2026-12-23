@@ -342,7 +342,7 @@ function FeedsPageContent({
 
                         {bootstrap.feeds.length > 0 ? (
                             <div className="feed-tools">
-                                <label className="feed-search-field">
+                                <label className="management-search feed-search-field">
                                     <Search aria-hidden="true" size={16} />
                                     <span className="sr-only">
                                         Search feeds or folders

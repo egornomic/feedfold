@@ -4,6 +4,7 @@ import type {
     Article,
     BootstrapData,
     ReadingMode,
+    Rule,
 } from "../../../shared/types";
 import type { AppRouteController, SelectScope } from "../../app/route";
 import { useReaderPreferences } from "../../app/session-state";
@@ -13,6 +14,7 @@ import {
     EMPTY_ARTICLE_SUMMARY_STATE,
     EMPTY_ARTICLE_TRANSLATION_STATE,
 } from "./article/article-ai-state";
+import { ContentFilters, useContentFilters } from "./article/content-rules";
 import type { useArticleActions } from "./article-actions";
 import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
@@ -33,6 +35,7 @@ import { ReaderPane } from "./views/reader-pane";
 
 interface ReaderWorkspaceProps {
     bootstrap: BootstrapData;
+    rules: Rule[] | null;
     queue: ArticleQueueController;
     articleActions: ReturnType<typeof useArticleActions>;
     articleEnrichment: ArticleEnrichmentController;
@@ -55,6 +58,7 @@ interface ReaderWorkspaceProps {
 
 export function ReaderWorkspace({
     bootstrap,
+    rules,
     queue,
     articleActions,
     articleEnrichment,
@@ -70,6 +74,7 @@ export function ReaderWorkspace({
     openFeedManagementById,
     filterSelectedText,
 }: ReaderWorkspaceProps) {
+    const filters = useContentFilters(rules, bootstrap.folders);
     const readingMode = useReaderPreferences((state) => state.readingMode);
     const setArticleFilter = useReaderPreferences(
         (state) => state.setArticleFilter,
@@ -163,7 +168,7 @@ export function ReaderWorkspace({
     ]);
 
     return (
-        <>
+        <ContentFilters value={filters}>
             <ReaderToolbar
                 title={title}
                 articleState={displayedReaderRoute.state}
@@ -497,6 +502,6 @@ export function ReaderWorkspace({
                     />
                 )}
             </div>
-        </>
+        </ContentFilters>
     );
 }

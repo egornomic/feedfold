@@ -14,11 +14,13 @@ import {
     useState,
 } from "react";
 import type { AiCustomPrompt, Article } from "../../../../shared/types";
+import { useInterfaceState } from "../../../app/session-state";
 import {
     type AnimationOrigin,
     surfaceTransition,
     triggerCenter,
 } from "../../../ui/motion";
+import { PassageFold } from "../../../ui/passage-fold";
 import type { FeedActionHandler } from "../../feeds/feed-management";
 import { useReadingProgress } from "../interaction/reading-progress";
 import {
@@ -26,6 +28,7 @@ import {
     restoreTextSelection,
     type TextSelectionSnapshot,
 } from "../interaction/text-selection";
+import { ArticleContentSkeleton } from "../reader-states";
 import {
     ArticleSummaryPanel,
     ArticleTranslationNotice,
@@ -35,15 +38,16 @@ import type {
     ArticleTranslationViewState,
 } from "./article-ai-state";
 import { ArticleBody } from "./article-body";
+import { articleContentView } from "./article-content";
 import { ArticleHeader } from "./article-header";
 import { ArticleMediaPlayer } from "./article-media";
+import { useFilteredContent } from "./content-rules";
 
 interface SelectionMenuState {
     text: string;
+    sourceLine: string;
     selection: TextSelectionSnapshot;
-    left: number;
-    top: number;
-    placement: "above" | "below";
+    bounds: DOMRect;
 }
 
 export function ArticleDocument({
@@ -86,6 +90,13 @@ export function ArticleDocument({
     ) => void;
 }) {
     const documentRef = useRef<HTMLDivElement>(null);
+    const setManagementRequest = useInterfaceState(
+        (state) => state.setManagementRequest,
+    );
+    const full = articleContentView(article, fullContentVisible) === "full";
+    const { loading, filtered } = useFilteredContent(article, full);
+    const placeholder =
+        contentPlaceholder ?? (loading ? <ArticleContentSkeleton /> : null);
     useReadingProgress(
         documentRef,
         resumeReading,
@@ -122,8 +133,9 @@ export function ArticleDocument({
         }
 
         const selectionSnapshot = captureTextSelection(root, selection);
-        const text = selectionSnapshot?.text.replace(/\s+/g, " ").trim() ?? "";
-        const bounds = selection.getRangeAt(0).getBoundingClientRect();
+        const text = selection.toString().replace(/\s+/g, " ").trim();
+        const range = selection.getRangeAt(0);
+        const bounds = range.getBoundingClientRect();
         if (
             !selectionSnapshot ||
             !text ||
@@ -133,16 +145,18 @@ export function ArticleDocument({
             return;
         }
 
-        const placement = bounds.top < 56 ? "below" : "above";
+        const start = range.startContainer;
+        const paragraph = (
+            start instanceof Element ? start : start.parentElement
+        )?.closest<HTMLElement>(
+            ".article-content-layer.is-original .article-content :is(p, div:not(:has(> *)))",
+        );
+        const line = paragraph?.innerText.replace(/\s+/gu, " ").trim();
         setSelectionMenu({
             text,
+            sourceLine: line?.includes(text) ? line : "",
             selection: selectionSnapshot,
-            left: Math.min(
-                window.innerWidth - 52,
-                Math.max(52, bounds.left + bounds.width / 2),
-            ),
-            top: placement === "above" ? bounds.top : bounds.bottom,
-            placement,
+            bounds,
         });
     }, []);
 
@@ -225,9 +239,10 @@ export function ArticleDocument({
                                     expanded={expanded}
                                 />
                             ) : null}
-                            {contentPlaceholder ?? (
+                            {placeholder ?? (
                                 <ArticleBody
                                     article={article}
+                                    filteredHtml={filtered}
                                     fullContentVisible={fullContentVisible}
                                     translationState={translationState}
                                     showYouTubeDescriptions={
@@ -257,18 +272,9 @@ export function ArticleDocument({
                             className="overlay-positioner"
                             anchor={{
                                 getBoundingClientRect: () =>
-                                    new DOMRect(
-                                        displayedSelectionMenu.left,
-                                        displayedSelectionMenu.top,
-                                        0,
-                                        0,
-                                    ),
+                                    displayedSelectionMenu.bounds,
                             }}
-                            side={
-                                displayedSelectionMenu.placement === "above"
-                                    ? "top"
-                                    : "bottom"
-                            }
+                            side="top"
                             align="center"
                             sideOffset={8}
                             collisionPadding={8}
@@ -277,13 +283,13 @@ export function ArticleDocument({
                                 ref={menuRef}
                                 className="overlay-menu article-selection-menu"
                                 role="toolbar"
+                                aria-orientation="vertical"
                                 aria-label="Selected text actions"
                                 initialFocus={false}
                                 finalFocus={false}
                             >
                                 <button
                                     type="button"
-                                    aria-label="Filter selected text"
                                     onPointerDown={(event) =>
                                         event.preventDefault()
                                     }
@@ -297,9 +303,35 @@ export function ArticleDocument({
                                         );
                                     }}
                                 >
-                                    <ListFilter aria-hidden="true" size={15} />
-                                    Filter
+                                    <ListFilter aria-hidden="true" size={17} />
+                                    Filter articles
                                 </button>
+                                {displayedSelectionMenu.sourceLine && (
+                                    <button
+                                        type="button"
+                                        onPointerDown={(event) =>
+                                            event.preventDefault()
+                                        }
+                                        onClick={(event) => {
+                                            setSelectionMenu(null);
+                                            setManagementRequest({
+                                                kind: "create-content-rule",
+                                                article,
+                                                full,
+                                                sourceLine:
+                                                    displayedSelectionMenu.sourceLine,
+                                                pattern:
+                                                    displayedSelectionMenu.text,
+                                                origin: triggerCenter(
+                                                    event.currentTarget,
+                                                ),
+                                            });
+                                        }}
+                                    >
+                                        <PassageFold size={17} />
+                                        Hide from article
+                                    </button>
+                                )}
                             </Popover.Popup>
                         </Popover.Positioner>
                     </Popover.Portal>

@@ -8,7 +8,7 @@ import {
     Settings,
     Trash2,
 } from "lucide-react";
-import type { Feed, FeedSourceKind } from "../../../shared/types";
+import type { Article, Feed, FeedSourceKind } from "../../../shared/types";
 import { MenuItem } from "../../ui/menu";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 
@@ -44,6 +44,13 @@ export type ManagementRequest = (
     | { kind: "rename-feed"; feedId: number }
     | { kind: "move-feed"; feedId: number }
     | { kind: "create-feed-rule"; feedId: number }
+    | {
+          kind: "create-content-rule";
+          sourceLine: string;
+          article: Article;
+          pattern: string;
+          full: boolean;
+      }
     | { kind: "unsubscribe-feed"; feedId: number }
     | { kind: "create-folder" }
     | { kind: "folder-settings"; folderId: number }
