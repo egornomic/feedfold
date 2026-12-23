@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import {
     createElement,
     Fragment,
@@ -72,17 +73,40 @@ export function HiddenPassage({
     const label = `${count} ${unit}${count === 1 ? "" : "s"}`;
     return (
         <>
-            <div className="article-content-notice">
-                {open ? "Original text" : `${label} hidden`}
-                <span aria-hidden="true">·</span>
-                <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => setOpen(!open)}
+            <button
+                type="button"
+                className="article-content-notice"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+            >
+                <svg
+                    className="passage-fold"
+                    aria-hidden="true"
+                    width="26"
+                    height="24"
+                    viewBox="0 0 26 24"
+                    fill="currentColor"
                 >
+                    <g>
+                        <path d="M3 3h20v6H3z" />
+                        <path d="M7 6h12" />
+                    </g>
+                    <g>
+                        <path d="M3 9h20v6H3z" />
+                        <path d="M7 12h12" />
+                    </g>
+                    <g>
+                        <path d="M3 15h20v6H3z" />
+                        <path d="M7 18h7" />
+                    </g>
+                </svg>
+                <span>{open ? "Original text" : `${label} hidden`}</span>
+                <span className="passage-seam" aria-hidden="true" />
+                <span className="passage-action">
                     {open ? "Apply filters" : "Show original"}
-                </button>
-            </div>
+                    <ChevronDown aria-hidden="true" size={16} />
+                </span>
+            </button>
             {open && children}
         </>
     );

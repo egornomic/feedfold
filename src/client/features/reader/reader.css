@@ -696,7 +696,6 @@ img.article-card-image[data-status="loaded"] {
     border-bottom: var(--rule);
 }
 
-.article-content-notice,
 .article-source-row {
     display: flex;
     flex-wrap: wrap;
@@ -711,25 +710,139 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .article-content-notice {
-    font-family: var(--font-ui);
-    line-height: var(--leading-ui);
-}
+    --fold-angle: 38deg;
 
-.article-original-passage {
-    margin-top: var(--space-8);
-}
-
-.article-content-notice button {
-    min-height: var(--control-size-compact);
-    padding: 0;
+    display: flex;
+    width: 100%;
+    min-height: var(--control-size);
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-4) 6px;
     border: 0;
+    border-radius: var(--radius-sm);
     background: transparent;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: var(--type-supporting);
+    line-height: var(--leading-ui);
+    text-align: start;
+}
+
+.article-content-notice:focus-visible {
+    outline-offset: -2px;
+}
+
+@media (max-width: 360px) {
+    .article-content-notice {
+        gap: var(--space-4);
+        font-size: var(--type-meta);
+    }
+}
+
+.passage-fold {
+    flex: none;
+    color: var(--accent);
+}
+
+/* Opposite skews keep the three edges joined as the paper unfolds. */
+.passage-fold g {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: skewX(calc(-1 * var(--fold-angle)));
+}
+
+.passage-fold g:nth-child(2) {
+    opacity: 0.48;
+    transform: skewX(var(--fold-angle));
+}
+
+.passage-fold g:last-child {
+    opacity: 0.78;
+}
+
+.passage-fold path + path {
+    stroke: var(--bg);
+    stroke-linecap: round;
+}
+
+.passage-seam {
+    flex: 1;
+    height: 1px;
+    margin-inline: var(--space-4);
+    background: repeating-linear-gradient(
+        90deg,
+        currentColor 0 3px,
+        transparent 3px 7px
+    );
+    opacity: 0.35;
+}
+
+.passage-action {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-4);
     color: var(--accent);
     font-weight: var(--weight-semibold);
 }
 
-.article-content-notice button:hover {
-    text-decoration: underline;
+.article-content-notice[aria-expanded="true"] {
+    --fold-angle: 0deg;
+
+    .passage-fold g {
+        opacity: 1;
+    }
+
+    .passage-action svg {
+        transform: rotate(180deg);
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .article-content-notice:hover {
+        color: var(--text);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .article-content-notice[aria-expanded="false"]:hover {
+            --fold-angle: 26deg;
+        }
+    }
+
+    .article-content-notice:hover .passage-seam {
+        color: var(--accent);
+        opacity: 0.65;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .article-content-notice:not(:focus-visible) :is(svg, g, .passage-seam) {
+        transition:
+            transform 220ms var(--ease-out),
+            opacity var(--duration-surface) ease;
+    }
+
+    .article-content-notice:active .passage-fold {
+        transform: scale(0.94);
+    }
+
+    .article-content-notice:not(:focus-visible) + .article-original-passage {
+        transition:
+            opacity var(--duration-surface) ease,
+            transform 220ms var(--ease-out);
+
+        @starting-style {
+            opacity: 0;
+            transform: translateY(-4px);
+        }
+    }
+}
+
+.article-original-passage {
+    margin-top: var(--space-8);
+    margin-inline-start: 18px;
+    padding-inline-start: var(--space-20);
+    border-inline-start: 2px solid rgb(from var(--accent) r g b / 32%);
 }
 
 .hidden-rules {
@@ -1435,11 +1548,11 @@ img.article-card-image[data-status="loaded"] {
     letter-spacing: normal;
 }
 
-.article-content > :first-child {
+:is(.article-content, .article-original-passage) > :first-child {
     margin-top: 0;
 }
 
-.article-content > :last-child,
+:is(.article-content, .article-original-passage) > :last-child,
 .article-content blockquote > :last-child {
     margin-bottom: 0;
 }

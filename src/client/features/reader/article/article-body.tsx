@@ -186,7 +186,7 @@ function FeedArticleText({
         <div className="article-content">
             {feedHtml === "" ? (
                 <HiddenPassage unit="paragraph" count={1}>
-                    {summary}
+                    <div className="article-original-passage">{summary}</div>
                 </HiddenPassage>
             ) : (
                 summary
