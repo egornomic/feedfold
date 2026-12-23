@@ -14,14 +14,14 @@ describe("article content filters", () => {
   it("removes a whole appeal while keeping an unrelated paragraph that uses the same phrase", () => {
     const paragraph = matchContent(article, "", [hide("editorial team")]);
     expect(paragraph?.count).toBe(2);
-    expect(paragraph?.example(0).section).toBe(true);
+    expect(paragraph?.passages[0]?.blocks[0]?.section).toBe(true);
     const partial = JSDOM.fragment(paragraph?.filteredHtml() ?? "");
     expect(partial.querySelector("img")).not.toBeNull();
     expect(partial.querySelector("h3")?.textContent).toBe("Fund our work");
     const section = matchContent(article, "", [hide("editorial team", "section")]);
     expect(section?.count).toBe(1);
-    expect(section?.example(0).after).toBe("First line of the story.");
-    expect(section?.example(0).image).toBe("https://example.org/support.png");
+    expect(section?.passages[0]?.after).toBe("First line of the story.");
+    expect(section?.passages[0]?.blocks[0]?.image).toBe("https://example.org/support.png");
     const visible = JSDOM.fragment(section?.filteredHtml() ?? "");
     expect(visible.querySelector("img,h3")).toBeNull();
     expect(visible.querySelectorAll("p")).toHaveLength(2);
@@ -46,10 +46,25 @@ describe("article content filters", () => {
     expect(visible.querySelector("template")?.content.textContent).toBe("Help us continue");
   });
 
+  it("previews the same groups of consecutive paragraphs as the reader", () => {
+    const body = "<p>A.</p><p>Promo one.</p>\n<p>Promo two.</p><p>B.</p><p>Promo three.</p>";
+    const match = matchContent(body, "", [hide("promo")]);
+    const passages = match?.passages;
+    expect(passages?.map(({ blocks }) => blocks.map(({ line }) => line))).toEqual([
+      ["Promo one.", "Promo two."],
+      ["Promo three."],
+    ]);
+    expect(passages?.[0]).toMatchObject({ before: "A.", after: "B." });
+    const reader = JSDOM.fragment(match?.filteredHtml() ?? "");
+    expect(
+      [...reader.querySelectorAll("template")].map((t) => t.content.childElementCount),
+    ).toEqual([2, 1]);
+  });
+
   it("keeps a section containing other prose even when the heading and keyword match", () => {
     const body = "<section><h2>News</h2><p>Fund us.</p><p>Actual news.</p></section>";
     expect(matchContent(body, "", [hide("Fund", "section")])).toBeNull();
-    expect(matchContent(body, "", [hide("Fund")])?.example(0).section).toBe(false);
+    expect(matchContent(body, "", [hide("Fund")])?.passages[0]?.blocks[0]?.section).toBe(false);
   });
 
   it("matches visible words across formatting and ignores URLs, substrings and other blocks", () => {

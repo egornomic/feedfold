@@ -46,6 +46,7 @@ export type ManagementRequest = (
     | { kind: "create-feed-rule"; feedId: number }
     | {
           kind: "create-content-rule";
+          sourceLine: string;
           article: Article;
           pattern: string;
           full: boolean;

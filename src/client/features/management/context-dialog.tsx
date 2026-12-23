@@ -1177,6 +1177,7 @@ function ContextManagementDialog({
                                   content: {
                                       article: request.article,
                                       full: request.full,
+                                      sourceLine: request.sourceLine,
                                   },
                               }
                             : request.kind === "create-feed-rule"

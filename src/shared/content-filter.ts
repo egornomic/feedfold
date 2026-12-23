@@ -1,12 +1,16 @@
 import { DomUtils, parseDocument } from "htmlparser2";
 import { normalizeSearchText } from "./article-search.js";
-import type { ParagraphCondition } from "./types.js";
+import type { Article, ParagraphCondition } from "./types.js";
 
 type Tag = ReturnType<typeof DomUtils.findAll>[number];
 
+export function escapeSearchPattern(text: string) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function contentMatcher(condition: ParagraphCondition) {
     const phrase = normalizeSearchText(condition.pattern);
-    const literal = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const literal = escapeSearchPattern(phrase);
     const word = "[\\p{L}\\p{M}\\p{N}_]";
     const left =
         condition.wholeWords && new RegExp(`^${word}`, "u").test(phrase);
@@ -68,28 +72,45 @@ function surroundingSection(paragraph: Tag) {
     return candidate;
 }
 
-// Keep each passage inert until the reader opens it. Adjacent matches of
-// the same kind share one control, even across whitespace between blocks.
-function hideBlock(block: Tag, kind: "paragraph" | "section") {
-    let previous = block.prev;
-    while (previous?.type === "text" && !previous.data.trim()) {
-        previous = previous.prev;
+// The editor and reader must put the same adjacent matches behind each fold.
+function groupPassages(hidden: Map<Tag, Tag>) {
+    const groups: {
+        kind: ParagraphCondition["target"];
+        blocks: [Tag, ...Tag[]];
+        paragraphs: [Tag, ...Tag[]];
+    }[] = [];
+    for (const [paragraph, block] of hidden) {
+        const kind = block === paragraph ? "paragraph" : "section";
+        let previous = block.prev;
+        while (previous?.type === "text" && !previous.data.trim()) {
+            previous = previous.prev;
+        }
+        const last = groups.at(-1);
+        if (last && last.kind === kind && last.blocks.at(-1) === previous) {
+            last.blocks.push(block);
+            last.paragraphs.push(paragraph);
+        } else {
+            groups.push({ kind, blocks: [block], paragraphs: [paragraph] });
+        }
     }
-    if (
-        previous?.type === "tag" &&
-        previous.name === "template" &&
-        previous.attribs["data-reader-hidden"] === kind
-    ) {
-        DomUtils.appendChild(previous, block);
-        return;
-    }
-    const marker = parseDocument(
-        `<template data-reader-hidden="${kind}"></template>`,
-    ).firstChild;
-    if (marker?.type === "tag") {
-        DomUtils.replaceElement(block, marker);
-        DomUtils.appendChild(marker, block);
-    }
+    return groups;
+}
+
+function exampleBlock(paragraph: Tag, position: number) {
+    const section = surroundingSection(paragraph);
+    const title =
+        section && DomUtils.findOne((tag) => heading.test(tag.name), section);
+    const image = DomUtils.findOne(
+        (tag) => tag.name === "img",
+        section ?? paragraph,
+    );
+    return {
+        position,
+        line: text(paragraph),
+        heading: title ? text(title) : "",
+        image: image?.attribs.src ?? null,
+        section: Boolean(section),
+    };
 }
 
 function excerpt(line: string, pattern: RegExp) {
@@ -120,17 +141,22 @@ export function matchContent(
         }
         return {
             count: 1,
-            sections: 0,
-            hasSection: false,
             excerpt: excerpt(line, filter.pattern),
-            example: () => ({
-                line,
-                before: "",
-                after: "",
-                heading: "",
-                image: null,
-                section: false,
-            }),
+            passages: [
+                {
+                    before: "",
+                    after: "",
+                    blocks: [
+                        {
+                            position: 0,
+                            line,
+                            heading: "",
+                            image: null,
+                            section: false,
+                        },
+                    ],
+                },
+            ],
             filteredHtml: () => "",
         };
     }
@@ -148,7 +174,6 @@ export function matchContent(
         root,
     );
     const hidden = new Map<Tag, Tag>();
-    let sections = 0;
     for (const paragraph of paragraphs) {
         const line = text(paragraph);
         if (!line) {
@@ -161,7 +186,6 @@ export function matchContent(
             : null;
         if (section) {
             hidden.set(paragraph, section);
-            sections++;
         } else if (
             filters.some(
                 (f) => f.target === "paragraph" && f.pattern.test(line),
@@ -188,43 +212,54 @@ export function matchContent(
     // should not build excerpts for the whole archive.
     return {
         count: hidden.size,
-        sections,
-        get hasSection() {
-            return (
-                sections > 0 ||
-                Array.from(hidden.keys()).some(surroundingSection)
-            );
-        },
         get excerpt() {
             const line = text(first);
             const filter = filters.find((f) => f.pattern.test(line));
             return filter ? excerpt(line, filter.pattern) : line;
         },
-        example(position: number) {
-            const paragraph = Array.from(hidden.keys())[position] ?? first;
-            const index = paragraphs.indexOf(paragraph);
-            const section = surroundingSection(paragraph);
-            const title =
-                section &&
-                DomUtils.findOne((tag) => heading.test(tag.name), section);
-            return {
-                line: text(paragraph),
-                section: Boolean(section),
-                heading: title ? text(title) : "",
-                image:
-                    DomUtils.findOne(
-                        (tag) => tag.name === "img",
-                        section ?? paragraph,
-                    )?.attribs.src ?? null,
-                before: nearby(index, -1),
-                after: nearby(index, 1),
-            };
+        get passages() {
+            return groupPassages(hidden).map(({ paragraphs: group }) => ({
+                get before() {
+                    return nearby(paragraphs.indexOf(group[0]), -1);
+                },
+                get after() {
+                    return nearby(paragraphs.indexOf(group[0]), 1);
+                },
+                get blocks() {
+                    return group.map(exampleBlock);
+                },
+            }));
         },
         filteredHtml() {
-            for (const [paragraph, block] of hidden) {
-                hideBlock(block, block === paragraph ? "paragraph" : "section");
+            for (const { kind, blocks } of groupPassages(hidden)) {
+                const marker = parseDocument(
+                    `<template data-reader-hidden="${kind}"></template>`,
+                ).firstChild;
+                if (marker?.type === "tag") {
+                    DomUtils.replaceElement(blocks[0], marker);
+                    for (const block of blocks) {
+                        DomUtils.appendChild(marker, block);
+                    }
+                }
             }
             return DomUtils.getOuterHTML(root, { encodeEntities: "utf8" });
         },
     };
+}
+
+// The two views can contain the same paragraphs. Use the more complete match once.
+export function matchArticleContent(
+    {
+        feedContentHtml,
+        contentHtml,
+        summary,
+    }: Pick<Article, "feedContentHtml" | "contentHtml" | "summary">,
+    filter: ReturnType<typeof contentMatcher>,
+) {
+    const feed = matchContent(feedContentHtml, summary, [filter]);
+    const full =
+        contentHtml && contentHtml !== feedContentHtml
+            ? matchContent(contentHtml, "", [filter])
+            : null;
+    return full && full.count > (feed?.count ?? 0) ? full : feed;
 }

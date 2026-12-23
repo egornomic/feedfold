@@ -1,87 +1,59 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
+import {
+    ArrowUpRight,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    Eye,
+    List,
+    SearchX,
+    SlidersHorizontal,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ApiInput } from "../../../shared/api/operations";
-import type { matchContent } from "../../../shared/content-filter";
+import { normalizeSearchText } from "../../../shared/article-search";
+import {
+    contentMatcher,
+    escapeSearchPattern,
+} from "../../../shared/content-filter";
+import type {
+    ParagraphCondition,
+    RulePreview as Preview,
+    RuleAction,
+} from "../../../shared/types";
 import { api } from "../../api/api";
 import { routeUrl } from "../../app/route";
 import { isDesktopApp } from "../../platform/desktop";
 import { formatNumber } from "../../ui/number-format";
+import {
+    ContentPreview,
+    MatchText,
+    type SelectedPassage,
+} from "./content-preview";
+
+import "./rule-preview.css";
 
 const COLLAPSED_MATCHES = 3;
 
-type Example = NonNullable<ReturnType<typeof matchContent>>;
-
-function ContentExample({ example }: { example: Example }) {
-    const [filtered, setFiltered] = useState(false);
-    const [position, setPosition] = useState(0);
-    const { heading, image, before, line, after, section } =
-        example.example(position);
-    const context = (
-        <>
-            {heading && <strong>{heading}</strong>}
-            {image && <img alt="" referrerPolicy="no-referrer" src={image} />}
-        </>
-    );
-    const includeContext = example.sections > 0 || !section;
-    return (
-        <div className="content-example">
-            <div className="content-example-heading">
-                <strong>This article</strong>
-                {example.count > 1 && (
-                    <button
-                        className="quiet-button"
-                        type="button"
-                        aria-label="Next match in this article"
-                        onClick={() =>
-                            setPosition((position + 1) % example.count)
-                        }
-                    >
-                        {position + 1} of {example.count}{" "}
-                        <ArrowRight size={14} aria-hidden="true" />
-                    </button>
-                )}
-                <button
-                    className="quiet-button"
-                    type="button"
-                    aria-pressed={filtered}
-                    onClick={() => setFiltered(!filtered)}
-                >
-                    {filtered ? "Show matches" : "Preview result"}
-                </button>
-            </div>
-            {before && (
-                <p>{before.length > 140 ? `…${before.slice(-140)}` : before}</p>
-            )}
-            {!includeContext && context}
-            {!filtered && (
-                <mark>
-                    {includeContext && context}
-                    {line}
-                </mark>
-            )}
-            {after && (
-                <p>{after.length > 180 ? `${after.slice(0, 180)}…` : after}</p>
-            )}
-            {filtered && !before && !after && (
-                <p>No other paragraphs in this article.</p>
-            )}
-        </div>
-    );
+function showCurrentArticle(button: HTMLButtonElement | null) {
+    button?.scrollIntoView({ block: "nearest" });
 }
 
 export function RulePreview({
     criteria,
     complete,
-    example,
-    currentId,
+    current,
+    action,
 }: {
     criteria: ApiInput<"previewRule">;
     complete: boolean;
-    example: Example | null;
-    currentId: number | undefined;
+    current: SelectedPassage | null;
+    action: RuleAction;
 }) {
+    const [reading, setReading] = useState(false);
     const [expanded, setExpanded] = useState(false);
+    const [previewId, setPreviewId] = useState<number>();
+    const toggle = useRef<HTMLButtonElement>(null);
     const {
         data,
         isError,
@@ -112,18 +84,19 @@ export function RulePreview({
         retry: false,
     });
     const checking = complete && !isError && (!data || isPlaceholderData);
-    const supportsTabs = !isDesktopApp();
     const first = data?.pages[0];
     const count = first?.matchedCount ?? 0;
     const condition = criteria.conditions[0];
     const content = condition?.field === "paragraph" ? condition : null;
-    const canExpand = count > COLLAPSED_MATCHES + (example ? 1 : 0);
+    const highlights = highlightPattern(criteria, content);
+    const canExpand = count > (content ? 1 : COLLAPSED_MATCHES);
     const showAll = canExpand && expanded;
-    const others =
-        data?.pages
-            .flatMap((page) => page.matches)
-            .filter((match) => !example || match.id !== currentId) ?? [];
-    const matches = showAll ? others : others.slice(0, COLLAPSED_MATCHES);
+    const all = data?.pages.flatMap((page) => page.matches) ?? [];
+    const matches = showAll ? all : all.slice(0, COLLAPSED_MATCHES);
+    const selected = all.find((match) => match.id === previewId);
+    const previewArticleId = selected?.id ?? current?.article.id ?? all[0]?.id;
+    const selection = current?.article.id === previewArticleId ? current : null;
+    const showExample = content && !showAll && previewArticleId !== undefined;
     const canLoadMore = showAll && hasNextPage && !checking;
     const loadMore = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -152,130 +125,343 @@ export function RulePreview({
     }, [canLoadMore, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
     const blocks = first?.blockCount ?? 0;
+    const articles = `${formatNumber(count)} article${count === 1 ? "" : "s"}`;
+    const passages =
+        content &&
+        `${formatNumber(blocks)} ${content.target}${blocks === 1 ? "" : "s"}`;
     const summary = content
-        ? `${formatNumber(blocks)} ${content.target}${blocks === 1 ? "" : "s"} in ${formatNumber(count)} article${count === 1 ? "" : "s"}`
+        ? `${passages} in ${articles}`
         : count === 1
           ? "1 match"
           : `${formatNumber(count)} matches`;
+    const status = checking ? "Checking…" : count > 0 ? summary : "";
+    const compactCount = content ? `${passages} · ${articles}` : articles;
+    function openExample(id: number) {
+        setPreviewId(id);
+        setExpanded(false);
+        toggle.current?.focus({ preventScroll: true });
+    }
     return (
-        <section
-            className="rule-preview"
-            aria-labelledby="rule-preview-heading"
-            aria-busy={checking}
-        >
-            <div className="rule-preview-heading">
-                <h3 id="rule-preview-heading">Preview</h3>
-                <div aria-live="polite">
-                    <span>{checking ? "Checking…" : count > 0 && summary}</span>
-                    {!checking && canExpand && (
+        <>
+            <button
+                type="button"
+                className="rule-preview-switch"
+                aria-expanded={reading}
+                aria-controls="rule-preview"
+                onClick={() => setReading(!reading)}
+            >
+                {reading ? (
+                    <SlidersHorizontal aria-hidden="true" size={16} />
+                ) : (
+                    <Eye aria-hidden="true" size={16} />
+                )}
+                {reading ? "Back to rule" : "Preview"}
+                <span aria-live="polite">
+                    {!reading &&
+                        (checking
+                            ? "Checking…"
+                            : count
+                              ? compactCount
+                              : first && "No matches")}
+                </span>
+                <ChevronDown aria-hidden="true" size={16} />
+            </button>
+            <section
+                id="rule-preview"
+                className="rule-preview"
+                aria-labelledby="rule-preview-heading"
+                aria-busy={checking}
+            >
+                <div className="rule-preview-heading">
+                    <div>
+                        <h3 id="rule-preview-heading">Preview</h3>
+                        <span aria-live="polite">{status}</span>
+                    </div>
+                    {canExpand && (
                         <button
+                            ref={toggle}
                             type="button"
                             className="rule-preview-toggle"
                             aria-label={
-                                expanded ? "Show less" : `Show all ${summary}`
+                                showAll
+                                    ? content
+                                        ? "Back to preview"
+                                        : "Show less"
+                                    : `Show all ${summary}`
                             }
-                            aria-expanded={expanded}
+                            aria-expanded={showAll}
                             aria-controls="rule-preview-results"
-                            onClick={() => setExpanded(!expanded)}
+                            onClick={() => setExpanded(!showAll)}
                         >
-                            {expanded ? "Show less" : "Show all"}
-                            <ChevronDown size={16} aria-hidden="true" />
+                            {showAll ? (
+                                <ChevronLeft size={15} aria-hidden="true" />
+                            ) : (
+                                <List size={15} aria-hidden="true" />
+                            )}
+                            {showAll
+                                ? content
+                                    ? "Back"
+                                    : "Show less"
+                                : "Show all"}
                         </button>
                     )}
                 </div>
-            </div>
-            {!complete && (
-                <p>
-                    {content
-                        ? "Enter a word or phrase to preview matching paragraphs."
-                        : "Enter text for each condition to see matching articles."}
-                </p>
-            )}
-            {isError && !data && (
-                <div className="rule-preview-error">
-                    <p>Preview unavailable.</p>
-                    <button
-                        className="quiet-button"
-                        type="button"
-                        onClick={() => void refetch()}
-                    >
-                        Try again
-                    </button>
-                </div>
-            )}
-            {!checking && first && !count && (
-                <p role="status">
-                    {first.total
-                        ? "No matching articles."
-                        : "No articles in this selection."}
-                </p>
-            )}
-            {(example || matches.length > 0) && (
-                <div
-                    id="rule-preview-results"
-                    className="rule-preview-results"
-                    key={JSON.stringify([criteria, showAll])}
-                >
-                    {example && <ContentExample example={example} />}
-                    <ul aria-label="Matching articles">
-                        {matches.map(({ id, title, feedTitle, excerpt }) => (
-                            <li key={id}>
-                                <a
-                                    href={
-                                        supportsTabs && !checking
-                                            ? routeUrl({
-                                                  kind: "article",
-                                                  articleId: id,
-                                              })
-                                            : undefined
-                                    }
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    <span className="rule-preview-entry">
-                                        <span className="rule-preview-article">
-                                            <span>{title}</span>
-                                            <small>{feedTitle}</small>
-                                        </span>
-                                        {excerpt && (
-                                            <span className="rule-preview-excerpt">
-                                                {excerpt}
-                                            </span>
-                                        )}
-                                    </span>
-                                    {supportsTabs && !checking && (
-                                        <span className="sr-only">
-                                            {" "}
-                                            (opens in a new tab)
-                                        </span>
-                                    )}
-                                    {supportsTabs && (
-                                        <ArrowUpRight
-                                            size={16}
-                                            aria-hidden="true"
-                                        />
-                                    )}
-                                </a>
-                            </li>
-                        ))}
-                    </ul>
-                    {canLoadMore && (
+                {(!complete || (!checking && first && !count)) && (
+                    <EmptyPreview
+                        complete={complete}
+                        hasArticles={Boolean(first?.total)}
+                        content={content}
+                        action={action}
+                    />
+                )}
+                {isError && !data && (
+                    <div className="rule-preview-error">
+                        <p>Preview unavailable.</p>
                         <button
-                            ref={loadMore}
                             className="quiet-button"
                             type="button"
-                            onClick={() => void fetchNextPage()}
-                            disabled={isFetchingNextPage}
+                            onClick={() => void refetch()}
                         >
-                            {isFetchingNextPage
-                                ? "Loading…"
-                                : isFetchNextPageError
-                                  ? "Try again"
-                                  : "Load more matches"}
+                            Try again
                         </button>
+                    </div>
+                )}
+                {showExample ? (
+                    <div
+                        id="rule-preview-results"
+                        className="rule-preview-reading"
+                        key={`${previewArticleId}:${content.pattern}`}
+                    >
+                        <ContentPreview
+                            condition={content}
+                            articleId={previewArticleId}
+                            selection={selection}
+                            checking={checking}
+                        />
+                    </div>
+                ) : (
+                    matches.length > 0 && (
+                        <div
+                            id="rule-preview-results"
+                            className="rule-preview-results"
+                            key={JSON.stringify([criteria, showAll])}
+                        >
+                            <ul aria-label="Matching articles">
+                                {matches.map((match) => (
+                                    <li key={match.id}>
+                                        <PreviewEntry
+                                            match={match}
+                                            highlights={highlights}
+                                            checking={checking}
+                                            current={
+                                                match.id === previewArticleId
+                                            }
+                                            onPreview={
+                                                content ? openExample : null
+                                            }
+                                        />
+                                    </li>
+                                ))}
+                            </ul>
+                            {canLoadMore && (
+                                <button
+                                    ref={loadMore}
+                                    className="quiet-button"
+                                    type="button"
+                                    onClick={() => void fetchNextPage()}
+                                    disabled={isFetchingNextPage}
+                                >
+                                    {isFetchingNextPage
+                                        ? "Loading…"
+                                        : isFetchNextPageError
+                                          ? "Try again"
+                                          : "Load more matches"}
+                                </button>
+                            )}
+                        </div>
+                    )
+                )}
+                {complete && first && !content && count > 0 && (
+                    <p className="rule-impact">
+                        {action === "keep"
+                            ? "Keep only"
+                            : action === "hide"
+                              ? "Hide"
+                              : "Mark as read"}
+                        <strong>
+                            {formatNumber(count)} of{" "}
+                            {formatNumber(first.total ?? count)} articles
+                        </strong>
+                    </p>
+                )}
+            </section>
+        </>
+    );
+}
+
+function highlightPattern(
+    criteria: ApiInput<"previewRule">,
+    content: ParagraphCondition | null,
+) {
+    if (content) {
+        return contentMatcher(content).pattern;
+    }
+    const terms = criteria.conditions
+        .filter(({ field }) => field === "title" || field === "any")
+        .map(({ pattern }) => escapeSearchPattern(normalizeSearchText(pattern)))
+        .filter(Boolean);
+    return terms.length ? new RegExp(terms.join("|"), "iu") : null;
+}
+
+function PreviewEntry({
+    match: { id, title, feedTitle, excerpt },
+    highlights,
+    checking,
+    current,
+    onPreview,
+}: {
+    match: Preview["matches"][number];
+    highlights: RegExp | null;
+    checking: boolean;
+    current: boolean;
+    onPreview: ((id: number) => void) | null;
+}) {
+    const entry = (
+        <span className="rule-preview-entry">
+            <span className="rule-preview-article">
+                <span>
+                    {!onPreview && highlights ? (
+                        <MatchText text={title} pattern={highlights} />
+                    ) : (
+                        title
                     )}
-                </div>
+                </span>
+                <small>{feedTitle}</small>
+            </span>
+            {excerpt && highlights && (
+                <span className="rule-preview-excerpt">
+                    <MatchText text={excerpt} pattern={highlights} />
+                </span>
             )}
-        </section>
+        </span>
+    );
+    if (onPreview) {
+        return (
+            <button
+                type="button"
+                className="rule-preview-row"
+                ref={current ? showCurrentArticle : undefined}
+                aria-label={`Preview ${title}`}
+                aria-current={current || undefined}
+                onClick={() => onPreview(id)}
+                disabled={checking}
+            >
+                {entry}
+                <ChevronRight size={16} aria-hidden="true" />
+            </button>
+        );
+    }
+    const link = !isDesktopApp() && !checking;
+    return (
+        <a
+            className="rule-preview-row"
+            href={
+                link ? routeUrl({ kind: "article", articleId: id }) : undefined
+            }
+            target="_blank"
+            rel="noopener noreferrer"
+        >
+            {entry}
+            {link && (
+                <>
+                    <span className="sr-only"> (opens in a new tab)</span>
+                    <ArrowUpRight size={16} aria-hidden="true" />
+                </>
+            )}
+        </a>
+    );
+}
+
+function EmptyPreview({
+    complete,
+    hasArticles,
+    content,
+    action,
+}: {
+    complete: boolean;
+    hasArticles: boolean;
+    content: ParagraphCondition | null;
+    action: RuleAction;
+}) {
+    let title = hasArticles
+        ? "No matching articles."
+        : "No articles in this selection.";
+    let text = "You can still save this rule for new articles.";
+    if (!complete) {
+        title = "See what changes";
+        text = content
+            ? "Enter a word or phrase to see the passages it would hide."
+            : "Enter text for each condition to see matching articles.";
+    } else if (hasArticles && content?.target === "section") {
+        text =
+            "A section needs a heading or image. Choose Paragraph to include standalone text.";
+    } else if (hasArticles && action === "keep") {
+        text =
+            "Only articles matched by another keep rule will appear in this scope.";
+    }
+    return (
+        <div className="preview-empty" role="status">
+            {complete ? (
+                <SearchX size={23} aria-hidden="true" />
+            ) : (
+                <FoldedPage />
+            )}
+            <strong>{title}</strong>
+            <p>{text}</p>
+        </div>
+    );
+}
+
+function FoldedPage() {
+    return (
+        <svg
+            aria-hidden="true"
+            width="104"
+            height="88"
+            viewBox="0 0 104 88"
+            fill="none"
+        >
+            <g stroke="var(--muted)" strokeOpacity=".36" fill="var(--surface)">
+                <rect
+                    x="26"
+                    y="12"
+                    width="58"
+                    height="66"
+                    rx="6"
+                    transform="rotate(10 55 45)"
+                    opacity=".55"
+                />
+                <rect x="21" y="8" width="60" height="72" rx="6" />
+            </g>
+            <path
+                d="M31 19h23m-23 7h39m-39 37h39m-39 6h25"
+                stroke="var(--muted)"
+                strokeLinecap="round"
+                strokeWidth="3"
+                opacity=".48"
+            />
+            <g fill="currentColor">
+                <path d="M21 33h60l-9 8H12z" />
+                <path d="M12 41h60l9 8H21z" opacity=".5" />
+                <path d="M21 49h60l-9 8H12z" opacity=".8" />
+            </g>
+            <path
+                d="M26 37h38m-38 8h30m-30 8h21"
+                stroke="var(--bg)"
+                strokeWidth="2"
+                strokeLinecap="round"
+                opacity=".72"
+            />
+        </svg>
     );
 }

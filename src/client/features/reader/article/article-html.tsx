@@ -1,4 +1,3 @@
-import { ChevronDown } from "lucide-react";
 import {
     createElement,
     Fragment,
@@ -10,6 +9,7 @@ import {
     useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { PassageToggle } from "../../../ui/passage-fold.js";
 import { CopyCodeButton } from "./code-block.js";
 import { type Footnote, FootnotePreview, linkFootnotes } from "./footnotes.js";
 import {
@@ -70,43 +70,14 @@ export function HiddenPassage({
     children: React.ReactNode;
 }) {
     const [open, setOpen] = useState(false);
-    const label = `${count} ${unit}${count === 1 ? "" : "s"}`;
     return (
         <>
-            <button
-                type="button"
-                className="article-content-notice"
-                aria-expanded={open}
-                onClick={() => setOpen(!open)}
-            >
-                <svg
-                    className="passage-fold"
-                    aria-hidden="true"
-                    width="26"
-                    height="24"
-                    viewBox="0 0 26 24"
-                    fill="currentColor"
-                >
-                    <g>
-                        <path d="M3 3h20v6H3z" />
-                        <path d="M7 6h12" />
-                    </g>
-                    <g>
-                        <path d="M3 9h20v6H3z" />
-                        <path d="M7 12h12" />
-                    </g>
-                    <g>
-                        <path d="M3 15h20v6H3z" />
-                        <path d="M7 18h7" />
-                    </g>
-                </svg>
-                <span>{open ? "Original text" : `${label} hidden`}</span>
-                <span className="passage-seam" aria-hidden="true" />
-                <span className="passage-action">
-                    {open ? "Apply filters" : "Show original"}
-                    <ChevronDown aria-hidden="true" size={16} />
-                </span>
-            </button>
+            <PassageToggle
+                unit={unit}
+                count={count}
+                open={open}
+                onToggle={() => setOpen(!open)}
+            />
             {open && children}
         </>
     );

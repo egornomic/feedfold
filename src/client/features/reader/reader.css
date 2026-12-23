@@ -671,7 +671,7 @@ img.article-card-image[data-status="loaded"] {
 
 .article-selection-menu button {
     display: flex;
-    min-height: var(--control-size-compact);
+    min-height: var(--control-size);
     align-items: center;
     gap: var(--space-8);
     padding: var(--space-4) var(--space-8);
@@ -679,9 +679,13 @@ img.article-card-image[data-status="loaded"] {
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text);
-    font-size: var(--type-meta);
-    font-weight: var(--weight-semibold);
+    font-size: var(--type-supporting);
+    font-weight: var(--weight-medium);
     white-space: nowrap;
+}
+
+.article-selection-menu svg {
+    color: var(--accent);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -710,8 +714,6 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .article-content-notice {
-    --fold-angle: 38deg;
-
     display: flex;
     width: 100%;
     min-height: var(--control-size);
@@ -748,12 +750,12 @@ img.article-card-image[data-status="loaded"] {
 .passage-fold g {
     transform-box: fill-box;
     transform-origin: center;
-    transform: skewX(calc(-1 * var(--fold-angle)));
+    transform: skewX(calc(-1 * var(--fold-angle, 38deg)));
 }
 
 .passage-fold g:nth-child(2) {
     opacity: 0.48;
-    transform: skewX(var(--fold-angle));
+    transform: skewX(var(--fold-angle, 38deg));
 }
 
 .passage-fold g:last-child {

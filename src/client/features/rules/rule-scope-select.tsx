@@ -141,9 +141,10 @@ export function RuleScopeSelect({
         >
             <Combobox.Label>Apply to</Combobox.Label>
             <Combobox.Trigger
-                className="dropdown-select-trigger"
+                className="dropdown-select-trigger rule-scope-trigger"
                 title={selected?.label}
             >
+                {selected && <selected.icon aria-hidden="true" size={16} />}
                 <span>{selected?.label}</span>
                 <Combobox.Icon>
                     <ChevronDown aria-hidden="true" size={16} />

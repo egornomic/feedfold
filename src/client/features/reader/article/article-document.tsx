@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { EyeOff, ListFilter } from "lucide-react";
+import { ListFilter } from "lucide-react";
 import {
     AnimatePresence,
     LayoutGroup,
@@ -20,6 +20,7 @@ import {
     surfaceTransition,
     triggerCenter,
 } from "../../../ui/motion";
+import { PassageFold } from "../../../ui/passage-fold";
 import type { FeedActionHandler } from "../../feeds/feed-management";
 import { useReadingProgress } from "../interaction/reading-progress";
 import {
@@ -44,7 +45,7 @@ import { useFilteredContent } from "./content-rules";
 
 interface SelectionMenuState {
     text: string;
-    inParagraph: boolean;
+    sourceLine: string;
     selection: TextSelectionSnapshot;
     bounds: DOMRect;
 }
@@ -150,11 +151,10 @@ export function ArticleDocument({
         )?.closest<HTMLElement>(
             ".article-content-layer.is-original .article-content :is(p, div:not(:has(> *)))",
         );
+        const line = paragraph?.innerText.replace(/\s+/gu, " ").trim();
         setSelectionMenu({
             text,
-            inParagraph: Boolean(
-                paragraph?.innerText.replace(/\s+/gu, " ").includes(text),
-            ),
+            sourceLine: line?.includes(text) ? line : "",
             selection: selectionSnapshot,
             bounds,
         });
@@ -303,10 +303,10 @@ export function ArticleDocument({
                                         );
                                     }}
                                 >
-                                    <ListFilter aria-hidden="true" size={15} />
+                                    <ListFilter aria-hidden="true" size={17} />
                                     Filter articles
                                 </button>
-                                {displayedSelectionMenu.inParagraph && (
+                                {displayedSelectionMenu.sourceLine && (
                                     <button
                                         type="button"
                                         onPointerDown={(event) =>
@@ -318,6 +318,8 @@ export function ArticleDocument({
                                                 kind: "create-content-rule",
                                                 article,
                                                 full,
+                                                sourceLine:
+                                                    displayedSelectionMenu.sourceLine,
                                                 pattern:
                                                     displayedSelectionMenu.text,
                                                 origin: triggerCenter(
@@ -326,7 +328,7 @@ export function ArticleDocument({
                                             });
                                         }}
                                     >
-                                        <EyeOff aria-hidden="true" size={15} />
+                                        <PassageFold size={17} />
                                         Hide from article
                                     </button>
                                 )}

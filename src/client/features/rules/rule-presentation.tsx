@@ -1,5 +1,6 @@
-import { CheckCircle2, EyeOff, ListFilter, TextSelect } from "lucide-react";
+import { CheckCircle2, EyeOff, ListFilter } from "lucide-react";
 import type { Rule, RuleAction, RuleField } from "../../../shared/types";
+import { PassageFold } from "../../ui/passage-fold";
 
 export const RULE_FIELD_LABELS: Record<RuleField, string> = {
     title: "Title",
@@ -58,7 +59,7 @@ export function RuleActionIcon({
     size: number;
 }) {
     if (action === "hide_content") {
-        return <TextSelect aria-hidden="true" size={size} />;
+        return <PassageFold size={size} />;
     }
     if (action === "hide") {
         return <EyeOff aria-hidden="true" size={size} />;

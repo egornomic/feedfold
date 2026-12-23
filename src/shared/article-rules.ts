@@ -3,7 +3,7 @@ import {
     articleTextMatcher,
     normalizeSearchText,
 } from "./article-search.js";
-import { contentMatcher, matchContent } from "./content-filter.js";
+import { contentMatcher, matchArticleContent } from "./content-filter.js";
 import type { Article, Rule, RuleCondition, RulePreview } from "./types.js";
 
 export type RuleArticle = Record<
@@ -109,14 +109,10 @@ export function matchRule(
         ) {
             return false;
         }
-        const { feedContentHtml, contentHtml } = article.loadContent();
-        const feed = matchContent(feedContentHtml, article.summary, [filter]);
-        const full =
-            contentHtml && contentHtml !== feedContentHtml
-                ? matchContent(contentHtml, "", [filter])
-                : null;
-        // Count each article once, even if the same paragraphs are present in both versions.
-        return full && full.count > (feed?.count ?? 0) ? full : feed;
+        return matchArticleContent(
+            { ...article.loadContent(), summary: article.summary },
+            filter,
+        );
     }
     const matches = ({ field, pattern }: RuleCondition) => {
         const contains = articleTextMatcher(pattern);

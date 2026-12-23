@@ -108,6 +108,53 @@ describe("reader content filters", () => {
     }
   });
 
+  it("opens the selected passage, previews nearby folds on a phone and saves a searchable rule", async () => {
+    const { feed, sourceId } = seedReaderBacklog(database, "Evening paper", 1);
+    const { id } = database.connection
+      .prepare("UPDATE articles SET feed_content_html = ? WHERE source_id = ? RETURNING id")
+      .get(
+        "<p>Appeal one.</p><p>Appeal two.</p><p>Story.</p><p>Appeal three.</p><p>End.</p>",
+        sourceId,
+      ) as { id: number };
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}articles/${id}`);
+      await page.getByText("Appeal three.").dblclick({ position: { x: 12, y: 10 } });
+      await page.getByRole("button", { name: "Hide from article" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByText("3 paragraphs in 1 article").waitFor();
+      await dialog.getByText("2 of 2").waitFor();
+      expect(await dialog.innerText()).toContain("Appeal three.");
+      await page.setViewportSize({ width: 320, height: 680 });
+      await dialog.getByRole("button", { name: "Preview 3 paragraphs · 1 article" }).click();
+      await dialog.getByRole("button", { name: "Preview result" }).click();
+      await dialog.getByText("1 paragraph hidden").waitFor();
+      expect(await dialog.innerText()).not.toContain("Appeal three.");
+      await dialog.getByRole("button", { name: "Previous match in this article" }).click();
+      await dialog.getByRole("button", { name: /2 paragraphs hidden.*Show original/ }).click();
+      expect(await dialog.innerText()).toContain("Appeal two.");
+      expect(await dialog.innerText()).not.toContain("Appeal three.");
+      await dialog.getByRole("button", { name: "Back to rule" }).click();
+      await dialog.getByLabel("Rule name").fill("Donation prompts");
+      await dialog.getByLabel("Rule name").press("Control+Enter");
+      await dialog.waitFor({ state: "hidden" });
+      await page.getByText("2 paragraphs hidden").waitFor();
+      await page.getByText("1 paragraph hidden").waitFor();
+      await page.goto(`${origin}rules`);
+      const search = page.getByRole("searchbox", { name: "Search rules" });
+      await search.fill("appeal evening section");
+      await page.getByText("No matching rules").waitFor();
+      await search.fill("appeal evening paragraph");
+      await page.getByRole("button", { name: "Edit Donation prompts" }).click();
+      expect(await dialog.getByLabel("Contains").inputValue()).toBe("Appeal");
+      expect(database.rules.listRules(1).find((rule) => rule.feedId === feed.id)?.name).toBe(
+        "Donation prompts",
+      );
+    } finally {
+      await page.close();
+    }
+  }, 20000);
+
   it("uses a single keyword for current and future articles and lets the reader restore an empty body", async () => {
     const sample = seedReaderBacklog(database, "Market bulletin", 1);
     const page = await open("magazine");
