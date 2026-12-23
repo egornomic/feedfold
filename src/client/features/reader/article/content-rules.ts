@@ -63,7 +63,7 @@ export function useFilteredContent(article: Article, full: boolean) {
     const html = full ? article.contentHtml : article.feedContentHtml;
     const filtered = useMemo(() => {
         if (!content || content === "loading") {
-            return null;
+            return undefined;
         }
         const applicable = content.filters.filter(
             (filter) =>
@@ -76,19 +76,7 @@ export function useFilteredContent(article: Article, full: boolean) {
             summary,
             applicable.map((f) => f.matcher),
         );
-        if (!match) {
-            return null;
-        }
-        const unit =
-            match.sections === 0
-                ? "paragraph"
-                : match.sections === match.count
-                  ? "section"
-                  : "block";
-        return {
-            label: `${match.count} ${unit}${match.count === 1 ? "" : "s"} hidden`,
-            html: match.filteredHtml(),
-        };
+        return match?.filteredHtml();
     }, [content, feedId, folderId, html, summary]);
     return { loading: content === "loading", filtered };
 }

@@ -25,7 +25,25 @@ describe("article content filters", () => {
     const visible = JSDOM.fragment(section?.filteredHtml() ?? "");
     expect(visible.querySelector("img,h3")).toBeNull();
     expect(visible.querySelectorAll("p")).toHaveLength(2);
-    expect(visible.firstElementChild?.textContent).toBe("First line of the story.");
+    expect(visible.querySelector("p")?.textContent).toBe("First line of the story.");
+    expect(visible.querySelector("template")?.content.querySelector("h3")?.textContent).toBe(
+      "Fund our work",
+    );
+  });
+
+  it("hides a standalone donation line without treating its parent or the story as a paragraph", () => {
+    const body =
+      '<div><p>Story.</p><div><p><img src="/support"></p><div>Help us continue</div><p></p></div><p>More news.</p></div>';
+    const line = matchContent(body, "", [hide("Help us")]);
+    expect(line?.count).toBe(1);
+    const partial = JSDOM.fragment(line?.filteredHtml() ?? "");
+    expect(partial.querySelector("img")?.getAttribute("src")).toBe("/support");
+    expect(partial.textContent).toBe("Story.More news.");
+    const section = matchContent(body, "", [hide("Help us", "section")]);
+    const visible = JSDOM.fragment(section?.filteredHtml() ?? "");
+    expect(visible.querySelector("img")).toBeNull();
+    expect(visible.textContent).toBe("Story.More news.");
+    expect(visible.querySelector("template")?.content.textContent).toBe("Help us continue");
   });
 
   it("keeps a section containing other prose even when the heading and keyword match", () => {
@@ -47,12 +65,13 @@ describe("article content filters", () => {
     expect(matchContent(html, "", [hide("cardano", "paragraph", false)])?.count).toBe(3);
   });
 
-  it("cleans up empty list items without losing sibling text or media", () => {
+  it("keeps a reveal control in each filtered list item without losing sibling text or media", () => {
     const html =
       '<ul><li><p>Cardano</p></li><li><p>More Cardano.</p><p>Keep this.</p></li><li><p>Cardano</p><img src="/photo"></li></ul>';
     const result = JSDOM.fragment(matchContent(html, "", [hide("cardano")])?.filteredHtml() ?? "");
-    expect(result.querySelectorAll("li")).toHaveLength(2);
-    expect(result.querySelector("li")?.textContent).toBe("Keep this.");
+    expect(result.querySelectorAll("li > template")).toHaveLength(3);
+    expect(result.querySelectorAll("li")[1]?.textContent).toBe("Keep this.");
+    expect(result.textContent).toBe("Keep this.");
     expect(result.querySelector("img")).not.toBeNull();
   });
 

@@ -6,13 +6,17 @@ describe("reader content filters", () => {
   it("previews and hides a repeated section from a selection in both reader views", async () => {
     const { feed } = seedReaderBacklog(database, "Regional news", 2);
     const appeal =
-      '<div><h3>Support our work</h3><div><img src="/delayed-image.svg" width="100" height="75" alt="Donate"><p>Readers fund our <b>editorial team</b>.</p></div></div>';
+      '<div><h3>Support our work</h3><div><img src="/delayed-image.svg" width="100" height="75" alt="Donate"><div>Readers fund our editorial team.</div></div></div>';
+    const fullAppeal = appeal.replace(
+      "<div>Readers fund our editorial team.</div>",
+      "<p>Readers fund our <b>editorial team</b>.</p>",
+    );
     const rows = database.connection
       .prepare(`UPDATE articles SET feed_content_html = ?, content_html = ?,
       extraction_status = 'complete', content_source = 'article' WHERE source_id = ? RETURNING id`)
       .all(
         `${appeal}<p>First line of the report.</p>`,
-        `${appeal}<p>Full report.</p>`,
+        `${fullAppeal}<p>Full report.</p>`,
         database.feeds.sourceIdForFeed(feed.id),
       ) as { id: number }[];
     const page = await open("magazine");
@@ -67,6 +71,42 @@ describe("reader content filters", () => {
       await page.close();
     }
   }, 20000);
+
+  it("reveals consecutive matches in place without exposing a separate match", async () => {
+    const { feed, sourceId } = seedReaderBacklog(database, "Local dispatch", 1);
+    const { id } = database.connection
+      .prepare("UPDATE articles SET feed_content_html = ? WHERE source_id = ? RETURNING id")
+      .get(
+        "<p>Lead.</p><p>Promo one.</p>\n<p>Promo two.</p><p>Story.</p><p>Promo three.</p><p>End.</p>",
+        sourceId,
+      ) as { id: number };
+    database.rules.createRule(1, {
+      name: "Promotions",
+      feedId: feed.id,
+      action: "hide_content",
+      conditionOperator: "or",
+      conditions: [{ field: "paragraph", pattern: "promo", target: "paragraph", wholeWords: true }],
+    });
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}articles/${id}`);
+      const body = page.locator(".article-content-layer.is-original .article-content");
+      const reveal = body.getByRole("button", { name: "Show original" });
+      await reveal.last().waitFor();
+      const text = async () => (await body.innerText()).replace(/\s+/g, " ");
+      expect(await text()).toMatch(
+        /Lead\. 2 paragraphs hidden .* Story\. 1 paragraph hidden .* End\./,
+      );
+      await reveal.first().click();
+      expect(await text()).toMatch(/Lead\. .*Promo one\. Promo two\. Story\. 1 paragraph hidden/);
+      expect(await text()).not.toContain("Promo three");
+      await reveal.click();
+      await body.getByRole("button", { name: "Apply filters" }).first().click();
+      expect(await text()).toMatch(/Lead\. 2 paragraphs hidden .* Story\. .*Promo three\. End\./);
+    } finally {
+      await page.close();
+    }
+  });
 
   it("uses a single keyword for current and future articles and lets the reader restore an empty body", async () => {
     const sample = seedReaderBacklog(database, "Market bulletin", 1);

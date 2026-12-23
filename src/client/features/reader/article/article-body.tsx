@@ -11,7 +11,7 @@ import {
     articleContentView,
     shouldShowArticleDescription,
 } from "./article-content";
-import { ArticleHtml } from "./article-html";
+import { ArticleHtml, HiddenPassage } from "./article-html";
 import { TelegramPostMedia, XPostVideo } from "./article-media";
 
 import { LinkifiedText } from "./linkified-text";
@@ -170,18 +170,27 @@ function FeedArticleText({
     if (!shouldShowArticleDescription(article, showYouTubeDescriptions)) {
         return null;
     }
-    if (feedHtml !== null) {
+    if (feedHtml) {
         const html = xVideoPostIds(article.url, feedHtml).reduce(
             (html, postId) => withXVideoPlaceholder(html, postId, article.id),
             feedHtml,
         );
         return <ArticleHtml sanitizedHtml={html} />;
     }
+    const summary = (
+        <p>
+            <LinkifiedText text={article.summary} />
+        </p>
+    );
     return article.summary ? (
         <div className="article-content">
-            <p>
-                <LinkifiedText text={article.summary} />
-            </p>
+            {feedHtml === "" ? (
+                <HiddenPassage unit="paragraph" count={1}>
+                    {summary}
+                </HiddenPassage>
+            ) : (
+                summary
+            )}
         </div>
     ) : (
         <div className="article-extraction-state">

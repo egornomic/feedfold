@@ -664,7 +664,7 @@ img.article-card-image[data-status="loaded"] {
 
 .article-selection-menu {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     max-width: calc(100vw - 16px);
     padding: var(--space-4);
 }
@@ -706,8 +706,17 @@ img.article-card-image[data-status="loaded"] {
     font-size: var(--type-supporting);
 }
 
+.article-hidden-passage {
+    margin-bottom: var(--space-20);
+}
+
 .article-content-notice {
-    margin-top: var(--space-4);
+    font-family: var(--font-ui);
+    line-height: var(--leading-ui);
+}
+
+.article-original-passage {
+    margin-top: var(--space-8);
 }
 
 .article-content-notice button {

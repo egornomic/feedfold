@@ -37,10 +37,7 @@ import type {
     ArticleTranslationViewState,
 } from "./article-ai-state";
 import { ArticleBody } from "./article-body";
-import {
-    articleContentView,
-    shouldShowArticleDescription,
-} from "./article-content";
+import { articleContentView } from "./article-content";
 import { ArticleHeader } from "./article-header";
 import { ArticleMediaPlayer } from "./article-media";
 import { useFilteredContent } from "./content-rules";
@@ -49,9 +46,7 @@ interface SelectionMenuState {
     text: string;
     inParagraph: boolean;
     selection: TextSelectionSnapshot;
-    left: number;
-    top: number;
-    placement: "above" | "below";
+    bounds: DOMRect;
 }
 
 export function ArticleDocument({
@@ -101,8 +96,6 @@ export function ArticleDocument({
     const { loading, filtered } = useFilteredContent(article, full);
     const placeholder =
         contentPlaceholder ?? (loading ? <ArticleContentSkeleton /> : null);
-    const [original, setOriginal] = useState<typeof filtered>(null);
-    const revealed = original === filtered;
     useReadingProgress(
         documentRef,
         resumeReading,
@@ -151,12 +144,11 @@ export function ArticleDocument({
             return;
         }
 
-        const placement = bounds.top < 56 ? "below" : "above";
         const start = range.startContainer;
         const paragraph = (
             start instanceof Element ? start : start.parentElement
-        )?.closest<HTMLParagraphElement>(
-            ".article-content-layer.is-original .article-content p",
+        )?.closest<HTMLElement>(
+            ".article-content-layer.is-original .article-content :is(p, div:not(:has(> *)))",
         );
         setSelectionMenu({
             text,
@@ -164,12 +156,7 @@ export function ArticleDocument({
                 paragraph?.innerText.replace(/\s+/gu, " ").includes(text),
             ),
             selection: selectionSnapshot,
-            left: Math.min(
-                window.innerWidth - 52,
-                Math.max(52, bounds.left + bounds.width / 2),
-            ),
-            top: placement === "above" ? bounds.top : bounds.bottom,
-            placement,
+            bounds,
         });
     }, []);
 
@@ -218,31 +205,7 @@ export function ArticleDocument({
                     article={article}
                     id={titleId}
                     onFeedAction={onFeedAction}
-                >
-                    {filtered &&
-                        !placeholder &&
-                        translationState.kind !== "translated" &&
-                        (full ||
-                            shouldShowArticleDescription(
-                                article,
-                                showYouTubeDescriptions,
-                            )) && (
-                            <div className="article-content-notice">
-                                {revealed ? "Original article" : filtered.label}
-                                <span aria-hidden="true">·</span>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setOriginal(revealed ? null : filtered)
-                                    }
-                                >
-                                    {revealed
-                                        ? "Apply filters"
-                                        : "Show original"}
-                                </button>
-                            </div>
-                        )}
-                </ArticleHeader>
+                />
                 <div className="article-document-flow">
                     <LayoutGroup>
                         <AnimatePresence initial={false} custom={{ reduced }}>
@@ -279,9 +242,7 @@ export function ArticleDocument({
                             {placeholder ?? (
                                 <ArticleBody
                                     article={article}
-                                    filteredHtml={
-                                        revealed ? undefined : filtered?.html
-                                    }
+                                    filteredHtml={filtered}
                                     fullContentVisible={fullContentVisible}
                                     translationState={translationState}
                                     showYouTubeDescriptions={
@@ -311,18 +272,9 @@ export function ArticleDocument({
                             className="overlay-positioner"
                             anchor={{
                                 getBoundingClientRect: () =>
-                                    new DOMRect(
-                                        displayedSelectionMenu.left,
-                                        displayedSelectionMenu.top,
-                                        0,
-                                        0,
-                                    ),
+                                    displayedSelectionMenu.bounds,
                             }}
-                            side={
-                                displayedSelectionMenu.placement === "above"
-                                    ? "top"
-                                    : "bottom"
-                            }
+                            side="top"
                             align="center"
                             sideOffset={8}
                             collisionPadding={8}
@@ -331,6 +283,7 @@ export function ArticleDocument({
                                 ref={menuRef}
                                 className="overlay-menu article-selection-menu"
                                 role="toolbar"
+                                aria-orientation="vertical"
                                 aria-label="Selected text actions"
                                 initialFocus={false}
                                 finalFocus={false}

@@ -12,12 +12,10 @@ export function ArticleHeader({
     article,
     id,
     onFeedAction,
-    children,
 }: {
     article: Article;
     id: string;
     onFeedAction: FeedActionHandler<number>;
-    children?: React.ReactNode;
 }) {
     const feedId = article.feedId;
     const source =
@@ -110,7 +108,6 @@ export function ArticleHeader({
             {article.hiddenByRuleIds ? (
                 <HiddenRules ids={article.hiddenByRuleIds} />
             ) : null}
-            {children}
         </header>
     );
 }

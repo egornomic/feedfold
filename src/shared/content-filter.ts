@@ -68,24 +68,27 @@ function surroundingSection(paragraph: Tag) {
     return candidate;
 }
 
-function removeBlock(block: Tag) {
-    let parent = block.parent;
-    DomUtils.removeElement(block);
-    // Drop empty list items and wrappers, but keep siblings with their own media.
-    while (
-        parent?.type === "tag" &&
-        /^(li|ul|ol|div|section|aside|blockquote|figure|header|footer)$/.test(
-            parent.name,
-        ) &&
-        !text(parent) &&
-        !DomUtils.existsOne(
-            (tag) => /^(img|video|table|hr)$/.test(tag.name),
-            parent,
-        )
+// Keep each passage inert until the reader opens it. Adjacent matches of
+// the same kind share one control, even across whitespace between blocks.
+function hideBlock(block: Tag, kind: "paragraph" | "section") {
+    let previous = block.prev;
+    while (previous?.type === "text" && !previous.data.trim()) {
+        previous = previous.prev;
+    }
+    if (
+        previous?.type === "tag" &&
+        previous.name === "template" &&
+        previous.attribs["data-reader-hidden"] === kind
     ) {
-        const empty = parent;
-        parent = parent.parent;
-        DomUtils.removeElement(empty);
+        DomUtils.appendChild(previous, block);
+        return;
+    }
+    const marker = parseDocument(
+        `<template data-reader-hidden="${kind}"></template>`,
+    ).firstChild;
+    if (marker?.type === "tag") {
+        DomUtils.replaceElement(block, marker);
+        DomUtils.appendChild(marker, block);
     }
 }
 
@@ -133,7 +136,17 @@ export function matchContent(
     }
 
     const root = parseDocument(html);
-    const paragraphs = DomUtils.findAll((tag) => tag.name === "p", root);
+    // Some feeds put a standalone line of text in a div. Never match a
+    // container that also holds other elements, such as the article itself.
+    const paragraphs = DomUtils.findAll(
+        (tag) =>
+            tag.name === "p" ||
+            (tag.name === "div" &&
+                tag.children.every(
+                    (node) => node.type === "text" || node.type === "comment",
+                )),
+        root,
+    );
     const hidden = new Map<Tag, Tag>();
     let sections = 0;
     for (const paragraph of paragraphs) {
@@ -208,8 +221,8 @@ export function matchContent(
             };
         },
         filteredHtml() {
-            for (const block of hidden.values()) {
-                removeBlock(block);
+            for (const [paragraph, block] of hidden) {
+                hideBlock(block, block === paragraph ? "paragraph" : "section");
             }
             return DomUtils.getOuterHTML(root, { encodeEntities: "utf8" });
         },
