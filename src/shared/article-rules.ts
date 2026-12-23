@@ -14,21 +14,25 @@ export type RuleArticle = Record<
         loadContent: () => Pick<Article, "feedContentHtml" | "contentHtml">;
     };
 
+type Criteria = Pick<Rule, "conditions" | "conditionOperator">;
+
 const PREVIEW_PAGE_SIZE = 50;
 
 export function previewRule<
     T extends Pick<Article, "id" | "title" | "feedTitle"> & { feedId: number },
 >(
     articles: Iterable<T>,
-    matchesRule: (article: T) => ReturnType<typeof matchRule>,
-    countMatches: boolean,
+    input: Criteria & { cursor?: RulePreview["nextCursor"] },
+    toArticle: (row: T) => RuleArticle,
 ): RulePreview {
+    const matchesRule = ruleMatcher(input);
+    const countMatches = !input.cursor;
     const page: RulePreview = { matches: [] };
     let total = 0;
     let matchedCount = 0;
     for (const article of articles) {
         total++;
-        const match = matchesRule(article);
+        const match = matchesRule(toArticle(article));
         if (!match) {
             continue;
         }
@@ -94,28 +98,35 @@ export function ruleBehaviorChanged(rule: Rule, input: Partial<Rule>): boolean {
     );
 }
 
-export function matchRule(
-    article: RuleArticle,
-    rule: Pick<Rule, "conditions" | "conditionOperator">,
-) {
+export function ruleMatcher(rule: Criteria) {
     const first = rule.conditions[0];
     if (first?.field === "paragraph") {
         const filter = contentMatcher(first);
-        // Only fetch and parse HTML for candidates with the phrase in readable text.
-        if (
-            !filter.pattern.test(article.feed_text) &&
-            !filter.pattern.test(article.content_text) &&
-            !filter.pattern.test(normalizeSearchText(article.summary))
-        ) {
-            return false;
-        }
-        return matchArticleContent(
-            { ...article.loadContent(), summary: article.summary },
-            filter,
-        );
+        return (article: RuleArticle) => {
+            // Only fetch and parse HTML for candidates with the phrase in readable text.
+            if (
+                !filter.pattern.test(article.feed_text) &&
+                !filter.pattern.test(article.content_text) &&
+                !filter.pattern.test(normalizeSearchText(article.summary))
+            ) {
+                return false;
+            }
+            return matchArticleContent(
+                { ...article.loadContent(), summary: article.summary },
+                filter,
+            );
+        };
     }
-    const matches = ({ field, pattern }: RuleCondition) => {
-        const contains = articleTextMatcher(pattern);
+    const tests = rule.conditions.map(articleCondition);
+    return (article: RuleArticle) =>
+        rule.conditionOperator === "and"
+            ? tests.every((matches) => matches(article))
+            : tests.some((matches) => matches(article));
+}
+
+function articleCondition({ field, pattern }: RuleCondition) {
+    const contains = articleTextMatcher(pattern);
+    return (article: RuleArticle) => {
         switch (field) {
             case "paragraph":
                 return false;
@@ -138,7 +149,4 @@ export function matchRule(
                 return contains(article[field]);
         }
     };
-    return rule.conditionOperator === "and"
-        ? rule.conditions.every(matches)
-        : rule.conditions.some(matches);
 }

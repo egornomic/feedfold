@@ -8,6 +8,8 @@ export function escapeSearchPattern(text: string) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+export type ContentMatcher = ReturnType<typeof contentMatcher>;
+
 export function contentMatcher(condition: ParagraphCondition) {
     const phrase = normalizeSearchText(condition.pattern);
     const literal = escapeSearchPattern(phrase);
@@ -31,8 +33,8 @@ const heading = /^h[1-6]$/;
 
 // A section can include a heading and an image, but never a second passage.
 // Some publishers nest the image and paragraph one level below the heading.
-function surroundingSection(paragraph: Tag) {
-    let candidate: Tag | null = null;
+function surroundingSection(paragraph: Tag, line: string) {
+    let candidate = null;
     let parent = paragraph.parent;
     while (
         parent?.type === "tag" &&
@@ -56,7 +58,7 @@ function surroundingSection(paragraph: Tag) {
         const title = headings[0] ? text(headings[0]) : "";
         if (
             text(parent).replace(/\s/g, "") !==
-            (title + text(paragraph)).replace(/\s/g, "")
+            (title + line).replace(/\s/g, "")
         ) {
             break;
         }
@@ -65,51 +67,60 @@ function surroundingSection(paragraph: Tag) {
             (images.length &&
                 !DomUtils.existsOne((tag) => tag.name === "img", paragraph))
         ) {
-            candidate = parent;
+            candidate = { block: parent, heading: title, image: images[0] };
         }
         parent = parent.parent;
     }
     return candidate;
 }
 
-// The editor and reader must put the same adjacent matches behind each fold.
-function groupPassages(hidden: Map<Tag, Tag>) {
+interface HiddenBlock {
+    paragraph: Tag;
+    block: Tag;
+    line: string;
+    visibleBefore: number;
+    section: ReturnType<typeof surroundingSection>;
+}
+
+// The editor and reader put the same adjacent matches behind each fold.
+function groupPassages(hidden: HiddenBlock[]) {
     const groups: {
         kind: ParagraphCondition["target"];
-        blocks: [Tag, ...Tag[]];
-        paragraphs: [Tag, ...Tag[]];
+        items: [HiddenBlock, ...HiddenBlock[]];
     }[] = [];
-    for (const [paragraph, block] of hidden) {
-        const kind = block === paragraph ? "paragraph" : "section";
-        let previous = block.prev;
+    for (const item of hidden) {
+        const kind = item.section ? "section" : "paragraph";
+        let previous = item.block.prev;
         while (previous?.type === "text" && !previous.data.trim()) {
             previous = previous.prev;
         }
         const last = groups.at(-1);
-        if (last && last.kind === kind && last.blocks.at(-1) === previous) {
-            last.blocks.push(block);
-            last.paragraphs.push(paragraph);
+        if (
+            last &&
+            last.kind === kind &&
+            last.items.at(-1)?.block === previous
+        ) {
+            last.items.push(item);
         } else {
-            groups.push({ kind, blocks: [block], paragraphs: [paragraph] });
+            groups.push({ kind, items: [item] });
         }
     }
     return groups;
 }
 
-function exampleBlock(paragraph: Tag, position: number) {
-    const section = surroundingSection(paragraph);
-    const title =
-        section && DomUtils.findOne((tag) => heading.test(tag.name), section);
-    const image = DomUtils.findOne(
-        (tag) => tag.name === "img",
-        section ?? paragraph,
-    );
+function exampleBlock(item: HiddenBlock, position: number) {
+    // Paragraph rules keep the heading and image visible in the result.
+    const context =
+        item.section ?? surroundingSection(item.paragraph, item.line);
+    const image =
+        context?.image ??
+        DomUtils.findOne((tag) => tag.name === "img", item.paragraph);
     return {
         position,
-        line: text(paragraph),
-        heading: title ? text(title) : "",
+        line: item.line,
+        heading: context?.heading ?? "",
         image: image?.attribs.src ?? null,
-        section: Boolean(section),
+        section: Boolean(context),
     };
 }
 
@@ -126,7 +137,7 @@ function excerpt(line: string, pattern: RegExp) {
 export function matchContent(
     html: string | null,
     summary: string,
-    filters: readonly ReturnType<typeof contentMatcher>[],
+    filters: readonly ContentMatcher[],
 ) {
     if (!filters.length) {
         return null;
@@ -173,7 +184,8 @@ export function matchContent(
                 )),
         root,
     );
-    const hidden = new Map<Tag, Tag>();
+    const hidden: HiddenBlock[] = [];
+    const visible: string[] = [];
     for (const paragraph of paragraphs) {
         const line = text(paragraph);
         if (!line) {
@@ -182,62 +194,51 @@ export function matchContent(
         const section = filters.some(
             (f) => f.target === "section" && f.pattern.test(line),
         )
-            ? surroundingSection(paragraph)
+            ? surroundingSection(paragraph, line)
             : null;
-        if (section) {
-            hidden.set(paragraph, section);
-        } else if (
+        if (
+            section ||
             filters.some(
                 (f) => f.target === "paragraph" && f.pattern.test(line),
             )
         ) {
-            hidden.set(paragraph, paragraph);
+            hidden.push({
+                paragraph,
+                block: section?.block ?? paragraph,
+                section,
+                line,
+                visibleBefore: visible.length,
+            });
+        } else {
+            visible.push(line);
         }
     }
-    const first = hidden.keys().next().value;
+    const first = hidden[0];
     if (!first) {
         return null;
     }
-    function nearby(index: number, step: number) {
-        for (let i = index + step; i >= 0 && i < paragraphs.length; i += step) {
-            const p = paragraphs[i];
-            if (p && !hidden.has(p) && text(p)) {
-                return text(p);
-            }
-        }
-        return "";
-    }
-
-    // Only the rule editor needs context. Reading and counting matches
-    // should not build excerpts for the whole archive.
+    // Only the editor needs context. Counting and rendering skip this work.
     return {
-        count: hidden.size,
+        count: hidden.length,
         get excerpt() {
-            const line = text(first);
-            const filter = filters.find((f) => f.pattern.test(line));
-            return filter ? excerpt(line, filter.pattern) : line;
+            const filter = filters.find((f) => f.pattern.test(first.line));
+            return filter ? excerpt(first.line, filter.pattern) : first.line;
         },
         get passages() {
-            return groupPassages(hidden).map(({ paragraphs: group }) => ({
-                get before() {
-                    return nearby(paragraphs.indexOf(group[0]), -1);
-                },
-                get after() {
-                    return nearby(paragraphs.indexOf(group[0]), 1);
-                },
-                get blocks() {
-                    return group.map(exampleBlock);
-                },
+            return groupPassages(hidden).map(({ items }) => ({
+                before: visible[items[0].visibleBefore - 1] ?? "",
+                after: visible[items[0].visibleBefore] ?? "",
+                blocks: items.map(exampleBlock),
             }));
         },
         filteredHtml() {
-            for (const { kind, blocks } of groupPassages(hidden)) {
+            for (const { kind, items } of groupPassages(hidden)) {
                 const marker = parseDocument(
                     `<template data-reader-hidden="${kind}"></template>`,
                 ).firstChild;
                 if (marker?.type === "tag") {
-                    DomUtils.replaceElement(blocks[0], marker);
-                    for (const block of blocks) {
+                    DomUtils.replaceElement(items[0].block, marker);
+                    for (const { block } of items) {
                         DomUtils.appendChild(marker, block);
                     }
                 }
@@ -254,7 +255,7 @@ export function matchArticleContent(
         contentHtml,
         summary,
     }: Pick<Article, "feedContentHtml" | "contentHtml" | "summary">,
-    filter: ReturnType<typeof contentMatcher>,
+    filter: ContentMatcher,
 ) {
     const feed = matchContent(feedContentHtml, summary, [filter]);
     const full =

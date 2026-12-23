@@ -1,7 +1,7 @@
 import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { contentMatcher, matchContent } from "../../../shared/content-filter";
-import { folderPath } from "../../../shared/folder-tree";
+import { ruleScope } from "../../../shared/folder-tree";
 import type {
     ArticleCondition,
     BootstrapData,
@@ -26,12 +26,17 @@ import {
 } from "./rule-presentation";
 import { RulePreview } from "./rule-preview";
 import { RuleScopeSelect } from "./rule-scope-select";
+import { RuleSwitch } from "./rule-switch";
 import "./rule-form.css";
 
 interface EditableRuleCondition extends ArticleCondition {
     id: number;
-    animatePresence?: boolean;
+    motion?: "open" | "closed";
 }
+
+const fieldOptions = Object.entries(RULE_FIELD_LABELS).map(
+    ([value, label]) => ({ value, label }),
+);
 
 export function RuleForm({
     bootstrap,
@@ -50,28 +55,25 @@ export function RuleForm({
     onSaved: (rule: Rule) => Promise<void> | void;
     showToast: (message: string) => void;
 }) {
+    const source = initial ?? preset;
     const [name, setName] = useState(() => {
-        const savedName = initial?.name ?? preset?.name;
+        const savedName = source?.name;
         const phrase = initial?.conditions[0]?.pattern ?? preset?.pattern;
         return savedName && (!phrase || filterRuleName(phrase) !== savedName)
             ? savedName
             : "";
     });
     const [scope, setScope] = useState(
-        initial?.feedId
-            ? `feed:${initial.feedId}`
-            : initial?.folderId
-              ? `folder:${initial.folderId}`
-              : preset?.feedId
-                ? `feed:${preset.feedId}`
-                : preset?.folderId
-                  ? `folder:${preset.folderId}`
-                  : "all",
+        source?.feedId
+            ? `feed:${source.feedId}`
+            : source?.folderId
+              ? `folder:${source.folderId}`
+              : "all",
     );
     const nextConditionId = useRef(initial?.conditions.length ?? 1);
-    const conditionInputs = useRef(new Map<number, HTMLInputElement>());
+    const conditionList = useRef<HTMLOListElement>(null);
     const conditionRemovalTimers = useRef(new Map<number, number>());
-    const addConditionButtonRef = useRef<HTMLButtonElement>(null);
+
     const [conditions, setConditions] = useState<EditableRuleCondition[]>(
         () => {
             const values = initial?.conditions.filter(
@@ -87,13 +89,14 @@ export function RuleForm({
     );
     const [conditionOperator, setConditionOperator] =
         useState<RuleConditionOperator>(initial?.conditionOperator ?? "or");
-    const [removingConditionIds, setRemovingConditionIds] = useState<
-        ReadonlySet<number>
-    >(() => new Set());
-    const [action, setAction] = useState<RuleAction>(initial?.action ?? "hide");
+    const active = conditions.filter((item) => item.motion !== "closed");
+    const [articleAction, setArticleAction] = useState<RuleAction>(
+        initial?.action ?? "hide",
+    );
     const [contentMode, setContentMode] = useState(
         Boolean(preset?.content) || initial?.action === "hide_content",
     );
+    const action = contentMode ? "hide_content" : articleAction;
     const [paragraph, setParagraph] = useState<ParagraphCondition>(() => {
         const first = initial?.conditions[0];
         return first?.field === "paragraph"
@@ -118,53 +121,44 @@ export function RuleForm({
     );
 
     const [scopeType, rawId] = scope.split(":");
+    const feedId = scopeType === "feed" ? Number(rawId) : null;
+    const folderId = scopeType === "folder" ? Number(rawId) : null;
     const criteria = {
-        feedId: scopeType === "feed" ? Number(rawId) : null,
-        folderId: scopeType === "folder" ? Number(rawId) : null,
+        feedId,
+        folderId,
         conditions: contentMode
             ? [{ ...paragraph, pattern: paragraph.pattern.trim() }]
-            : conditions
-                  .filter(({ id }) => !removingConditionIds.has(id))
-                  .map(({ field, pattern }) => ({
-                      field,
-                      pattern: pattern.trim(),
-                  })),
+            : active.map(({ field, pattern }) => ({
+                  field,
+                  pattern: pattern.trim(),
+              })),
         conditionOperator,
     };
     const complete = criteria.conditions.every(
         ({ pattern }) => pattern.length > 0 && pattern.length <= 500,
     );
+    const filter = useMemo(
+        () => (contentMode ? contentMatcher(paragraph) : null),
+        [contentMode, paragraph],
+    );
     const selection = preset?.content;
     const currentExample = useMemo(() => {
-        if (!selection || !complete) {
+        if (!filter || !selection || !complete) {
             return null;
         }
         const { article, full } = selection;
-        if (
-            (criteria.feedId !== null && criteria.feedId !== article.feedId) ||
-            (criteria.folderId !== null &&
-                !folderPath(article.folderId, bootstrap.folders).some(
-                    (folder) => folder.id === criteria.folderId,
-                ))
-        ) {
+        if (!ruleScope({ feedId, folderId }, bootstrap.folders)(article)) {
             return null;
         }
         const example = matchContent(
             full ? article.contentHtml : article.feedContentHtml,
             article.summary,
-            [contentMatcher(paragraph)],
+            [filter],
         );
         return example
             ? { article, example, sourceLine: selection.sourceLine }
             : null;
-    }, [
-        selection,
-        complete,
-        criteria.feedId,
-        criteria.folderId,
-        bootstrap.folders,
-        paragraph,
-    ]);
+    }, [selection, complete, feedId, folderId, bootstrap.folders, filter]);
     const firstPattern = criteria.conditions[0]?.pattern;
     const canSave = complete && !saving;
     const saveLabel = preset?.pattern ? "Save and return" : "Save rule";
@@ -172,27 +166,141 @@ export function RuleForm({
         if (content === contentMode) {
             return;
         }
+        const first = active[0];
         if (content && !paragraph.pattern && firstPattern) {
             setParagraph({ ...paragraph, pattern: firstPattern });
-        } else if (!content && !conditions[0]?.pattern && firstPattern) {
-            setConditions(
-                conditions.map((condition, index) =>
-                    index === 0
-                        ? { ...condition, pattern: firstPattern }
-                        : condition,
-                ),
-            );
+        } else if (!content && first && !first.pattern && firstPattern) {
+            updateCondition(first.id, { pattern: firstPattern });
         }
         setContentMode(content);
+    }
+
+    function updateCondition(
+        id: number,
+        patch: Partial<EditableRuleCondition>,
+    ) {
+        setConditions((items) =>
+            items.map((item) =>
+                item.id === id ? { ...item, ...patch } : item,
+            ),
+        );
+    }
+
+    function focusCondition(id: number) {
+        window.requestAnimationFrame(() =>
+            conditionList.current
+                ?.querySelector<HTMLInputElement>(`#rule-condition-value-${id}`)
+                ?.focus(),
+        );
+    }
+
+    function addCondition() {
+        const id = nextConditionId.current++;
+        const field = conditions.at(-1)?.field ?? "title";
+        setConditions((items) => [
+            ...items,
+            { id, field, pattern: "", motion: "open" },
+        ]);
+        focusCondition(id);
+    }
+
+    function removeCondition(id: number, row: HTMLElement | null) {
+        const index = active.findIndex((item) => item.id === id);
+        const neighbor = active[index - 1] ?? active[index + 1];
+        if (!neighbor || conditionRemovalTimers.current.has(id)) {
+            return;
+        }
+        function finish() {
+            conditionRemovalTimers.current.delete(id);
+            setConditions((items) => items.filter((item) => item.id !== id));
+        }
+        const duration = motionExitDuration();
+        if (duration) {
+            updateCondition(id, { motion: "closed" });
+            if (row) {
+                collapseWhileExiting(row, duration);
+            }
+            conditionRemovalTimers.current.set(
+                id,
+                window.setTimeout(finish, duration),
+            );
+        } else {
+            finish();
+        }
+        focusCondition(neighbor.id);
+    }
+
+    function renderCondition(
+        { id, field, pattern, motion }: EditableRuleCondition,
+        index: number,
+    ) {
+        const fieldId = `rule-condition-field-${id}`;
+        const valueId = `rule-condition-value-${id}`;
+        return (
+            <li
+                className="rule-condition-row"
+                key={id}
+                data-motion-state={motion}
+                inert={motion === "closed"}
+            >
+                <div className="rule-condition-control rule-condition-field-control">
+                    <label className="sr-only" htmlFor={fieldId}>
+                        Field for condition {index + 1}
+                    </label>
+                    <DropdownSelect
+                        id={fieldId}
+                        value={field}
+                        options={fieldOptions}
+                        onChange={(value) =>
+                            updateCondition(id, { field: value as RuleField })
+                        }
+                    />
+                </div>
+                <span className="rule-condition-comparator">contains</span>
+                <div className="rule-condition-control">
+                    <label className="sr-only" htmlFor={valueId}>
+                        {field === "media" ? "Media value" : "Text to match"}{" "}
+                        for condition {index + 1}
+                    </label>
+                    <input
+                        id={valueId}
+                        required
+                        aria-invalid={pattern.trim().length > 500}
+                        data-dialog-initial-focus={
+                            (!contentMode && index === 0) || undefined
+                        }
+                        disabled={contentMode}
+                        value={pattern}
+                        placeholder={field === "media" ? "short" : "sponsored"}
+                        onChange={(event) =>
+                            updateCondition(id, { pattern: event.target.value })
+                        }
+                    />
+                </div>
+                {active.length > 1 && motion !== "closed" && (
+                    <button
+                        className="icon-button rule-condition-remove"
+                        type="button"
+                        onClick={(event) =>
+                            removeCondition(
+                                id,
+                                event.currentTarget.closest("li"),
+                            )
+                        }
+                        aria-label={`Remove condition ${index + 1}${pattern ? `: ${pattern}` : ""}`}
+                    >
+                        <X aria-hidden="true" size={16} />
+                    </button>
+                )}
+            </li>
+        );
     }
 
     const defaultName = firstPattern ? filterRuleName(firstPattern) : "";
 
     return (
         <form
-            className={
-                contentMode ? "rule-form content-rule-form" : "rule-form"
-            }
+            className="rule-form"
             onKeyDown={(event) => {
                 if (
                     event.key === "Enter" &&
@@ -211,7 +319,7 @@ export function RuleForm({
                 const input: RuleInput = {
                     ...criteria,
                     name: name.trim() || defaultName,
-                    action: contentMode ? "hide_content" : action,
+                    action,
                     enabled,
                 };
                 setSaving(true);
@@ -246,24 +354,20 @@ export function RuleForm({
                             : "Add rule"}
                 </h2>
                 {!initial && !preset?.pattern && (
-                    <fieldset className="segmented-control rule-type">
-                        <legend className="sr-only">Rule type</legend>
-                        <button
-                            type="button"
-                            aria-pressed={!contentMode}
-                            onClick={() => changeMode(false)}
-                        >
-                            <ListFilter aria-hidden="true" size={16} /> Filter
-                            articles
-                        </button>
-                        <button
-                            type="button"
-                            aria-pressed={contentMode}
-                            onClick={() => changeMode(true)}
-                        >
-                            <PassageFold size={17} /> Hide from article
-                        </button>
-                    </fieldset>
+                    <RuleSwitch
+                        legend="Rule type"
+                        className="rule-type"
+                        first={{
+                            label: "Filter articles",
+                            icon: <ListFilter aria-hidden="true" size={16} />,
+                        }}
+                        second={{
+                            label: "Hide from article",
+                            icon: <PassageFold size={17} />,
+                        }}
+                        showSecond={contentMode}
+                        onChange={changeMode}
+                    />
                 )}
                 <button
                     className="icon-button"
@@ -291,298 +395,19 @@ export function RuleForm({
                         <div className="rule-condition-heading">
                             <h3 id="rule-conditions-heading">Conditions</h3>
                             {criteria.conditions.length > 1 && (
-                                <fieldset className="segmented-control">
-                                    <legend className="sr-only">
-                                        How to match conditions
-                                    </legend>
-                                    <button
-                                        type="button"
-                                        aria-pressed={
-                                            conditionOperator === "or"
-                                        }
-                                        onClick={() =>
-                                            setConditionOperator("or")
-                                        }
-                                    >
-                                        Match any
-                                    </button>
-                                    <button
-                                        type="button"
-                                        aria-pressed={
-                                            conditionOperator === "and"
-                                        }
-                                        onClick={() =>
-                                            setConditionOperator("and")
-                                        }
-                                    >
-                                        Match all
-                                    </button>
-                                </fieldset>
+                                <RuleSwitch
+                                    legend="How to match conditions"
+                                    first={{ label: "Match any" }}
+                                    second={{ label: "Match all" }}
+                                    showSecond={conditionOperator === "and"}
+                                    onChange={(all) =>
+                                        setConditionOperator(all ? "and" : "or")
+                                    }
+                                />
                             )}
                         </div>
-                        <ol className="rule-condition-list">
-                            {conditions.map((condition, index) => {
-                                const fieldId = `rule-condition-field-${condition.id}`;
-                                const valueId = `rule-condition-value-${condition.id}`;
-                                return (
-                                    <li
-                                        className="rule-condition-row"
-                                        key={condition.id}
-                                        data-motion-state={
-                                            removingConditionIds.has(
-                                                condition.id,
-                                            )
-                                                ? "closed"
-                                                : condition.animatePresence
-                                                  ? "open"
-                                                  : undefined
-                                        }
-                                        inert={
-                                            removingConditionIds.has(
-                                                condition.id,
-                                            )
-                                                ? true
-                                                : undefined
-                                        }
-                                    >
-                                        <div
-                                            className={
-                                                "rule-condition-control " +
-                                                "rule-condition-field-control"
-                                            }
-                                        >
-                                            <label
-                                                className="sr-only"
-                                                htmlFor={fieldId}
-                                            >
-                                                Field for condition {index + 1}
-                                            </label>
-                                            <DropdownSelect
-                                                id={fieldId}
-                                                value={condition.field}
-                                                options={Object.entries(
-                                                    RULE_FIELD_LABELS,
-                                                ).map(([value, label]) => ({
-                                                    value,
-                                                    label,
-                                                }))}
-                                                onChange={(value) =>
-                                                    setConditions((current) =>
-                                                        current.map((item) =>
-                                                            item.id ===
-                                                            condition.id
-                                                                ? {
-                                                                      ...item,
-                                                                      field: value as RuleField,
-                                                                  }
-                                                                : item,
-                                                        ),
-                                                    )
-                                                }
-                                            />
-                                        </div>
-
-                                        <span className="rule-condition-comparator">
-                                            contains
-                                        </span>
-
-                                        <div className="rule-condition-control">
-                                            <label
-                                                className="sr-only"
-                                                htmlFor={valueId}
-                                            >
-                                                {condition.field === "media"
-                                                    ? "Media value"
-                                                    : "Text to match"}{" "}
-                                                for condition {index + 1}
-                                            </label>
-                                            <input
-                                                id={valueId}
-                                                ref={(element) => {
-                                                    if (element) {
-                                                        conditionInputs.current.set(
-                                                            condition.id,
-                                                            element,
-                                                        );
-                                                    } else {
-                                                        conditionInputs.current.delete(
-                                                            condition.id,
-                                                        );
-                                                    }
-                                                }}
-                                                required
-                                                aria-invalid={
-                                                    condition.pattern.trim()
-                                                        .length > 500
-                                                }
-                                                data-dialog-initial-focus={
-                                                    !contentMode && index === 0
-                                                        ? true
-                                                        : undefined
-                                                }
-                                                disabled={contentMode}
-                                                value={condition.pattern}
-                                                placeholder={
-                                                    condition.field === "media"
-                                                        ? "short"
-                                                        : "sponsored"
-                                                }
-                                                onChange={(event) =>
-                                                    setConditions((current) =>
-                                                        current.map((item) =>
-                                                            item.id ===
-                                                            condition.id
-                                                                ? {
-                                                                      ...item,
-                                                                      pattern:
-                                                                          event
-                                                                              .target
-                                                                              .value,
-                                                                  }
-                                                                : item,
-                                                        ),
-                                                    )
-                                                }
-                                            />
-                                        </div>
-
-                                        {conditions.length -
-                                            removingConditionIds.size >
-                                            1 &&
-                                        !removingConditionIds.has(
-                                            condition.id,
-                                        ) ? (
-                                            <button
-                                                className="icon-button rule-condition-remove"
-                                                type="button"
-                                                onClick={() => {
-                                                    const conditionId =
-                                                        condition.id;
-                                                    if (
-                                                        conditionRemovalTimers.current.has(
-                                                            conditionId,
-                                                        )
-                                                    ) {
-                                                        return;
-                                                    }
-                                                    const activeConditions =
-                                                        conditions.filter(
-                                                            (condition) =>
-                                                                !removingConditionIds.has(
-                                                                    condition.id,
-                                                                ),
-                                                        );
-                                                    if (
-                                                        activeConditions.length <=
-                                                        1
-                                                    ) {
-                                                        return;
-                                                    }
-                                                    const index =
-                                                        activeConditions.findIndex(
-                                                            (condition) =>
-                                                                condition.id ===
-                                                                conditionId,
-                                                        );
-                                                    const focusId =
-                                                        activeConditions[
-                                                            index - 1
-                                                        ]?.id ??
-                                                        activeConditions[
-                                                            index + 1
-                                                        ]?.id;
-                                                    const finishRemoval =
-                                                        () => {
-                                                            conditionRemovalTimers.current.delete(
-                                                                conditionId,
-                                                            );
-                                                            setConditions(
-                                                                (current) =>
-                                                                    current.filter(
-                                                                        (
-                                                                            condition,
-                                                                        ) =>
-                                                                            condition.id !==
-                                                                            conditionId,
-                                                                    ),
-                                                            );
-                                                            setRemovingConditionIds(
-                                                                (current) => {
-                                                                    const next =
-                                                                        new Set(
-                                                                            current,
-                                                                        );
-                                                                    next.delete(
-                                                                        conditionId,
-                                                                    );
-                                                                    return next;
-                                                                },
-                                                            );
-                                                            conditionInputs.current.delete(
-                                                                conditionId,
-                                                            );
-                                                        };
-                                                    const duration =
-                                                        motionExitDuration();
-                                                    if (duration === 0) {
-                                                        finishRemoval();
-                                                    } else {
-                                                        setRemovingConditionIds(
-                                                            (current) =>
-                                                                new Set(
-                                                                    current,
-                                                                ).add(
-                                                                    conditionId,
-                                                                ),
-                                                        );
-                                                        const row =
-                                                            conditionInputs.current
-                                                                .get(
-                                                                    conditionId,
-                                                                )
-                                                                ?.closest("li");
-                                                        if (row) {
-                                                            collapseWhileExiting(
-                                                                row,
-                                                                duration,
-                                                            );
-                                                        }
-                                                        conditionRemovalTimers.current.set(
-                                                            conditionId,
-                                                            window.setTimeout(
-                                                                finishRemoval,
-                                                                duration,
-                                                            ),
-                                                        );
-                                                    }
-                                                    window.requestAnimationFrame(
-                                                        () => {
-                                                            const target =
-                                                                focusId ===
-                                                                undefined
-                                                                    ? addConditionButtonRef.current
-                                                                    : conditionInputs.current.get(
-                                                                          focusId,
-                                                                      );
-                                                            target?.focus();
-                                                        },
-                                                    );
-                                                }}
-                                                aria-label={`Remove condition ${index + 1}${
-                                                    condition.pattern
-                                                        ? `: ${condition.pattern}`
-                                                        : ""
-                                                }`}
-                                            >
-                                                <X
-                                                    aria-hidden="true"
-                                                    size={16}
-                                                />
-                                            </button>
-                                        ) : null}
-                                    </li>
-                                );
-                            })}
+                        <ol className="rule-condition-list" ref={conditionList}>
+                            {conditions.map(renderCondition)}
                         </ol>
                         {criteria.conditions.some(
                             (c) => c.pattern.length > 500,
@@ -593,29 +418,9 @@ export function RuleForm({
                         )}
                         <div className="rule-condition-actions">
                             <button
-                                ref={addConditionButtonRef}
                                 className="quiet-button"
                                 type="button"
-                                onClick={() => {
-                                    const id = nextConditionId.current;
-                                    nextConditionId.current += 1;
-                                    setConditions((current) => [
-                                        ...current,
-                                        {
-                                            id,
-                                            field:
-                                                current[current.length - 1]
-                                                    ?.field ?? "title",
-                                            pattern: "",
-                                            animatePresence: true,
-                                        },
-                                    ]);
-                                    window.requestAnimationFrame(() =>
-                                        conditionInputs.current
-                                            .get(id)
-                                            ?.focus(),
-                                    );
-                                }}
+                                onClick={addCondition}
                             >
                                 <Plus aria-hidden="true" size={15} />
                                 Add condition
@@ -645,10 +450,7 @@ export function RuleForm({
                                 {(["hide", "keep", "mark_read"] as const).map(
                                     (value) => (
                                         <label
-                                            className={
-                                                "rule-action-option" +
-                                                `${action === value ? " is-selected" : ""}`
-                                            }
+                                            className="rule-action-option"
                                             key={value}
                                         >
                                             <input
@@ -661,7 +463,7 @@ export function RuleForm({
                                                 value={value}
                                                 checked={action === value}
                                                 onChange={() =>
-                                                    setAction(value)
+                                                    setArticleAction(value)
                                                 }
                                             />
                                             <RuleActionIcon
@@ -720,8 +522,9 @@ export function RuleForm({
                     key={contentMode ? "content" : "articles"}
                     criteria={criteria}
                     complete={complete}
+                    filter={filter}
                     current={currentExample}
-                    action={contentMode ? "hide_content" : action}
+                    action={action}
                 />
             </div>
             <div className="form-actions">

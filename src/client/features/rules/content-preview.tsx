@@ -2,15 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Rss } from "lucide-react";
 import { Fragment, useMemo, useRef, useState } from "react";
 import {
-    contentMatcher,
+    type ContentMatcher,
     matchArticleContent,
     type matchContent,
 } from "../../../shared/content-filter";
-import type { Article, ParagraphCondition } from "../../../shared/types";
+import type { Article } from "../../../shared/types";
 import { articleQuery } from "../../api/query";
 import { routeUrl } from "../../app/route";
 import { isDesktopApp } from "../../platform/desktop";
 import { PassageToggle } from "../../ui/passage-fold";
+import { RuleSwitch } from "./rule-switch";
 
 type Example = NonNullable<ReturnType<typeof matchContent>>;
 
@@ -88,13 +89,13 @@ export function MatchText({
 }
 
 export function ContentPreview({
-    condition,
+    filter,
     articleId,
     selection,
     checking,
 }: {
     checking: boolean;
-    condition: ParagraphCondition;
+    filter: ContentMatcher;
     articleId: number;
     selection: SelectedPassage | null;
 }) {
@@ -102,19 +103,10 @@ export function ContentPreview({
         ...articleQuery(articleId),
         enabled: !selection,
     });
-    const { pattern, wholeWords, target } = condition;
-    const example = useMemo(() => {
-        if (selection) {
-            return selection.example;
-        }
-        if (!data) {
-            return null;
-        }
-        return matchArticleContent(
-            data,
-            contentMatcher({ field: "paragraph", pattern, wholeWords, target }),
-        );
-    }, [selection, data, pattern, wholeWords, target]);
+    const example = useMemo(
+        () => selection?.example ?? (data && matchArticleContent(data, filter)),
+        [selection, data, filter],
+    );
     const article = selection?.article ?? data;
     if (!article || !example) {
         return checking || isPending ? (
@@ -136,7 +128,7 @@ export function ContentPreview({
         <ContentExample
             article={article}
             example={example}
-            condition={condition}
+            filter={filter}
             sourceLine={selection?.sourceLine}
         />
     );
@@ -145,12 +137,12 @@ export function ContentPreview({
 function ContentExample({
     article,
     example,
-    condition,
+    filter,
     sourceLine,
 }: {
     article: Article;
     example: Example;
-    condition: ParagraphCondition;
+    filter: ContentMatcher;
     sourceLine: string | undefined;
 }) {
     const [filtered, setFiltered] = useState(false);
@@ -172,8 +164,8 @@ function ContentExample({
         return null;
     }
     const { before, after, blocks } = passage;
-    const section = condition.target === "section";
-    const { pattern } = contentMatcher(condition);
+    const section = filter.target === "section";
+    const { pattern } = filter;
     const title = <span>{article.title}</span>;
     return (
         <div className="content-example">
@@ -214,31 +206,23 @@ function ContentExample({
                         </button>
                     </div>
                 )}
-                <fieldset className="segmented-control preview-mode">
-                    <legend className="sr-only">Preview mode</legend>
-                    <button
-                        type="button"
-                        ref={matchesButton}
-                        aria-label="Show matches"
-                        aria-pressed={!filtered}
-                        onClick={() => setFiltered(false)}
-                    >
-                        Matches
-                    </button>
-                    <button
-                        type="button"
-                        aria-label="Preview result"
-                        aria-pressed={filtered}
-                        onClick={() => setFiltered(true)}
-                    >
-                        Result
-                    </button>
-                </fieldset>
+                <RuleSwitch
+                    legend="Preview mode"
+                    className="preview-mode"
+                    first={{
+                        label: "Matches",
+                        ariaLabel: "Show matches",
+                        ref: matchesButton,
+                    }}
+                    second={{ label: "Result", ariaLabel: "Preview result" }}
+                    showSecond={filtered}
+                    onChange={setFiltered}
+                />
             </div>
             <div
                 className="passage-preview"
                 ref={revealMatch}
-                key={`${index}:${filtered}:${condition.target}`}
+                key={`${index}:${filtered}:${filter.target}`}
             >
                 <h4 title={article.title}>
                     {isDesktopApp() || sourceLine ? (
@@ -299,7 +283,7 @@ function ContentExample({
                 )}
                 {filtered && (
                     <PassageToggle
-                        unit={condition.target}
+                        unit={filter.target}
                         count={blocks.length}
                         open={false}
                         onToggle={() => {

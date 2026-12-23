@@ -5,7 +5,7 @@ import {
     useDeferredValue,
     useMemo,
 } from "react";
-import { folderBranchIds } from "../../../../shared/folder-tree.js";
+import { ruleScope } from "../../../../shared/folder-tree.js";
 import type { Article, Folder, Rule } from "../../../../shared/types.js";
 
 type Engine = typeof import("../../../../shared/content-filter.js");
@@ -41,11 +41,7 @@ export function useContentFilters(
             }
             return [
                 {
-                    feedId: rule.feedId,
-                    folders:
-                        rule.folderId === null
-                            ? null
-                            : folderBranchIds(rule.folderId, folders),
+                    applies: ruleScope(rule, folders),
                     matcher: module.contentMatcher(condition),
                 },
             ];
@@ -65,17 +61,10 @@ export function useFilteredContent(article: Article, full: boolean) {
         if (!content || content === "loading") {
             return undefined;
         }
-        const applicable = content.filters.filter(
-            (filter) =>
-                (filter.feedId === null || filter.feedId === feedId) &&
-                (!filter.folders ||
-                    (folderId !== null && filter.folders.has(folderId))),
+        const filters = content.filters.flatMap(({ applies, matcher }) =>
+            applies({ feedId, folderId }) ? [matcher] : [],
         );
-        const match = content.match(
-            html,
-            summary,
-            applicable.map((f) => f.matcher),
-        );
+        const match = content.match(html, summary, filters);
         return match?.filteredHtml();
     }, [content, feedId, folderId, html, summary]);
     return { loading: content === "loading", filtered };

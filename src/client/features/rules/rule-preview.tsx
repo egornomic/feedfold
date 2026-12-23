@@ -13,14 +13,10 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiInput } from "../../../shared/api/operations";
 import { normalizeSearchText } from "../../../shared/article-search";
 import {
-    contentMatcher,
+    type ContentMatcher,
     escapeSearchPattern,
 } from "../../../shared/content-filter";
-import type {
-    ParagraphCondition,
-    RulePreview as Preview,
-    RuleAction,
-} from "../../../shared/types";
+import type { RulePreview as Preview, RuleAction } from "../../../shared/types";
 import { api } from "../../api/api";
 import { routeUrl } from "../../app/route";
 import { isDesktopApp } from "../../platform/desktop";
@@ -39,15 +35,37 @@ function showCurrentArticle(button: HTMLButtonElement | null) {
     button?.scrollIntoView({ block: "nearest" });
 }
 
+function useRuleMatches(criteria: ApiInput<"previewRule">, complete: boolean) {
+    return useInfiniteQuery({
+        queryKey: ["rule-preview", criteria],
+        enabled: complete,
+        initialPageParam: undefined as ApiInput<"previewRule">["cursor"],
+        queryFn: async ({ signal, pageParam }) => {
+            if (pageParam === undefined) {
+                await new Promise((resolve) => window.setTimeout(resolve, 300));
+                signal.throwIfAborted();
+                return api.previewRule(criteria, signal);
+            }
+            return api.previewRule({ ...criteria, cursor: pageParam }, signal);
+        },
+        getNextPageParam: (page) => page.nextCursor,
+        placeholderData: (previous) => (complete ? previous : undefined),
+        gcTime: 0,
+        retry: false,
+    });
+}
+
 export function RulePreview({
     criteria,
     complete,
     current,
+    filter,
     action,
 }: {
     criteria: ApiInput<"previewRule">;
     complete: boolean;
     current: SelectedPassage | null;
+    filter: ContentMatcher | null;
     action: RuleAction;
 }) {
     const [reading, setReading] = useState(false);
@@ -63,40 +81,19 @@ export function RulePreview({
         hasNextPage,
         isFetchingNextPage,
         isFetchNextPageError,
-    } = useInfiniteQuery({
-        queryKey: ["rule-preview", criteria],
-        enabled: complete,
-        initialPageParam: undefined as ApiInput<"previewRule">["cursor"],
-        queryFn: async ({ signal, pageParam }) => {
-            if (pageParam !== undefined) {
-                return api.previewRule(
-                    { ...criteria, cursor: pageParam },
-                    signal,
-                );
-            }
-            await new Promise((resolve) => window.setTimeout(resolve, 300));
-            signal.throwIfAborted();
-            return api.previewRule(criteria, signal);
-        },
-        getNextPageParam: (page) => page.nextCursor,
-        placeholderData: (previous) => (complete ? previous : undefined),
-        gcTime: 0,
-        retry: false,
-    });
+    } = useRuleMatches(criteria, complete);
     const checking = complete && !isError && (!data || isPlaceholderData);
     const first = data?.pages[0];
     const count = first?.matchedCount ?? 0;
-    const condition = criteria.conditions[0];
-    const content = condition?.field === "paragraph" ? condition : null;
-    const highlights = highlightPattern(criteria, content);
-    const canExpand = count > (content ? 1 : COLLAPSED_MATCHES);
+    const highlights = filter?.pattern ?? highlightPattern(criteria);
+    const canExpand = count > (filter ? 1 : COLLAPSED_MATCHES);
     const showAll = canExpand && expanded;
     const all = data?.pages.flatMap((page) => page.matches) ?? [];
     const matches = showAll ? all : all.slice(0, COLLAPSED_MATCHES);
     const selected = all.find((match) => match.id === previewId);
     const previewArticleId = selected?.id ?? current?.article.id ?? all[0]?.id;
     const selection = current?.article.id === previewArticleId ? current : null;
-    const showExample = content && !showAll && previewArticleId !== undefined;
+    const showExample = filter && !showAll && previewArticleId !== undefined;
     const canLoadMore = showAll && hasNextPage && !checking;
     const loadMore = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -127,15 +124,15 @@ export function RulePreview({
     const blocks = first?.blockCount ?? 0;
     const articles = `${formatNumber(count)} article${count === 1 ? "" : "s"}`;
     const passages =
-        content &&
-        `${formatNumber(blocks)} ${content.target}${blocks === 1 ? "" : "s"}`;
-    const summary = content
+        filter &&
+        `${formatNumber(blocks)} ${filter.target}${blocks === 1 ? "" : "s"}`;
+    const summary = filter
         ? `${passages} in ${articles}`
         : count === 1
           ? "1 match"
           : `${formatNumber(count)} matches`;
     const status = checking ? "Checking…" : count > 0 ? summary : "";
-    const compactCount = content ? `${passages} · ${articles}` : articles;
+    const compactCount = filter ? `${passages} · ${articles}` : articles;
     function openExample(id: number) {
         setPreviewId(id);
         setExpanded(false);
@@ -184,7 +181,7 @@ export function RulePreview({
                             className="rule-preview-toggle"
                             aria-label={
                                 showAll
-                                    ? content
+                                    ? filter
                                         ? "Back to preview"
                                         : "Show less"
                                     : `Show all ${summary}`
@@ -199,7 +196,7 @@ export function RulePreview({
                                 <List size={15} aria-hidden="true" />
                             )}
                             {showAll
-                                ? content
+                                ? filter
                                     ? "Back"
                                     : "Show less"
                                 : "Show all"}
@@ -210,7 +207,7 @@ export function RulePreview({
                     <EmptyPreview
                         complete={complete}
                         hasArticles={Boolean(first?.total)}
-                        content={content}
+                        filter={filter}
                         action={action}
                     />
                 )}
@@ -230,10 +227,10 @@ export function RulePreview({
                     <div
                         id="rule-preview-results"
                         className="rule-preview-reading"
-                        key={`${previewArticleId}:${content.pattern}`}
+                        key={`${previewArticleId}:${criteria.conditions[0]?.pattern}`}
                     >
                         <ContentPreview
-                            condition={content}
+                            filter={filter}
                             articleId={previewArticleId}
                             selection={selection}
                             checking={checking}
@@ -257,7 +254,7 @@ export function RulePreview({
                                                 match.id === previewArticleId
                                             }
                                             onPreview={
-                                                content ? openExample : null
+                                                filter ? openExample : null
                                             }
                                         />
                                     </li>
@@ -281,7 +278,7 @@ export function RulePreview({
                         </div>
                     )
                 )}
-                {complete && first && !content && count > 0 && (
+                {complete && first && !filter && count > 0 && (
                     <p className="rule-impact">
                         {action === "keep"
                             ? "Keep only"
@@ -299,13 +296,7 @@ export function RulePreview({
     );
 }
 
-function highlightPattern(
-    criteria: ApiInput<"previewRule">,
-    content: ParagraphCondition | null,
-) {
-    if (content) {
-        return contentMatcher(content).pattern;
-    }
+function highlightPattern(criteria: ApiInput<"previewRule">) {
     const terms = criteria.conditions
         .filter(({ field }) => field === "title" || field === "any")
         .map(({ pattern }) => escapeSearchPattern(normalizeSearchText(pattern)))
@@ -385,12 +376,12 @@ function PreviewEntry({
 function EmptyPreview({
     complete,
     hasArticles,
-    content,
+    filter,
     action,
 }: {
     complete: boolean;
     hasArticles: boolean;
-    content: ParagraphCondition | null;
+    filter: ContentMatcher | null;
     action: RuleAction;
 }) {
     let title = hasArticles
@@ -399,10 +390,10 @@ function EmptyPreview({
     let text = "You can still save this rule for new articles.";
     if (!complete) {
         title = "See what changes";
-        text = content
+        text = filter
             ? "Enter a word or phrase to see the passages it would hide."
             : "Enter text for each condition to see matching articles.";
-    } else if (hasArticles && content?.target === "section") {
+    } else if (hasArticles && filter?.target === "section") {
         text =
             "A section needs a heading or image. Choose Paragraph to include standalone text.";
     } else if (hasArticles && action === "keep") {

@@ -231,6 +231,7 @@
     color: var(--muted);
 }
 
+.rule-action-options,
 .rule-target {
     min-inline-size: 0;
     margin: 0;
@@ -243,23 +244,29 @@
     margin-bottom: var(--space-8);
 }
 
-.rule-target-options {
+.rule-target-options,
+.rule-action-options {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: var(--space-8);
 }
 
+.rule-action-option,
 .rule-target-option {
     position: relative;
     display: flex;
     align-items: center;
-    gap: var(--space-12);
-    padding: var(--space-12);
     border: var(--rule);
-    border-radius: var(--radius-md);
     color: var(--muted);
     cursor: pointer;
     font-weight: var(--weight-medium);
+}
+
+.rule-target-option {
+    gap: var(--space-12);
+    padding: var(--space-12);
+    border-radius: var(--radius-md);
     transition:
         color var(--duration-fast) ease,
         background-color var(--duration-fast) ease,
@@ -284,6 +291,7 @@
     border-color: var(--accent);
 }
 
+.rule-action-option:has(:focus-visible),
 .rule-target-option:has(:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -403,16 +411,6 @@
     padding-inline-start: var(--space-8);
 }
 
-.rule-action-options {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    min-inline-size: 0;
-    margin-inline: 0;
-    padding: 0;
-    border: 0;
-    gap: var(--space-8);
-}
-
 .rule-action > p {
     display: grid;
 }
@@ -426,20 +424,13 @@
 }
 
 .rule-action-option {
-    position: relative;
-    display: flex;
     flex-direction: column;
-    align-items: center;
     justify-content: center;
     gap: var(--space-8);
     min-height: var(--control-height);
     padding: var(--space-8);
-    border: var(--rule);
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--muted);
-    font-weight: var(--weight-medium);
-    cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition:
         transform var(--duration-fast) var(--ease-out),
@@ -451,15 +442,10 @@
     flex-shrink: 0;
 }
 
-.rule-action-option.is-selected {
+.rule-action-option:has(:checked) {
     border-color: var(--accent);
     background: rgb(from var(--accent) r g b / 10%);
     color: var(--accent);
-}
-
-.rule-action-option:has(:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
 }
 
 .rule-form > .form-actions {
@@ -493,7 +479,7 @@
 @media (hover: hover) and (pointer: fine) {
     .rule-condition-remove:hover,
     .rule-target-option:not(:has(:checked)):hover,
-    .rule-action-option:not(.is-selected):hover {
+    .rule-action-option:not(:has(:checked)):hover {
         background: rgb(from var(--text) r g b / 7%);
         color: var(--text);
     }

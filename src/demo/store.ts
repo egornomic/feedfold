@@ -8,10 +8,10 @@ import { articleOrdering, savedStream } from "../shared/article-ordering.js";
 import { articlePage } from "../shared/article-page.js";
 import {
     assertRuleAction,
-    matchRule,
     previewRule,
     type RuleArticle,
     ruleBehaviorChanged,
+    ruleMatcher,
 } from "../shared/article-rules.js";
 import {
     articleSearchColumns,
@@ -21,6 +21,7 @@ import {
 import {
     folderBranchIds,
     folderPath,
+    ruleScope,
     validFolderParent,
 } from "../shared/folder-tree.js";
 import {
@@ -696,7 +697,7 @@ export class DemoStore {
         previewRule: (input) => {
             const { cursor } = input;
             const articles = this.data.articles
-                .filter((article) => this.ruleInScope(input, article))
+                .filter(this.ruleScope(input))
                 .filter(
                     ({ feedId, id }) =>
                         !cursor ||
@@ -704,11 +705,7 @@ export class DemoStore {
                         (feedId === cursor.feedId && id >= cursor.articleId),
                 )
                 .sort((a, b) => a.feedId - b.feedId || a.id - b.id);
-            return previewRule(
-                articles,
-                (article) => matchRule(searchableArticle(article), input),
-                !cursor,
-            );
+            return previewRule(articles, input, searchableArticle);
         },
         createRule: (input) => {
             assertRuleAction(input);
@@ -777,16 +774,16 @@ export class DemoStore {
 
     private hiddenRuleIds(article: Article): number[] {
         const rules = this.data.rules.filter(
-            (rule) => rule.enabled && this.ruleInScope(rule, article),
+            (rule) => rule.enabled && this.ruleScope(rule)(article),
         );
         const values = searchableArticle(article);
         const keep = rules.filter((rule) => rule.action === "keep");
-        const kept = keep.some((rule) => matchRule(values, rule));
+        const kept = keep.some((rule) => ruleMatcher(rule)(values));
         return rules
             .filter((rule) =>
                 rule.action === "keep"
                     ? !kept
-                    : rule.action === "hide" && matchRule(values, rule),
+                    : rule.action === "hide" && ruleMatcher(rule)(values),
             )
             .map((rule) => rule.id);
     }
@@ -845,30 +842,20 @@ export class DemoStore {
         });
     }
 
-    private ruleInScope(
-        rule: Pick<Rule, "feedId" | "folderId">,
-        article: Article,
-    ): article is Article & { feedId: number } {
-        if (article.feedId === null) {
-            return false;
-        }
-        if (rule.feedId !== null && rule.feedId !== article.feedId) {
-            return false;
-        }
-        return (
-            rule.folderId === null ||
-            (article.folderId !== null &&
-                this.folderBranchIds(rule.folderId).has(article.folderId))
-        );
+    private ruleScope(rule: Pick<Rule, "feedId" | "folderId">) {
+        const applies = ruleScope(rule, this.data.folders);
+        return (article: Article): article is Article & { feedId: number } =>
+            article.feedId !== null && applies(article);
     }
 
     private ruleWithCount(rule: Rule): Rule {
+        const applies = this.ruleScope(rule);
+        const matches = ruleMatcher(rule);
         return clone({
             ...rule,
             matchedCount: this.data.articles.filter(
                 (article) =>
-                    this.ruleInScope(rule, article) &&
-                    matchRule(searchableArticle(article), rule),
+                    applies(article) && matches(searchableArticle(article)),
             ).length,
         });
     }
@@ -877,11 +864,10 @@ export class DemoStore {
         if (!rule.enabled || rule.action !== "mark_read") {
             return;
         }
+        const applies = this.ruleScope(rule);
+        const matches = ruleMatcher(rule);
         for (const article of articles) {
-            if (
-                this.ruleInScope(rule, article) &&
-                matchRule(searchableArticle(article), rule)
-            ) {
+            if (applies(article) && matches(searchableArticle(article))) {
                 article.isRead = true;
             }
         }

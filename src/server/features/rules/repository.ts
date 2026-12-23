@@ -3,10 +3,10 @@ import type Sqlite from "better-sqlite3";
 import type { ApiInput } from "../../../shared/api/operations.js";
 import {
     assertRuleAction,
-    matchRule,
     previewRule,
     type RuleArticle,
     ruleBehaviorChanged,
+    ruleMatcher,
 } from "../../../shared/article-rules.js";
 import type {
     Article,
@@ -45,6 +45,12 @@ function ruleArticle(
         media: parseArticleMedia(article.media_json ?? null),
     };
 }
+
+type ApplyRule = (
+    feedId: number,
+    articleId: number,
+    matchesOnly?: boolean,
+) => void;
 
 export class RuleRepository {
     private readonly findArticle;
@@ -172,14 +178,8 @@ export class RuleRepository {
             Row &
                 Pick<Article, "id" | "title" | "feedTitle"> & { feedId: number }
         >;
-        return previewRule(
-            rows,
-            (row) =>
-                matchRule(
-                    ruleArticle(row, () => this.loadContent(row.id)),
-                    input,
-                ),
-            !input.cursor,
+        return previewRule(rows, input, (row) =>
+            ruleArticle(row, () => this.loadContent(row.id)),
         );
     }
 
@@ -353,13 +353,9 @@ export class RuleRepository {
             id: number;
             feedId: number;
         }>;
+        const apply = this.prepareRule(ruleId);
         for (const row of rows) {
-            this.applyRuleToArticle(
-                ruleId,
-                row.feedId,
-                row.id,
-                mode === "matchesOnly",
-            );
+            apply(row.feedId, row.id, mode === "matchesOnly");
         }
     }
 
@@ -403,6 +399,7 @@ export class RuleRepository {
              WHERE feed_articles.article_id = ?
              ${scope ? "AND feeds.user_id = ? AND feeds.id = ?" : ""}`,
         );
+        const prepared = new Map<number, ApplyRule>();
         const filters = scope ? [scope.userId, scope.feedId] : [];
         for (const articleId of articleIds) {
             const matches = deliveries.all(articleId, ...filters) as Array<{
@@ -410,7 +407,12 @@ export class RuleRepository {
                 feedId: number;
             }>;
             for (const { id, feedId } of matches) {
-                this.applyRuleToArticle(id, feedId, articleId);
+                let apply = prepared.get(id);
+                if (!apply) {
+                    apply = this.prepareRule(id);
+                    prepared.set(id, apply);
+                }
+                apply(feedId, articleId);
             }
         }
     }
@@ -449,37 +451,28 @@ export class RuleRepository {
         return ruleArticle(article, () => this.loadContent(articleId));
     }
 
-    private applyRuleToArticle(
-        ruleId: number,
-        feedId: number,
-        articleId: number,
-        matchesOnly = false,
-    ): void {
-        const rule = this.findRule.get(ruleId) as Row | undefined;
-        if (!rule) {
-            return;
-        }
-        const article = this.getArticleInRuleScope(rule, feedId, articleId);
-        const matched =
-            article &&
-            matchRule(article, {
-                conditions: JSON.parse(
-                    String(rule.conditions_json),
-                ) as RuleCondition[],
-                conditionOperator:
-                    rule.condition_operator as RuleConditionOperator,
-            });
-        if (!matched) {
-            this.deleteMatch.run(feedId, articleId, ruleId);
-            return;
-        }
-        // Keep existing matches so a refresh or move respects manual unread choices.
-        const inserted = this.insertMatch.run(feedId, articleId, ruleId);
-        if (inserted.changes === 0 || matchesOnly) {
-            return;
-        }
-        if (rule.enabled === 1 && rule.action === "mark_read") {
-            this.markRead.run(feedId, articleId);
-        }
+    private prepareRule(ruleId: number): ApplyRule {
+        const rule = this.findRule.get(ruleId) as Row;
+        const matches = ruleMatcher({
+            conditions: JSON.parse(
+                String(rule.conditions_json),
+            ) as RuleCondition[],
+            conditionOperator: rule.condition_operator as RuleConditionOperator,
+        });
+        return (feedId, articleId, matchesOnly = false) => {
+            const article = this.getArticleInRuleScope(rule, feedId, articleId);
+            if (!article || !matches(article)) {
+                this.deleteMatch.run(feedId, articleId, ruleId);
+                return;
+            }
+            // Keep existing matches so a refresh or move respects manual unread choices.
+            const inserted = this.insertMatch.run(feedId, articleId, ruleId);
+            if (inserted.changes === 0 || matchesOnly) {
+                return;
+            }
+            if (rule.enabled === 1 && rule.action === "mark_read") {
+                this.markRead.run(feedId, articleId);
+            }
+        };
     }
 }

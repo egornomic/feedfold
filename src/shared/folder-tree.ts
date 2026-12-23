@@ -1,4 +1,4 @@
-import type { Folder } from "./types.js";
+import type { Article, Folder, Rule } from "./types.js";
 
 type FolderNode = Pick<Folder, "id" | "parentId">;
 
@@ -47,4 +47,16 @@ export function validFolderParent(
     folders: readonly FolderNode[],
 ): boolean {
     return parentId === null || !folderBranchIds(id, folders).has(parentId);
+}
+
+export function ruleScope(
+    { feedId, folderId }: Pick<Rule, "feedId" | "folderId">,
+    folders: readonly FolderNode[],
+) {
+    const branch =
+        folderId === null ? null : folderBranchIds(folderId, folders);
+    return (article: Pick<Article, "feedId" | "folderId">) =>
+        (feedId === null || feedId === article.feedId) &&
+        (!branch ||
+            (article.folderId !== null && branch.has(article.folderId)));
 }

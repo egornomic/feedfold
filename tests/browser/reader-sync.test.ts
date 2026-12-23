@@ -103,6 +103,17 @@ describe("reader state across devices and tabs", () => {
       expect(await matches.count()).toBe(0);
       await dialog.getByRole("button", { name: "Match any" }).click();
       await dialog.getByText("2 matches", { exact: true }).waitFor();
+      await dialog.getByRole("button", { name: /Remove condition 1/ }).click();
+      await dialog.getByText("1 match", { exact: true }).waitFor();
+      await matches.getByText("Journal issues 0002").waitFor();
+      await dialog.getByRole("button", { name: "Hide from article" }).click();
+      const phrase = dialog.getByLabel("Contains", { exact: true });
+      expect(await phrase.inputValue()).toBe("Journal issues 0002");
+      await phrase.fill("Other phrase");
+      await dialog.getByRole("button", { name: "Filter articles" }).click();
+      await matches.getByText("Journal issues 0002").waitFor();
+      await dialog.getByRole("button", { name: "Hide from article" }).click();
+      expect(await phrase.inputValue()).toBe("Other phrase");
     } finally {
       await page.close();
     }
