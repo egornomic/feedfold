@@ -73,11 +73,8 @@ export function ArticleHeader({
                 id={article.title ? undefined : id}
             >
                 {source}
-                <time
-                    dir="auto"
-                    dateTime={article.publishedAt ?? article.discoveredAt}
-                >
-                    {articleDate(article)}
+                <time dateTime={article.publishedAt ?? article.discoveredAt}>
+                    <bdi>{articleDate(article)}</bdi>
                 </time>
                 {article.media ? (
                     <>
@@ -97,7 +94,11 @@ export function ArticleHeader({
                         ) : null}
                     </>
                 ) : null}
-                {article.author ? <bdi>{article.author}</bdi> : null}
+                {article.author ? (
+                    <span>
+                        <bdi>{article.author}</bdi>
+                    </span>
+                ) : null}
             </div>
             {article.hiddenByRuleIds ? (
                 <HiddenRules ids={article.hiddenByRuleIds} />
