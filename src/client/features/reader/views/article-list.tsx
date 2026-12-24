@@ -253,16 +253,9 @@ export function ArticleList({
                                                 {mediaTypeLabel(article)}
                                             </span>
                                         )}
-                                        <span
-                                            className="article-meta-divider"
-                                            aria-hidden="true"
-                                        >
-                                            ·
-                                        </span>
                                     </>
                                 )}
                                 <time
-                                    dir="auto"
                                     dateTime={date}
                                     title={
                                         grouped
@@ -270,7 +263,7 @@ export function ArticleList({
                                             : undefined
                                     }
                                 >
-                                    {articleDate(article)}
+                                    <bdi>{articleDate(article)}</bdi>
                                 </time>
                             </span>
                             {article.hiddenByRuleIds ? (

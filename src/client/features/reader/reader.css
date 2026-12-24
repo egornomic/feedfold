@@ -224,12 +224,34 @@ img.article-card-image[data-status="loaded"] {
     padding-right: var(--space-64);
 }
 
-.article-list-meta {
+.article-list-meta,
+.article-source-row {
     display: flex;
-    min-width: 0;
+    overflow: clip;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4);
+    gap: 0.25em 1em;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Put each dot in the gap before its field. The row clips it at a line break. */
+:is(.article-list-meta, .article-source-row) > * + * {
+    position: relative;
+}
+
+:is(.article-list-meta, .article-source-row) > * + *::before {
+    position: absolute;
+    inset-inline-end: 100%;
+    width: 1em;
+    color: var(--muted);
+    content: "·" / "";
+    font-weight: var(--weight-regular);
+    text-align: center;
+}
+
+.article-list-meta {
+    min-width: 0;
     font-size: var(--type-meta);
     line-height: var(--leading-compact);
 }
@@ -260,13 +282,6 @@ img.article-card-image[data-status="loaded"] {
 
 .article-media-badge.short {
     color: var(--accent);
-}
-
-.article-list-meta time {
-    flex: 0 0 auto;
-    color: var(--muted);
-    font-size: inherit;
-    font-variant-numeric: tabular-nums;
 }
 
 .article-list-title {
@@ -706,14 +721,9 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .article-source-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25em 1em;
-    color: var(--muted);
+    overflow-clip-margin: var(--space-4);
     font-size: var(--type-supporting);
     overflow-wrap: anywhere;
-    font-variant-numeric: tabular-nums;
 }
 
 .article-hidden-passage {
@@ -918,6 +928,10 @@ img.article-card-image[data-status="loaded"] {
 .article-source-trigger svg {
     flex: none;
     transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.article-source-trigger:focus-visible {
+    outline-offset: -2px;
 }
 
 .article-source-trigger[aria-expanded="true"] svg {
