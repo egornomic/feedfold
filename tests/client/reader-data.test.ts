@@ -307,16 +307,16 @@ describe("reader query coordination", () => {
     try {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
-      fixture.database.connection.exec("ALTER TABLE folders RENAME TO unavailable_folders");
+      fixture.database.connection.exec("ALTER TABLE feeds RENAME TO unavailable_feeds");
       await act(async () => {
         await expect(
           fixture.current.data.beginRefresh([fixture.feed.id], [fixture.feed.id]),
-        ).rejects.toThrow("no such table: folders");
+        ).rejects.toThrow("no such table: feeds");
       });
       expect(fixture.current.bootstrap.data?.counts.unread).toBe(1);
       expect(fixture.titles).toEqual(["Article 1"]);
     } finally {
-      fixture.database.connection.exec("ALTER TABLE unavailable_folders RENAME TO folders");
+      fixture.database.connection.exec("ALTER TABLE unavailable_feeds RENAME TO feeds");
       await fixture.close();
     }
   });

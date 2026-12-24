@@ -295,6 +295,23 @@ describe("service policy", () => {
     });
   });
 
+  it("skips paused subscriptions on refresh all and rejects mixed selections", () => {
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    const active = database.feeds.createFeed(1, { feedUrl: "https://example.test/active.xml" });
+    const paused = database.feeds.createFeed(1, {
+      feedUrl: "https://example.test/paused.xml",
+      paused: true,
+    });
+
+    expect(database.feeds.getManualRefreshFeedIds(1)).toEqual([active.id]);
+    expect(database.feeds.getManualRefreshFeedIds(1, [])).toEqual([]);
+    expect(database.feeds.getManualRefreshFeedIds(1, [active.id, active.id])).toEqual([active.id]);
+    expect(() => database.feeds.getManualRefreshFeedIds(1, [active.id, paused.id])).toThrow(
+      "Resume paused feeds before refreshing them.",
+    );
+  });
+
   it("never queues a paused feed from a configured user-facing refresh API", async () => {
     const database = new AppDatabase(":memory:", 20, {
       ...DEFAULT_SERVER_POLICY,
