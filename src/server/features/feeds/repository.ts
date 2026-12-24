@@ -38,6 +38,12 @@ export interface SourceSubscription {
     initialized: boolean;
 }
 
+function refreshSelection(feedIds?: number[]) {
+    return feedIds
+        ? `feeds.id IN (${feedIds.map(() => "?").join(", ")})`
+        : "feeds.paused = 0";
+}
+
 export class FeedRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
@@ -325,14 +331,8 @@ export class FeedRepository {
     }
 
     getRefreshCandidates(feedIds?: number[]): FeedRecord[] {
-        const values: number[] = [];
-        let selected = "AND feeds.paused = 0";
-        if (feedIds) {
-            if (feedIds.length === 0) {
-                return [];
-            }
-            selected = `AND feeds.id IN (${feedIds.map(() => "?").join(", ")})`;
-            values.push(...feedIds);
+        if (feedIds?.length === 0) {
+            return [];
         }
         const rows = this.sqlite
             .prepare(
@@ -340,12 +340,11 @@ export class FeedRepository {
          FROM feed_sources
          LEFT JOIN source_web_feed_configs
            ON source_web_feed_configs.source_id = feed_sources.id
-         WHERE EXISTS (
-           SELECT 1 FROM feeds
-           WHERE feeds.source_id = feed_sources.id ${selected}
+         WHERE feed_sources.id IN (
+           SELECT source_id FROM feeds WHERE ${refreshSelection(feedIds)}
          )`,
             )
-            .all(...values) as Row[];
+            .all(...(feedIds ?? [])) as Row[];
         return rows.map((row): FeedRecord => {
             const base = {
                 id: Number(row.id),
@@ -391,18 +390,16 @@ export class FeedRepository {
         });
     }
 
-    getUserRefreshFeedIds(userId: number, requestedIds?: number[]): number[] {
+    getUserRefreshFeeds(userId: number, requestedIds?: number[]) {
         if (requestedIds?.length === 0) {
             return [];
         }
-        const selected = requestedIds
-            ? `AND paused = 0 AND id IN (${requestedIds.map(() => "?").join(", ")})`
-            : "AND paused = 0";
-        return (
-            this.sqlite
-                .prepare(`SELECT id FROM feeds WHERE user_id = ? ${selected}`)
-                .all(userId, ...(requestedIds ?? [])) as Array<{ id: number }>
-        ).map((row) => row.id);
+        return this.sqlite
+            .prepare<number[], { id: number; paused: number }>(
+                `SELECT id, paused FROM feeds
+                 WHERE user_id = ? AND ${refreshSelection(requestedIds)}`,
+            )
+            .all(userId, ...(requestedIds ?? []));
     }
 
     getDueFeedIds(at = now()): number[] {

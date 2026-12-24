@@ -16,6 +16,7 @@ import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/o
 import type { DesktopResponse, FeedfoldDesktopBridge } from "../../src/shared/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
+import { readerFixture } from "./reader-fixture.js";
 
 const TEST_USER_ID = 1;
 
@@ -81,6 +82,47 @@ function activeExpandedArticleTitle(container: HTMLElement): string | null {
 }
 
 describe("live article delivery", () => {
+  it("keeps a remote save when a new story changes the grouped headlines", async () => {
+    const fixture = readerFixture("/articles/all", 3);
+    const { container, database, feed } = fixture;
+    const headlines = () =>
+      [...container.querySelectorAll(".mode-grouped .article-list-title")].map((row) =>
+        row.textContent?.trim(),
+      );
+    try {
+      await fixture.mount();
+      await waitFor(
+        "initial stories",
+        () => container.querySelectorAll(".article-open-button").length === 3,
+      );
+      await act(async () =>
+        container.querySelector<HTMLButtonElement>('[aria-label="Grouped view"]')?.click(),
+      );
+      await waitFor("first pair", () => headlines().length === 2);
+      expect(headlines()).toEqual(["Article 1", "Article 2"]);
+
+      const [first] = database.articles.listArticlePage(1, { state: "all" }).articles;
+      if (!first) throw new Error("Missing first story");
+      database.articles.updateArticleState(1, first.id, { isSaved: true });
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        lastModified: null,
+        parsed: {
+          title: feed.title,
+          siteUrl: null,
+          articles: [parsedArticle("new", "New story", "2026-09-23T12:00:00.000Z")],
+        },
+      });
+      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await waitFor("updated headlines", () => headlines()[0] === "New story");
+      expect(headlines()).toEqual(["New story", "Article 1"]);
+      expect(articleSavedButton(container, "Article 1").getAttribute("aria-pressed")).toBe("true");
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("reconciles saved state and keeps newly fetched articles at the end of active reading queues", async () => {
     const database = new AppDatabase(":memory:");
     const extraction = new ExtractionQueue(database.extractions, 1, 1_000);

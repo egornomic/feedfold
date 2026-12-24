@@ -77,17 +77,13 @@ export class FeedService {
         if (!this.servicePolicy.manualRefresh) {
             throw new OperationForbiddenError("Manual refresh is unavailable.");
         }
-        if (requestedIds) {
-            const paused = requestedIds.some(
-                (id) => this.repository.getFeed(userId, id)?.paused,
+        const feeds = this.repository.getUserRefreshFeeds(userId, requestedIds);
+        if (feeds.some((feed) => feed.paused)) {
+            throw new InvalidRequestError(
+                "Resume paused feeds before refreshing them.",
             );
-            if (paused) {
-                throw new InvalidRequestError(
-                    "Resume paused feeds before refreshing them.",
-                );
-            }
         }
-        return this.repository.getUserRefreshFeedIds(userId, requestedIds);
+        return feeds.map((feed) => feed.id);
     }
 
     runOutbound<T>(task: () => Promise<T>): Promise<T> {

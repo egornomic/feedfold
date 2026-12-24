@@ -20,7 +20,7 @@ import { errorMessage } from "../../api/api";
 import { articlePagesQuery, articleQuery, readerKeys } from "../../api/query";
 import type { AppRouteController } from "../../app/route";
 import { useDelayedPending } from "../../ui/loading";
-import { updateReaderArticleStates } from "./article-state";
+import { reconcileArticleStates } from "./article-state";
 import {
     articlesWithContextReturn,
     type ContextArticleReturn,
@@ -112,21 +112,6 @@ export function useArticleQueue({
         },
         [client],
     );
-    const reconcileArticleStates = useCallback(
-        (candidates: Article[]) => {
-            updateReaderArticleStates(
-                client,
-                new Map(
-                    candidates.map((article) => [
-                        article.id,
-                        { isRead: article.isRead, isSaved: article.isSaved },
-                    ]),
-                ),
-                false,
-            );
-        },
-        [client],
-    );
     const [displayedReadingMode, setDisplayedReadingMode] =
         useState(readingMode);
     const [loadedReaderRoute, setLoadedReaderRoute] =
@@ -198,7 +183,7 @@ export function useArticleQueue({
         }
         appliedDetail.current = article;
         fullContentLoadedIds.current.add(article.id);
-        reconcileArticleStates([article]);
+        reconcileArticleStates(client, [article]);
         setArticles((current) =>
             current.some((item) => item.id === article.id)
                 ? current.map((item) =>
@@ -235,7 +220,7 @@ export function useArticleQueue({
         changingCounters,
         route.articleContext,
         route.setArticleContext,
-        reconcileArticleStates,
+        client,
         setArticles,
     ]);
 
@@ -304,7 +289,7 @@ export function useArticleQueue({
             appRoutePath(target.route) === appRoutePath(route.readerRoute)
                 ? target
                 : null;
-        reconcileArticleStates(candidates);
+        reconcileArticleStates(client, candidates);
         const current = getArticles();
         // A grouped delivery replaces whole pairs in feed order. Keep locally
         // marked rows in place while they still belong to the delivered pair.
@@ -449,7 +434,7 @@ export function useArticleQueue({
         detail.data,
         changingCounters,
         setArticles,
-        reconcileArticleStates,
+        client,
         getArticles,
     ]);
 
@@ -561,7 +546,7 @@ export function useArticleQueue({
             }
             const candidates =
                 result.data?.pages.flatMap((page) => page.articles) ?? [];
-            reconcileArticleStates(candidates);
+            reconcileArticleStates(client, candidates);
             setArticles(
                 (current) =>
                     appendUnseenArticles(
@@ -578,7 +563,7 @@ export function useArticleQueue({
             showToast(`Could not load more articles: ${errorMessage(error)}`);
         }
     }, [
-        reconcileArticleStates,
+        client,
         pages,
         requestKey,
         route.readerRoute.state,

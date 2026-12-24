@@ -2,7 +2,10 @@ import { QueryClient } from "@tanstack/react-query";
 import { assert, describe, expect, it } from "vitest";
 import { articlePagesQuery, readerKeys } from "../../src/client/api/query.js";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
-import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
+import {
+  reconcileArticleStates,
+  updateReaderArticleStates,
+} from "../../src/client/features/reader/article-state.js";
 import {
   appendUnseenArticles,
   articleQueryForReaderRoute,
@@ -20,6 +23,7 @@ import {
 import { AppDatabase } from "../../src/server/database.js";
 import type { Article, BootstrapData, Feed, Folder } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 
 function folder(id: number, parentId: number | null, name: string): Folder {
   return {
@@ -237,19 +241,7 @@ describe("reader state", () => {
 
     const client = new QueryClient();
     client.setQueryData(readerKeys.queue, current);
-    updateReaderArticleStates(
-      client,
-      new Map(
-        refreshed.map((item) => [
-          item.id,
-          {
-            isRead: item.isRead,
-            isSaved: item.isSaved,
-          },
-        ]),
-      ),
-      false,
-    );
+    reconcileArticleStates(client, refreshed);
     const updated = client.getQueryData<Article[]>(readerKeys.queue) ?? [];
     expect(
       updated.map(({ id, title, isRead, isSaved }) => ({
@@ -329,7 +321,9 @@ describe("reader state", () => {
   });
 
   it("updates only the affected counters and never makes a count negative", () => {
-    const updated = updateBootstrapCounts(bootstrap(), article, -2, 1);
+    const updated = updateBootstrapCounts(bootstrap(), [
+      { article, unreadDelta: -2, savedDelta: 1 },
+    ]);
     expect(updated.counts).toEqual({ unread: 0, saved: 1, all: 4 });
     expect(updated.feeds.map(({ id, unreadCount }) => [id, unreadCount])).toEqual([
       [10, 1],
@@ -342,6 +336,48 @@ describe("reader state", () => {
       [2, 0],
       [3, 1],
     ]);
+  });
+
+  it("restores unread counts after a failed batch without undoing a later save", () => {
+    const database = new AppDatabase(":memory:");
+    const client = new QueryClient();
+    try {
+      const { feed } = seedReaderBacklog(database, "Updates", 4);
+      const parent = database.folders.createFolder(1, { name: "News" });
+      const child = database.folders.createFolder(1, { name: "Local", parentId: parent.id });
+      database.feeds.updateFeed(1, feed.id, { folderId: child.id });
+      const page = database.articles.listArticlePage(1, { state: "all" });
+      const [first, second] = page.articles;
+      assert.isDefined(first);
+      assert.isDefined(second);
+      client.setQueryData(readerKeys.bootstrap, database.bootstrap.getBootstrap(1));
+      client.setQueryData(readerKeys.queue, [first]);
+      client.setQueryData(readerKeys.article(second.id), second);
+      client.setQueryData(articlePagesQuery({ state: "all" }).queryKey, {
+        pages: [page],
+        pageParams: [null],
+      });
+
+      const undo = updateReaderArticleStates(
+        client,
+        new Map(page.articles.map(({ id }) => [id, { isRead: true }])),
+      );
+      const pending = client.getQueryData<BootstrapData>(readerKeys.bootstrap);
+      expect(pending?.counts.unread).toBe(0);
+      expect(pending?.folders.map((folder) => folder.unreadCount)).toEqual([0, 0]);
+      updateReaderArticleStates(client, new Map([[second.id, { isSaved: true }]]));
+      database.articles.updateArticleState(1, second.id, { isSaved: true });
+      undo();
+
+      expect(client.getQueryData(readerKeys.bootstrap)).toEqual(database.bootstrap.getBootstrap(1));
+      expect(client.getQueryData(readerKeys.article(second.id))).toMatchObject({
+        isRead: false,
+        isSaved: true,
+      });
+    } finally {
+      client.clear();
+      database.close();
+    }
   });
 
   it("keeps ancestor unread counts consistent with stored read and unread changes", () => {

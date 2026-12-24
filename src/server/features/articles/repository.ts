@@ -27,6 +27,7 @@ import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
 import { recentSourcePosts } from "../feeds/schedule.js";
 import {
     deleteOrphanSources,
+    folderBranchSql,
     hiddenRuleIds,
     mapArticle,
     nextIdSql,
@@ -77,16 +78,7 @@ export class ArticleRepository {
             values.push(query.feedId);
         }
         if (query.folderId !== undefined) {
-            where.push(
-                `feeds.folder_id IN (
-           WITH RECURSIVE folder_tree(id) AS (
-             SELECT id FROM folders WHERE id = ? AND user_id = ?
-             UNION ALL
-             SELECT folders.id FROM folders JOIN folder_tree ON folders.parent_id = folder_tree.id
-             WHERE folders.user_id = ?
-           ) SELECT id FROM folder_tree
-         )`,
-            );
+            where.push(`feeds.folder_id IN (${folderBranchSql})`);
             values.push(query.folderId, userId, userId);
         }
         const visibility =
