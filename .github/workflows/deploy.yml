@@ -1,0 +1,180 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build production image
+    outputs:
+      checksum: ${{ steps.identity.outputs.checksum }}
+      image-id: ${{ steps.identity.outputs.image-id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      # A retry of an older run must not cancel a newer build.
+      group: build-${{ github.run_attempt == 1 && github.ref || github.run_id }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            environments/web/package-lock.json
+            environments/server/package-lock.json
+
+      - name: Verify the Linux dependencies before the image build
+        run: |
+          node scripts/install-npm.mjs
+          for profile in web server; do
+            npm run install:profile -- "$profile"
+            npm audit --audit-level=high --prefix "environments/$profile"
+          done
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build production image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          load: true
+          tags: feedfold:${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=feedfold
+          cache-to: type=gha,scope=feedfold,mode=max
+
+      - name: Verify image startup and browser
+        run: |
+          trap 'docker rm --force feedfold-smoke' EXIT
+          docker run --detach --name feedfold-smoke \
+              --publish 127.0.0.1:3000:3000 "feedfold:$GITHUB_SHA"
+          curl --fail --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/health
+          docker exec feedfold-smoke node --input-type=module -e '
+              import { chromium } from "playwright-core";
+              const browser = await chromium.launch();
+              const page = await browser.newPage();
+              await page.goto("http://127.0.0.1:3000/");
+              if (await page.title() !== "feedfold") {
+                  throw new Error("The reader did not load");
+              }
+              await browser.close();
+          '
+
+      - name: Audit installed image dependencies
+        run: |
+          docker run --rm --user root --entrypoint sh "feedfold:$GITHUB_SHA" -c '
+              node scripts/verify-dependencies.mjs server --omit-dev \
+                  && npm audit signatures \
+                  && npm audit --omit=dev --audit-level=high
+          '
+
+      - name: Record runtime system packages
+        run: docker run --rm --entrypoint dpkg-query "feedfold:$GITHUB_SHA" -W >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export production image and record identity
+        id: identity
+        run: |
+          docker save "feedfold:$GITHUB_SHA" | gzip -1 > "$RUNNER_TEMP/feedfold-image.tar.gz"
+          echo "checksum=$(
+              sha256sum "$RUNNER_TEMP/feedfold-image.tar.gz" | cut -d ' ' -f 1
+          )" >> "$GITHUB_OUTPUT"
+          echo "image-id=$(
+              docker image inspect --format '{{.Id}}' "feedfold:$GITHUB_SHA"
+          )" >> "$GITHUB_OUTPUT"
+
+      - name: Upload production image
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: production-image
+          path: ${{ runner.temp }}/feedfold-image.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  deploy:
+    name: Deploy to DigitalOcean
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://feedfold.com/
+    steps:
+      - name: Download verified production image
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: production-image
+          path: ${{ runner.temp }}
+
+      - name: Verify artifact bytes and tested image identity
+        env:
+          EXPECTED_CHECKSUM: ${{ needs.image.outputs.checksum }}
+          EXPECTED_IMAGE_ID: ${{ needs.image.outputs.image-id }}
+        run: |
+          echo "$EXPECTED_CHECKSUM  $RUNNER_TEMP/feedfold-image.tar.gz" | sha256sum --check --strict
+          gzip -dc "$RUNNER_TEMP/feedfold-image.tar.gz" | docker load
+          test "$(docker image inspect --format '{{.Id}}' "feedfold:$GITHUB_SHA")" \
+              = "$EXPECTED_IMAGE_ID"
+          test "$(docker image inspect --format \
+              '{{index .Config.Labels "org.opencontainers.image.revision"}}' \
+              "feedfold:$GITHUB_SHA")" = "$GITHUB_SHA"
+
+      - name: Check master after waiting for the production slot
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')
+          test -n "$latest"
+          if [[ "$latest" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping deployment because master has advanced to $latest."
+          fi
+
+      - name: Install deployment SSH credentials
+        if: steps.revision.outputs.current == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.FEEDFOLD_DEPLOY_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.FEEDFOLD_DEPLOY_HOST_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/feedfold
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/feedfold ~/.ssh/known_hosts
+
+      - name: Deploy verified image
+        if: steps.revision.outputs.current == 'true'
+        env:
+          DEPLOY_HOST: ${{ vars.FEEDFOLD_DEPLOY_HOST }}
+        run: |
+          ssh -T -i ~/.ssh/feedfold -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              "root@$DEPLOY_HOST" "$GITHUB_SHA" < "$RUNNER_TEMP/feedfold-image.tar.gz"
+
+      - name: Verify public service
+        if: steps.revision.outputs.current == 'true'
+        env:
+          DEPLOY_HOST: ${{ vars.FEEDFOLD_DEPLOY_HOST }}
+        # Cloudflare challenges GitHub-hosted runners; verify public URLs from the server.
+        run: |
+          ssh -T -i ~/.ssh/feedfold -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              "root@$DEPLOY_HOST" "verify $GITHUB_SHA"
+
+      - name: Remove deployment SSH credentials
+        if: always()
+        run: rm -f ~/.ssh/feedfold

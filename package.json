@@ -37,6 +37,8 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run lint && npm run test:coverage && npm run build",
+    "ci": "bash scripts/pre-push.sh",
+    "hooks:install": "install -m 755 scripts/pre-push.sh \"$(git rev-parse --git-path hooks)/pre-push\"",
     "install:profile": "node scripts/install-profile.mjs",
     "verify:dependencies": "node scripts/verify-dependencies.mjs",
     "typecheck:desktop": "tsc -p tsconfig.desktop.json --noEmit"
