@@ -1,5 +1,5 @@
 import type { ReaderRoute } from "../../../shared/app-routes.js";
-import { folderBranchIds, folderPath } from "../../../shared/folder-tree.js";
+import { folderBranchIds } from "../../../shared/folder-tree.js";
 import type {
     AppSettings,
     Article,
@@ -273,42 +273,53 @@ export function invalidateArticleSummaries(
     );
 }
 
+export interface ArticleCountChange {
+    article: Pick<Article, "feedId" | "folderId">;
+    unreadDelta: number;
+    savedDelta: number;
+}
+
+function adjustUnread<T extends { id: number; unreadCount: number }>(
+    items: Map<number, T>,
+    id: number | null,
+    delta: number,
+) {
+    const item = id === null ? undefined : items.get(id);
+    if (item) {
+        items.set(item.id, {
+            ...item,
+            unreadCount: Math.max(0, item.unreadCount + delta),
+        });
+    }
+    return item;
+}
+
 export function updateBootstrapCounts(
     bootstrap: BootstrapData,
-    article: Article,
-    unreadDelta: number,
-    savedDelta: number,
+    changes: ArticleCountChange[],
 ): BootstrapData {
-    const affectedFolderIds = new Set(
-        folderPath(article.folderId, bootstrap.folders).map(
-            (folder) => folder.id,
-        ),
+    const counts = { ...bootstrap.counts };
+    const feeds = new Map(bootstrap.feeds.map((feed) => [feed.id, feed]));
+    const folders = new Map(
+        bootstrap.folders.map((folder) => [folder.id, folder]),
     );
+    for (const { article, unreadDelta, savedDelta } of changes) {
+        counts.saved = Math.max(0, counts.saved + savedDelta);
+        if (!unreadDelta) {
+            continue;
+        }
+        counts.unread = Math.max(0, counts.unread + unreadDelta);
+        adjustUnread(feeds, article.feedId, unreadDelta);
+        let folderId = article.folderId;
+        while (folderId !== null) {
+            const folder = adjustUnread(folders, folderId, unreadDelta);
+            folderId = folder?.parentId ?? null;
+        }
+    }
     return {
         ...bootstrap,
-        counts: {
-            ...bootstrap.counts,
-            unread: Math.max(0, bootstrap.counts.unread + unreadDelta),
-            saved: Math.max(0, bootstrap.counts.saved + savedDelta),
-        },
-        feeds: bootstrap.feeds.map((feed) =>
-            feed.id === article.feedId
-                ? {
-                      ...feed,
-                      unreadCount: Math.max(0, feed.unreadCount + unreadDelta),
-                  }
-                : feed,
-        ),
-        folders: bootstrap.folders.map((folder) =>
-            affectedFolderIds.has(folder.id)
-                ? {
-                      ...folder,
-                      unreadCount: Math.max(
-                          0,
-                          folder.unreadCount + unreadDelta,
-                      ),
-                  }
-                : folder,
-        ),
+        counts,
+        feeds: [...feeds.values()],
+        folders: [...folders.values()],
     };
 }

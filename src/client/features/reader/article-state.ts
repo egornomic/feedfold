@@ -5,89 +5,110 @@ import type {
     BootstrapData,
 } from "../../../shared/types.js";
 import { readerKeys, updateCachedArticleStates } from "../../api/query.js";
-import { updateBootstrapCounts } from "./reader-state.js";
+import {
+    type ArticleCountChange,
+    updateBootstrapCounts,
+} from "./reader-state.js";
 
 export type ArticleStateChange = Partial<Pick<Article, "isRead" | "isSaved">>;
+type ArticleChanges = ReadonlyMap<number, ArticleStateChange>;
 
-function cachedArticles(client: QueryClient): Map<number, Article> {
+export function reconcileArticleStates(
+    client: QueryClient,
+    articles: Article[],
+) {
+    updateCachedArticleStates(
+        client,
+        new Map(
+            articles.map(({ id, isRead, isSaved }) => [
+                id,
+                { isRead, isSaved },
+            ]),
+        ),
+    );
+}
+
+function cachedArticles(client: QueryClient, changes: ArticleChanges) {
     const articles = new Map<number, Article>();
+    // The active queue takes precedence over details and older list pages.
+    for (const article of client.getQueryData<Article[]>(readerKeys.queue) ??
+        []) {
+        if (changes.has(article.id)) {
+            articles.set(article.id, article);
+        }
+    }
+    const missing = new Set<number>();
+    for (const id of changes.keys()) {
+        if (articles.has(id)) {
+            continue;
+        }
+        const detail = client.getQueryData<Article>(readerKeys.article(id));
+        if (detail) {
+            articles.set(id, detail);
+        } else {
+            missing.add(id);
+        }
+    }
+    if (!missing.size) {
+        return articles;
+    }
     for (const [, data] of client.getQueriesData<InfiniteData<ArticlePage>>({
         queryKey: readerKeys.lists,
     })) {
         for (const page of data?.pages ?? []) {
             for (const article of page.articles) {
-                articles.set(article.id, article);
+                if (missing.has(article.id)) {
+                    articles.set(article.id, article);
+                }
             }
         }
-    }
-    for (const [, article] of client.getQueriesData<Article>({
-        queryKey: ["reader", "article"],
-    })) {
-        if (article) {
-            articles.set(article.id, article);
-        }
-    }
-    for (const article of client.getQueryData<Article[]>(readerKeys.queue) ??
-        []) {
-        articles.set(article.id, article);
     }
     return articles;
 }
 
-export function updateReaderArticleStates(
+function applyChanges(
     client: QueryClient,
-    changes: ReadonlyMap<number, ArticleStateChange>,
-    adjustCounts = true,
-): () => void {
-    const current = cachedArticles(client);
-    const previous = new Map<number, ArticleStateChange>();
+    current: ReadonlyMap<number, Article>,
+    changes: ArticleChanges,
+) {
+    const counts: ArticleCountChange[] = [];
     for (const [id, change] of changes) {
         const article = current.get(id);
         if (!article) {
             continue;
         }
-        previous.set(id, {
-            ...(change.isRead !== undefined ? { isRead: article.isRead } : {}),
-            ...(change.isSaved !== undefined
-                ? { isSaved: article.isSaved }
-                : {}),
+        counts.push({
+            article,
+            unreadDelta:
+                change.isRead === undefined || article.hiddenByRuleIds
+                    ? 0
+                    : Number(article.isRead) - Number(change.isRead),
+            savedDelta:
+                change.isSaved === undefined
+                    ? 0
+                    : Number(change.isSaved) - Number(article.isSaved),
         });
     }
     updateCachedArticleStates(client, changes);
-    if (adjustCounts) {
-        client.setQueryData<BootstrapData>(
-            readerKeys.bootstrap,
-            (bootstrap) => {
-                if (!bootstrap) {
-                    return bootstrap;
-                }
-                for (const [id, change] of changes) {
-                    const article = current.get(id);
-                    if (!article) {
-                        continue;
-                    }
-                    bootstrap = updateBootstrapCounts(
-                        bootstrap,
-                        article,
-                        change.isRead === undefined || article.hiddenByRuleIds
-                            ? 0
-                            : Number(article.isRead) - Number(change.isRead),
-                        change.isSaved === undefined
-                            ? 0
-                            : Number(change.isSaved) - Number(article.isSaved),
-                    );
-                }
-                return bootstrap;
-            },
-        );
-    }
+    client.setQueryData<BootstrapData>(
+        readerKeys.bootstrap,
+        (bootstrap) => bootstrap && updateBootstrapCounts(bootstrap, counts),
+    );
+}
+
+export function updateReaderArticleStates(
+    client: QueryClient,
+    changes: ArticleChanges,
+): () => void {
+    const previous = cachedArticles(client, changes);
+    applyChanges(client, previous, changes);
     return () => {
-        const latest = cachedArticles(client);
+        const latest = cachedArticles(client, changes);
         const rollback = new Map<number, ArticleStateChange>();
-        for (const [id, before] of previous) {
+        for (const [id, change] of changes) {
+            const before = previous.get(id);
             const article = latest.get(id);
-            const change = changes.get(id);
-            if (!article || !change) {
+            if (!article || !before) {
                 continue;
             }
             rollback.set(id, {
@@ -101,6 +122,6 @@ export function updateReaderArticleStates(
                     : {}),
             });
         }
-        updateReaderArticleStates(client, rollback, adjustCounts);
+        applyChanges(client, latest, rollback);
     };
 }
