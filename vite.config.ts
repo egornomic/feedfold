@@ -17,7 +17,7 @@ const apiOrigin =
 const devPort = Number(process.env.FEEDFOLD_DEV_PORT ?? 45173);
 const demoMode = process.env.VITE_FEEDFOLD_DEMO === "true";
 const demoDescription =
-    "Try feedfold without an account. Follow a print shop, a film club and the local paper in the fictional town of Morrow.";
+    "Try feedfold without an account. Flip through photos, watch a YouTube video and see how a rule hides a single paragraph.";
 const appBasePath = demoMode ? "/demo" : "";
 const appBaseUrl = `${appBasePath}/`;
 const appUrl = (path: string) => `${appBasePath}${path}`;

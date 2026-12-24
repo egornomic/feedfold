@@ -504,14 +504,14 @@ export class DemoStore {
             const article = this.requireArticle(id);
             const text =
                 promptId === "clipping"
-                    ? `> ${article.summary}\n\n— ${article.author}, *${article.feedTitle}*`
+                    ? `> ${article.summary}\n\n— *${article.feedTitle}*`
                     : (this.data.samples.get(id)?.digest ?? article.summary);
             const summary: ArticleAiSummary = {
                 text,
                 promptId,
                 provider: "openai",
                 model: "demo",
-                sourceKind: "full",
+                sourceKind: article.contentHtml ? "full" : "feed",
                 generatedAt: new Date().toISOString(),
                 usage: { inputTokens: null, outputTokens: null },
                 grounding: null,
@@ -522,16 +522,18 @@ export class DemoStore {
         translateArticle: ({ id, sourceKind }) => {
             const article = this.requireArticle(id);
             const language = this.data.settings.translationLanguage;
-            const french = this.data.samples.get(id)?.french;
+            const sample = this.data.samples.get(id);
+            const full = sourceKind === "full";
+            const french = full ? sample?.fullFrench : sample?.french;
             return {
                 html:
                     language.toLowerCase() === "french" && french
                         ? french
                         : "<p><em>The demo includes French translations only. " +
                           "Choose French in Settings → Reading to try one.</em></p>" +
-                          (article.contentHtml ??
-                              article.feedContentHtml ??
-                              ""),
+                          ((full
+                              ? article.contentHtml
+                              : article.feedContentHtml) ?? ""),
                 language,
                 provider: "openai",
                 model: "demo",
