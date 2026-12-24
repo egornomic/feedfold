@@ -185,6 +185,38 @@ describe("article filtering rules", () => {
     expect(titles(database)).toEqual([]);
   });
 
+  it("marks only new folder matches as read when subscriptions move", () => {
+    const { database, folderId, scopedFeedId, outsideFeedId } = seededDatabase();
+    const child = database.folders.createFolder(TEST_USER_ID, {
+      name: "Child",
+      parentId: folderId,
+    });
+    const rule = database.rules.createRule(TEST_USER_ID, {
+      name: "Read articles by Someone",
+      folderId,
+      conditions: [{ field: "author", pattern: "Someone" }],
+      conditionOperator: "and",
+      action: "mark_read",
+    });
+    expect(rule.matchedCount).toBe(3);
+    const [manual] = database.articles.listArticlePage(TEST_USER_ID, { state: "read" }).articles;
+    if (!manual) throw new Error("Missing read article");
+    database.articles.updateArticleState(TEST_USER_ID, manual.id, { isRead: false });
+
+    database.feeds.updateFeed(TEST_USER_ID, scopedFeedId, { folderId: child.id });
+    database.feeds.updateFeed(TEST_USER_ID, outsideFeedId, { folderId });
+    expect(database.rules.getRule(TEST_USER_ID, rule.id)?.matchedCount).toBe(4);
+    expect(titles(database, "unread")).toContain(manual.title);
+    expect(titles(database, "unread")).not.toContain("Outside unmatched");
+
+    database.folders.updateFolder(TEST_USER_ID, child.id, { parentId: null });
+    expect(database.rules.getRule(TEST_USER_ID, rule.id)?.matchedCount).toBe(1);
+    expect(titles(database, "unread")).toContain(manual.title);
+    database.folders.updateFolder(TEST_USER_ID, child.id, { parentId: folderId });
+    expect(database.rules.getRule(TEST_USER_ID, rule.id)?.matchedCount).toBe(4);
+    expect(titles(database, "unread")).not.toContain(manual.title);
+  });
+
   it("applies saved rules when a feed refresh stores several articles at once", () => {
     const database = new AppDatabase(":memory:");
     databases.push(database);

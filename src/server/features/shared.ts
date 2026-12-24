@@ -93,6 +93,13 @@ export type Row = Record<string, unknown>;
 export const WEB_FEED_POLL_INTERVAL_MINUTES = 180;
 export const feedPollIntervalSql = "feed_sources.poll_interval_minutes";
 
+export const folderBranchSql = `WITH RECURSIVE folder_tree(id) AS (
+    SELECT id FROM folders WHERE id = ? AND user_id = ?
+    UNION ALL
+    SELECT folders.id FROM folders JOIN folder_tree ON folders.parent_id = folder_tree.id
+    WHERE folders.user_id = ?
+) SELECT id FROM folder_tree`;
+
 // SQLite can reuse the largest deleted row ID. Old links and in-flight
 // requests must never address a replacement record.
 export function nextIdSql(

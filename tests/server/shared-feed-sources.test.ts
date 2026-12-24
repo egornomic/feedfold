@@ -12,7 +12,11 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-function publishSharedArticle(database: AppDatabase, feedId: number): void {
+function publishSharedArticle(
+  database: AppDatabase,
+  feedId: number,
+  title = "Shared article",
+): void {
   completeFeedRefresh(database.feeds, feedId, {
     httpStatus: 200,
     etag: null,
@@ -23,7 +27,7 @@ function publishSharedArticle(database: AppDatabase, feedId: number): void {
       articles: [
         {
           externalId: "shared",
-          title: "Shared article",
+          title,
           url: "https://publisher.example.test/shared",
           author: null,
           publishedAt: null,
@@ -204,6 +208,35 @@ describe("shared feed sources", () => {
     expect(database.ai.getArticleAiSummary(secondUser.id, firstArticle.id)?.text).toBe(
       "Second account summary",
     );
+  });
+
+  it("updates each reader's matches when a shared article changes", async () => {
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const feedUrl = "https://publisher.example.test/revisions.xml";
+    async function subscribe(name: string, pattern: string) {
+      const session = await auth.register(name, "reader-password");
+      if (!session) throw new Error("Missing reader");
+      const userId = session.user.id;
+      const folder = database.folders.createFolder(userId, { name: "News" });
+      const feed = database.feeds.createFeed(userId, { feedUrl, folderId: folder.id });
+      database.rules.createRule(userId, {
+        name: "Hide matching headlines",
+        folderId: folder.id,
+        conditions: [{ field: "title", pattern }],
+        conditionOperator: "and",
+        action: "hide",
+      });
+      return { feed, unread: () => database.bootstrap.getBootstrap(userId).counts.unread };
+    }
+
+    const first = await subscribe("first-reader", "Draft");
+    const second = await subscribe("second-reader", "Final");
+    publishSharedArticle(database, first.feed.id, "Draft report");
+    expect([first.unread(), second.unread()]).toEqual([0, 1]);
+    publishSharedArticle(database, first.feed.id, "Final report");
+    expect([first.unread(), second.unread()]).toEqual([1, 0]);
   });
 
   it("keeps another account's manually unread article unread when a shared feed moves", async () => {
