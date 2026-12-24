@@ -1934,22 +1934,30 @@ img[data-image-lightbox-trigger],
 }
 
 .article-code-block {
-    position: relative;
+    display: flex;
+    align-items: flex-start;
     margin-block: var(--space-24);
+    border: var(--rule);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
 }
 
 .article-code-block > pre {
+    flex: 1;
     margin: 0;
+    padding-inline-end: var(--space-8);
+    border: 0;
 }
 
 .article-summary-text .article-code-block {
     margin-block: var(--space-12);
+    background: var(--bg);
 }
 
 .code-copy-button {
-    position: absolute;
-    top: 6px;
-    right: 6px;
+    order: 1;
+    flex-shrink: 0;
+    margin: var(--space-8);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2084,6 +2092,7 @@ img[data-image-lightbox-trigger],
     width: 100%;
     max-width: none;
     min-width: 100%;
+    overflow-wrap: normal;
     margin: 0;
     border-collapse: collapse;
     font-family: var(--font-ui);
