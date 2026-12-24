@@ -16,6 +16,8 @@ const apiOrigin =
     process.env.FEEDFOLD_DEV_API_ORIGIN ?? "http://127.0.0.1:43001";
 const devPort = Number(process.env.FEEDFOLD_DEV_PORT ?? 45173);
 const demoMode = process.env.VITE_FEEDFOLD_DEMO === "true";
+const demoDescription =
+    "Try feedfold without an account. Follow a print shop, a film club and the local paper in the fictional town of Morrow.";
 const appBasePath = demoMode ? "/demo" : "";
 const appBaseUrl = `${appBasePath}/`;
 const appUrl = (path: string) => `${appBasePath}${path}`;
@@ -52,7 +54,7 @@ function legalPages(server: ViteDevServer | PreviewServer): void {
 
 function socialMetadataPlugin(): Plugin {
     const description = demoMode
-        ? "Explore feedfold, a quiet, keyboard-first feed reader."
+        ? demoDescription
         : "Add RSS feeds and X posts, sync YouTube subscriptions, filter " +
           "out shorts and other noise, and read a feed you can finish.";
     return {
@@ -98,7 +100,7 @@ function readerPwa(): Plugin {
         name: "feedfold",
         short_name: "feedfold",
         description: demoMode
-            ? "Explore feedfold with a curated, interactive demo."
+            ? demoDescription
             : "A quiet, keyboard-first, self-hosted feed reader.",
         start_url: appBaseUrl,
         scope: appBaseUrl,
