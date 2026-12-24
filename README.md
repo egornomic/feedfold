@@ -86,11 +86,25 @@ To switch profiles, run the install command for the new profile. It uses the pro
 
 The main, server, and web profiles exclude Electron tools. The desktop profile includes Electron. The packaging profile includes Electron and the packager. It uses the files built with the desktop profile. Docker installs server build, browser build, and production dependencies in separate stages. The production check rejects development dependencies.
 
-Each profile blocks all known dependency install scripts. An unreviewed install script stops the installation. SQLite and esbuild use prebuilt binaries. The profile installer checks npm registry signatures before it runs the Electron installer. Electron checks its runtime against the checksums in the pinned package. CI also checks for security advisories and verifies the Linux packages before the Docker build.
+Each profile blocks all known dependency install scripts. An unreviewed install script stops the installation. SQLite and esbuild use prebuilt binaries. The profile installer checks npm registry signatures before it runs the Electron installer. Electron checks its runtime against the checksums in the pinned package. The deployment workflow verifies the Linux packages before the Docker build.
 
 For local browser tests and JavaScript web feeds, run `node scripts/prepare-browser.mjs` after you install the main or server profile. This command requires `unzip` and verifies the Chromium archive before extraction. Repeat it when the Playwright version changes. Docker and the macOS app prepare Chromium automatically.
 
 Desktop data is stored at `~/Library/Application Support/feedfold/feedfold.db`. Provider API keys are encrypted using secure storage in macOS before they enter SQLite. Feed refreshes continue while the app is running; use **feedfold → Quit feedfold** or <kbd>⌘Q</kbd> to stop it completely.
+
+## Check changes before pushing
+
+On macOS, run `npm run hooks:install` once per clone and again after changes to
+`scripts/pre-push.sh`. This installs the Git hook for all worktrees in that clone.
+
+When you push a branch, the hook checks its latest commit in a temporary directory.
+It audits dependencies, checks types and formatting, runs tests with coverage, and
+builds the web app, server, and demo. If the branch changes desktop inputs since
+it split from `origin/master`, the hook also builds and tests the development
+and packaged Mac apps. A failed check stops the push.
+
+Run `npm run ci` to check the current commit again. Git reuses a successful
+result for the same commit. To check uncommitted changes, use `npm run check`.
 
 ## Run the web app locally
 
@@ -105,8 +119,9 @@ as the redirect URI.
 
 ## Deploy feedfold.com
 
-GitHub Actions builds and tests the Docker image. After the server checks pass
-on `master`, it sends that image to the DigitalOcean Droplet. The deployment
+Each push to `master` starts a GitHub Actions deployment. GitHub builds, audits,
+and tests the Docker image, then sends that image to the DigitalOcean Droplet
+if the commit is still the latest on `master`. The deployment
 script starts it with `compose.yaml` and checks the public service. Caddy forwards
 requests to `127.0.0.1:3000`. The reader runs at `/` and the demo at `/demo/`.
 
