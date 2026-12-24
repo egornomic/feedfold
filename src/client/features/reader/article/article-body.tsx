@@ -178,7 +178,7 @@ function FeedArticleText({
         return <ArticleHtml sanitizedHtml={html} />;
     }
     const summary = (
-        <p>
+        <p dir="auto">
             <LinkifiedText text={article.summary} />
         </p>
     );

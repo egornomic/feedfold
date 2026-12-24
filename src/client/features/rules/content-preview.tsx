@@ -172,7 +172,7 @@ function ContentExample({
             <div className="content-example-heading">
                 <div className="content-example-source">
                     <Rss size={13} aria-hidden="true" />
-                    <span>
+                    <span dir="auto" title={article.feedTitle}>
                         {sourceLine ? "This article" : article.feedTitle}
                     </span>
                 </div>
@@ -224,7 +224,7 @@ function ContentExample({
                 ref={revealMatch}
                 key={`${index}:${filtered}:${filter.target}`}
             >
-                <h4 title={article.title}>
+                <h4 dir="auto" title={article.title}>
                     {isDesktopApp() || sourceLine ? (
                         title
                     ) : (
@@ -244,12 +244,14 @@ function ContentExample({
                         </a>
                     )}
                 </h4>
-                {before && <p>{nearbySentence(before, "before")}</p>}
+                {before && <p dir="auto">{nearbySentence(before, "before")}</p>}
                 {blocks.map(
                     ({ line, heading, image, section: grouped, position }) => {
                         const context = (
                             <>
-                                {heading && <strong>{heading}</strong>}
+                                {heading && (
+                                    <strong dir="auto">{heading}</strong>
+                                )}
                                 {image && (
                                     <img
                                         alt=""
@@ -266,6 +268,7 @@ function ContentExample({
                                 {!filtered && (
                                     <div
                                         className="preview-removal"
+                                        dir="auto"
                                         data-selected={
                                             line === sourceLine || undefined
                                         }
@@ -294,7 +297,7 @@ function ContentExample({
                         }}
                     />
                 )}
-                {after && <p>{nearbySentence(after, "after")}</p>}
+                {after && <p dir="auto">{nearbySentence(after, "after")}</p>}
                 {filtered && !before && !after && (
                     <p>No other paragraphs in this article.</p>
                 )}

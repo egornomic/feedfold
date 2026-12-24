@@ -33,7 +33,7 @@
     margin: 0;
     font-size: var(--type-heading);
     line-height: var(--leading-heading);
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-display);
 }
 
 .page-header p {
@@ -179,11 +179,6 @@
     outline: 0;
     background: transparent;
     color: var(--text);
-}
-
-.management-search input::placeholder {
-    color: var(--muted);
-    opacity: 1;
 }
 
 .table-scroll {
@@ -380,11 +375,6 @@
     width: 100%;
 }
 
-.field input::placeholder {
-    color: var(--muted);
-    opacity: 1;
-}
-
 .checkbox-field {
     display: flex;
     min-height: max(42px, var(--control-target-min));
@@ -507,18 +497,17 @@
 
     .page-header {
         position: relative;
+        flex-wrap: wrap;
         gap: var(--space-8);
     }
 
     .page-header-copy {
-        min-width: 0;
+        flex: 1 1 min-content;
     }
 
     .page-header h1 {
-        overflow: hidden;
+        overflow-wrap: normal;
         font-size: var(--type-lead);
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     .page-header p {

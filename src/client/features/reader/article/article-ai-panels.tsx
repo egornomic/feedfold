@@ -105,7 +105,9 @@ export function ArticleSummaryPanel({
             <div className="article-ai-summary-heading">
                 <div>
                     <Sparkles aria-hidden="true" size={17} />
-                    <h3 id={titleId}>{customPromptName ?? "Summary"}</h3>
+                    <h3 dir="auto" id={titleId}>
+                        {customPromptName ?? "Summary"}
+                    </h3>
                 </div>
                 {summary ? (
                     <button
@@ -148,7 +150,7 @@ export function ArticleSummaryPanel({
                 <Suspense
                     fallback={<SummarySkeleton label="Loading summary…" />}
                 >
-                    <div className="article-summary-text">
+                    <div className="article-summary-text" dir="auto">
                         <AiMarkdown
                             text={summary.text}
                             grounding={summary.grounding}

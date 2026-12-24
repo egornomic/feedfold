@@ -6,6 +6,12 @@
     background: var(--bg);
     color: var(--muted);
     border-inline-start: var(--rule);
+    overflow-wrap: anywhere;
+}
+
+.rule-preview-heading,
+.passage-navigation,
+.rule-impact {
     font-variant-numeric: tabular-nums;
 }
 
@@ -112,17 +118,18 @@
 
 .passage-preview {
     font-family: var(--font-prose);
-    font-size: 0.9375rem;
-    line-height: 1.55;
+    font-size: var(--type-body);
+    line-height: var(--leading-ui);
     padding-block: var(--space-4) var(--space-12);
 }
 
 .passage-preview h4 {
     margin: 0 0 var(--space-16);
     color: var(--text);
-    font: bold var(--type-title) / 1.2 var(--font-reading);
+    font:
+        var(--weight-bold) var(--type-title) / var(--leading-heading)
+        var(--font-reading);
     letter-spacing: var(--tracking-heading);
-    text-wrap: balance;
 }
 
 .passage-preview h4 a {
@@ -145,7 +152,9 @@
 
 .passage-preview strong {
     display: block;
-    font: bold var(--type-body) / 1.25 var(--font-reading);
+    font:
+        var(--weight-bold) var(--type-lead) / var(--leading-heading)
+        var(--font-reading);
 }
 
 .passage-preview img {
@@ -267,10 +276,6 @@
     display: block;
     margin: 0 auto var(--space-12);
     color: var(--accent);
-}
-
-.preview-empty p {
-    text-wrap: balance;
 }
 
 .preview-empty strong {

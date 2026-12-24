@@ -82,7 +82,7 @@ function FeedHeading({
                 title={title}
                 sourceUrl={feed?.siteUrl ?? feed?.feedUrl}
             />
-            <span>{title}</span>
+            <span dir="auto">{title}</span>
         </>
     );
     return (
@@ -226,7 +226,7 @@ export function ArticleList({
                                 first={index === 0}
                             />
                         )}
-                        <span className="article-list-copy">
+                        <span className="article-list-copy" dir="auto">
                             <span
                                 className="article-list-title"
                                 data-untitled={
@@ -239,7 +239,10 @@ export function ArticleList({
                                 {!grouped && (
                                     <>
                                         <span className="article-feed-identity">
-                                            <span className="feed-name truncate">
+                                            <span
+                                                className="feed-name truncate"
+                                                dir="auto"
+                                            >
                                                 {article.feedTitle}
                                             </span>
                                         </span>
@@ -259,6 +262,7 @@ export function ArticleList({
                                     </>
                                 )}
                                 <time
+                                    dir="auto"
                                     dateTime={date}
                                     title={
                                         grouped
@@ -282,7 +286,10 @@ export function ArticleList({
                                 article,
                                 showYouTubeDescriptions,
                             ) ? (
-                                <span className="article-list-summary-text">
+                                <span
+                                    className="article-list-summary-text"
+                                    dir="auto"
+                                >
                                     <LinkifiedText text={article.summary} />
                                 </span>
                             ) : null}

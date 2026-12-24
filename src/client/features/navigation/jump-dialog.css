@@ -73,10 +73,6 @@
 .jump-path,
 .jump-item .nav-count,
 .jump-empty,
-.jump-field input::placeholder {
-    color: var(--muted);
-}
-
 .jump-label,
 .jump-path {
     font-size: var(--type-meta);

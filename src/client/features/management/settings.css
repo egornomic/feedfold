@@ -240,6 +240,8 @@
     border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--text);
+    font-size: var(--type-body);
+    font-weight: var(--weight-regular);
 }
 
 .settings-group > :is(.ai-settings-warning, .ai-settings-error) {
@@ -301,11 +303,6 @@
     color: var(--text);
 }
 
-.ai-model-form input::placeholder {
-    color: var(--muted);
-    opacity: 1;
-}
-
 .setting-row code {
     color: var(--muted);
     font-size: inherit;
@@ -334,11 +331,6 @@
     border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--text);
-}
-
-.ai-key-input input::placeholder {
-    color: var(--muted);
-    opacity: 1;
 }
 
 .ai-key-input .icon-button {
@@ -378,13 +370,17 @@
     min-height: 320px;
     margin-top: var(--space-8);
     padding: var(--space-8) var(--space-12);
-    resize: vertical;
     border: var(--control-border);
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text);
+}
+
+.ai-prompt-field textarea,
+.custom-prompt-dialog-body textarea {
+    resize: vertical;
     font-family: var(--font-code);
-    font-size: var(--type-meta);
+    font-size: var(--type-supporting);
     line-height: var(--leading-ui);
 }
 
@@ -393,29 +389,6 @@
     margin: var(--space-2) 0 0;
     color: var(--muted);
     font-size: var(--type-supporting);
-}
-
-.custom-prompt-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.custom-prompt-list-item {
-    display: flex;
-    min-height: 66px;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-12);
-    padding: var(--space-12) 0;
-}
-
-.custom-prompt-list-item + .custom-prompt-list-item {
-    border-top: var(--rule);
-}
-
-.custom-prompt-list-item > div:first-child {
-    min-width: 0;
 }
 
 .custom-prompt-list p {
@@ -467,10 +440,6 @@
 
 .custom-prompt-dialog-body textarea {
     min-height: 220px;
-    resize: vertical;
-    font-family: var(--font-code);
-    font-size: var(--type-meta);
-    line-height: var(--leading-ui);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -684,8 +653,22 @@
     }
 }
 
+.setting-row.article-size-setting {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-8);
+}
+
+.settings-group .article-size-preview {
+    grid-column: 1 / -1;
+    justify-self: start;
+    max-width: var(--article-measure);
+}
+
 .font-stepper {
     display: flex;
+    justify-self: start;
     align-items: center;
     border: var(--rule);
     border-radius: var(--radius-sm);
@@ -715,9 +698,9 @@
     transform: scale(0.95);
 }
 .font-stepper output {
-    min-width: 54px;
+    min-width: 6ch;
     color: var(--text);
-    font-size: var(--type-meta);
+    font-size: var(--type-supporting);
     font-variant-numeric: tabular-nums;
     text-align: center;
 }
@@ -772,7 +755,7 @@
     font-size: var(--type-supporting);
 }
 
-@container settings (max-width: 600px) {
+@container settings (max-width: 37.5rem) {
     .password-change-form {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -817,15 +800,15 @@
 }
 
 .invitation-list .settings-item-actions {
-    flex-direction: row;
+    flex-flow: row wrap;
 }
 
 .invitation-list .settings-item-actions button {
-    flex: 1;
+    flex: 1 1 auto;
 }
 
 /* Keep responsive rules with their lazy-loaded component, after its base styles. */
-@container settings (max-width: 760px) {
+@container settings (max-width: 47.5rem) {
     .setting-row {
         display: flex;
         align-items: flex-start;
@@ -833,13 +816,12 @@
         gap: var(--space-12);
     }
 
-    .setting-row:has(> .switch),
-    .setting-row:has(> .font-stepper) {
+    .setting-row:has(> .switch) {
         flex-direction: row;
         align-items: center;
     }
 
-    .setting-row > :is(.switch, .font-stepper) {
+    .setting-row > .switch {
         flex: 0 0 auto;
     }
 
@@ -853,6 +835,30 @@
 
     .settings-actions {
         justify-content: flex-start;
+    }
+}
+
+@container settings (max-width: 20rem) {
+    .setting-row.article-size-setting {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@container settings (max-width: 16rem) {
+    .settings-item-list li {
+        flex-wrap: wrap;
+    }
+
+    .settings-item-copy {
+        flex-basis: 100%;
+    }
+
+    .settings-list-actions {
+        margin-inline-start: auto;
+    }
+
+    .color-palette-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
@@ -892,10 +898,6 @@
         flex-direction: column;
         gap: var(--space-4);
         font-size: var(--type-meta);
-    }
-
-    .setting-row:has(.font-stepper) {
-        gap: var(--space-8);
     }
 
     .settings-category-panel {

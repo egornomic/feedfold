@@ -1,5 +1,6 @@
 /* Reader toolbar */
 .reader-toolbar {
+    container: toolbar / inline-size;
     position: relative;
     z-index: 5;
     flex: 0 0 auto;
@@ -162,11 +163,6 @@
     outline: 0;
     background: transparent;
     color: var(--text);
-}
-
-.search-form input::placeholder {
-    color: var(--muted);
-    opacity: 1;
 }
 
 .search-form input::-webkit-search-cancel-button {
@@ -562,6 +558,21 @@
 
 .reader-options-trigger {
     display: none;
+}
+
+@container toolbar (max-width: max(620px, 38.75rem)) {
+    .reader-title-row > :is(.view-switcher, .article-state-switcher),
+    .toolbar-actions .mark-read-split-button {
+        display: none;
+    }
+
+    .reader-title-row > .reader-options-trigger {
+        display: inline-flex;
+        grid-area: options;
+        width: var(--control-size-touch);
+        min-width: var(--control-size-touch);
+        min-height: var(--control-size-touch);
+    }
 }
 
 .reader-options-trigger[aria-expanded="true"] {

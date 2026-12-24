@@ -8,7 +8,7 @@ const QUOTE_FIGURE_CLASS = "article-quote";
 const PROSE_QUOTE_MARKED_CLASS = "article-prose-quote-marked";
 const QUOTE_MARK_CLASS = "article-quote-mark";
 const SCROLLABLE_TABLE_LABEL = "Scrollable table";
-const SOURCE_OPENING_QUOTE_PATTERN = /^[“"„«‹]/;
+const SOURCE_OPENING_QUOTE_PATTERN = /^\p{Quotation_Mark}/u;
 
 function fragmentHtml(fragment: DocumentFragment): string {
     const container = fragment.ownerDocument.createElement("div");
@@ -27,6 +27,7 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
         "nav",
         "div",
         "span",
+        "bdi",
         "p",
         "br",
         "hr",
@@ -78,7 +79,7 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
     ],
     allowedAttributes: {
         div: ["class"],
-        "*": ["data-reader-note"],
+        "*": ["data-reader-note", "lang", "dir"],
         a: [
             "href",
             "title",
@@ -333,6 +334,12 @@ export function cleanArticleHtml(html: string, baseUrl?: string): string {
         const figure = fragment.ownerDocument.createElement("figure");
         figure.className = QUOTE_FIGURE_CLASS;
         const caption = fragment.ownerDocument.createElement("figcaption");
+        for (const name of ["lang", "dir"]) {
+            const value = attribution.getAttribute(name);
+            if (value !== null) {
+                caption.setAttribute(name, value);
+            }
+        }
         while (attribution.firstChild) {
             caption.append(attribution.firstChild);
         }

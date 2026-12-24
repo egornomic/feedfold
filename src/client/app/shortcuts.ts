@@ -4,10 +4,6 @@ import type { BootstrapData, ReadingMode } from "../../shared/types";
 import type { useArticleActions } from "../features/reader/article-actions";
 import type { ArticleEnrichmentController } from "../features/reader/article-enrichment";
 import type { ArticleQueueController } from "../features/reader/article-queue";
-import {
-    ARTICLE_FONT_MAX,
-    ARTICLE_FONT_MIN,
-} from "../features/reader/reader-preferences";
 import { readingViews } from "../features/reader/reading-views";
 import type { AppRouteController, SelectScope } from "./route";
 import { useInterfaceState, useReaderPreferences } from "./session-state";
@@ -49,9 +45,6 @@ export function useAppShortcuts({
     );
     const setShortcutHelpOpen = useInterfaceState(
         (state) => state.setShortcutHelpOpen,
-    );
-    const articleFontSize = useReaderPreferences(
-        (state) => state.articleFontSize,
     );
     const setArticleFontSize = useReaderPreferences(
         (state) => state.setArticleFontSize,
@@ -178,6 +171,10 @@ export function useAppShortcuts({
             }
 
             const activeArticle = queue.activeArticle;
+            const adjustTextSize = (step: number) => {
+                const next = setArticleFontSize((current) => current + step);
+                showToast(`Article text size set to ${next}px`);
+            };
             const actions: Record<string, () => void> = {
                 j: () => void articleActions.moveArticle(1, true),
                 k: () => void articleActions.moveArticle(-1, true),
@@ -221,22 +218,8 @@ export function useAppShortcuts({
                     }
                 },
                 r: () => void refresh(),
-                "[": () => {
-                    const next = Math.max(
-                        ARTICLE_FONT_MIN,
-                        articleFontSize - 1,
-                    );
-                    setArticleFontSize(next);
-                    showToast(`Article text size set to ${next}px`);
-                },
-                "]": () => {
-                    const next = Math.min(
-                        ARTICLE_FONT_MAX,
-                        articleFontSize + 1,
-                    );
-                    setArticleFontSize(next);
-                    showToast(`Article text size set to ${next}px`);
-                },
+                "[": () => adjustTextSize(-1),
+                "]": () => adjustTextSize(1),
                 "?": () => setShortcutHelpOpen(true),
             };
             if (actions[key]) {
@@ -257,7 +240,6 @@ export function useAppShortcuts({
         drawerOpen,
         managementRequest,
         navigateTo,
-        articleFontSize,
         setArticleFilter,
         setArticleFontSize,
         queue.activeArticle,

@@ -375,7 +375,7 @@ export const ArticleHtml = memo(function ArticleHtml({
     return createElement(
         Fragment,
         null,
-        createElement("div", { ref: containerRef, className }),
+        createElement("div", { ref: containerRef, className, dir: "auto" }),
         ...passages.map(({ wrapper, source }, index) =>
             createPortal(
                 <HiddenPassage

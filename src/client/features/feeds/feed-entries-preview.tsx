@@ -93,7 +93,9 @@ export function FeedEntriesPreview({
                                             target="_blank"
                                             rel="noreferrer"
                                         >
-                                            <span>{title}</span>
+                                            <span dir="auto" title={title}>
+                                                {title}
+                                            </span>
                                             <ExternalLink
                                                 aria-hidden="true"
                                                 size={12}
@@ -101,13 +103,15 @@ export function FeedEntriesPreview({
                                         </a>
                                     ) : (
                                         <strong className="feed-preview-article-title">
-                                            <span>{title}</span>
+                                            <span dir="auto" title={title}>
+                                                {title}
+                                            </span>
                                         </strong>
                                     )}
                                     {article.author || article.publishedAt ? (
                                         <div className="feed-preview-article-meta">
                                             {article.author ? (
-                                                <span>{article.author}</span>
+                                                <bdi>{article.author}</bdi>
                                             ) : null}
                                             {article.author &&
                                             article.publishedAt ? (
@@ -134,7 +138,9 @@ export function FeedEntriesPreview({
                                         </div>
                                     ) : null}
                                     {summary && summary !== title.trim() ? (
-                                        <p>{summary}</p>
+                                        <p dir="auto" title={summary}>
+                                            {summary}
+                                        </p>
                                     ) : null}
                                 </div>
                             </li>

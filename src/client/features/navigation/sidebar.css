@@ -128,7 +128,7 @@
 .quick-links .nav-item kbd {
     position: absolute;
     right: 7px;
-    width: 28px;
+    min-width: 2.333em;
     margin-left: 0;
 }
 

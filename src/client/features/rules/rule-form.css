@@ -227,10 +227,6 @@
     line-height: var(--leading-ui);
 }
 
-.rule-phrase textarea::placeholder {
-    color: var(--muted);
-}
-
 .rule-action-options,
 .rule-target {
     min-inline-size: 0;
@@ -395,7 +391,6 @@
     color: var(--text);
 }
 
-.rule-condition-control input::placeholder,
 .rule-condition-comparator,
 .rule-condition-remove,
 .rule-condition-actions small {
@@ -670,10 +665,6 @@
     outline: 0;
     background: transparent;
     color: var(--text);
-}
-
-.rule-scope-search input::placeholder {
-    color: var(--muted);
 }
 
 .rule-scope-empty:not(:empty) {
