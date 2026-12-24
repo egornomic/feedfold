@@ -363,6 +363,9 @@ export function useArticleActions({
             const currentIndex = queue.articles.findIndex(
                 (article) => article.id === currentId,
             );
+            const stillAtArticle = () =>
+                route.current() === currentRoute &&
+                (routed || activeArticleIdRef.current === currentId);
             if (
                 direction === 1 &&
                 currentIndex === queue.articles.length - 1 &&
@@ -370,7 +373,7 @@ export function useArticleActions({
             ) {
                 const appended = await queue.loadOlderArticles();
                 const next = appended[0];
-                if (!next) {
+                if (!next || !stillAtArticle()) {
                     return false;
                 }
                 open(next);
@@ -385,10 +388,7 @@ export function useArticleActions({
                 queue.queueReady
             ) {
                 await queue.refreshQueue();
-                if (
-                    route.current() !== currentRoute ||
-                    (!routed && activeArticleIdRef.current !== currentId)
-                ) {
+                if (!stillAtArticle()) {
                     return false;
                 }
                 const articles = queue.getArticles();
