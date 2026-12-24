@@ -4,10 +4,12 @@ An RSS reader for blogs, YouTube, X, Telegram, and websites without feeds.
 
 [Try the demo](https://feedfold.com/demo/) · [Use feedfold.com](https://feedfold.com/) · [Self-host with Docker](#self-host-with-docker)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/reader-dark.webp">
-  <img src="docs/screenshots/reader-light.webp" alt="Five unread stories in magazine view, with subscriptions organized into folders">
-</picture>
+<a href="https://feedfold.com/demo/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/reader-dark.webp">
+    <img src="docs/screenshots/reader-light.webp" alt="Try feedfold in magazine view with a photo gallery, a YouTube video and a newsletter">
+  </picture>
+</a>
 
 ## Start reading
 
@@ -21,9 +23,9 @@ On [feedfold.com](https://feedfold.com/), choose **Sign in → Create account**.
 <summary>See feedfold on a phone</summary>
 
 <p>
-  <img width="32%" src="docs/screenshots/search-mobile.webp" alt="Search results for Palace grouped by publication">
-  <img width="32%" src="docs/screenshots/article-mobile.webp" alt="An article in dark mode">
-  <img width="32%" src="docs/screenshots/filter-mobile.webp" alt="A rule to hide sponsored posts">
+  <a href="https://feedfold.com/demo/articles/9"><img width="32%" src="docs/screenshots/math-mobile.webp" alt="Compare an equation with its LaTeX source"></a>
+  <a href="https://feedfold.com/demo/articles/1"><img width="32%" src="docs/screenshots/article-mobile.webp" alt="Zoom in on two photos of the Southern Ring Nebula"></a>
+  <a href="https://feedfold.com/demo/articles/6"><img width="32%" src="docs/screenshots/filter-mobile.webp" alt="Reveal a sponsor paragraph hidden by a rule"></a>
 </p>
 </details>
 
