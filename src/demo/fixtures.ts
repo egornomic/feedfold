@@ -60,40 +60,44 @@ interface DemoFeedOptions {
 const releaseFeed = "https://github.com/egornomic/feedfold/releases.atom";
 
 // Snapshot of the GitHub Atom entry. Only the release page lists the files.
-const releaseNotes = `<h2>New in 1.2.0</h2>
-<p>Choose <strong>Article order</strong> in a feed’s settings to read the oldest or newest articles first. For example, you can follow a tutorial series from the beginning while keeping the rest of the folder newest first. Choose <strong>Use folder order</strong> to switch back.</p>
-<h2>Fixes</h2>
+const releaseNotes = `<h2>New in 1.3.0</h2>
 <ul>
-<li>You can now page through large libraries without the reader stopping after the first few pages.</li>
-<li>The web and desktop readers now show articles in the same order when publication dates are missing or identical.</li>
-<li>Rules now match the same visible article text as search. A phrase split by a link will match, and hidden HTML such as <code>href</code> will no longer trigger a rule.</li>
+<li>Press <strong>2</strong> for <strong>Grouped</strong> view to browse headlines by feed. Choose <strong>Balanced</strong> ordering to give feeds that publish less often a turn.</li>
+<li>Press <strong>⌘K</strong> on Mac or <strong>Ctrl+K</strong> elsewhere to jump to a feed or folder by name.</li>
+<li>Reopen an article where you left off. Preview footnotes without losing your place.</li>
+<li>Preview matches before you save a rule. Hide a paragraph or section, or hide the entire article. Open <strong>Hidden articles</strong> under <strong>Rules</strong> to see why an article was hidden.</li>
 </ul>
-<h2>Upgrading</h2>
-<p>Feedfold updates the database and recalculates rule matches without marking existing articles as read.</p>
-<p><strong>If you self-host</strong>, back up your database before upgrading. The supplied <a href="https://github.com/egornomic/feedfold/blob/v1.2.0/compose.yaml" target="_blank" rel="noopener noreferrer">Compose file</a> now uses feedfold.com settings, including open registration. Review the public URL, registration policy, account limit and YouTube credentials before you start the server. Build or supply the image separately. Compose no longer builds it for you.</p>
+<h2>Improvements</h2>
+<ul>
+<li>Articles open faster, and switching feeds takes less time.</li>
+<li>Unread counts are hidden by default. Turn on <strong>Show unread counts</strong> in <strong>Appearance</strong> to bring them back.</li>
+<li>Backups now include saved articles from feeds you no longer follow.</li>
+</ul>
 <h2>macOS downloads</h2>
 <p>Download the DMG or ZIP for Apple silicon below. Both use an ad-hoc signature.</p>
-<p><a href="https://github.com/egornomic/feedfold/compare/v1.1.0...v1.2.0" target="_blank" rel="noopener noreferrer">Full list of changes</a></p>`;
+<p><a href="https://github.com/egornomic/feedfold/compare/v1.2.0...v1.3.0" target="_blank" rel="noopener noreferrer">Full list of changes</a></p>`;
 
-const releaseNotesFrench = `<h2>Nouveautés de la version 1.2.0</h2>
-<p>Dans les paramètres d’un flux, choisissez <strong>Article order</strong> pour lire les articles du plus ancien au plus récent ou inversement. Vous pouvez, par exemple, suivre un tutoriel depuis le début tout en gardant les articles les plus récents en tête du reste du dossier. Choisissez <strong>Use folder order</strong> pour rétablir l’ordre du dossier.</p>
-<h2>Correctifs</h2>
+const releaseNotesFrench = `<h2>Nouveautés de la version 1.3.0</h2>
 <ul>
-<li>Vous pouvez désormais parcourir de grandes bibliothèques sans que le lecteur ne s’arrête après quelques pages.</li>
-<li>Les lecteurs web et de bureau affichent les articles dans le même ordre lorsque les dates de publication sont absentes ou identiques.</li>
-<li>Les règles portent désormais sur le même texte visible que la recherche. Elles reconnaissent les expressions coupées par un lien et ignorent le code HTML invisible, comme <code>href</code>.</li>
+<li>Appuyez sur <strong>2</strong> pour parcourir les titres par flux dans la vue <strong>Grouped</strong>. Choisissez l’ordre <strong>Balanced</strong> pour donner aussi la parole aux flux qui publient moins souvent.</li>
+<li>Appuyez sur <strong>⌘K</strong> sur Mac ou sur <strong>Ctrl+K</strong> ailleurs pour accéder à un flux ou à un dossier par son nom.</li>
+<li>Rouvrez un article là où vous en étiez. Consultez les notes de bas de page sans perdre le fil.</li>
+<li>Vérifiez les correspondances avant d’enregistrer une règle. Masquez un paragraphe, une section ou l’article entier. Dans <strong>Rules</strong>, ouvrez <strong>Hidden articles</strong> pour savoir pourquoi un article a été masqué.</li>
 </ul>
-<h2>Mise à niveau</h2>
-<p>Feedfold met à jour la base de données et recalcule les correspondances des règles sans marquer les articles existants comme lus.</p>
-<p><strong>Si vous hébergez feedfold vous-même</strong>, sauvegardez votre base de données avant la mise à niveau. Le <a href="https://github.com/egornomic/feedfold/blob/v1.2.0/compose.yaml" target="_blank" rel="noopener noreferrer">fichier Compose</a> fourni reprend désormais les paramètres de feedfold.com, y compris les inscriptions ouvertes. Vérifiez l’URL publique, la politique d’inscription, la limite de comptes et les identifiants YouTube avant de démarrer le serveur. Construisez ou fournissez l’image séparément. Compose ne la construit plus pour vous.</p>
+<h2>Améliorations</h2>
+<ul>
+<li>Les articles s’ouvrent plus vite et le passage d’un flux à l’autre prend moins de temps.</li>
+<li>Le nombre d’articles non lus est masqué par défaut. Pour le réafficher, activez <strong>Show unread counts</strong> dans <strong>Appearance</strong>.</li>
+<li>Les sauvegardes incluent désormais les articles enregistrés des flux que vous ne suivez plus.</li>
+</ul>
 <h2>Téléchargements pour macOS</h2>
 <p>Téléchargez le DMG ou le ZIP pour Apple silicon ci-dessous. Les deux utilisent une signature ad hoc.</p>
-<p><a href="https://github.com/egornomic/feedfold/compare/v1.1.0...v1.2.0" target="_blank" rel="noopener noreferrer">Liste complète des changements</a></p>`;
+<p><a href="https://github.com/egornomic/feedfold/compare/v1.2.0...v1.3.0" target="_blank" rel="noopener noreferrer">Liste complète des changements</a></p>`;
 
 const releaseAssets = `<ul>
-<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.2.0/feedfold-1.2.0-arm64-mac.zip" target="_blank" rel="noopener noreferrer">feedfold-1.2.0-arm64-mac.zip</a></li>
-<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.2.0/feedfold-1.2.0-arm64.dmg" target="_blank" rel="noopener noreferrer">feedfold-1.2.0-arm64.dmg</a></li>
-<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.2.0/SHA256SUMS" target="_blank" rel="noopener noreferrer">SHA256SUMS</a></li>
+<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.3.0/feedfold-1.3.0-arm64-mac.zip" target="_blank" rel="noopener noreferrer">feedfold-1.3.0-arm64-mac.zip</a></li>
+<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.3.0/feedfold-1.3.0-arm64.dmg" target="_blank" rel="noopener noreferrer">feedfold-1.3.0-arm64.dmg</a></li>
+<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.3.0/SHA256SUMS" target="_blank" rel="noopener noreferrer">SHA256SUMS</a></li>
 </ul>`;
 
 function specimen(text: string, paper: string, ink: string): string {
@@ -307,19 +311,19 @@ export function createDemoData(
         {
             id: DEMO_RELEASE_ARTICLE_ID,
             feedId: 8,
-            title: "feedfold 1.2.0",
-            url: "https://github.com/egornomic/feedfold/releases/tag/v1.2.0",
+            title: "feedfold 1.3.0",
+            url: "https://github.com/egornomic/feedfold/releases/tag/v1.3.0",
             author: "egornomic",
-            publishedAt: "2026-12-12T14:39:51.000Z",
+            publishedAt: "2026-12-24T16:25:00.000Z",
             summary:
-                "Choose Article order in a feed’s settings to read the oldest or newest articles first.",
+                "Press 2 for Grouped view to browse headlines by feed. Choose Balanced ordering to give feeds that publish less often a turn.",
             html: releaseNotes,
             french: releaseNotesFrench,
             full: {
                 html: `${releaseNotes}<h2>Assets</h2>${releaseAssets}`,
                 french: `${releaseNotesFrench}<h2>Fichiers</h2>${releaseAssets}`,
             },
-            digest: "Choose a reading order per feed. The update also fixes pagination and rule matching. If you self-host, check the Compose settings before upgrading.",
+            digest: "Browse headlines by feed, jump to a folder by name and resume reading where you left off. Preview rules before you hide text or entire articles.",
             isSaved: true,
         },
         {
