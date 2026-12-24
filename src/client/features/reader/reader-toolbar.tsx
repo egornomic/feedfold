@@ -175,7 +175,9 @@ export function ReaderToolbar({
                     </IconButton>
                 )}
                 <div className="scope-title">
-                    <h1>{title}</h1>
+                    <h1 dir="auto" title={title}>
+                        {title}
+                    </h1>
                 </div>
                 {hiddenFilter && hiddenFilter.feeds.length > 1 ? (
                     <DropdownSelect

@@ -94,10 +94,10 @@ body:has(.onboarding-dialog) .homepage {
 }
 
 .onboarding h2 {
-    font-size: 1.625rem;
+    font-size: var(--type-heading);
     line-height: var(--leading-heading);
     font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-story);
+    letter-spacing: var(--tracking-display);
     margin: 0 0 var(--space-20);
 }
 
@@ -126,10 +126,6 @@ body:has(.onboarding-dialog) .homepage {
     border-radius: var(--radius-md);
     padding-left: var(--space-40);
     font-weight: var(--weight-regular);
-}
-
-.onboarding-address input::placeholder {
-    color: var(--muted);
 }
 
 .onboarding-address button {
@@ -394,7 +390,6 @@ body:has(.onboarding-dialog) .homepage {
     }
 
     .onboarding h2 {
-        font-size: var(--type-heading);
         margin-bottom: var(--space-16);
     }
 

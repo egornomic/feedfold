@@ -81,9 +81,17 @@ function JumpSearch({ bootstrap, onJump }: JumpProps) {
             >
                 <Icon size={16} aria-hidden="true" />
                 <span className="sr-only">{item.scope}</span>
-                <span className="truncate">{item.name}</span>
+                <span className="truncate" dir="auto" title={item.name}>
+                    {item.name}
+                </span>
                 {item.path && (
-                    <span className="jump-path truncate">{item.path}</span>
+                    <span
+                        className="jump-path truncate"
+                        dir="auto"
+                        title={item.path}
+                    >
+                        {item.path}
+                    </span>
                 )}
                 {item.unreadCount > 0 && (
                     <UnreadIndicator count={item.unreadCount} variant="jump" />

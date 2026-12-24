@@ -72,7 +72,7 @@
     margin: 0 0 var(--space-4);
     font-size: var(--type-heading);
     line-height: var(--leading-heading);
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-display);
 }
 
 .login-heading p {

@@ -78,9 +78,12 @@ function SettingsPage({
         : SETTINGS_CATEGORIES;
 
     useLayoutEffect(() => {
-        if (pageRef.current?.querySelector(`#settings-${category}-panel`)) {
-            pageRef.current.scrollTo({ top: 0 });
-        }
+        const page = pageRef.current;
+        page?.scrollTo({ top: 0 });
+        page?.querySelector(`#settings-${category}-tab`)?.scrollIntoView({
+            block: "nearest",
+            inline: "nearest",
+        });
     }, [category]);
 
     useEffect(() => {

@@ -23,7 +23,7 @@
     margin: var(--space-4) 0;
     color: var(--text);
     font-size: var(--type-heading);
-    letter-spacing: -0.02em;
+    letter-spacing: var(--tracking-display);
     line-height: var(--leading-heading);
 }
 
@@ -87,6 +87,7 @@
 
 .add-feed-source-copy {
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .add-feed-source-copy > span {
@@ -464,7 +465,7 @@
         min-height: 80px;
         grid-template-columns: 42px minmax(0, 1fr) 18px;
         gap: var(--space-8);
-        padding: var(--space-12);
+        padding: var(--space-12) var(--space-8);
     }
 
     .add-feed-review-heading {

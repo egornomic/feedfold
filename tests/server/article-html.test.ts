@@ -9,6 +9,15 @@ function articleBody(html: string): HTMLElement {
 }
 
 describe("article HTML rendering", () => {
+  it("keeps the language and reading direction of multilingual passages and attributions", () => {
+    const source = `<blockquote lang="ar" dir="rtl">العدد <bdi>ABC 123</bdi></blockquote>
+      <p lang="he" dir="rtl">— נועה</p><p lang="fr" dir="ltr">Une traduction.</p>`;
+    const body = articleBody(cleanArticleHtml(source));
+    expect(body.querySelector("blockquote[lang=ar][dir=rtl] bdi")?.textContent).toBe("ABC 123");
+    expect(body.querySelector("figcaption[lang=he][dir=rtl]")?.textContent).toBe("— נועה");
+    expect(body.querySelector("p[lang=fr][dir=ltr]")?.textContent).toBe("Une traduction.");
+  });
+
   it("omits margin toggles but keeps the image, caption and mathematical symbols", () => {
     const source = `<figure><label class="margin-toggle" for="mf-0">&#8853;</label>
       <input type="checkbox" id="mf-0" class="margin-toggle">
@@ -168,6 +177,14 @@ native dev
 
     expect(cleanArticleHtml(html)).toBe(html);
   });
+
+  it.each(["「余白が大事だ。」", "‘A quiet hour.’", "”En läsare.”"])(
+    "keeps the publisher’s quotation marks around %s",
+    (quote) => {
+      const body = articleBody(cleanArticleHtml(`<blockquote><p>${quote}</p></blockquote>`));
+      expect(body.querySelector("blockquote")?.textContent).toBe(quote);
+    },
+  );
 
   it("applies the same quotation treatment to Telegram blockquotes", () => {
     const source = `<blockquote>Средняя продолжительность жизни российского военного на поле боя сейчас — <b>от 20 до 30 минут.</b><br><br><b>20–30 минут.</b> Это потому что ИИ-дроны стали специализированными машинами.</blockquote>

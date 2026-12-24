@@ -185,6 +185,22 @@ describe("account reader preferences", () => {
   });
 
   it.each([
+    [15, 16],
+    [24, 23],
+  ])("keeps the same size before and after reopening when set to %i", (size, expected) => {
+    const dom = new JSDOM("", { url: "https://feedfold.test" });
+    try {
+      const open = () => createReaderPreferencesStore("alice", dom.window.localStorage);
+      const reader = open();
+      expect(reader.getState().setArticleFontSize(() => size)).toBe(expected);
+      expect(reader.getState().articleFontSize).toBe(expected);
+      expect(open().getState().articleFontSize).toBe(expected);
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it.each([
     ["12", 16],
     ["30", 23],
     ["not-a-size", 18],

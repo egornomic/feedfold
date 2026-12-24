@@ -20,7 +20,7 @@ export function ArticleHeader({
     const feedId = article.feedId;
     const source =
         feedId === null ? (
-            <span>{article.feedTitle}</span>
+            <bdi>{article.feedTitle}</bdi>
         ) : (
             <Menu.Root modal={false}>
                 <Menu.Trigger
@@ -28,7 +28,7 @@ export function ArticleHeader({
                     className="article-source-trigger"
                     aria-label={`${article.feedTitle} feed actions`}
                 >
-                    <span>{article.feedTitle}</span>
+                    <bdi>{article.feedTitle}</bdi>
                     <ChevronDown aria-hidden="true" size={15} />
                 </Menu.Trigger>
                 <MenuPopup
@@ -50,6 +50,7 @@ export function ArticleHeader({
     return (
         <header
             className="article-header"
+            dir="auto"
             tabIndex={article.title ? undefined : -1}
         >
             {article.title ? (
@@ -72,38 +73,31 @@ export function ArticleHeader({
                 id={article.title ? undefined : id}
             >
                 {source}
-                <span aria-hidden="true">·</span>
-                <time dateTime={article.publishedAt ?? article.discoveredAt}>
+                <time
+                    dir="auto"
+                    dateTime={article.publishedAt ?? article.discoveredAt}
+                >
                     {articleDate(article)}
                 </time>
                 {article.media ? (
                     <>
-                        <span aria-hidden="true">·</span>
                         <span
                             className={`article-media-badge ${article.media.type}`}
                         >
                             {mediaTypeLabel(article)}
                         </span>
                         {views != null ? (
-                            <>
-                                <span aria-hidden="true">·</span>
-                                <span>
-                                    {new Intl.NumberFormat(undefined, {
-                                        notation: "compact",
-                                        maximumFractionDigits: 1,
-                                    }).format(views)}{" "}
-                                    {views === 1 ? "view" : "views"}
-                                </span>
-                            </>
+                            <span>
+                                {new Intl.NumberFormat(undefined, {
+                                    notation: "compact",
+                                    maximumFractionDigits: 1,
+                                }).format(views)}{" "}
+                                {views === 1 ? "view" : "views"}
+                            </span>
                         ) : null}
                     </>
                 ) : null}
-                {article.author ? (
-                    <>
-                        <span aria-hidden="true">·</span>
-                        <span>{article.author}</span>
-                    </>
-                ) : null}
+                {article.author ? <bdi>{article.author}</bdi> : null}
             </div>
             {article.hiddenByRuleIds ? (
                 <HiddenRules ids={article.hiddenByRuleIds} />

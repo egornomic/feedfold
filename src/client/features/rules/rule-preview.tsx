@@ -320,17 +320,17 @@ function PreviewEntry({
     const entry = (
         <span className="rule-preview-entry">
             <span className="rule-preview-article">
-                <span>
+                <span dir="auto">
                     {!onPreview && highlights ? (
                         <MatchText text={title} pattern={highlights} />
                     ) : (
                         title
                     )}
                 </span>
-                <small>{feedTitle}</small>
+                <small dir="auto">{feedTitle}</small>
             </span>
             {excerpt && highlights && (
-                <span className="rule-preview-excerpt">
+                <span className="rule-preview-excerpt" dir="auto">
                     <MatchText text={excerpt} pattern={highlights} />
                 </span>
             )}

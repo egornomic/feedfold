@@ -16,6 +16,13 @@ export const ARTICLE_FONT_MIN = 16;
 export const ARTICLE_FONT_MAX = 23;
 const ARTICLE_FONT_DEFAULT = 18;
 
+function clampArticleFontSize(size: number) {
+    if (!Number.isFinite(size)) {
+        return ARTICLE_FONT_DEFAULT;
+    }
+    return Math.min(ARTICLE_FONT_MAX, Math.max(ARTICLE_FONT_MIN, size));
+}
+
 function storedValue<T extends string | null>(
     storage: Storage,
     key: string,
@@ -142,7 +149,9 @@ interface ReaderPreferencesState {
     setArticleFilter: (filter: ArticleFilter) => void;
     setTheme: (theme: Theme) => void;
     setColorPalette: (mode: ResolvedTheme, palette: ColorPalette) => void;
-    setArticleFontSize: (size: number | ((current: number) => number)) => void;
+    setArticleFontSize: (
+        size: number | ((current: number) => number),
+    ) => number;
     toggleDesktopSidebar: () => void;
 }
 
@@ -199,13 +208,7 @@ function storedPreferences(userId: string, storage: Storage) {
         showUnreadCounts:
             storage.getItem(accountStorageKey(userId, "show-unread-counts")) ===
             "true",
-        articleFontSize: Math.min(
-            ARTICLE_FONT_MAX,
-            Math.max(
-                ARTICLE_FONT_MIN,
-                Number.isFinite(fontSize) ? fontSize : ARTICLE_FONT_DEFAULT,
-            ),
-        ),
+        articleFontSize: clampArticleFontSize(fontSize),
         recentDestinations:
             storage
                 .getItem(accountStorageKey(userId, "recent-destinations"))
@@ -257,13 +260,15 @@ export function createReaderPreferencesStore(
             set((state) => ({
                 colorPalettes: { ...state.colorPalettes, [mode]: palette },
             })),
-        setArticleFontSize: (size) =>
-            set((state) => ({
-                articleFontSize:
-                    typeof size === "function"
-                        ? size(state.articleFontSize)
-                        : size,
-            })),
+        setArticleFontSize: (size) => {
+            const articleFontSize = clampArticleFontSize(
+                typeof size === "function"
+                    ? size(store.getState().articleFontSize)
+                    : size,
+            );
+            set({ articleFontSize });
+            return articleFontSize;
+        },
         rememberDestination: (key) =>
             set(({ recentDestinations }) => ({
                 recentDestinations: [

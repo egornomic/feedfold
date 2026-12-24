@@ -26,7 +26,8 @@
         Iowan Old Style, Charter, "Palatino Linotype", Georgia, serif;
     --font-code:
         ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
-    --type-meta: 0.75rem;
+    --type-compact: 0.75rem;
+    --type-meta: 0.8125rem;
     --type-supporting: 0.875rem;
     --type-body: 1rem;
     --type-lead: 1.125rem;
@@ -35,21 +36,22 @@
     --type-headline: 2rem;
     --type-display: 2.5rem;
     --type-hero: 3rem;
-    --weight-regular: 450;
+    --weight-regular: 425;
     --weight-medium: 550;
     --weight-semibold: 650;
     --weight-bold: 700;
-    --leading-display: 1.12;
+    --leading-display: 1.2;
     --leading-heading: 1.3;
     --leading-ui: 1.5;
     --leading-compact: 1.4;
-    --leading-reading: 1.68;
-    --tracking-display: -0.035em;
-    --tracking-story: -0.025em;
+    --leading-reading: 1.65;
+    --tracking-display: -0.02em;
     --tracking-heading: -0.015em;
     --tracking-wordmark: -0.035em;
     --article-font-size: var(--type-lead);
-    --sidebar-width: 248px;
+    /* Plex digits are wider than prose. 33em fits about 70 characters. */
+    --article-measure: calc(33 * var(--article-font-size));
+    --sidebar-width: 15.5rem;
     --toolbar-height: 64px;
     --radius-sm: 5px;
     --radius-md: 8px;
@@ -59,7 +61,8 @@
     --control-size: max(2.25rem, var(--control-target-min));
     --control-size-compact: max(1.875rem, var(--control-target-min));
     --control-height: max(2.375rem, var(--control-target-min));
-    --control-size-touch: 2.75rem;
+    /* A larger text preference must still leave room for every toolbar icon. */
+    --control-size-touch: 44px;
     --menu-shadow: 0 8px 24px rgb(from var(--bg) r g b / 48%);
     --menu-radius: var(--radius-md);
     --menu-padding: var(--space-4);
@@ -75,13 +78,13 @@
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     font-family: var(--font-ui);
-    font-synthesis: none;
-    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 :root[data-theme="light"] {
     color-scheme: light;
+    --leading-reading: 1.6;
 }
 
 *,
@@ -121,9 +124,25 @@ body {
 
 button,
 input,
+select,
 textarea {
     color: inherit;
     font: inherit;
+}
+
+input,
+textarea {
+    caret-color: var(--accent);
+}
+
+::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
+::selection {
+    color: var(--bg);
+    background: var(--accent);
 }
 
 button,
@@ -193,6 +212,7 @@ button:disabled {
 
 a {
     color: var(--accent);
+    text-decoration-thickness: from-font;
     text-underline-offset: 0.18em;
 }
 
@@ -209,9 +229,8 @@ p {
     margin-block-start: 0;
 }
 
-h1,
-h2,
-h3 {
+:is(h1, h2, h3, h4, h5, h6) {
+    overflow-wrap: anywhere;
     text-wrap: balance;
 }
 
@@ -299,7 +318,7 @@ kbd {
     background: var(--surface);
     color: var(--muted);
     font-family: var(--font-code);
-    font-size: var(--type-meta);
+    font-size: var(--type-compact);
     font-weight: var(--weight-semibold);
     line-height: 1;
     white-space: nowrap;

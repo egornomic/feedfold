@@ -2,6 +2,10 @@ import { Check, Minus, Monitor, Moon, Plus, Sun } from "lucide-react";
 import { useReaderPreferences } from "../../app/session-state";
 import { COLOR_PALETTES } from "../../ui/color-palettes";
 import { Kbd } from "../../ui/controls";
+import {
+    ARTICLE_FONT_MAX,
+    ARTICLE_FONT_MIN,
+} from "../reader/reader-preferences";
 import { SettingsSection } from "./shared";
 
 export function AppearanceSettingsSection() {
@@ -149,43 +153,35 @@ export function AppearanceSettingsSection() {
                         <span />
                     </button>
                 </div>
-                <div className="setting-row">
-                    <div>
-                        <strong>Article text size</strong>
-                        <p>
-                            This size applies to full articles in both reading
-                            views.
-                        </p>
-                    </div>
+                <div className="setting-row article-size-setting">
+                    <strong id="article-size-label">Article text size</strong>
                     <div className="font-stepper">
                         <button
                             type="button"
-                            disabled={fontSize <= 15}
-                            onClick={() =>
-                                onFontSize((current) =>
-                                    Math.max(15, current - 1),
-                                )
-                            }
+                            disabled={fontSize <= ARTICLE_FONT_MIN}
+                            onClick={() => onFontSize((current) => current - 1)}
                             aria-label="Decrease article text size"
                         >
                             <Minus aria-hidden="true" size={16} />
                             <Kbd>[</Kbd>
                         </button>
-                        <output>{fontSize}px</output>
+                        <output aria-labelledby="article-size-label">
+                            {fontSize}px
+                        </output>
                         <button
                             type="button"
-                            disabled={fontSize >= 23}
-                            onClick={() =>
-                                onFontSize((current) =>
-                                    Math.min(23, current + 1),
-                                )
-                            }
+                            disabled={fontSize >= ARTICLE_FONT_MAX}
+                            onClick={() => onFontSize((current) => current + 1)}
                             aria-label="Increase article text size"
                         >
                             <Plus aria-hidden="true" size={16} />
                             <Kbd>]</Kbd>
                         </button>
                     </div>
+                    <p className="article-size-preview">
+                        This is how text looks when you open an article or read
+                        in Expanded view.
+                    </p>
                 </div>
             </SettingsSection>
         </>

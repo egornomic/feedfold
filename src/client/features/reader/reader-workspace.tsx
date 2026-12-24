@@ -1,4 +1,9 @@
-import { type FormEvent, type RefObject, useLayoutEffect } from "react";
+import {
+    type FormEvent,
+    type RefObject,
+    useEffect,
+    useLayoutEffect,
+} from "react";
 import { appRoutePath, type ReaderRoute } from "../../../shared/app-routes";
 import type {
     Article,
@@ -75,6 +80,16 @@ export function ReaderWorkspace({
     filterSelectedText,
 }: ReaderWorkspaceProps) {
     const filters = useContentFilters(rules, bootstrap.folders);
+    // Cyrillic posts can arrive with Latin-only previews. Prepare both faces
+    // when the reader opens so keyboard navigation never swaps them mid-post.
+    useEffect(() => {
+        for (const style of ["normal", "italic"]) {
+            void document.fonts?.load(
+                `${style} 1em "IBM Plex Sans Variable"`,
+                "Ж",
+            );
+        }
+    }, []);
     const readingMode = useReaderPreferences((state) => state.readingMode);
     const setArticleFilter = useReaderPreferences(
         (state) => state.setArticleFilter,

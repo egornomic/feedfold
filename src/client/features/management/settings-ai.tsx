@@ -624,10 +624,10 @@ export function AiSettingsSection({
                         {settings.customPrompts.map((prompt) => (
                             <li key={prompt.id}>
                                 <div className="settings-item-copy">
-                                    <strong title={prompt.name}>
+                                    <strong dir="auto" title={prompt.name}>
                                         {prompt.name}
                                     </strong>
-                                    <p>{prompt.prompt}</p>
+                                    <p dir="auto">{prompt.prompt}</p>
                                 </div>
                                 <div className="settings-list-actions">
                                     <button

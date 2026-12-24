@@ -128,7 +128,7 @@
 .quick-links .nav-item kbd {
     position: absolute;
     right: 7px;
-    width: 28px;
+    min-width: 2.333em;
     margin-left: 0;
 }
 
@@ -173,10 +173,18 @@
     border-radius: var(--radius-md);
 }
 
+.sidebar-section-actions {
+    --action-size: min(var(--control-size-compact), var(--control-size-touch));
+    display: flex;
+    align-items: center;
+    /* Align the right edge of the 10px plus stroke with the counters. */
+    margin-inline-end: calc(5px - var(--action-size) / 2);
+}
+
 .sidebar-section-heading button {
     display: inline-flex;
-    width: var(--control-size-compact);
-    height: var(--control-size-compact);
+    width: var(--action-size);
+    height: var(--action-size);
     align-items: center;
     justify-content: center;
     padding: 0;
@@ -185,12 +193,6 @@
     background: transparent;
     color: var(--muted);
     transition: transform var(--duration-fast) var(--ease-out);
-}
-
-.sidebar-section-actions {
-    display: flex;
-    align-items: center;
-    margin-inline-end: calc(-1 * var(--space-8));
 }
 
 .tree-row {

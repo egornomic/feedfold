@@ -5,6 +5,9 @@
 }
 
 .shortcut-reference dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-content: start;
     margin: 0;
 }
 .shortcut-reference dt,
@@ -54,7 +57,8 @@
 .shortcut-reference dl > div {
     display: grid;
     min-height: 32px;
-    grid-template-columns: 74px minmax(0, 1fr);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     align-items: center;
     gap: var(--space-8);
 }
@@ -99,7 +103,7 @@
     }
 }
 
-@container settings (max-width: 760px) {
+@container settings (max-width: 47.5rem) {
     .shortcut-reference {
         grid-template-columns: minmax(0, 1fr);
     }

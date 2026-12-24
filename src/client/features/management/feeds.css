@@ -8,7 +8,7 @@
 .filter-count {
     display: inline-flex;
     min-width: 20px;
-    height: 19px;
+    min-height: 1.5em;
     align-items: center;
     justify-content: center;
     padding-inline: var(--space-4);
@@ -29,6 +29,10 @@
 .feed-management-section,
 .folder-management-section {
     margin-top: var(--space-12);
+}
+
+.feed-management-section {
+    container: subscriptions / inline-size;
 }
 
 .feed-tools {
@@ -612,7 +616,7 @@
     }
 }
 
-@media (max-width: 900px) {
+@container subscriptions (max-width: 54rem) {
     .feed-tools {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto auto;
@@ -812,7 +816,7 @@
     }
 
     .feed-search-field {
-        height: 42px;
+        height: max(42px, var(--control-height));
     }
 
     .feed-filter-toggle {
@@ -891,6 +895,24 @@
 
     .folder-feed-row {
         padding-right: var(--space-4);
+    }
+}
+
+@container subscriptions (max-width: 21rem) {
+    .feed-row-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2) 1em;
+        white-space: normal;
+    }
+
+    .feed-health {
+        order: -1;
+        flex-basis: 100%;
+    }
+
+    .feed-row-meta > :not([hidden]) + :not([hidden])::before {
+        display: none;
     }
 }
 

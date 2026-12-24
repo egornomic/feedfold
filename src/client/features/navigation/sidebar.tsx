@@ -842,7 +842,7 @@ const SidebarFolder = memo(function FolderBranch({
                     aria-haspopup="menu"
                 >
                     <Folder aria-hidden="true" size={15} />
-                    <span className="truncate" title={folder.name}>
+                    <span className="truncate" dir="auto" title={folder.name}>
                         {folder.name}
                     </span>
                     {folder.unreadCount > 0 ? (
@@ -984,7 +984,9 @@ const SidebarFeed = memo(function SidebarFeed({
                             feed.lastError ?? feed.deliveryError ?? healthLabel
                         }
                     />
-                    <span className="truncate">{feed.title}</span>
+                    <span className="truncate" dir="auto" title={feed.title}>
+                        {feed.title}
+                    </span>
                     {feed.unreadCount > 0 ? (
                         <UnreadIndicator
                             variant="navigation"

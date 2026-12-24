@@ -383,7 +383,7 @@ export function AccountSettingsSection({
                                             </button>
                                         </form>
                                     ) : (
-                                        <strong title={passkey.name}>
+                                        <strong dir="auto" title={passkey.name}>
                                             {passkey.name}
                                         </strong>
                                     )}

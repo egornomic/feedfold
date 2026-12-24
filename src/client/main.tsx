@@ -26,12 +26,6 @@ if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
         );
 }
 
-// Prepare Cyrillic before opening a post. The shell already requests Latin.
-// Let the browser request other subsets only when their text is present.
-for (const style of ["normal", "italic"]) {
-    void document.fonts.load(`${style} 1em "IBM Plex Sans Variable"`, "Ж");
-}
-
 const root = document.getElementById("root");
 assert(root, "The feedfold root element is missing.");
 const Application = import.meta.env.DEV

@@ -773,7 +773,9 @@ const FeedRowContent = memo(function FeedRowContent({
                 <FeedSourceIcon feed={feed} sourceUrl={sourceUrl} />
                 <div>
                     <span className="feed-row-title">
-                        <strong>{feed.title}</strong>
+                        <strong dir="auto" title={feed.title}>
+                            {feed.title}
+                        </strong>
                         {feed.sourceKind === "web" ? (
                             <span className="feed-type-badge">Web</span>
                         ) : null}
@@ -789,7 +791,7 @@ const FeedRowContent = memo(function FeedRowContent({
                 </div>
             </div>
             <div className="feed-row-meta">
-                <span className="feed-folder-path">
+                <span className="feed-folder-path" dir="auto">
                     {folderPathLabel(feed.folderId, folders)}
                 </span>
                 <div className="feed-health" data-status={status}>
@@ -933,7 +935,9 @@ function FolderFeedRow({
                     status={status}
                 />
                 <span className="folder-feed-copy">
-                    <strong>{feed.title}</strong>
+                    <strong dir="auto" title={feed.title}>
+                        {feed.title}
+                    </strong>
                     <small>{feedHost(sourceUrl)}</small>
                 </span>
             </button>
