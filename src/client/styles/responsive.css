@@ -513,8 +513,10 @@
     .mark-read-menu {
         width: calc(100vw - 18px);
     }
-    .close-nav,
-    .sidebar-section-heading button {
+    .sidebar-section-actions {
+        --action-size: var(--control-size-touch);
+    }
+    .close-nav {
         width: var(--control-size-touch);
         height: var(--control-size-touch);
     }
