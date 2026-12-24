@@ -59,6 +59,43 @@ interface DemoFeedOptions {
 
 const releaseFeed = "https://github.com/egornomic/feedfold/releases.atom";
 
+// Snapshot of the GitHub Atom entry. Only the release page lists the files.
+const releaseNotes = `<h2>New in 1.2.0</h2>
+<p>Choose <strong>Article order</strong> in a feed’s settings to read the oldest or newest articles first. For example, you can follow a tutorial series from the beginning while keeping the rest of the folder newest first. Choose <strong>Use folder order</strong> to switch back.</p>
+<h2>Fixes</h2>
+<ul>
+<li>You can now page through large libraries without the reader stopping after the first few pages.</li>
+<li>The web and desktop readers now show articles in the same order when publication dates are missing or identical.</li>
+<li>Rules now match the same visible article text as search. A phrase split by a link will match, and hidden HTML such as <code>href</code> will no longer trigger a rule.</li>
+</ul>
+<h2>Upgrading</h2>
+<p>Feedfold updates the database and recalculates rule matches without marking existing articles as read.</p>
+<p><strong>If you self-host</strong>, back up your database before upgrading. The supplied <a href="https://github.com/egornomic/feedfold/blob/v1.2.0/compose.yaml" target="_blank" rel="noopener noreferrer">Compose file</a> now uses feedfold.com settings, including open registration. Review the public URL, registration policy, account limit and YouTube credentials before you start the server. Build or supply the image separately. Compose no longer builds it for you.</p>
+<h2>macOS downloads</h2>
+<p>Download the DMG or ZIP for Apple silicon below. Both use an ad-hoc signature.</p>
+<p><a href="https://github.com/egornomic/feedfold/compare/v1.1.0...v1.2.0" target="_blank" rel="noopener noreferrer">Full list of changes</a></p>`;
+
+const releaseNotesFrench = `<h2>Nouveautés de la version 1.2.0</h2>
+<p>Dans les paramètres d’un flux, choisissez <strong>Article order</strong> pour lire les articles du plus ancien au plus récent ou inversement. Vous pouvez, par exemple, suivre un tutoriel depuis le début tout en gardant les articles les plus récents en tête du reste du dossier. Choisissez <strong>Use folder order</strong> pour rétablir l’ordre du dossier.</p>
+<h2>Correctifs</h2>
+<ul>
+<li>Vous pouvez désormais parcourir de grandes bibliothèques sans que le lecteur ne s’arrête après quelques pages.</li>
+<li>Les lecteurs web et de bureau affichent les articles dans le même ordre lorsque les dates de publication sont absentes ou identiques.</li>
+<li>Les règles portent désormais sur le même texte visible que la recherche. Elles reconnaissent les expressions coupées par un lien et ignorent le code HTML invisible, comme <code>href</code>.</li>
+</ul>
+<h2>Mise à niveau</h2>
+<p>Feedfold met à jour la base de données et recalcule les correspondances des règles sans marquer les articles existants comme lus.</p>
+<p><strong>Si vous hébergez feedfold vous-même</strong>, sauvegardez votre base de données avant la mise à niveau. Le <a href="https://github.com/egornomic/feedfold/blob/v1.2.0/compose.yaml" target="_blank" rel="noopener noreferrer">fichier Compose</a> fourni reprend désormais les paramètres de feedfold.com, y compris les inscriptions ouvertes. Vérifiez l’URL publique, la politique d’inscription, la limite de comptes et les identifiants YouTube avant de démarrer le serveur. Construisez ou fournissez l’image séparément. Compose ne la construit plus pour vous.</p>
+<h2>Téléchargements pour macOS</h2>
+<p>Téléchargez le DMG ou le ZIP pour Apple silicon ci-dessous. Les deux utilisent une signature ad hoc.</p>
+<p><a href="https://github.com/egornomic/feedfold/compare/v1.1.0...v1.2.0" target="_blank" rel="noopener noreferrer">Liste complète des changements</a></p>`;
+
+const releaseAssets = `<ul>
+<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.2.0/feedfold-1.2.0-arm64-mac.zip" target="_blank" rel="noopener noreferrer">feedfold-1.2.0-arm64-mac.zip</a></li>
+<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.2.0/feedfold-1.2.0-arm64.dmg" target="_blank" rel="noopener noreferrer">feedfold-1.2.0-arm64.dmg</a></li>
+<li><a href="https://github.com/egornomic/feedfold/releases/download/v1.2.0/SHA256SUMS" target="_blank" rel="noopener noreferrer">SHA256SUMS</a></li>
+</ul>`;
+
 function specimen(text: string, paper: string, ink: string): string {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240">
         <rect width="360" height="240" fill="${paper}"/>
@@ -260,7 +297,7 @@ export function createDemoData(
             },
         }),
         createFeed(3, "Type samples", createdAt, { folderId: 2 }),
-        createFeed(4, "The Weekly", createdAt, { folderId: 3 }),
+        createFeed(4, "Sample newsletter", createdAt, { folderId: 3 }),
         createFeed(5, "Code snippets", createdAt, { folderId: 4 }),
         createFeed(6, "Project log", createdAt, { folderId: 4 }),
         createFeed(7, "Recipe box", createdAt, { folderId: 3 }),
@@ -275,24 +312,12 @@ export function createDemoData(
             author: "egornomic",
             publishedAt: "2026-12-12T14:39:51.000Z",
             summary:
-                "Open this post. Press W or choose “Show full article” to read the release notes.",
-            html:
-                "<p>You can now read a tutorial from the first lesson while keeping the rest of your folder newest first.</p>" +
-                "<p>Choose <strong>Show full article</strong> or press <kbd>W</kbd> for the release notes. Press <kbd>J</kbd> for the next example.</p>",
-            french:
-                "<p>Vous pouvez désormais lire un tutoriel à partir de la première leçon tout en gardant les articles les plus récents en tête du dossier.</p>" +
-                "<p>Choisissez <strong>Show full article</strong> ou appuyez sur <kbd>W</kbd> pour lire les notes de version. Appuyez sur <kbd>J</kbd> pour passer à l’exemple suivant.</p>",
+                "Choose Article order in a feed’s settings to read the oldest or newest articles first.",
+            html: releaseNotes,
+            french: releaseNotesFrench,
             full: {
-                html:
-                    "<h2>Reading order</h2><p>Open <strong>Feed settings → Article order</strong>. Choose <strong>Oldest first</strong> for a course or <strong>Newest first</strong> for the news. Choose <strong>Use folder order</strong> to switch back.</p>" +
-                    "<h2>Fixes</h2><ul><li>Long lists load past the first few pages.</li><li>The web and Mac apps agree on the order of posts with missing or identical dates.</li><li>Rules can match a phrase split by a link. They ignore the HTML behind the text.</li></ul>" +
-                    "<h2>Self-hosting</h2><p>Back up your database before upgrading. The included Compose file now uses the settings for feedfold.com, including open registration. Check the URL, registration policy, account limit and YouTube credentials. Supply a prebuilt image.</p>" +
-                    '<p><a href="https://github.com/egornomic/feedfold/compare/v1.1.0...v1.2.0" target="_blank" rel="noreferrer">All changes since 1.1.0</a></p>',
-                french:
-                    "<h2>Ordre de lecture</h2><p>Ouvrez <strong>Feed settings → Article order</strong>. Choisissez <strong>Oldest first</strong> pour un cours ou <strong>Newest first</strong> pour les actualités. Choisissez <strong>Use folder order</strong> pour rétablir l’ordre du dossier.</p>" +
-                    "<h2>Correctifs</h2><ul><li>Les longues listes se chargent au-delà des premières pages.</li><li>Les versions web et Mac trient de la même façon les articles sans date ou de même date.</li><li>Les règles repèrent les expressions qui contiennent un lien et ignorent le code HTML.</li></ul>" +
-                    "<h2>Auto-hébergement</h2><p>Sauvegardez votre base de données avant la mise à jour. Le fichier Compose reprend les paramètres de feedfold.com, y compris les inscriptions ouvertes. Vérifiez l’adresse, les inscriptions, la limite de comptes et les identifiants YouTube. Fournissez une image déjà construite.</p>" +
-                    '<p><a href="https://github.com/egornomic/feedfold/compare/v1.1.0...v1.2.0" target="_blank" rel="noreferrer">Tous les changements depuis la version 1.1.0</a></p>',
+                html: `${releaseNotes}<h2>Assets</h2>${releaseAssets}`,
+                french: `${releaseNotesFrench}<h2>Fichiers</h2>${releaseAssets}`,
             },
             digest: "Choose a reading order per feed. The update also fixes pagination and rule matching. If you self-host, check the Compose settings before upgrading.",
             isSaved: true,
@@ -323,11 +348,11 @@ export function createDemoData(
             feedId: 2,
             title: "The most unexpected answer to a counting puzzle",
             url: "https://www.youtube.com/watch?v=HEfHFsfGXjs",
-            author: "Grant Sanderson",
-            hoursAgo: 3,
-            summary: "Watch here, or press M for a one-sentence spoiler.",
-            html: "<p>Two blocks, one wall. Count every collision, including the ones with the wall.</p><p>For a spoiler, choose <strong>Summarize</strong> or press <kbd>M</kbd>.</p>",
-            french: "<p>Deux blocs et un mur. Comptez tous les chocs, y compris ceux contre le mur.</p><p>Pour connaître la réponse, choisissez <strong>Summarize</strong> ou appuyez sur <kbd>M</kbd>.</p>",
+            author: "3Blue1Brown",
+            publishedAt: "2019-01-13T16:12:47.000Z",
+            summary: "Solution: https://youtu.be/6dTyOl1fmDo",
+            html: '<p>Solution: <a href="https://youtu.be/6dTyOl1fmDo" target="_blank" rel="noopener noreferrer">https://youtu.be/6dTyOl1fmDo</a></p>',
+            french: '<p>Solution : <a href="https://youtu.be/6dTyOl1fmDo" target="_blank" rel="noopener noreferrer">https://youtu.be/6dTyOl1fmDo</a></p>',
             digest: "When one block weighs 10,000 times as much as the other, there are **314 collisions** — the first three digits of $$\\pi$$.",
         },
         {
@@ -390,7 +415,7 @@ export function createDemoData(
                     ["<kbd>2</kbd>", "Grouped", "Headlines by feed"],
                     ["<kbd>3</kbd>", "Expanded", "Full posts in one scroll"],
                 ],
-            )}<p>Press <kbd>?</kbd> for the rest of the shortcuts.</p>`,
+            )}<p>Open the feedfold release and press <kbd>W</kbd> to see the downloads. Press <kbd>?</kbd> for all shortcuts.</p>`,
             french:
                 table(
                     ["Touche", "Vue", "Affichage"],
@@ -400,7 +425,7 @@ export function createDemoData(
                         ["<kbd>3</kbd>", "Expanded", "Articles à la suite"],
                     ],
                 ) +
-                "<p>Appuyez sur <kbd>?</kbd> pour voir les autres raccourcis.</p>",
+                "<p>Ouvrez les notes de version de feedfold et appuyez sur <kbd>W</kbd> pour voir les téléchargements. Appuyez sur <kbd>?</kbd> pour voir tous les raccourcis.</p>",
             digest: "Press **1** for previews, **2** for headlines grouped by feed or **3** to read posts one after another.",
         },
         {
@@ -408,15 +433,12 @@ export function createDemoData(
             feedId: 2,
             title: "Why colliding blocks compute pi",
             url: "https://www.youtube.com/watch?v=6dTyOl1fmDo",
-            author: "Grant Sanderson",
-            hoursAgo: 34,
-            summary: "Save the proof with the star or press S.",
-            html:
-                "<p>How does a circle get into a problem with two rectangular blocks and a straight wall?</p>" +
-                '<p><a href="https://www.3blue1brown.com/lessons/colliding-blocks-v2/" target="_blank" rel="noreferrer">Read the illustrated proof</a></p>',
-            french:
-                "<p>Que vient faire un cercle dans un problème avec deux blocs rectangulaires et un mur droit ?</p>" +
-                '<p><a href="https://www.3blue1brown.com/lessons/colliding-blocks-v2/" target="_blank" rel="noreferrer">Lire la démonstration illustrée</a></p>',
+            author: "3Blue1Brown",
+            publishedAt: "2025-03-13T15:36:52.000Z",
+            summary:
+                "The physics behind one of the most surprising occurrences of pi",
+            html: "<p>The physics behind one of the most surprising occurrences of pi</p>",
+            french: "<p>La physique derrière l’une des apparitions les plus surprenantes de pi</p>",
             digest: "Plot the blocks’ velocities on two axes, scaled by the square roots of their masses. Conservation of energy puts every point on a circle. Counting collisions becomes a question about angles.",
         },
         {
@@ -424,16 +446,16 @@ export function createDemoData(
             feedId: 4,
             title: "The missing sponsor paragraph",
             hoursAgo: 4,
-            summary: "A rule hid the ad. Try “Show original” to bring it back.",
+            summary: "Choose “Show original” to see what the rule caught.",
             imageUrl: specimen("¶", "#c5dace", "#205344"),
             html:
-                "<p>The next paragraph paid for this newsletter.</p>" +
-                "<p>This issue is brought to you by Caps Lock. WE’LL TAKE IT FROM HERE.</p>" +
-                "<p>And now, back to lowercase.</p><hr><p>Open <strong>Rules → Hide sponsor paragraphs</strong> to see which phrase hid the ad.</p>",
+                "<p>This rule hides one paragraph. The rest of the newsletter stays in place.</p>" +
+                "<p>This issue is brought to you by <em>[sponsor name]</em>.</p>" +
+                "<p>Open <strong>Rules → Hide sponsor paragraphs</strong> to see the phrase that matched.</p>",
             french:
-                "<p>Le paragraphe suivant a financé cette lettre.</p>" +
-                "<p>Ce numéro vous est offert par Verr. Maj. ON PREND LE RELAIS.</p>" +
-                "<p>Retour aux minuscules.</p><hr><p>Ouvrez <strong>Rules → Hide sponsor paragraphs</strong> pour voir quels mots ont déclenché le filtre.</p>",
+                "<p>Cette règle masque un seul paragraphe. Le reste de la lettre reste en place.</p>" +
+                "<p>Ce numéro vous est offert par <em>[nom du sponsor]</em>.</p>" +
+                "<p>Ouvrez <strong>Rules → Hide sponsor paragraphs</strong> pour voir les mots qui ont déclenché le filtre.</p>",
             digest: "A rule folds the sponsor paragraph. **Show original** reveals it for this article.",
         },
         {
@@ -580,18 +602,18 @@ export function createDemoData(
             summary: "Select “Sent to you” and choose “Hide from article”.",
             imageUrl: specimen("“ ”", "#d3d9ce", "#354333"),
             html:
-                "<p>A note on deadlines.</p>" +
+                "<p>From Pascal’s sixteenth letter, translated from French.</p>" +
                 quotation(
                     "I’ve made this letter longer only because I didn’t have time to make it shorter.",
                 ) +
-                "<hr><p>Sent to you because you subscribed to The Weekly. Manage your subscription or unsubscribe.</p>",
+                "<hr><p>Sent to you because you subscribed to this sample newsletter. Manage your subscription or unsubscribe.</p>",
             french:
-                "<p>À propos des délais.</p>" +
+                "<p>Extrait de la seizième lettre de Pascal.</p>" +
                 quotation(
                     "Je n’ai fait celle-ci plus longue que parce que je n’ai pas eu le loisir de la faire plus courte.",
                 ) +
-                "<hr><p>Vous recevez ce message car vous êtes abonné à The Weekly. Gérer votre abonnement ou vous désinscrire.</p>",
-            digest: "Pascal’s excuse for a long letter was a short deadline. Select the newsletter footer to create a rule that folds it away.",
+                "<hr><p>Vous recevez ce message car vous êtes abonné à cette lettre de démonstration. Gérer votre abonnement ou vous désinscrire.</p>",
+            digest: "Pascal says he lacked the time to write a shorter letter. Select the newsletter footer to create a rule that folds it away.",
         },
         {
             id: 15,
@@ -627,12 +649,12 @@ export function createDemoData(
         {
             id: 18,
             feedId: 4,
-            title: "Sponsored · A very loud keyboard",
+            title: "Sponsored · Filter example",
             hoursAgo: 12,
-            summary: "Open the ad to see which rule hid it.",
-            html: "<p><strong>Caps Lock</strong> introduces a keyboard with just one key.</p><p>IT’S THE ONLY ONE YOU NEED.</p>",
-            french: "<p><strong>Verr. Maj.</strong> présente un clavier à une seule touche.</p><p>C’EST LA SEULE QU’IL VOUS FAUT.</p>",
-            digest: "The sponsor sells a keyboard with a single Caps Lock key.",
+            summary: "A rule matched the first word of this headline.",
+            html: "<p>Open <strong>Rules → Hide sponsored posts</strong> to see why this post is hidden.</p>",
+            french: "<p>Ouvrez <strong>Rules → Hide sponsored posts</strong> pour voir pourquoi cet article est masqué.</p>",
+            digest: "This headline matched the rule **Hide sponsored posts**.",
         },
     ];
     const samples: DemoData["samples"] = new Map();
