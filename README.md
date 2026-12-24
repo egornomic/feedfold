@@ -9,8 +9,6 @@ An RSS reader for blogs, YouTube, X, Telegram, and websites without feeds.
   <img src="docs/screenshots/reader-light.webp" alt="Five unread stories in magazine view, with subscriptions organized into folders">
 </picture>
 
-*The Palace burned down in 1974. [What’s playing there on Friday?](https://feedfold.com/demo/articles/all?q=Palace)*
-
 ## Start reading
 
 On [feedfold.com](https://feedfold.com/), choose **Sign in → Create account**. Paste a link, import an OPML file, or connect YouTube to sync your subscriptions daily.
