@@ -503,24 +503,15 @@ export class DemoStore {
         summarizeArticle: ({ id, promptId }) => {
             const article = this.requireArticle(id);
             const text =
-                promptId === "key-ideas"
-                    ? [
-                          `- **Protect attention:** ${article.summary}`,
-                          "- **Prefer clear boundaries:** focused systems " +
-                              "are easier to understand and maintain.",
-                          "- **Design for continuity:** the next useful " +
-                              "action should feel natural, not demanding.",
-                      ].join("\n")
-                    : `${article.summary}` +
-                      " The article argues for focused tools, legible " +
-                      "choices, and systems that give attention back to the " +
-                      "reader.";
+                promptId === "clipping"
+                    ? `> ${article.summary}\n\n— *${article.feedTitle}*`
+                    : (this.data.samples.get(id)?.digest ?? article.summary);
             const summary: ArticleAiSummary = {
                 text,
                 promptId,
                 provider: "openai",
                 model: "demo",
-                sourceKind: "full",
+                sourceKind: article.contentHtml ? "full" : "feed",
                 generatedAt: new Date().toISOString(),
                 usage: { inputTokens: null, outputTokens: null },
                 grounding: null,
@@ -530,13 +521,20 @@ export class DemoStore {
         },
         translateArticle: ({ id, sourceKind }) => {
             const article = this.requireArticle(id);
+            const language = this.data.settings.translationLanguage;
+            const sample = this.data.samples.get(id);
+            const full = sourceKind === "full";
+            const french = full ? sample?.fullFrench : sample?.french;
             return {
                 html:
-                    `<p><strong>${article.title}` +
-                    "</strong></p><p>Cette démonstration conserve la " +
-                    "structure de l’article tout en présentant une traduction " +
-                    "concise de son idée principale.</p>",
-                language: this.data.settings.translationLanguage,
+                    language.toLowerCase() === "french" && french
+                        ? french
+                        : "<p><em>The demo includes French translations only. " +
+                          "Choose French in Settings → Reading to try one.</em></p>" +
+                          ((full
+                              ? article.contentHtml
+                              : article.feedContentHtml) ?? ""),
+                language,
                 provider: "openai",
                 model: "demo",
                 sourceKind,

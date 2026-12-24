@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
 import { createDemoData } from "../../src/demo/fixtures.js";
 import { AppDatabase } from "../../src/server/database.js";
@@ -19,7 +19,10 @@ if (!existsSync(path)) {
             throw new Error("Could not create the development account");
         }
         const userId = session.user.id;
-        const demo = createDemoData();
+        const demo = createDemoData(
+            new Date(),
+            (file) => `data:image/webp;base64,${readFileSync(file, "base64")}`,
+        );
         database.connection.transaction(() => {
             const folders = new Map<number, number>();
             function storedFolderId(id: number | null): number | null {
