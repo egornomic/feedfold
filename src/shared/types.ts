@@ -59,6 +59,7 @@ export interface AiRequestCredential {
 }
 export type AiFeature = "article_summary";
 export type AiArticleSourceKind = "full" | "feed" | "excerpt";
+export const MARK_READ_BATCH_SIZE = 1_000;
 export const MARK_READ_AGE_DAYS = [1, 2, 3, 7, 14] as const;
 export type MarkReadAgeDays = (typeof MARK_READ_AGE_DAYS)[number];
 export const MARK_READ_COUNT_CHANGED =

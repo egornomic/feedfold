@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appRoutePath } from "../../../shared/app-routes";
-import type {
-    Article,
-    BootstrapData,
-    MarkReadAgeDays,
-    ReadingMode,
+import {
+    type Article,
+    type BootstrapData,
+    MARK_READ_BATCH_SIZE,
+    type MarkReadAgeDays,
+    type ReadingMode,
 } from "../../../shared/types";
 import { api, errorMessage } from "../../api/api";
 import {
@@ -435,16 +436,23 @@ export function useArticleActions({
                 }
             }
             const unreadArticles = [...unique.values()];
-            if (unreadArticles.length === 0) {
-                return true;
+            // Use the selection at click time. Each batch can roll back independently.
+            for (
+                let start = 0;
+                start < unreadArticles.length;
+                start += MARK_READ_BATCH_SIZE
+            ) {
+                const marked = await changeArticlesState(
+                    unreadArticles.slice(start, start + MARK_READ_BATCH_SIZE),
+                    { isRead: true },
+                    (ids) => api.markRead({ articleIds: ids }),
+                    "Could not mark articles as read",
+                );
+                if (!marked) {
+                    return false;
+                }
             }
-
-            return changeArticlesState(
-                unreadArticles,
-                { isRead: true },
-                (ids) => api.markRead({ articleIds: ids }),
-                "Could not mark articles as read",
-            );
+            return true;
         },
         [changeArticlesState],
     );

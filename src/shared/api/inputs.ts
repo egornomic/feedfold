@@ -8,6 +8,7 @@ import {
     FEED_POLL_INTERVAL_MINUTES,
     type FeedPollIntervalMinutes,
     MARK_READ_AGE_DAYS,
+    MARK_READ_BATCH_SIZE,
     MAX_ARTICLE_PAGE_SIZE,
 } from "../types.js";
 
@@ -178,7 +179,11 @@ export const inputs = {
         }),
     }),
     markRead: z.union([
-        z.object({ articleIds: z.array(resourceId).max(1_000) }).strict(),
+        z
+            .object({
+                articleIds: z.array(resourceId).max(MARK_READ_BATCH_SIZE),
+            })
+            .strict(),
         olderArticles,
     ]),
     summarizeArticle: z
