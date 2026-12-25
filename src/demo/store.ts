@@ -44,6 +44,7 @@ import {
     type ArticlePage,
     type ArticlePageRequest,
     type ArticleQuery,
+    articleMatchesState,
     type Feed,
     type Folder,
     MARK_READ_COUNT_CHANGED,
@@ -860,13 +861,10 @@ export class DemoStore {
                     return false;
                 }
             }
-            if (query.state === "unread" && article.isRead) {
-                return false;
-            }
-            if (query.state === "read" && !article.isRead) {
-                return false;
-            }
-            if (query.state === "saved" && !article.isSaved) {
+            if (
+                query.state !== "hidden" &&
+                !articleMatchesState(article, query.state)
+            ) {
                 return false;
             }
             if (!contains) {

@@ -36,28 +36,43 @@ interface PageEntry {
 
 type Select<T> = (query: ArticleQuery, ids: number[]) => T[];
 
-// Read from the live library in page-sized batches. Yield an empty slot
-// for a lost match so the cursor advances past it and the page fills up.
-function* pageEntries<T extends PageEntry>(
+function readPage<T extends PageEntry>(
     ids: Float64Array,
     start: number,
-    limit: number,
     query: ArticleQuery,
     select: Select<T>,
 ) {
-    let offset = start;
-    while (offset < ids.length) {
+    const limit = articlePageSize(query);
+    // Keep the full window around a direct link, even for long posts.
+    const limitContent = query.includeContent && query.anchorId === undefined;
+    const entries: T[] = [];
+    let bytes = 0;
+    let end = start;
+    while (end < ids.length) {
         // If a rule or unsubscribe emptied the page, scan ahead in bulk.
-        const size = offset === start ? limit : MAX_ARTICLE_PAGE_SIZE;
-        const batch = Array.from(ids.subarray(offset, offset + size));
-        offset += batch.length;
+        const size = end === start ? limit : MAX_ARTICLE_PAGE_SIZE;
+        const batch = Array.from(ids.subarray(end, end + size));
         const matches = new Map(
             select(query, batch).map((entry) => [entry.id, entry]),
         );
         for (const id of batch) {
-            yield matches.get(id);
+            // Advance past articles that no longer match without counting them.
+            end++;
+            const entry = matches.get(id);
+            if (!entry) {
+                continue;
+            }
+            entries.push(entry);
+            bytes += entry.contentBytes ?? 0;
+            if (
+                entries.length >= limit ||
+                (limitContent && entries.length >= 2 && bytes >= 128 * 1024)
+            ) {
+                return { entries, end };
+            }
         }
     }
+    return { entries, end };
 }
 
 export class ArticleSnapshots {
@@ -161,29 +176,7 @@ export class ArticleSnapshots {
             "cursor" in request
                 ? this.resume(userId, request)
                 : this.open(request, order, select);
-        const limit = articlePageSize(query);
-        const entries: T[] = [];
-        let end = start;
-        let bytes = 0;
-        for (const entry of pageEntries(ids, start, limit, query, select)) {
-            end++;
-            if (!entry) {
-                continue;
-            }
-            entries.push(entry);
-            bytes += entry.contentBytes ?? 0;
-            // Keep the full window around a direct link. Otherwise stop
-            // after a complete post once the content budget is reached.
-            if (
-                entries.length >= limit ||
-                (query.includeContent &&
-                    query.anchorId === undefined &&
-                    entries.length >= 2 &&
-                    bytes >= 128 * 1024)
-            ) {
-                break;
-            }
-        }
+        const { entries, end } = readPage(ids, start, query, select);
         const { anchorId, ...filters } = query;
         const reference =
             key ?? (ids.length ? this.store(userId, filters, ids) : null);

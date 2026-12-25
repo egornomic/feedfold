@@ -128,7 +128,6 @@ export class ArticleRepository {
             feed = `LEFT JOIN feeds ON feeds.id = (${firstMembership})`;
         }
         const queueWhere: string[] = [];
-        const queueValues: Array<string | number> = [];
         if (ids) {
             queueWhere.push(
                 "library.article_id IN (SELECT value FROM json_each(@ids))",
@@ -162,18 +161,14 @@ export class ArticleRepository {
                     SELECT rowid FROM article_search
                     WHERE article_search MATCH ? AND ${textMatch}
                 )`);
-                queueValues.push(
-                    `"${indexedSearch.replaceAll('"', '""')}"`,
-                    ...patterns,
-                );
+                values.push(`"${indexedSearch.replaceAll('"', '""')}"`);
             } else {
                 queueWhere.push(`EXISTS (
-          SELECT 1 FROM article_search WHERE rowid = articles.id AND ${textMatch}
-        )`);
-                queueValues.push(...patterns);
+                    SELECT 1 FROM article_search WHERE rowid = articles.id AND ${textMatch}
+                )`);
             }
+            values.push(...patterns);
         }
-        values.push(...queueValues);
         let filter = "";
         if (queueWhere.length) {
             filter = `AND (${queueWhere.join(" AND ")}`;
