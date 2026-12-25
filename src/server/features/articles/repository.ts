@@ -2,9 +2,10 @@ import type Sqlite from "better-sqlite3";
 import {
     articleOrdering,
     type FolderOrder,
+    type ReadingOrder,
     savedStream,
 } from "../../../shared/article-ordering.js";
-import { articlePage } from "../../../shared/article-page.js";
+import { ArticleSnapshots } from "../../../shared/article-page.js";
 import {
     articleSearchColumns,
     normalizeSearchText,
@@ -15,6 +16,7 @@ import {
     type Article,
     type ArticleFilters,
     type ArticlePage,
+    type ArticlePageRequest,
     type ArticleQuery,
     type Feed,
     MARK_READ_COUNT_CHANGED,
@@ -22,7 +24,7 @@ import {
     markReadCutoff,
     type OlderArticleQuery,
 } from "../../../shared/types.js";
-import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
+import { ApplicationApiError } from "../../errors.js";
 import { recentSourcePosts } from "../feeds/schedule.js";
 import {
     articleSummaryColumns,
@@ -43,6 +45,8 @@ const articleDateSql =
     "COALESCE(articles.published_at, articles.discovered_at)";
 
 export class ArticleRepository {
+    readonly snapshots = new ArticleSnapshots();
+
     constructor(private readonly sqlite: Sqlite.Database) {}
 
     getSavedCount(userId: number): number {
@@ -68,7 +72,7 @@ export class ArticleRepository {
         };
     }
 
-    private selection(userId: number, query: ArticleQuery) {
+    private selection(userId: number, query: ArticleQuery, ids?: number[]) {
         const saved = query.state === "saved";
         const anchor = query.state === "hidden" ? undefined : query.anchorId;
         const scope: string[] = [];
@@ -103,7 +107,9 @@ export class ArticleRepository {
         // Choose one matching subscription before ordering or paging. A
         // detached save needs no subscription, even if its old rules hid it.
         let feed = "";
-        if (query.feedId !== undefined || query.folderId !== undefined) {
+        const scoped =
+            query.feedId !== undefined || query.folderId !== undefined;
+        if (scoped && !ids) {
             // Start with the requested subscriptions, not the whole library.
             feed = `JOIN (
                 SELECT feed_articles.article_id, ${membership} AS feed_id FROM feeds
@@ -112,7 +118,7 @@ export class ArticleRepository {
                 GROUP BY feed_articles.article_id
               ) chosen ON chosen.article_id = library.article_id
               JOIN feeds ON feeds.id = chosen.feed_id`;
-        } else if (!saved) {
+        } else if (scoped || !saved) {
             feed = `JOIN feeds ON feeds.id = (
                 SELECT ${membership} FROM feed_articles JOIN feeds ON feeds.id = feed_articles.feed_id
                 WHERE feed_articles.user_id = library.user_id AND feed_articles.article_id = library.article_id
@@ -122,7 +128,11 @@ export class ArticleRepository {
             feed = `LEFT JOIN feeds ON feeds.id = (${firstMembership})`;
         }
         const queueWhere: string[] = [];
-        const queueValues: Array<string | number> = [];
+        if (ids) {
+            queueWhere.push(
+                "library.article_id IN (SELECT value FROM json_each(@ids))",
+            );
+        }
         if (saved) {
             queueWhere.push("library.saved_at IS NOT NULL");
         }
@@ -146,23 +156,19 @@ export class ArticleRepository {
             const patterns = Array<string>(articleSearchColumns.length).fill(
                 `%${escaped}%`,
             );
-            if ([...indexedSearch].length >= 3) {
+            if (!ids && [...indexedSearch].length >= 3) {
                 queueWhere.push(`articles.id IN (
                     SELECT rowid FROM article_search
                     WHERE article_search MATCH ? AND ${textMatch}
                 )`);
-                queueValues.push(
-                    `"${indexedSearch.replaceAll('"', '""')}"`,
-                    ...patterns,
-                );
+                values.push(`"${indexedSearch.replaceAll('"', '""')}"`);
             } else {
                 queueWhere.push(`EXISTS (
-          SELECT 1 FROM article_search WHERE rowid = articles.id AND ${textMatch}
-        )`);
-                queueValues.push(...patterns);
+                    SELECT 1 FROM article_search WHERE rowid = articles.id AND ${textMatch}
+                )`);
             }
+            values.push(...patterns);
         }
-        values.push(...queueValues);
         let filter = "";
         if (queueWhere.length) {
             filter = `AND (${queueWhere.join(" AND ")}`;
@@ -177,28 +183,66 @@ export class ArticleRepository {
                   JOIN articles INDEXED BY article_stats_idx ON articles.id = library.article_id
                   ${feed}
                   WHERE library.user_id = @userId ${filter}`,
-            values: [{ userId, anchorId: anchor ?? null }, ...values],
+            values: [
+                {
+                    userId,
+                    anchorId: anchor ?? null,
+                    ids: ids ? JSON.stringify(ids) : null,
+                },
+                ...values,
+            ],
         };
     }
 
-    listArticlePage(userId: number, query: ArticleQuery): ArticlePage {
+    listArticlePage(userId: number, request: ArticlePageRequest): ArticlePage {
+        return this.sqlite.transaction(() => {
+            const { query, entries, ...page } = this.snapshots.page(
+                userId,
+                request,
+                (query) => this.readingOrder(userId, query),
+                (query, ids) => this.pageEntries(userId, query, ids),
+            );
+            return {
+                articles: this.loadArticles(userId, entries, {
+                    includeContent: query.includeContent === true,
+                    includeRules:
+                        query.state === "hidden" ||
+                        query.state === "saved" ||
+                        query.anchorId !== undefined,
+                }),
+                ...page,
+            };
+        })();
+    }
+
+    private pageEntries(userId: number, query: ArticleQuery, ids: number[]) {
+        // Recheck the page against this account's current subscriptions,
+        // article state, rules and search text before loading any bodies.
+        const { sql, values, feedId } = this.selection(userId, query, ids);
+        return this.sqlite
+            .prepare(
+                `SELECT articles.id, ${feedId} AS feedId, articles.content_bytes AS contentBytes ${sql}`,
+            )
+            .all(...values) as {
+            id: number;
+            feedId: number | null;
+            contentBytes: number;
+        }[];
+    }
+
+    private readingOrder(userId: number, query: ArticleQuery): ReadingOrder {
         const savedOrder = query.state === "saved";
         const { sql, values, feedId } = this.selection(userId, query);
         const orderColumns = savedOrder
             ? "library.saved_at AS sortAt"
             : `${articleDateSql} AS sortAt,
                feeds.source_id AS sourceId, feeds.folder_id AS folderId, feeds.sort_direction AS sortDirection`;
-        const contentSize =
-            query.includeContent && query.anchorId === undefined
-                ? ", articles.content_bytes AS contentBytes"
-                : "";
         const positions = this.sqlite
             .prepare(
-                `SELECT articles.id, ${feedId} AS feedId, ${orderColumns}${contentSize} ${sql}`,
+                `SELECT articles.id, ${feedId} AS feedId, ${orderColumns} ${sql}`,
             )
             .all(...values) as Array<{
             id: number;
-            contentBytes: number | undefined;
             sortAt: string | null;
             feedId: number | null;
             sourceId: number;
@@ -218,17 +262,8 @@ export class ArticleRepository {
         const orderFeed = articleOrdering(defaults, folders);
         const posts = recentSourcePosts(this.sqlite, now());
         const entries = positions.map(
-            ({
+            ({ id, feedId, sortAt, sourceId, folderId, sortDirection }) => ({
                 id,
-                feedId,
-                sortAt,
-                sourceId,
-                folderId,
-                sortDirection,
-                contentBytes,
-            }) => ({
-                id,
-                contentBytes,
                 feedId,
                 sortAt:
                     sortAt === null
@@ -246,26 +281,9 @@ export class ArticleRepository {
                           ),
             }),
         );
-        const page = articlePage(
-            entries,
-            query,
-            savedOrder ? "newest" : defaults.sortDirection,
-        );
-        if (!page) {
-            throw new InvalidRequestError(
-                "This article page has expired. Reload the list.",
-            );
-        }
         return {
-            articles: this.loadArticles(userId, page.entries, {
-                includeContent: query.includeContent === true,
-                includeRules:
-                    query.state === "hidden" ||
-                    savedOrder ||
-                    query.anchorId !== undefined,
-            }),
-            nextCursor: page.nextCursor,
-            anchorIndex: page.anchorIndex,
+            entries,
+            direction: savedOrder ? "newest" : defaults.sortDirection,
         };
     }
 

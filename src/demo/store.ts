@@ -8,8 +8,12 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../shared/api/operations.js";
-import { articleOrdering, savedStream } from "../shared/article-ordering.js";
-import { articlePage } from "../shared/article-page.js";
+import {
+    articleOrdering,
+    type ReadingOrder,
+    savedStream,
+} from "../shared/article-ordering.js";
+import { ArticleSnapshots } from "../shared/article-page.js";
 import {
     assertRuleAction,
     previewRule,
@@ -38,7 +42,9 @@ import {
     type Article,
     type ArticleAiSummary,
     type ArticlePage,
+    type ArticlePageRequest,
     type ArticleQuery,
+    articleMatchesState,
     type Feed,
     type Folder,
     MARK_READ_COUNT_CHANGED,
@@ -103,6 +109,7 @@ function accountManagementUnavailable(): never {
 }
 
 export class DemoStore {
+    private readonly snapshots = new ArticleSnapshots();
     private readonly data: DemoData;
     private readonly savedAt = new Map<number, number>();
     private saveSequence = 0;
@@ -186,7 +193,24 @@ export class DemoStore {
         });
     }
 
-    articles(query: ArticleQuery): ArticlePage {
+    articles(request: ArticlePageRequest): ArticlePage {
+        const {
+            entries,
+            query: _query,
+            ...page
+        } = this.snapshots.page(
+            1,
+            request,
+            (query) => this.readingOrder(query),
+            (query, ids) => this.filteredArticles(query, new Set(ids)),
+        );
+        return clone({
+            articles: entries.map((article) => this.withHiddenRules(article)),
+            ...page,
+        });
+    }
+
+    private readingOrder(query: ArticleQuery): ReadingOrder {
         const articles = this.filteredArticles(query);
         const saved = query.state === "saved";
         const orderFeed = articleOrdering(
@@ -217,7 +241,6 @@ export class DemoStore {
                     ? Number.MAX_SAFE_INTEGER
                     : Date.parse(article.publishedAt ?? article.discoveredAt);
             return {
-                article,
                 id: article.id,
                 feedId: article.feedId,
                 order: saved
@@ -226,21 +249,10 @@ export class DemoStore {
                 sortAt: saved ? (this.savedAt.get(article.id) ?? 0) : published,
             };
         });
-        const page = articlePage(
+        return {
             entries,
-            query,
-            saved ? "newest" : this.data.settings.sortDirection,
-        );
-        if (!page) {
-            throw new Error("This article page has expired. Reload the list.");
-        }
-        return clone({
-            articles: page.entries.map(({ article }) =>
-                this.withHiddenRules(article),
-            ),
-            nextCursor: page.nextCursor,
-            anchorIndex: page.anchorIndex,
-        });
+            direction: saved ? "newest" : this.data.settings.sortDirection,
+        };
     }
 
     article(id: number): Article {
@@ -495,7 +507,11 @@ export class DemoStore {
         passkeyLogin: accountManagementUnavailable,
         bootstrap: () => this.bootstrap(),
         articles: (query) =>
-            this.articles({ ...query, state: query.state ?? "unread" }),
+            this.articles(
+                "cursor" in query
+                    ? query
+                    : { ...query, state: query.state ?? "unread" },
+            ),
         article: ({ id }) => this.article(id),
         loadFullContent: ({ id }) => this.article(id),
         telegramArticleMedia: () => ({ items: [] }),
@@ -811,13 +827,19 @@ export class DemoStore {
             : article;
     }
 
-    private filteredArticles(query: ArticleQuery): Article[] {
+    private filteredArticles(
+        query: ArticleQuery,
+        ids?: ReadonlySet<number>,
+    ): Article[] {
         const folderIds =
             query.folderId === undefined
                 ? null
                 : this.folderBranchIds(query.folderId);
         const contains = query.search ? articleTextMatcher(query.search) : null;
         return this.data.articles.filter((article) => {
+            if (ids && !ids.has(article.id)) {
+                return false;
+            }
             if (query.state !== "saved" && article.feedId === null) {
                 return false;
             }
@@ -839,13 +861,10 @@ export class DemoStore {
                     return false;
                 }
             }
-            if (query.state === "unread" && article.isRead) {
-                return false;
-            }
-            if (query.state === "read" && !article.isRead) {
-                return false;
-            }
-            if (query.state === "saved" && !article.isSaved) {
+            if (
+                query.state !== "hidden" &&
+                !articleMatchesState(article, query.state)
+            ) {
                 return false;
             }
             if (!contains) {

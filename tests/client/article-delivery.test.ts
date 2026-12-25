@@ -153,6 +153,91 @@ describe("live article delivery", () => {
     },
   );
 
+  it("leaves a new delivery unread when a bulk read is still pending", async () => {
+    const fixture = readerFixture("/articles/unread", 3);
+    const { container, database, feed } = fixture;
+    fixture.dom.window.localStorage.setItem("feedfold-account-local-show-unread-counts", "true");
+    try {
+      await fixture.mount();
+      await waitFor(
+        "loaded stories",
+        () => container.querySelectorAll(".article-open-button").length === 3,
+      );
+      const pending = fixture.hold("markRead", true);
+      await act(async () => {
+        container
+          .querySelector<HTMLButtonElement>('[aria-label="Mark loaded articles as read"]')
+          ?.click();
+        // Deliver in the same turn, before the next render can pause the sidebar.
+        await pending.entered;
+        completeFeedRefresh(database.feeds, feed.id, {
+          httpStatus: 200,
+          etag: null,
+          parsed: {
+            title: feed.title,
+            siteUrl: null,
+            articles: [parsedArticle("late", "Late delivery", "2026-09-24T12:00:00.000Z")],
+          },
+        });
+        fixture.services.refreshService.notifyDataChanged(1);
+      });
+      await act(async () => pending.release());
+      await waitFor(
+        "late delivery",
+        () => !!container.querySelector('[aria-label="Mark Late delivery as read"]'),
+      );
+      expect(
+        [...container.querySelectorAll(".article-list-title")].map((row) => row.textContent),
+      ).toEqual(["Article 1", "Article 2", "Article 3", "Late delivery"]);
+      await waitFor(
+        "one remaining unread story in the sidebar",
+        () => container.querySelector(".feed-nav-item .nav-count")?.getAttribute("title") === "1",
+      );
+      expect(
+        database.articles.listArticlePage(1, { state: "unread" }).articles.map((row) => row.title),
+      ).toEqual(["Late delivery"]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("keeps the last save and read choices when shortcuts overlap a slow save", async () => {
+    const fixture = readerFixture("/articles/all", 1);
+    const { container, database, dom } = fixture;
+    database.settings.updateSettings(1, { singleKeyShortcuts: true });
+    const key = (key: string) =>
+      dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true }));
+    try {
+      await fixture.mount();
+      await waitFor("initial story", () => !!container.querySelector(".article-open-button"));
+      await act(async () => openArticleButton(container, "Article 1").click());
+      await waitFor(
+        "opened story",
+        () =>
+          database.bootstrap.getBootstrap(1).counts.unread === 0 &&
+          !!container.querySelector(".save-state-action"),
+      );
+      const save = fixture.hold("updateArticleState");
+      await act(async () => key("s"));
+      await waitFor("first save", () => save.held === 1);
+      expect(database.bootstrap.getBootstrap(1).counts.saved).toBe(1);
+      await act(async () => {
+        key("u");
+        key("s");
+        save.release();
+      });
+      await waitFor("both edits", () => {
+        const { unread, saved } = database.bootstrap.getBootstrap(1).counts;
+        return unread === 1 && saved === 0;
+      });
+      expect(container.querySelector('[aria-label="Save article (S)"]')).not.toBeNull();
+      expect(container.querySelector('[aria-label="Mark as read (U)"]')).not.toBeNull();
+      expect(articleHeading(container)).toBe("Article 1");
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("shows a newer removal from Saved while an earlier save is still returning", async () => {
     const fixture = readerFixture("/articles/unread", 1);
     const { container, database } = fixture;
@@ -534,6 +619,14 @@ describe("live article delivery", () => {
           "false",
       );
 
+      // A slow list brings a remote unread choice. The local save happens
+      // after that server response, so the two fields need different sources.
+      const markRead = '[aria-label="Mark Delivered while reading as read"]';
+      expect(container.querySelector(markRead)).toBeNull();
+      await application.invoke({
+        operation: "updateArticleState",
+        payload: { id: delivered?.id, state: { isRead: false } },
+      });
       const requestsBeforeLocalSave = deliveredArticleListRequests;
       holdNextArticleResponse = true;
       await act(async () => dom.window.dispatchEvent(new dom.window.Event("online")));
@@ -543,11 +636,9 @@ describe("live article delivery", () => {
         "the local save to persist",
         () => database.articles.getArticle(TEST_USER_ID, delivered?.id ?? 0)?.isSaved === true,
       );
-      releaseArticleResponse();
-      await waitFor(
-        "reconciliation after the overlapping local save",
-        () => deliveredArticleListRequests >= requestsBeforeLocalSave + 2,
-      );
+      await act(async () => releaseArticleResponse());
+      await waitFor("the remote unread choice", () => container.querySelector(markRead) !== null);
+      expect(deliveredArticleListRequests).toBe(requestsBeforeLocalSave + 1);
       expect(
         articleSavedButton(container, "Delivered while reading").getAttribute("aria-pressed"),
       ).toBe("true");

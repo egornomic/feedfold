@@ -5,22 +5,24 @@ import {
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
-import {
-    type Dispatch,
-    type SetStateAction,
-    useCallback,
-    useLayoutEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { appRoutePath, type ReaderRoute } from "../../../shared/app-routes";
-import type { Article, ReadingMode } from "../../../shared/types";
+import {
+    type Article,
+    articleMatchesState,
+    groupsByFeed,
+    type ReadingMode,
+} from "../../../shared/types";
 import { errorMessage } from "../../api/api";
-import { articlePagesQuery, articleQuery, readerKeys } from "../../api/query";
+import {
+    articleLibrary,
+    articlePagesQuery,
+    articleQuery,
+    expiredArticlePage,
+    readerKeys,
+} from "../../api/query";
 import type { AppRouteController } from "../../app/route";
 import { useDelayedPending } from "../../ui/loading";
-import { reconcileArticleStates } from "./article-state";
 import {
     articlesWithContextReturn,
     type ContextArticleReturn,
@@ -28,9 +30,9 @@ import {
 import { counterMutationsForFeed } from "./reader-data";
 import {
     appendUnseenArticles,
-    articleMatchesState,
     firstUnseenArticlePage,
     readerPageQuery,
+    retainReadingPosition,
 } from "./reader-state";
 
 // A detail request has no feed filter. Keep the menu and rule explanation
@@ -64,40 +66,7 @@ function withSubscription(article: Article, listed: Article): Article {
     };
 }
 
-export interface ArticleQueueController {
-    loadMoreError: boolean;
-    queueReady: boolean;
-    readingMode: ReadingMode;
-    articles: Article[];
-    setArticles: Dispatch<SetStateAction<Article[]>>;
-    getArticles: () => Article[];
-    loading: boolean;
-    showLoading: boolean;
-    loadedReaderRoute: ReaderRoute | null;
-    loadingMore: boolean;
-    error: string | null;
-    nextCursor: string | null;
-    activeArticleId: number | null;
-    activeArticle: Article | null;
-    activeArticleIndex: number;
-    expandedKeyboardTargetId: number | null;
-    queryRevision: number;
-    fullContentLoadedIds: React.RefObject<Set<number>>;
-    openingArticleIds: React.RefObject<Set<number>>;
-    loadArticles: () => Promise<void>;
-    refreshQueue: () => Promise<void>;
-    loadOlderArticles: () => Promise<Article[]>;
-    selectArticle: (articleId: number, keyboardTarget?: boolean) => void;
-    clearKeyboardTarget: () => void;
-    mergeArticle: (article: Article) => void;
-    preserveContextArticle: (
-        article: Article,
-        articleIndex: number,
-        returnRoute: ReaderRoute,
-    ) => void;
-    invalidate: () => void;
-    retryRoutedArticle: () => void;
-}
+export type ArticleQueueController = ReturnType<typeof useArticleQueue>;
 
 // An article opened by link loads before its list; the list then loads around that article
 // until the reader returns to it.
@@ -122,7 +91,7 @@ export function useArticleQueue({
     readingMode,
     onReadingModeChange,
     showToast,
-}: ArticleQueueOptions): ArticleQueueController {
+}: ArticleQueueOptions) {
     const client = useQueryClient();
     const [reloadRevision, setReloadRevision] = useState(0);
     const reconciliationRevision = mutationRevision + reloadRevision;
@@ -130,16 +99,17 @@ export function useArticleQueue({
         queryKey: readerKeys.queue,
         initialData: [] as Article[],
         queryFn: skipToken,
+        // The queue already reuses unchanged rows and prepared bodies.
+        structuralSharing: false,
     });
+    const library = articleLibrary(client);
     const getArticles = useCallback(
         () => client.getQueryData<Article[]>(readerKeys.queue) ?? [],
         [client],
     );
-    const setArticles: Dispatch<SetStateAction<Article[]>> = useCallback(
-        (update) => {
-            client.setQueryData<Article[]>(readerKeys.queue, (current = []) =>
-                typeof update === "function" ? update(current) : update,
-            );
+    const setArticles = useCallback(
+        (rows: Article[]) => {
+            client.setQueryData(readerKeys.queue, rows);
         },
         [client],
     );
@@ -176,7 +146,7 @@ export function useArticleQueue({
     const previousRouteKind = useRef(route.route.kind);
 
     const request = readerPageQuery(route.readerRoute, readingMode, anchor);
-    const grouped = request.groupBy === "feed" && request.feedId === undefined;
+    const grouped = groupsByFeed(request);
     const changingCounters =
         useIsMutating(
             counterMutationsForFeed(
@@ -203,24 +173,28 @@ export function useArticleQueue({
 
     // The list and the body are fetched separately. A publisher can correct
     // the story between those requests, in either response order.
-    const acceptDetail = useCallback(
-        (article: Article) => {
-            const current = getArticles().find(
-                (item) => item.id === article.id,
-            );
-            if (
-                !current ||
-                current.contentRevision <= article.contentRevision
-            ) {
-                return true;
+    const mergeArticle = useCallback(
+        (detail: Article, opening = false) => {
+            const rows = getArticles();
+            const index = rows.findIndex(({ id }) => id === detail.id);
+            const listed = rows[index];
+            if (listed && listed.contentRevision > detail.contentRevision) {
+                void client.invalidateQueries(
+                    { queryKey: readerKeys.article(detail.id) },
+                    { cancelRefetch: false },
+                );
+                return false;
             }
-            void client.invalidateQueries(
-                { queryKey: readerKeys.article(article.id) },
-                { cancelRefetch: false },
-            );
-            return false;
+            const article = library.current(detail);
+            fullContentLoadedIds.current.add(article.id);
+            if (listed) {
+                setArticles(rows.with(index, detailInQueue(article, listed)));
+            } else if (opening) {
+                setArticles([article, ...rows]);
+            }
+            return true;
         },
-        [client, getArticles],
+        [client, getArticles, library, setArticles],
     );
 
     useLayoutEffect(() => {
@@ -231,22 +205,11 @@ export function useArticleQueue({
             changingCounters ||
             (appliedDetail.current === article &&
                 fullContentLoadedIds.current.has(article.id)) ||
-            !acceptDetail(article)
+            !mergeArticle(article, true)
         ) {
             return;
         }
         appliedDetail.current = article;
-        fullContentLoadedIds.current.add(article.id);
-        reconcileArticleStates(client, [article]);
-        setArticles((current) =>
-            current.some((item) => item.id === article.id)
-                ? current.map((item) =>
-                      item.id === article.id
-                          ? detailInQueue(article, item)
-                          : item,
-                  )
-                : [article, ...current],
-        );
         if (listAnchor.phase !== "awaiting-article") {
             return;
         }
@@ -270,15 +233,13 @@ export function useArticleQueue({
             articleId: listAnchor.articleId,
         });
     }, [
-        acceptDetail,
+        mergeArticle,
         detail.data,
         route.routedArticleId,
         listAnchor,
         changingCounters,
         route.articleContext,
         route.setArticleContext,
-        client,
-        setArticles,
     ]);
 
     useLayoutEffect(() => {
@@ -298,10 +259,14 @@ export function useArticleQueue({
         if (grouped) {
             // The open article may have been outside its feed's latest pair.
             applied.current = null;
+        } else if (applied.current) {
+            // Back filters immediately. Recheck the same pages after any
+            // pending edits settle, including edits that failed.
+            applied.current.data = undefined;
         }
         const target = contextReturn.current;
-        setArticles((current) =>
-            current.filter(
+        setArticles(
+            getArticles().filter(
                 (article) =>
                     article.id === target?.article.id ||
                     articleMatchesState(article, route.readerRoute.state),
@@ -312,6 +277,7 @@ export function useArticleQueue({
         route.routedArticleId,
         route.readerRoute.state,
         grouped,
+        getArticles,
         setArticles,
     ]);
 
@@ -336,86 +302,71 @@ export function useArticleQueue({
         if (reconcile && (pages.isFetching || pages.isStale)) {
             return;
         }
-        const candidates = appendUnseenArticles(
-            [],
-            pages.data.pages.flatMap((page) => page.articles),
-        ).articles;
         const target = contextReturn.current;
         const returnTarget =
             target &&
             appRoutePath(target.route) === appRoutePath(route.readerRoute)
                 ? target
                 : null;
-        reconcileArticleStates(client, candidates);
         const current = getArticles();
+        const live = sameQueue && !reconcile;
         // A grouped delivery replaces whole pairs in feed order. Keep locally
         // marked rows in place while they still belong to the delivered pair.
-        const visibleIds =
-            grouped && sameQueue && !reconcile
-                ? new Set(current.map((article) => article.id))
-                : null;
-        const matchingCandidates = candidates.filter(
-            (article) =>
-                visibleIds?.has(article.id) ||
-                articleMatchesState(article, route.readerRoute.state),
-        );
+        const visibleIds = grouped && live ? new Set<number>() : null;
+        const prepared = new Map<number, Article>();
+        for (const article of current) {
+            visibleIds?.add(article.id);
+            if (fullContentLoadedIds.current.has(article.id)) {
+                prepared.set(article.id, article);
+            }
+        }
+        // A snapshot contains each article once. Use live flags for the
+        // filter, including for a list opened from the cache.
+        const { state } = route.readerRoute;
+        const delivered = new Map<number, Article>();
+        let next: Article[] = [];
+        for (const page of pages.data.pages) {
+            for (const row of page.articles) {
+                const article = library.current(row);
+                delivered.set(article.id, article);
+                if (
+                    visibleIds?.has(article.id) ||
+                    articleMatchesState(article, state)
+                ) {
+                    next.push(prepared.get(article.id) ?? article);
+                }
+            }
+        }
         // The next matching headline is outside the cached pair after a read.
         if (
             grouped &&
             !sameQueue &&
             anchor === null &&
-            matchingCandidates.length < candidates.length
+            next.length < delivered.size
         ) {
             void refetchPages({ cancelRefetch: false });
         }
-        const prepared = new Map(
-            current
-                .filter((article) =>
-                    fullContentLoadedIds.current.has(article.id),
-                )
-                .map((article) => [article.id, article]),
-        );
-        // Background deliveries retain the reading queue; explicit changes
-        // apply its new contents and order.
-        const reading =
-            !reconcile && (route.routedArticleId !== null || sameQueue);
-        const delivered = new Map(
-            candidates.map((article) => [article.id, article]),
-        );
-        // Newer deliveries can push loaded articles past the refreshed pages without changing them.
-        const refreshedThrough =
-            pages.data.pages.at(-1)?.nextCursor === null
-                ? current.length
-                : current.findLastIndex((article) => delivered.has(article.id));
-        // Articles another reader moved out of this view leave it; this
-        // reader's own changes keep their place.
-        const retained = sameQueue
-            ? current.filter((article, index) => {
-                  if (delivered.has(article.id) || index > refreshedThrough) {
-                      return true;
-                  }
-                  if (route.readerRoute.state === "hidden") {
-                      return article.id === route.routedArticleId;
-                  }
-                  return (
-                      article.id === activeArticleId ||
-                      !articleMatchesState(article, route.readerRoute.state)
-                  );
-              })
-            : current;
-        let next =
-            !grouped && reading && (sameQueue || anchor === null)
-                ? appendUnseenArticles(retained, matchingCandidates).articles
-                : matchingCandidates.map((article) => {
-                      const complete = prepared.get(article.id);
-                      return complete
-                          ? {
-                                ...complete,
-                                isRead: article.isRead,
-                                isSaved: article.isSaved,
-                            }
-                          : article;
-                  });
+        // A grouped delivery or an explicit change takes the server order.
+        // Otherwise new stories join the end of the current reading sequence.
+        const keepOrder =
+            !grouped &&
+            !reconcile &&
+            (sameQueue || (route.routedArticleId !== null && anchor === null));
+        if (keepOrder) {
+            const retained = live
+                ? retainReadingPosition(
+                      current,
+                      delivered,
+                      pages.hasNextPage,
+                      pages.data.pages[0]?.removedIds,
+                      state,
+                      state === "hidden"
+                          ? route.routedArticleId
+                          : activeArticleId,
+                  )
+                : current;
+            next = appendUnseenArticles(retained, next);
+        }
         next = articlesWithContextReturn(next, returnTarget);
         if (detail.data && route.routedArticleId === detail.data.id) {
             next = articlesWithContextReturn(next, {
@@ -425,32 +376,27 @@ export function useArticleQueue({
                 ),
             });
         }
-        // A corrected story keeps its place, but its previous body is no longer valid.
-        next = next.map((article) => {
-            const fresh = delivered.get(article.id);
-            if (!fresh) {
-                return article;
+        // A corrected story keeps its place. Only reuse a body if it is
+        // still current, including when returning from another route.
+        const ready = new Set<number>();
+        next = next.map((row) => {
+            const fresh = delivered.get(row.id);
+            const article =
+                fresh && fresh.contentRevision > row.contentRevision
+                    ? fresh
+                    : library.current(row);
+            if (
+                readingMode === "expanded" ||
+                prepared.get(article.id)?.contentRevision ===
+                    article.contentRevision ||
+                (article.id === detail.data?.id &&
+                    detail.data.contentRevision === article.contentRevision)
+            ) {
+                ready.add(article.id);
             }
-            if (fresh.contentRevision > article.contentRevision) {
-                return fresh;
-            }
-            return withSubscription(article, fresh);
+            return fresh ? withSubscription(article, fresh) : article;
         });
-        // A returning feed can contain fresh summaries for previously opened
-        // articles. Only the bodies carried into this queue are ready to show.
-        fullContentLoadedIds.current = new Set(
-            next
-                .filter(
-                    (article) =>
-                        readingMode === "expanded" ||
-                        prepared.get(article.id)?.contentRevision ===
-                            article.contentRevision ||
-                        (article.id === detail.data?.id &&
-                            detail.data.contentRevision ===
-                                article.contentRevision),
-                )
-                .map((article) => article.id),
-        );
+        fullContentLoadedIds.current = ready;
         applied.current = {
             key: requestKey,
             data: pages.data,
@@ -483,9 +429,11 @@ export function useArticleQueue({
     }, [
         pages.data,
         pages.dataUpdatedAt,
+        pages.hasNextPage,
         pages.isFetching,
         pages.isStale,
         refetchPages,
+        library,
         reconciliationRevision,
         activeArticleId,
         anchor,
@@ -498,7 +446,6 @@ export function useArticleQueue({
         detail.data,
         changingCounters,
         setArticles,
-        client,
         getArticles,
     ]);
 
@@ -523,71 +470,66 @@ export function useArticleQueue({
         showToast,
     ]);
 
-    const pendingPage = useRef<{
-        key: string;
-        promise: Promise<Article[]>;
-    } | null>(null);
-    const loadOlderArticles = useCallback((): Promise<Article[]> => {
-        if (pendingPage.current?.key === requestKey) {
-            return pendingPage.current.promise;
-        }
-        const cursor = pages.data?.pages.at(-1)?.nextCursor;
-        if (!cursor || pages.isFetching) {
-            return Promise.resolve([]);
-        }
-        const promise = (async () => {
-            const before = getArticles();
-            try {
-                const { appended } = await firstUnseenArticlePage(
-                    before,
-                    cursor,
-                    async () => {
-                        if (latestRequestKey.current !== requestKey) {
-                            return;
-                        }
-                        const result = await pages.fetchNextPage({
-                            cancelRefetch: false,
-                            throwOnError: true,
-                        });
-                        return {
-                            candidates:
-                                result.data?.pages
-                                    .flatMap((page) => page.articles)
-                                    .filter((article) =>
-                                        articleMatchesState(
-                                            article,
-                                            route.readerRoute.state,
-                                        ),
-                                    ) ?? [],
-                            nextCursor:
-                                result.data?.pages.at(-1)?.nextCursor ?? null,
-                        };
-                    },
-                );
-                if (latestRequestKey.current !== requestKey) {
-                    return [];
-                }
-                setArticles(
-                    (current) =>
-                        appendUnseenArticles(current, appended).articles,
-                );
-                return appended;
-            } catch (error) {
-                showToast(
-                    `Could not load more articles: ${errorMessage(error)}`,
-                );
+    const nextCursor = pages.data?.pages.at(-1)?.nextCursor ?? null;
+    const loadMoreArticles = useCallback(async (): Promise<Article[]> => {
+        // Scrolling and Next can request the same page. Share that download.
+        const options = { cancelRefetch: false, throwOnError: true };
+        const download = async (cursor: string | null) => {
+            if (latestRequestKey.current !== requestKey) {
+                return;
+            }
+            const page = cursor
+                ? await pages.fetchNextPage({ cancelRefetch: false })
+                : null;
+            if (latestRequestKey.current !== requestKey) {
+                return;
+            }
+            // Reopen the loaded window if the server reclaimed its snapshot.
+            const result =
+                !page || expiredArticlePage(page.error)
+                    ? await pages.refetch(options)
+                    : page;
+            if (result.isError) {
+                throw result.error;
+            }
+            if (latestRequestKey.current !== requestKey || !result.data) {
+                return;
+            }
+            // Next may join a refresh already started by a server event.
+            const refresh = !cursor || result.data.pageParams.at(-1) !== cursor;
+            const last = result.data.pages.at(-1);
+            const candidates = refresh
+                ? result.data.pages.flatMap((page) => page.articles)
+                : (last?.articles ?? []);
+            return {
+                articles: candidates
+                    .map(library.current)
+                    .filter((article) =>
+                        articleMatchesState(article, route.readerRoute.state),
+                    ),
+                nextCursor: last?.nextCursor ?? null,
+            };
+        };
+        try {
+            // At the end, check for new deliveries even if an event was missed.
+            const { articles: appended } = await firstUnseenArticlePage(
+                getArticles(),
+                nextCursor,
+                download,
+            );
+            if (latestRequestKey.current !== requestKey) {
                 return [];
             }
-        })();
-        pendingPage.current = { key: requestKey, promise };
-        void promise.finally(() => {
-            if (pendingPage.current?.promise === promise) {
-                pendingPage.current = null;
-            }
-        });
-        return promise;
+            setArticles(appendUnseenArticles(getArticles(), appended));
+            return appended;
+        } catch (error) {
+            showToast(`Could not load more articles: ${errorMessage(error)}`);
+            return [];
+        }
     }, [
         getArticles,
+        nextCursor,
+        library,
         pages,
         requestKey,
         route.readerRoute.state,
@@ -599,61 +541,6 @@ export function useArticleQueue({
         await client.invalidateQueries({ queryKey: readerKeys.lists });
         setReloadRevision((revision) => revision + 1);
     }, [client]);
-    const refreshQueue = useCallback(async () => {
-        try {
-            const result = await pages.refetch({
-                cancelRefetch: false,
-                throwOnError: true,
-            });
-            if (latestRequestKey.current !== requestKey) {
-                return;
-            }
-            const candidates =
-                result.data?.pages.flatMap((page) => page.articles) ?? [];
-            reconcileArticleStates(client, candidates);
-            setArticles(
-                (current) =>
-                    appendUnseenArticles(
-                        current,
-                        candidates.filter((article) =>
-                            articleMatchesState(
-                                article,
-                                route.readerRoute.state,
-                            ),
-                        ),
-                    ).articles,
-            );
-        } catch (error) {
-            showToast(`Could not load more articles: ${errorMessage(error)}`);
-        }
-    }, [
-        client,
-        pages,
-        requestKey,
-        route.readerRoute.state,
-        setArticles,
-        showToast,
-    ]);
-    const mergeArticle = useCallback(
-        (updated: Article) => {
-            if (!acceptDetail(updated)) {
-                return;
-            }
-            fullContentLoadedIds.current.add(updated.id);
-            setArticles((current) =>
-                current.map((article) =>
-                    article.id === updated.id
-                        ? {
-                              ...detailInQueue(updated, article),
-                              isRead: article.isRead,
-                              isSaved: article.isSaved,
-                          }
-                        : article,
-                ),
-            );
-        },
-        [acceptDetail, setArticles],
-    );
     const selectArticle = useCallback((id: number, keyboardTarget = false) => {
         setActiveArticleId(id);
         setExpandedKeyboardTargetId(keyboardTarget ? id : null);
@@ -688,7 +575,6 @@ export function useArticleQueue({
             pages.data !== undefined && applied.current?.key === requestKey,
         readingMode: displayedReadingMode,
         articles,
-        setArticles,
         getArticles,
         loading,
         showLoading: loading && (route.route.kind !== "reader" || showLoading),
@@ -696,7 +582,7 @@ export function useArticleQueue({
         loadingMore:
             pages.isFetchingNextPage || (articleReady && pages.isPending),
         error,
-        nextCursor: pages.data?.pages.at(-1)?.nextCursor ?? null,
+        nextCursor,
         activeArticleId,
         activeArticle: articles[activeArticleIndex] ?? null,
         activeArticleIndex,
@@ -705,12 +591,15 @@ export function useArticleQueue({
         fullContentLoadedIds,
         openingArticleIds,
         loadArticles,
-        refreshQueue,
-        loadOlderArticles,
+        loadMoreArticles,
         selectArticle,
         clearKeyboardTarget: () => setExpandedKeyboardTargetId(null),
         mergeArticle,
-        preserveContextArticle: (article, index, returnRoute) => {
+        preserveContextArticle: (
+            article: Article,
+            index: number,
+            returnRoute: ReaderRoute,
+        ) => {
             contextReturn.current = { article, index, route: returnRoute };
         },
         invalidate: () => {

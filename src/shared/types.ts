@@ -1,3 +1,13 @@
+import type { ArticleFilters, ArticleQuery } from "./api/inputs.js";
+
+export type {
+    ArticleContinuation,
+    ArticleFilters,
+    ArticleListRequest,
+    ArticlePageRequest,
+    ArticleQuery,
+} from "./api/inputs.js";
+
 export type RegistrationMode = "closed" | "invite" | "open";
 
 export interface InvitationSummary {
@@ -19,7 +29,7 @@ export interface InvitationOverview {
     invitations: InvitationSummary[];
 }
 
-export type ArticleState = "all" | "unread" | "read" | "saved" | "hidden";
+export type ArticleState = ArticleFilters["state"];
 export const ARTICLE_SEARCH_MAX_LENGTH = 300;
 export const ARTICLE_ORDERINGS = ["chronological", "balanced"] as const;
 export type ArticleOrdering = (typeof ARTICLE_ORDERINGS)[number];
@@ -59,6 +69,7 @@ export interface AiRequestCredential {
 }
 export type AiFeature = "article_summary";
 export type AiArticleSourceKind = "full" | "feed" | "excerpt";
+export const MARK_READ_BATCH_SIZE = 1_000;
 export const MARK_READ_AGE_DAYS = [1, 2, 3, 7, 14] as const;
 export type MarkReadAgeDays = (typeof MARK_READ_AGE_DAYS)[number];
 export const MARK_READ_COUNT_CHANGED =
@@ -394,19 +405,34 @@ export interface BootstrapData {
     };
 }
 
-export interface ArticleFilters {
-    state: ArticleState;
-    feedId?: number;
-    folderId?: number;
-    search?: string;
+export function articleMatchesState(
+    article: Article,
+    state: ArticleState,
+): boolean {
+    if (state === "hidden") {
+        return Boolean(article.hiddenByRuleIds);
+    }
+    if (state === "unread") {
+        return !article.isRead;
+    }
+    if (state === "read") {
+        return article.isRead;
+    }
+    if (state === "saved") {
+        return article.isSaved;
+    }
+    return true;
 }
 
-export interface ArticleQuery extends ArticleFilters {
-    groupBy?: "feed";
-    limit?: number;
-    cursor?: string;
-    anchorId?: number;
-    includeContent?: boolean;
+export const MAX_ARTICLE_PAGE_SIZE = 500;
+
+// Opening a single feed in Grouped view shows its complete reading queue.
+export function groupsByFeed({ groupBy, feedId }: ArticleQuery) {
+    return groupBy === "feed" && feedId === undefined;
+}
+
+export function articlePageSize({ limit = 200 }: ArticleQuery) {
+    return Math.max(1, Math.min(limit, MAX_ARTICLE_PAGE_SIZE));
 }
 
 export interface OlderArticleQuery extends ArticleFilters {
@@ -417,6 +443,9 @@ export interface ArticlePage {
     articles: Article[];
     nextCursor: string | null;
     anchorIndex: number | null;
+    // The first page can distinguish removals from stories pushed past the loaded window.
+    snapshotId?: string;
+    removedIds?: number[];
 }
 
 export interface ImportResult {

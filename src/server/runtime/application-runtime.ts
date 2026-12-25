@@ -122,7 +122,10 @@ export function createApplicationRuntime({
         start(): void {
             database.auth.pruneInvitationHistory();
             retentionTimer = setInterval(
-                () => database.auth.pruneInvitationHistory(),
+                () => {
+                    database.auth.pruneInvitationHistory();
+                    database.articles.snapshots.prune();
+                },
                 60 * 60 * 1_000,
             );
             retentionTimer.unref();

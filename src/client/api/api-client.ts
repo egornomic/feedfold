@@ -12,7 +12,7 @@ import type {
     AiArticleSourceKind,
     AiFeature,
     AiProvider,
-    ArticleQuery,
+    ArticlePageRequest,
     ImportResult,
     Rule,
     SessionUser,
@@ -25,7 +25,10 @@ import type {
     RuleInput,
 } from "./api-contract.js";
 
-export type ReaderDataInvalidation = "connected" | "change";
+export type ReaderDataInvalidation =
+    | "connected"
+    | "change"
+    | ApiInput<"updateArticleState">;
 
 export interface ApiRequestOptions {
     signal?: AbortSignal | null;
@@ -53,7 +56,7 @@ export function readerApi(request: ApiRuntime["request"]) {
         bootstrap: (signal?: AbortSignal) =>
             request("bootstrap", undefined, { signal: signal ?? null }),
 
-        articles: (query: ArticleQuery, signal?: AbortSignal) =>
+        articles: (query: ArticlePageRequest, signal?: AbortSignal) =>
             request("articles", query, { signal: signal ?? null }),
 
         article: (id: number, signal?: AbortSignal) =>
