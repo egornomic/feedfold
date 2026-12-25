@@ -67,9 +67,13 @@ export class FeedContentRepository {
                 sourceKind === "web" && article.publishedAt === null
                     ? existing.publishedAt
                     : article.publishedAt;
+            // A web selection supplies a listing excerpt. Editing that
+            // excerpt does not replace the article at the linked URL.
+            const feedChanged =
+                existing.feedContentHtml !== article.feedContentHtml;
             const resetExtraction =
                 existing.url !== article.url ||
-                existing.feedContentHtml !== article.feedContentHtml ||
+                (sourceKind === "published" && feedChanged) ||
                 (article.media != null && existing.extractionStatus !== "feed");
             const imageUrl =
                 !resetExtraction && existing.extractionStatus === "complete"
@@ -77,6 +81,7 @@ export class FeedContentRepository {
                     : article.imageUrl;
             const revisionChanged =
                 resetExtraction ||
+                feedChanged ||
                 existing.title !== article.title ||
                 existing.author !== article.author ||
                 existing.summary !== article.summary;
@@ -199,11 +204,19 @@ export class FeedContentRepository {
                 `INSERT INTO feed_articles (user_id,feed_id,article_id,delivered_at)
              SELECT @userId, @feedId, entry.article_id, @deliveredAt
              FROM source_entries entry
+             JOIN feed_sources ON feed_sources.id = entry.source_id
              JOIN articles ON articles.id = entry.article_id
              JOIN library_articles library ON library.article_id = entry.article_id AND library.user_id = @userId
              WHERE entry.source_id = @sourceId AND (@limit IS NULL OR entry.position < @limit)
                AND NOT EXISTS (SELECT 1 FROM ignored_feed_articles
                    WHERE feed_id = @feedId AND external_id = articles.external_id)
+               -- A repaired selection can revisit a saved link already delivered
+               -- under a different article ID. Keep the existing delivery.
+               AND (feed_sources.source_kind <> 'web' OR NOT EXISTS (
+                   SELECT 1 FROM articles previous
+                   CROSS JOIN feed_articles ON feed_articles.article_id = previous.id
+                   WHERE previous.url = articles.url AND feed_articles.feed_id = @feedId
+               ))
              ON CONFLICT DO NOTHING RETURNING article_id`,
             )
             .pluck()

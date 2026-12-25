@@ -231,10 +231,14 @@ describe("web feed persistence", () => {
 
         database.feeds.updateWebFeedSelection(1, feed.id, config(pageUrl, "article"), {
           ...parsed,
-          articles: [{ ...item, title: "Corrected" }, article("new", "Next", `${pageUrl}/next`)],
+          articles: [
+            article(item.externalId, "Corrected", item.url),
+            article("new", "Next", `${pageUrl}/next`),
+          ],
         });
         expect(database.articles.getArticle(1, story.id)).toMatchObject({
           title: shared ? "Original" : "Corrected",
+          summary: shared ? "Original summary" : "Corrected summary",
           feedId: feed.id,
           contentHtml: "<p>Full story</p>",
           isRead: true,
@@ -254,6 +258,30 @@ describe("web feed persistence", () => {
           feedId: null,
           contentHtml: "<p>Full story</p>",
           isSaved: true,
+        });
+
+        // A later subscription already has the same link when the reader
+        // switches back to the selection that supplied the bookmark.
+        const later = database.feeds.createWebFeed(1, {
+          ...input,
+          config: config(pageUrl, ".post"),
+        });
+        const [current] = database.articles.listArticlePage(1, { state: "all" }).articles;
+        if (!current) throw new Error("Missing current story");
+        database.feeds.updateWebFeedSelection(
+          1,
+          later.id,
+          shared ? input.config : config(pageUrl, "article"),
+          parsed,
+        );
+        expect(database.articles.listArticlePage(1, { state: "all" }).articles).toMatchObject([
+          { id: current.id, isRead: false, isSaved: false },
+        ]);
+        expect(database.articles.getArticle(1, story.id)).toMatchObject({
+          feedId: null,
+          isRead: true,
+          isSaved: true,
+          contentHtml: "<p>Full story</p>",
         });
         expect(database.connection.pragma("foreign_key_check")).toEqual([]);
       } finally {
