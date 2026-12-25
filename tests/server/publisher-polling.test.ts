@@ -34,7 +34,7 @@ async function publisher(handler: (path: string, response: ServerResponse) => vo
   return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, requests };
 }
 
-async function reader(webFeedService?: WebFeedService) {
+async function reader(webFeedService?: WebFeedService, maxPending?: number) {
   const directory = await mkdtemp(join(tmpdir(), "feedfold-polling-"));
   cleanups.push(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "feedfold.db");
@@ -49,6 +49,7 @@ async function reader(webFeedService?: WebFeedService) {
         fetch,
       ),
       1,
+      maxPending,
     );
   let refresh = service();
   cleanups.push(async () => {
@@ -131,7 +132,10 @@ describe("publisher-aware polling over HTTP", () => {
     expect(app.database.feeds.listFeeds(1)).toMatchObject([
       { title: "Replacement", totalCount: 2, refreshing: false },
     ]);
-    expect(app.database.feeds.getRefreshCandidates()).toMatchObject([{ etag: '"Replacement"' }]);
+    const active = app.database.feeds.getManualRefreshFeedIds(1);
+    expect(app.database.feeds.getRefreshCandidates(active)).toMatchObject([
+      { etag: '"Replacement"' },
+    ]);
     expect(app.database.articles.getArticle(1, saved.id)).toMatchObject({
       isSaved: true,
       isRead: true,
@@ -139,11 +143,27 @@ describe("publisher-aware polling over HTTP", () => {
     });
   });
 
+  it("fills the last queue slot with the publisher that has waited longest", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at(start);
+    const site = await publisher((_path, response) => response.end(rss()));
+    const app = await reader(undefined, 1);
+    const { feeds } = app.database;
+    const recent = feeds.createFeed(1, { feedUrl: `${site.origin}/recent` });
+    const overdue = feeds.createFeed(1, { feedUrl: `${site.origin}/overdue` });
+    await app.check([recent.id]);
+    at(start + 24 * 60 * minute);
+    const due = feeds.getDueFeedIds();
+    expect(due).toEqual([overdue.id, recent.id]);
+    await app.check(due, true);
+    expect(site.requests).toEqual(["/recent", "/overdue"]);
+  });
+
   it("fetches a shared source once when two workers request it at the same time", async () => {
     const site = await publisher((_path, response) => response.end(rss()));
     const app = await reader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
-    app.refresh.request([feed.id]);
+    expect(app.refresh.request([feed.id])).toEqual({ requested: 1, refreshingFeedIds: [feed.id] });
     const second = new AppDatabase(app.database.connection.name);
     cleanups.push(() => second.close());
     const worker = new FeedRefreshService(
@@ -151,7 +171,7 @@ describe("publisher-aware polling over HTTP", () => {
       new DefaultFeedSourceLoader((task) => task(), 2_000, undefined, fetch),
     );
     cleanups.push(() => worker.stop());
-    worker.request([feed.id]);
+    expect(worker.request([feed.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
     await Promise.all([app.refresh.waitForIdle(), worker.waitForIdle()]);
     expect(site.requests).toHaveLength(1);
     expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
@@ -240,7 +260,11 @@ describe("publisher-aware polling over HTTP", () => {
     const savedBy = first.user.id;
     const former = app.database.feeds.createFeed(savedBy, { feedUrl: site.origin });
     const active = app.database.feeds.createFeed(second.user.id, { feedUrl: site.origin });
-    await app.check([active.id]);
+    expect(app.refresh.request([active.id, former.id])).toEqual({
+      requested: 1,
+      refreshingFeedIds: [active.id, former.id],
+    });
+    await app.refresh.waitForIdle();
     const [article] = app.database.articles.listArticlePage(savedBy, {
       state: "all",
       search: title,

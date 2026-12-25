@@ -20,7 +20,6 @@ function publishSharedArticle(
   completeFeedRefresh(database.feeds, feedId, {
     httpStatus: 200,
     etag: null,
-    lastModified: null,
     parsed: {
       title: "Shared feed",
       siteUrl: null,
@@ -110,7 +109,7 @@ describe("shared feed sources", () => {
       usage: { inputTokens: 1, outputTokens: 1 },
     });
     expect(result).toBeNull();
-    expect(database.ai.getArticleAiSummary(current.userId, article.id)).toBeNull();
+    expect(database.articles.getArticle(current.userId, article.id)?.aiSummary).toBeNull();
   });
 
   it("fetches and stores a public feed once while keeping delivery state account-specific", async () => {
@@ -202,10 +201,10 @@ describe("shared feed sources", () => {
       text: "Second account summary",
       usage: { inputTokens: 1, outputTokens: 1 },
     });
-    expect(database.ai.getArticleAiSummary(firstUser.id, firstArticle.id)?.text).toBe(
+    expect(database.articles.getArticle(firstUser.id, firstArticle.id)?.aiSummary?.text).toBe(
       "First account summary",
     );
-    expect(database.ai.getArticleAiSummary(secondUser.id, firstArticle.id)?.text).toBe(
+    expect(database.articles.getArticle(secondUser.id, firstArticle.id)?.aiSummary?.text).toBe(
       "Second account summary",
     );
   });
@@ -315,7 +314,6 @@ describe("shared feed sources", () => {
     completeFeedRefresh(database.feeds, readingFeed.id, {
       httpStatus: 304,
       etag: null,
-      lastModified: null,
     });
 
     expect(database.feeds.getFeed(resumingUser.id, pausedFeed.id)).toMatchObject({ totalCount: 1 });
@@ -339,7 +337,6 @@ describe("shared feed sources", () => {
     completeFeedRefresh(database.feeds, fullFeed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Full account",
         siteUrl: null,
@@ -365,7 +362,6 @@ describe("shared feed sources", () => {
       completeFeedRefresh(database.feeds, deliveredFeed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: "Shared feed",
           siteUrl: null,
@@ -407,7 +403,6 @@ describe("shared feed sources", () => {
     completeFeedRefresh(database.feeds, blockedFeed.id, {
       httpStatus: 304,
       etag: null,
-      lastModified: null,
     });
     expect(database.feeds.getFeed(fullUser.id, blockedFeed.id)).toMatchObject({
       deliveryError: null,
@@ -430,7 +425,6 @@ describe("shared feed sources", () => {
     completeFeedRefresh(database.feeds, activeFeed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Shared feed",
         siteUrl: null,
@@ -460,7 +454,6 @@ describe("shared feed sources", () => {
     completeFeedRefresh(database.feeds, activeFeed.id, {
       httpStatus: 304,
       etag: null,
-      lastModified: null,
     });
     expect(
       database.articles.listArticlePage(pausedUser.id, { state: "all" }).articles,
@@ -480,7 +473,7 @@ describe("shared feed sources", () => {
       cleanups.push(() => database.close());
 
       const feedUrl = "https://publisher.example.test/archive.xml";
-      const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl });
+      const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl, title: "My archive" });
       const parsed = {
         title: "Shared archive",
         siteUrl: "https://publisher.example.test/",
@@ -501,12 +494,13 @@ describe("shared feed sources", () => {
       completeFeedRefresh(database.feeds, firstFeed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed,
       });
 
       const secondFeed = database.feeds.createFeed(secondUser.id, { feedUrl });
       expect(secondFeed.totalCount).toBe(10);
+      expect(secondFeed.title).toBe("Shared archive");
+      expect(database.feeds.getFeed(firstUser.id, firstFeed.id)?.title).toBe("My archive");
       const titles = (id: number) =>
         database.articles
           .listArticlePage(id, { state: "all" })
@@ -522,7 +516,6 @@ describe("shared feed sources", () => {
       completeFeedRefresh(database.feeds, firstFeed.id, {
         httpStatus: 304,
         etag: null,
-        lastModified: null,
       });
       expect(database.feeds.getFeed(secondUser.id, secondFeed.id)?.totalCount).toBe(10);
       expect(database.connection.prepare("SELECT COUNT(*) FROM articles").pluck().get()).toBe(12);
@@ -537,7 +530,6 @@ describe("shared feed sources", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: name,
           siteUrl: null,

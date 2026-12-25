@@ -1,9 +1,5 @@
 import type Sqlite from "better-sqlite3";
-import type {
-    ExtractionJob,
-    ExtractionOutcome,
-    ExtractionRecord,
-} from "../shared.js";
+import type { ExtractionJob, ExtractionOutcome } from "../shared.js";
 
 export class ExtractionRepository {
     constructor(
@@ -11,13 +7,14 @@ export class ExtractionRepository {
         private readonly workerId: number,
     ) {}
 
-    getPendingExtractions(limit = 100): ExtractionRecord[] {
+    getPendingExtractionIds(): number[] {
         return this.sqlite
-            .prepare<[number], ExtractionRecord>(
-                `SELECT id, url FROM articles WHERE extraction_status = 'pending'
-                 ORDER BY discovered_at LIMIT ?`,
+            .prepare<[], number>(
+                `SELECT id FROM articles WHERE extraction_status = 'pending'
+                 ORDER BY discovered_at LIMIT 100`,
             )
-            .all(limit);
+            .pluck()
+            .all();
     }
 
     // Only the worker that claimed this attempt can finish it. A publisher
@@ -40,8 +37,7 @@ export class ExtractionRepository {
                 .prepare(
                     `UPDATE articles
            SET extraction_status = 'pending', extraction_error = NULL
-           WHERE id = ? AND extraction_status != 'processing'
-             AND NOT (extraction_status = 'complete' AND content_html IS NOT NULL)
+           WHERE id = ? AND extraction_status IN ('feed', 'failed')
              AND EXISTS (
                SELECT 1 FROM library_articles
              WHERE library_articles.article_id = articles.id AND library_articles.user_id = ?
@@ -59,7 +55,7 @@ export class ExtractionRepository {
             .prepare(
                 `UPDATE articles
          SET content_html = ?, image_url = COALESCE(?, image_url), content_source = ?,
-             extraction_status = ?, extraction_error = ?,
+             extraction_status = ?, extraction_error = ?, extraction_worker = NULL,
              content_revision = content_revision +
                CASE WHEN ? = 'complete'
                           AND (content_html IS NOT ? OR content_source IS NOT ?)

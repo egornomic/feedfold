@@ -54,7 +54,6 @@ async function reader(path = ":memory:") {
       completeFeedRefresh(database.feeds, feedId, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: { title: "Search feed", siteUrl: null, articles },
       }),
     search: async (query: ArticleQuery, token = session.token) => {

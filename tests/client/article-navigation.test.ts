@@ -32,7 +32,6 @@ describe("reader navigation", () => {
       completeFeedRefresh(database.feeds, second.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: second.title,
           siteUrl: null,

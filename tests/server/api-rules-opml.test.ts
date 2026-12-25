@@ -65,7 +65,6 @@ describe("live API, OPML, and filtering rules", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: feed.title,
           siteUrl: null,
@@ -295,7 +294,6 @@ describe("live API, OPML, and filtering rules", () => {
     completeFeedRefresh(database.feeds, readerFeed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Reader copy",
         siteUrl: null,
@@ -391,7 +389,6 @@ describe("live API, OPML, and filtering rules", () => {
     completeFeedRefresh(database.feeds, readerFeed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Reader copy",
         siteUrl: null,

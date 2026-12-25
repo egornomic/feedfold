@@ -624,7 +624,6 @@ describe("service policy", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: "Quota feed",
             siteUrl: "https://publisher.example.test/",
@@ -652,7 +651,6 @@ describe("service policy", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 304,
           etag: null,
-          lastModified: null,
         }),
       ).toBe(true);
       expect(database.connection.prepare("SELECT COUNT(*) FROM feed_articles").pluck().get()).toBe(
@@ -671,7 +669,6 @@ describe("service policy", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: "News",
             siteUrl: null,
@@ -712,7 +709,6 @@ describe("service policy", () => {
         completeFeedRefresh(storageDatabase.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: "Large",
             siteUrl: null,

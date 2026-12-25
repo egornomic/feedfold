@@ -16,6 +16,7 @@ import { FeedRefreshService } from "../../src/server/features/refresh/service.js
 import type { ParsedFeed } from "../../src/server/features/shared.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { serverPolicy } from "../../src/server/service-policy.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -370,7 +371,7 @@ describe("feed refresh and full-text extraction", () => {
     await extraction.waitForIdle();
     expect(articleRequests).toBe(0);
     expect(missingRequests).toBe(0);
-    expect(database.extractions.getPendingExtractions()).toEqual([]);
+    expect(database.extractions.getPendingExtractionIds()).toEqual([]);
 
     const articles = database.articles.listArticlePage(TEST_USER_ID, {
       state: "all",
@@ -592,12 +593,10 @@ describe("feed refresh and full-text extraction", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
     });
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed,
     });
 
@@ -605,7 +604,7 @@ describe("feed refresh and full-text extraction", () => {
       .prepare("SELECT COUNT(*) AS count FROM articles WHERE extraction_status = 'feed'")
       .get() as { count: number };
     expect(count.count).toBe(125);
-    expect(database.extractions.getPendingExtractions()).toHaveLength(0);
+    expect(database.extractions.getPendingExtractionIds()).toHaveLength(0);
 
     const firstPage = database.articles.listArticlePage(TEST_USER_ID, { state: "all", limit: 100 });
     expect(firstPage.articles).toHaveLength(100);
@@ -679,7 +678,6 @@ describe("feed refresh and full-text extraction", () => {
       completeFeedRefresh(database.feeds, feedId, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: { title: "Feed", siteUrl: "https://example.test", articles },
       });
     const sourceFeed = database.feeds.createFeed(reader.id, {
@@ -798,7 +796,6 @@ describe("feed refresh and full-text extraction", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: { title: "Feed", siteUrl: "https://example.test", articles: [parsedArticle] },
     });
     const articleId = database.articles.listArticlePage(TEST_USER_ID, { state: "all" }).articles[0]
@@ -818,7 +815,6 @@ describe("feed refresh and full-text extraction", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Feed",
         siteUrl: "https://example.test",
@@ -855,7 +851,6 @@ describe("feed refresh and full-text extraction", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: { title: "Feed", siteUrl: "https://example.test", articles: [article] },
       });
       const articleId = database.articles.listArticlePage(TEST_USER_ID, { state: "all" })
@@ -868,7 +863,6 @@ describe("feed refresh and full-text extraction", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: "Feed",
           siteUrl: "https://example.test",
@@ -932,7 +926,6 @@ describe("feed refresh and full-text extraction", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Video feed",
         siteUrl: "https://www.youtube.com/channel/UCexample",
@@ -984,7 +977,7 @@ describe("feed refresh and full-text extraction", () => {
     ).toEqual(["Regular upload"]);
   });
 
-  it("prioritizes an explicitly loaded article ahead of queued requests", async () => {
+  it("prioritizes an opened article and charges only once while its download is queued", async () => {
     let releaseFirst: (() => void) | undefined;
     let reportFirstStarted: (() => void) | undefined;
     const firstStarted = new Promise<void>((resolve) => {
@@ -1010,7 +1003,7 @@ describe("feed refresh and full-text extraction", () => {
       response.end(articleBody);
     });
     const baseUrl = await listen(server);
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(":memory:", 30, serverPolicy({ articleExtractionsPerDay: 3 }));
     const extraction = new ExtractionQueue(database.extractions, 1, 2_000, fetch);
     const refresh = new FeedRefreshService(
       database.feeds,
@@ -1047,7 +1040,6 @@ describe("feed refresh and full-text extraction", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Priority",
         siteUrl: baseUrl,
@@ -1076,8 +1068,6 @@ describe("feed refresh and full-text extraction", () => {
     expect(database.extractions.requestExtraction(TEST_USER_ID, firstId)).toBe(true);
     extraction.prioritize(firstId);
     await firstStarted;
-    expect(database.extractions.requestExtraction(TEST_USER_ID, secondId)).toBe(true);
-    extraction.prioritize(secondId);
 
     const login = await app.inject({
       method: "POST",
@@ -1086,13 +1076,15 @@ describe("feed refresh and full-text extraction", () => {
     });
     const setCookie = login.headers["set-cookie"];
     const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
-    const response = await app.inject({
-      method: "POST",
-      url: `/api/articles/${openedId}/extract`,
-      headers: { cookie: cookie ?? "" },
-    });
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ id: openedId, extractionStatus: "pending" });
+    for (const id of [openedId, secondId, openedId]) {
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/articles/${id}/extract`,
+        headers: { cookie: cookie ?? "" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ id, extractionStatus: "pending" });
+    }
     releaseFirst?.();
     await extraction.waitForIdle();
 

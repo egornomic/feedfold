@@ -37,24 +37,24 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
     title: "Collected essays",
     feedUrl: "https://essays.example.test/feed",
   });
+  const essay = (title: string) => ({
+    externalId: title,
+    title,
+    url: null,
+    author: "Writer",
+    publishedAt: null,
+    summary: title,
+    imageUrl: null,
+    feedContentHtml: `<p>${title} in full.</p>`,
+  });
   const parsed = {
     title: feed.title,
     siteUrl: null,
-    articles: ["First essay", "Second essay"].map((title) => ({
-      externalId: title,
-      title,
-      url: null,
-      author: "Writer",
-      publishedAt: null,
-      summary: title,
-      imageUrl: null,
-      feedContentHtml: `<p>${title} in full.</p>`,
-    })),
+    articles: ["First essay", "Second essay"].map(essay),
   };
   completeFeedRefresh(database.feeds, feed.id, {
     httpStatus: 200,
     etag: null,
-    lastModified: null,
     parsed,
   });
   const articles = ((await (await request("/api/articles?state=all")).json()) as ArticlePage)
@@ -71,6 +71,14 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
     feed,
     articles,
     request,
+    deliverAnotherArticle(feedId: number) {
+      completeFeedRefresh(database.feeds, feedId, {
+        httpStatus: 200,
+        etag: null,
+        parsed: { ...parsed, articles: [essay("Third essay")] },
+      });
+      return database.feeds.getFeed(reader.user.id, feedId);
+    },
     saved: async () =>
       (
         (await (
@@ -138,7 +146,6 @@ describe("account-owned Saved", () => {
     completeFeedRefresh(database.feeds, paused.id, {
       httpStatus: 304,
       etag: null,
-      lastModified: null,
     });
     const response = await request("/api/articles?state=all", "GET", undefined, stranger.token);
     expect((await response.json()).articles).toMatchObject(
@@ -178,10 +185,8 @@ describe("account-owned Saved", () => {
   });
 
   it("adds a second subscription immediately, keeping manual choices, unique pages and folder counts", async () => {
-    const { database, reader, stranger, feed, request, articles } = await savedReader(
-      ":memory:",
-      serverPolicy({ articlesPerAccount: 2 }),
-    );
+    const { database, reader, stranger, feed, request, articles, deliverAnotherArticle } =
+      await savedReader(":memory:", serverPolicy({ articlesPerAccount: 2 }));
     const first = articles[0];
     if (!first) throw new Error("Missing first article");
     const userId = reader.user.id;
@@ -231,7 +236,10 @@ describe("account-owned Saved", () => {
       matchedCount: 2,
     });
     expect(database.rules.listRules(userId)).toMatchObject([{ matchedCount: 2 }]);
-    expect(() => database.quotas.assertAccountStorage(userId, 1)).toThrow("article limit");
+    expect(deliverAnotherArticle(feed.id)).toMatchObject({
+      totalCount: 2,
+      deliveryError: expect.stringContaining("article limit"),
+    });
     const queue = `/api/articles?state=all&folderId=${root.id}&limit=1`;
     const page = (await (await request(queue)).json()) as ArticlePage;
     const next = (await (
@@ -311,13 +319,13 @@ describe("account-owned Saved", () => {
     const job = database.extractions.claimExtraction(active.id);
     if (!job) throw new Error("Missing extraction request");
     database.feeds.deleteFeed(reader.user.id, feed.id);
-    expect(database.extractions.getPendingExtractions()).toMatchObject([{ id: queued.id }]);
+    expect(database.extractions.getPendingExtractionIds()).toEqual([queued.id]);
     for (const { id } of articles) {
       expect((await request(`/api/articles/${id}/state`, "PATCH", { isSaved: false })).status).toBe(
         200,
       );
     }
-    expect(database.extractions.getPendingExtractions()).toEqual([]);
+    expect(database.extractions.getPendingExtractionIds()).toEqual([]);
     database.extractions.completeExtraction(job, {
       contentHtml: "<p>Late</p>",
       contentSource: "article",
@@ -329,7 +337,6 @@ describe("account-owned Saved", () => {
     completeFeedRefresh(database.feeds, paused.id, {
       httpStatus: 304,
       etag: null,
-      lastModified: null,
     });
     for (const { id } of articles) {
       expect(database.articles.getArticle(stranger.user.id, id)).toMatchObject({
@@ -354,7 +361,6 @@ describe("account-owned Saved", () => {
     completeFeedRefresh(database.feeds, extra.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         ...parsed,
         articles: [{ ...sample, title: "Extra", feedContentHtml: "x".repeat(2048) }],
@@ -493,7 +499,6 @@ describe("account-owned Saved", () => {
           completeFeedRefresh(database.feeds, returnedFeed.id, {
             httpStatus: 200,
             etag: null,
-            lastModified: null,
             parsed,
           }),
         ).toBe(true);
@@ -516,7 +521,6 @@ describe("account-owned Saved", () => {
       completeFeedRefresh(database.feeds, otherFeed.id, {
         httpStatus: 304,
         etag: null,
-        lastModified: null,
       });
       const otherDetail = await request(
         `/api/articles/${readArticle.id}`,
@@ -619,7 +623,7 @@ describe("account-owned Saved", () => {
       counts: { saved: 2, all: 0, unread: 0 },
       feeds: [],
     });
-    expect(database.feeds.getRefreshCandidates()).toEqual([]);
+    expect(database.feeds.getRefreshCandidates([feed.id])).toEqual([]);
     const firstPage = (await (
       await request("/api/articles?state=saved&limit=1")
     ).json()) as ArticlePage;
@@ -853,7 +857,6 @@ describe("account-owned Saved", () => {
     completeFeedRefresh(database.feeds, shared.id, {
       httpStatus: 200,
       etag: '"v2"',
-      lastModified: null,
       parsed: {
         ...parsed,
         articles: [
@@ -881,7 +884,6 @@ describe("account-owned Saved", () => {
     completeFeedRefresh(database.feeds, shared.id, {
       httpStatus: 304,
       etag: null,
-      lastModified: null,
     });
     expect(database.feeds.getFeed(reader.user.id, returned.id)).toMatchObject({
       totalCount: 2,
@@ -901,12 +903,21 @@ describe("account-owned Saved", () => {
   });
 
   it("continues counting retained saves toward the account's storage limit", async () => {
-    const { database, reader, feed, request } = await savedReader(
+    const { database, reader, feed, request, articles, deliverAnotherArticle } = await savedReader(
       ":memory:",
       serverPolicy({ articlesPerAccount: 2 }),
     );
-    expect(() => database.quotas.assertAccountStorage(reader.user.id, 1)).toThrow("article limit");
+    const extra = database.feeds.createFeed(reader.user.id, {
+      feedUrl: "https://example.test/extra",
+    });
+    expect(deliverAnotherArticle(extra.id)?.deliveryError).toContain("article limit");
     expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);
-    expect(() => database.quotas.assertAccountStorage(reader.user.id, 1)).toThrow("article limit");
+    expect(deliverAnotherArticle(extra.id)?.deliveryError).toContain("article limit");
+    const [saved] = articles;
+    if (!saved) throw new Error("Missing saved article");
+    expect(
+      (await request(`/api/articles/${saved.id}/state`, "PATCH", { isSaved: false })).status,
+    ).toBe(200);
+    expect(deliverAnotherArticle(extra.id)).toMatchObject({ totalCount: 1, deliveryError: null });
   });
 });

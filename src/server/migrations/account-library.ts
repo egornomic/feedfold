@@ -8,7 +8,7 @@ const releaseArticle = `
     DELETE FROM articles WHERE id = OLD.article_id
       AND NOT EXISTS (SELECT 1 FROM source_entries WHERE article_id = OLD.article_id);
     -- A snapshot can outlive every reader who asked for full text.
-    UPDATE articles SET extraction_status = 'feed'
+    UPDATE articles SET extraction_status = 'feed', extraction_worker = NULL
       WHERE id = OLD.article_id AND extraction_status IN ('pending', 'processing');
   END;
 `;
@@ -22,7 +22,7 @@ const releaseSource = `
 // Paused subscriptions also need the complete response. After the last one
 // leaves, a new subscription starts a different refresh, even for the same URL.
 const endSubscription = `
-    UPDATE feed_sources SET refresh_id = NULL
+    UPDATE feed_sources SET refresh_id = NULL, refresh_worker = NULL
       WHERE id = OLD.source_id;
     DELETE FROM source_snapshots WHERE source_id = OLD.source_id;
     ${releaseSource}
@@ -105,10 +105,14 @@ export const accountLibrary = `
     DROP TABLE folders;
     ALTER TABLE new_folders RENAME TO folders;
 
+    CREATE TABLE background_workers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      expires_at INTEGER NOT NULL
+    );
+
     CREATE TABLE source_snapshots (
       source_id INTEGER PRIMARY KEY REFERENCES feed_sources(id) ON DELETE CASCADE,
-      etag TEXT,
-      last_modified TEXT
+      etag TEXT
     );
     CREATE TABLE source_entries (
       article_id INTEGER PRIMARY KEY,
@@ -117,11 +121,22 @@ export const accountLibrary = `
       FOREIGN KEY(source_id, article_id) REFERENCES articles(source_id, id) ON DELETE RESTRICT
     );
     CREATE INDEX source_entries_order_idx ON source_entries(source_id, position);
-    -- A partial response cannot validate a 304. Preserve the history and
-    -- require an unconditional fetch for just those sources.
+    -- A 304 used to count as a successful first fetch even when the source
+    -- still had its placeholder title and had never received a feed.
+    UPDATE feed_sources SET last_success_at = NULL
+      WHERE source_kind = 'published' AND last_success_at IS NOT NULL
+        AND updated_at = created_at AND title = feed_url
+        AND NOT EXISTS (SELECT 1 FROM articles WHERE source_id = feed_sources.id);
+    UPDATE feeds SET initialized_at = NULL
+      WHERE source_id IN (SELECT id FROM feed_sources WHERE last_success_at IS NULL);
+
+    -- Version 62 seeded lists from history. Only import complete responses
+    -- received since then. Library ownership preserves the reader's history.
     INSERT INTO source_snapshots
-      SELECT id, etag, last_modified FROM feed_sources
-      WHERE last_success_at IS NOT NULL AND NOT ${incompleteSnapshot}
+      SELECT id, etag FROM feed_sources
+      WHERE last_success_at IS NOT NULL
+        AND updated_at >= (SELECT applied_at FROM migrations WHERE version = 62)
+        AND NOT ${incompleteSnapshot}
         AND EXISTS (SELECT 1 FROM feeds WHERE source_id = feed_sources.id);
     INSERT INTO source_entries
       SELECT entry.value, feed_sources.id, entry.key FROM source_snapshots
@@ -133,9 +148,11 @@ export const accountLibrary = `
       feed_url TEXT NOT NULL,
       site_url TEXT,
       source_kind TEXT NOT NULL CHECK(source_kind IN ('published', 'web')),
-      source_config_key TEXT NOT NULL DEFAULT '',
+      web_config TEXT,
+      last_match_count INTEGER CHECK(last_match_count >= 0),
       title TEXT NOT NULL,
       refresh_id TEXT,
+      refresh_worker INTEGER,
       last_attempt_at TEXT,
       last_success_at TEXT,
       last_http_status INTEGER,
@@ -152,16 +169,25 @@ export const accountLibrary = `
       publisher_hints TEXT NOT NULL DEFAULT '{}',
       publisher_not_before TEXT,
       request_origin TEXT,
-      UNIQUE(source_kind, feed_url, source_config_key)
+      CHECK (
+        (source_kind = 'published' AND web_config IS NULL AND last_match_count IS NULL) OR
+        (source_kind = 'web' AND web_config IS NOT NULL AND json_valid(web_config) AND last_match_count IS NOT NULL)
+      )
     );
-    INSERT INTO new_sources SELECT id, feed_url, site_url, source_kind, source_config_key, title,
-      NULL, last_attempt_at, last_success_at, last_http_status, last_error, next_poll_at,
-      last_error_kind, created_at, updated_at, poll_interval_minutes, publisher_hints,
-      publisher_not_before, request_origin FROM feed_sources;
+    -- The saved selection is also the key for sharing a web feed. The old
+    -- key could still contain a threshold removed from the selection.
+    INSERT INTO new_sources SELECT id, feed_url, site_url, source_kind, config_json, last_match_count, title,
+      NULL, NULL, last_attempt_at, last_success_at, last_http_status, last_error, next_poll_at,
+      last_error_kind, feed_sources.created_at, feed_sources.updated_at, poll_interval_minutes, publisher_hints,
+      publisher_not_before, request_origin FROM feed_sources
+      LEFT JOIN source_web_feed_configs ON source_web_feed_configs.source_id = feed_sources.id;
+    DROP TABLE source_web_feed_configs;
     DROP TABLE feed_sources;
     ALTER TABLE new_sources RENAME TO feed_sources;
+    CREATE UNIQUE INDEX published_source_idx ON feed_sources(feed_url) WHERE source_kind = 'published';
+    CREATE INDEX web_source_idx ON feed_sources(feed_url) WHERE source_kind = 'web';
     CREATE INDEX feed_sources_due_idx ON feed_sources(next_poll_at) WHERE refresh_id IS NULL;
-    ALTER TABLE source_web_feed_configs DROP COLUMN selection_revision;
+    CREATE INDEX refreshing_sources_idx ON feed_sources(refresh_worker) WHERE refresh_id IS NOT NULL;
 
     CREATE TABLE new_feeds (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -260,6 +286,7 @@ export const accountLibrary = `
         CHECK(extraction_status IN ('pending', 'processing', 'complete', 'failed', 'feed')),
       extraction_error TEXT,
       extraction_attempt INTEGER NOT NULL DEFAULT 0,
+      extraction_worker INTEGER,
       image_url TEXT,
       media_json TEXT,
       content_revision INTEGER NOT NULL DEFAULT 1,
@@ -277,12 +304,13 @@ export const accountLibrary = `
     );
     INSERT INTO new_articles SELECT id, source_id, external_id, title, url, author, published_at,
       discovered_at, summary, feed_content_html, content_html, content_source, extraction_status,
-      extraction_error, 0, image_url, media_json, content_revision FROM articles;
+      extraction_error, 0, NULL, image_url, media_json, content_revision FROM articles;
     DROP TABLE articles;
     ALTER TABLE new_articles RENAME TO articles;
     -- Lists and storage checks need only these values, even for long article bodies.
     CREATE INDEX article_stats_idx ON articles(id, published_at, discovered_at, content_bytes, stored_bytes);
     CREATE INDEX extraction_queue_idx ON articles(discovered_at) WHERE extraction_status = 'pending';
+    CREATE INDEX processing_articles_idx ON articles(extraction_worker) WHERE extraction_status = 'processing';
     CREATE INDEX articles_url_idx ON articles(url) WHERE url IS NOT NULL;
     CREATE INDEX articles_title_idx ON articles(title) WHERE title <> '';
     ${articleSearchTriggers}
@@ -351,7 +379,6 @@ export const accountLibrary = `
     CREATE TABLE new_summaries (
       user_id INTEGER NOT NULL,
       article_id INTEGER NOT NULL,
-      source_revision INTEGER NOT NULL,
       prompt_version INTEGER NOT NULL,
       source_kind TEXT NOT NULL CHECK(source_kind IN ('full', 'feed', 'excerpt')),
       provider TEXT NOT NULL,
@@ -361,11 +388,14 @@ export const accountLibrary = `
       output_tokens INTEGER CHECK(output_tokens IS NULL OR output_tokens >= 0),
       generated_at TEXT NOT NULL,
       prompt_id TEXT,
-      PRIMARY KEY(user_id, article_id),
+      PRIMARY KEY(article_id, user_id),
       FOREIGN KEY(user_id, article_id) REFERENCES library_articles(user_id, article_id) ON DELETE CASCADE
     ) WITHOUT ROWID;
-    INSERT INTO new_summaries SELECT ai.* FROM article_ai_summaries ai
-      JOIN library_articles USING(user_id, article_id);
+    INSERT INTO new_summaries
+      SELECT user_id, article_id, prompt_version, source_kind, provider, model,
+             summary_text, input_tokens, output_tokens, generated_at, prompt_id
+      FROM article_ai_summaries ai JOIN library_articles USING(user_id, article_id)
+      JOIN articles ON articles.id = ai.article_id AND articles.content_revision = ai.source_revision;
     DROP TABLE article_ai_summaries;
     ALTER TABLE new_summaries RENAME TO article_ai_summaries;
 
@@ -374,7 +404,6 @@ export const accountLibrary = `
       article_id INTEGER NOT NULL,
       target_language TEXT NOT NULL COLLATE NOCASE,
       source_kind TEXT NOT NULL CHECK(source_kind IN ('full', 'feed', 'excerpt')),
-      source_revision INTEGER NOT NULL,
       prompt_version INTEGER NOT NULL,
       provider TEXT NOT NULL,
       model TEXT NOT NULL,
@@ -382,13 +411,24 @@ export const accountLibrary = `
       input_tokens INTEGER CHECK(input_tokens IS NULL OR input_tokens >= 0),
       output_tokens INTEGER CHECK(output_tokens IS NULL OR output_tokens >= 0),
       generated_at TEXT NOT NULL,
-      PRIMARY KEY(user_id, article_id, target_language, source_kind),
+      PRIMARY KEY(article_id, user_id, target_language, source_kind),
       FOREIGN KEY(user_id, article_id) REFERENCES library_articles(user_id, article_id) ON DELETE CASCADE
     ) WITHOUT ROWID;
-    INSERT INTO new_translations SELECT ai.* FROM article_ai_translations ai
-      JOIN library_articles USING(user_id, article_id);
+    INSERT INTO new_translations
+      SELECT user_id, article_id, target_language, source_kind, prompt_version, provider,
+             model, translation_html, input_tokens, output_tokens, generated_at
+      FROM article_ai_translations ai JOIN library_articles USING(user_id, article_id)
+      JOIN articles ON articles.id = ai.article_id AND articles.content_revision = ai.source_revision;
     DROP TABLE article_ai_translations;
     ALTER TABLE new_translations RENAME TO article_ai_translations;
+
+    -- A new revision invalidates every reader's results for this article.
+    CREATE TRIGGER invalidate_ai_results AFTER UPDATE OF content_revision ON articles
+    WHEN NEW.content_revision <> OLD.content_revision
+    BEGIN
+      DELETE FROM article_ai_summaries WHERE article_id = NEW.id;
+      DELETE FROM article_ai_translations WHERE article_id = NEW.id;
+    END;
 
     -- Discard old, undelivered history that no response or reader references.
     DELETE FROM articles

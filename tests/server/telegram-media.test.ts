@@ -47,7 +47,6 @@ describe("Telegram article media", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Example Channel",
         siteUrl: "https://t.me/Example_Channel",

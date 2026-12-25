@@ -18,7 +18,7 @@ export function readerFixture(path = "/articles/unread", count = 10) {
     title: "Reading queue",
     feedUrl: "https://example.test/reading.xml",
   });
-  const refresh = { httpStatus: 200, etag: null, lastModified: null };
+  const refresh = { httpStatus: 200, etag: null };
   completeFeedRefresh(database.feeds, feed.id, {
     ...refresh,
     parsed: { title: feed.title, siteUrl: null, articles: [] },

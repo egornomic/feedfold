@@ -268,7 +268,6 @@ describe("reader state", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: feed.title,
         siteUrl: null,
@@ -414,7 +413,6 @@ describe("reader state", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: feed.title,
           siteUrl: null,

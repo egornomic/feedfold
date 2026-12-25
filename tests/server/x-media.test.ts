@@ -143,7 +143,6 @@ describe("X article media", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: feed.title,
         siteUrl: "https://x.com/marclou",

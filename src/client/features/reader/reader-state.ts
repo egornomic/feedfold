@@ -274,20 +274,17 @@ export function invalidateArticleSummaries(
 }
 
 export interface ArticleCountChange {
-    article: Pick<
-        Article,
-        "feedId" | "folderId" | "memberships" | "hiddenByRuleIds"
-    >;
+    article: Pick<Article, "feedId" | "memberships" | "hiddenByRuleIds">;
     unreadDelta: number;
     savedDelta: number;
 }
 
 function adjustUnread<T extends { id: number; unreadCount: number }>(
     items: Map<number, T>,
-    id: number | null,
+    id: number,
     delta: number,
 ) {
-    const item = id === null ? undefined : items.get(id);
+    const item = items.get(id);
     if (item) {
         items.set(item.id, {
             ...item,

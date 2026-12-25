@@ -18,7 +18,7 @@ function heldLoader() {
       new Promise<LoadedFeedSource>((resolve) => {
         loads.push({
           feedUrl: feed.feedUrl,
-          finish: () => resolve({ httpStatus: 200, etag: null, lastModified: null }),
+          finish: () => resolve({ httpStatus: 200, etag: null }),
         });
       }),
   };

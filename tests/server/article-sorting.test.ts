@@ -140,7 +140,6 @@ describe("folder article sorting", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: feed.title,
           siteUrl: null,
@@ -188,7 +187,6 @@ describe("folder article sorting", () => {
       completeFeedRefresh(db.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: name,
           siteUrl: null,
@@ -358,7 +356,6 @@ describe("folder article sorting", () => {
       completeFeedRefresh(database.feeds, feedId, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title,
           siteUrl: null,

@@ -1,14 +1,10 @@
 import type Sqlite from "better-sqlite3";
 import type { QuotaService } from "../../quota.js";
 import type { RuleRepository } from "../rules/repository.js";
-import type {
-    ExtractionJob,
-    ExtractionOutcome,
-    ExtractionRecord,
-} from "../shared.js";
+import type { ExtractionJob, ExtractionOutcome } from "../shared.js";
 import type { ExtractionRepository } from "./repository.js";
 
-const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
+export const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
 
 export class ExtractionService {
     constructor(
@@ -18,8 +14,8 @@ export class ExtractionService {
         private readonly quotas: QuotaService,
     ) {}
 
-    getPendingExtractions(limit = 100): ExtractionRecord[] {
-        return this.repository.getPendingExtractions(limit);
+    getPendingExtractionIds(): number[] {
+        return this.repository.getPendingExtractionIds();
     }
 
     claimExtraction(id: number): ExtractionJob | undefined {
@@ -37,7 +33,6 @@ export class ExtractionService {
             // quota cannot veto an update to shared public content.
             this.quotas.assertAccountStorage(
                 userId,
-                0,
                 MAX_EXTRACTED_ARTICLE_BYTES,
             );
             this.quotas.assertGlobalStorage(MAX_EXTRACTED_ARTICLE_BYTES);

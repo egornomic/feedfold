@@ -647,17 +647,17 @@ describe("hosted account authentication", () => {
     database.connection
       .prepare(
         `INSERT INTO article_ai_summaries (
-           user_id, article_id, source_revision, prompt_version, source_kind, provider, model,
+           user_id, article_id, prompt_version, source_kind, provider, model,
            summary_text, generated_at
-         ) VALUES (?, ?, 1, 1, 'feed', 'openai', 'test-model', 'Summary', ?)`,
+         ) VALUES (?, ?, 1, 'feed', 'openai', 'test-model', 'Summary', ?)`,
       )
       .run(userId, articleId, timestamp);
     database.connection
       .prepare(
         `INSERT INTO article_ai_translations (
-           user_id, article_id, target_language, source_kind, source_revision, prompt_version,
+           user_id, article_id, target_language, source_kind, prompt_version,
            provider, model, translation_html, generated_at
-         ) VALUES (?, ?, 'Polish', 'feed', 1, 1, 'openai', 'test-model', '<p>Tekst</p>', ?)`,
+         ) VALUES (?, ?, 'Polish', 'feed', 1, 'openai', 'test-model', '<p>Tekst</p>', ?)`,
       )
       .run(userId, articleId, timestamp);
     database.connection

@@ -84,7 +84,6 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
         completeFeedRefresh(database.feeds, created.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: feed.title,
             siteUrl: null,

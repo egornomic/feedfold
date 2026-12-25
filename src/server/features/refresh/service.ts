@@ -52,52 +52,51 @@ export class FeedRefreshService {
         if (this.lifecycle.phase !== "created") {
             return;
         }
-        void this.requestScheduled(this.feeds.getDueFeedIds());
+        this.requestScheduled(this.feeds.getDueFeedIds());
         const timer = setInterval(() => {
-            void this.requestScheduled(this.feeds.getDueFeedIds());
+            this.requestScheduled(this.feeds.getDueFeedIds());
         }, 30_000);
         timer.unref();
         this.lifecycle = { phase: "polling", timer };
     }
 
-    request(feedIds?: number[]): RefreshResult {
+    request(feedIds: number[]): RefreshResult {
         return this.enqueue(feedIds, false);
     }
 
-    requestScheduled(feedIds?: number[]): RefreshResult {
+    requestScheduled(feedIds: number[]): RefreshResult {
         return this.enqueue(feedIds, true);
     }
 
-    private enqueue(
-        feedIds: number[] | undefined,
-        scheduled: boolean,
-    ): RefreshResult {
+    private enqueue(feedIds: number[], scheduled: boolean): RefreshResult {
         if (this.lifecycle.phase === "stopped") {
             return { requested: 0, refreshingFeedIds: [] };
         }
+        const available = this.maxPending - this.jobsIn("queued").length;
+        if (available <= 0) {
+            return { requested: 0, refreshingFeedIds: [] };
+        }
         const candidates = this.feeds.getRefreshCandidates(feedIds);
-        const available = Math.max(
-            0,
-            this.maxPending - this.jobsIn("queued").length,
-        );
-        const acceptedSourceIds = new Set<number>();
-        for (const feed of candidates) {
-            if (acceptedSourceIds.size >= available) {
+        const accepted = new Set<number>();
+        let requested = 0;
+        for (const { feedIds: subscriptions, ...feed } of candidates) {
+            if (requested >= available) {
                 break;
             }
             const refreshId = this.feeds.claimRefresh(feed.id);
             if (refreshId) {
                 this.jobs.add({ refreshId, feed, scheduled, phase: "queued" });
-                acceptedSourceIds.add(feed.id);
+                requested++;
+                for (const id of subscriptions) {
+                    accepted.add(id);
+                }
             }
         }
         this.pump();
-        const refreshingFeedIds = feedIds
-            ? feedIds.filter((feedId) =>
-                  acceptedSourceIds.has(this.feeds.sourceIdForFeed(feedId)),
-              )
-            : [...acceptedSourceIds];
-        return { requested: acceptedSourceIds.size, refreshingFeedIds };
+        return {
+            requested,
+            refreshingFeedIds: feedIds.filter((id) => accepted.has(id)),
+        };
     }
 
     subscribe(
@@ -135,7 +134,6 @@ export class FeedRefreshService {
             void this.refresh(job).finally(() => {
                 this.jobs.delete(job);
                 this.pump();
-                this.resolveIdleIfNeeded();
             });
         }
         this.resolveIdleIfNeeded();

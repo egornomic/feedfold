@@ -137,7 +137,6 @@ describe("web feed persistence", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: { ...parsed, articles: [{ ...item, imageUrl }] },
         });
         expect(database.articles.getArticle(1, original.id)?.imageUrl).toBe(imageUrl);
@@ -174,7 +173,6 @@ describe("web feed persistence", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: "Updates",
           siteUrl: pageUrl,
@@ -324,9 +322,8 @@ describe("web feed persistence", () => {
       const record = database.feeds.getRefreshCandidates([feed.id])[0];
       expect(record).toMatchObject({
         sourceKind: "web",
-        pollIntervalMinutes: 180,
+        feedIds: [feed.id],
         webConfig: config(pageUrl),
-        lastMatchCount: 3,
       });
       if (record?.sourceKind !== "web") throw new Error("Expected a stored web feed config");
       expect(database.feeds.getWebFeedConfig(TEST_USER_ID, feed.id)).toEqual(config(pageUrl));
@@ -387,8 +384,7 @@ describe("web feed persistence", () => {
       expect(database.feeds.getRefreshCandidates([feed.id])[0]).toMatchObject({
         sourceKind: "web",
         webConfig: config(pageUrl, "article.release"),
-        lastMatchCount: 2,
-        pollIntervalMinutes: 180,
+        feedIds: [feed.id],
       });
       const corrected = database.articles
         .listArticlePage(TEST_USER_ID, { state: "all" })
@@ -420,7 +416,6 @@ describe("web feed persistence", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: "Stale result",
           siteUrl: pageUrl,
@@ -470,7 +465,6 @@ describe("web feed persistence", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: revised,
         webMatchCount: 2,
       });
@@ -491,14 +485,16 @@ describe("web feed persistence", () => {
       ).toMatchObject({ title: "Renamed web feed", feedUrl: pageUrl });
       expect(database.feeds.listOpmlFeeds(TEST_USER_ID)).toEqual([]);
 
+      const sourceId = database.feeds.sourceIdForFeed(feed.id);
       expect(database.feeds.deleteFeed(TEST_USER_ID, feed.id)).toBe(true);
+      expect(database.feeds.getWebFeedConfig(TEST_USER_ID, feed.id)).toBeNull();
+      expect(database.articles.getArticle(TEST_USER_ID, first.id)).toMatchObject({
+        feedId: null,
+        isSaved: true,
+      });
+      database.articles.updateArticleState(TEST_USER_ID, first.id, { isSaved: false });
       expect(
-        database.connection
-          .prepare(
-            `SELECT 1 FROM source_web_feed_configs
-             WHERE source_id = (SELECT source_id FROM feeds WHERE id = ?)`,
-          )
-          .get(feed.id),
+        database.connection.prepare("SELECT 1 FROM feed_sources WHERE id = ?").get(sourceId),
       ).toBeUndefined();
     } finally {
       database.close();

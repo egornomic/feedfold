@@ -6,32 +6,20 @@ import type {
     ArticleAiSummary,
     ArticleAiTranslation,
     ArticleMedia,
-    FeedPollIntervalMinutes,
     FeedSourceKind,
     WebFeedConfig,
 } from "../../shared/types.js";
 
-interface FeedRecordBase {
+export type FeedRecord = {
     id: number;
-    title: string;
     feedUrl: string;
-    siteUrl: string | null;
     etag: string | null;
-    lastModified: string | null;
-    pollIntervalMinutes: FeedPollIntervalMinutes;
-}
+} & (
+    | { sourceKind: "published"; webConfig: null }
+    | { sourceKind: "web"; webConfig: WebFeedConfig }
+);
 
-export type FeedRecord =
-    | (FeedRecordBase & {
-          sourceKind: "published";
-          webConfig: null;
-          lastMatchCount: null;
-      })
-    | (FeedRecordBase & {
-          sourceKind: "web";
-          webConfig: WebFeedConfig;
-          lastMatchCount: number;
-      });
+export type RefreshCandidate = FeedRecord & { feedIds: number[] };
 
 export interface ParsedArticle {
     externalId: string;
@@ -88,19 +76,16 @@ export interface AiArticleRecord {
 }
 
 export interface StoredArticleAiSummary extends ArticleAiSummary {
-    sourceRevision: number;
     promptVersion: number;
 }
 
 export interface StoredArticleAiTranslation extends ArticleAiTranslation {
-    sourceRevision: number;
     promptVersion: number;
 }
 
 export type Row = Record<string, unknown>;
 
 export const WEB_FEED_POLL_INTERVAL_MINUTES = 180;
-export const feedPollIntervalSql = "feed_sources.poll_interval_minutes";
 
 export const folderBranchSql = `WITH RECURSIVE folder_tree(id) AS (
     SELECT id FROM folders WHERE id = ? AND user_id = ?
@@ -120,14 +105,6 @@ export function toBoolean(value: unknown): boolean {
 export function parseArticleMedia(value: unknown): ArticleMedia | null {
     return value === null ? null : (JSON.parse(String(value)) as ArticleMedia);
 }
-
-export const feedRecordColumns = `feed_sources.id, feed_sources.title,
-  feed_sources.feed_url AS feedUrl, feed_sources.site_url AS siteUrl,
-  feed_sources.source_kind AS sourceKind,
-  source_snapshots.etag, source_snapshots.last_modified AS lastModified,
-  ${feedPollIntervalSql} AS pollIntervalMinutes,
-  source_web_feed_configs.config_json AS webConfigJson,
-  source_web_feed_configs.last_match_count AS lastMatchCount`;
 
 export function mapArticle(row: Row): Article {
     const id = Number(row.id);
@@ -184,6 +161,15 @@ export function mapArticle(row: Row): Article {
     };
 }
 
+export const articleSummaryColumns = `article_ai_summaries.prompt_id AS aiSummaryPromptId,
+    article_ai_summaries.source_kind AS aiSummarySourceKind,
+    article_ai_summaries.provider AS aiSummaryProvider,
+    article_ai_summaries.model AS aiSummaryModel,
+    article_ai_summaries.summary_text AS aiSummaryText,
+    article_ai_summaries.input_tokens AS aiSummaryInputTokens,
+    article_ai_summaries.output_tokens AS aiSummaryOutputTokens,
+    article_ai_summaries.generated_at AS aiSummaryGeneratedAt`;
+
 function mapArticleAiSummary(row: Row): ArticleAiSummary | null {
     if (row.aiSummaryText === null || row.aiSummaryText === undefined) {
         return null;
@@ -221,24 +207,19 @@ export function mapStoredArticleAiSummary(
     }
     return {
         ...summary,
-        sourceRevision: Number(row.aiSummarySourceRevision),
         promptVersion: Number(row.aiSummaryPromptVersion),
     };
 }
 
 export function mapStoredArticleAiTranslation(
     row: Row,
-): StoredArticleAiTranslation | null {
-    if (row.aiTranslationHtml === null || row.aiTranslationHtml === undefined) {
-        return null;
-    }
+): StoredArticleAiTranslation {
     return {
         html: String(row.aiTranslationHtml),
         language: String(row.aiTranslationLanguage),
         provider: row.aiTranslationProvider as AiProvider,
         model: String(row.aiTranslationModel),
         sourceKind: row.aiTranslationSourceKind as AiArticleSourceKind,
-        sourceRevision: Number(row.aiTranslationSourceRevision),
         promptVersion: Number(row.aiTranslationPromptVersion),
         generatedAt: String(row.aiTranslationGeneratedAt),
         usage: {

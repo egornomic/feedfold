@@ -2056,36 +2056,11 @@ const migrations: Migration[] = [
         after: (database) => new RuleRepository(database).rebuildMatches(),
     },
     {
-        // Older versions accepted a 304 before the first full response.
-        // A later failure can hide that status. Even an empty full response
-        // replaces the initial URL placeholder and updates the metadata.
-        sql: `CREATE TEMP TABLE uninitialized_sources AS
-                SELECT id FROM feed_sources
-                WHERE source_kind = 'published' AND last_success_at IS NOT NULL
-                  AND updated_at = created_at AND title = feed_url
-                  AND NOT EXISTS (SELECT 1 FROM articles WHERE source_id = feed_sources.id);
-              DELETE FROM source_snapshots WHERE source_id IN uninitialized_sources;
-              UPDATE feed_sources SET last_success_at = NULL WHERE id IN uninitialized_sources;
-              UPDATE feeds SET initialized_at = NULL WHERE source_id IN uninitialized_sources;
-              DROP TABLE uninitialized_sources;
-              -- Version 62 populated the cache from history. Retain the bodies
-              -- but require a full response before delivering any of them.
-              ALTER TABLE source_snapshots ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1;
-              UPDATE source_snapshots SET confirmed = 0, etag = NULL, last_modified = NULL
-                WHERE source_id IN (SELECT id FROM feed_sources WHERE updated_at <
-                  (SELECT applied_at FROM migrations WHERE version = 62));`,
-    },
-    {
-        sql: `CREATE TABLE background_workers (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                expires_at INTEGER NOT NULL
-              );
-              ALTER TABLE feed_sources ADD COLUMN refresh_worker INTEGER;
-              ALTER TABLE articles ADD COLUMN extraction_worker INTEGER;
-              CREATE INDEX refreshing_sources_idx ON feed_sources(refresh_worker)
-                WHERE refresh_id IS NOT NULL;
-              CREATE INDEX processing_articles_idx ON articles(extraction_worker)
-                WHERE extraction_status = 'processing';`,
+        // With foreign keys enabled, deleting an unused source also releases
+        // its posting history and publisher cooldowns.
+        sql: `DELETE FROM feed_sources
+              WHERE NOT EXISTS (SELECT 1 FROM feeds WHERE source_id = feed_sources.id)
+                AND NOT EXISTS (SELECT 1 FROM articles WHERE source_id = feed_sources.id)`,
     },
 ];
 

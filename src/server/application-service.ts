@@ -124,11 +124,15 @@ export class ApplicationService {
 
     loadFullContent(userId: number, id: number) {
         const { database, extractionQueue } = this.services;
-        requireResource(database.articles.getArticle(userId, id), "Article");
-        if (database.extractions.requestExtraction(userId, id)) {
+        database.extractions.requestExtraction(userId, id);
+        const article = requireResource(
+            database.articles.getArticle(userId, id),
+            "Article",
+        );
+        if (article.extractionStatus === "pending") {
             extractionQueue.prioritize(id);
         }
-        return database.articles.getArticle(userId, id);
+        return article;
     }
 
     importOpml(userId: number, source: string) {

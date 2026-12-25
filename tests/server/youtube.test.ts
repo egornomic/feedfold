@@ -118,7 +118,6 @@ describe("YouTube subscription sync", () => {
       completeFeedRefresh(database.feeds, feedId, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: "Videos",
           siteUrl: null,
@@ -470,7 +469,6 @@ describe("YouTube data retention", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: "Videos",
           siteUrl: null,
@@ -592,7 +590,6 @@ describe("YouTube backup privacy", () => {
     completeFeedRefresh(database.feeds, synced.id, {
       httpStatus: 200,
       etag: '"old"',
-      lastModified: null,
       parsed: {
         title: "Channel",
         siteUrl: null,

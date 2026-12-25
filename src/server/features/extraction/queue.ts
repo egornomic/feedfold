@@ -8,9 +8,11 @@ import { USER_AGENT } from "../../feed-http.js";
 import { readResponseText } from "../../http-response.js";
 import { fetchPublic } from "../../public-network.js";
 import type { ExtractionOutcome, ExtractionRecord } from "../shared.js";
-import type { ExtractionService } from "./service.js";
+import {
+    type ExtractionService,
+    MAX_EXTRACTED_ARTICLE_BYTES,
+} from "./service.js";
 
-const MAX_ARTICLE_BYTES = 5 * 1024 * 1024;
 const articleVirtualConsole = new VirtualConsole().forwardTo(console, {
     jsdomErrors: ["not-implemented", "resource-loading", "unhandled-exception"],
 });
@@ -62,7 +64,7 @@ export async function extractArticle(
             }
             const html = await readResponseText(
                 response,
-                MAX_ARTICLE_BYTES,
+                MAX_EXTRACTED_ARTICLE_BYTES,
                 "The source page is larger than the 5 MiB full-article limit.",
             );
             const dom = new JSDOM(html, {
@@ -147,20 +149,20 @@ export class ExtractionQueue {
 
     start(): void {
         this.refill();
+        this.pump();
     }
 
-    enqueue(articleIds: number[]): void {
+    private refill(): void {
         if (this.stopped) {
             return;
         }
-        for (const articleId of articleIds) {
+        for (const articleId of this.extractions.getPendingExtractionIds()) {
             if (this.enqueued.has(articleId)) {
                 continue;
             }
             this.enqueued.add(articleId);
             this.pending.push(articleId);
         }
-        this.pump();
     }
 
     prioritize(articleId: number): void {
@@ -195,7 +197,6 @@ export class ExtractionQueue {
                 this.enqueued.delete(articleId);
                 this.refill();
                 this.pump();
-                this.resolveIdleIfNeeded();
             });
         }
         this.resolveIdleIfNeeded();
@@ -227,17 +228,6 @@ export class ExtractionQueue {
                 error: error instanceof Error ? error.message : String(error),
             });
         }
-    }
-
-    private refill(): void {
-        if (this.stopped) {
-            return;
-        }
-        this.enqueue(
-            this.extractions
-                .getPendingExtractions(100)
-                .map((article) => article.id),
-        );
     }
 
     async waitForIdle(): Promise<void> {

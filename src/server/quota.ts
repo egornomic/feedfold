@@ -287,15 +287,10 @@ export class QuotaService {
         this.assertGlobalStorage();
     }
 
-    assertAccountStorage(
-        userId: number,
-        additionalArticles = 0,
-        additionalBytes = 0,
-    ): void {
-        if (
-            this.policy.quotas.articlesPerAccount === null &&
-            this.policy.quotas.storedBytesPerAccount === null
-        ) {
+    assertAccountStorage(userId: number, additionalBytes = 0): void {
+        const { articlesPerAccount, storedBytesPerAccount } =
+            this.policy.quotas;
+        if (articlesPerAccount === null && storedBytesPerAccount === null) {
             return;
         }
         const row = this.sqlite
@@ -305,20 +300,18 @@ export class QuotaService {
                  WHERE library_articles.user_id = ?`,
             )
             .get(userId) as { articleCount: number; storedBytes: number };
-        const articleLimit = this.policy.quotas.articlesPerAccount;
         if (
-            articleLimit !== null &&
-            Number(row.articleCount) + additionalArticles > articleLimit
+            articlesPerAccount !== null &&
+            row.articleCount > articlesPerAccount
         ) {
             throw new QuotaExceededError(
                 "This account has reached its " +
-                    `${articleLimit.toLocaleString("en-US")} article limit.`,
+                    `${articlesPerAccount.toLocaleString("en-US")} article limit.`,
             );
         }
-        const byteLimit = this.policy.quotas.storedBytesPerAccount;
         if (
-            byteLimit !== null &&
-            Number(row.storedBytes) + additionalBytes > byteLimit
+            storedBytesPerAccount !== null &&
+            row.storedBytes + additionalBytes > storedBytesPerAccount
         ) {
             throw new QuotaExceededError(
                 "This account has reached its stored-data limit.",

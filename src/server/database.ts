@@ -154,12 +154,12 @@ export class AppDatabase {
                 .prepare("DELETE FROM background_workers WHERE expires_at <= ?")
                 .run(now);
             this.connection.exec(`
-                UPDATE feed_sources SET refresh_id = NULL WHERE refresh_id IS NOT NULL
+                UPDATE feed_sources SET refresh_id = NULL, refresh_worker = NULL WHERE refresh_id IS NOT NULL
                   AND NOT EXISTS (SELECT 1 FROM background_workers WHERE id = refresh_worker)
             `);
             const pending = this.connection
                 .prepare(
-                    `UPDATE articles SET extraction_status = 'pending'
+                    `UPDATE articles SET extraction_status = 'pending', extraction_worker = NULL
                      WHERE extraction_status = 'processing'
                        AND NOT EXISTS (SELECT 1 FROM background_workers WHERE id = extraction_worker)`,
                 )

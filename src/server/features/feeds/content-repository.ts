@@ -14,7 +14,7 @@ export class FeedContentRepository {
     storeSnapshot(
         sourceId: number,
         parsed: ParsedFeed,
-        validators: { etag: string | null; lastModified: string | null },
+        etag: string | null,
     ): Set<number> {
         const changedArticleIds = new Set<number>();
         const idsByExternalId = new Map<string, number>();
@@ -142,6 +142,7 @@ export class FeedContentRepository {
                    content_html = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_html END,
                    content_source = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_source END,
                    extraction_status = CASE WHEN value ->> 'resetExtraction' THEN 'feed' ELSE extraction_status END,
+                   extraction_worker = CASE WHEN NOT (value ->> 'resetExtraction') THEN extraction_worker END,
                    extraction_error = CASE WHEN NOT (value ->> 'resetExtraction') THEN extraction_error END,
                    content_revision = content_revision + (value ->> 'revisionChanged')
                  FROM json_each(?) WHERE articles.id = value ->> 'id'`,
@@ -160,11 +161,10 @@ export class FeedContentRepository {
         );
         this.sqlite
             .prepare(
-                `INSERT INTO source_snapshots (source_id, etag, last_modified) VALUES (?, ?, ?)
-             ON CONFLICT(source_id) DO UPDATE SET confirmed = 1,
-               etag = excluded.etag, last_modified = excluded.last_modified`,
+                `INSERT INTO source_snapshots (source_id, etag) VALUES (?, ?)
+             ON CONFLICT(source_id) DO UPDATE SET etag = excluded.etag`,
             )
-            .run(sourceId, validators.etag, validators.lastModified);
+            .run(sourceId, etag);
         // Keep entries present in both responses. Removing an entry releases
         // the public body if it has no library owners.
         this.sqlite

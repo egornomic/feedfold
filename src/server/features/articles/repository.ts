@@ -25,6 +25,7 @@ import {
 import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
 import { recentSourcePosts } from "../feeds/schedule.js";
 import {
+    articleSummaryColumns,
     folderBranchSql,
     hiddenRuleIds,
     mapArticle,
@@ -291,19 +292,11 @@ export class ArticleRepository {
         const content = includeContent
             ? `articles.feed_content_html AS feedContentHtml,
                articles.content_html AS contentHtml,
-               ai.summary_text AS aiSummaryText,
-               ai.prompt_id AS aiSummaryPromptId,
-               ai.provider AS aiSummaryProvider,
-               ai.model AS aiSummaryModel,
-               ai.source_kind AS aiSummarySourceKind,
-               ai.generated_at AS aiSummaryGeneratedAt,
-               ai.input_tokens AS aiSummaryInputTokens,
-               ai.output_tokens AS aiSummaryOutputTokens`
+               ${articleSummaryColumns}`
             : "NULL AS feedContentHtml, NULL AS contentHtml";
         const summaries = includeContent
-            ? `LEFT JOIN article_ai_summaries ai
-                 ON ai.article_id = articles.id AND ai.user_id = library.user_id
-                 AND ai.source_revision = articles.content_revision`
+            ? `LEFT JOIN article_ai_summaries
+                 ON article_ai_summaries.article_id = articles.id AND article_ai_summaries.user_id = library.user_id`
             : "";
         const rows = this.sqlite
             .prepare(

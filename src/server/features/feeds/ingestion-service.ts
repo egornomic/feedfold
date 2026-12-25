@@ -1,20 +1,17 @@
 import type Sqlite from "better-sqlite3";
 import { cleanArticleHtml } from "../../article-html.js";
+import type { LoadedFeedSource } from "../../feed-source-loader.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
 import type { RuleRepository } from "../rules/repository.js";
-import { now, type ParsedFeed } from "../shared.js";
+import { now } from "../shared.js";
 import { FeedContentRepository } from "./content-repository.js";
 import type { FeedRepository, SourceSubscription } from "./repository.js";
 
 const INITIAL_ARTICLE_LIMIT = 10;
 
-export interface SuccessfulFeedRefresh {
+export interface SuccessfulFeedRefresh extends LoadedFeedSource {
     httpStatus: number;
-    etag: string | null;
-    lastModified: string | null;
     scheduled?: boolean;
-    parsed?: ParsedFeed;
-    webMatchCount?: number;
     refreshId?: string;
 }
 
@@ -124,7 +121,7 @@ export class FeedIngestionService {
                 this.feeds.updateFromParsedFeed(sourceId, parsed);
             }
             const changedArticleIds = parsed
-                ? this.content.storeSnapshot(sourceId, parsed, input)
+                ? this.content.storeSnapshot(sourceId, parsed, input.etag)
                 : new Set<number>();
             this.quotas.assertGlobalStorage();
             this.feeds.completeSuccessfulRefresh(sourceId, {
