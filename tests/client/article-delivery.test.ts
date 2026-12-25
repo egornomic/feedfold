@@ -126,6 +126,35 @@ describe("live article delivery", () => {
     },
   );
 
+  it("shows a newer removal from Saved while an earlier save is still returning", async () => {
+    const fixture = readerFixture("/articles/unread", 1);
+    const { container, database } = fixture;
+    const save = () => container.querySelector<HTMLButtonElement>(".save-state-action");
+    try {
+      const [story] = database.articles.listArticlePage(1, { state: "all" }).articles;
+      if (!story) throw new Error("Missing story");
+      await fixture.mount();
+      await waitFor("story list", () => !!container.querySelector(".article-open-button"));
+      await act(async () => openArticleButton(container, story.title).click());
+      await waitFor(
+        "read story",
+        () => !!save() && container.textContent.includes("Full content 1"),
+      );
+      const pending = fixture.hold("updateArticleState");
+      await act(async () => save()?.click());
+      await waitFor("saved story", () => pending.held > 0 && save()?.ariaPressed === "true");
+      expect(database.articles.getArticle(1, story.id)?.isSaved).toBe(true);
+
+      database.articles.updateArticleState(1, story.id, { isSaved: false });
+      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => pending.release());
+      await waitFor("remote removal", () => save()?.ariaPressed === "false");
+      expect(database.articles.getArticle(1, story.id)?.isSaved).toBe(false);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("keeps a remote save when a new story changes the grouped headlines", async () => {
     const fixture = readerFixture("/articles/all", 3);
     const { container, database, feed } = fixture;

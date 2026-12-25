@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { appRoutePath } from "../../../shared/app-routes";
 import type {
     Article,
+    BootstrapData,
     MarkReadAgeDays,
     ReadingMode,
 } from "../../../shared/types";
@@ -126,14 +127,23 @@ export function useArticleActions({
                 [article],
                 change,
                 async () => {
+                    const key = readerKeys.article(article.id);
+                    const settings = () =>
+                        client.getQueryData<BootstrapData>(readerKeys.bootstrap)
+                            ?.settings;
+                    const before = settings();
                     const updated = await api.updateArticleState(
                         article.id,
                         change,
                     );
-                    client.setQueryData(
-                        readerKeys.article(article.id),
-                        updated,
-                    );
+                    // The read or saved change is already visible. Only reuse
+                    // the body if no newer delivery or prompt edit superseded it.
+                    if (
+                        !client.getQueryState(key)?.isInvalidated &&
+                        (!updated.aiSummary || settings() === before)
+                    ) {
+                        client.setQueryData(key, updated);
+                    }
                     return updated;
                 },
                 "Could not update the article",
