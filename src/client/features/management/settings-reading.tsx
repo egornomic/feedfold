@@ -1,9 +1,8 @@
-import { useState } from "react";
 import type { ArticleOrdering, SortDirection } from "../../../shared/types";
 import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
 import { directionOptions, orderingOptions } from "../reader/ordering-options";
 import type { SettingsPreferencesProps } from "./settings";
-import { SettingsSection, useFocusAfterSave } from "./shared";
+import { SettingsSection, useFocusAfterSave, useSettingDraft } from "./shared";
 import { ShortcutReference } from "./shortcut-help";
 
 export function ReadingSettingsSection({
@@ -12,20 +11,9 @@ export function ReadingSettingsSection({
     saveSettings,
 }: SettingsPreferencesProps) {
     const focusAfterSave = useFocusAfterSave(saving);
-    const [translationLanguage, setTranslationLanguage] = useState(
+    const [translationLanguage, setTranslationLanguage] = useSettingDraft(
         settings.translationLanguage,
     );
-    const [previousLanguage, setPreviousLanguage] = useState(
-        settings.translationLanguage,
-    );
-    if (
-        previousLanguage !== settings.translationLanguage &&
-        (translationLanguage.trim() === previousLanguage ||
-            translationLanguage.trim() === settings.translationLanguage)
-    ) {
-        setTranslationLanguage(settings.translationLanguage);
-        setPreviousLanguage(settings.translationLanguage);
-    }
 
     return (
         <>

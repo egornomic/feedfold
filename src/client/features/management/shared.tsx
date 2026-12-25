@@ -60,6 +60,20 @@ export function formatRefreshInterval(minutes: number): string {
     return `${hours} ${hours === 1 ? "hour" : "hours"}`;
 }
 
+// Follow other tabs while this field has no unsaved changes.
+export function useSettingDraft(saved: string) {
+    const [draft, setDraft] = useState(saved);
+    const [previous, setPrevious] = useState(saved);
+    if (
+        previous !== saved &&
+        (draft.trim() === previous || draft.trim() === saved)
+    ) {
+        setDraft(saved);
+        setPrevious(saved);
+    }
+    return [draft, setDraft] as const;
+}
+
 // Wait for React to re-enable the fields before restoring lost focus.
 export function useFocusAfterSave(busy: boolean) {
     const origin = useRef<Element | null>(null);

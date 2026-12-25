@@ -164,10 +164,19 @@ it("keeps default prompt drafts during refresh and loads saved values on reopeni
     expect(await translation.inputValue()).toBe(saved.translationPrompt);
 
     await summary.fill("My saved summary instructions");
+    const updated = await updateSettings({
+      translationPrompt: "Keep names in the original language",
+    });
+    await refreshSettings(
+      page,
+      (data) => data.settings.translationPrompt === updated.translationPrompt,
+    );
+    expect(await translation.inputValue()).toBe(updated.translationPrompt);
     await dialog.getByRole("button", { name: "Save prompts", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
-    const bootstrap = await context.request.get("/api/bootstrap");
-    expect((await bootstrap.json()).settings.summaryPrompt).toBe("My saved summary instructions");
+    const bootstrap = (await (await context.request.get("/api/bootstrap")).json()) as BootstrapData;
+    expect(bootstrap.settings.summaryPrompt).toBe("My saved summary instructions");
+    expect(bootstrap.settings.translationPrompt).toBe(updated.translationPrompt);
   } finally {
     await page.close();
   }
@@ -279,6 +288,29 @@ it("keeps custom prompt drafts and saves them alongside another tab's changes", 
       { ...prompt, name: "My draft name", prompt: "My draft task" },
       otherPrompt,
     ]);
+  } finally {
+    await page.close();
+  }
+});
+
+it("offers to save a draft as a new prompt when another tab deletes the original", async () => {
+  const prompt = { id: crypto.randomUUID(), name: "Outline", prompt: "List all dates" };
+  await updateSettings({ customPrompts: [prompt] });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(`${origin}settings/ai`);
+    await page.getByRole("button", { name: "Edit Outline" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit custom prompt" });
+    await dialog.locator("#custom-prompt-text").fill("List countries");
+    await updateSettings({ customPrompts: [] });
+    await refreshSettings(page, (data) => data.settings.customPrompts.length === 0);
+    await dialog.getByRole("alert").waitFor();
+    await dialog.getByRole("button", { name: "Save as new" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    const saved = database.settings.getSettings(1).customPrompts;
+    expect(saved).toMatchObject([{ name: "Outline", prompt: "List countries" }]);
+    expect(saved[0]?.id).not.toBe(prompt.id);
   } finally {
     await page.close();
   }
