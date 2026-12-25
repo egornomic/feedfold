@@ -15,10 +15,6 @@ import type { AppRouteController, SelectScope } from "../../app/route";
 import { useReaderPreferences } from "../../app/session-state";
 import type { AnimationOrigin } from "../../ui/motion";
 import type { FeedActionHandler } from "../feeds/feed-management";
-import {
-    EMPTY_ARTICLE_SUMMARY_STATE,
-    EMPTY_ARTICLE_TRANSLATION_STATE,
-} from "./article/article-ai-state";
 import { ContentFilters, useContentFilters } from "./article/content-rules";
 import type { useArticleActions } from "./article-actions";
 import type { ArticleEnrichmentController } from "./article-enrichment";
@@ -394,20 +390,12 @@ export function ReaderWorkspace({
                                       )
                                     : false
                             }
-                            summaryState={
-                                queue.activeArticle
-                                    ? (articleEnrichment.articleSummaryStates.get(
-                                          queue.activeArticle.id,
-                                      ) ?? EMPTY_ARTICLE_SUMMARY_STATE)
-                                    : EMPTY_ARTICLE_SUMMARY_STATE
-                            }
-                            translationState={
-                                queue.activeArticle
-                                    ? (articleEnrichment.articleTranslationStates.get(
-                                          queue.activeArticle.id,
-                                      ) ?? EMPTY_ARTICLE_TRANSLATION_STATE)
-                                    : EMPTY_ARTICLE_TRANSLATION_STATE
-                            }
+                            summaryState={articleEnrichment.summaryFor(
+                                queue.activeArticle,
+                            )}
+                            translationState={articleEnrichment.translationFor(
+                                queue.activeArticle,
+                            )}
                             translationLanguage={
                                 bootstrap.settings.translationLanguage
                             }
@@ -465,10 +453,8 @@ export function ReaderWorkspace({
                         fullContentVisibleIds={
                             articleEnrichment.fullContentVisibleIds
                         }
-                        summaryStates={articleEnrichment.articleSummaryStates}
-                        translationStates={
-                            articleEnrichment.articleTranslationStates
-                        }
+                        summaryFor={articleEnrichment.summaryFor}
+                        translationFor={articleEnrichment.translationFor}
                         translationLanguage={
                             bootstrap.settings.translationLanguage
                         }

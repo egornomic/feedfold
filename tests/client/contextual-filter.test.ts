@@ -5,6 +5,7 @@ import type { Article } from "../../src/shared/types.js";
 function article(id: number, contentHtml: string | null = null): Article {
   return {
     id,
+    contentRevision: 1,
     feedId: 1,
     feedTitle: "Example feed",
     feedSourceKind: "published",

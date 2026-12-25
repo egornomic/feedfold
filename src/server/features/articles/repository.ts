@@ -271,6 +271,7 @@ export class ArticleRepository {
         const rows = this.sqlite
             .prepare(
                 `SELECT articles.id,
+                articles.content_revision AS contentRevision,
                 feed_articles.feed_id AS feedId,
                 feed_articles.feed_title AS feedTitle,
                 feed_sources.source_kind AS feedSourceKind,

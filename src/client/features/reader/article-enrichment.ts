@@ -57,19 +57,59 @@ interface ArticleEnrichmentOptions {
     showToast: (message: string) => void;
 }
 
-function summaryQueryKey(articleId: number, promptId: string | null) {
-    return ["enrichment", "summary", promptId, articleId];
+function summaryQueryKey(article: Article, promptId: string | null) {
+    return [
+        "enrichment",
+        "summary",
+        promptId,
+        article.id,
+        article.contentRevision,
+    ];
 }
 
-function updateArticleState<T>(
-    states: Map<number, T>,
-    articleId: number,
-    empty: T,
-    update: (state: T) => T,
-): Map<number, T> {
-    const state = states.get(articleId) ?? empty;
-    const next = update(state);
-    return next === state ? states : new Map(states).set(articleId, next);
+function outdatedSummary(
+    state: ArticleSummaryViewState,
+): ArticleSummaryViewState {
+    return state.kind === "closed"
+        ? EMPTY_ARTICLE_SUMMARY_STATE
+        : { kind: "outdated", promptId: state.promptId, summary: null };
+}
+
+function useArticlePanels<T>(empty: T, outdated?: (state: T) => T) {
+    const [panels, setPanels] = useState(
+        () => new Map<number, { revision: number; state: T }>(),
+    );
+    const read = useCallback(
+        (article: Article | null) => {
+            const panel = article && panels.get(article.id);
+            if (!panel) {
+                return empty;
+            }
+            return panel.revision === article.contentRevision
+                ? panel.state
+                : (outdated?.(panel.state) ?? empty);
+        },
+        [panels, empty, outdated],
+    );
+    const update = useCallback(
+        (article: Article, transition: (state: T) => T) => {
+            const { id, contentRevision: revision } = article;
+            setPanels((current) => {
+                const panel = current.get(id);
+                if (panel && panel.revision > revision) {
+                    return current;
+                }
+                const previous =
+                    panel?.revision === revision ? panel.state : empty;
+                const state = transition(previous);
+                return state === previous
+                    ? current
+                    : new Map(current).set(id, { revision, state });
+            });
+        },
+        [empty],
+    );
+    return [read, update, setPanels] as const;
 }
 
 export function useArticleEnrichment({
@@ -87,48 +127,22 @@ export function useArticleEnrichment({
     const [fullContentVisibleIds, setFullContentVisibleIds] = useState<
         Set<number>
     >(() => new Set());
-    const [articleSummaryStates, setArticleSummaryStates] = useState<
-        Map<number, ArticleSummaryViewState>
-    >(() => new Map());
-    const [articleTranslationStates, setArticleTranslationStates] = useState<
-        Map<number, ArticleTranslationViewState>
-    >(() => new Map());
+    const [summaryFor, updateArticleSummaryState, setArticleSummaryStates] =
+        useArticlePanels<ArticleSummaryViewState>(
+            EMPTY_ARTICLE_SUMMARY_STATE,
+            outdatedSummary,
+        );
+    const [
+        translationFor,
+        updateArticleTranslationState,
+        setArticleTranslationStates,
+    ] = useArticlePanels<ArticleTranslationViewState>(
+        EMPTY_ARTICLE_TRANSLATION_STATE,
+    );
     const [articleContentErrors, setArticleContentErrors] = useState<
         Map<number, string>
     >(() => new Map());
     const fullContentVisibleIdsRef = useRef(new Set<number>());
-    const updateArticleSummaryState = useCallback(
-        (
-            articleId: number,
-            update: (state: ArticleSummaryViewState) => ArticleSummaryViewState,
-        ) =>
-            setArticleSummaryStates((current) =>
-                updateArticleState(
-                    current,
-                    articleId,
-                    EMPTY_ARTICLE_SUMMARY_STATE,
-                    update,
-                ),
-            ),
-        [],
-    );
-    const updateArticleTranslationState = useCallback(
-        (
-            articleId: number,
-            update: (
-                state: ArticleTranslationViewState,
-            ) => ArticleTranslationViewState,
-        ) =>
-            setArticleTranslationStates((current) =>
-                updateArticleState(
-                    current,
-                    articleId,
-                    EMPTY_ARTICLE_TRANSLATION_STATE,
-                    update,
-                ),
-            ),
-        [],
-    );
     const invalidate = useCallback(
         (
             ...scope: ["summary", (string | null)?] | ["translation", number?]
@@ -161,7 +175,12 @@ export function useArticleEnrichment({
         invalidate("translation");
         setFullContentVisibleIds(new Set(visible));
         setArticleTranslationStates(new Map());
-    }, [invalidate, queue.queryRevision, route.routedArticleId]);
+    }, [
+        invalidate,
+        queue.queryRevision,
+        route.routedArticleId,
+        setArticleTranslationStates,
+    ]);
 
     useEffect(
         () => () => {
@@ -300,7 +319,7 @@ export function useArticleEnrichment({
             if (extracted.extractionStatus !== "complete") {
                 return;
             }
-            updateArticleSummaryState(extracted.id, dropFeedTextSummary);
+            updateArticleSummaryState(extracted, dropFeedTextSummary);
         },
         [queue.mergeArticle, updateArticleSummaryState],
     );
@@ -344,7 +363,7 @@ export function useArticleEnrichment({
                 return;
             }
             invalidate("translation", article.id);
-            updateArticleTranslationState(article.id, showOriginal);
+            updateArticleTranslationState(article, showOriginal);
             if (action === "hide") {
                 fullContentVisibleIdsRef.current.delete(article.id);
                 setFullContentVisibleIds((current) => {
@@ -406,7 +425,7 @@ export function useArticleEnrichment({
                 (!!bootstrap?.aiSettings.credentialStorageAvailable &&
                     !!feature &&
                     !!provider?.configured);
-            updateArticleSummaryState(article.id, (state) =>
+            updateArticleSummaryState(article, (state) =>
                 startSummary(state, promptId, configured),
             );
             if (!configured) {
@@ -414,7 +433,7 @@ export function useArticleEnrichment({
             }
             try {
                 const summary = await client.fetchQuery({
-                    queryKey: summaryQueryKey(article.id, promptId),
+                    queryKey: summaryQueryKey(article, promptId),
                     queryFn: () =>
                         mutateRequest(() =>
                             api.summarizeArticle(
@@ -427,14 +446,14 @@ export function useArticleEnrichment({
                     staleTime: regenerate ? 0 : Infinity,
                     retry: false,
                 });
-                updateArticleSummaryState(article.id, (state) =>
+                updateArticleSummaryState(article, (state) =>
                     settleSummary(state, promptId, { summary }),
                 );
             } catch (caught) {
                 if (isCancelledError(caught)) {
                     return;
                 }
-                updateArticleSummaryState(article.id, (state) =>
+                updateArticleSummaryState(article, (state) =>
                     settleSummary(state, promptId, {
                         error: errorMessage(caught),
                     }),
@@ -451,9 +470,7 @@ export function useArticleEnrichment({
 
     const runArticleSummaryPrompt = useCallback(
         (article: Article, promptId: string | null) => {
-            const state =
-                articleSummaryStates.get(article.id) ??
-                EMPTY_ARTICLE_SUMMARY_STATE;
+            const state = summaryFor(article);
             if (state.promptId === promptId && state.kind === "loading") {
                 return;
             }
@@ -461,13 +478,13 @@ export function useArticleEnrichment({
             const summary =
                 (state.promptId === promptId ? state.summary : null) ??
                 client.getQueryData<ArticleAiSummary>(
-                    summaryQueryKey(article.id, promptId),
+                    summaryQueryKey(article, promptId),
                 ) ??
                 (article.aiSummary?.promptId === promptId
                     ? article.aiSummary
                     : null);
             if (summary) {
-                updateArticleSummaryState(article.id, () => ({
+                updateArticleSummaryState(article, () => ({
                     kind: "ready",
                     promptId,
                     summary,
@@ -476,45 +493,34 @@ export function useArticleEnrichment({
             }
             void generateArticleSummary(article, promptId, false);
         },
-        [
-            articleSummaryStates,
-            client,
-            generateArticleSummary,
-            updateArticleSummaryState,
-        ],
+        [summaryFor, client, generateArticleSummary, updateArticleSummaryState],
     );
 
     const toggleArticleSummary = useCallback(
         (article: Article) => {
-            const state =
-                articleSummaryStates.get(article.id) ??
-                EMPTY_ARTICLE_SUMMARY_STATE;
+            const state = summaryFor(article);
             if (
                 state.kind !== "closed" &&
                 state.kind !== "loading" &&
                 state.promptId === null
             ) {
-                updateArticleSummaryState(article.id, closeSummary);
+                updateArticleSummaryState(article, closeSummary);
                 return;
             }
             runArticleSummaryPrompt(article, null);
         },
-        [
-            articleSummaryStates,
-            updateArticleSummaryState,
-            runArticleSummaryPrompt,
-        ],
+        [summaryFor, updateArticleSummaryState, runArticleSummaryPrompt],
     );
 
     const regenerateArticleSummary = useCallback(
         (article: Article) => {
-            const state = articleSummaryStates.get(article.id);
-            const promptId = state
-                ? state.promptId
-                : (article.aiSummary?.promptId ?? null);
-            void generateArticleSummary(article, promptId, true);
+            void generateArticleSummary(
+                article,
+                summaryFor(article).promptId,
+                true,
+            );
         },
-        [articleSummaryStates, generateArticleSummary],
+        [summaryFor, generateArticleSummary],
     );
 
     const generateArticleTranslation = useCallback(
@@ -524,7 +530,7 @@ export function useArticleEnrichment({
                 fullContentVisibleIdsRef.current.has(article.id),
             );
 
-            updateArticleTranslationState(article.id, ({ translation }) => ({
+            updateArticleTranslationState(article, ({ translation }) => ({
                 kind: "translating",
                 translation,
             }));
@@ -534,6 +540,7 @@ export function useArticleEnrichment({
                         "enrichment",
                         "translation",
                         article.id,
+                        article.contentRevision,
                         sourceKind,
                         bootstrap?.settings.translationLanguage,
                     ],
@@ -561,7 +568,7 @@ export function useArticleEnrichment({
                 const current =
                     currentSourceKind === translation.sourceKind &&
                     translation.language === translationLanguageRef.current;
-                updateArticleTranslationState(article.id, (state) =>
+                updateArticleTranslationState(article, (state) =>
                     settleTranslation(state, { translation, current }),
                 );
             } catch (caught) {
@@ -575,7 +582,7 @@ export function useArticleEnrichment({
                         "AI_KEY_MISSING",
                         "AI_CREDENTIAL_STORAGE_UNAVAILABLE",
                     ].includes(caught.code ?? "");
-                updateArticleTranslationState(article.id, (state) =>
+                updateArticleTranslationState(article, (state) =>
                     settleTranslation(state, {
                         error: errorMessage(caught),
                         configurationMissing,
@@ -595,14 +602,12 @@ export function useArticleEnrichment({
 
     const toggleArticleTranslation = useCallback(
         (article: Article) => {
-            const state =
-                articleTranslationStates.get(article.id) ??
-                EMPTY_ARTICLE_TRANSLATION_STATE;
+            const state = translationFor(article);
             if (state.kind === "translating") {
                 return;
             }
             if (state.kind === "translated") {
-                updateArticleTranslationState(article.id, showOriginal);
+                updateArticleTranslationState(article, showOriginal);
                 return;
             }
             const sourceKind = articleTranslationSourceKind(
@@ -616,7 +621,7 @@ export function useArticleEnrichment({
                     bootstrap?.settings.translationLanguage &&
                 translation.sourceKind === sourceKind
             ) {
-                updateArticleTranslationState(article.id, () => ({
+                updateArticleTranslationState(article, () => ({
                     kind: "translated",
                     translation,
                 }));
@@ -625,7 +630,7 @@ export function useArticleEnrichment({
             void generateArticleTranslation(article);
         },
         [
-            articleTranslationStates,
+            translationFor,
             bootstrap?.settings.translationLanguage,
             generateArticleTranslation,
             updateArticleTranslationState,
@@ -660,7 +665,7 @@ export function useArticleEnrichment({
                 (states) =>
                     new Map(
                         [...states].filter(
-                            ([, state]) =>
+                            ([, { state }]) =>
                                 !invalidatedSummaryPromptIds.has(
                                     state.promptId,
                                 ),
@@ -679,6 +684,8 @@ export function useArticleEnrichment({
         invalidate,
         queue.loadArticles,
         queue.setArticles,
+        setArticleSummaryStates,
+        setArticleTranslationStates,
     ]);
 
     const applySettings = useCallback(
@@ -707,8 +714,8 @@ export function useArticleEnrichment({
         retryArticleContent: (article: Article) =>
             void loadFullArticle(article, true),
         fullContentVisibleIds,
-        articleSummaryStates,
-        articleTranslationStates,
+        summaryFor,
+        translationFor,
         toggleFullContent,
         toggleArticleSummary,
         runArticleSummaryPrompt,

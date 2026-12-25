@@ -678,6 +678,7 @@ export function createDemoData(
 
         return {
             id: spec.id,
+            contentRevision: 1,
             feedId: feed.id,
             feedTitle: feed.title,
             feedSourceKind: feed.sourceKind,

@@ -82,6 +82,50 @@ function activeExpandedArticleTitle(container: HTMLElement): string | null {
 }
 
 describe("live article delivery", () => {
+  it.each(["first", "last"])(
+    "keeps the publisher's correction when an older article download finishes %s",
+    async (order) => {
+      const fixture = readerFixture("/articles/all", 1);
+      const { container, database, feed } = fixture;
+      const body = () =>
+        container.querySelector(".article-swipe-layer.is-active .article-content")?.textContent;
+      try {
+        await fixture.mount();
+        await waitFor("story list", () => !!container.querySelector(".article-open-button"));
+        await act(async () => openArticleButton(container, "Article 1").click());
+        await waitFor("original article", () => body()?.includes("Full content 1") === true);
+        const detail = fixture.hold("article");
+        const list = fixture.hold("articles", true);
+        await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+        await waitFor("both downloads", () => detail.held > 0 && list.held > 0);
+        completeFeedRefresh(database.feeds, feed.id, {
+          httpStatus: 200,
+          etag: null,
+          lastModified: null,
+          parsed: {
+            title: feed.title,
+            siteUrl: null,
+            articles: [
+              {
+                ...parsedArticle("article-0", "Revised story", new Date().toISOString()),
+                feedContentHtml: "<p>Corrected story text.</p>",
+              },
+            ],
+          },
+        });
+        if (order === "first") await act(async () => detail.release());
+        await act(async () => list.release());
+        await waitFor("corrected title", () => articleHeading(container) === "Revised story");
+        if (order === "last") await act(async () => detail.release());
+        await waitFor("corrected body", () => body()?.includes("Corrected story text.") === true);
+        expect(articleHeading(container)).toBe("Revised story");
+        expect(database.articles.listArticlePage(1, { state: "unread" }).articles).toHaveLength(0);
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
+
   it("keeps a remote save when a new story changes the grouped headlines", async () => {
     const fixture = readerFixture("/articles/all", 3);
     const { container, database, feed } = fixture;

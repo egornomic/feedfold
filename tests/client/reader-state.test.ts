@@ -97,6 +97,7 @@ function bootstrap(): BootstrapData {
 }
 
 const article: Article = {
+  contentRevision: 1,
   id: 100,
   feedId: 11,
   feedTitle: "Interfaces",

@@ -25,6 +25,7 @@ function linkedArticle(): Article {
     feedContentHtml: "<p>Complete commentary supplied by the feed.</p>",
     contentHtml: "<p>Text extracted from the external post.</p>",
     contentSource: "article",
+    contentRevision: 1,
     extractionStatus: "complete",
     extractionError: null,
     aiSummary: null,

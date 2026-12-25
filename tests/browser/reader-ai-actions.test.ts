@@ -35,7 +35,7 @@ beforeAll(async () => {
       body += chunk;
     });
     request.on("end", async () => {
-      const { instructions } = JSON.parse(body) as { instructions: string };
+      const { instructions, input } = JSON.parse(body) as { instructions: string; input: string };
       const task = instructions.split("Task:\n")[1]?.split("\n")[0] ?? "";
       const name = task.startsWith("Fact-check")
         ? "Fact-check"
@@ -43,7 +43,7 @@ beforeAll(async () => {
           ? "Summary"
           : task;
       await new Promise((resolve) => setTimeout(resolve, providerDelays.get(name) ?? 300));
-      const text = `${name} result`;
+      const text = input.includes("Corrected article text") ? "Corrected result" : `${name} result`;
       response.setHeader("content-type", "application/json");
       response.end(
         JSON.stringify({
@@ -253,5 +253,50 @@ it("uses the current prompt after an edit in another tab without losing other re
   } finally {
     await page.close();
     database.settings.updateSettings(1, { summaryPrompt: previous });
+  }
+}, 30_000);
+
+it("keeps the result for the full article when the feed summary arrives last", async () => {
+  const id = 7;
+  const page = await openArticle(id - 1);
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const endpoint = `**/api/articles/${id}/summary`;
+  try {
+    await page.route(
+      endpoint,
+      async (route) => {
+        const response = await route.fetch();
+        held.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await runAction(page, "Summarize");
+    await held.promise;
+    expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("feed");
+    database.extractions.requestExtraction(1, id);
+    database.extractions.markExtractionProcessing(id);
+    database.extractions.completeExtraction(id, {
+      contentHtml: "<p>Corrected article text.</p>",
+      contentSource: "article",
+      status: "complete",
+      error: null,
+      imageUrl: null,
+    });
+    await reloadArticle(page, id);
+    await panel(page).getByText("This summary is out of date").waitFor();
+    await runAction(page, "Summarize");
+    await panel(page).getByText("Corrected result").waitFor();
+    const old = page.waitForResponse(endpoint);
+    release.resolve();
+    await (await old).finished();
+    await runAction(page, "Summarize");
+    expect((await shownResult(page)).text).toBe("Corrected result");
+    expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("full");
+  } finally {
+    release.resolve();
+    await page.close();
   }
 }, 30_000);

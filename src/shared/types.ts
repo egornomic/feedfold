@@ -314,6 +314,7 @@ export interface WebFeedAnalysis {
 
 export interface Article {
     id: number;
+    contentRevision: number;
     feedId: number | null;
     feedTitle: string;
     feedSourceKind: FeedSourceKind;
