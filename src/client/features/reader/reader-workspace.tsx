@@ -80,16 +80,21 @@ export function ReaderWorkspace({
     filterSelectedText,
 }: ReaderWorkspaceProps) {
     const filters = useContentFilters(rules, bootstrap.folders);
-    // Cyrillic posts can arrive with Latin-only previews. Prepare both faces
-    // when the reader opens so keyboard navigation never swaps them mid-post.
+    // A Latin preview can hide a Cyrillic post. Prepare both faces before
+    // keyboard navigation unless the queue already has every body in full.
     useEffect(() => {
+        if (
+            !queue.articles.some((article) => article.feedContentHtml === null)
+        ) {
+            return;
+        }
         for (const style of ["normal", "italic"]) {
             void document.fonts?.load(
                 `${style} 1em "IBM Plex Sans Variable"`,
                 "Ж",
             );
         }
-    }, []);
+    }, [queue.articles]);
     const readingMode = useReaderPreferences((state) => state.readingMode);
     const setArticleFilter = useReaderPreferences(
         (state) => state.setArticleFilter,

@@ -573,6 +573,7 @@
 
 .color-palette-preview i {
     display: block;
+    font-style: normal;
     height: 3px;
     border-radius: 1px;
     background: var(--muted);
