@@ -836,6 +836,41 @@ describe("AI article summaries", () => {
     },
   );
 
+  it.each(["summary", "translation", "fact-check"] as const)(
+    "runs a new %s for the current text while an earlier request is pending",
+    async (action) => {
+      const { database, readerId } = await databaseWithUsers();
+      const { articleId } = addArticle(database, readerId);
+      const { providers } = await liveOpenAiProvider();
+      const service = new AiService(database, { credentialCipher: null, providers });
+      service.setFeatureSetting(readerId, "article_summary", "openai");
+      const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
+      const prompt = action === "fact-check" ? DEFAULT_FACTCHECK_PROMPT.id : null;
+      const run = () =>
+        action === "translation"
+          ? service.translateArticle(readerId, articleId, "feed", credential)
+          : service.summarizeArticle(readerId, articleId, prompt, false, credential);
+
+      const previous = run();
+      database.extractions.requestExtraction(readerId, articleId);
+      database.extractions.markExtractionProcessing(articleId);
+      database.extractions.completeExtraction(articleId, {
+        contentHtml: "<p>The full article includes the corrected figure.</p>",
+        contentSource: "article",
+        status: "complete",
+        error: null,
+        imageUrl: null,
+      });
+      const current = run();
+      await Promise.all([
+        expect(previous).rejects.toMatchObject({ code: "ARTICLE_CHANGED", statusCode: 409 }),
+        expect(current).resolves.toMatchObject({
+          sourceKind: action === "translation" ? "feed" : "full",
+        }),
+      ]);
+    },
+  );
+
   it("keeps a summary for metadata-only refreshes and invalidates it when source text changes", async () => {
     const { database, readerId, partnerId } = await databaseWithUsers();
     const { feedId, articleId } = addArticle(database, readerId);

@@ -250,6 +250,18 @@ export class AiRepository {
         return row ? mapStoredArticleAiSummary(row) : null;
     }
 
+    isCurrentArticle(userId: number, id: number, revision: number): boolean {
+        return !!this.sqlite
+            .prepare(
+                `SELECT 1 FROM articles
+                 WHERE articles.id = ? AND articles.content_revision = ? AND EXISTS (
+                   SELECT 1 FROM account_articles
+                   WHERE account_articles.article_id = articles.id AND account_articles.user_id = ?
+                 )`,
+            )
+            .get(id, revision, userId);
+    }
+
     saveArticleAiSummary(
         userId: number,
         id: number,
@@ -265,17 +277,7 @@ export class AiRepository {
         },
     ): StoredArticleAiSummary | null {
         const save = this.sqlite.transaction(() => {
-            const current = this.sqlite
-                .prepare(
-                    `SELECT articles.content_revision AS revision
-           FROM articles
-           WHERE articles.id = ? AND EXISTS (
-             SELECT 1 FROM account_articles
-             WHERE account_articles.article_id = articles.id AND account_articles.user_id = ?
-           )`,
-                )
-                .get(id, userId) as { revision: number } | undefined;
-            if (!current || current.revision !== sourceRevision) {
+            if (!this.isCurrentArticle(userId, id, sourceRevision)) {
                 return null;
             }
             this.sqlite
@@ -365,17 +367,7 @@ export class AiRepository {
         },
     ): StoredArticleAiTranslation | null {
         const save = this.sqlite.transaction(() => {
-            const current = this.sqlite
-                .prepare(
-                    `SELECT articles.content_revision AS revision
-           FROM articles
-           WHERE articles.id = ? AND EXISTS (
-             SELECT 1 FROM account_articles
-             WHERE account_articles.article_id = articles.id AND account_articles.user_id = ?
-           )`,
-                )
-                .get(id, userId) as { revision: number } | undefined;
-            if (!current || current.revision !== sourceRevision) {
+            if (!this.isCurrentArticle(userId, id, sourceRevision)) {
                 return null;
             }
             this.sqlite
