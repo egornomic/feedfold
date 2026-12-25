@@ -1,6 +1,7 @@
 import { orderedArticleIds, type ReadingOrder } from "./article-ordering.js";
 import {
     type ArticleContinuation,
+    type ArticleListRequest,
     type ArticlePageRequest,
     type ArticleQuery,
     articlePageSize,
@@ -99,6 +100,25 @@ export class ArticleSnapshots {
         return key;
     }
 
+    private open<T extends PageEntry>(
+        { previousSnapshot, ...query }: ArticleListRequest,
+        order: (query: ArticleQuery) => ReadingOrder,
+        select: Select<T>,
+    ) {
+        return {
+            key: null,
+            query,
+            previous: previousSnapshot
+                ? this.snapshots.get(previousSnapshot)
+                : undefined,
+            ...orderedArticleIds(
+                order(query),
+                query,
+                (filters, id) => select(filters, [id]).length > 0,
+            ),
+        };
+    }
+
     private resume(
         userId: number,
         { cursor, includeContent }: ArticleContinuation,
@@ -119,6 +139,7 @@ export class ArticleSnapshots {
         return {
             key,
             start,
+            previous: undefined,
             anchorIndex: null,
             query:
                 includeContent === undefined
@@ -135,19 +156,10 @@ export class ArticleSnapshots {
         select: Select<T>,
     ) {
         this.prune();
-        const { key, start, anchorIndex, query, ids } =
+        const { key, start, anchorIndex, query, ids, previous } =
             "cursor" in request
                 ? this.resume(userId, request)
-                : {
-                      key: null,
-                      query: request,
-                      ...orderedArticleIds(
-                          order(request),
-                          request,
-                          (filters, id) => select(filters, [id]).length > 0,
-                      ),
-                  };
-        const { anchorId, ...filters } = query;
+                : this.open(request, order, select);
         const limit = articlePageSize(query);
         const entries: T[] = [];
         let end = start;
@@ -164,23 +176,35 @@ export class ArticleSnapshots {
             if (
                 entries.length >= limit ||
                 (query.includeContent &&
-                    anchorId === undefined &&
+                    query.anchorId === undefined &&
                     entries.length >= 2 &&
                     bytes >= 128 * 1024)
             ) {
                 break;
             }
         }
-        let nextCursor = null;
-        if (end < ids.length) {
-            const reference = key ?? this.store(userId, filters, ids);
-            nextCursor = `${reference}.${end.toString(16).padStart(8, "0")}`;
+        const { anchorId, ...filters } = query;
+        const reference =
+            key ?? (ids.length ? this.store(userId, filters, ids) : null);
+        const more = end < ids.length;
+        // A Balanced delivery can push stories from the middle of the loaded
+        // list onto a later page. Only the complete orders tell us what left.
+        let removedIds: number[] | undefined;
+        if (more && previous?.userId === userId && !query.groupBy) {
+            const matches = new Set(ids);
+            removedIds = Array.from(
+                previous.ids.filter((id) => !matches.has(id)),
+            );
         }
         return {
             query,
             entries,
-            nextCursor,
+            nextCursor: more
+                ? `${reference}.${end.toString(16).padStart(8, "0")}`
+                : null,
             anchorIndex,
+            ...(!key && reference && { snapshotId: reference }),
+            ...(removedIds && { removedIds }),
         };
     }
 }

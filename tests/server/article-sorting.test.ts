@@ -94,7 +94,18 @@ describe("continuing a reading list", () => {
     if (!reader || !visitor) throw new Error("Missing accounts");
     const { app, close } = await createTestApp(db, auth);
     cleanups.push(() => db.close(), close);
-    const { feed } = seedReaderBacklog(db, "Account library", 3);
+    const { feed, articles, refresh } = seedReaderBacklog(db, "Account library", 3);
+    const other = db.feeds.createFeed(visitor.user.id, {
+      feedUrl: "https://example.test/other.xml",
+    });
+    completeFeedRefresh(db.feeds, other.id, {
+      ...refresh,
+      parsed: {
+        title: other.title,
+        siteUrl: null,
+        articles: articles.map((item) => ({ ...item, url: null })),
+      },
+    });
     const get = (url: string, token = reader.token) =>
       app.inject({ method: "GET", url, headers: { cookie: `feedfold_session=${token}` } });
     const first = (await get(`/api/articles?feedId=${feed.id}&limit=1`)).json<ArticlePage>();
@@ -102,6 +113,15 @@ describe("continuing a reading list", () => {
     expect((await get(url, visitor.token)).statusCode).toBe(410);
     expect((await get(`${url}&state=saved`)).statusCode).toBe(400);
     expect((await get(url)).json<ArticlePage>().articles[0]?.title).toBe("Account library 0001");
+
+    const read = first.articles[0];
+    if (!read || !first.snapshotId) throw new Error("Missing first story");
+    db.articles.updateArticleState(reader.user.id, read.id, { isRead: true });
+    const recheck = `/api/articles?limit=1&previousSnapshot=${first.snapshotId}`;
+    expect((await get(recheck)).json<ArticlePage>().removedIds).toEqual([read.id]);
+    const unrelated = (await get(recheck, visitor.token)).json<ArticlePage>();
+    expect(unrelated.nextCursor).toBeTruthy();
+    expect(unrelated.removedIds).toBeUndefined();
   });
 
   it("keeps a reader's place while expiring idle lists", () => {

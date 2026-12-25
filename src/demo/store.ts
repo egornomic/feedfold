@@ -193,7 +193,11 @@ export class DemoStore {
     }
 
     articles(request: ArticlePageRequest): ArticlePage {
-        const { entries, nextCursor, anchorIndex } = this.snapshots.page(
+        const {
+            entries,
+            query: _query,
+            ...page
+        } = this.snapshots.page(
             1,
             request,
             (query) => this.readingOrder(query),
@@ -201,8 +205,7 @@ export class DemoStore {
         );
         return clone({
             articles: entries.map((article) => this.withHiddenRules(article)),
-            nextCursor,
-            anchorIndex,
+            ...page,
         });
     }
 

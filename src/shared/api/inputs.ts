@@ -145,6 +145,7 @@ export const inputs = {
             }),
             articleFilters.extend({
                 state: articleFilters.shape.state.default("unread"),
+                previousSnapshot: z.uuid().exactOptional(),
                 groupBy: z.literal("feed").exactOptional(),
                 limit: z
                     .number()

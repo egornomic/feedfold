@@ -800,6 +800,65 @@ describe("reader state across devices and tabs", () => {
     },
   );
 
+  it("keeps the last turn of each feed when a Balanced delivery crosses a page boundary", async () => {
+    const folder = database.folders.createFolder(1, { name: "Two streams", ordering: "balanced" });
+    const feeds = ["Morning", "Evening"].map((title) => {
+      const sample = seedReaderBacklog(database, title, 60);
+      database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id, paused: false });
+      return sample;
+    });
+    const query = { state: "unread", folderId: folder.id, limit: 100 } as const;
+    const initial = database.articles.listArticlePage(1, query);
+    const displaced = initial.articles[98];
+    const source = feeds.find((item) => item.feed.id === displaced?.feedId);
+    const example = source?.articles[0];
+    if (!source || !example || !displaced) throw new Error("Missing feed at the page boundary");
+    const page = await context.newPage();
+    const length = () => page.locator(".virtual-article-row").first().getAttribute("aria-setsize");
+    try {
+      const connected = page.waitForResponse(/\/api\/refresh\/events/);
+      await page.goto(`${origin}folders/${folder.id}/unread`);
+      await connected;
+      await expect.poll(length).toBe("100");
+      database.feeds.completeSourceRefresh(source.sourceId, {
+        ...source.refresh,
+        parsed: {
+          title: source.feed.title,
+          siteUrl: null,
+          articles: [
+            {
+              ...example,
+              externalId: "next",
+              title: "Next edition",
+              url: null,
+              publishedAt: new Date(Date.UTC(2026, 8, 24)).toISOString(),
+            },
+          ],
+        },
+      });
+      expect(
+        (
+          await context.request.patch(`/api/feeds/${source.feed.id}`, {
+            data: { title: "Updated edition" },
+          })
+        ).ok(),
+      ).toBe(true);
+      await expect.poll(length).toBe("101");
+      expect(
+        (
+          await context.request.patch(`/api/articles/${displaced.id}/state`, {
+            data: { isRead: true },
+          })
+        ).ok(),
+      ).toBe(true);
+      await expect.poll(length).toBe("100");
+      await bottom(page);
+      await expect.poll(length).toBe("120");
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps loaded unread articles when newer ones arrive in another delivery", async () => {
     const sample = seedReaderBacklog(database, "Pushed past the first page", 150);
     const release = Promise.withResolvers<void>();

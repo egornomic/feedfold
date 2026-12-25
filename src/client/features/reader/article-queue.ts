@@ -364,6 +364,7 @@ export function useArticleQueue({
                       current,
                       delivered,
                       pages.hasNextPage,
+                      pages.data.pages[0]?.removedIds,
                       state,
                       state === "hidden"
                           ? route.routedArticleId

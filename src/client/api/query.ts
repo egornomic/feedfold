@@ -147,11 +147,15 @@ export const articlePagesQuery = (
         queryKey: [...readerKeys.lists, query],
         initialPageParam: null as string | null,
         queryFn: async ({ client, queryKey, pageParam, signal }) => {
-            if (!pageParam) {
-                return reader.articles(query, signal);
-            }
             const cached =
                 client.getQueryData<InfiniteData<ArticlePage>>(queryKey);
+            if (!pageParam) {
+                const previousSnapshot = cached?.pages[0]?.snapshotId;
+                return reader.articles(
+                    previousSnapshot ? { ...query, previousSnapshot } : query,
+                    signal,
+                );
+            }
             const download = () =>
                 reader.articles({ cursor: pageParam }, signal);
             if (cached?.pages.at(-1)?.nextCursor !== pageParam) {

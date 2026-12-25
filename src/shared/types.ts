@@ -434,12 +434,16 @@ export function articlePageSize({ limit = 200 }: ArticleQuery) {
     return Math.max(1, Math.min(limit, MAX_ARTICLE_PAGE_SIZE));
 }
 
+export interface ArticleListRequest extends ArticleQuery {
+    previousSnapshot?: string;
+}
+
 export interface ArticleContinuation {
     cursor: string;
     includeContent?: boolean;
 }
 
-export type ArticlePageRequest = ArticleQuery | ArticleContinuation;
+export type ArticlePageRequest = ArticleListRequest | ArticleContinuation;
 
 export interface OlderArticleQuery extends ArticleFilters {
     olderThan: string;
@@ -449,6 +453,9 @@ export interface ArticlePage {
     articles: Article[];
     nextCursor: string | null;
     anchorIndex: number | null;
+    // The first page can distinguish removals from stories pushed past the loaded window.
+    snapshotId?: string;
+    removedIds?: number[];
 }
 
 export interface ImportResult {

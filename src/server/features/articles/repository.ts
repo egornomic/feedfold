@@ -201,13 +201,12 @@ export class ArticleRepository {
 
     listArticlePage(userId: number, request: ArticlePageRequest): ArticlePage {
         return this.sqlite.transaction(() => {
-            const { query, entries, nextCursor, anchorIndex } =
-                this.snapshots.page(
-                    userId,
-                    request,
-                    (query) => this.readingOrder(userId, query),
-                    (query, ids) => this.pageEntries(userId, query, ids),
-                );
+            const { query, entries, ...page } = this.snapshots.page(
+                userId,
+                request,
+                (query) => this.readingOrder(userId, query),
+                (query, ids) => this.pageEntries(userId, query, ids),
+            );
             return {
                 articles: this.loadArticles(userId, entries, {
                     includeContent: query.includeContent === true,
@@ -216,8 +215,7 @@ export class ArticleRepository {
                         query.state === "saved" ||
                         query.anchorId !== undefined,
                 }),
-                nextCursor,
-                anchorIndex,
+                ...page,
             };
         })();
     }

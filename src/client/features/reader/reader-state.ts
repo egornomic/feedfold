@@ -19,21 +19,24 @@ export interface ArticleSettingsInvalidation {
     invalidatedSummaryPromptIds: ReadonlySet<string | null>;
 }
 
-// A delivery can push stories past the loaded window. Only remove a
-// missing row within that window, and keep the open story and local edits.
+// Keep the open story and local edits. When the old order expired, only
+// remove missing rows within the part of the list we could refresh.
 export function retainReadingPosition(
     current: Article[],
     delivered: ReadonlyMap<number, Article>,
     hasMore: boolean,
+    removedIds: number[] | undefined,
     state: ArticleState,
     activeId: number | null,
 ) {
-    const through = hasMore
-        ? current.findLastIndex(({ id }) => delivered.has(id))
-        : current.length;
+    const removed = hasMore && removedIds && new Set(removedIds);
+    const through =
+        hasMore && !removed
+            ? current.findLastIndex(({ id }) => delivered.has(id))
+            : current.length;
     return current.filter(
         (article, index) =>
-            index > through ||
+            (removed ? !removed.has(article.id) : index > through) ||
             delivered.has(article.id) ||
             article.id === activeId ||
             (state !== "hidden" && !articleMatchesState(article, state)),
