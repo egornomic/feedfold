@@ -19,10 +19,8 @@ describe("reader navigation", () => {
     const fixture = readerFixture("/articles/all", 1);
     const { database, feed, container } = fixture;
     try {
-      const [story] = database.articles.listArticlePage(1, {
-        state: "all",
-        includeContent: true,
-      }).articles;
+      const [listed] = database.articles.listArticlePage(1, { state: "all" }).articles;
+      const story = listed && database.articles.getArticle(1, listed.id);
       if (!story) throw new Error("Missing story");
       database.feeds.updateFeed(1, feed.id, { feedUrl: "https://example.test/moved" });
       const second = database.feeds.createFeed(1, {

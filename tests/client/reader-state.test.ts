@@ -181,12 +181,11 @@ describe("reader state", () => {
       state: "saved",
       search: "design systems",
     });
-    expect(readerPageQuery(route, "expanded", 7)).toEqual({
+    expect(readerPageQuery(route, "magazine", 7)).toEqual({
       state: "saved",
       folderId: 2,
       search: "design systems",
-      limit: 20,
-      includeContent: true,
+      limit: 100,
       anchorId: 7,
     });
 
@@ -492,12 +491,7 @@ describe("reader state", () => {
       summarizedArticle(3, "kept"),
     ];
     const client = new QueryClient();
-    const pages = articlePagesQuery({ state: "all", includeContent: true }).queryKey;
     client.setQueryData(readerKeys.queue, articles);
-    client.setQueryData(pages, {
-      pages: [{ articles, nextCursor: null, anchorIndex: null }],
-      pageParams: [null],
-    });
     for (const story of articles) client.setQueryData(readerKeys.article(story.id), story);
     const unchanged = articleSettingsInvalidation(previous, previous);
     expect(unchanged.resetTranslationState).toBe(false);
@@ -509,7 +503,6 @@ describe("reader state", () => {
       story.id === 3 ? story : { ...story, aiSummary: null },
     );
     expect(client.getQueryData(readerKeys.queue)).toEqual(expected);
-    expect(client.getQueryData(pages)?.pages[0]?.articles).toEqual(expected);
     for (const story of expected) {
       expect(client.getQueryData(readerKeys.article(story.id))).toEqual(story);
     }

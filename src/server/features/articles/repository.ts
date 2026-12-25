@@ -204,7 +204,7 @@ export class ArticleRepository {
             );
             return {
                 articles: this.loadArticles(userId, entries, {
-                    includeContent: query.includeContent === true,
+                    detail: false,
                     includeRules:
                         query.state === "hidden" ||
                         query.state === "saved" ||
@@ -220,13 +220,10 @@ export class ArticleRepository {
         // article state, rules and search text before loading any bodies.
         const { sql, values, feedId } = this.selection(userId, query, ids);
         return this.sqlite
-            .prepare(
-                `SELECT articles.id, ${feedId} AS feedId, articles.content_bytes AS contentBytes ${sql}`,
-            )
+            .prepare(`SELECT articles.id, ${feedId} AS feedId ${sql}`)
             .all(...values) as {
             id: number;
             feedId: number | null;
-            contentBytes: number;
         }[];
     }
 
@@ -290,7 +287,7 @@ export class ArticleRepository {
     getArticle(userId: number, id: number): Article | null {
         return (
             this.loadArticles(userId, [{ id }], {
-                includeContent: true,
+                detail: true,
                 includeRules: true,
             })[0] ?? null
         );
@@ -299,20 +296,17 @@ export class ArticleRepository {
     private loadArticles(
         userId: number,
         entries: { id: number; feedId?: number | null }[],
-        {
-            includeContent,
-            includeRules,
-        }: { includeContent: boolean; includeRules: boolean },
+        { detail, includeRules }: { detail: boolean; includeRules: boolean },
     ): Article[] {
         if (!entries.length) {
             return [];
         }
-        const content = includeContent
+        const content = detail
             ? `articles.feed_content_html AS feedContentHtml,
                articles.content_html AS contentHtml,
                ${articleSummaryColumns}`
             : "NULL AS feedContentHtml, NULL AS contentHtml";
-        const summaries = includeContent
+        const summaries = detail
             ? `LEFT JOIN article_ai_summaries
                  ON article_ai_summaries.article_id = articles.id AND article_ai_summaries.user_id = library.user_id`
             : "";

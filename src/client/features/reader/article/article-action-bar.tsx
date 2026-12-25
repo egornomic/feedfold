@@ -32,11 +32,11 @@ interface ArticleActionsProps {
     translationState: ArticleTranslationViewState;
     translationLanguage: string;
     customPrompts: AiCustomPrompt[];
-    onPrevious?: () => void;
-    onNext?: () => void;
-    canPrevious?: boolean;
-    canNext?: boolean;
-    navigationPending?: boolean;
+    onPrevious: () => void;
+    onNext: () => void;
+    canPrevious: boolean;
+    canNext: boolean;
+    navigationPending: boolean;
     onToggleRead: (article: Article) => void;
     onToggleSave: (article: Article) => void;
     onCopy: (article: Article) => void;
@@ -55,9 +55,9 @@ export function ArticleActions({
     customPrompts,
     onPrevious,
     onNext,
-    canPrevious = true,
-    canNext = true,
-    navigationPending = false,
+    canPrevious,
+    canNext,
+    navigationPending,
     onToggleRead,
     onToggleSave,
     onCopy,
@@ -117,30 +117,26 @@ export function ArticleActions({
             role="toolbar"
             aria-label="Article actions"
         >
-            {onPrevious ? (
-                <button
-                    className="article-navigation-action"
-                    type="button"
-                    disabled={!canPrevious || navigationPending}
-                    onClick={onPrevious}
-                    aria-label="Previous article (K)"
-                    data-tooltip="Previous article (K)"
-                >
-                    <ArrowLeft aria-hidden="true" size={16} />
-                </button>
-            ) : null}
-            {onNext ? (
-                <button
-                    className="article-navigation-action"
-                    type="button"
-                    disabled={!canNext || navigationPending}
-                    onClick={onNext}
-                    aria-label="Next article (J)"
-                    data-tooltip="Next article (J)"
-                >
-                    <ArrowRight aria-hidden="true" size={16} />
-                </button>
-            ) : null}
+            <button
+                className="article-navigation-action"
+                type="button"
+                disabled={!canPrevious || navigationPending}
+                onClick={onPrevious}
+                aria-label="Previous article (K)"
+                data-tooltip="Previous article (K)"
+            >
+                <ArrowLeft aria-hidden="true" size={16} />
+            </button>
+            <button
+                className="article-navigation-action"
+                type="button"
+                disabled={!canNext || navigationPending}
+                onClick={onNext}
+                aria-label="Next article (J)"
+                data-tooltip="Next article (J)"
+            >
+                <ArrowRight aria-hidden="true" size={16} />
+            </button>
             <span className="action-divider" aria-hidden="true" />
             {fullContentAvailable ? (
                 <button

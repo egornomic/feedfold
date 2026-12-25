@@ -974,11 +974,10 @@ describe("live API, OPML, and filtering rules", () => {
     const keep = listed.articles[0];
     assert.isDefined(keep);
     expect(keep).toMatchObject({ contentHtml: null, imageUrl: `${feedBase}/keep.jpg` });
-    const expanded = await asReader<{ articles: Article[] }>(
-      "/api/articles?state=all&includeContent=true",
-    );
-    expect(expanded.articles[0]?.feedContentHtml).toContain("Feed fallback worth reading");
-    expect(expanded.articles[0]?.contentHtml).toBeNull();
+    expect(keep.feedContentHtml).toBeNull();
+    const detail = await asReader<Article>(`/api/articles/${keep.id}`);
+    expect(detail.feedContentHtml).toContain("Feed fallback worth reading");
+    expect(detail.contentHtml).toBeNull();
     const updated = await asReader<Article>(`/api/articles/${keep.id}/state`, {
       method: "PATCH",
       body: JSON.stringify({ isRead: true, isSaved: true }),

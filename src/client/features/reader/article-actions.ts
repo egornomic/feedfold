@@ -6,7 +6,6 @@ import {
     type BootstrapData,
     MARK_READ_BATCH_SIZE,
     type MarkReadAgeDays,
-    type ReadingMode,
 } from "../../../shared/types";
 import { api, errorMessage } from "../../api/api";
 import {
@@ -32,7 +31,6 @@ interface ArticleActionsOptions {
     queue: ArticleQueueController;
     route: AppRouteController;
     dataResource: ReaderData;
-    readingMode: ReadingMode;
     showToast: (message: string) => void;
 }
 
@@ -57,19 +55,16 @@ export function useArticleActions({
     queue,
     route,
     dataResource,
-    readingMode,
     showToast,
 }: ArticleActionsOptions) {
     const showCounts = useReaderPreferences((state) => state.showUnreadCounts);
     const filter = useReaderPreferences(
-        (state) => state.articleFilters[readingMode],
+        (state) => state.articleFilters[queue.readingMode],
     );
     const client = useQueryClient();
     const { run: mutateRequest, isPending: markReadPending } =
         useRequestMutation();
     const openedArticleId = useRef<number | null>(null);
-    const activeArticleIdRef = useRef(queue.activeArticleId);
-    activeArticleIdRef.current = queue.activeArticleId;
     const queueOrigin = useRef<QueueFocus | null>(null);
     const [keyboardFocus, setKeyboardFocus] = useState<
         | { kind: "article"; articleId: number }
@@ -228,24 +223,8 @@ export function useArticleActions({
         });
     }
 
-    const activateArticle = useCallback(
-        (article: Article, keyboardTarget = false) => {
-            queue.selectArticle(article.id, keyboardTarget);
-            if (!article.isRead) {
-                markOpenedArticleRead(article);
-            } else {
-                void loadFullArticle(article, true);
-            }
-        },
-        [markOpenedArticleRead, loadFullArticle, queue],
-    );
-
     const openArticle = useCallback(
-        (
-            article: Article,
-            keyboard = false,
-            historyMode: "push" | "replace" = "push",
-        ) => {
+        (article: Article, keyboard = false) => {
             const current = route.current();
             const index = queue
                 .getArticles()
@@ -263,14 +242,18 @@ export function useArticleActions({
                 );
             }
             openedArticleId.current = article.id;
-            activateArticle(article);
+            if (article.isRead) {
+                void loadFullArticle(article, true);
+            } else {
+                markOpenedArticleRead(article);
+            }
             route.navigate(
                 { kind: "article", articleId: article.id },
-                historyMode,
+                current.kind === "article" ? "replace" : "push",
                 index,
             );
         },
-        [activateArticle, queue.getArticles, route],
+        [markOpenedArticleRead, loadFullArticle, queue.getArticles, route],
     );
 
     useEffect(() => {
@@ -284,11 +267,7 @@ export function useArticleActions({
 
     function returnToQueue(keyboard: boolean) {
         const current = route.current();
-        if (
-            keyboard &&
-            queue.readingMode !== "expanded" &&
-            current.kind === "article"
-        ) {
+        if (keyboard && current.kind === "article") {
             const path = appRoutePath(route.readerRoute);
             const origin = queueOrigin.current;
             setKeyboardFocus({
@@ -332,80 +311,64 @@ export function useArticleActions({
 
     const moveArticle = useCallback(
         async (direction: 1 | -1, keyboard = false): Promise<boolean> => {
-            if (queue.articles.length === 0) {
-                return false;
-            }
             const currentRoute = route.current();
-            const routed = currentRoute.kind === "article";
-            const openReader = readingMode !== "expanded" || routed;
-            const open = (article: Article) => {
-                if (openReader) {
-                    openArticle(article, keyboard, routed ? "replace" : "push");
-                } else {
-                    activateArticle(article, true);
+            if (currentRoute.kind !== "article") {
+                const first = queue.articles[0];
+                if (!first) {
+                    return false;
                 }
-            };
-            if (openReader && !routed && queue.activeArticle) {
-                open(queue.activeArticle);
+                openArticle(first, keyboard);
                 return true;
             }
-            const currentId =
-                currentRoute.kind === "article"
-                    ? currentRoute.articleId
-                    : queue.activeArticleId;
+            const currentId = currentRoute.articleId;
             const currentIndex = queue.articles.findIndex(
                 (article) => article.id === currentId,
             );
-            const stillAtArticle = () =>
-                route.current() === currentRoute &&
-                (routed || activeArticleIdRef.current === currentId);
-            if (direction === 1 && currentIndex === queue.articles.length - 1) {
-                const end = !queue.nextCursor;
-                if (
-                    end &&
-                    (queue.loading || queue.loadingMore || !queue.queueReady)
-                ) {
+            if (currentIndex < 0) {
+                return false;
+            }
+            const adjacent = queue.articles[currentIndex + direction];
+            if (adjacent) {
+                openArticle(adjacent);
+                return true;
+            }
+            if (direction === -1) {
+                return false;
+            }
+            if (queue.nextCursor) {
+                const [next] = await queue.loadMoreArticles();
+                if (!next || route.current() !== currentRoute) {
                     return false;
                 }
-                const appended = await queue.loadMoreArticles();
-                if (!stillAtArticle()) {
-                    return false;
-                }
-                const articles = queue.getArticles();
-                const next = end
-                    ? articles[
-                          articles.findIndex(
-                              (article) => article.id === currentId,
-                          ) + 1
-                      ]
-                    : appended[0];
-                if (next) {
-                    open(next);
-                    return true;
-                }
-                if (!end) {
-                    return false;
-                }
+                openArticle(next);
+                return true;
+            }
+            if (queue.loading || queue.loadingMore || !queue.queueReady) {
+                return false;
+            }
+            await queue.loadMoreArticles();
+            if (route.current() !== currentRoute) {
+                return false;
+            }
+            const articles = queue.getArticles();
+            const next =
+                articles[
+                    articles.findIndex((article) => article.id === currentId) +
+                        1
+                ];
+            if (next) {
+                openArticle(next);
+            } else {
                 route.navigate(
                     filter === "all" && route.readerRoute.state === "all"
                         ? route.readerRoute
                         : { ...route.readerRoute, state: "unread" },
-                    routed ? "replace" : "push",
+                    "replace",
                 );
-                return true;
             }
-            const nextIndex = Math.min(
-                queue.articles.length - 1,
-                Math.max(0, currentIndex < 0 ? 0 : currentIndex + direction),
-            );
-            const next = queue.articles[nextIndex];
-            if (next && next.id !== currentId) {
-                open(next);
-                return true;
-            }
-            return false;
+            return true;
         },
-        [activateArticle, filter, openArticle, queue, readingMode, route],
+        [filter, openArticle, queue, route],
     );
 
     const copyArticleUrl = useCallback(

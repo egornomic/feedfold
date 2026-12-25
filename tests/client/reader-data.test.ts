@@ -83,7 +83,6 @@ describe("reader query coordination", () => {
       const list = queries.articlePagesQuery({
         state: "all",
         feedId: feed.id,
-        includeContent: true,
       });
       expect((await client.fetchQuery(detail)).aiSummary?.text).toBe("Saved summary");
       expect((await client.fetchInfiniteQuery(list)).pages[0]?.articles).toHaveLength(1);

@@ -279,19 +279,19 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   }, 20_000);
 
-  it.each(["keyboard", "focus"] as const)(
-    "keeps a newer expanded article selection made by %s while the queue refresh is pending",
+  it.each(["keyboard", "button"] as const)(
+    "keeps a newer article selection made by %s while the queue refresh is pending",
     async (input) => {
-      const sample = seedReaderBacklog(database, `Expanded pending selection ${input}`, 2);
-      const page = await open("expanded");
+      const sample = seedReaderBacklog(database, `Pending selection ${input}`, 2);
+      const page = await open("magazine");
       let release = () => {};
       try {
         await page.goto(`${origin}feeds/${sample.feed.id}/all`);
-        await page.locator(".expanded-article").first().waitFor();
+        await page.locator(".article-open-button").first().waitFor();
         for (const title of ["0000", "0001"]) {
           await page.keyboard.press("j");
           await expect
-            .poll(() => page.locator(".expanded-article.is-active h2").textContent())
+            .poll(() => page.locator(".article-swipe-layer.is-active h2").textContent())
             .toContain(title);
           await settle(page);
         }
@@ -317,14 +317,9 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await page.keyboard.press("j");
         await expect.poll(() => requested).toBe(true);
         if (input === "keyboard") await page.keyboard.press("k");
-        else
-          await page
-            .locator(".expanded-article")
-            .first()
-            .getByRole("button", { name: "Save article (S)", exact: true })
-            .focus();
+        else await page.getByRole("button", { name: "Previous article (K)" }).click();
         await expect
-          .poll(() => page.locator(".expanded-article.is-active h2").textContent())
+          .poll(() => page.locator(".article-swipe-layer.is-active h2").textContent())
           .toContain("0000");
         const completed = page.waitForResponse((response) =>
           response.url().includes("/api/articles?"),
@@ -332,8 +327,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         release();
         await completed;
         await settle(page);
-        expect(new URL(page.url()).pathname).toBe(`/feeds/${sample.feed.id}/all`);
-        expect(await page.locator(".expanded-article.is-active h2").textContent()).toContain(
+        expect(await page.locator(".article-swipe-layer.is-active h2").textContent()).toContain(
           "0000",
         );
       } finally {
@@ -586,7 +580,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     try {
       for (const [key, view] of [
         ["2", "Grouped"],
-        ["3", "Expanded"],
         ["1", "Magazine"],
       ] as const) {
         await page.keyboard.press(key);
@@ -714,11 +707,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
 
   it("saves and marks the next article unread while the previous read is pending", async () => {
     const sample = seedReaderBacklog(database, "Queued shortcuts", 2);
-    const page = await open("expanded");
+    const page = await open("magazine");
     const pending = Promise.withResolvers<void>();
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/all`);
-      await page.locator(".expanded-article").first().waitFor();
+      await page.locator(".article-open-button").first().waitFor();
       await page.route(
         /\/api\/articles\/(?:\d+\/state|mark-read)$/,
         async (route) => {
@@ -730,16 +723,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       for (const article of sample.articles) {
         await page.keyboard.press("j");
         await page
-          .locator(".expanded-article.is-active h2")
+          .locator(".article-swipe-layer.is-active h2")
           .filter({ hasText: article.title })
           .waitFor();
       }
-      const id = Number(
-        await page
-          .locator(".expanded-article.is-active")
-          .locator("..")
-          .getAttribute("data-article-id"),
-      );
+      const id = Number(new URL(page.url()).pathname.split("/").at(-1));
       await page.keyboard.press("s");
       await page.keyboard.press("u");
       pending.resolve();
@@ -755,32 +743,34 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  it("navigates beyond mounted rows and across page boundaries with the keyboard", async () => {
-    const page = await open("expanded");
+  it("navigates beyond mounted grouped headlines and saves the open article", async () => {
+    const sample = seedReaderBacklog(database, "Grouped navigation", 50);
+    const page = await open("grouped");
     try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await page.locator(".mode-grouped .article-open-button").first().waitFor();
       for (let i = 0; i <= 26; i++) {
         await page.keyboard.press("j");
         await expect
-          .poll(() => page.locator(".expanded-article.is-active h2").textContent())
+          .poll(() => page.locator(".article-swipe-layer.is-active h2").textContent())
           .toContain(String(i).padStart(4, "0"));
       }
-      const active = page.locator(".expanded-article.is-active");
+      const active = page.locator(".article-swipe-layer.is-active");
       expect(
         await active.evaluate((element) => element.getBoundingClientRect().top),
       ).toBeGreaterThanOrEqual(0);
-      expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
-      const id = Number(await active.locator("..").getAttribute("data-article-id"));
+      const id = Number(new URL(page.url()).pathname.split("/").at(-1));
       await page.keyboard.press("s");
       await expect.poll(() => database.articles.getArticle(1, id)?.isSaved).toBe(true);
       await page.keyboard.press("u");
       await expect.poll(() => database.articles.getArticle(1, id)?.isRead).toBe(false);
       await page.keyboard.press("k");
+      await active.locator("h2", { hasText: "0025" }).waitFor();
       await page.keyboard.press("j");
+      await active.locator("h2", { hasText: "0026" }).waitFor();
       await expect
         .poll(() =>
-          page
-            .locator(".expanded-article.is-active .save-state-action")
-            .getAttribute("aria-pressed"),
+          page.locator(".reader-action-bar .save-state-action").getAttribute("aria-pressed"),
         )
         .toBe("true");
     } finally {

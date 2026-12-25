@@ -376,30 +376,13 @@ export function invalidateArticleSummaries(
     // summary that the server discarded. Restart only those in progress.
     for (const { queryKey, state } of client
         .getQueryCache()
-        .findAll({ queryKey: readerKeys.all })) {
-        if (queryKey[1] !== "article" && queryKey[1] !== "articles") {
-            continue;
-        }
+        .findAll({ queryKey: ["reader", "article"] })) {
         const pending = state.fetchStatus === "fetching";
         const request = { queryKey, exact: true };
         if (pending) {
             void client.cancelQueries(request);
         }
-        if (queryKey[1] === "article") {
-            patchReaderData(client, queryKey, clear);
-        } else {
-            patchReaderData<InfiniteData<ArticlePage>>(
-                client,
-                queryKey,
-                (data) => ({
-                    ...data,
-                    pages: data.pages.map((page) => ({
-                        ...page,
-                        articles: page.articles.map(clear),
-                    })),
-                }),
-            );
-        }
+        patchReaderData(client, queryKey, clear);
         if (pending) {
             void client.invalidateQueries(request);
         }

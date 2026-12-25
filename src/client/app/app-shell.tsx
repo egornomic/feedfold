@@ -198,7 +198,6 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         queue,
         route,
         dataResource,
-        readingMode: queue.readingMode,
         showToast,
     });
     const articleActions = useArticleActions({
@@ -206,7 +205,6 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         queue,
         route,
         dataResource,
-        readingMode: queue.readingMode,
         showToast,
     });
     const showRouteLoading = useDelayedPending(
@@ -522,7 +520,6 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
 
     const changeReadingMode = useCallback(
         (mode: ReadingMode) => {
-            queue.clearKeyboardTarget();
             const target = current();
             // Keep explicit links intact. Only Grouped defaults to All.
             const nextFilter =
@@ -554,7 +551,6 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             route.setArticleContext,
             readingMode,
             setReadingMode,
-            queue,
         ],
     );
 
@@ -564,14 +560,9 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             if (!workspace || route.view !== "reader") {
                 return false;
             }
-            const scrollContainer =
-                queue.readingMode === "expanded"
-                    ? workspace.querySelector<HTMLElement>(".expanded-stream")
-                    : route.routedArticleId !== null
-                      ? workspace.querySelector<HTMLElement>(
-                            ".article-swipe-layer.is-active",
-                        )
-                      : null;
+            const scrollContainer = workspace.querySelector<HTMLElement>(
+                ".article-swipe-layer.is-active",
+            );
             if (!scrollContainer) {
                 return false;
             }
@@ -579,7 +570,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 direction * scrollContainer.clientHeight * 0.85;
             return true;
         },
-        [queue.readingMode, route.routedArticleId, route.view],
+        [route.view],
     );
 
     useAppShortcuts({

@@ -141,14 +141,12 @@ const articleList = articleFilters.extend({
     groupBy: z.literal("feed").exactOptional(),
     limit: pageLimit.exactOptional(),
     anchorId: resourceId.exactOptional(),
-    includeContent: z.boolean().exactOptional(),
 });
 const openList = articleList.extend({
     previousSnapshot: z.uuid().exactOptional(),
 });
 const continuation = z.strictObject({
     cursor: z.string(),
-    includeContent: articleList.shape.includeContent,
 });
 export const inputs = {
     url: z.object({ url: httpUrl }).strict(),

@@ -67,18 +67,10 @@ function articleSavedButton(container: HTMLElement, title: string): HTMLButtonEl
   return button;
 }
 
-function expandedArticleTitles(container: HTMLElement): string[] {
-  return [...container.querySelectorAll<HTMLElement>(".expanded-article .article-header h2")].map(
-    (heading) => heading.textContent?.trim() ?? "",
-  );
-}
-
-function activeExpandedArticleTitle(container: HTMLElement): string | null {
-  return (
-    container
-      .querySelector<HTMLElement>(".expanded-article.is-active .article-header h2")
-      ?.textContent?.trim() ?? null
-  );
+function articleTitles(container: HTMLElement): string[] {
+  return [
+    ...container.querySelectorAll<HTMLElement>(".virtual-article-row .article-list-title"),
+  ].map((heading) => heading.textContent?.trim() ?? "");
 }
 
 describe("live article delivery", () => {
@@ -311,7 +303,6 @@ describe("live article delivery", () => {
     const database = new AppDatabase(":memory:");
     const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
     const webFeeds = new WebFeedService();
-    let feedRefreshCount = 0;
     const refresh = new FeedRefreshService(
       database.feeds,
       new DefaultFeedSourceLoader(
@@ -319,16 +310,6 @@ describe("live article delivery", () => {
         1_000,
         webFeeds,
         async () => {
-          feedRefreshCount += 1;
-          const latestItem =
-            feedRefreshCount > 1
-              ? `<item>
-                <guid>delivered-expanded</guid>
-                <title>Delivered into expanded view</title>
-                <pubDate>Wed, 12 Aug 2026 12:00:00 GMT</pubDate>
-                <description>Delivered into expanded view summary</description>
-              </item>`
-              : "";
           return new Response(
             `<?xml version="1.0" encoding="UTF-8"?>
           <rss version="2.0">
@@ -336,7 +317,6 @@ describe("live article delivery", () => {
               <title>Live reading</title>
               <link>https://example.test/</link>
               <description>Stories delivered while the queue is open.</description>
-              ${latestItem}
               <item>
                 <guid>delivered</guid>
                 <title>Delivered while reading</title>
@@ -363,6 +343,12 @@ describe("live article delivery", () => {
     for (const initialFeed of database.feeds.listFeeds(TEST_USER_ID)) {
       database.feeds.deleteFeed(TEST_USER_ID, initialFeed.id);
     }
+    // Keep an unvisited destination for delayed navigation. The main list is cached.
+    database.feeds.createFeed(TEST_USER_ID, {
+      title: "Other stories",
+      feedUrl: "https://example.test/other-stories.xml",
+      paused: true,
+    });
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       title: "Live reading",
       feedUrl: "https://example.test/live-reading.xml",
@@ -643,90 +629,11 @@ describe("live article delivery", () => {
         articleSavedButton(container, "Delivered while reading").getAttribute("aria-pressed"),
       ).toBe("true");
 
-      const expandedViewButton = container.querySelector<HTMLButtonElement>(
-        '[aria-label="Expanded view"]',
-      );
-      if (!expandedViewButton)
-        throw new Error("The reader did not render its Expanded view button");
-      await act(async () => expandedViewButton.click());
-      await waitFor(
-        "the expanded article stream",
-        () => expandedArticleTitles(container).length === 3,
-      );
-      expect(expandedArticleTitles(container)).toEqual([
+      expect(articleTitles(container)).toEqual([
         "Delivered while reading",
         "Starting article",
         "Last loaded article",
       ]);
-
-      await application.invoke({
-        operation: "updateArticleState",
-        payload: { id: delivered?.id, state: { isSaved: false } },
-      });
-      await act(async () => dom.window.dispatchEvent(new dom.window.Event("online")));
-      await waitFor(
-        "the expanded queue to reflect removal from Saved",
-        () =>
-          Boolean(container.querySelector('.expanded-article [aria-label="Save article (S)"]')) &&
-          !container.querySelector('.expanded-article [aria-label="Remove from Saved (S)"]'),
-      );
-
-      await act(async () => {
-        dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "j" }));
-      });
-      await waitFor(
-        "expanded navigation into the first article",
-        () => activeExpandedArticleTitle(container) === "Delivered while reading",
-      );
-      await act(async () => {
-        dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "j" }));
-      });
-      await waitFor(
-        "expanded navigation into the second article",
-        () => activeExpandedArticleTitle(container) === "Starting article",
-      );
-      await act(async () => {
-        dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight" }));
-      });
-      await waitFor(
-        "the end of the expanded sequence",
-        () => activeExpandedArticleTitle(container) === "Last loaded article",
-      );
-
-      const articleRequestsBeforeExpandedRefresh = deliveredArticleListRequests;
-      await act(async () => refreshButton.click());
-      await waitFor("the expanded article to be fetched", () =>
-        database.articles
-          .listArticlePage(TEST_USER_ID, { state: "all" })
-          .articles.some(({ title }) => title === "Delivered into expanded view"),
-      );
-      await waitFor(
-        "the expanded refresh reconciliation",
-        () => deliveredArticleListRequests >= articleRequestsBeforeExpandedRefresh + 2,
-      );
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      expect(expandedArticleTitles(container)).toEqual([
-        "Delivered while reading",
-        "Starting article",
-        "Last loaded article",
-        "Delivered into expanded view",
-      ]);
-      expect(activeExpandedArticleTitle(container)).toBe("Last loaded article");
-
-      await act(async () => {
-        dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "j" }));
-      });
-      await waitFor(
-        "expanded navigation into the delivered article",
-        () => activeExpandedArticleTitle(container) === "Delivered into expanded view",
-      );
-
-      await application.invoke({
-        operation: "updateArticleState",
-        payload: { id: delivered?.id, state: { isSaved: true } },
-      });
       const navigationButton = (label: string) => {
         const button = [...container.querySelectorAll<HTMLButtonElement>(".nav-item")].find(
           (candidate) =>
@@ -737,13 +644,13 @@ describe("live article delivery", () => {
       };
       const workspace = () => container.querySelector(".reading-workspace");
       const currentTitle = () => container.querySelector("h1")?.textContent;
-      const previousTitles = expandedArticleTitles(container);
+      const previousTitles = articleTitles(container);
       holdNavigationResponses = true;
       await act(async () => navigationButton("Saved").click());
       await waitFor("the delayed Saved response", () => navigationResponses.length === 1);
       expect(currentTitle()).toBe("Feed");
       expect(navigationButton("Saved").getAttribute("aria-current")).toBe("page");
-      expect(expandedArticleTitles(container)).toEqual(previousTitles);
+      expect(articleTitles(container)).toEqual(previousTitles);
       expect(container.querySelector('[aria-label="Loading articles"]')).toBeNull();
       expect(workspace()?.getAttribute("aria-busy")).toBe("true");
       expect(workspace()?.hasAttribute("inert")).toBe(true);
@@ -752,38 +659,44 @@ describe("live article delivery", () => {
         Boolean(container.querySelector('[aria-label="Loading articles"]')),
       );
       expect(currentTitle()).toBe("Saved");
-      expect(expandedArticleTitles(container)).toEqual([]);
+      expect(articleTitles(container)).toEqual([]);
 
       await act(async () => navigationResponses.shift()?.());
       await waitFor(
         "Saved to commit with its articles",
         () => workspace()?.getAttribute("aria-busy") === "false",
       );
-      expect(expandedArticleTitles(container)).toEqual(["Delivered while reading"]);
+      expect(articleTitles(container)).toEqual(["Delivered while reading"]);
       expect(navigationButton("Saved").getAttribute("aria-current")).toBe("page");
       expect(workspace()?.getAttribute("aria-busy")).toBe("false");
       expect(workspace()?.hasAttribute("inert")).toBe(false);
 
-      await act(async () => navigationButton("Feed").click());
-      await waitFor("the delayed Feed response", () => navigationResponses.length === 1);
+      await act(async () => navigationButton("Other stories").click());
+      await waitFor(
+        "the delayed response for Other stories",
+        () => navigationResponses.length === 1,
+      );
       await act(async () => navigationButton("Saved").click());
       expect(currentTitle()).toBe("Saved");
       expect(workspace()?.getAttribute("aria-busy")).toBe("false");
       await act(async () => navigationResponses.shift()?.());
       expect(currentTitle()).toBe("Saved");
-      expect(expandedArticleTitles(container)).toEqual(["Delivered while reading"]);
+      expect(articleTitles(container)).toEqual(["Delivered while reading"]);
 
       await act(async () => navigationButton("Saved").click());
       expect(workspace()?.getAttribute("aria-busy")).toBe("false");
       expect(navigationResponses).toHaveLength(0);
 
-      await act(async () => navigationButton("Feed").click());
-      await waitFor("another delayed Feed response", () => navigationResponses.length === 1);
+      await act(async () => navigationButton("Other stories").click());
+      await waitFor(
+        "another delayed response for Other stories",
+        () => navigationResponses.length === 1,
+      );
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 200));
       });
       expect(currentTitle()).toBe("Saved");
-      expect(expandedArticleTitles(container)).toEqual(["Delivered while reading"]);
+      expect(articleTitles(container)).toEqual(["Delivered while reading"]);
       expect(container.querySelector('[aria-label="Loading articles"]')).toBeNull();
       await act(async () => navigationButton("Live reading").click());
       await waitFor("the delayed individual feed response", () => navigationResponses.length === 2);
@@ -797,10 +710,10 @@ describe("live article delivery", () => {
         "the latest destination",
         () => workspace()?.getAttribute("aria-busy") === "false",
       );
-      const latestTitles = expandedArticleTitles(container);
+      const latestTitles = articleTitles(container);
       await act(async () => navigationResponses.shift()?.());
       expect(currentTitle()).toBe("Live reading");
-      expect(expandedArticleTitles(container)).toEqual(latestTitles);
+      expect(articleTitles(container)).toEqual(latestTitles);
       expect(workspace()?.getAttribute("aria-busy")).toBe("false");
 
       holdNavigationResponses = false;

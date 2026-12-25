@@ -120,18 +120,20 @@ describe("database migrations", () => {
       expect(await read("/api/articles?state=unread")).toMatchObject({
         articles: [{ id: 2, isRead: false }],
       });
-      expect(await read("/api/articles?state=saved&includeContent=true")).toMatchObject({
+      expect(await read("/api/articles?state=saved")).toMatchObject({
         articles: [
           {
             id: 3,
             feedId: null,
             feedTitle: "Removed",
             isRead: false,
-            feedContentHtml: "<p>Third</p>",
-            aiSummary: { text: "Private summary" },
           },
           { id: 1, isRead: true },
         ],
+      });
+      expect(await read("/api/articles/3")).toMatchObject({
+        feedContentHtml: "<p>Third</p>",
+        aiSummary: { text: "Private summary" },
       });
       expect(database.ai.getArticleAiTranslation(1, 3, "French", "feed")?.html).toBe(
         "<p>Trois</p>",

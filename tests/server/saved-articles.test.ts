@@ -80,11 +80,7 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
       return database.feeds.getFeed(reader.user.id, feedId);
     },
     saved: async () =>
-      (
-        (await (
-          await request("/api/articles?state=saved&includeContent=true")
-        ).json()) as ArticlePage
-      ).articles,
+      ((await (await request("/api/articles?state=saved")).json()) as ArticlePage).articles,
     parsed,
   };
 }
@@ -450,9 +446,10 @@ describe("account-owned Saved", () => {
         1,
       );
       expect((await request(`/api/articles/${discarded.id}`)).status).toBe(404);
-      expect(await saved()).toMatchObject([
-        { id: kept.id, feedContentHtml: `<p>${kept.title} in full.</p>` },
-      ]);
+      expect(await saved()).toMatchObject([{ id: kept.id }]);
+      expect(database.articles.getArticle(reader.user.id, kept.id)?.feedContentHtml).toBe(
+        `<p>${kept.title} in full.</p>`,
+      );
       expect(database.articles.getSavedCount(reader.user.id)).toBe(1);
       expect(
         (await request(`/api/articles/${kept.id}/state`, "PATCH", { isSaved: false })).status,
@@ -792,10 +789,9 @@ describe("account-owned Saved", () => {
     expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);
     const reopened = new AppDatabase(path);
     cleanups.push(() => reopened.close());
-    expect(
-      reopened.articles.listArticlePage(reader.user.id, { state: "saved", includeContent: true })
-        .articles,
-    ).toEqual(before.map((article) => ({ ...article, feedId: null, folderId: null })));
+    expect(reopened.articles.listArticlePage(reader.user.id, { state: "saved" }).articles).toEqual(
+      before.map((article) => ({ ...article, feedId: null, folderId: null })),
+    );
     expect(
       reopened.connection
         .prepare("SELECT article_id, saved_at FROM library_articles WHERE saved_at IS NOT NULL")

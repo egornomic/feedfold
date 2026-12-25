@@ -1,6 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Star } from "lucide-react";
 import { useCallback, useState } from "react";
+import {
+    type ContextProp,
+    type ItemProps,
+    type ListProps,
+    Virtuoso,
+} from "react-virtuoso";
 import type { Article, Feed } from "../../../../shared/types";
 import { articleQuery } from "../../../api/query";
 import { usePreloadOnIntent } from "../../../ui/loading";
@@ -16,8 +22,77 @@ import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
 import { HiddenRules } from "../article/hidden-rules";
 import { LinkifiedText } from "../article/linkified-text";
+import { useMarkReadOnScroll } from "../interaction/reading-position";
 import { counterMutationsForFeed } from "../reader-data";
-import { VirtualArticles } from "./virtual-articles";
+
+interface ListContext {
+    count: number;
+    hasMore: boolean;
+    loadingMore: boolean;
+    loadMoreError: boolean;
+    loadMore: () => void;
+}
+
+function ArticleRow({
+    item,
+    context,
+    ...props
+}: ItemProps<Article> & ContextProp<ListContext>) {
+    return (
+        <li
+            {...props}
+            data-article-id={item.id}
+            className="virtual-article-row"
+            aria-posinset={props["data-item-index"] + 1}
+            aria-setsize={context.count}
+        />
+    );
+}
+
+function ArticleRows({
+    context: _context,
+    ...props
+}: ListProps & ContextProp<ListContext>) {
+    // biome-ignore lint/a11y/useSemanticElements: Virtuoso needs a div ref.
+    return <div {...props} role="list" />;
+}
+
+function ArticleFooter({ context }: ContextProp<ListContext>) {
+    return (
+        <div
+            className={`virtual-article-footer${context.hasMore ? "" : " is-end"}`}
+            aria-live="polite"
+        >
+            {context.hasMore ? (
+                <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={context.loadingMore}
+                    onClick={context.loadMore}
+                >
+                    {context.loadingMore
+                        ? "Loading more articles…"
+                        : context.loadMoreError
+                          ? "Try loading more articles again"
+                          : "Load more articles"}
+                </button>
+            ) : (
+                <span>No more articles here</span>
+            )}
+        </div>
+    );
+}
+
+function ArticleHeader() {
+    return <div className="virtual-article-header" />;
+}
+const components = {
+    Item: ArticleRow,
+    List: ArticleRows,
+    Header: ArticleHeader,
+    Footer: ArticleFooter,
+};
+const articleKey = (_index: number, article: Article) => article.id;
 
 function ArticleListThumbnail({
     imageUrl,
@@ -104,7 +179,6 @@ export function ArticleList({
     articles,
     singleFeed,
     feeds,
-    activeId,
     focusArticleId,
     onFocusArticle,
     markReadOnScroll,
@@ -123,7 +197,6 @@ export function ArticleList({
     articles: Article[];
     singleFeed: boolean;
     feeds: Feed[];
-    activeId: number | null;
     focusArticleId: number | undefined;
     onFocusArticle: () => void;
     markReadOnScroll: boolean;
@@ -161,7 +234,18 @@ export function ArticleList({
 
     const grouped = onOpenFeed !== undefined;
     const heading = grouped && singleFeed ? sharedListHeading(articles) : "";
-    function renderArticle(article: Article, index: number) {
+    const scrollerRef = useMarkReadOnScroll(
+        articles,
+        enabled && !grouped && markReadOnScroll,
+        onMarkPassedRead,
+    );
+    function loadMore() {
+        if (enabled && hasMore && !loadingMore) {
+            onLoadMore();
+        }
+    }
+
+    function renderArticle(index: number, article: Article) {
         const label = articleLabel(article).slice(heading.length);
         const previous = articles[index - 1];
         const startsFeed =
@@ -181,7 +265,6 @@ export function ArticleList({
                 <div
                     className={
                         "article-list-item" +
-                        `${article.id === activeId ? " is-active" : ""}` +
                         `${article.isRead ? " is-read" : ""}`
                     }
                 >
@@ -198,9 +281,6 @@ export function ArticleList({
                             article.hiddenByRuleIds
                                 ? `article-${article.id}-rules`
                                 : undefined
-                        }
-                        aria-current={
-                            article.id === activeId ? "true" : undefined
                         }
                         {...onIntent(() => {
                             if (
@@ -337,25 +417,35 @@ export function ArticleList({
     }
 
     return (
-        <VirtualArticles
-            articles={articles}
-            activeId={activeId}
-            initialIndex={
+        <Virtuoso
+            className="article-list"
+            aria-label="Articles"
+            data={articles}
+            defaultItemHeight={125}
+            itemContent={renderArticle}
+            initialTopMostItemIndex={
                 focusArticleId === undefined
                     ? undefined
                     : articles.findIndex(
                           (article) => article.id === focusArticleId,
                       )
             }
-            enabled={enabled}
-            loadMoreError={loadMoreError}
-            markReadOnScroll={!grouped && markReadOnScroll}
-            onMarkPassedRead={onMarkPassedRead}
-            hasMore={hasMore}
-            loadingMore={loadingMore}
-            onLoadMore={onLoadMore}
-        >
-            {renderArticle}
-        </VirtualArticles>
+            computeItemKey={articleKey}
+            components={components}
+            context={{
+                count: articles.length,
+                hasMore,
+                loadingMore,
+                loadMoreError,
+                loadMore,
+            }}
+            scrollerRef={scrollerRef}
+            increaseViewportBy={{ top: 300, bottom: 400 }}
+            endReached={() => {
+                if (!loadMoreError) {
+                    loadMore();
+                }
+            }}
+        />
     );
 }

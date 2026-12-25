@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Play } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Article } from "../../../../shared/types";
@@ -218,13 +218,7 @@ export function TelegramPostMedia({ article }: { article: Article }) {
     );
 }
 
-export function ArticleMediaPlayer({
-    article,
-    expanded,
-}: {
-    article: Article;
-    expanded: boolean;
-}) {
+export function ArticleMediaPlayer({ article }: { article: Article }) {
     const media = article.media;
     const [showPreview, setShowPreview] = useState(true);
     const [interactive, setInteractive] = useState(false);
@@ -232,27 +226,24 @@ export function ArticleMediaPlayer({
         return null;
     }
     const preview = showPreview && media.thumbnailUrl;
-    const previewOnly = expanded && preview && !interactive;
     const playerUrl = interactive
         ? `${media.embedUrl}?autoplay=1&playsinline=1`
         : media.embedUrl;
     return (
         <div className={`article-media-player ${media.type}`}>
-            {!previewOnly ? (
-                <iframe
-                    src={playerUrl}
-                    onLoad={() => setShowPreview(false)}
-                    title={`Play ${article.title}`}
-                    loading="lazy"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    allow={
-                        "accelerometer; autoplay; clipboard-write; " +
-                        "encrypted-media; gyroscope; picture-in-picture; " +
-                        "web-share"
-                    }
-                    allowFullScreen
-                />
-            ) : null}
+            <iframe
+                src={playerUrl}
+                onLoad={() => setShowPreview(false)}
+                title={`Play ${article.title}`}
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow={
+                    "accelerometer; autoplay; clipboard-write; " +
+                    "encrypted-media; gyroscope; picture-in-picture; " +
+                    "web-share"
+                }
+                allowFullScreen
+            />
             {preview ? (
                 <img
                     className="article-media-preview"
@@ -265,24 +256,12 @@ export function ArticleMediaPlayer({
             ) : null}
             {!interactive ? (
                 <button
-                    className={
-                        previewOnly
-                            ? "article-media-play"
-                            : "article-media-swipe-surface"
-                    }
+                    className="article-media-swipe-surface"
                     type="button"
                     aria-label={`Play ${article.title || "video"}`}
                     data-article-swipe-surface
                     onClick={() => setInteractive(true)}
-                >
-                    {previewOnly ? (
-                        <Play
-                            aria-hidden="true"
-                            size={52}
-                            fill="currentColor"
-                        />
-                    ) : null}
-                </button>
+                />
             ) : null}
         </div>
     );

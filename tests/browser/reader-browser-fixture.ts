@@ -153,7 +153,7 @@ afterAll(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 }, 30_000);
 
-export async function open(mode: "magazine" | "expanded") {
+export async function open(mode: "magazine" | "grouped") {
   if (desktop && desktop.windows().length === 0)
     await desktop.evaluate(({ app }) => {
       app.emit("activate");
@@ -170,7 +170,7 @@ export async function open(mode: "magazine" | "expanded") {
   await page.goto(`${origin}feeds/${backlog.feed.id}/all`, { waitUntil: "domcontentloaded" });
   await page
     .getByRole("button", {
-      name: mode === "magazine" ? "Magazine view" : "Expanded view",
+      name: mode === "magazine" ? "Magazine view" : "Grouped view",
       exact: true,
     })
     .click();

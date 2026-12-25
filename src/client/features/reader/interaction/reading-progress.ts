@@ -54,9 +54,7 @@ export function useReadingProgress(
 
     useLayoutEffect(() => {
         const root = documentRef.current;
-        const pane = root?.closest<HTMLElement>(
-            ".article-swipe-layer, .expanded-stream",
-        );
+        const pane = root?.closest<HTMLElement>(".article-swipe-layer");
         if (!enabled || !root || !pane) {
             return;
         }

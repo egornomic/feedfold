@@ -1,4 +1,4 @@
-import { BookOpen, List } from "lucide-react";
+import { List } from "lucide-react";
 import {
     type AnimationPlaybackControls,
     animate,
@@ -109,7 +109,6 @@ interface PendingArticleNavigation {
 
 export function ReaderPane({
     article,
-    readerOpen,
     previousArticle,
     nextArticle,
     focusHeading,
@@ -140,8 +139,7 @@ export function ReaderPane({
     onOpenAiSettings,
     onFilterSelection,
 }: {
-    article: Article | null;
-    readerOpen: boolean;
+    article: Article;
     previousArticle: Article | undefined;
     nextArticle: Article | undefined;
     focusHeading: number | undefined;
@@ -208,8 +206,8 @@ export function ReaderPane({
     const activeSurface = activeSurfaceRef.current?.snapshot ?? null;
     const [navigationPending, setNavigationPending] = useState(false);
     const showContentLoading = useDelayedPending(
-        article !== null && !contentLoaded && !contentError,
-        article?.id ?? null,
+        !contentLoaded && !contentError,
+        article.id,
     );
     // A reversal can unmount the outgoing layer after its neighbour becomes active.
     // The stage stays mounted and always spans the full swipe distance.
@@ -345,22 +343,16 @@ export function ReaderPane({
     );
 
     useLayoutEffect(() => {
-        const next = article
-            ? {
-                  article,
-                  contentLoaded,
-                  contentError,
-                  fullContentVisible,
-                  summaryState,
-                  translationState,
-              }
-            : null;
+        const next = {
+            article,
+            contentLoaded,
+            contentError,
+            fullContentVisible,
+            summaryState,
+            translationState,
+        };
         const current = activeSurfaceRef.current;
-        if (!next && !current) {
-            return;
-        }
         if (
-            next &&
             current &&
             next.article.id !== current.snapshot.article.id &&
             !next.article.media &&
@@ -370,11 +362,7 @@ export function ReaderPane({
         ) {
             return;
         }
-        if (
-            next &&
-            current &&
-            next.article.id === current.snapshot.article.id
-        ) {
+        if (current && next.article.id === current.snapshot.article.id) {
             current.snapshot = next;
             updateSurfaces([...surfacesRef.current]);
             return;
@@ -387,11 +375,11 @@ export function ReaderPane({
         }
         pendingNavigation.current = null;
         setNavigationPending(false);
-        if (!next || !current || !request || interactionMotionIsInstant()) {
-            const surface = next ? createSurface(next) : null;
+        if (!current || !request || interactionMotionIsInstant()) {
+            const surface = createSurface(next);
             activeSurfaceRef.current = surface;
             transitionSetup.current = null;
-            updateSurfaces(surface ? [surface] : []);
+            updateSurfaces([surface]);
             return;
         }
         const width = stageRef.current?.clientWidth ?? 0;
@@ -715,12 +703,7 @@ export function ReaderPane({
     }, []);
 
     if (!activeSurface) {
-        return (
-            <section className="reader-pane reader-placeholder">
-                <BookOpen aria-hidden="true" size={24} />
-                <p>Choose an article from the list.</p>
-            </section>
-        );
+        return null;
     }
 
     const renderArticleDocument = (
@@ -729,9 +712,7 @@ export function ReaderPane({
     ) => (
         <ArticleDocument
             article={surface.article}
-            resumeReading={
-                readerOpen && surface === activeSurface && surface.contentLoaded
-            }
+            resumeReading={surface === activeSurface && surface.contentLoaded}
             titleId={titleId}
             contentPlaceholder={
                 surface.contentLoaded ? undefined : surface.contentError ? (
@@ -811,7 +792,7 @@ export function ReaderPane({
                         canNext={canNext}
                         navigationPending={
                             navigationPending ||
-                            activeSurface.article.id !== article?.id
+                            activeSurface.article.id !== article.id
                         }
                         onToggleRead={onToggleRead}
                         onToggleSave={onToggleSave}

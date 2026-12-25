@@ -205,7 +205,12 @@ export class DemoStore {
             (query, ids) => this.filteredArticles(query, new Set(ids)),
         );
         return clone({
-            articles: entries.map((article) => this.withHiddenRules(article)),
+            articles: entries.map((article) => ({
+                ...this.withHiddenRules(article),
+                feedContentHtml: null,
+                contentHtml: null,
+                aiSummary: null,
+            })),
             ...page,
         });
     }

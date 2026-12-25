@@ -634,8 +634,7 @@ describe("YouTube backup privacy", () => {
     try {
       expect(restored.feeds.listFeeds(owner.user.id)).toEqual([]);
       expect(
-        restored.articles.listArticlePage(owner.user.id, { state: "saved", includeContent: true })
-          .articles,
+        restored.articles.listArticlePage(owner.user.id, { state: "saved" }).articles,
       ).toMatchObject([
         {
           id: video.id,
@@ -643,9 +642,11 @@ describe("YouTube backup privacy", () => {
           feedTitle: synced.title,
           isSaved: true,
           isRead: true,
-          feedContentHtml: "<p>Archive</p>",
         },
       ]);
+      expect(restored.articles.getArticle(owner.user.id, video.id)?.feedContentHtml).toBe(
+        "<p>Archive</p>",
+      );
       expect(restored.articles.getArticle(neighbor.user.id, video.id)).toBeNull();
       expect(restored.feeds.getFeed(neighbor.user.id, paused.id)?.paused).toBe(true);
       expect(restored.feeds.getRefreshCandidates([paused.id])).toMatchObject([{ etag: null }]);

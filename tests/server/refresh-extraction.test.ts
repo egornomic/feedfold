@@ -373,12 +373,13 @@ describe("feed refresh and full-text extraction", () => {
     expect(missingRequests).toBe(0);
     expect(database.extractions.getPendingExtractionIds()).toEqual([]);
 
-    const articles = database.articles.listArticlePage(TEST_USER_ID, {
-      state: "all",
-      includeContent: true,
-    }).articles;
+    const articles = database.articles
+      .listArticlePage(TEST_USER_ID, {
+        state: "all",
+      })
+      .articles.map(({ id }) => database.articles.getArticle(TEST_USER_ID, id));
     expect(articles).toHaveLength(2);
-    const extracted = articles.find((article) => article.title === "Extract me");
+    const extracted = articles.find((article) => article?.title === "Extract me");
     expect(extracted).toMatchObject({
       extractionStatus: "feed",
       contentSource: null,
@@ -387,7 +388,7 @@ describe("feed refresh and full-text extraction", () => {
     expect(extracted?.feedContentHtml).toContain("Short feed summary");
     if (!extracted) throw new Error("Feed article was not stored");
 
-    const fallback = articles.find((article) => article.title === "Use fallback");
+    const fallback = articles.find((article) => article?.title === "Use fallback");
     expect(fallback).toMatchObject({
       extractionStatus: "feed",
       contentSource: null,

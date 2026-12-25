@@ -58,13 +58,14 @@ describe("continuing a reading list", () => {
       conditions: [{ field: "title", pattern: "Column 0004" }],
       conditionOperator: "and",
     });
-    const page = db.articles.listArticlePage(1, { cursor: nextCursor, includeContent: true });
+    const page = db.articles.listArticlePage(1, { cursor: nextCursor });
     expect(page.articles.map((item) => item.title)).toEqual(["Revised column", "Column 0006"]);
     expect(page.articles[0]).toMatchObject({
       id: saved.id,
-      feedContentHtml: "<p>New body</p>",
+      feedContentHtml: null,
       isSaved: true,
     });
+    expect(db.articles.getArticle(1, saved.id)?.feedContentHtml).toBe("<p>New body</p>");
     expect(
       db.articles.listArticlePage(1, { ...filter, limit: 10 }).articles.map((item) => item.title),
     ).toEqual([
@@ -257,9 +258,9 @@ describe("folder article sorting", () => {
         limit: 4,
       } as const;
       const list = db.articles.listArticlePage(id, query);
-      const expanded = { ...query, includeContent: true };
-      const first = db.articles.listArticlePage(id, expanded);
-      expect(first.articles.map((a) => a.feedContentHtml)).toEqual([post, post]);
+      expect(list.articles).toHaveLength(4);
+      expect(list.articles.every((article) => article.feedContentHtml === null)).toBe(true);
+      const first = db.articles.listArticlePage(id, { ...query, limit: 2 });
       if (!first.nextCursor) throw new Error("Missing continuation");
       const next = db.articles.listArticlePage(id, { cursor: first.nextCursor });
       expect(next.nextCursor).toBeNull();
@@ -268,9 +269,10 @@ describe("folder article sorting", () => {
       );
       const [target] = next.articles;
       if (!target) throw new Error("Missing linked article");
-      const linked = db.articles.listArticlePage(id, { ...expanded, anchorId: target.id });
+      const linked = db.articles.listArticlePage(id, { ...query, anchorId: target.id });
       expect(linked.articles).toHaveLength(4);
       expect(linked.anchorIndex).toBe(2);
+      expect(db.articles.getArticle(id, target.id)?.feedContentHtml).toBe(post);
     },
   );
 

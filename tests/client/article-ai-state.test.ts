@@ -13,6 +13,7 @@ import {
   showOriginal,
   startSummary,
 } from "../../src/client/features/reader/article/article-ai-state.js";
+import { DEMO_RELEASE_ARTICLE_ID } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
 import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/operations.js";
 import type { DesktopResponse, FeedfoldDesktopBridge } from "../../src/shared/desktop.js";
@@ -28,10 +29,10 @@ import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
 
 type HarnessState = {
   bootstrap: BootstrapData;
-  queue: { articles: Article[] };
+  queue: { articles: Article[]; activeArticle: Article | null };
   enrichment: {
-    translationFor: (article: Article) => ArticleTranslationViewState;
-    fullContentVisibleIds: ReadonlySet<number>;
+    translationState: ArticleTranslationViewState;
+    fullContentVisible: boolean;
     applySettings: (settings: AppSettings) => void;
     toggleArticleTranslation: (article: Article) => void;
     toggleFullContent: (article: Article) => Promise<void>;
@@ -84,7 +85,7 @@ describe("article AI state", () => {
       };
       const dom = new JSDOM('<div id="app"></div>', {
         pretendToBeVisual: true,
-        url: "https://feedfold.test/",
+        url: `https://feedfold.test/articles/${DEMO_RELEASE_ARTICLE_ID}`,
       });
       Object.defineProperty(dom.window, "feedfoldDesktop", { configurable: true, value: bridge });
       Object.defineProperty(dom.window, "matchMedia", {
@@ -130,10 +131,11 @@ describe("article AI state", () => {
         function Harness() {
           const { data: dataResource, bootstrap: bootstrapResult } = resourceModule.useReaderData();
           const bootstrap = bootstrapResult.data ?? initialBootstrap;
-          const route = routeModule.useAppRoute("/");
+          const route = routeModule.useAppRoute("/", "all");
           const queue = queueModule.useArticleQueue({
             route,
             enabled: true,
+            mutationRevision: 0,
             onReadingModeChange: () => {},
             readingMode: "magazine",
             showToast: () => {},
@@ -143,13 +145,11 @@ describe("article AI state", () => {
             queue,
             route,
             dataResource,
-            readingMode: "magazine",
             showToast: () => {},
           });
           current = { bootstrap, queue, enrichment };
 
-          const article = queue.articles.find((item: Article) => item.media === null);
-          const state = article ? enrichment.translationFor(article) : null;
+          const state = enrichment.translationState;
           return createElement(
             "output",
             { "data-testid": "translation-state" },
@@ -161,13 +161,12 @@ describe("article AI state", () => {
         await act(async () =>
           root?.render(createElement(QueryClientProvider, { client }, createElement(Harness))),
         );
-        await waitFor(
-          "a readable demo article",
-          () => current?.queue.articles.some((item) => !item.media) === true,
+        await waitFor("a readable demo article", () =>
+          Boolean(current?.queue.activeArticle?.feedContentHtml && current.queue.articles.length),
         );
 
         const article = () => {
-          const selected = current?.queue.articles.find((item) => item.media === null);
+          const selected = current?.queue.activeArticle;
           if (!selected) throw new Error("The demo did not load a readable article");
           return selected;
         };
@@ -196,7 +195,7 @@ describe("article AI state", () => {
           await act(async () => current?.enrichment.toggleFullContent(article()));
           await waitFor(
             "the full article to be visible",
-            () => current?.enrichment.fullContentVisibleIds.has(article().id) === true,
+            () => current?.enrichment.fullContentVisible === true,
           );
         }
         const expectedLanguage = change === "language" ? "Polish" : "German";

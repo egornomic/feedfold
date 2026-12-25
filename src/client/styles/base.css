@@ -421,8 +421,7 @@ kbd .command-key {
 }
 
 .menu-button,
-.close-nav,
-.reader-back-button {
+.close-nav {
     display: none;
 }
 

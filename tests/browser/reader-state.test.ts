@@ -316,13 +316,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     async (action) => {
       const sample = seedReaderBacklog(database, `Metadata ${action}`, 3);
       database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-      const page = await open("expanded");
-      const titles = () => page.locator(".expanded-article .article-header h2").allTextContents();
+      const page = await open("magazine");
+      const titles = () => page.locator(".article-list-title").allTextContents();
       try {
         await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-        await expect.poll(() => page.locator(".expanded-article").count()).toBe(3);
+        await expect.poll(() => page.locator(".article-open-button").count()).toBe(3);
         const original = await titles();
-        await page.getByRole("button", { name: "Mark as read (U)", exact: true }).first().click();
+        await page.locator(".list-read-button").first().click();
         await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(2);
         await expect.poll(titles).toEqual(original);
         await page

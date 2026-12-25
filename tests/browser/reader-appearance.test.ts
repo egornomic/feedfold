@@ -17,15 +17,13 @@ function appearance(page: Page) {
     }));
 }
 
-it.each(["magazine", "expanded"] as const)(
+it.each(["magazine", "grouped"] as const)(
   "scales full article text with the browser font size in %s view",
   async (mode) => {
     const page = await open(mode);
     try {
-      if (mode === "magazine") await page.locator(".article-open-button").first().click();
-      const article = page
-        .locator(mode === "magazine" ? ".article-swipe-layer.is-active" : ".expanded-article")
-        .first();
+      await page.locator(".article-open-button").first().click();
+      const article = page.locator(".article-swipe-layer.is-active");
       const paragraph = article.locator(".article-content p").first();
       const fontSize = () => paragraph.evaluate((element) => getComputedStyle(element).fontSize);
       const heading = article.locator(".article-header h2");

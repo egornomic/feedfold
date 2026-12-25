@@ -71,8 +71,8 @@ export function ReadingSettingsSection({
                     <div>
                         <strong>Mark as read on scroll</strong>
                         <p>
-                            In Magazine and Expanded views, mark an article as
-                            read after you scroll completely past it.
+                            In Magazine view, mark an article as read after you
+                            scroll completely past it.
                         </p>
                     </div>
                     <button

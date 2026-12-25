@@ -116,8 +116,7 @@ export function readerPageQuery(
 ): ArticleQuery {
     return {
         ...articleFiltersForReaderRoute(route),
-        limit: mode === "expanded" ? 20 : 100,
-        includeContent: mode === "expanded",
+        limit: 100,
         ...(mode === "grouped" ? { groupBy: "feed" } : {}),
         ...(anchor !== null ? { anchorId: anchor } : {}),
     };

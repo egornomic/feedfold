@@ -31,7 +31,6 @@ export class SnapshotExpired extends Error {
 
 interface PageEntry {
     id: number;
-    contentBytes?: number;
 }
 
 type Select<T> = (query: ArticleQuery, ids: number[]) => T[];
@@ -43,10 +42,7 @@ function readPage<T extends PageEntry>(
     select: Select<T>,
 ) {
     const limit = articlePageSize(query);
-    // Keep the full window around a direct link, even for long posts.
-    const limitContent = query.includeContent && query.anchorId === undefined;
     const entries: T[] = [];
-    let bytes = 0;
     let end = start;
     while (end < ids.length) {
         // If a rule or unsubscribe emptied the page, scan ahead in bulk.
@@ -63,11 +59,7 @@ function readPage<T extends PageEntry>(
                 continue;
             }
             entries.push(entry);
-            bytes += entry.contentBytes ?? 0;
-            if (
-                entries.length >= limit ||
-                (limitContent && entries.length >= 2 && bytes >= 128 * 1024)
-            ) {
+            if (entries.length >= limit) {
                 return { entries, end };
             }
         }
@@ -135,10 +127,7 @@ export class ArticleSnapshots {
         };
     }
 
-    private resume(
-        userId: number,
-        { cursor, includeContent }: ArticleContinuation,
-    ) {
+    private resume(userId: number, { cursor }: ArticleContinuation) {
         const key = cursor.slice(0, 36);
         const snapshot = this.snapshots.get(key);
         const start = Number.parseInt(cursor.slice(37), 16);
@@ -157,10 +146,7 @@ export class ArticleSnapshots {
             start,
             previous: undefined,
             anchorIndex: null,
-            query:
-                includeContent === undefined
-                    ? snapshot.query
-                    : { ...snapshot.query, includeContent },
+            query: snapshot.query,
             ids: snapshot.ids,
         };
     }

@@ -39,10 +39,6 @@ export async function articleRoutes(
                 folderId: z.coerce.number().optional(),
                 limit: z.coerce.number().optional(),
                 anchorId: z.coerce.number().optional(),
-                includeContent: z
-                    .enum(["true", "false"])
-                    .transform((value) => value === "true")
-                    .optional(),
             })
             .passthrough()
             .pipe(inputs.articles)
