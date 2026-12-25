@@ -281,10 +281,18 @@ function withArticleState(article: Article, change?: ArticleStateChange) {
 export function updateCachedArticleStates(
     client: QueryClient,
     changes: ReadonlyMap<number, ArticleStateChange>,
+    previous?: Map<number, Article>,
 ) {
-    updateCachedArticles(client, (article) =>
-        withArticleState(article, changes.get(article.id)),
-    );
+    updateCachedArticles(client, (article) => {
+        const change = changes.get(article.id);
+        if (!change) {
+            return article;
+        }
+        if (previous && !previous.has(article.id)) {
+            previous.set(article.id, article);
+        }
+        return withArticleState(article, change);
+    });
 }
 
 export function invalidateArticleSummaries(
@@ -337,14 +345,17 @@ function updateCachedArticles(
             ? { ...data, pages }
             : data;
     };
-    for (const { queryKey } of client
-        .getQueryCache()
-        .findAll({ queryKey: readerKeys.all })) {
-        if (queryKey[1] === "articles") {
-            patchReaderData(client, queryKey, updatePages);
-        } else if (queryKey[1] === "article") {
-            patchReaderData(client, queryKey, update);
-        }
+    // Use the active queue first, then details, then the most recent list.
+    const cache = client.getQueryCache();
+    for (const { queryKey } of cache.findAll({
+        queryKey: ["reader", "article"],
+    })) {
+        patchReaderData(client, queryKey, update);
+    }
+    for (const { queryKey } of cache
+        .findAll({ queryKey: readerKeys.lists })
+        .reverse()) {
+        patchReaderData(client, queryKey, updatePages);
     }
 }
 
