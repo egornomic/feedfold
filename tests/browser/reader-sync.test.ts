@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
+  anchor,
   bottom,
   browser,
   context,
@@ -828,6 +829,27 @@ describe("reader state across devices and tabs", () => {
       }
     },
   );
+
+  it("shows a new delivery in place of the end message after scrolling past the last article", async () => {
+    const sample = seedReaderBacklog(database, "End of queue", 3);
+    const page = await context.newPage();
+    try {
+      const connected = page.waitForResponse(/\/api\/refresh\/events/);
+      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      await connected;
+      await page.getByText("End of queue 0002", { exact: true }).waitFor();
+      await bottom(page);
+      await expect.poll(async () => (await anchor(page)).id).toBeUndefined();
+
+      await deliverArticle(sample, "Just arrived");
+      const row = page.locator(".virtual-article-row").filter({ hasText: "Just arrived" });
+      const id = await row.getAttribute("data-article-id");
+      await expect.poll(async () => (await anchor(page)).id).toBe(id);
+      expect(database.articles.getArticle(1, Number(id))?.isRead).toBe(false);
+    } finally {
+      await page.close();
+    }
+  });
 
   it("keeps the last turn of each feed when a Balanced delivery crosses a page boundary", async () => {
     const folder = database.folders.createFolder(1, { name: "Two streams", ordering: "balanced" });

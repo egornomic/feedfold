@@ -106,6 +106,8 @@
 
 .virtual-article-footer.is-end {
     min-height: calc(100cqh + 1px);
+    /* Let new articles push the end message down without scrolling past them. */
+    overflow-anchor: none;
 }
 
 .virtual-article-header {
