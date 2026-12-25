@@ -2055,6 +2055,26 @@ const migrations: Migration[] = [
         // Rebuild the derived matches without replaying mark-as-read actions.
         after: (database) => new RuleRepository(database).rebuildMatches(),
     },
+    {
+        // Older versions accepted a 304 before the first full response.
+        // A later failure can hide that status. Even an empty full response
+        // replaces the initial URL placeholder and updates the metadata.
+        sql: `CREATE TEMP TABLE uninitialized_sources AS
+                SELECT id FROM feed_sources
+                WHERE source_kind = 'published' AND last_success_at IS NOT NULL
+                  AND updated_at = created_at AND title = feed_url
+                  AND NOT EXISTS (SELECT 1 FROM articles WHERE source_id = feed_sources.id);
+              DELETE FROM source_snapshots WHERE source_id IN uninitialized_sources;
+              UPDATE feed_sources SET last_success_at = NULL WHERE id IN uninitialized_sources;
+              UPDATE feeds SET initialized_at = NULL WHERE source_id IN uninitialized_sources;
+              DROP TABLE uninitialized_sources;
+              -- Version 62 populated the cache from history. Retain the bodies
+              -- but require a full response before delivering any of them.
+              ALTER TABLE source_snapshots ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1;
+              UPDATE source_snapshots SET confirmed = 0, etag = NULL, last_modified = NULL
+                WHERE source_id IN (SELECT id FROM feed_sources WHERE updated_at <
+                  (SELECT applied_at FROM migrations WHERE version = 62));`,
+    },
 ];
 
 export function migrateDatabase(

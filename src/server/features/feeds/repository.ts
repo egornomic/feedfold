@@ -632,7 +632,9 @@ export class FeedRepository {
     hasSnapshot(sourceId: number): boolean {
         return (
             this.sqlite
-                .prepare("SELECT 1 FROM source_snapshots WHERE source_id = ?")
+                .prepare(
+                    "SELECT 1 FROM source_snapshots WHERE source_id = ? AND confirmed = 1",
+                )
                 .get(sourceId) !== undefined
         );
     }

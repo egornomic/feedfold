@@ -28,11 +28,16 @@ const endSubscription = `
     ${releaseSource}
 `;
 
-export const incompleteSnapshot = `EXISTS (
-    SELECT 1 FROM json_each(feed_sources.current_article_ids) AS entry
-    LEFT JOIN articles ON articles.id = entry.value AND articles.source_id = feed_sources.id
-    WHERE articles.id IS NULL
-)`;
+// Each position must identify a distinct article from this publisher.
+export const incompleteSnapshot = `CASE
+    WHEN NOT json_valid(feed_sources.current_article_ids) THEN 1
+    WHEN json_type(feed_sources.current_article_ids) <> 'array' THEN 1
+    ELSE json_array_length(feed_sources.current_article_ids) <> (
+      SELECT count(DISTINCT articles.id) FROM json_each(feed_sources.current_article_ids) AS entry
+      CROSS JOIN articles ON articles.id = entry.value AND articles.source_id = feed_sources.id
+      WHERE entry.type = 'integer'
+    )
+END`;
 
 export const articleSearchTriggers = `
   CREATE TRIGGER articles_search_insert AFTER INSERT ON articles BEGIN
@@ -121,7 +126,7 @@ export const accountLibrary = `
     INSERT INTO source_entries
       SELECT entry.value, feed_sources.id, entry.key FROM source_snapshots
       JOIN feed_sources ON feed_sources.id = source_snapshots.source_id
-      JOIN json_each(feed_sources.current_article_ids) entry;
+      CROSS JOIN json_each(feed_sources.current_article_ids) entry;
 
     CREATE TABLE new_sources (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

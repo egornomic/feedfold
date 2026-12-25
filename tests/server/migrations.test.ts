@@ -27,6 +27,14 @@ function articleBody(html: string): HTMLElement {
   return new JSDOM(`<body>${html}</body>`).window.document.body;
 }
 
+function createPreviousLibrary(database: Sqlite.Database) {
+  // The January feeds were fetched after the publisher cache was introduced.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2025-12-01"));
+  migrateDatabase(database, 180, 68);
+  vi.useRealTimers();
+}
+
 afterEach(async () => {
   vi.useRealTimers();
   for (const directory of directories.splice(0)) {
@@ -41,7 +49,7 @@ describe("database migrations", () => {
     const path = join(directory, "library.db");
     const previous = new Sqlite(path);
     try {
-      migrateDatabase(previous, 180, 68);
+      createPreviousLibrary(previous);
       previous.exec(`
         INSERT INTO users (id, username, password_hash, created_at, updated_at)
           VALUES (2,'neighbor','','2026-01-01','2026-01-01');
@@ -138,6 +146,103 @@ describe("database migrations", () => {
       expect(database.connection.pragma("foreign_key_check")).toEqual([]);
     } finally {
       await close();
+      database.close();
+    }
+  });
+
+  it("keeps the library usable when an old publisher cache cannot be restored", () => {
+    const sqlite = new Sqlite(":memory:");
+    try {
+      createPreviousLibrary(sqlite);
+      const caches = ["[true]", "[2,2]", "[3,", "4", "[5]", "[5]"];
+      for (const [index, cache] of caches.entries()) {
+        const id = index + 1;
+        sqlite
+          .prepare(`INSERT INTO feed_sources
+          (id,feed_url,source_kind,title,created_at,updated_at,last_success_at,etag,current_article_ids)
+          VALUES (?,?,'published','News','2026-01-01','2026-01-01','2026-01-02','cached',?)`)
+          .run(id, `https://example.test/${id}`, cache);
+        sqlite
+          .prepare(`INSERT INTO feeds(id,user_id,source_id,title,created_at,updated_at)
+          VALUES (?,1,?,'News','2026-01-01','2026-01-01')`)
+          .run(id, id);
+        sqlite
+          .prepare(`INSERT INTO articles(id,source_id,external_id,title,discovered_at)
+          VALUES (?,?,'post','Saved story','2026-01-01')`)
+          .run(id, id);
+        sqlite
+          .prepare(`INSERT INTO saved_articles(user_id,article_id,feed_title,is_read,saved_at)
+          VALUES (1,?,'News',1,'2026-01-01')`)
+          .run(id);
+      }
+      migrateDatabase(sqlite, 180);
+      expect(sqlite.prepare("SELECT source_id,etag FROM source_snapshots").all()).toEqual([
+        { source_id: 5, etag: "cached" },
+      ]);
+      expect(
+        sqlite
+          .prepare(
+            "SELECT count(*) FROM library_articles WHERE saved_at IS NOT NULL AND is_read = 1",
+          )
+          .pluck()
+          .get(),
+      ).toBe(caches.length);
+      expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("requires a full response for historical lists and premature 304s but accepts an empty feed", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "feedfold-snapshots-"));
+    directories.push(directory);
+    const path = join(directory, "library.db");
+    const previous = new Sqlite(path);
+    try {
+      createPreviousLibrary(previous);
+      previous.exec(`
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at,last_success_at,
+          last_http_status,etag,current_article_ids) VALUES
+          (1,'https://example.test/old','published','History','2025-10-01','2025-11-01','2026-01-03',304,'old','[1]'),
+          (2,'https://example.test/cold','published','https://example.test/cold','2026-01-01','2026-01-01','2026-01-03',500,'early','[]'),
+          (3,'https://example.test/empty','published','Empty','2026-01-01','2026-01-02','2026-01-03',304,'empty','[]');
+        INSERT INTO feeds (id,user_id,source_id,title,initialized_at,created_at,updated_at)
+          SELECT id,1,id,title,created_at,created_at,updated_at FROM feed_sources;
+        INSERT INTO articles (id,source_id,external_id,title,discovered_at)
+          VALUES (1,1,'withdrawn','Withdrawn story','2025-10-01');
+        INSERT INTO saved_articles (user_id,article_id,feed_title,is_read,saved_at)
+          VALUES (1,1,'History',1,'2025-10-01');
+      `);
+      migrateDatabase(previous, 180, 69);
+    } finally {
+      previous.close();
+    }
+
+    const database = new AppDatabase(path);
+    try {
+      const auth = new AuthService(database.auth, 30, { maxAccounts: 3 });
+      await auth.register("reader", "reader-password");
+      const neighbor = await auth.register("neighbor", "reader-password");
+      if (!neighbor) throw new Error("Missing reader");
+      const added = database.feeds.createFeed(neighbor.user.id, {
+        feedUrl: "https://example.test/old",
+      });
+      expect(added.totalCount).toBe(0);
+      expect(database.articles.getArticle(1, 1)).toMatchObject({ isSaved: true, isRead: true });
+      expect(database.feeds.getRefreshCandidates([added.id])).toMatchObject([{ etag: null }]);
+      expect(database.feeds.subscriptionNeedsRefresh(added.id)).toBe(true);
+      expect(database.feeds.subscriptionNeedsRefresh(2)).toBe(true);
+      expect(database.feeds.subscriptionNeedsRefresh(3)).toBe(false);
+      expect(database.feeds.getRefreshCandidates([3])).toMatchObject([{ etag: "empty" }]);
+      expect(
+        completeFeedRefresh(database.feeds, added.id, {
+          httpStatus: 304,
+          etag: "old",
+          lastModified: null,
+        }),
+      ).toBe(false);
+      expect(database.articles.getArticle(neighbor.user.id, 1)).toBeNull();
+    } finally {
       database.close();
     }
   });

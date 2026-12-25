@@ -156,7 +156,8 @@ export class FeedContentRepository {
         this.sqlite
             .prepare(
                 `INSERT INTO source_snapshots (source_id, etag, last_modified) VALUES (?, ?, ?)
-             ON CONFLICT(source_id) DO UPDATE SET etag = excluded.etag, last_modified = excluded.last_modified`,
+             ON CONFLICT(source_id) DO UPDATE SET confirmed = 1,
+               etag = excluded.etag, last_modified = excluded.last_modified`,
             )
             .run(sourceId, validators.etag, validators.lastModified);
         // Keep entries present in both responses. Removing an entry releases
