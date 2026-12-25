@@ -149,14 +149,9 @@ export function articleQueryForReaderRoute(
 
 export function shouldAutoMarkRoutedArticleRead(
     article: Article,
-    routedArticleId: number | null,
-    manuallyUnreadArticleIds: ReadonlySet<number>,
+    openedArticleId: number | null,
 ): boolean {
-    return (
-        article.id === routedArticleId &&
-        !article.isRead &&
-        !manuallyUnreadArticleIds.has(article.id)
-    );
+    return !article.isRead && article.id !== openedArticleId;
 }
 
 export function filterRuleName(text: string): string {

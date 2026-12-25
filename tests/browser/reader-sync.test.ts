@@ -647,6 +647,39 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it("keeps an article marked unread from another device until it is opened again", async () => {
+    const { feed } = seedReaderBacklog(database, "Read later", 2);
+    const [article] = database.articles.listArticlePage(1, {
+      feedId: feed.id,
+      state: "all",
+    }).articles;
+    if (!article) throw new Error("Missing article to mark unread");
+    const device = await otherDevice();
+    const page = await openFeed(context, feed.id);
+    const openStory = page.getByRole("button", { name: `Open ${article.title}`, exact: true });
+    const isRead = () => database.articles.getArticle(1, article.id)?.isRead;
+    try {
+      await openStory.click();
+      await page.locator(".article-swipe-layer.is-active h2").waitFor();
+      await expect.poll(isRead).toBe(true);
+      const changed = await device.request.patch(`/api/articles/${article.id}/state`, {
+        data: { isRead: false },
+      });
+      expect(changed.ok()).toBe(true);
+      await page.getByRole("button", { name: "Mark as read (U)", exact: true }).first().waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: `Mark ${article.title} as read`, exact: true })
+        .waitFor();
+      expect(isRead()).toBe(false);
+      await openStory.click();
+      await expect.poll(isRead).toBe(true);
+    } finally {
+      await page.close();
+      await device.close();
+    }
+  });
+
   it("removes articles read in another tab from this tab's unread list", async () => {
     const sample = seedReaderBacklog(database, "Read in another tab", 3);
     const page = await context.newPage();

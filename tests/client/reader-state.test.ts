@@ -314,11 +314,9 @@ describe("reader state", () => {
   });
 
   it("keeps an open article unread after the reader explicitly marks it unread", () => {
-    expect(shouldAutoMarkRoutedArticleRead(article, article.id, new Set())).toBe(true);
-    expect(shouldAutoMarkRoutedArticleRead(article, article.id, new Set([article.id]))).toBe(false);
-    expect(
-      shouldAutoMarkRoutedArticleRead({ ...article, isRead: true }, article.id, new Set()),
-    ).toBe(false);
+    expect(shouldAutoMarkRoutedArticleRead(article, null)).toBe(true);
+    expect(shouldAutoMarkRoutedArticleRead(article, article.id)).toBe(false);
+    expect(shouldAutoMarkRoutedArticleRead({ ...article, isRead: true }, null)).toBe(false);
   });
 
   it("updates only the affected counters and never makes a count negative", () => {

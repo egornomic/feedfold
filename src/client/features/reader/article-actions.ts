@@ -67,7 +67,7 @@ export function useArticleActions({
     const pendingChanges = useRef(
         new Set<{ ids: number[]; change: ArticleStateChange }>(),
     );
-    const manuallyUnreadArticleIds = useRef(new Set<number>());
+    const openedArticleId = useRef<number | null>(null);
     const activeArticleIdRef = useRef(queue.activeArticleId);
     activeArticleIdRef.current = queue.activeArticleId;
     const queueOrigin = useRef<QueueFocus | null>(null);
@@ -91,42 +91,15 @@ export function useArticleActions({
             const ids = [...new Set(candidates.map((article) => article.id))];
             const pending = { ids, change };
             pendingChanges.current.add(pending);
-            const protectedIds = new Set(
-                ids.filter((id) => manuallyUnreadArticleIds.current.has(id)),
-            );
-            for (const id of ids) {
-                if (change.isRead === false) {
-                    manuallyUnreadArticleIds.current.add(id);
-                }
-                if (change.isRead === true) {
-                    manuallyUnreadArticleIds.current.delete(id);
-                }
-            }
             try {
                 const result = await dataResource.runCounterMutation(
                     candidates,
                     () => request(ids),
-                    () => {
-                        const rollback = updateReaderArticleStates(
+                    () =>
+                        updateReaderArticleStates(
                             client,
                             new Map(ids.map((id) => [id, change])),
-                        );
-                        return () => {
-                            // Keep a rejected automatic read unread until the
-                            // reader explicitly tries again.
-                            for (const id of ids) {
-                                if (
-                                    protectedIds.has(id) ||
-                                    change.isRead === true
-                                ) {
-                                    manuallyUnreadArticleIds.current.add(id);
-                                } else if (change.isRead === false) {
-                                    manuallyUnreadArticleIds.current.delete(id);
-                                }
-                            }
-                            rollback();
-                        };
-                    },
+                        ),
                     keepDownload,
                 );
                 // Feed-backed articles already updated their counts locally.
@@ -278,6 +251,7 @@ export function useArticleActions({
                         : null,
                 );
             }
+            openedArticleId.current = article.id;
             activateArticle(article);
             route.navigate(
                 { kind: "article", articleId: article.id },
@@ -324,18 +298,27 @@ export function useArticleActions({
         route.returnToArticleList();
     }
 
+    // A link or history entry opens an article once. Later updates from
+    // other devices can mark it unread while it remains on screen.
     useEffect(() => {
-        if (
-            queue.activeArticle &&
-            shouldAutoMarkRoutedArticleRead(
-                queue.activeArticle,
-                route.routedArticleId,
-                manuallyUnreadArticleIds.current,
-            )
-        ) {
-            markOpenedArticleRead(queue.activeArticle);
+        const article = queue.activeArticle;
+        const current = route.current();
+        if (current.kind !== "article") {
+            openedArticleId.current = null;
+            return;
         }
-    }, [markOpenedArticleRead, queue.activeArticle, route.routedArticleId]);
+        if (!article || article.id !== current.articleId) {
+            return;
+        }
+        const shouldRead = shouldAutoMarkRoutedArticleRead(
+            article,
+            openedArticleId.current,
+        );
+        openedArticleId.current = article.id;
+        if (shouldRead) {
+            markOpenedArticleRead(article);
+        }
+    }, [markOpenedArticleRead, queue.activeArticle, route]);
 
     const moveArticle = useCallback(
         async (direction: 1 | -1, keyboard = false): Promise<boolean> => {
