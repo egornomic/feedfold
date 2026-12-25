@@ -12,6 +12,7 @@ import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { AiService } from "../../src/server/features/ai/service.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { replacePrompts } from "../helpers/prompts.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { startBrowserServer } from "./vite-server.js";
 
@@ -80,10 +81,10 @@ beforeAll(async () => {
   backlog = seedReaderBacklog(database, "AI actions", 20);
   database.settings.updateSettings(1, {
     singleKeyShortcuts: true,
-    customPrompts: [
+    customPromptChanges: replacePrompts(database, 1, [
       { id: "11111111-1111-4111-8111-111111111111", name: "Fact-check", prompt: "Fact-check it." },
       { id: "22222222-2222-4222-8222-222222222222", name: "Key ideas", prompt: "Key ideas." },
-    ],
+    ]),
   });
   const feature = await context.request.patch("/api/ai/features/article_summary", {
     data: { provider: "openai", model: "test-model" },

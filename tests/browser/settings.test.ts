@@ -1,7 +1,9 @@
 import type { BrowserContext, Page } from "playwright-core";
 import { expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import type { ApiInput } from "../../src/shared/api/operations.js";
 import type { AppSettings, BootstrapData } from "../../src/shared/types.js";
+import { replacePrompts } from "../helpers/prompts.js";
 import { browser, context, database, origin } from "./reader-browser-fixture.js";
 
 async function refreshSettings(page: Page, check: (data: BootstrapData) => boolean) {
@@ -16,7 +18,7 @@ async function refreshSettings(page: Page, check: (data: BootstrapData) => boole
   await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
-async function updateSettings(change: Partial<AppSettings>) {
+async function updateSettings(change: ApiInput<"updateSettings">) {
   const response = await context.request.patch("/api/settings", { data: change });
   expect(response.status()).toBe(200);
   return (await response.json()) as AppSettings;
@@ -261,7 +263,9 @@ it("keeps a translation language draft during refresh and saves it", async () =>
 
 it("keeps custom prompt drafts and saves them alongside another tab's changes", async () => {
   const prompt = { id: crypto.randomUUID(), name: "Original prompt", prompt: "Original task" };
-  await updateSettings({ customPrompts: [prompt] });
+  database.settings.updateSettings(1, {
+    customPromptChanges: replacePrompts(database, 1, [prompt]),
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(3000);
   try {
@@ -273,9 +277,9 @@ it("keeps custom prompt drafts and saves them alongside another tab's changes", 
 
     const otherPrompt = { id: crypto.randomUUID(), name: "Another prompt", prompt: "Another task" };
     await updateSettings({
-      customPrompts: [
-        { ...prompt, name: "Updated elsewhere", prompt: "Changed task" },
-        otherPrompt,
+      customPromptChanges: [
+        { edit: prompt, name: "Updated elsewhere", prompt: "Changed task" },
+        { add: otherPrompt },
       ],
     });
     await refreshSettings(page, (data) => data.settings.customPrompts.length === 2);
@@ -293,9 +297,63 @@ it("keeps custom prompt drafts and saves them alongside another tab's changes", 
   }
 });
 
+it.each(["add", "edit", "remove"] as const)(
+  "handles a concurrent prompt %s before the reader receives a change notification",
+  async (action) => {
+    const original = { id: crypto.randomUUID(), name: "Dates", prompt: "List dates" };
+    const other = { id: crypto.randomUUID(), name: "People", prompt: "List names" };
+    database.settings.updateSettings(1, {
+      customPromptChanges: replacePrompts(database, 1, [original]),
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    try {
+      await page.goto(`${origin}settings/ai`);
+      await page.getByRole("button", { name: "Edit Dates", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit custom prompt" });
+      const input = dialog.locator("#custom-prompt-text");
+      await input.fill("List past dates");
+      const elsewhere = {
+        add: { add: other },
+        edit: { edit: original, name: original.name, prompt: "List future dates" },
+        remove: { remove: original },
+      };
+      await page.route(
+        "**/api/settings",
+        async (route) => {
+          database.settings.updateSettings(1, { customPromptChanges: [elsewhere[action]] });
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      await dialog.getByRole("button", { name: "Save prompt", exact: true }).click();
+      if (action === "add") {
+        await dialog.waitFor({ state: "hidden" });
+        expect(database.settings.getSettings(1).customPrompts).toEqual([
+          { ...original, prompt: "List past dates" },
+          other,
+        ]);
+      } else {
+        await dialog.getByRole("alert").waitFor();
+        expect(await input.inputValue()).toBe("List past dates");
+        expect(database.settings.getSettings(1).customPrompts).toEqual(
+          action === "edit" ? [{ ...original, prompt: "List future dates" }] : [],
+        );
+        if (action === "remove") {
+          await dialog.getByRole("button", { name: "Save as new" }).waitFor();
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  },
+);
+
 it("offers to save a draft as a new prompt when another tab deletes the original", async () => {
   const prompt = { id: crypto.randomUUID(), name: "Outline", prompt: "List all dates" };
-  await updateSettings({ customPrompts: [prompt] });
+  database.settings.updateSettings(1, {
+    customPromptChanges: replacePrompts(database, 1, [prompt]),
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   try {
@@ -303,7 +361,7 @@ it("offers to save a draft as a new prompt when another tab deletes the original
     await page.getByRole("button", { name: "Edit Outline" }).click();
     const dialog = page.getByRole("dialog", { name: "Edit custom prompt" });
     await dialog.locator("#custom-prompt-text").fill("List countries");
-    await updateSettings({ customPrompts: [] });
+    await updateSettings({ customPromptChanges: [{ remove: prompt }] });
     await refreshSettings(page, (data) => data.settings.customPrompts.length === 0);
     await dialog.getByRole("alert").waitFor();
     await dialog.getByRole("button", { name: "Save as new" }).click();

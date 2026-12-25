@@ -21,6 +21,7 @@ import type { ParsedFeed } from "../../src/server/features/shared.js";
 import { DEFAULT_FACTCHECK_PROMPT } from "../../src/shared/ai-prompts.js";
 import type { AiRequestCredential } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { replacePrompts } from "../helpers/prompts.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -497,7 +498,9 @@ describe("AI article summaries", () => {
     service.setFeatureSetting(readerId, "article_summary", "gemini", "grounded-model");
     const promptId = "e12ad47d-efab-4a43-a930-3b0bca4f63dc";
     database.settings.updateSettings(readerId, {
-      customPrompts: [{ id: promptId, name: "Factcheck", prompt: "Factcheck the article." }],
+      customPromptChanges: replacePrompts(database, readerId, [
+        { id: promptId, name: "Factcheck", prompt: "Factcheck the article." },
+      ]),
     });
 
     const first = await service.summarizeArticle(readerId, articleId, promptId, false, credential);
@@ -752,13 +755,13 @@ describe("AI article summaries", () => {
 
     const customPromptId = "5caa245e-f441-4d33-95cc-287f50f07b91";
     database.settings.updateSettings(readerId, {
-      customPrompts: [
+      customPromptChanges: replacePrompts(database, readerId, [
         {
           id: customPromptId,
           name: "Find decisions",
           prompt: "List the decisions in this article and identify who made each one.",
         },
-      ],
+      ]),
     });
     expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toMatchObject({
       promptId: null,
@@ -775,13 +778,13 @@ describe("AI article summaries", () => {
     expect(requests).toHaveLength(5);
 
     database.settings.updateSettings(readerId, {
-      customPrompts: [
+      customPromptChanges: replacePrompts(database, readerId, [
         {
           id: customPromptId,
           name: "Find decisions",
           prompt: "Return only a bullet list of decisions and their owners.",
         },
-      ],
+      ]),
     });
     expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toBeNull();
     await service.summarizeArticle(readerId, articleId, customPromptId, false, credential);
@@ -810,7 +813,7 @@ describe("AI article summaries", () => {
       const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
       const custom = { id: crypto.randomUUID(), name: "Dates", prompt: "List all dates." };
       database.settings.updateSettings(readerId, {
-        customPrompts: [custom],
+        customPromptChanges: [{ add: custom }],
         translationLanguage: "French",
       });
 
@@ -827,8 +830,11 @@ describe("AI article summaries", () => {
       database.settings.updateSettings(readerId, {
         summaryPrompt: "Summarize in a single sentence.",
         translationPrompt: "Use formal language.",
-        customPrompts:
-          change === "deleted" ? [] : [{ ...custom, prompt: "List only future dates." }],
+        customPromptChanges: [
+          change === "deleted"
+            ? { remove: custom }
+            : { edit: custom, name: custom.name, prompt: "List only future dates." },
+        ],
       });
       await expect(pending).rejects.toMatchObject({ statusCode: 409 });
       expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toBeNull();

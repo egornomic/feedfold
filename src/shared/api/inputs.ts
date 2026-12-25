@@ -51,6 +51,16 @@ const feedFields = z
     .strict();
 const ordering = z.enum(ARTICLE_ORDERINGS);
 const sortDirection = z.enum(["newest", "oldest"]);
+const promptFields = {
+    name: z.string().trim().min(1).max(80),
+    prompt: z.string().trim().min(1).max(AI_PROMPT_MAX_LENGTH),
+};
+const customPrompt = z.strictObject({ id: z.uuid(), ...promptFields });
+const promptChange = z.union([
+    z.strictObject({ add: customPrompt }),
+    z.strictObject({ edit: customPrompt, ...promptFields }),
+    z.strictObject({ remove: customPrompt }),
+]);
 const folderFields = z
     .object({
         name: z.string().trim().min(1).max(200),
@@ -247,21 +257,7 @@ export const inputs = {
                 .min(1)
                 .max(AI_PROMPT_MAX_LENGTH)
                 .exactOptional(),
-            customPrompts: z
-                .array(
-                    z
-                        .object({
-                            id: z.uuid(),
-                            name: z.string().trim().min(1).max(80),
-                            prompt: z
-                                .string()
-                                .trim()
-                                .min(1)
-                                .max(AI_PROMPT_MAX_LENGTH),
-                        })
-                        .strict(),
-                )
-                .exactOptional(),
+            customPromptChanges: z.array(promptChange).exactOptional(),
         })
         .strict(),
     aiFeature: z.literal("article_summary"),
@@ -288,5 +284,6 @@ export const inputs = {
 
 export type FeedInput = z.input<typeof inputs.createFeed>;
 export type FeedUpdateInput = z.input<typeof inputs.updateFeed>;
+export type CustomPromptChange = z.input<typeof promptChange>;
 export type FolderInput = z.input<typeof inputs.createFolder>;
 export type RuleInput = z.input<typeof inputs.createRule>;

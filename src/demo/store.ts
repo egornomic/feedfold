@@ -1,3 +1,7 @@
+import {
+    applyCustomPromptChanges,
+    PROMPT_CONFLICT,
+} from "../shared/ai-prompts.js";
 import type { FeedUpdateInput } from "../shared/api/inputs.js";
 import type {
     ApiInput,
@@ -748,7 +752,17 @@ export class DemoStore {
             }
             this.data.rules.splice(index, 1);
         },
-        updateSettings: (input) => {
+        updateSettings: ({ customPromptChanges, ...input }) => {
+            if (customPromptChanges) {
+                const prompts = applyCustomPromptChanges(
+                    this.data.settings.customPrompts,
+                    customPromptChanges,
+                );
+                if (!prompts) {
+                    throw new Error(PROMPT_CONFLICT);
+                }
+                this.data.settings.customPrompts = prompts;
+            }
             Object.assign(this.data.settings, input);
             return clone(this.data.settings);
         },
