@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import type { ParsedFeed } from "../../src/server/features/shared.js";
+import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
@@ -53,6 +55,42 @@ function article(externalId: string, title: string, url: string) {
 }
 
 describe("web feed persistence", () => {
+  it("keeps a saved selection healthy when shutdown cancels its previous refresh", async () => {
+    const database = new AppDatabase(":memory:");
+    const loader = new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task));
+    const refresh = new FeedRefreshService(database.feeds, loader, 1);
+    try {
+      const active = database.feeds.createFeed(TEST_USER_ID, {
+        feedUrl: "https://example.test/active.xml",
+      });
+      const pageUrl = "https://example.test/page";
+      const parsed = {
+        title: "Updates",
+        siteUrl: pageUrl,
+        articles: [article("one", "One", `${pageUrl}/one`)],
+      };
+      const queued = database.feeds.createWebFeed(TEST_USER_ID, {
+        title: parsed.title,
+        pageUrl,
+        config: config(pageUrl),
+        folderId: null,
+        parsed,
+      });
+      refresh.request([active.id, queued.id]);
+      expect(database.feeds.getFeed(TEST_USER_ID, queued.id)?.refreshing).toBe(true);
+      database.feeds.updateWebFeedSelection(TEST_USER_ID, queued.id, config(pageUrl), parsed);
+      await refresh.stop();
+      expect(database.feeds.getFeed(TEST_USER_ID, queued.id)).toMatchObject({
+        refreshing: false,
+        lastError: null,
+        lastMatchCount: 1,
+      });
+    } finally {
+      await refresh.stop();
+      database.close();
+    }
+  });
+
   it.each([10, 2])(
     "limits web subscriptions to %i per account, including paused and shared feeds",
     async (limit) => {

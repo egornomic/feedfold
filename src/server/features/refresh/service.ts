@@ -13,6 +13,12 @@ interface RefreshJob {
     phase: "queued" | "running";
 }
 
+function selectionVersion(feed: FeedRecord) {
+    return feed.sourceKind === "web"
+        ? { expectedSelectionRevision: feed.selectionRevision }
+        : {};
+}
+
 type QueueLifecycle =
     | { phase: "created" }
     | { phase: "polling"; timer: NodeJS.Timeout }
@@ -148,8 +154,6 @@ export class FeedRefreshService {
             return;
         }
         let httpStatus: number | null = null;
-        const expectedSelectionRevision =
-            feed.sourceKind === "web" ? feed.selectionRevision : undefined;
         try {
             this.feeds.polling.assertAllowed(feed.id);
             const result = await this.sourceLoader.load(
@@ -164,9 +168,7 @@ export class FeedRefreshService {
                 ...result,
                 httpStatus: result.httpStatus ?? 200,
                 scheduled,
-                ...(expectedSelectionRevision === undefined
-                    ? {}
-                    : { expectedSelectionRevision }),
+                ...selectionVersion(feed),
             });
         } catch (error) {
             if (this.feeds.listSourceSubscriptions(feed.id).length === 0) {
@@ -192,9 +194,7 @@ export class FeedRefreshService {
                     ? error.message
                     : String(error)
                 ).slice(0, 500),
-                ...(expectedSelectionRevision === undefined
-                    ? {}
-                    : { expectedSelectionRevision }),
+                ...selectionVersion(feed),
             });
         }
     }
@@ -217,6 +217,7 @@ export class FeedRefreshService {
                 continue;
             }
             this.feeds.failSourceRefresh(feed.id, {
+                ...selectionVersion(feed),
                 httpStatus: null,
                 error: "The refresh stopped because the server shut down. Refresh the feed again.",
                 errorKind: "network",
