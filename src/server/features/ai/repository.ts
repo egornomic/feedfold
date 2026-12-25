@@ -223,6 +223,12 @@ export class AiRepository {
         };
     }
 
+    isCurrentArticle(userId: number, id: number, revision: number): boolean {
+        return !!this.sqlite
+            .prepare(`SELECT 1 ${ownedRevision}`)
+            .get(userId, id, revision);
+    }
+
     saveArticleAiSummary(
         userId: number,
         id: number,

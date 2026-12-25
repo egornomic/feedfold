@@ -1,3 +1,7 @@
+import {
+    applyCustomPromptChanges,
+    PROMPT_CONFLICT,
+} from "../shared/ai-prompts.js";
 import type { FeedUpdateInput } from "../shared/api/inputs.js";
 import type {
     ApiInput,
@@ -547,14 +551,18 @@ export class DemoStore {
         previewMarkRead: (request) => this.previewMarkRead(request),
         markRead: (request) => this.markRead(request),
         refresh: ({ feedIds }) => {
-            const activeFeeds = this.data.feeds.filter((feed) => !feed.paused);
-            return {
-                requested: feedIds
-                    ? activeFeeds.filter((feed) => feedIds.includes(feed.id))
-                          .length
-                    : activeFeeds.length,
-                refreshingFeedIds: [],
-            };
+            const active = this.data.feeds.filter(
+                (feed) =>
+                    !feed.paused && (!feedIds || feedIds.includes(feed.id)),
+            );
+            const now = new Date().toISOString();
+            for (const feed of active) {
+                feed.lastAttemptAt = now;
+                if (!feed.lastErrorKind && !feed.deliveryError) {
+                    feed.lastSuccessAt = now;
+                }
+            }
+            return { requested: active.length, refreshingFeedIds: [] };
         },
         discoverFeed: ({ url }) => {
             const title = titleFromUrl(url);
@@ -744,7 +752,17 @@ export class DemoStore {
             }
             this.data.rules.splice(index, 1);
         },
-        updateSettings: (input) => {
+        updateSettings: ({ customPromptChanges, ...input }) => {
+            if (customPromptChanges) {
+                const prompts = applyCustomPromptChanges(
+                    this.data.settings.customPrompts,
+                    customPromptChanges,
+                );
+                if (!prompts) {
+                    throw new Error(PROMPT_CONFLICT);
+                }
+                this.data.settings.customPrompts = prompts;
+            }
             Object.assign(this.data.settings, input);
             return clone(this.data.settings);
         },

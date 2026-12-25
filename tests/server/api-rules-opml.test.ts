@@ -502,11 +502,14 @@ describe("live API, OPML, and filtering rules", () => {
         translationLanguage: "Polish",
         summaryPrompt: "Summarize with one concise paragraph.",
         translationPrompt: "Translate every marked fragment and return the required JSON object.",
-        customPrompts: [
+        customPromptChanges: [
+          ...DEFAULT_CUSTOM_PROMPTS.map((remove) => ({ remove })),
           {
-            id: "5caa245e-f441-4d33-95cc-287f50f07b91",
-            name: "Find decisions",
-            prompt: "List the decisions and who made each one.",
+            add: {
+              id: "5caa245e-f441-4d33-95cc-287f50f07b91",
+              name: "Find decisions",
+              prompt: "List the decisions and who made each one.",
+            },
           },
         ],
       },

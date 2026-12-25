@@ -1,7 +1,9 @@
-import type { Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import type { ApiInput } from "../../src/shared/api/operations.js";
 import type { AppSettings, BootstrapData } from "../../src/shared/types.js";
+import { replacePrompts } from "../helpers/prompts.js";
 import { browser, context, database, origin } from "./reader-browser-fixture.js";
 
 async function refreshSettings(page: Page, check: (data: BootstrapData) => boolean) {
@@ -16,7 +18,7 @@ async function refreshSettings(page: Page, check: (data: BootstrapData) => boole
   await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
-async function updateSettings(change: Partial<AppSettings>) {
+async function updateSettings(change: ApiInput<"updateSettings">) {
   const response = await context.request.patch("/api/settings", { data: change });
   expect(response.status()).toBe(200);
   return (await response.json()) as AppSettings;
@@ -164,10 +166,19 @@ it("keeps default prompt drafts during refresh and loads saved values on reopeni
     expect(await translation.inputValue()).toBe(saved.translationPrompt);
 
     await summary.fill("My saved summary instructions");
+    const updated = await updateSettings({
+      translationPrompt: "Keep names in the original language",
+    });
+    await refreshSettings(
+      page,
+      (data) => data.settings.translationPrompt === updated.translationPrompt,
+    );
+    expect(await translation.inputValue()).toBe(updated.translationPrompt);
     await dialog.getByRole("button", { name: "Save prompts", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
-    const bootstrap = await context.request.get("/api/bootstrap");
-    expect((await bootstrap.json()).settings.summaryPrompt).toBe("My saved summary instructions");
+    const bootstrap = (await (await context.request.get("/api/bootstrap")).json()) as BootstrapData;
+    expect(bootstrap.settings.summaryPrompt).toBe("My saved summary instructions");
+    expect(bootstrap.settings.translationPrompt).toBe(updated.translationPrompt);
   } finally {
     await page.close();
   }
@@ -252,7 +263,9 @@ it("keeps a translation language draft during refresh and saves it", async () =>
 
 it("keeps custom prompt drafts and saves them alongside another tab's changes", async () => {
   const prompt = { id: crypto.randomUUID(), name: "Original prompt", prompt: "Original task" };
-  await updateSettings({ customPrompts: [prompt] });
+  database.settings.updateSettings(1, {
+    customPromptChanges: replacePrompts(database, 1, [prompt]),
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(3000);
   try {
@@ -264,9 +277,9 @@ it("keeps custom prompt drafts and saves them alongside another tab's changes", 
 
     const otherPrompt = { id: crypto.randomUUID(), name: "Another prompt", prompt: "Another task" };
     await updateSettings({
-      customPrompts: [
-        { ...prompt, name: "Updated elsewhere", prompt: "Changed task" },
-        otherPrompt,
+      customPromptChanges: [
+        { edit: prompt, name: "Updated elsewhere", prompt: "Changed task" },
+        { add: otherPrompt },
       ],
     });
     await refreshSettings(page, (data) => data.settings.customPrompts.length === 2);
@@ -279,6 +292,83 @@ it("keeps custom prompt drafts and saves them alongside another tab's changes", 
       { ...prompt, name: "My draft name", prompt: "My draft task" },
       otherPrompt,
     ]);
+  } finally {
+    await page.close();
+  }
+});
+
+it.each(["add", "edit", "remove"] as const)(
+  "handles a concurrent prompt %s before the reader receives a change notification",
+  async (action) => {
+    const original = { id: crypto.randomUUID(), name: "Dates", prompt: "List dates" };
+    const other = { id: crypto.randomUUID(), name: "People", prompt: "List names" };
+    database.settings.updateSettings(1, {
+      customPromptChanges: replacePrompts(database, 1, [original]),
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    try {
+      await page.goto(`${origin}settings/ai`);
+      await page.getByRole("button", { name: "Edit Dates", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit custom prompt" });
+      const input = dialog.locator("#custom-prompt-text");
+      await input.fill("List past dates");
+      const elsewhere = {
+        add: { add: other },
+        edit: { edit: original, name: original.name, prompt: "List future dates" },
+        remove: { remove: original },
+      };
+      await page.route(
+        "**/api/settings",
+        async (route) => {
+          database.settings.updateSettings(1, { customPromptChanges: [elsewhere[action]] });
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      await dialog.getByRole("button", { name: "Save prompt", exact: true }).click();
+      if (action === "add") {
+        await dialog.waitFor({ state: "hidden" });
+        expect(database.settings.getSettings(1).customPrompts).toEqual([
+          { ...original, prompt: "List past dates" },
+          other,
+        ]);
+      } else {
+        await dialog.getByRole("alert").waitFor();
+        expect(await input.inputValue()).toBe("List past dates");
+        expect(database.settings.getSettings(1).customPrompts).toEqual(
+          action === "edit" ? [{ ...original, prompt: "List future dates" }] : [],
+        );
+        if (action === "remove") {
+          await dialog.getByRole("button", { name: "Save as new" }).waitFor();
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+it("offers to save a draft as a new prompt when another tab deletes the original", async () => {
+  const prompt = { id: crypto.randomUUID(), name: "Outline", prompt: "List all dates" };
+  database.settings.updateSettings(1, {
+    customPromptChanges: replacePrompts(database, 1, [prompt]),
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(`${origin}settings/ai`);
+    await page.getByRole("button", { name: "Edit Outline" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit custom prompt" });
+    await dialog.locator("#custom-prompt-text").fill("List countries");
+    await updateSettings({ customPromptChanges: [{ remove: prompt }] });
+    await refreshSettings(page, (data) => data.settings.customPrompts.length === 0);
+    await dialog.getByRole("alert").waitFor();
+    await dialog.getByRole("button", { name: "Save as new" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    const saved = database.settings.getSettings(1).customPrompts;
+    expect(saved).toMatchObject([{ name: "Outline", prompt: "List countries" }]);
+    expect(saved[0]?.id).not.toBe(prompt.id);
   } finally {
     await page.close();
   }
@@ -331,38 +421,40 @@ it("loads the next account's saved settings without carrying over drafts", async
   }
 });
 
-it("asks for the password again before a sensitive change and retries after a wrong one", async () => {
+async function openPasswordChange(account: BrowserContext, username: string) {
   const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-  const reader = await auth.register("step-up-reader", "step-up-password");
+  const reader = await auth.register(username, "step-up-password");
   if (!reader) throw new Error("Could not create the step-up account");
+  const login = await account.request.post("/api/auth/login", {
+    data: { username, password: "step-up-password" },
+  });
+  expect(login.status()).toBe(200);
+  database.connection
+    .prepare("UPDATE sessions SET recent_auth_at = ? WHERE user_id = ?")
+    .run(new Date(0).toISOString(), reader.user.id);
+  const page = await account.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto("/settings/account");
+  await page.getByLabel("New password", { exact: true }).fill("a-brand-new-password");
+  await page.getByLabel("Confirm new password", { exact: true }).fill("a-brand-new-password");
+  const change = page.getByRole("button", { name: "Change password", exact: true });
+  const stepUp = page.getByRole("dialog", { name: "Authenticate to continue", exact: true });
+  await change.click();
+  await stepUp.waitFor();
+  return { auth, page, change, stepUp };
+}
+
+it("asks for the password again before a sensitive change and retries after a wrong one", async () => {
   const account = await browser.newContext({ baseURL: origin });
   try {
-    const login = await account.request.post("/api/auth/login", {
-      data: { username: "step-up-reader", password: "step-up-password" },
-    });
-    expect(login.status()).toBe(200);
-    database.connection
-      .prepare("UPDATE sessions SET recent_auth_at = ? WHERE user_id = ?")
-      .run(new Date(0).toISOString(), reader.user.id);
-    const page = await account.newPage();
-    page.setDefaultTimeout(3000);
-    await page.goto("/settings/account");
-    const change = async () => {
-      await page.getByLabel("New password", { exact: true }).fill("a-brand-new-password");
-      await page.getByLabel("Confirm new password", { exact: true }).fill("a-brand-new-password");
-      await page.getByRole("button", { name: "Change password", exact: true }).click();
-    };
-    const stepUp = page.getByRole("dialog", { name: "Authenticate to continue", exact: true });
-
-    await change();
-    await stepUp.waitFor();
+    const { auth, page, change, stepUp } = await openPasswordChange(account, "step-up-reader");
     // The dialog hides the page from accessibility queries, so find the button by its section.
     expect(await page.locator(".account-delete-setting button").isDisabled()).toBe(true);
     await stepUp.getByRole("button", { name: "Cancel", exact: true }).click();
     await stepUp.waitFor({ state: "hidden" });
     await page.getByText("Authentication was cancelled.", { exact: true }).waitFor();
 
-    await change();
+    await change.click();
     await stepUp.getByLabel("Password", { exact: true }).fill("not-the-password");
     await stepUp.getByRole("button", { name: "Continue", exact: true }).click();
     await stepUp.getByRole("alert").waitFor();
@@ -374,6 +466,49 @@ it("asks for the password again before a sensitive change and retries after a wr
       .getByText("Password changed. Other sessions were signed out", { exact: true })
       .waitFor();
     expect(await auth.login("step-up-reader", "a-brand-new-password")).not.toBeNull();
+  } finally {
+    await account.close();
+  }
+});
+
+it("retries only the model after saving a key and losing the connection", async () => {
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(`${origin}settings/ai`);
+    const key = page.locator("#ai-api-key");
+    const model = page.locator("#ai-summary-model");
+    await model.fill("new-reader-model");
+    await key.fill(crypto.randomUUID());
+    await page.getByRole("button", { name: "Show API key" }).click();
+    await page.route("**/api/ai/features/article_summary", (route) => route.abort(), { times: 1 });
+    await page.getByRole("button", { name: "Save key", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "API key saved" }).waitFor();
+    expect(await key.inputValue()).toBe("");
+    expect(await key.getAttribute("type")).toBe("password");
+    expect(await model.inputValue()).toBe("new-reader-model");
+    await page.getByRole("button", { name: "Save model", exact: true }).click();
+    await page.getByText("AI provider and model saved", { exact: true }).waitFor();
+    await page.reload();
+    await page.getByRole("button", { name: "Replace key", exact: true }).waitFor();
+    expect(await model.inputValue()).toBe("new-reader-model");
+  } finally {
+    await page.close();
+  }
+});
+
+it("retries a failed password change without repeating successful verification", async () => {
+  const account = await browser.newContext({ baseURL: origin });
+  try {
+    const { auth, page, change, stepUp } = await openPasswordChange(account, "retry-reader");
+    await stepUp.getByLabel("Password", { exact: true }).fill("step-up-password");
+    await page.route("**/api/auth/password", (route) => route.abort(), { times: 1 });
+    await stepUp.getByRole("button", { name: "Continue" }).click();
+    await stepUp.waitFor({ state: "hidden" });
+    await page.getByRole("alert").waitFor();
+    await change.click();
+    await page.getByText("Password changed. Other sessions were signed out").waitFor();
+    expect(await auth.login("retry-reader", "a-brand-new-password")).not.toBeNull();
   } finally {
     await account.close();
   }

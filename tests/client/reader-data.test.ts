@@ -1,6 +1,8 @@
 import { act, createElement } from "react";
 import { describe, expect, it } from "vitest";
+import type { ArticleStateChange } from "../../src/client/features/reader/article-state.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { saveSummary } from "../helpers/prompts.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
@@ -70,39 +72,76 @@ async function dataFixture(count = 1) {
 }
 
 describe("reader query coordination", () => {
-  it("keeps changes to earlier articles when the next page arrives", async () => {
-    const fixture = await dataFixture(3);
-    const { InfiniteQueryObserver } = await import("@tanstack/react-query");
-    const pages = new InfiniteQueryObserver(
-      fixture.client,
-      fixture.queries.articlePagesQuery({ state: "all", limit: 2 }),
-    );
+  it("still picks up changes to a previous feed after clearing a saved summary", async () => {
+    const fixture = await dataFixture();
+    const { client, database, feed, queries } = fixture;
     try {
-      const first = (await pages.refetch()).data?.pages[0]?.articles[0];
-      if (!first) throw new Error("Missing first article");
-      const delivery = fixture.hold("articles");
-      const next = pages.fetchNextPage();
-      await waitFor("next page request", () => delivery.held > 0);
-      const change = { isRead: true, isSaved: true };
-      fixture.database.articles.updateArticleState(1, first.id, change);
-      fixture.queries.updateCachedArticleStates(fixture.client, new Map([[first.id, change]]));
-      delivery.release();
-      const articles = (await next).data?.pages.flatMap((page) => page.articles);
-      expect(articles).toHaveLength(3);
-      expect(articles?.[0]).toMatchObject({ id: first.id, ...change });
-
-      fixture.database.articles.updateArticleState(1, first.id, { isSaved: false });
-      const refreshed = await pages.refetch();
-      expect(refreshed.data?.pages[0]?.articles[0]).toMatchObject({
-        id: first.id,
-        isSaved: false,
-        isRead: true,
+      const [story] = database.articles.listArticlePage(1, { state: "all" }).articles;
+      if (!story) throw new Error("Missing story");
+      saveSummary(database, 1, story.id);
+      const detail = queries.articleQuery(story.id);
+      const list = queries.articlePagesQuery({
+        state: "all",
+        feedId: feed.id,
+        includeContent: true,
       });
+      expect((await client.fetchQuery(detail)).aiSummary?.text).toBe("Saved summary");
+      expect((await client.fetchInfiniteQuery(list)).pages[0]?.articles).toHaveLength(1);
+
+      fixture.deliver("Another article");
+      database.articles.updateArticleState(1, story.id, { isSaved: true });
+      database.settings.updateSettings(1, { summaryPrompt: "Pick the main claim." });
+      await queries.invalidateReader(client);
+      queries.invalidateArticleSummaries(client, new Set([null]));
+
+      const updated = await client.fetchQuery(detail);
+      const returned = await client.fetchInfiniteQuery(list);
+      expect(updated).toMatchObject({ isSaved: true, aiSummary: null });
+      expect(returned.pages[0]?.articles.map((item) => item.title)).toContain("Another article");
     } finally {
-      pages.destroy();
       await fixture.close();
     }
   });
+
+  it.each(["arrives", "is cancelled"])(
+    "keeps changes to earlier articles when the next page %s",
+    async (outcome) => {
+      const fixture = await dataFixture(3);
+      const { InfiniteQueryObserver } = await import("@tanstack/react-query");
+      const pages = new InfiniteQueryObserver(
+        fixture.client,
+        fixture.queries.articlePagesQuery({ state: "all", limit: 2 }),
+      );
+      try {
+        const first = (await pages.refetch()).data?.pages[0]?.articles[0];
+        if (!first) throw new Error("Missing first article");
+        const delivery = fixture.hold("articles");
+        const next = pages.fetchNextPage();
+        await waitFor("next page request", () => delivery.held > 0);
+        const change = { isRead: true, isSaved: true };
+        fixture.database.articles.updateArticleState(1, first.id, change);
+        fixture.queries.updateCachedArticleStates(fixture.client, new Map([[first.id, change]]));
+        if (outcome === "is cancelled") {
+          await fixture.client.cancelQueries({ queryKey: fixture.queries.readerKeys.lists });
+        }
+        delivery.release();
+        const articles = (await next).data?.pages.flatMap((page) => page.articles);
+        expect(articles).toHaveLength(outcome === "arrives" ? 3 : 2);
+        expect(articles?.[0]).toMatchObject({ id: first.id, ...change });
+
+        fixture.database.articles.updateArticleState(1, first.id, { isSaved: false });
+        const refreshed = await pages.refetch();
+        expect(refreshed.data?.pages[0]?.articles[0]).toMatchObject({
+          id: first.id,
+          isSaved: false,
+          isRead: true,
+        });
+      } finally {
+        pages.destroy();
+        await fixture.close();
+      }
+    },
+  );
 
   it.each([false, true])(
     "reconciles deliveries and reconnects, including during startup (%s)",
@@ -276,10 +315,7 @@ describe("reader query coordination", () => {
       );
       let settled = false;
       await act(async () => {
-        const refresh = await fixture.current.data.beginRefresh(
-          [fixture.feed.id],
-          [fixture.feed.id],
-        );
+        const refresh = await fixture.current.data.beginRefresh([fixture.feed.id]);
         void refresh.settled.then(() => {
           settled = true;
         });
@@ -301,6 +337,111 @@ describe("reader query coordination", () => {
     }
   });
 
+  it("checks the feed after queued article changes before reporting the refresh result", async () => {
+    const fixture = await dataFixture();
+    const { client, database, feed } = fixture;
+    const { api } = await import("../../src/client/api/api.js");
+    const { updateReaderArticleStates } = await import(
+      "../../src/client/features/reader/article-state.js"
+    );
+    const pending = fixture.hold("updateArticleState");
+    let changes: Promise<unknown> | undefined;
+    try {
+      await fixture.mount();
+      await waitFor(
+        "initial data",
+        () => fixture.titles.length === 1 && !!fixture.current.bootstrap.data,
+      );
+      const [article] = database.articles.listArticlePage(1, { state: "all" }).articles;
+      if (!article) throw new Error("Missing first story");
+      const update = (change: ArticleStateChange) =>
+        fixture.current.data.runCounterMutation(
+          [article],
+          () => api.updateArticleState(article.id, change),
+          () => updateReaderArticleStates(client, new Map([[article.id, change]])),
+        );
+      await act(async () => {
+        changes = Promise.all([update({ isSaved: true }), update({ isRead: true })]);
+      });
+      await waitFor("pending changes", () => pending.held === 1 && client.isMutating() === 2);
+      const refresh = await act(async () => fixture.current.data.beginRefresh([feed.id]));
+      await act(async () => fixture.services.refreshService.waitForIdle());
+      await act(async () => fixture.deliver("Delivered after refresh"));
+      await act(async () => {
+        pending.release();
+        await changes;
+      });
+      await expect(refresh.settled).resolves.toEqual({ kind: "finished", refreshed: 1, total: 1 });
+      await waitFor("updated feed", () => fixture.titles.includes("Delivered after refresh"));
+    } finally {
+      pending.release();
+      await changes;
+      await fixture.close();
+    }
+  });
+
+  it("releases the reader if the refresh was accepted but its result cannot be confirmed", async () => {
+    const fixture = await dataFixture();
+    try {
+      await fixture.mount();
+      await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
+      const reply = fixture.hold("refresh");
+      const refresh = fixture.current.data.beginRefresh([fixture.feed.id]);
+      await waitFor("accepted request", () => reply.held > 0);
+      await act(async () => fixture.services.refreshService.waitForIdle());
+      fixture.database.connection.exec("ALTER TABLE folders RENAME TO unavailable_folders");
+      try {
+        await act(async () => {
+          reply.release();
+          const { result, settled } = await refresh;
+          expect(result.requested).toBe(1);
+          await expect(settled).resolves.toEqual({ kind: "unconfirmed" });
+        });
+        expect(fixture.titles).toEqual(["Article 1"]);
+      } finally {
+        fixture.database.connection.exec("ALTER TABLE unavailable_folders RENAME TO folders");
+      }
+      await act(async () => fixture.current.data.reload());
+      await waitFor("recovery", () => fixture.current.bootstrap.isSuccess);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("counts only feeds that actually refreshed and leaves paused feeds alone", async () => {
+    const fixture = await dataFixture();
+    const { database, feed } = fixture;
+    const deferred = database.feeds.createFeed(1, {
+      title: "Publisher asked to wait",
+      feedUrl: "https://example.test/deferred.xml",
+    });
+    database.feeds.createFeed(1, {
+      title: "Paused",
+      feedUrl: "https://example.test/paused.xml",
+      paused: true,
+    });
+    database.connection
+      .prepare("UPDATE feed_sources SET publisher_not_before = ?")
+      .run(new Date(Date.now() + 60_000).toISOString());
+    try {
+      await fixture.mount();
+      await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
+      const reply = fixture.hold("refresh");
+      const refresh = fixture.current.data.beginRefresh();
+      await waitFor("accepted request", () => reply.held > 0);
+      await act(async () => fixture.deliver("Delivered story"));
+      await act(async () => {
+        reply.release();
+        const { result, settled } = await refresh;
+        expect(result.refreshingFeedIds).toEqual([feed.id, deferred.id]);
+        await expect(settled).resolves.toEqual({ kind: "finished", refreshed: 1, total: 2 });
+      });
+      await waitFor("new story", () => fixture.titles.includes("Delivered story"));
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("reports a rejected refresh without discarding the readable snapshot", async () => {
     const fixture = await dataFixture();
     try {
@@ -308,9 +449,9 @@ describe("reader query coordination", () => {
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       fixture.database.connection.exec("ALTER TABLE feeds RENAME TO unavailable_feeds");
       await act(async () => {
-        await expect(
-          fixture.current.data.beginRefresh([fixture.feed.id], [fixture.feed.id]),
-        ).rejects.toThrow("no such table: feeds");
+        await expect(fixture.current.data.beginRefresh([fixture.feed.id])).rejects.toThrow(
+          "no such table: feeds",
+        );
       });
       expect(fixture.current.bootstrap.data?.counts.unread).toBe(1);
       expect(fixture.titles).toEqual(["Article 1"]);

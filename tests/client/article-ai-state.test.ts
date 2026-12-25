@@ -30,7 +30,7 @@ type HarnessState = {
   bootstrap: BootstrapData;
   queue: { articles: Article[] };
   enrichment: {
-    articleTranslationStates: ReadonlyMap<number, ArticleTranslationViewState>;
+    translationFor: (article: Article) => ArticleTranslationViewState;
     fullContentVisibleIds: ReadonlySet<number>;
     applySettings: (settings: AppSettings) => void;
     toggleArticleTranslation: (article: Article) => void;
@@ -149,7 +149,7 @@ describe("article AI state", () => {
           current = { bootstrap, queue, enrichment };
 
           const article = queue.articles.find((item: Article) => item.media === null);
-          const state = article ? enrichment.articleTranslationStates.get(article.id) : null;
+          const state = article ? enrichment.translationFor(article) : null;
           return createElement(
             "output",
             { "data-testid": "translation-state" },

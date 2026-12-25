@@ -314,6 +314,7 @@ export interface WebFeedAnalysis {
 
 export interface Article {
     id: number;
+    contentRevision: number;
     // Included when the reader has more than one subscription for this article.
     memberships?: { feedId: number; visible: boolean }[] | undefined;
     feedId: number | null;

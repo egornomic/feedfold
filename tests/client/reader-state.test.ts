@@ -1,6 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { assert, describe, expect, it } from "vitest";
-import { articlePagesQuery, readerKeys } from "../../src/client/api/query.js";
+import {
+  articlePagesQuery,
+  invalidateArticleSummaries,
+  readerKeys,
+} from "../../src/client/api/query.js";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
 import {
   reconcileArticleStates,
@@ -12,7 +16,6 @@ import {
   articleSettingsInvalidation,
   filterRuleName,
   firstUnseenArticlePage,
-  invalidateArticleSummaries,
   readerRouteForSelection,
   readerScopeLabel,
   readerScopeUnreadCount,
@@ -97,6 +100,7 @@ function bootstrap(): BootstrapData {
 }
 
 const article: Article = {
+  contentRevision: 1,
   id: 100,
   feedId: 11,
   feedTitle: "Interfaces",
@@ -203,6 +207,8 @@ describe("reader state", () => {
     expect(refreshFeedIds(data, 12, 1)).toEqual([12]);
     expect(refreshFeedIds(data, null, 1)).toEqual([10, 11]);
     expect(refreshFeedIds(data, null, null)).toBeUndefined();
+    data.feeds.push({ ...feed(14, 2, "Paused"), paused: true });
+    expect(refreshFeedIds(data, null, 1)).toEqual([10, 11]);
   });
 
   it("adds newly delivered articles after the current reading sequence", () => {
@@ -312,11 +318,9 @@ describe("reader state", () => {
   });
 
   it("keeps an open article unread after the reader explicitly marks it unread", () => {
-    expect(shouldAutoMarkRoutedArticleRead(article, article.id, new Set())).toBe(true);
-    expect(shouldAutoMarkRoutedArticleRead(article, article.id, new Set([article.id]))).toBe(false);
-    expect(
-      shouldAutoMarkRoutedArticleRead({ ...article, isRead: true }, article.id, new Set()),
-    ).toBe(false);
+    expect(shouldAutoMarkRoutedArticleRead(article, null)).toBe(true);
+    expect(shouldAutoMarkRoutedArticleRead(article, article.id)).toBe(false);
+    expect(shouldAutoMarkRoutedArticleRead({ ...article, isRead: true }, null)).toBe(false);
   });
 
   it("counts a read change in each visible subscription and only once in the parent folder", () => {
@@ -496,17 +500,29 @@ describe("reader state", () => {
       summarizedArticle(2, "changed"),
       summarizedArticle(3, "kept"),
     ];
-    expect(
-      invalidateArticleSummaries(articles, invalidation.invalidatedSummaryPromptIds).map((item) =>
-        item.aiSummary ? (item.aiSummary.promptId ?? "default") : "removed",
-      ),
-    ).toEqual(["removed", "removed", "kept"]);
-
+    const client = new QueryClient();
+    const pages = articlePagesQuery({ state: "all", includeContent: true }).queryKey;
+    client.setQueryData(readerKeys.queue, articles);
+    client.setQueryData(pages, {
+      pages: [{ articles, nextCursor: null, anchorIndex: null }],
+      pageParams: [null],
+    });
+    for (const story of articles) client.setQueryData(readerKeys.article(story.id), story);
     const unchanged = articleSettingsInvalidation(previous, previous);
     expect(unchanged.resetTranslationState).toBe(false);
-    expect(invalidateArticleSummaries(articles, unchanged.invalidatedSummaryPromptIds)).toBe(
-      articles,
+    invalidateArticleSummaries(client, unchanged.invalidatedSummaryPromptIds);
+    expect(client.getQueryData(readerKeys.queue)).toBe(articles);
+
+    invalidateArticleSummaries(client, invalidation.invalidatedSummaryPromptIds);
+    const expected = articles.map((story) =>
+      story.id === 3 ? story : { ...story, aiSummary: null },
     );
+    expect(client.getQueryData(readerKeys.queue)).toEqual(expected);
+    expect(client.getQueryData(pages)?.pages[0]?.articles).toEqual(expected);
+    for (const story of expected) {
+      expect(client.getQueryData(readerKeys.article(story.id))).toEqual(story);
+    }
+    client.clear();
   });
 
   it("derives stable labels for reader scopes and generated filter rules", () => {

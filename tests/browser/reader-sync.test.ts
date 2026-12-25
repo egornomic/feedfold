@@ -7,6 +7,7 @@ import {
   context,
   database,
   enableUnreadCounts,
+  open,
   origin,
 } from "./reader-browser-fixture.js";
 
@@ -646,6 +647,70 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it("keeps a manual unread choice when returning from the rule editor", async () => {
+    const { feed } = seedReaderBacklog(database, "Draft filter", 2);
+    const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
+      .articles[1];
+    if (!article) throw new Error("Missing article to filter");
+    const page = await openFeed(context, feed.id);
+    const isRead = () => database.articles.getArticle(1, article.id)?.isRead;
+    try {
+      await page.getByRole("button", { name: `Open ${article.title}`, exact: true }).click();
+      await expect.poll(isRead).toBe(true);
+      await page.getByRole("button", { name: "Mark as unread (U)", exact: true }).click();
+      await expect.poll(isRead).toBe(false);
+      const paragraph = page.getByText("Introduction 1.", { exact: true });
+      await paragraph.dblclick({ position: { x: 12, y: 10 } });
+      await page.getByRole("button", { name: "Filter articles", exact: true }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Back to article" })
+        .last()
+        .click();
+      await paragraph.waitFor();
+      await page.getByRole("button", { name: "Back to articles", exact: true }).click();
+      await page
+        .getByRole("button", { name: `Mark ${article.title} as read`, exact: true })
+        .waitFor();
+      expect(isRead()).toBe(false);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps an article marked unread from another device until it is opened again", async () => {
+    const { feed } = seedReaderBacklog(database, "Read later", 2);
+    const [article] = database.articles.listArticlePage(1, {
+      feedId: feed.id,
+      state: "all",
+    }).articles;
+    if (!article) throw new Error("Missing article to mark unread");
+    const device = await otherDevice();
+    const page = await openFeed(context, feed.id);
+    const openStory = page.getByRole("button", { name: `Open ${article.title}`, exact: true });
+    const isRead = () => database.articles.getArticle(1, article.id)?.isRead;
+    try {
+      await openStory.click();
+      await page.locator(".article-swipe-layer.is-active h2").waitFor();
+      await expect.poll(isRead).toBe(true);
+      const changed = await device.request.patch(`/api/articles/${article.id}/state`, {
+        data: { isRead: false },
+      });
+      expect(changed.ok()).toBe(true);
+      await page.getByRole("button", { name: "Mark as read (U)", exact: true }).first().waitFor();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: `Mark ${article.title} as read`, exact: true })
+        .waitFor();
+      expect(isRead()).toBe(false);
+      await openStory.click();
+      await expect.poll(isRead).toBe(true);
+    } finally {
+      await page.close();
+      await device.close();
+    }
+  });
+
   it("removes articles read in another tab from this tab's unread list", async () => {
     const sample = seedReaderBacklog(database, "Read in another tab", 3);
     const page = await context.newPage();
@@ -682,6 +747,42 @@ describe("reader state across devices and tabs", () => {
       await page.close();
     }
   });
+
+  it.each(["expanded", "magazine"] as const)(
+    "shows a corrected headline and body in place in %s",
+    async (mode) => {
+      const sample = seedReaderBacklog(database, `Corrections in ${mode}`, 4);
+      const original = sample.articles[1];
+      if (!original) throw new Error("Missing article to correct");
+      const page = await open(mode);
+      try {
+        await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+        const titles = page.locator(
+          mode === "magazine" ? ".article-list-title" : ".expanded-article h2",
+        );
+        await titles.nth(1).filter({ hasText: original.title }).waitFor();
+        const title = "Correction from the publisher";
+        database.feeds.updateFeed(1, sample.feed.id, { paused: false });
+        database.feeds.completeSourceRefresh(sample.sourceId, {
+          ...sample.refresh,
+          parsed: {
+            title: sample.feed.title,
+            siteUrl: null,
+            articles: [{ ...original, title, feedContentHtml: "<p>Updated story.</p>" }],
+          },
+        });
+        database.feeds.updateFeed(1, sample.feed.id, { paused: true });
+        await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        await titles.nth(1).filter({ hasText: title }).waitFor();
+        if (mode === "magazine") {
+          await page.getByRole("button", { name: `Open ${title}`, exact: true }).click();
+        }
+        await page.getByText("Updated story.", { exact: true }).first().waitFor();
+      } finally {
+        await page.close();
+      }
+    },
+  );
 
   it("keeps loaded unread articles when newer ones arrive in another delivery", async () => {
     const sample = seedReaderBacklog(database, "Pushed past the first page", 150);

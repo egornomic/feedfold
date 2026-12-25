@@ -1,6 +1,7 @@
 import {
     type MutationFilters,
     type Query,
+    type QueryClient,
     type QueryKey,
     useIsMutating,
     useMutation,
@@ -18,6 +19,7 @@ import {
     bootstrapQuery,
     counterMutationKey,
     invalidateReader,
+    patchReaderData,
     readerKeys,
     rulesQuery,
 } from "../../api/query.js";
@@ -42,6 +44,58 @@ interface CounterMutation {
     request: () => Promise<unknown>;
     rollback: (() => void) | undefined;
     interrupted: QueryKey[];
+}
+
+type RefreshOutcome =
+    | { kind: "cancelled" }
+    | { kind: "unconfirmed" }
+    | { kind: "finished"; refreshed: number; total: number };
+
+function waitForRefresh(
+    client: QueryClient,
+    previousSuccess: ReadonlyMap<number, string | null>,
+): Promise<RefreshOutcome> {
+    return new Promise((resolve) => {
+        function check() {
+            const state = client.getQueryState<BootstrapData>(
+                readerKeys.bootstrap,
+            );
+            if (!state) {
+                unsubscribe();
+                resolve({ kind: "cancelled" });
+                return;
+            }
+            if (state.fetchStatus !== "idle") {
+                return;
+            }
+            if (state.status === "error") {
+                unsubscribe();
+                resolve({ kind: "unconfirmed" });
+                return;
+            }
+            if (state.isInvalidated || !state.data) {
+                return;
+            }
+            const feeds = state.data.feeds.filter((feed) =>
+                previousSuccess.has(feed.id),
+            );
+            if (feeds.some((feed) => feed.refreshing)) {
+                return;
+            }
+            // A publisher can defer the request without reporting a failure.
+            const refreshed = feeds.filter(
+                (feed) =>
+                    !feed.deliveryError &&
+                    !feed.lastErrorKind &&
+                    feed.lastSuccessAt !== null &&
+                    feed.lastSuccessAt !== previousSuccess.get(feed.id),
+            ).length;
+            unsubscribe();
+            resolve({ kind: "finished", refreshed, total: feeds.length });
+        }
+        const unsubscribe = client.getQueryCache().subscribe(check);
+        check();
+    });
 }
 
 // An individual feed can load while another feed is updating. Combined
@@ -156,11 +210,7 @@ export function useReaderData() {
                 const snapshot = { queryKey: readerKeys.bootstrap };
                 const interrupted = client.isFetching(snapshot) > 0;
                 void client.cancelQueries(snapshot);
-                client.setQueryData(
-                    readerKeys.bootstrap,
-                    (current: BootstrapData | undefined) =>
-                        current ? update(current) : current,
-                );
+                patchReaderData(client, readerKeys.bootstrap, update);
                 if (interrupted) {
                     void client.invalidateQueries(snapshot);
                 }
@@ -224,14 +274,6 @@ export function useReaderData() {
                         // A queued action starts from the preceding action's
                         // committed or restored state.
                         if (queued) {
-                            // Preserve a refresh requested by a different tab
-                            // before the next optimistic update clears it.
-                            if (
-                                client.getQueryState(readerKeys.bootstrap)
-                                    ?.isInvalidated
-                            ) {
-                                interrupted.push(readerKeys.bootstrap);
-                            }
                             rollback = optimistic?.();
                         }
                         return request();
@@ -240,43 +282,29 @@ export function useReaderData() {
                     interrupted,
                 })) as T;
             },
-            beginRefresh: async (
-                feedIds: number[] | undefined,
-                trackedIds: number[],
-            ) => {
+            beginRefresh: async (feedIds?: number[]) => {
+                const before = client.getQueryData<BootstrapData>(
+                    readerKeys.bootstrap,
+                );
+                const scope = feedIds && new Set(feedIds);
+                const previousSuccess = new Map(
+                    before?.feeds
+                        .filter(
+                            (feed) =>
+                                !feed.paused && (!scope || scope.has(feed.id)),
+                        )
+                        .map((feed) => [feed.id, feed.lastSuccessAt]),
+                );
                 const result = await run(() => api.refresh(feedIds), false);
-                const ids = new Set([
-                    ...trackedIds,
-                    ...result.refreshingFeedIds,
-                ]);
-                const settled = new Promise<void>((resolve) => {
-                    const done = () => {
-                        const state = client.getQueryState<BootstrapData>(
-                            readerKeys.bootstrap,
-                        );
-                        return (
-                            !state ||
-                            (state.status === "success" &&
-                                !state.isInvalidated &&
-                                state.fetchStatus === "idle" &&
-                                !state.data?.feeds.some(
-                                    (feed) =>
-                                        ids.has(feed.id) && feed.refreshing,
-                                ))
-                        );
-                    };
-                    if (done()) {
-                        resolve();
-                        return;
+                for (const id of result.refreshingFeedIds) {
+                    if (!previousSuccess.has(id)) {
+                        previousSuccess.set(id, null);
                     }
-                    const unsubscribe = client.getQueryCache().subscribe(() => {
-                        if (done()) {
-                            unsubscribe();
-                            resolve();
-                        }
-                    });
-                });
-                return { result, settled };
+                }
+                return {
+                    result,
+                    settled: waitForRefresh(client, previousSuccess),
+                };
             },
         };
     }, [client, mutate, counterMutation]);

@@ -5,7 +5,11 @@ import type {
     ArticleQuery,
     BootstrapData,
 } from "../../../shared/types.js";
-import { readerKeys, updateCachedArticleStates } from "../../api/query.js";
+import {
+    patchReaderData,
+    readerKeys,
+    updateCachedArticleStates,
+} from "../../api/query.js";
 import {
     type ArticleCountChange,
     updateBootstrapCounts,
@@ -116,9 +120,8 @@ function applyChanges(
             });
         },
     });
-    client.setQueryData<BootstrapData>(
-        readerKeys.bootstrap,
-        (bootstrap) => bootstrap && updateBootstrapCounts(bootstrap, counts),
+    patchReaderData<BootstrapData>(client, readerKeys.bootstrap, (bootstrap) =>
+        updateBootstrapCounts(bootstrap, counts),
     );
 }
 

@@ -10,11 +10,13 @@ import type {
     AiProvider,
     AiRequestCredential,
     AiSettings,
+    AppSettings,
     ArticleAiSummary,
     ArticleAiTranslation,
 } from "../../../shared/types.js";
 import type { AppDatabase } from "../../database.js";
 import type {
+    AiArticleRecord,
     StoredArticleAiSummary,
     StoredArticleAiTranslation,
 } from "../shared.js";
@@ -40,6 +42,30 @@ import type { AiGenerationResult, AiProviderAdapter } from "./types.js";
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 const VIDEO_REQUEST_TIMEOUT_MS = 240_000;
+
+function summaryPrompt(settings: AppSettings, id: string | null) {
+    return id === null
+        ? settings.summaryPrompt
+        : settings.customPrompts.find((item) => item.id === id)?.prompt;
+}
+
+function requireCurrentPrompt(original: string, current: string | undefined) {
+    if (original !== current) {
+        throw new AiError(
+            "PROMPT_CHANGED",
+            409,
+            "The prompt changed. Choose an AI action again.",
+        );
+    }
+}
+
+function articleChanged(action: "summarized" | "translated") {
+    return new AiError(
+        "ARTICLE_CHANGED",
+        409,
+        `The article changed while it was being ${action}. Try again.`,
+    );
+}
 
 function promptVersion(
     prompt: string,
@@ -341,32 +367,34 @@ export class AiService {
         regenerate = false,
         credential?: AiRequestCredential,
     ): Promise<ArticleAiSummary | null> {
-        const { summaryPrompt, customPrompts } =
-            this.database.settings.getSettings(userId);
-        const customPrompt = customPromptId
-            ? customPrompts.find((prompt) => prompt.id === customPromptId)
-            : null;
-        if (customPromptId && !customPrompt) {
+        const prompt = summaryPrompt(
+            this.database.settings.getSettings(userId),
+            customPromptId,
+        );
+        if (prompt === undefined) {
             throw new AiError(
                 "CUSTOM_PROMPT_NOT_FOUND",
                 404,
                 "This custom prompt no longer exists. Choose another AI action.",
             );
         }
-        const prompt = customPrompt?.prompt ?? summaryPrompt;
         const version = promptVersion(
             prompt,
             DEFAULT_ARTICLE_SUMMARY_PROMPT,
             ARTICLE_SUMMARY_PROMPT_VERSION,
         );
-        const key = `${userId}:${articleId}:${customPromptId ?? "default"}:${version}`;
+        const article = this.database.ai.getArticleForAi(userId, articleId);
+        if (!article) {
+            return null;
+        }
+        const key = `${userId}:${articleId}:${article.revision}:${customPromptId ?? "default"}:${version}`;
         const running = this.summariesInFlight.get(key);
         if (running) {
             return running;
         }
         const summary = this.createArticleSummary(
             userId,
-            articleId,
+            article,
             regenerate,
             prompt,
             customPromptId,
@@ -385,6 +413,10 @@ export class AiService {
         sourceKind: AiArticleSourceKind,
         credential?: AiRequestCredential,
     ): Promise<ArticleAiTranslation | null> {
+        const article = this.database.ai.getArticleForAi(userId, articleId);
+        if (!article) {
+            return Promise.resolve(null);
+        }
         const { translationLanguage: language, translationPrompt } =
             this.database.settings.getSettings(userId);
         const version = promptVersion(
@@ -395,6 +427,7 @@ export class AiService {
         const key =
             `${userId}:` +
             `${articleId}:` +
+            `${article.revision}:` +
             `${sourceKind}:` +
             `${language.toLocaleLowerCase()}:` +
             `${version}`;
@@ -404,7 +437,7 @@ export class AiService {
         }
         const translation = this.createArticleTranslation(
             userId,
-            articleId,
+            article,
             sourceKind,
             language,
             translationPrompt,
@@ -419,17 +452,13 @@ export class AiService {
 
     private async createArticleSummary(
         userId: number,
-        articleId: number,
+        article: AiArticleRecord,
         regenerate: boolean,
         prompt: string,
         promptId: string | null,
         version: number,
         credential?: AiRequestCredential,
     ): Promise<ArticleAiSummary | null> {
-        const article = this.database.ai.getArticleForAi(userId, articleId);
-        if (!article) {
-            return null;
-        }
         const setting = this.validFeatureSetting(
             this.database.ai.getAiFeatureSetting(userId, "article_summary"),
         );
@@ -479,7 +508,22 @@ export class AiService {
                   request,
                   credential,
               );
+        const settings = this.database.settings.findSettings(userId);
+        if (!settings) {
+            return null;
+        }
+        requireCurrentPrompt(prompt, summaryPrompt(settings, promptId));
         if (useWebSearch) {
+            // Search results skip storage, so they need the same check here.
+            if (
+                !this.database.ai.isCurrentArticle(
+                    userId,
+                    article.id,
+                    article.revision,
+                )
+            ) {
+                throw articleChanged("summarized");
+            }
             return {
                 text: generated.text,
                 promptId,
@@ -493,7 +537,7 @@ export class AiService {
         }
         const saved = this.database.ai.saveArticleAiSummary(
             userId,
-            articleId,
+            article.id,
             article.revision,
             {
                 promptVersion: summaryVersion,
@@ -506,31 +550,23 @@ export class AiService {
             },
         );
         if (!saved) {
-            throw new AiError(
-                "ARTICLE_CHANGED",
-                409,
-                "The article changed while it was being summarized. Try again.",
-            );
+            throw articleChanged("summarized");
         }
         return publicSummary(saved);
     }
 
     private async createArticleTranslation(
         userId: number,
-        articleId: number,
+        article: AiArticleRecord,
         sourceKind: AiArticleSourceKind,
         language: string,
         prompt: string,
         version: number,
         credential?: AiRequestCredential,
     ): Promise<ArticleAiTranslation | null> {
-        const article = this.database.ai.getArticleForAi(userId, articleId);
-        if (!article) {
-            return null;
-        }
         const current = this.database.ai.getArticleAiTranslation(
             userId,
-            articleId,
+            article.id,
             language,
             sourceKind,
         );
@@ -553,10 +589,15 @@ export class AiService {
             },
             credential,
         );
+        const settings = this.database.settings.findSettings(userId);
+        if (!settings) {
+            return null;
+        }
+        requireCurrentPrompt(prompt, settings.translationPrompt);
         const html = renderArticleTranslation(prepared, generated.text);
         const saved = this.database.ai.saveArticleAiTranslation(
             userId,
-            articleId,
+            article.id,
             article.revision,
             {
                 promptVersion: version,
@@ -569,11 +610,7 @@ export class AiService {
             },
         );
         if (!saved) {
-            throw new AiError(
-                "ARTICLE_CHANGED",
-                409,
-                "The article changed while it was being translated. Try again.",
-            );
+            throw articleChanged("translated");
         }
         return publicTranslation(saved);
     }

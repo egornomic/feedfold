@@ -21,6 +21,7 @@ import type { ParsedFeed } from "../../src/server/features/shared.js";
 import { DEFAULT_FACTCHECK_PROMPT } from "../../src/shared/ai-prompts.js";
 import type { AiRequestCredential } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { replacePrompts } from "../helpers/prompts.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -495,7 +496,9 @@ describe("AI article summaries", () => {
     service.setFeatureSetting(readerId, "article_summary", "gemini", "grounded-model");
     const promptId = "e12ad47d-efab-4a43-a930-3b0bca4f63dc";
     database.settings.updateSettings(readerId, {
-      customPrompts: [{ id: promptId, name: "Factcheck", prompt: "Factcheck the article." }],
+      customPromptChanges: replacePrompts(database, readerId, [
+        { id: promptId, name: "Factcheck", prompt: "Factcheck the article." },
+      ]),
     });
 
     const first = await service.summarizeArticle(readerId, articleId, promptId, false, credential);
@@ -750,13 +753,13 @@ describe("AI article summaries", () => {
 
     const customPromptId = "5caa245e-f441-4d33-95cc-287f50f07b91";
     database.settings.updateSettings(readerId, {
-      customPrompts: [
+      customPromptChanges: replacePrompts(database, readerId, [
         {
           id: customPromptId,
           name: "Find decisions",
           prompt: "List the decisions in this article and identify who made each one.",
         },
-      ],
+      ]),
     });
     expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toMatchObject({
       promptId: null,
@@ -773,13 +776,13 @@ describe("AI article summaries", () => {
     expect(requests).toHaveLength(5);
 
     database.settings.updateSettings(readerId, {
-      customPrompts: [
+      customPromptChanges: replacePrompts(database, readerId, [
         {
           id: customPromptId,
           name: "Find decisions",
           prompt: "Return only a bullet list of decisions and their owners.",
         },
-      ],
+      ]),
     });
     expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toBeNull();
     await service.summarizeArticle(readerId, articleId, customPromptId, false, credential);
@@ -796,6 +799,82 @@ describe("AI article summaries", () => {
       ),
     ).rejects.toMatchObject({ code: "CUSTOM_PROMPT_NOT_FOUND", statusCode: 404 });
   });
+
+  it.each(["default", "custom", "deleted", "translation"] as const)(
+    "discards a late result when its %s prompt is no longer current",
+    async (change) => {
+      const { database, readerId } = await databaseWithUsers();
+      const { articleId } = addArticle(database, readerId);
+      const { providers } = await liveOpenAiProvider();
+      const service = new AiService(database, { credentialCipher: null, providers });
+      service.setFeatureSetting(readerId, "article_summary", "openai");
+      const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
+      const custom = { id: crypto.randomUUID(), name: "Dates", prompt: "List all dates." };
+      database.settings.updateSettings(readerId, {
+        customPromptChanges: [{ add: custom }],
+        translationLanguage: "French",
+      });
+
+      const pending =
+        change === "translation"
+          ? service.translateArticle(readerId, articleId, "feed", credential)
+          : service.summarizeArticle(
+              readerId,
+              articleId,
+              change === "default" ? null : custom.id,
+              false,
+              credential,
+            );
+      database.settings.updateSettings(readerId, {
+        summaryPrompt: "Summarize in a single sentence.",
+        translationPrompt: "Use formal language.",
+        customPromptChanges: [
+          change === "deleted"
+            ? { remove: custom }
+            : { edit: custom, name: custom.name, prompt: "List only future dates." },
+        ],
+      });
+      await expect(pending).rejects.toMatchObject({ statusCode: 409 });
+      expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toBeNull();
+      expect(database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")).toBeNull();
+    },
+  );
+
+  it.each(["summary", "translation", "fact-check"] as const)(
+    "runs a new %s for the current text while an earlier request is pending",
+    async (action) => {
+      const { database, readerId } = await databaseWithUsers();
+      const { articleId } = addArticle(database, readerId);
+      const { providers } = await liveOpenAiProvider();
+      const service = new AiService(database, { credentialCipher: null, providers });
+      service.setFeatureSetting(readerId, "article_summary", "openai");
+      const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
+      const prompt = action === "fact-check" ? DEFAULT_FACTCHECK_PROMPT.id : null;
+      const run = () =>
+        action === "translation"
+          ? service.translateArticle(readerId, articleId, "feed", credential)
+          : service.summarizeArticle(readerId, articleId, prompt, false, credential);
+
+      const previous = run();
+      database.extractions.requestExtraction(readerId, articleId);
+      const job = database.extractions.claimExtraction(articleId);
+      if (!job) throw new Error("Missing extraction request");
+      database.extractions.completeExtraction(job, {
+        contentHtml: "<p>The full article includes the corrected figure.</p>",
+        contentSource: "article",
+        status: "complete",
+        error: null,
+        imageUrl: null,
+      });
+      const current = run();
+      await Promise.all([
+        expect(previous).rejects.toMatchObject({ code: "ARTICLE_CHANGED", statusCode: 409 }),
+        expect(current).resolves.toMatchObject({
+          sourceKind: action === "translation" ? "feed" : "full",
+        }),
+      ]);
+    },
+  );
 
   it("keeps AI results for metadata edits and removes them when the source text changes", async () => {
     const { database, readerId, partnerId } = await databaseWithUsers();

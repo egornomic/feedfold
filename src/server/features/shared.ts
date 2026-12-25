@@ -114,6 +114,7 @@ export function mapArticle(row: Row): Article {
         : undefined;
     return {
         id,
+        contentRevision: Number(row.contentRevision),
         feedId: row.feedId === null ? null : Number(row.feedId),
         feedTitle: String(row.feedTitle),
         feedSourceKind: row.feedSourceKind as FeedSourceKind,

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle,
     Edit3,
@@ -15,20 +16,23 @@ import {
     DEFAULT_ARTICLE_SUMMARY_PROMPT,
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
 } from "../../../shared/ai-prompts";
+import type { CustomPromptChange } from "../../../shared/api/inputs";
+import type { ApiInput } from "../../../shared/api/operations";
 import type {
     AiCustomPrompt,
     AiProvider,
     AiSettings,
     AppSettings,
 } from "../../../shared/types";
-import { api, errorMessage } from "../../api/api";
+import { ApiError, api, errorMessage } from "../../api/api";
+import { readerKeys } from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { isDesktopApp } from "../../platform/desktop";
 import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { triggerCenter } from "../../ui/motion";
 import { type SensitiveAction, submitOrigin } from "./settings-security";
-import { SettingsSection, useFocusAfterSave } from "./shared";
+import { SettingsSection, useFocusAfterSave, useSettingDraft } from "./shared";
 
 export function AiSettingsSection({
     settings,
@@ -46,6 +50,7 @@ export function AiSettingsSection({
     runSensitive: SensitiveAction;
 }) {
     const { run: mutateRequest } = useRequestMutation();
+    const client = useQueryClient();
     const activeFeature = aiSettings.features.articleSummary;
     const savedProvider = activeFeature?.provider ?? "gemini";
     const savedModel =
@@ -70,19 +75,34 @@ export function AiSettingsSection({
     const savingKey = pendingAction === "key";
     const savingPrompts = pendingAction === "prompts";
     const savingCustomPrompt = pendingAction === "custom-prompt";
-    const [summaryPrompt, setSummaryPrompt] = useState(settings.summaryPrompt);
-    const [translationPrompt, setTranslationPrompt] = useState(
+    const [summaryPrompt, setSummaryPrompt] = useSettingDraft(
+        settings.summaryPrompt,
+    );
+    const [translationPrompt, setTranslationPrompt] = useSettingDraft(
         settings.translationPrompt,
     );
     const [editingCustomPrompt, setEditingCustomPrompt] =
         useState<AiCustomPrompt | null>(null);
-    const [customPromptName, setCustomPromptName] = useState("");
-    const [customPromptText, setCustomPromptText] = useState("");
+    const savedPrompt = settings.customPrompts.find(
+        (prompt) => prompt.id === editingCustomPrompt?.id,
+    );
+    const [customPromptName, setCustomPromptName] = useSettingDraft(
+        savedPrompt?.name ?? editingCustomPrompt?.name ?? "",
+    );
+    const [customPromptText, setCustomPromptText] = useSettingDraft(
+        savedPrompt?.prompt ?? editingCustomPrompt?.prompt ?? "",
+    );
     const [error, setError] = useState<string | null>(null);
     const [promptError, setPromptError] = useState<string | null>(null);
     const [customPromptError, setCustomPromptError] = useState<string | null>(
         null,
     );
+    const promptRemoved = !!editingCustomPrompt && !savedPrompt;
+    const customPromptMessage =
+        customPromptError ??
+        (promptRemoved
+            ? "This prompt was deleted. You can save the draft as a new prompt."
+            : null);
     const addPromptRef = useRef<HTMLButtonElement>(null);
     const modelInputRef = useRef<HTMLInputElement>(null);
     const keyInputRef = useRef<HTMLInputElement>(null);
@@ -125,9 +145,14 @@ export function AiSettingsSection({
     const modelChanged =
         activeFeature?.provider !== providerId ||
         activeFeature?.model !== modelId.trim();
-    const promptsChanged =
-        summaryPrompt.trim() !== settings.summaryPrompt ||
-        translationPrompt.trim() !== settings.translationPrompt;
+    const promptChanges: ApiInput<"updateSettings"> = {};
+    if (summaryPrompt.trim() !== settings.summaryPrompt) {
+        promptChanges.summaryPrompt = summaryPrompt.trim();
+    }
+    if (translationPrompt.trim() !== settings.translationPrompt) {
+        promptChanges.translationPrompt = translationPrompt.trim();
+    }
+    const promptsChanged = Object.keys(promptChanges).length > 0;
     const defaultPromptsSelected =
         summaryPrompt.trim() === DEFAULT_ARTICLE_SUMMARY_PROMPT &&
         translationPrompt.trim() === DEFAULT_ARTICLE_TRANSLATION_PROMPT;
@@ -175,6 +200,8 @@ export function AiSettingsSection({
                     ),
                 submitOrigin(event),
             );
+            setApiKey("");
+            setShowKey(false);
             try {
                 const updated = await mutateRequest(() =>
                     api.updateAiFeature("article_summary", {
@@ -183,14 +210,14 @@ export function AiSettingsSection({
                     }),
                 );
                 onAiSettings(updated);
-                setApiKey("");
-                setShowKey(false);
                 showToast(
                     `${provider.label} API key saved for summaries and translations`,
                 );
             } catch (caught) {
                 onAiSettings(keySettings);
-                throw caught;
+                setError(
+                    `${provider.label} API key saved. Could not save the model. ${errorMessage(caught)}`,
+                );
             }
         } catch (caught) {
             setError(errorMessage(caught));
@@ -240,9 +267,11 @@ export function AiSettingsSection({
 
     const savePrompts = async (event: FormEvent) => {
         event.preventDefault();
-        const nextSummaryPrompt = summaryPrompt.trim();
-        const nextTranslationPrompt = translationPrompt.trim();
-        if (!nextSummaryPrompt || !nextTranslationPrompt || !promptsChanged) {
+        if (
+            !summaryPrompt.trim() ||
+            !translationPrompt.trim() ||
+            !promptsChanged
+        ) {
             return;
         }
         setPendingAction("prompts");
@@ -250,12 +279,7 @@ export function AiSettingsSection({
         setPromptError(null);
         try {
             onSettings(
-                await mutateRequest(() =>
-                    api.updateSettings({
-                        summaryPrompt: nextSummaryPrompt,
-                        translationPrompt: nextTranslationPrompt,
-                    }),
-                ),
+                await mutateRequest(() => api.updateSettings(promptChanges)),
             );
             showToast("Default AI prompts saved");
             promptDialog.close();
@@ -283,6 +307,23 @@ export function AiSettingsSection({
         }
     };
 
+    const changePrompt = async (change: CustomPromptChange) => {
+        try {
+            onSettings(
+                await mutateRequest(() =>
+                    api.updateSettings({ customPromptChanges: [change] }),
+                ),
+            );
+        } catch (caught) {
+            if (caught instanceof ApiError && caught.status === 409) {
+                await client.invalidateQueries({
+                    queryKey: readerKeys.bootstrap,
+                });
+            }
+            throw caught;
+        }
+    };
+
     const saveCustomPrompt = async (event: FormEvent) => {
         event.preventDefault();
         const name = customPromptName.trim();
@@ -290,28 +331,15 @@ export function AiSettingsSection({
         if (!name || !prompt) {
             return;
         }
-        const nextPrompt: AiCustomPrompt = {
-            id: editingCustomPrompt?.id ?? crypto.randomUUID(),
-            name,
-            prompt,
-        };
-        const customPrompts = editingCustomPrompt
-            ? settings.customPrompts.map((item) =>
-                  item.id === editingCustomPrompt.id ? nextPrompt : item,
-              )
-            : [...settings.customPrompts, nextPrompt];
+        const change = savedPrompt
+            ? { edit: savedPrompt, name, prompt }
+            : { add: { id: crypto.randomUUID(), name, prompt } };
         setPendingAction("custom-prompt");
         setCustomPromptError(null);
         try {
-            onSettings(
-                await mutateRequest(() =>
-                    api.updateSettings({ customPrompts }),
-                ),
-            );
+            await changePrompt(change);
             showToast(
-                editingCustomPrompt
-                    ? "Custom prompt updated"
-                    : "Custom prompt added",
+                savedPrompt ? "Custom prompt updated" : "Custom prompt added",
             );
             customPromptDialog.close();
         } catch (caught) {
@@ -329,15 +357,7 @@ export function AiSettingsSection({
         setPendingAction("custom-prompt");
         setError(null);
         try {
-            onSettings(
-                await mutateRequest(() =>
-                    api.updateSettings({
-                        customPrompts: settings.customPrompts.filter(
-                            (item) => item.id !== prompt.id,
-                        ),
-                    }),
-                ),
-            );
+            await changePrompt({ remove: prompt });
             showToast("Custom prompt deleted");
         } catch (caught) {
             setError(errorMessage(caught));
@@ -891,13 +911,13 @@ export function AiSettingsSection({
                                 }}
                             />
                         </label>
-                        {customPromptError ? (
+                        {customPromptMessage ? (
                             <div
                                 className="management-dialog-error"
                                 role="alert"
                             >
                                 <AlertTriangle aria-hidden="true" size={16} />
-                                <span>{customPromptError}</span>
+                                <span>{customPromptMessage}</span>
                             </div>
                         ) : null}
                     </div>
@@ -929,9 +949,11 @@ export function AiSettingsSection({
                                         size={15}
                                     />
                                 ) : null}
-                                {editingCustomPrompt
-                                    ? "Save prompt"
-                                    : "Add prompt"}
+                                {promptRemoved
+                                    ? "Save as new"
+                                    : editingCustomPrompt
+                                      ? "Save prompt"
+                                      : "Add prompt"}
                             </button>
                         </div>
                     </footer>

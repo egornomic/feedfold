@@ -82,6 +82,106 @@ function activeExpandedArticleTitle(container: HTMLElement): string | null {
 }
 
 describe("live article delivery", () => {
+  it.each([
+    ["first", "feed"],
+    ["last", "feed"],
+    ["first", "full"],
+    ["last", "full"],
+  ])(
+    "keeps the publisher's correction when an older download finishes %s with %s text open",
+    async (order, view) => {
+      const fixture = readerFixture("/articles/all", 1);
+      const { container, database, feed } = fixture;
+      const body = () =>
+        container.querySelector(".article-swipe-layer.is-active .article-content")?.textContent;
+      try {
+        if (view === "full") {
+          const [story] = database.articles.listArticlePage(1, { state: "all" }).articles;
+          if (!story) throw new Error("Missing story");
+          database.connection
+            .prepare("UPDATE articles SET url = ? WHERE id = ?")
+            .run("https://example.test/first", story.id);
+          database.extractions.requestExtraction(1, story.id);
+          const job = database.extractions.claimExtraction(story.id);
+          if (!job) throw new Error("Missing extraction request");
+          database.extractions.completeExtraction(job, {
+            contentHtml: "<p>Extracted article.</p>",
+            contentSource: "article",
+            status: "complete",
+            error: null,
+            imageUrl: null,
+          });
+        }
+        await fixture.mount();
+        await waitFor("story list", () => !!container.querySelector(".article-open-button"));
+        await act(async () => openArticleButton(container, "Article 1").click());
+        await waitFor("original article", () => body()?.includes("Full content 1") === true);
+        if (view === "full") {
+          await act(async () =>
+            container.querySelector<HTMLButtonElement>(".full-content-action")?.click(),
+          );
+          await waitFor("extracted article", () => body()?.includes("Extracted article.") === true);
+        }
+        const detail = fixture.hold("article");
+        const list = fixture.hold("articles", true);
+        await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+        await waitFor("both downloads", () => detail.held > 0 && list.held > 0);
+        completeFeedRefresh(database.feeds, feed.id, {
+          httpStatus: 200,
+          etag: null,
+          parsed: {
+            title: feed.title,
+            siteUrl: null,
+            articles: [
+              {
+                ...parsedArticle("article-0", "Revised story", new Date().toISOString()),
+                feedContentHtml: "<p>Corrected story text.</p>",
+              },
+            ],
+          },
+        });
+        if (order === "first") await act(async () => detail.release());
+        await act(async () => list.release());
+        await waitFor("corrected title", () => articleHeading(container) === "Revised story");
+        if (order === "last") await act(async () => detail.release());
+        await waitFor("corrected body", () => body()?.includes("Corrected story text.") === true);
+        expect(articleHeading(container)).toBe("Revised story");
+        expect(database.articles.listArticlePage(1, { state: "unread" }).articles).toHaveLength(0);
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
+
+  it("shows a newer removal from Saved while an earlier save is still returning", async () => {
+    const fixture = readerFixture("/articles/unread", 1);
+    const { container, database } = fixture;
+    const save = () => container.querySelector<HTMLButtonElement>(".save-state-action");
+    try {
+      const [story] = database.articles.listArticlePage(1, { state: "all" }).articles;
+      if (!story) throw new Error("Missing story");
+      await fixture.mount();
+      await waitFor("story list", () => !!container.querySelector(".article-open-button"));
+      await act(async () => openArticleButton(container, story.title).click());
+      await waitFor(
+        "read story",
+        () => !!save() && container.textContent.includes("Full content 1"),
+      );
+      const pending = fixture.hold("updateArticleState");
+      await act(async () => save()?.click());
+      await waitFor("saved story", () => pending.held > 0 && save()?.ariaPressed === "true");
+      expect(database.articles.getArticle(1, story.id)?.isSaved).toBe(true);
+
+      database.articles.updateArticleState(1, story.id, { isSaved: false });
+      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => pending.release());
+      await waitFor("remote removal", () => save()?.ariaPressed === "false");
+      expect(database.articles.getArticle(1, story.id)?.isSaved).toBe(false);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("keeps a remote save when a new story changes the grouped headlines", async () => {
     const fixture = readerFixture("/articles/all", 3);
     const { container, database, feed } = fixture;

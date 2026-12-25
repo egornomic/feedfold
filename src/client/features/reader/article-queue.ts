@@ -201,6 +201,28 @@ export function useArticleQueue({
     const latestRequestKey = useRef(requestKey);
     latestRequestKey.current = requestKey;
 
+    // The list and the body are fetched separately. A publisher can correct
+    // the story between those requests, in either response order.
+    const acceptDetail = useCallback(
+        (article: Article) => {
+            const current = getArticles().find(
+                (item) => item.id === article.id,
+            );
+            if (
+                !current ||
+                current.contentRevision <= article.contentRevision
+            ) {
+                return true;
+            }
+            void client.invalidateQueries(
+                { queryKey: readerKeys.article(article.id) },
+                { cancelRefetch: false },
+            );
+            return false;
+        },
+        [client, getArticles],
+    );
+
     useLayoutEffect(() => {
         const article = detail.data;
         if (
@@ -208,7 +230,8 @@ export function useArticleQueue({
             article.id !== route.routedArticleId ||
             changingCounters ||
             (appliedDetail.current === article &&
-                fullContentLoadedIds.current.has(article.id))
+                fullContentLoadedIds.current.has(article.id)) ||
+            !acceptDetail(article)
         ) {
             return;
         }
@@ -247,6 +270,7 @@ export function useArticleQueue({
             articleId: listAnchor.articleId,
         });
     }, [
+        acceptDetail,
         detail.data,
         route.routedArticleId,
         listAnchor,
@@ -401,10 +425,16 @@ export function useArticleQueue({
                 ),
             });
         }
-        // Retain prepared bodies and reading order, but use the latest rule matches.
+        // A corrected story keeps its place, but its previous body is no longer valid.
         next = next.map((article) => {
             const fresh = delivered.get(article.id);
-            return fresh ? withSubscription(article, fresh) : article;
+            if (!fresh) {
+                return article;
+            }
+            if (fresh.contentRevision > article.contentRevision) {
+                return fresh;
+            }
+            return withSubscription(article, fresh);
         });
         // A returning feed can contain fresh summaries for previously opened
         // articles. Only the bodies carried into this queue are ready to show.
@@ -413,8 +443,11 @@ export function useArticleQueue({
                 .filter(
                     (article) =>
                         readingMode === "expanded" ||
-                        prepared.has(article.id) ||
-                        article.id === detail.data?.id,
+                        prepared.get(article.id)?.contentRevision ===
+                            article.contentRevision ||
+                        (article.id === detail.data?.id &&
+                            detail.data.contentRevision ===
+                                article.contentRevision),
                 )
                 .map((article) => article.id),
         );
@@ -603,6 +636,9 @@ export function useArticleQueue({
     ]);
     const mergeArticle = useCallback(
         (updated: Article) => {
+            if (!acceptDetail(updated)) {
+                return;
+            }
             fullContentLoadedIds.current.add(updated.id);
             setArticles((current) =>
                 current.map((article) =>
@@ -616,7 +652,7 @@ export function useArticleQueue({
                 ),
             );
         },
-        [setArticles],
+        [acceptDetail, setArticles],
     );
     const selectArticle = useCallback((id: number, keyboardTarget = false) => {
         setActiveArticleId(id);

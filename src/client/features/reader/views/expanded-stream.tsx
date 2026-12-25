@@ -2,11 +2,9 @@ import type { AiCustomPrompt, Article } from "../../../../shared/types";
 import type { AnimationOrigin } from "../../../ui/motion";
 import type { FeedActionHandler } from "../../feeds/feed-management";
 import { ArticleActions } from "../article/article-action-bar";
-import {
-    type ArticleSummaryViewState,
-    type ArticleTranslationViewState,
-    EMPTY_ARTICLE_SUMMARY_STATE,
-    EMPTY_ARTICLE_TRANSLATION_STATE,
+import type {
+    ArticleSummaryViewState,
+    ArticleTranslationViewState,
 } from "../article/article-ai-state";
 import { ArticleDocument } from "../article/article-document";
 import { VirtualArticles } from "./virtual-articles";
@@ -19,8 +17,8 @@ export function ExpandedStream({
     activeId,
     topAlignedId,
     fullContentVisibleIds,
-    summaryStates,
-    translationStates,
+    summaryFor,
+    translationFor,
     translationLanguage,
     customPrompts,
     showYouTubeDescriptions,
@@ -49,8 +47,8 @@ export function ExpandedStream({
     activeId: number | null;
     topAlignedId: number | null;
     fullContentVisibleIds: ReadonlySet<number>;
-    summaryStates: ReadonlyMap<number, ArticleSummaryViewState>;
-    translationStates: ReadonlyMap<number, ArticleTranslationViewState>;
+    summaryFor: (article: Article) => ArticleSummaryViewState;
+    translationFor: (article: Article) => ArticleTranslationViewState;
     translationLanguage: string;
     customPrompts: AiCustomPrompt[];
     showYouTubeDescriptions: boolean;
@@ -107,14 +105,8 @@ export function ExpandedStream({
                             fullContentVisible={fullContentVisibleIds.has(
                                 article.id,
                             )}
-                            summaryState={
-                                summaryStates.get(article.id) ??
-                                EMPTY_ARTICLE_SUMMARY_STATE
-                            }
-                            translationState={
-                                translationStates.get(article.id) ??
-                                EMPTY_ARTICLE_TRANSLATION_STATE
-                            }
+                            summaryState={summaryFor(article)}
+                            translationState={translationFor(article)}
                             translationLanguage={translationLanguage}
                             customPrompts={customPrompts}
                             onToggleRead={onToggleRead}
@@ -134,14 +126,8 @@ export function ExpandedStream({
                         fullContentVisible={fullContentVisibleIds.has(
                             article.id,
                         )}
-                        summaryState={
-                            summaryStates.get(article.id) ??
-                            EMPTY_ARTICLE_SUMMARY_STATE
-                        }
-                        translationState={
-                            translationStates.get(article.id) ??
-                            EMPTY_ARTICLE_TRANSLATION_STATE
-                        }
+                        summaryState={summaryFor(article)}
+                        translationState={translationFor(article)}
                         translationLanguage={translationLanguage}
                         customPrompts={customPrompts}
                         showYouTubeDescriptions={showYouTubeDescriptions}

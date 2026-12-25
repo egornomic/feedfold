@@ -1,3 +1,4 @@
+import { changedCustomPromptIds } from "../../../shared/ai-prompts.js";
 import type { ReaderRoute } from "../../../shared/app-routes.js";
 import { folderBranchIds } from "../../../shared/folder-tree.js";
 import type {
@@ -148,14 +149,9 @@ export function articleQueryForReaderRoute(
 
 export function shouldAutoMarkRoutedArticleRead(
     article: Article,
-    routedArticleId: number | null,
-    manuallyUnreadArticleIds: ReadonlySet<number>,
+    openedArticleId: number | null,
 ): boolean {
-    return (
-        article.id === routedArticleId &&
-        !article.isRead &&
-        !manuallyUnreadArticleIds.has(article.id)
-    );
+    return !article.isRead && article.id !== openedArticleId;
 }
 
 export function filterRuleName(text: string): string {
@@ -228,7 +224,10 @@ export function refreshFeedIds(
     const folderIds = folderBranchIds(folderId, bootstrap.folders);
     return bootstrap.feeds
         .filter(
-            (feed) => feed.folderId !== null && folderIds.has(feed.folderId),
+            (feed) =>
+                !feed.paused &&
+                feed.folderId !== null &&
+                folderIds.has(feed.folderId),
         )
         .map((feed) => feed.id);
 }
@@ -242,13 +241,11 @@ export function articleSettingsInvalidation(
         invalidatedSummaryPromptIds.add(null);
     }
 
-    const nextCustomPrompts = new Map(
-        next.customPrompts.map((prompt) => [prompt.id, prompt.prompt]),
-    );
-    for (const prompt of previous.customPrompts) {
-        if (nextCustomPrompts.get(prompt.id) !== prompt.prompt) {
-            invalidatedSummaryPromptIds.add(prompt.id);
-        }
+    for (const id of changedCustomPromptIds(
+        previous.customPrompts,
+        next.customPrompts,
+    )) {
+        invalidatedSummaryPromptIds.add(id);
     }
 
     return {
@@ -257,20 +254,6 @@ export function articleSettingsInvalidation(
             previous.translationPrompt !== next.translationPrompt,
         invalidatedSummaryPromptIds,
     };
-}
-
-export function invalidateArticleSummaries(
-    articles: Article[],
-    promptIds: ReadonlySet<string | null>,
-): Article[] {
-    if (promptIds.size === 0) {
-        return articles;
-    }
-    return articles.map((article) =>
-        article.aiSummary && promptIds.has(article.aiSummary.promptId)
-            ? { ...article, aiSummary: null }
-            : article,
-    );
 }
 
 export interface ArticleCountChange {

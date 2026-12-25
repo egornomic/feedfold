@@ -25,8 +25,7 @@ export function submitOrigin(event: SubmitEvent<HTMLFormElement>) {
 
 interface StepUpRequest {
     operationId: string;
-    action: () => Promise<unknown>;
-    resolve: (value: unknown) => void;
+    resolve: () => void;
     reject: (reason: unknown) => void;
     hasPassword: boolean;
     hasPasskey: boolean;
@@ -69,13 +68,12 @@ export function useSensitiveAction() {
                     staleTime: 0,
                 });
                 setStepUpPassword("");
-                return await new Promise<T>((resolve, reject) => {
+                await new Promise<void>((resolve, reject) => {
                     setStepUp({
                         phase: "asking",
                         request: {
                             operationId: caught.operationId as string,
-                            action,
-                            resolve: resolve as (value: unknown) => void,
+                            resolve,
                             reject,
                             hasPassword: credentials.hasPassword,
                             hasPasskey: credentials.passkeys.length > 0,
@@ -84,6 +82,7 @@ export function useSensitiveAction() {
                     });
                     stepUpDialog.open(origin);
                 });
+                return action();
             }
         },
         [stepUpDialog.open, queryClient.fetchQuery],
@@ -99,7 +98,7 @@ export function useSensitiveAction() {
         setStepUp({ phase: "checking", request });
         try {
             await authenticate(request);
-            request.resolve(await request.action());
+            request.resolve();
             setStepUp({ phase: "idle" });
             setStepUpPassword("");
             stepUpDialog.close();

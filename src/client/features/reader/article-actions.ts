@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { appRoutePath } from "../../../shared/app-routes";
 import type {
     Article,
+    BootstrapData,
     MarkReadAgeDays,
     ReadingMode,
 } from "../../../shared/types";
@@ -67,7 +68,7 @@ export function useArticleActions({
     const pendingChanges = useRef(
         new Set<{ ids: number[]; change: ArticleStateChange }>(),
     );
-    const manuallyUnreadArticleIds = useRef(new Set<number>());
+    const openedArticleId = useRef<number | null>(null);
     const activeArticleIdRef = useRef(queue.activeArticleId);
     activeArticleIdRef.current = queue.activeArticleId;
     const queueOrigin = useRef<QueueFocus | null>(null);
@@ -91,42 +92,15 @@ export function useArticleActions({
             const ids = [...new Set(candidates.map((article) => article.id))];
             const pending = { ids, change };
             pendingChanges.current.add(pending);
-            const protectedIds = new Set(
-                ids.filter((id) => manuallyUnreadArticleIds.current.has(id)),
-            );
-            for (const id of ids) {
-                if (change.isRead === false) {
-                    manuallyUnreadArticleIds.current.add(id);
-                }
-                if (change.isRead === true) {
-                    manuallyUnreadArticleIds.current.delete(id);
-                }
-            }
             try {
                 const result = await dataResource.runCounterMutation(
                     candidates,
                     () => request(ids),
-                    () => {
-                        const rollback = updateReaderArticleStates(
+                    () =>
+                        updateReaderArticleStates(
                             client,
                             new Map(ids.map((id) => [id, change])),
-                        );
-                        return () => {
-                            // Keep a rejected automatic read unread until the
-                            // reader explicitly tries again.
-                            for (const id of ids) {
-                                if (
-                                    protectedIds.has(id) ||
-                                    change.isRead === true
-                                ) {
-                                    manuallyUnreadArticleIds.current.add(id);
-                                } else if (change.isRead === false) {
-                                    manuallyUnreadArticleIds.current.delete(id);
-                                }
-                            }
-                            rollback();
-                        };
-                    },
+                        ),
                     keepDownload,
                 );
                 // Feed-backed articles already updated their counts locally.
@@ -153,14 +127,23 @@ export function useArticleActions({
                 [article],
                 change,
                 async () => {
+                    const key = readerKeys.article(article.id);
+                    const settings = () =>
+                        client.getQueryData<BootstrapData>(readerKeys.bootstrap)
+                            ?.settings;
+                    const before = settings();
                     const updated = await api.updateArticleState(
                         article.id,
                         change,
                     );
-                    client.setQueryData(
-                        readerKeys.article(article.id),
-                        updated,
-                    );
+                    // The read or saved change is already visible. Only reuse
+                    // the body if no newer delivery or prompt edit superseded it.
+                    if (
+                        !client.getQueryState(key)?.isInvalidated &&
+                        (!updated.aiSummary || settings() === before)
+                    ) {
+                        client.setQueryData(key, updated);
+                    }
                     return updated;
                 },
                 "Could not update the article",
@@ -278,6 +261,7 @@ export function useArticleActions({
                         : null,
                 );
             }
+            openedArticleId.current = article.id;
             activateArticle(article);
             route.navigate(
                 { kind: "article", articleId: article.id },
@@ -324,18 +308,26 @@ export function useArticleActions({
         route.returnToArticleList();
     }
 
+    // Returning from settings or the rule editor resumes the same article.
+    // Only the list or a different article ends this visit.
     useEffect(() => {
-        if (
-            queue.activeArticle &&
-            shouldAutoMarkRoutedArticleRead(
-                queue.activeArticle,
-                route.routedArticleId,
-                manuallyUnreadArticleIds.current,
-            )
-        ) {
-            markOpenedArticleRead(queue.activeArticle);
+        const article = queue.activeArticle;
+        const current = route.current();
+        if (current.kind === "reader") {
+            openedArticleId.current = null;
         }
-    }, [markOpenedArticleRead, queue.activeArticle, route.routedArticleId]);
+        if (current.kind !== "article" || article?.id !== current.articleId) {
+            return;
+        }
+        const shouldRead = shouldAutoMarkRoutedArticleRead(
+            article,
+            openedArticleId.current,
+        );
+        openedArticleId.current = article.id;
+        if (shouldRead) {
+            markOpenedArticleRead(article);
+        }
+    }, [markOpenedArticleRead, queue.activeArticle, route]);
 
     const moveArticle = useCallback(
         async (direction: 1 | -1, keyboard = false): Promise<boolean> => {
@@ -363,6 +355,9 @@ export function useArticleActions({
             const currentIndex = queue.articles.findIndex(
                 (article) => article.id === currentId,
             );
+            const stillAtArticle = () =>
+                route.current() === currentRoute &&
+                (routed || activeArticleIdRef.current === currentId);
             if (
                 direction === 1 &&
                 currentIndex === queue.articles.length - 1 &&
@@ -370,7 +365,7 @@ export function useArticleActions({
             ) {
                 const appended = await queue.loadOlderArticles();
                 const next = appended[0];
-                if (!next) {
+                if (!next || !stillAtArticle()) {
                     return false;
                 }
                 open(next);
@@ -385,10 +380,7 @@ export function useArticleActions({
                 queue.queueReady
             ) {
                 await queue.refreshQueue();
-                if (
-                    route.current() !== currentRoute ||
-                    (!routed && activeArticleIdRef.current !== currentId)
-                ) {
+                if (!stillAtArticle()) {
                     return false;
                 }
                 const articles = queue.getArticles();

@@ -27,7 +27,10 @@ export function articlesWithContextReturn(
     }
 
     const currentArticle = nextArticles[currentIndex];
-    if (currentArticle) {
+    if (
+        currentArticle &&
+        currentArticle.contentRevision <= returnTarget.article.contentRevision
+    ) {
         nextArticles[currentIndex] = {
             ...returnTarget.article,
             isRead: currentArticle.isRead,

@@ -479,21 +479,40 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                       feedId ?? selectedFeedId,
                       selectedFolderId,
                   );
-            const trackedIds = bootstrap.feeds
-                .filter(
-                    (feed) => !feed.paused && (!ids || ids.includes(feed.id)),
-                )
-                .map((feed) => feed.id);
             try {
-                const { result, settled } = await dataResource.beginRefresh(
-                    ids,
-                    trackedIds,
-                );
-                showToast(
-                    `Refreshing ${result.requested} ${result.requested === 1 ? "feed" : "feeds"}`,
-                );
-                await settled;
-                showToast("Feeds refreshed");
+                const { result, settled } =
+                    await dataResource.beginRefresh(ids);
+                const progress = result.requested
+                    ? {
+                          id: showToast(
+                              `Refreshing ${result.requested} ${result.requested === 1 ? "feed" : "feeds"}`,
+                          ),
+                      }
+                    : {};
+                const outcome = await settled;
+                if (outcome.kind === "unconfirmed") {
+                    showToast(
+                        "Could not confirm the refresh. Check your connection and try again.",
+                        progress,
+                    );
+                } else if (outcome.kind === "finished") {
+                    const { refreshed, total } = outcome;
+                    if (!total) {
+                        showToast("No active feeds to refresh", progress);
+                    } else if (refreshed === total) {
+                        showToast(
+                            total === 1 ? "Feed refreshed" : "Feeds refreshed",
+                            progress,
+                        );
+                    } else {
+                        showToast(
+                            total === 1
+                                ? "Could not refresh the feed. Check Feed settings."
+                                : `Refreshed ${refreshed} of ${total} feeds`,
+                            progress,
+                        );
+                    }
+                }
             } catch (error) {
                 showToast(`Could not refresh feeds: ${errorMessage(error)}`);
             }

@@ -344,6 +344,47 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     20_000,
   );
 
+  it.each(["previous article", "article list"] as const)(
+    "stays on the %s when a pending Next finishes loading a page",
+    async (destination) => {
+      const { feed } = seedReaderBacklog(database, `Delayed page ${destination}`, 101);
+      const page = await open("magazine");
+      const pending = Promise.withResolvers<void>();
+      const nextPage = /\/api\/articles\?.*cursor=/;
+      try {
+        const list = `${origin}feeds/${feed.id}/all`;
+        await page.goto(list);
+        await page.locator(".article-open-button").first().waitFor();
+        await page.route(nextPage, async (route) => {
+          await pending.promise;
+          await route.continue();
+        });
+        await bottom(page);
+        await page.getByRole("button", { name: `Open ${feed.title} 0099`, exact: true }).click();
+        const heading = page.locator(".article-swipe-layer.is-active h2");
+        await heading.filter({ hasText: "0099" }).waitFor();
+        await page.keyboard.press("j");
+        if (destination === "previous article") {
+          await page.keyboard.press("k");
+          await heading.filter({ hasText: "0098" }).waitFor();
+        } else {
+          await page.keyboard.press("Escape");
+          await page.waitForURL(list);
+        }
+        const chosen = page.url();
+        const response = page.waitForResponse(nextPage);
+        pending.resolve();
+        const { articles } = await (await response).json();
+        await settle(page);
+        expect(page.url()).toBe(chosen);
+        expect(database.articles.getArticle(1, articles[0].id)?.isRead).toBe(false);
+      } finally {
+        pending.resolve();
+        await page.close();
+      }
+    },
+  );
+
   it.each(["pending", "complete", "unannounced", "left reader"] as const)(
     "continues reading new deliveries with a %s queue update",
     async (delivery) => {
