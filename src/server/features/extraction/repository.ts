@@ -6,7 +6,10 @@ import type {
 } from "../shared.js";
 
 export class ExtractionRepository {
-    constructor(private readonly sqlite: Sqlite.Database) {}
+    constructor(
+        private readonly sqlite: Sqlite.Database,
+        private readonly workerId: number,
+    ) {}
 
     getPendingExtractions(limit = 100): ExtractionRecord[] {
         return this.sqlite
@@ -21,13 +24,14 @@ export class ExtractionRepository {
     // edit may cancel the request and a reader may start another one.
     claimExtraction(id: number): ExtractionJob | undefined {
         return this.sqlite
-            .prepare<[number], ExtractionJob>(
+            .prepare<[number, number], ExtractionJob>(
                 `UPDATE articles
-                 SET extraction_status = 'processing', extraction_attempt = extraction_attempt + 1
+                 SET extraction_status = 'processing', extraction_attempt = extraction_attempt + 1,
+                     extraction_worker = ?
                  WHERE id = ? AND extraction_status = 'pending'
                  RETURNING id, url, extraction_attempt AS attempt`,
             )
-            .get(id);
+            .get(this.workerId, id);
     }
 
     requestExtraction(userId: number, id: number): boolean {

@@ -48,6 +48,7 @@ export class FeedRepository {
         private readonly sqlite: Sqlite.Database,
         private readonly folders: FolderRepository,
         private readonly accountActivityWindowDays: number | null,
+        private readonly workerId: number,
     ) {}
 
     listFeeds(userId: number, counts?: FeedCounts): Feed[] {
@@ -431,9 +432,9 @@ export class FeedRepository {
         const refreshId = randomUUID();
         const result = this.sqlite
             .prepare(
-                "UPDATE feed_sources SET refresh_id = ? WHERE id = ? AND refresh_id IS NULL",
+                "UPDATE feed_sources SET refresh_id = ?, refresh_worker = ? WHERE id = ? AND refresh_id IS NULL",
             )
-            .run(refreshId, sourceId);
+            .run(refreshId, this.workerId, sourceId);
         return result.changes ? refreshId : null;
     }
 

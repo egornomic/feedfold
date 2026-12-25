@@ -143,12 +143,14 @@ describe("publisher-aware polling over HTTP", () => {
     const site = await publisher((_path, response) => response.end(rss()));
     const app = await reader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
+    app.refresh.request([feed.id]);
+    const second = new AppDatabase(app.database.connection.name);
+    cleanups.push(() => second.close());
     const worker = new FeedRefreshService(
-      app.database.feeds,
+      second.feeds,
       new DefaultFeedSourceLoader((task) => task(), 2_000, undefined, fetch),
     );
     cleanups.push(() => worker.stop());
-    app.refresh.request([feed.id]);
     worker.request([feed.id]);
     await Promise.all([app.refresh.waitForIdle(), worker.waitForIdle()]);
     expect(site.requests).toHaveLength(1);
@@ -159,6 +161,45 @@ describe("publisher-aware polling over HTTP", () => {
     worker.request([feed.id]);
     await worker.waitForIdle();
     expect(site.requests).toHaveLength(2);
+  });
+
+  it("retries an interrupted download only after its worker stops renewing its lease", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at(start);
+    const site = await publisher((_path, response) => response.end(rss()));
+    const app = await reader();
+    const { feeds, extractions, connection } = app.database;
+    const feed = feeds.createFeed(1, { feedUrl: site.origin });
+    await app.check([feed.id]);
+    const [article] = app.database.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!article) throw new Error("Missing story");
+    const source = feeds.sourceIdForFeed(feed.id);
+    const refresh = feeds.claimRefresh(source);
+    extractions.requestExtraction(1, article.id);
+    const job = extractions.claimExtraction(article.id);
+    if (!job || !refresh) throw new Error("Missing work");
+
+    const second = new AppDatabase(connection.name);
+    cleanups.push(() => second.close());
+    expect(second.extractions.claimExtraction(article.id)).toBeUndefined();
+    at(start + minute);
+    app.database.recoverInterruptedWork();
+    at(start + 2 * minute);
+    expect(second.recoverInterruptedWork()).toBe(false);
+    expect(second.feeds.claimRefresh(source)).toBeNull();
+    at(start + 3 * minute);
+    expect(second.recoverInterruptedWork()).toBe(true);
+    expect(second.feeds.claimRefresh(source)).toBeTruthy();
+    expect(feeds.isCurrentRefresh(source, refresh)).toBe(false);
+    expect(second.extractions.claimExtraction(article.id)).toBeDefined();
+    extractions.completeExtraction(job, {
+      status: "failed",
+      error: "Late failure",
+      contentHtml: null,
+      contentSource: null,
+      imageUrl: null,
+    });
+    expect(second.articles.getArticle(1, article.id)?.extractionStatus).toBe("processing");
   });
 
   it("applies the initial article limit to the first full response after a premature 304", async () => {

@@ -2075,6 +2075,18 @@ const migrations: Migration[] = [
                 WHERE source_id IN (SELECT id FROM feed_sources WHERE updated_at <
                   (SELECT applied_at FROM migrations WHERE version = 62));`,
     },
+    {
+        sql: `CREATE TABLE background_workers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                expires_at INTEGER NOT NULL
+              );
+              ALTER TABLE feed_sources ADD COLUMN refresh_worker INTEGER;
+              ALTER TABLE articles ADD COLUMN extraction_worker INTEGER;
+              CREATE INDEX refreshing_sources_idx ON feed_sources(refresh_worker)
+                WHERE refresh_id IS NOT NULL;
+              CREATE INDEX processing_articles_idx ON articles(extraction_worker)
+                WHERE extraction_status = 'processing';`,
+    },
 ];
 
 export function migrateDatabase(
@@ -2106,6 +2118,14 @@ export function migrateDatabase(
             continue;
         }
         const apply = database.transaction(() => {
+            // A second process may have upgraded this file while we waited for the writer.
+            if (
+                database
+                    .prepare("SELECT 1 FROM migrations WHERE version = ?")
+                    .get(index + 1)
+            ) {
+                return;
+            }
             const sql =
                 typeof migration.sql === "function"
                     ? migration.sql(webFeedPollIntervalMinutes)
@@ -2129,7 +2149,7 @@ export function migrateDatabase(
             database.pragma("foreign_keys = OFF");
         }
         try {
-            apply();
+            apply.immediate();
         } finally {
             if (migration.foreignKeysOff) {
                 database.pragma("foreign_keys = ON");

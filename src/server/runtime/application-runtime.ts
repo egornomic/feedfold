@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { AppDatabase } from "../database.js";
+import { AppDatabase, WORKER_LEASE_MS } from "../database.js";
 import type { CredentialCipherLike } from "../features/ai/credential-cipher.js";
 import { AiService } from "../features/ai/service.js";
 import { ExtractionQueue } from "../features/extraction/queue.js";
@@ -115,6 +115,7 @@ export function createApplicationRuntime({
     });
     const { extractionQueue, refreshService, webFeedService } = services;
     let retentionTimer: ReturnType<typeof setInterval> | undefined;
+    let workerTimer: ReturnType<typeof setInterval> | undefined;
 
     return {
         services,
@@ -125,11 +126,18 @@ export function createApplicationRuntime({
                 60 * 60 * 1_000,
             );
             retentionTimer.unref();
+            workerTimer = setInterval(() => {
+                if (database.recoverInterruptedWork()) {
+                    extractionQueue.start();
+                }
+            }, WORKER_LEASE_MS / 2);
+            workerTimer.unref();
             extractionQueue.start();
             refreshService.start();
         },
         async close(): Promise<void> {
             clearInterval(retentionTimer);
+            clearInterval(workerTimer);
             await Promise.all([refreshService.stop(), extractionQueue.stop()]);
             await webFeedService.close();
             await closePublicNetwork();
