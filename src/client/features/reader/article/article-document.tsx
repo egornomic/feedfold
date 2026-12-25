@@ -50,14 +50,20 @@ interface SelectionMenuState {
     bounds: DOMRect;
 }
 
+export interface ArticleView {
+    article: Article;
+    contentLoaded: boolean;
+    contentError: string | null;
+    fullContentVisible: boolean;
+    summaryState: ArticleSummaryViewState;
+    translationState: ArticleTranslationViewState;
+}
+
 export function ArticleDocument({
     article,
-    titleId,
+    view,
+    active,
     contentPlaceholder,
-    resumeReading,
-    fullContentVisible,
-    summaryState,
-    translationState,
     translationLanguage,
     customPrompts,
     showYouTubeDescriptions,
@@ -68,12 +74,9 @@ export function ArticleDocument({
     onFilterSelection,
 }: {
     article: Article;
-    titleId: string;
+    view: ArticleView | undefined;
+    active: boolean;
     contentPlaceholder?: React.ReactNode;
-    resumeReading: boolean;
-    fullContentVisible: boolean;
-    summaryState: ArticleSummaryViewState;
-    translationState: ArticleTranslationViewState;
     translationLanguage: string;
     customPrompts: AiCustomPrompt[];
     showYouTubeDescriptions: boolean;
@@ -87,6 +90,7 @@ export function ArticleDocument({
         origin: AnimationOrigin,
     ) => void;
 }) {
+    const fullContentVisible = view?.fullContentVisible ?? false;
     const documentRef = useRef<HTMLDivElement>(null);
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
@@ -97,11 +101,20 @@ export function ArticleDocument({
         contentPlaceholder ?? (loading ? <ArticleContentSkeleton /> : null);
     useReadingProgress(
         documentRef,
-        resumeReading,
+        active && !!view?.contentLoaded,
         article,
         fullContentVisible,
         onToggleFullContent,
     );
+    useLayoutEffect(() => {
+        if (!active) {
+            for (const media of documentRef.current?.querySelectorAll<HTMLMediaElement>(
+                "video, audio",
+            ) ?? []) {
+                media.pause();
+            }
+        }
+    }, [active]);
     const reduced = Boolean(useReducedMotion());
     const menuRef = useRef<HTMLDivElement>(null);
     const [selectionMenu, setSelectionMenu] =
@@ -199,18 +212,20 @@ export function ArticleDocument({
     return (
         <>
             <div ref={documentRef} className="article-document">
-                <ArticleHeader
-                    article={article}
-                    id={titleId}
-                    onFeedAction={onFeedAction}
-                />
+                {view && (
+                    <ArticleHeader
+                        article={article}
+                        id={`article-${article.id}-title`}
+                        onFeedAction={onFeedAction}
+                    />
+                )}
                 <div className="article-document-flow">
                     <LayoutGroup>
                         <AnimatePresence initial={false} custom={{ reduced }}>
-                            {summaryState.kind !== "closed" ? (
+                            {view && view.summaryState.kind !== "closed" ? (
                                 <ArticleSummaryPanel
                                     article={article}
-                                    state={summaryState}
+                                    state={view.summaryState}
                                     customPrompts={customPrompts}
                                     onRegenerate={onRegenerateSummary}
                                     onOpenSettings={onOpenAiSettings}
@@ -226,26 +241,34 @@ export function ArticleDocument({
                             }}
                             className="article-reading-flow"
                         >
-                            <ArticleTranslationNotice
-                                state={translationState}
-                                language={translationLanguage}
-                                onOpenSettings={onOpenAiSettings}
-                            />
-                            {article.media ? (
-                                <ArticleMediaPlayer article={article} />
-                            ) : null}
-                            {placeholder ?? (
-                                <ArticleBody
-                                    article={article}
-                                    filteredHtml={filtered}
-                                    fullContentVisible={fullContentVisible}
-                                    translationState={translationState}
-                                    showYouTubeDescriptions={
-                                        showYouTubeDescriptions
-                                    }
-                                    onToggleFullContent={onToggleFullContent}
+                            {view && (
+                                <ArticleTranslationNotice
+                                    state={view.translationState}
+                                    language={translationLanguage}
+                                    onOpenSettings={onOpenAiSettings}
                                 />
                             )}
+                            {article.media ? (
+                                <ArticleMediaPlayer
+                                    article={article}
+                                    active={active}
+                                />
+                            ) : null}
+                            {view &&
+                                (placeholder ?? (
+                                    <ArticleBody
+                                        article={article}
+                                        filteredHtml={filtered}
+                                        fullContentVisible={fullContentVisible}
+                                        translationState={view.translationState}
+                                        showYouTubeDescriptions={
+                                            showYouTubeDescriptions
+                                        }
+                                        onToggleFullContent={
+                                            onToggleFullContent
+                                        }
+                                    />
+                                ))}
                         </motion.div>
                     </LayoutGroup>
                 </div>

@@ -173,6 +173,41 @@ describe("reader motion with touch input and the live API", () => {
     },
   );
 
+  it("uses the prepared player and stops playback before a swipe settles", async () => {
+    const { page, touchContext, swipe, title, settled } = await openTouchReader(
+      0,
+      "no-preference",
+      1,
+      "manual",
+    );
+    try {
+      const video = await page.locator(".article-swipe-layer.is-active video").elementHandle();
+      const player = await (
+        await page.locator(".article-preload iframe").elementHandle()
+      )?.contentFrame();
+      if (!video || !player) throw new Error("Missing article videos");
+      await video.evaluate(async (element: HTMLVideoElement) => {
+        element.muted = true;
+        await element.play();
+      });
+      await swipe(320, 130);
+      await expect.poll(title).toContain("0001");
+      expect(await page.locator(".article-swipe-layer").count()).toBe(2);
+      expect.soft(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true);
+      const active = page.locator(".article-swipe-layer.is-active iframe");
+      expect(await (await active.elementHandle())?.contentFrame()).toBe(player);
+      await player.locator("video").evaluate((element: HTMLVideoElement) => element.play());
+      await swipe(100, 280);
+      await expect.poll(title).toContain("0000");
+      expect(await page.locator(".article-swipe-layer").count()).toBe(2);
+      expect(player.isDetached()).toBe(true);
+      await settled();
+      await page.locator(".article-preload iframe").waitFor({ state: "attached" });
+    } finally {
+      await touchContext.close();
+    }
+  });
+
   it("keeps the previous article beside the current one after reversing a swipe", async () => {
     const { expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
       await openTouchReader(3, "no-preference", 1, "manual");
@@ -190,6 +225,38 @@ describe("reader motion with touch input and the live API", () => {
       await touch("touchEnd");
       await settled();
     } finally {
+      await touchContext.close();
+    }
+  });
+
+  it("accepts another swipe after K cancels a turn to a slow article", async () => {
+    const { page, touchContext, swipe, title, settled } = await openTouchReader(
+      3,
+      "no-preference",
+      1,
+      "manual",
+    );
+    const held = Promise.withResolvers<void>();
+    try {
+      await page.route("**/api/articles/7", async (route) => {
+        await held.promise;
+        await route.continue();
+      });
+      for (const index of [4, 5]) {
+        await page.keyboard.press("j");
+        await expect.poll(title).toContain(`000${index}`);
+      }
+      await swipe(320, 130);
+      await page.waitForURL("**/articles/7");
+      expect(await title()).toContain("0005");
+      await page.keyboard.press("k");
+      await page.waitForURL("**/articles/6");
+      held.resolve();
+      await settled();
+      await swipe(100, 280);
+      await expect.poll(title).toContain("0004");
+    } finally {
+      held.resolve();
       await touchContext.close();
     }
   });

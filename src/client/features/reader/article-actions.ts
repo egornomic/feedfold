@@ -10,7 +10,8 @@ import {
 import { api, errorMessage } from "../../api/api";
 import {
     type ArticleStateChange,
-    articleLibrary,
+    articleQuery,
+    articleStates,
     pendingArticleEdits,
     readerKeys,
 } from "../../api/query";
@@ -18,7 +19,6 @@ import { useRequestMutation } from "../../api/use-request-mutation";
 import type { AppRouteController } from "../../app/route";
 import { useReaderPreferences } from "../../app/session-state";
 import { copyText } from "../../platform/clipboard";
-import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
 import type { ReaderData } from "./reader-data";
 import {
@@ -27,7 +27,6 @@ import {
 } from "./reader-state";
 
 interface ArticleActionsOptions {
-    loadFullArticle: ArticleEnrichmentController["loadFullArticle"];
     queue: ArticleQueueController;
     route: AppRouteController;
     dataResource: ReaderData;
@@ -51,7 +50,6 @@ function markedReadMessage(count: number, showCounts: boolean) {
 }
 
 export function useArticleActions({
-    loadFullArticle,
     queue,
     route,
     dataResource,
@@ -120,10 +118,12 @@ export function useArticleActions({
                         article.id,
                         change,
                     );
-                    // The read or saved change is already visible. Only reuse
-                    // the body if no newer delivery or prompt edit superseded it.
+                    // The first read can supply a missing body. Later state
+                    // replies must never replace a newer extraction or summary.
+                    const cached = client.getQueryState(key);
                     if (
-                        !client.getQueryState(key)?.isInvalidated &&
+                        !cached?.data &&
+                        !cached?.isInvalidated &&
                         (!updated.aiSummary || settings() === before)
                     ) {
                         client.setQueryData(key, updated);
@@ -168,7 +168,6 @@ export function useArticleActions({
             // already prepared, only ask the server for a count.
             const detail = client.getQueryState(readerKeys.article(article.id));
             if (
-                queue.fullContentLoadedIds.current.has(article.id) ||
                 detail?.data !== undefined ||
                 detail?.fetchStatus === "fetching" ||
                 pending.size > 0
@@ -177,24 +176,15 @@ export function useArticleActions({
                     [article],
                     "Could not update the article",
                 );
-                void loadFullArticle(article, true);
+                // A queued write must not hold up the next story.
+                if (pending.size && !detail?.data) {
+                    void client.prefetchQuery(articleQuery(article.id));
+                }
             } else {
-                queue.openingArticleIds.current.add(article.id);
-                void changeArticleState(article, { isRead: true }).then(() => {
-                    queue.openingArticleIds.current.delete(article.id);
-                    // A failed read update must not prevent opening the article.
-                    void loadFullArticle(article, true);
-                });
+                void changeArticleState(article, { isRead: true });
             }
         },
-        [
-            changeArticleState,
-            markArticlesRead,
-            client,
-            loadFullArticle,
-            queue.fullContentLoadedIds,
-            queue.openingArticleIds,
-        ],
+        [changeArticleState, markArticlesRead, client],
     );
 
     // A second shortcut can arrive before an earlier change reaches the
@@ -206,7 +196,7 @@ export function useArticleActions({
     ) {
         const pending = pendingArticleEdits(client).get(article.id);
         const next = !(
-            pending?.[field] ?? articleLibrary(client).current(article)[field]
+            pending?.[field] ?? articleStates(client).current(article)[field]
         );
         void changeArticleState(article, { [field]: next }).then((saved) => {
             if (saved && notify) {
@@ -242,9 +232,7 @@ export function useArticleActions({
                 );
             }
             openedArticleId.current = article.id;
-            if (article.isRead) {
-                void loadFullArticle(article, true);
-            } else {
+            if (!article.isRead) {
                 markOpenedArticleRead(article);
             }
             route.navigate(
@@ -253,7 +241,7 @@ export function useArticleActions({
                 index,
             );
         },
-        [markOpenedArticleRead, loadFullArticle, queue.getArticles, route],
+        [markOpenedArticleRead, queue.getArticles, route],
     );
 
     useEffect(() => {
@@ -335,29 +323,20 @@ export function useArticleActions({
             if (direction === -1) {
                 return false;
             }
-            if (queue.nextCursor) {
-                const [next] = await queue.loadMoreArticles();
-                if (!next || route.current() !== currentRoute) {
-                    return false;
-                }
-                openArticle(next);
-                return true;
-            }
-            if (queue.loading || queue.loadingMore || !queue.queueReady) {
+            if (
+                !queue.nextCursor &&
+                (queue.loading || queue.loadingMore || !queue.queueReady)
+            ) {
                 return false;
             }
-            await queue.loadMoreArticles();
+            const next = await queue.loadMoreArticles();
             if (route.current() !== currentRoute) {
                 return false;
             }
-            const articles = queue.getArticles();
-            const next =
-                articles[
-                    articles.findIndex((article) => article.id === currentId) +
-                        1
-                ];
             if (next) {
                 openArticle(next);
+            } else if (queue.nextCursor) {
+                return false;
             } else {
                 route.navigate(
                     filter === "all" && route.readerRoute.state === "all"

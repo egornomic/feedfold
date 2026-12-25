@@ -10,6 +10,7 @@ import {
     type ArticleState,
     articleMatchesState,
     type BootstrapData,
+    groupsByFeed,
     type ReadingMode,
 } from "../../../shared/types.js";
 
@@ -20,43 +21,88 @@ export interface ArticleSettingsInvalidation {
     invalidatedSummaryPromptIds: ReadonlySet<string | null>;
 }
 
-// Keep the open story and local edits. When the old order expired, only
-// remove missing rows within the part of the list we could refresh.
-export function retainReadingPosition(
-    current: Article[],
-    delivered: ReadonlyMap<number, Article>,
-    hasMore: boolean,
-    removedIds: number[] | undefined,
-    state: ArticleState,
-    activeId: number | null,
-) {
-    const removed = hasMore && removedIds && new Set(removedIds);
-    const through =
-        hasMore && !removed
-            ? current.findLastIndex(({ id }) => delivered.has(id))
-            : current.length;
-    return current.filter(
-        (article, index) =>
-            (removed ? !removed.has(article.id) : index > through) ||
-            delivered.has(article.id) ||
-            article.id === activeId ||
-            (state !== "hidden" && !articleMatchesState(article, state)),
-    );
+export interface QueuePosition {
+    article: Article;
+    index: number;
 }
 
-export function appendUnseenArticles(
-    articles: Article[],
-    candidates: Article[],
+// Refresh keeps the reading sequence. A new list or changed sort uses server
+// order. Switching to a full feed from an open story extends the old sequence.
+export function reconcileArticles(
+    current: Article[],
+    pages: ArticlePage[],
+    query: ArticleQuery,
+    mode: "refresh" | "replace" | "extend",
+    position: QueuePosition | null,
+    withState: (article: Article) => Article,
 ) {
-    const ids = new Set(articles.map((article) => article.id));
-    const appended = candidates.filter((article) => {
-        if (ids.has(article.id)) {
-            return false;
+    const grouped = groupsByFeed(query);
+    const delivered = new Map<number, Article>();
+    for (const page of pages) {
+        for (const row of page.articles) {
+            delivered.set(row.id, withState(row));
         }
-        ids.add(article.id);
-        return true;
-    });
-    return appended.length ? [...articles, ...appended] : articles;
+    }
+
+    const { state } = query;
+    function latest(row: Article) {
+        const fresh = delivered.get(row.id);
+        return fresh && fresh.contentRevision >= row.contentRevision
+            ? fresh
+            : withState(row);
+    }
+    const articles: Article[] = [];
+    if (!grouped && mode !== "replace") {
+        // With an expired snapshot, we only know what disappeared up to
+        // the last article in the refreshed window.
+        const more = pages.at(-1)?.nextCursor;
+        const removedIds = more ? pages[0]?.removedIds : undefined;
+        const removed = removedIds && new Set(removedIds);
+        const through =
+            more && !removed
+                ? current.findLastIndex(({ id }) => delivered.has(id))
+                : current.length;
+        for (const [index, row] of current.entries()) {
+            const localEdit =
+                state !== "hidden" && !articleMatchesState(row, state);
+            const missing = removed ? removed.has(row.id) : index <= through;
+            if (
+                mode === "refresh" &&
+                !delivered.has(row.id) &&
+                missing &&
+                !localEdit &&
+                row.id !== position?.article.id
+            ) {
+                continue;
+            }
+            articles.push(latest(row));
+            delivered.delete(row.id);
+        }
+    }
+
+    // Only new rows remain. Grouped feeds replace whole pairs in server
+    // order, including locally marked rows that still belong to the pair.
+    const visible =
+        grouped && mode === "refresh"
+            ? new Set(current.map((row) => row.id))
+            : null;
+    for (const row of delivered.values()) {
+        if (visible?.has(row.id) || articleMatchesState(row, state)) {
+            articles.push(row);
+        }
+    }
+    const incomplete = grouped && articles.length < delivered.size;
+    if (position) {
+        const { article, index } = position;
+        const at = articles.findIndex((row) => row.id === article.id);
+        const listed = articles[at];
+        if (!listed) {
+            articles.splice(index, 0, latest(article));
+        } else if (article.contentRevision > listed.contentRevision) {
+            articles[at] = withState(article);
+        }
+    }
+    return { articles, incomplete };
 }
 
 type ArticlePageBatch = Pick<ArticlePage, "articles" | "nextCursor">;

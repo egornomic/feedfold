@@ -1,11 +1,5 @@
-import {
-    isCancelledError,
-    useIsMutating,
-    useQuery,
-    useQueryClient,
-} from "@tanstack/react-query";
+import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { telegramPostIdentity } from "../../../shared/telegram";
 import type {
     AiSettings,
     AppSettings,
@@ -13,17 +7,9 @@ import type {
     ArticleAiSummary,
     BootstrapData,
 } from "../../../shared/types";
-import { xVideoPostIds } from "../../../shared/x";
 import { ApiError, api, errorMessage } from "../../api/api";
-import {
-    articleQuery,
-    counterMutationKey,
-    invalidateArticleSummaries,
-    telegramArticleMediaQuery,
-    xArticleMediaQuery,
-} from "../../api/query";
+import { invalidateArticleSummaries, readerKeys } from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
-import type { AppRouteController } from "../../app/route";
 import {
     type ArticleSummaryViewState,
     type ArticleTranslationViewState,
@@ -47,7 +33,6 @@ import { articleSettingsInvalidation } from "./reader-state";
 interface ArticleEnrichmentOptions {
     bootstrap: BootstrapData | null;
     queue: ArticleQueueController;
-    route: AppRouteController;
     dataResource: ReaderData;
     showToast: (message: string) => void;
 }
@@ -110,13 +95,10 @@ function useArticlePanels<T>(empty: T, outdated?: (state: T) => T) {
 export function useArticleEnrichment({
     bootstrap,
     queue,
-    route,
     dataResource,
     showToast,
 }: ArticleEnrichmentOptions) {
     const client = useQueryClient();
-    const changingCounters =
-        useIsMutating({ mutationKey: counterMutationKey }) > 0;
     const { run: mutateRequest } = useRequestMutation();
     const [fullContentVisibleIds, setFullContentVisibleIds] = useState<
         Set<number>
@@ -133,20 +115,17 @@ export function useArticleEnrichment({
     ] = useArticlePanels<ArticleTranslationViewState>(
         EMPTY_ARTICLE_TRANSLATION_STATE,
     );
-    const [articleContentErrors, setArticleContentErrors] = useState<
-        Map<number, string>
-    >(() => new Map());
-    const fullContentVisibleIdsRef = useRef(fullContentVisibleIds);
     const setFullContentVisible = useCallback(
         (id: number, visible: boolean) => {
-            const next = new Set(fullContentVisibleIdsRef.current);
-            if (visible) {
-                next.add(id);
-            } else {
-                next.delete(id);
-            }
-            fullContentVisibleIdsRef.current = next;
-            setFullContentVisibleIds(next);
+            setFullContentVisibleIds((current) => {
+                const next = new Set(current);
+                if (visible) {
+                    next.add(id);
+                } else {
+                    next.delete(id);
+                }
+                return next;
+            });
         },
         [],
     );
@@ -160,32 +139,26 @@ export function useArticleEnrichment({
         },
         [client],
     );
-    const translationLanguageRef = useRef(
-        bootstrap?.settings.translationLanguage,
-    );
-    const previousQueryRevision = useRef(queue.queryRevision);
-    translationLanguageRef.current = bootstrap?.settings.translationLanguage;
-
+    const article = queue.activeArticle;
+    const fullContentVisible =
+        article !== null && fullContentVisibleIds.has(article.id);
+    const previousList = useRef(queue.listKey);
     useEffect(() => {
-        if (previousQueryRevision.current === queue.queryRevision) {
+        if (previousList.current === queue.listKey) {
             return;
         }
-        previousQueryRevision.current = queue.queryRevision;
-        // The article can open before its surrounding queue arrives.
-        const current = route.routedArticleId;
-        const visible = new Set<number>();
-        if (current !== null && fullContentVisibleIdsRef.current.has(current)) {
-            visible.add(current);
-        }
-        fullContentVisibleIdsRef.current = visible;
-        setArticleContentErrors(new Map());
+        previousList.current = queue.listKey;
+        // A direct link can open before its surrounding list arrives.
+        setFullContentVisibleIds(
+            new Set(article && fullContentVisible ? [article.id] : []),
+        );
         invalidate("translation");
-        setFullContentVisibleIds(visible);
         setArticleTranslationStates(new Map());
     }, [
         invalidate,
-        queue.queryRevision,
-        route.routedArticleId,
+        queue.listKey,
+        article,
+        fullContentVisible,
         setArticleTranslationStates,
     ]);
 
@@ -197,144 +170,11 @@ export function useArticleEnrichment({
         [invalidate],
     );
 
-    const loadFullArticle = useCallback(
-        async (article: Article, retry = false) => {
-            if (
-                queue.fullContentLoadedIds.current.has(article.id) ||
-                queue.openingArticleIds.current.has(article.id)
-            ) {
-                return;
-            }
-            if (!retry && articleContentErrors.has(article.id)) {
-                return;
-            }
-
-            if (retry) {
-                setArticleContentErrors((current) => {
-                    if (!current.has(article.id)) {
-                        return current;
-                    }
-                    const next = new Map(current);
-                    next.delete(article.id);
-                    return next;
-                });
-            }
-            try {
-                const fullArticle = await client.fetchQuery(
-                    articleQuery(article.id),
-                );
-                const current = queue
-                    .getArticles()
-                    .find((item) => item.id === article.id);
-                if (
-                    !current ||
-                    queue.fullContentLoadedIds.current.has(article.id)
-                ) {
-                    return;
-                }
-                const html = fullArticle.feedContentHtml;
-                const currentRoute = route.current();
-                const visible =
-                    currentRoute.kind === "article" &&
-                    currentRoute.articleId === article.id;
-                if (!visible && html?.includes("<img")) {
-                    // Only the lead image can be visible on opening a long post.
-                    const template = document.createElement("template");
-                    template.innerHTML = html;
-                    const source =
-                        template.content.querySelector<HTMLImageElement>(
-                            "img:not([loading='lazy' i])",
-                        );
-                    if (source && !source.closest("picture")) {
-                        const image = new Image();
-                        image.fetchPriority = "low";
-                        image.referrerPolicy = "no-referrer";
-                        image.sizes = source.sizes;
-                        image.srcset = source.srcset;
-                        image.src = source.src;
-                    }
-                }
-                // Media inserted after the text appears pushes it down, so
-                // fetch its details with the text.
-                for (const postId of xVideoPostIds(
-                    fullArticle.url,
-                    fullArticle.feedContentHtml,
-                )) {
-                    void client.prefetchQuery(
-                        xArticleMediaQuery(fullArticle.id, postId),
-                    );
-                }
-                if (telegramPostIdentity(fullArticle.url)) {
-                    void client.prefetchQuery(
-                        telegramArticleMediaQuery(fullArticle.id),
-                    );
-                }
-                queue.mergeArticle(fullArticle);
-            } catch (caught) {
-                if (isCancelledError(caught)) {
-                    return;
-                }
-                setArticleContentErrors((current) =>
-                    new Map(current).set(article.id, errorMessage(caught)),
-                );
-            }
-        },
-        [articleContentErrors, client, queue, route.current],
-    );
-
     useEffect(() => {
-        if (queue.loading) {
-            return;
+        if (fullContentVisible && article?.extractionStatus === "complete") {
+            updateArticleSummaryState(article, dropFeedTextSummary);
         }
-        if (
-            queue.activeArticle &&
-            !queue.fullContentLoadedIds.current.has(queue.activeArticle.id)
-        ) {
-            void loadFullArticle(queue.activeArticle);
-            const next = queue.articles[queue.activeArticleIndex + 1];
-            if (next) {
-                void loadFullArticle(next);
-            }
-            return;
-        }
-        // Keep the articles one step back and two steps ahead ready, so rapid
-        // navigation never waits.
-        const active = Math.max(0, queue.activeArticleIndex);
-        for (const article of queue.articles.slice(
-            Math.max(0, active - 1),
-            queue.activeArticleIndex < 0 ? 1 : active + 3,
-        )) {
-            void loadFullArticle(article);
-        }
-    }, [loadFullArticle, queue]);
-
-    const mergeExtractedArticle = useCallback(
-        (extracted: Article) => {
-            queue.mergeArticle(extracted);
-            if (extracted.extractionStatus !== "complete") {
-                return;
-            }
-            updateArticleSummaryState(extracted, dropFeedTextSummary);
-        },
-        [queue.mergeArticle, updateArticleSummaryState],
-    );
-
-    const extractingArticle = queue.activeArticle;
-    const extraction = useQuery({
-        ...articleQuery(extractingArticle?.id ?? 0),
-        enabled:
-            !changingCounters &&
-            extractingArticle !== null &&
-            fullContentVisibleIds.has(extractingArticle.id) &&
-            (extractingArticle.extractionStatus === "pending" ||
-                extractingArticle.extractionStatus === "processing"),
-        refetchInterval: 2_000,
-    });
-    useEffect(() => {
-        if (extraction.data && fullContentVisibleIds.has(extraction.data.id)) {
-            mergeExtractedArticle(extraction.data);
-        }
-    }, [extraction.data, fullContentVisibleIds, mergeExtractedArticle]);
+    }, [article, fullContentVisible, updateArticleSummaryState]);
 
     const toggleFullContent = useCallback(
         async (article: Article) => {
@@ -343,7 +183,7 @@ export function useArticleEnrichment({
             }
             const action = fullContentToggleAction(
                 article,
-                fullContentVisibleIdsRef.current.has(article.id),
+                fullContentVisibleIds.has(article.id),
             );
             if (action === "wait") {
                 return;
@@ -355,21 +195,21 @@ export function useArticleEnrichment({
                 return;
             }
             try {
-                mergeExtractedArticle(
-                    await mutateRequest(() => api.loadFullContent(article.id)),
+                const extracted = await mutateRequest(() =>
+                    api.loadFullContent(article.id),
                 );
+                client.setQueryData(readerKeys.article(article.id), extracted);
             } catch (caught) {
                 setFullContentVisible(article.id, false);
                 showToast(
                     `Could not load the full article: ${errorMessage(caught)}`,
                 );
-                void loadFullArticle(article);
             }
         },
         [
             invalidate,
-            loadFullArticle,
-            mergeExtractedArticle,
+            client,
+            fullContentVisibleIds,
             setFullContentVisible,
             mutateRequest,
             updateArticleTranslationState,
@@ -493,13 +333,33 @@ export function useArticleEnrichment({
         [summaryFor, generateArticleSummary],
     );
 
-    const generateArticleTranslation = useCallback(
+    const translateArticle = useCallback(
         async (article: Article) => {
+            const state = translationFor(article);
+            if (state.kind === "translating") {
+                return;
+            }
+            if (state.kind === "translated") {
+                updateArticleTranslationState(article, showOriginal);
+                return;
+            }
             const sourceKind = articleTranslationSourceKind(
                 article,
-                fullContentVisibleIdsRef.current.has(article.id),
+                fullContentVisibleIds.has(article.id),
             );
-
+            const { translation } = state;
+            if (
+                translation !== null &&
+                translation.language ===
+                    bootstrap?.settings.translationLanguage &&
+                translation.sourceKind === sourceKind
+            ) {
+                updateArticleTranslationState(article, () => ({
+                    kind: "translated",
+                    translation,
+                }));
+                return;
+            }
             updateArticleTranslationState(article, ({ translation }) => ({
                 kind: "translating",
                 translation,
@@ -526,18 +386,11 @@ export function useArticleEnrichment({
                     staleTime: Infinity,
                     retry: false,
                 });
-                const currentArticle = queue
-                    .getArticles()
-                    .find((item) => item.id === article.id);
-                const currentSourceKind = currentArticle
-                    ? articleTranslationSourceKind(
-                          currentArticle,
-                          fullContentVisibleIdsRef.current.has(article.id),
-                      )
-                    : sourceKind;
+                // Changing the text or language cancels its pending query.
                 const current =
-                    currentSourceKind === translation.sourceKind &&
-                    translation.language === translationLanguageRef.current;
+                    sourceKind === translation.sourceKind &&
+                    translation.language ===
+                        bootstrap?.settings.translationLanguage;
                 updateArticleTranslationState(article, (state) =>
                     settleTranslation(state, { translation, current }),
                 );
@@ -561,48 +414,12 @@ export function useArticleEnrichment({
             }
         },
         [
+            translationFor,
+            fullContentVisibleIds,
             bootstrap?.aiSettings,
             bootstrap?.settings.translationLanguage,
             client,
             mutateRequest,
-            updateArticleTranslationState,
-            queue.getArticles,
-        ],
-    );
-
-    const toggleArticleTranslation = useCallback(
-        (article: Article) => {
-            const state = translationFor(article);
-            if (state.kind === "translating") {
-                return;
-            }
-            if (state.kind === "translated") {
-                updateArticleTranslationState(article, showOriginal);
-                return;
-            }
-            const sourceKind = articleTranslationSourceKind(
-                article,
-                fullContentVisibleIdsRef.current.has(article.id),
-            );
-            const { translation } = state;
-            if (
-                translation !== null &&
-                translation.language ===
-                    bootstrap?.settings.translationLanguage &&
-                translation.sourceKind === sourceKind
-            ) {
-                updateArticleTranslationState(article, () => ({
-                    kind: "translated",
-                    translation,
-                }));
-                return;
-            }
-            void generateArticleTranslation(article);
-        },
-        [
-            translationFor,
-            bootstrap?.settings.translationLanguage,
-            generateArticleTranslation,
             updateArticleTranslationState,
         ],
     );
@@ -674,22 +491,15 @@ export function useArticleEnrichment({
     );
 
     return {
-        contentError: queue.activeArticle
-            ? (articleContentErrors.get(queue.activeArticle.id) ?? null)
-            : null,
-        loadFullArticle,
-        retryArticleContent: (article: Article) =>
-            void loadFullArticle(article, true),
-        fullContentVisible:
-            queue.activeArticle !== null &&
-            fullContentVisibleIds.has(queue.activeArticle.id),
+        fullContentVisible,
         summaryState: summaryFor(queue.activeArticle),
         translationState: translationFor(queue.activeArticle),
         toggleFullContent,
         toggleArticleSummary,
         runArticleSummaryPrompt,
         regenerateArticleSummary,
-        toggleArticleTranslation,
+        toggleArticleTranslation: (article: Article) =>
+            void translateArticle(article),
         applySettings,
         applyAiSettings,
     };

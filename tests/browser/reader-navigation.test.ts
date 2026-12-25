@@ -338,6 +338,86 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     20_000,
   );
 
+  it.each([1280, 390])(
+    "crosses a page once and keeps shortcuts while the previous read is pending at %i px",
+    async (width) => {
+      const { feed } = seedReaderBacklog(database, `Delayed read ${width}`, 102);
+      const page = await open("magazine");
+      const next = Promise.withResolvers<void>();
+      const read = Promise.withResolvers<void>();
+      let requests = 0;
+      try {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(`${origin}feeds/${feed.id}/all`);
+        await page.locator(".article-open-button").first().waitFor();
+        await page.route(/\/api\/articles\?cursor=/, async (route) => {
+          requests++;
+          await next.promise;
+          await route.continue();
+        });
+        const last = page.getByRole("button", { name: `Open ${feed.title} 0099`, exact: true });
+        await expect
+          .poll(async () => {
+            await bottom(page);
+            await settle(page);
+            return last.isVisible();
+          })
+          .toBe(true);
+        const write = /\/api\/articles\/(?:\d+\/state|mark-read)$/;
+        await page.route(
+          write,
+          async (route) => {
+            await read.promise;
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        await Promise.all([page.waitForRequest(write), last.click()]);
+        const heading = page.locator(".article-swipe-layer.is-active h2");
+        await heading.filter({ hasText: "0099" }).waitFor();
+        await page.keyboard.press("j");
+        next.resolve();
+        await heading.filter({ hasText: "0100" }).waitFor();
+        await page.keyboard.press("k");
+        await heading.filter({ hasText: "0099" }).waitFor();
+        await page.keyboard.press("j");
+        await heading.filter({ hasText: "0100" }).waitFor();
+        const id = Number(new URL(page.url()).pathname.split("/").at(-1));
+        await page.keyboard.press("s");
+        await page.keyboard.press("u");
+        read.resolve();
+        await expect
+          .poll(() => database.articles.getArticle(1, id))
+          .toMatchObject({
+            isSaved: true,
+            isRead: false,
+          });
+        if (width === 390) {
+          await page.getByRole("button", { name: "More article actions" }).click();
+          await page.getByRole("menuitem", { name: /Mark as read/ }).waitFor();
+          await page.keyboard.press("Escape");
+        } else {
+          await page
+            .getByRole("button", { name: "Mark as read (U)", exact: true })
+            .first()
+            .waitFor();
+        }
+        await expect
+          .poll(() =>
+            page.locator(".reader-action-bar .save-state-action").getAttribute("aria-pressed"),
+          )
+          .toBe("true");
+        await page.keyboard.press("j");
+        await heading.filter({ hasText: "0101" }).waitFor();
+        expect(requests).toBe(1);
+      } finally {
+        next.resolve();
+        read.resolve();
+        await page.close();
+      }
+    },
+  );
+
   it.each(["previous article", "article list"] as const)(
     "stays on the %s when a pending Next finishes loading a page",
     async (destination) => {

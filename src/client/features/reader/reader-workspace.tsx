@@ -120,9 +120,6 @@ export function ReaderWorkspace({
         }
     }, [bootstrap.feeds, route.navigate, route.route]);
 
-    const contentLoaded =
-        queue.activeArticle !== null &&
-        queue.fullContentLoadedIds.current.has(queue.activeArticle.id);
     const readerPath = appRoutePath(displayedReaderRoute);
     const openFeed = (id: number) =>
         selectScope(id, null, displayedReaderRoute.state);
@@ -327,7 +324,17 @@ export function ReaderWorkspace({
                         )}
                         {queue.activeArticle && (
                             <ReaderPane
-                                article={queue.activeArticle}
+                                view={{
+                                    article: queue.activeArticle,
+                                    contentLoaded: queue.contentLoaded,
+                                    contentError: queue.contentError,
+                                    fullContentVisible:
+                                        articleEnrichment.fullContentVisible,
+                                    summaryState:
+                                        articleEnrichment.summaryState,
+                                    translationState:
+                                        articleEnrichment.translationState,
+                                }}
                                 previousArticle={
                                     queue.articles[queue.activeArticleIndex - 1]
                                 }
@@ -343,23 +350,12 @@ export function ReaderWorkspace({
                                         : undefined
                                 }
                                 onFocusHeading={clearKeyboardFocus}
-                                contentLoaded={contentLoaded}
-                                contentError={articleEnrichment.contentError}
-                                onRetryContent={
-                                    articleEnrichment.retryArticleContent
-                                }
+                                onRetryContent={queue.retryRoutedArticle}
                                 canPrevious={queue.activeArticleIndex > 0}
                                 canNext={
                                     queue.queueReady &&
                                     !queue.loading &&
                                     !queue.loadingMore
-                                }
-                                fullContentVisible={
-                                    articleEnrichment.fullContentVisible
-                                }
-                                summaryState={articleEnrichment.summaryState}
-                                translationState={
-                                    articleEnrichment.translationState
                                 }
                                 translationLanguage={
                                     bootstrap.settings.translationLanguage

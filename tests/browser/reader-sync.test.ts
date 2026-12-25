@@ -481,6 +481,67 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it.each(["save", "refresh"])(
+    "keeps newly extracted text when an earlier %s finishes late",
+    async (operation) => {
+      const { feed } = seedReaderBacklog(database, `Delayed ${operation}`, 1);
+      const [article] = database.articles.listArticlePage(1, {
+        feedId: feed.id,
+        state: "all",
+      }).articles;
+      if (!article) throw new Error("Missing story");
+      const { id } = article;
+      database.articles.updateArticleState(1, id, { isRead: true });
+      const page = await openFeed(context, feed.id);
+      const held = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      try {
+        await page.locator(".article-open-button").first().click();
+        const body = page.locator(".article-swipe-layer.is-active .article-content");
+        await body.getByText("Introduction 0.").waitFor();
+        const endpoint = `**/api/articles/${id}${operation === "save" ? "/state" : ""}`;
+        await page.route(endpoint, async (route) => {
+          const response = await route.fetch();
+          held.resolve();
+          await release.promise;
+          await route.fulfill({ response });
+        });
+        if (operation === "save") {
+          await page.keyboard.press("s");
+        } else {
+          const result = await context.request.patch(`/api/feeds/${feed.id}`, {
+            data: { title: `${feed.title} edited` },
+          });
+          expect(result.ok()).toBe(true);
+        }
+        await held.promise;
+        database.extractions.requestExtraction(1, id);
+        const job = database.extractions.claimExtraction(id);
+        if (!job) throw new Error("Missing extraction job");
+        database.extractions.completeExtraction(job, {
+          contentHtml: "<p>Newly extracted text.</p>",
+          contentSource: "article",
+          status: "complete",
+          error: null,
+          imageUrl: null,
+        });
+        await page.keyboard.press("w");
+        await body.getByText("Newly extracted text.").waitFor();
+        const delayed = page.waitForResponse(endpoint);
+        release.resolve();
+        await (await delayed).finished();
+        await page.keyboard.press("Escape");
+        await page.locator(".article-open-button").first().click();
+        await body.waitFor();
+        expect(await body.textContent()).toContain("Newly extracted text.");
+        expect(database.articles.getArticle(1, id)?.isSaved).toBe(operation === "save");
+      } finally {
+        release.resolve();
+        await page.close();
+      }
+    },
+  );
+
   it("shows the full article when returning to its feed after reading another feed", async () => {
     const first = seedReaderBacklog(database, "Return visit", 5);
     const second = seedReaderBacklog(database, "Other feed", 2);
