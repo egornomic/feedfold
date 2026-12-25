@@ -19,7 +19,6 @@ import {
     articleQuery,
     counterMutationKey,
     invalidateArticleSummaries,
-    readerKeys,
     telegramArticleMediaQuery,
     xArticleMediaQuery,
 } from "../../api/query";
@@ -232,17 +231,6 @@ export function useArticleEnrichment({
                     queue.fullContentLoadedIds.current.has(article.id)
                 ) {
                     return;
-                }
-                // A preload may have started before the user read or saved it.
-                if (
-                    current.isRead !== article.isRead ||
-                    current.isSaved !== article.isSaved
-                ) {
-                    client.setQueryData(readerKeys.article(article.id), {
-                        ...fullArticle,
-                        isRead: current.isRead,
-                        isSaved: current.isSaved,
-                    });
                 }
                 const html = fullArticle.feedContentHtml;
                 const currentRoute = route.current();

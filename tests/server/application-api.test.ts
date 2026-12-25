@@ -324,7 +324,6 @@ describe("local application API", () => {
       );
       assert.isNotNull(firstPage.nextCursor);
       const nextPage = await client.articles({
-        ...query,
         cursor: firstPage.nextCursor,
       });
       expect(nextPage.articles.map(({ title }) => title)).toEqual(["Second story"]);

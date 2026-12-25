@@ -128,7 +128,10 @@ describe("live API, OPML, and filtering rules", () => {
       const failed = await save();
       expect(failed.status).toBe(500);
       expect(await get("/api/rules")).toEqual(beforeRules);
-      expect(await get("/api/articles?state=all")).toEqual(beforeArticles);
+      expect(await get("/api/articles?state=all")).toEqual({
+        ...beforeArticles,
+        snapshotId: expect.any(String),
+      });
       expect(readMatches()).toEqual(beforeMatches);
 
       database.connection.exec("DROP TRIGGER interrupt_rule_save");

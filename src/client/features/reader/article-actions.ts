@@ -1,26 +1,28 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appRoutePath } from "../../../shared/app-routes";
-import type {
-    Article,
-    BootstrapData,
-    MarkReadAgeDays,
+import {
+    type Article,
+    type BootstrapData,
+    MARK_READ_BATCH_SIZE,
+    type MarkReadAgeDays,
 } from "../../../shared/types";
 import { api, errorMessage } from "../../api/api";
-import { readerKeys } from "../../api/query";
+import {
+    type ArticleStateChange,
+    articleLibrary,
+    pendingArticleEdits,
+    readerKeys,
+} from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import type { AppRouteController } from "../../app/route";
 import { useReaderPreferences } from "../../app/session-state";
 import { copyText } from "../../platform/clipboard";
 import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
-import {
-    type ArticleStateChange,
-    updateReaderArticleStates,
-} from "./article-state";
 import type { ReaderData } from "./reader-data";
 import {
-    articleQueryForReaderRoute,
+    articleFiltersForReaderRoute,
     shouldAutoMarkRoutedArticleRead,
 } from "./reader-state";
 
@@ -62,9 +64,6 @@ export function useArticleActions({
     const client = useQueryClient();
     const { run: mutateRequest, isPending: markReadPending } =
         useRequestMutation();
-    const pendingChanges = useRef(
-        new Set<{ ids: number[]; change: ArticleStateChange }>(),
-    );
     const openedArticleId = useRef<number | null>(null);
     const queueOrigin = useRef<QueueFocus | null>(null);
     const [keyboardFocus, setKeyboardFocus] = useState<
@@ -82,27 +81,19 @@ export function useArticleActions({
             change: ArticleStateChange,
             request: (ids: number[]) => Promise<{ updated: number } | Article>,
             failureMessage: string,
-            keepDownload = false,
         ): Promise<boolean> => {
-            const ids = [...new Set(candidates.map((article) => article.id))];
-            const pending = { ids, change };
-            pendingChanges.current.add(pending);
             try {
                 const result = await dataResource.runCounterMutation(
                     candidates,
-                    () => request(ids),
-                    () =>
-                        updateReaderArticleStates(
-                            client,
-                            new Map(ids.map((id) => [id, change])),
-                        ),
-                    keepDownload,
+                    request,
+                    change,
                 );
                 // Feed-backed articles already updated their counts locally.
                 // Reconcile saved-only articles and partial changes with the server.
                 if (
                     candidates.some((article) => article.feedId === null) ||
-                    ("updated" in result && result.updated !== ids.length)
+                    ("updated" in result &&
+                        result.updated !== candidates.length)
                 ) {
                     void dataResource.loadBootstrap();
                 }
@@ -110,11 +101,9 @@ export function useArticleActions({
             } catch (caught) {
                 showToast(`${failureMessage}: ${errorMessage(caught)}`);
                 return false;
-            } finally {
-                pendingChanges.current.delete(pending);
             }
         },
-        [client, dataResource, showToast],
+        [dataResource, showToast],
     );
     const changeArticleState = useCallback(
         (article: Article, change: ArticleStateChange) =>
@@ -146,12 +135,34 @@ export function useArticleActions({
         [changeArticlesState, client],
     );
 
+    // Both scrolling and the toolbar select unread rows from the same queue.
+    // Keep that selection fixed and let each batch roll back independently.
+    const markArticlesRead = useCallback(
+        async (
+            articles: Article[],
+            failureMessage = "Could not mark articles as read",
+        ) => {
+            for (let i = 0; i < articles.length; i += MARK_READ_BATCH_SIZE) {
+                const marked = await changeArticlesState(
+                    articles.slice(i, i + MARK_READ_BATCH_SIZE),
+                    { isRead: true },
+                    (articleIds) => api.markRead({ articleIds }),
+                    failureMessage,
+                );
+                if (!marked) {
+                    return false;
+                }
+            }
+            return true;
+        },
+        [changeArticlesState],
+    );
+
     const markOpenedArticleRead = useCallback(
         (article: Article) => {
-            for (const { ids, change } of pendingChanges.current) {
-                if (change.isRead !== undefined && ids.includes(article.id)) {
-                    return;
-                }
+            const pending = pendingArticleEdits(client);
+            if (pending.get(article.id)?.isRead !== undefined) {
+                return;
             }
             // The state response includes the complete article. For articles
             // already prepared, only ask the server for a count.
@@ -160,15 +171,11 @@ export function useArticleActions({
                 queue.fullContentLoadedIds.current.has(article.id) ||
                 detail?.data !== undefined ||
                 detail?.fetchStatus === "fetching" ||
-                pendingChanges.current.size > 0
+                pending.size > 0
             ) {
-                void changeArticlesState(
+                void markArticlesRead(
                     [article],
-                    { isRead: true },
-                    (ids) => api.markRead({ articleIds: ids }),
                     "Could not update the article",
-                    // loadFullArticle merges this download with the new state.
-                    detail?.data === undefined,
                 );
                 void loadFullArticle(article, true);
             } else {
@@ -182,7 +189,7 @@ export function useArticleActions({
         },
         [
             changeArticleState,
-            changeArticlesState,
+            markArticlesRead,
             client,
             loadFullArticle,
             queue.fullContentLoadedIds,
@@ -197,16 +204,10 @@ export function useArticleActions({
         field: keyof ArticleStateChange,
         notify: boolean,
     ) {
-        const current =
-            queue.getArticles().find((item) => item.id === article.id) ??
-            article;
-        let value = current[field];
-        for (const { ids, change } of pendingChanges.current) {
-            if (change[field] !== undefined && ids.includes(article.id)) {
-                value = change[field];
-            }
-        }
-        const next = !value;
+        const pending = pendingArticleEdits(client).get(article.id);
+        const next = !(
+            pending?.[field] ?? articleLibrary(client).current(article)[field]
+        );
         void changeArticleState(article, { [field]: next }).then((saved) => {
             if (saved && notify) {
                 if (field === "isRead") {
@@ -335,7 +336,7 @@ export function useArticleActions({
                 return false;
             }
             if (queue.nextCursor) {
-                const [next] = await queue.loadOlderArticles();
+                const [next] = await queue.loadMoreArticles();
                 if (!next || route.current() !== currentRoute) {
                     return false;
                 }
@@ -345,7 +346,7 @@ export function useArticleActions({
             if (queue.loading || queue.loadingMore || !queue.queueReady) {
                 return false;
             }
-            await queue.refreshQueue();
+            await queue.loadMoreArticles();
             if (route.current() !== currentRoute) {
                 return false;
             }
@@ -399,29 +400,6 @@ export function useArticleActions({
         [showToast],
     );
 
-    const markArticleBatchRead = useCallback(
-        async (candidates: Article[]): Promise<boolean> => {
-            const unique = new Map<number, Article>();
-            for (const article of candidates) {
-                if (!article.isRead) {
-                    unique.set(article.id, article);
-                }
-            }
-            const unreadArticles = [...unique.values()];
-            if (unreadArticles.length === 0) {
-                return true;
-            }
-
-            return changeArticlesState(
-                unreadArticles,
-                { isRead: true },
-                (ids) => api.markRead({ articleIds: ids }),
-                "Could not mark articles as read",
-            );
-        },
-        [changeArticlesState],
-    );
-
     const markVisibleRead = useCallback(async () => {
         const unreadArticles = queue.articles.filter(
             (article) => !article.isRead,
@@ -430,15 +408,15 @@ export function useArticleActions({
             showToast("This view has no unread articles.");
             return;
         }
-        if (await markArticleBatchRead(unreadArticles)) {
+        if (await markArticlesRead(unreadArticles)) {
             showToast(markedReadMessage(unreadArticles.length, showCounts));
         }
-    }, [markArticleBatchRead, queue.articles, showCounts, showToast]);
+    }, [markArticlesRead, queue.articles, showCounts, showToast]);
 
     const markOlderArticlesRead = useCallback(
         async (days: MarkReadAgeDays) => {
             try {
-                const filters = articleQueryForReaderRoute(route.readerRoute);
+                const filters = articleFiltersForReaderRoute(route.readerRoute);
                 await mutateRequest(async () => {
                     const noMatchesMessage = "No matching unread articles";
                     const { count, olderThan } = await api.previewMarkRead({
@@ -499,7 +477,7 @@ export function useArticleActions({
         moveArticle,
         copyArticleUrl,
         openArticleSource,
-        markPassedArticlesRead: markArticleBatchRead,
+        markPassedArticlesRead: markArticlesRead,
         markVisibleRead,
         markOlderArticlesRead,
     };

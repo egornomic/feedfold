@@ -162,7 +162,7 @@ describe("static demo data", () => {
       seen.push(...articleIds);
       store.markRead({ articleIds });
       if (!page.nextCursor) break;
-      page = store.articles({ state: "unread", limit: 2, cursor: page.nextCursor });
+      page = store.articles({ cursor: page.nextCursor });
     }
     expect(seen).toEqual(expected);
     expect(store.bootstrap().counts.unread).toBe(0);

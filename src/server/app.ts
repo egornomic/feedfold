@@ -9,6 +9,7 @@ import Fastify, {
     type FastifyServerOptions,
     LogController,
 } from "fastify";
+import type { ApiInput } from "../shared/api/operations.js";
 import { matchAppRoute } from "../shared/app-routes.js";
 import {
     readerMutationRoutes,
@@ -73,6 +74,17 @@ export async function createApp(
         return user.id;
     };
 
+    const notifyReaders = (
+        request: FastifyRequest,
+        change?: ApiInput<"updateArticleState">,
+    ) => {
+        const reader = request.headers["x-feedfold-reader"];
+        services.refreshService.notifyDataChanged(
+            userId(request),
+            typeof reader === "string" ? reader : undefined,
+            change,
+        );
+    };
     const mutationRoutes = new Set<string>([
         ...Object.values(readerMutationRoutes),
         ...Object.values(sharedReaderStateRoutes),
@@ -85,11 +97,7 @@ export async function createApp(
             reply.statusCode < 300 &&
             mutationRoutes.has(`${request.method} ${request.routeOptions.url}`)
         ) {
-            const reader = request.headers["x-feedfold-reader"];
-            services.refreshService.notifyDataChanged(
-                account.id,
-                typeof reader === "string" ? reader : undefined,
-            );
+            notifyReaders(request);
         }
     });
 
@@ -254,6 +262,7 @@ export async function createApp(
     });
     await app.register(articleRoutes, {
         articles: services.database.articles,
+        notifyReaders,
         application,
         ai,
         xMedia,

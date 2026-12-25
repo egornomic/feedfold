@@ -45,7 +45,7 @@ export async function refreshRoutes(
             authService.userForToken(token)?.id === accountId;
         const unsubscribe = refreshService.subscribe(
             accountId,
-            (sourceReaderId?: string) => {
+            (sourceReaderId, change) => {
                 // The reader that made a change has already applied it.
                 if (sourceReaderId !== undefined && sourceReaderId === reader) {
                     return;
@@ -54,7 +54,12 @@ export async function refreshRoutes(
                     close();
                     return;
                 }
-                writeEvent(stream, "data: changed\n\n");
+                writeEvent(
+                    stream,
+                    change === undefined
+                        ? "data: changed\n\n"
+                        : `event: article\ndata: ${JSON.stringify(change)}\n\n`,
+                );
             },
         );
         const heartbeat = setInterval(() => {

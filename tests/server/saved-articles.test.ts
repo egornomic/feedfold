@@ -239,7 +239,7 @@ describe("account-owned Saved", () => {
     const queue = `/api/articles?state=all&folderId=${root.id}&limit=1`;
     const page = (await (await request(queue)).json()) as ArticlePage;
     const next = (await (
-      await request(`${queue}&cursor=${page.nextCursor}`)
+      await request(`/api/articles?cursor=${page.nextCursor}`)
     ).json()) as ArticlePage;
     expect([...page.articles, ...next.articles].map(({ id }) => id)).toEqual(
       articles.map(({ id }) => id),
@@ -627,7 +627,7 @@ describe("account-owned Saved", () => {
     expect(firstPage.articles[0]?.id).toBe(before[0]?.id);
     expect(firstPage.nextCursor).not.toBeNull();
     const secondPage = (await (
-      await request(`/api/articles?state=saved&limit=1&cursor=${firstPage.nextCursor}`)
+      await request(`/api/articles?cursor=${firstPage.nextCursor}`)
     ).json()) as ArticlePage;
     expect(secondPage.articles[0]?.id).toBe(before[1]?.id);
     expect(secondPage.nextCursor).toBeNull();

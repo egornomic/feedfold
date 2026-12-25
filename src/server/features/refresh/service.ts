@@ -1,3 +1,4 @@
+import type { ApiInput } from "../../../shared/api/operations.js";
 import type { RefreshResult } from "../../../shared/types.js";
 import {
     FeedSourceError,
@@ -19,13 +20,15 @@ type QueueLifecycle =
     | { phase: "polling"; timer: NodeJS.Timeout }
     | { phase: "stopped" };
 
+type ReaderListener = (
+    sourceReaderId?: string,
+    change?: ApiInput<"updateArticleState">,
+) => void;
+
 export class FeedRefreshService {
     // Keep insertion order so the oldest queued job runs first.
     private readonly jobs = new Set<RefreshJob>();
-    private readonly listeners = new Map<
-        number,
-        Set<(sourceReaderId?: string) => void>
-    >();
+    private readonly listeners = new Map<number, Set<ReaderListener>>();
     private readonly versions = new Map<number, string>();
 
     private lifecycle: QueueLifecycle = { phase: "created" };
@@ -99,13 +102,9 @@ export class FeedRefreshService {
         };
     }
 
-    subscribe(
-        userId: number,
-        listener: (sourceReaderId?: string) => void,
-    ): () => void {
+    subscribe(userId: number, listener: ReaderListener): () => void {
         const listeners =
-            this.listeners.get(userId) ??
-            new Set<(sourceReaderId?: string) => void>();
+            this.listeners.get(userId) ?? new Set<ReaderListener>();
         listeners.add(listener);
         this.listeners.set(userId, listeners);
         return () => {
@@ -232,11 +231,15 @@ export class FeedRefreshService {
         }
     }
 
-    notifyDataChanged(userId: number, sourceReaderId?: string): void {
+    notifyDataChanged(
+        userId: number,
+        sourceReaderId?: string,
+        change?: ApiInput<"updateArticleState">,
+    ): void {
         this.versions.delete(userId);
         for (const listener of this.listeners.get(userId) ?? []) {
             try {
-                listener(sourceReaderId);
+                listener(sourceReaderId, change);
             } catch {
                 // A disconnected client must not leave the refresh queue permanently active.
             }

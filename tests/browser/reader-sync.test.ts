@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
+  anchor,
   backlog,
+  bottom,
   browser,
   context,
   database,
@@ -37,8 +39,40 @@ async function openFeed(device: BrowserContext, feedId: number): Promise<Page> {
   return page;
 }
 
+async function deliverArticle(sample: ReturnType<typeof seedReaderBacklog>, title: string) {
+  const example = sample.articles[0];
+  if (!example) throw new Error("Missing sample article");
+  const { feed } = sample;
+  database.feeds.updateFeed(1, feed.id, { paused: false });
+  database.feeds.completeSourceRefresh(sample.sourceId, {
+    ...sample.refresh,
+    parsed: {
+      title: feed.title,
+      siteUrl: null,
+      articles: [
+        {
+          ...example,
+          externalId: title,
+          title,
+          url: null,
+          publishedAt: new Date(Date.UTC(2026, 8, 24)).toISOString(),
+        },
+      ],
+    },
+  });
+  const result = await context.request.patch(`/api/feeds/${feed.id}`, {
+    data: { title: feed.title },
+  });
+  expect(result.ok()).toBe(true);
+}
+
 const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
+
+async function expectLoadedCount(page: Page, count: number) {
+  const row = page.locator(".virtual-article-row").first();
+  await expect.poll(() => row.getAttribute("aria-setsize")).toBe(String(count));
+}
 
 describe("reader state across devices and tabs", () => {
   it("previews a folder and saves only the feed selected by its address", async () => {
@@ -333,7 +367,7 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
-  it("opens another feed while the previous feed is marking an article read", async () => {
+  it("opens another feed and receives its deliveries while the previous read is pending", async () => {
     const source = seedReaderBacklog(database, "First destination", 3);
     const target = seedReaderBacklog(database, "Next destination", 3);
     const page = await openFeed(context, source.feed.id);
@@ -351,6 +385,8 @@ describe("reader state across devices and tabs", () => {
         page.locator(`button.feed-nav-item[data-management-feed-id="${feedId}"]`).click();
       await select(target.feed.id);
       await page.getByText("Next destination 0000", { exact: true }).waitFor();
+      await deliverArticle(target, "New in the second feed");
+      await page.getByText("New in the second feed", { exact: true }).waitFor();
       const finished = page.waitForResponse(/\/api\/articles\/(?:\d+\/state|mark-read)$/);
       release.resolve();
       await (await finished).finished();
@@ -712,7 +748,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("removes articles read in another tab from this tab's unread list", async () => {
-    const sample = seedReaderBacklog(database, "Read in another tab", 3);
+    const sample = seedReaderBacklog(database, "Read in another tab", 102);
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     const [first, second] = database.articles.listArticlePage(1, {
@@ -733,6 +769,19 @@ describe("reader state across devices and tabs", () => {
       await page
         .getByRole("button", { name: `Mark ${second.title} as unread`, exact: true })
         .waitFor();
+      await expect.poll(() => database.articles.getArticle(1, second.id)?.isRead).toBe(true);
+      // A save elsewhere refreshes the 100 unread matches. The local read stays too.
+      expect(
+        (
+          await context.request.patch(`/api/articles/${first.id}/state`, {
+            data: { isSaved: true },
+          })
+        ).ok(),
+      ).toBe(true);
+      await page
+        .getByRole("button", { name: `Remove ${first.title} from Saved`, exact: true })
+        .waitFor();
+      await expectLoadedCount(page, 101);
       expect(
         (
           await context.request.patch(`/api/articles/${first.id}/state`, {
@@ -780,12 +829,84 @@ describe("reader state across devices and tabs", () => {
     },
   );
 
+  it("shows a new delivery in place of the end message after scrolling past the last article", async () => {
+    const sample = seedReaderBacklog(database, "End of queue", 3);
+    const page = await context.newPage();
+    try {
+      const connected = page.waitForResponse(/\/api\/refresh\/events/);
+      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      await connected;
+      await page.getByText("End of queue 0002", { exact: true }).waitFor();
+      await bottom(page);
+      await expect.poll(async () => (await anchor(page)).id).toBeUndefined();
+
+      await deliverArticle(sample, "Just arrived");
+      const row = page.locator(".virtual-article-row").filter({ hasText: "Just arrived" });
+      const id = await row.getAttribute("data-article-id");
+      await expect.poll(async () => (await anchor(page)).id).toBe(id);
+      expect(database.articles.getArticle(1, Number(id))?.isRead).toBe(false);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps every loaded article through repeated deliveries in a single grouped feed", async () => {
+    const sample = seedReaderBacklog(database, "Daily editions", 105);
+    const device = await otherDevice();
+    const page = await openFeed(device, sample.feed.id);
+    try {
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      await page.locator(".mode-grouped .article-list-title").first().waitFor();
+      await expectLoadedCount(page, 100);
+      await deliverArticle(sample, "Morning edition");
+      await expectLoadedCount(page, 101);
+      await deliverArticle(sample, "Evening edition");
+      await expectLoadedCount(page, 102);
+    } finally {
+      await device.close();
+    }
+  });
+
+  it("keeps the last turn of each feed when a Balanced delivery crosses a page boundary", async () => {
+    const folder = database.folders.createFolder(1, { name: "Two streams", ordering: "balanced" });
+    const feeds = ["Morning", "Evening"].map((title) => {
+      const sample = seedReaderBacklog(database, title, 60);
+      database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
+      return sample;
+    });
+    const query = { state: "unread", folderId: folder.id, limit: 100 } as const;
+    const initial = database.articles.listArticlePage(1, query);
+    const displaced = initial.articles[98];
+    const source = feeds.find((item) => item.feed.id === displaced?.feedId);
+    if (!source || !displaced) throw new Error("Missing feed at the page boundary");
+    const page = await context.newPage();
+    try {
+      const connected = page.waitForResponse(/\/api\/refresh\/events/);
+      await page.goto(`${origin}folders/${folder.id}/unread`);
+      await connected;
+      await expectLoadedCount(page, 100);
+      await deliverArticle(source, "Next edition");
+      await expectLoadedCount(page, 101);
+      expect(
+        (
+          await context.request.patch(`/api/articles/${displaced.id}/state`, {
+            data: { isRead: true },
+          })
+        ).ok(),
+      ).toBe(true);
+      await expectLoadedCount(page, 100);
+      await bottom(page);
+      await expectLoadedCount(page, 120);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps loaded unread articles when newer ones arrive in another delivery", async () => {
     const sample = seedReaderBacklog(database, "Pushed past the first page", 150);
+    const release = Promise.withResolvers<void>();
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
-    const queueLength = () =>
-      page.locator(".virtual-article-row").first().getAttribute("aria-setsize").then(Number);
     try {
       const connected = page.waitForResponse((response) =>
         response.url().includes("/api/refresh/events"),
@@ -796,26 +917,30 @@ describe("reader state across devices and tabs", () => {
         .first()
         .waitFor();
       await connected;
-      expect(await queueLength()).toBe(100);
+      await expectLoadedCount(page, 100);
 
+      const neighbor = database.articles.listArticlePage(1, {
+        feedId: sample.feed.id,
+        state: "unread",
+        limit: 100,
+      }).articles[98];
+      if (!neighbor) throw new Error("Missing penultimate article");
       database.feeds.updateFeed(1, sample.feed.id, { paused: false });
       database.feeds.completeSourceRefresh(sample.sourceId, {
         ...sample.refresh,
         parsed: {
           title: sample.feed.title,
           siteUrl: null,
-          articles: [
-            {
-              externalId: "newer-article",
-              title: "Newer delivered article",
-              url: "https://example.test/newer-delivered-article",
-              author: null,
-              publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
-              summary: "Delivered after the page loaded.",
-              imageUrl: null,
-              feedContentHtml: "<p>Delivered after the page loaded.</p>",
-            },
-          ],
+          articles: [1, 2].map((n) => ({
+            externalId: `newer-article-${n}`,
+            title: `Newer delivered article ${n}`,
+            url: null,
+            author: null,
+            publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
+            summary: "Delivered after the page loaded.",
+            imageUrl: null,
+            feedContentHtml: "<p>Delivered after the page loaded.</p>",
+          })),
         },
       });
       expect(
@@ -829,8 +954,42 @@ describe("reader state across devices and tabs", () => {
         .getByRole("heading", { name: "Pushed past the first page, renamed" })
         .first()
         .waitFor();
-      await expect.poll(queueLength).toBe(101);
+      await expectLoadedCount(page, 102);
+
+      // Both rows are still on screen and now also on the next server page.
+      // One save preceded the request. A read and another save happen in flight.
+      database.articles.updateArticleState(1, neighbor.id, { isSaved: true });
+      const delayed = Promise.withResolvers<void>();
+      await page.route(/\/api\/articles\?cursor=/, async (route) => {
+        const response = await route.fetch();
+        delayed.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      });
+      await bottom(page);
+      await delayed.promise;
+      const read = page.waitForResponse(`/api/articles/${neighbor.id}/state`);
+      await page
+        .getByRole("button", { name: `Mark ${neighbor.title} as read`, exact: true })
+        .click();
+      expect((await read).ok()).toBe(true);
+      const title = "Pushed past the first page 0099";
+      const save = page.getByRole("button", { name: `Save ${title}`, exact: true });
+      const saved = page.waitForResponse(/\/api\/articles\/\d+\/state$/);
+      await save.click();
+      expect((await saved).ok()).toBe(true);
+      release.resolve();
+      await expectLoadedCount(page, 152);
+      await page
+        .getByRole("button", { name: `Mark ${neighbor.title} as unread`, exact: true })
+        .waitFor();
+      for (const savedTitle of [title, neighbor.title]) {
+        await page
+          .getByRole("button", { name: `Remove ${savedTitle} from Saved`, exact: true })
+          .waitFor();
+      }
     } finally {
+      release.resolve();
       await page.close();
     }
   });

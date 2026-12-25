@@ -1,13 +1,16 @@
 import { changedCustomPromptIds } from "../../../shared/ai-prompts.js";
 import type { ReaderRoute } from "../../../shared/app-routes.js";
 import { folderBranchIds } from "../../../shared/folder-tree.js";
-import type {
-    AppSettings,
-    Article,
-    ArticleQuery,
-    ArticleState,
-    BootstrapData,
-    ReadingMode,
+import {
+    type AppSettings,
+    type Article,
+    type ArticleFilters,
+    type ArticlePage,
+    type ArticleQuery,
+    type ArticleState,
+    articleMatchesState,
+    type BootstrapData,
+    type ReadingMode,
 } from "../../../shared/types.js";
 
 const FILTER_RULE_NAME_TEXT_LIMIT = 72;
@@ -17,39 +20,34 @@ export interface ArticleSettingsInvalidation {
     invalidatedSummaryPromptIds: ReadonlySet<string | null>;
 }
 
-export interface AppendedArticles {
-    articles: Article[];
-    appended: Article[];
-}
-
-export interface ArticlePageBatch {
-    candidates: Article[];
-    nextCursor: string | null;
-}
-
-export function articleMatchesState(
-    article: Article,
+// Keep the open story and local edits. When the old order expired, only
+// remove missing rows within the part of the list we could refresh.
+export function retainReadingPosition(
+    current: Article[],
+    delivered: ReadonlyMap<number, Article>,
+    hasMore: boolean,
+    removedIds: number[] | undefined,
     state: ArticleState,
-): boolean {
-    if (state === "hidden") {
-        return Boolean(article.hiddenByRuleIds);
-    }
-    if (state === "unread") {
-        return !article.isRead;
-    }
-    if (state === "read") {
-        return article.isRead;
-    }
-    if (state === "saved") {
-        return article.isSaved;
-    }
-    return true;
+    activeId: number | null,
+) {
+    const removed = hasMore && removedIds && new Set(removedIds);
+    const through =
+        hasMore && !removed
+            ? current.findLastIndex(({ id }) => delivered.has(id))
+            : current.length;
+    return current.filter(
+        (article, index) =>
+            (removed ? !removed.has(article.id) : index > through) ||
+            delivered.has(article.id) ||
+            article.id === activeId ||
+            (state !== "hidden" && !articleMatchesState(article, state)),
+    );
 }
 
 export function appendUnseenArticles(
     articles: Article[],
     candidates: Article[],
-): AppendedArticles {
+) {
     const ids = new Set(articles.map((article) => article.id));
     const appended = candidates.filter((article) => {
         if (ids.has(article.id)) {
@@ -58,33 +56,30 @@ export function appendUnseenArticles(
         ids.add(article.id);
         return true;
     });
-    return {
-        articles: appended.length === 0 ? articles : [...articles, ...appended],
-        appended,
-    };
+    return appended.length ? [...articles, ...appended] : articles;
 }
+
+type ArticlePageBatch = Pick<ArticlePage, "articles" | "nextCursor">;
 
 export async function firstUnseenArticlePage(
     articles: Article[],
-    cursor: string,
-    loadPage: (cursor: string) => Promise<ArticlePageBatch | undefined>,
-): Promise<ArticlePageBatch & { appended: Article[] }> {
-    let nextCursor: string | null = cursor;
-    while (nextCursor) {
-        const page = await loadPage(nextCursor);
+    cursor: string | null,
+    loadPage: (cursor: string | null) => Promise<ArticlePageBatch | undefined>,
+): Promise<ArticlePageBatch> {
+    const seen = new Set(articles.map((article) => article.id));
+    let next = cursor;
+    for (;;) {
+        const page = await loadPage(next);
         if (!page) {
-            return { candidates: [], nextCursor, appended: [] };
+            return { articles: [], nextCursor: next };
         }
-        const appended = appendUnseenArticles(
-            articles,
-            page.candidates,
-        ).appended;
-        if (appended.length > 0 || page.nextCursor === null) {
-            return { ...page, appended };
+        // A refresh can put already visible rows on a later page.
+        const unseen = page.articles.filter(({ id }) => !seen.has(id));
+        if (!cursor || unseen.length || !page.nextCursor) {
+            return { articles: unseen, nextCursor: page.nextCursor };
         }
-        nextCursor = page.nextCursor;
+        next = page.nextCursor;
     }
-    return { candidates: [], nextCursor: null, appended: [] };
 }
 
 export function readerRouteForSelection(
@@ -118,31 +113,26 @@ export function readerPageQuery(
     route: ReaderRoute,
     mode: ReadingMode,
     anchor: number | null = null,
-) {
-    return articleQueryForReaderRoute(route, {
+): ArticleQuery {
+    return {
+        ...articleFiltersForReaderRoute(route),
         limit: 100,
         ...(mode === "grouped" ? { groupBy: "feed" } : {}),
         ...(anchor !== null ? { anchorId: anchor } : {}),
-    });
+    };
 }
 
-export function articleQueryForReaderRoute(
-    route: ReaderRoute,
-    options: Pick<
-        ArticleQuery,
-        "limit" | "cursor" | "anchorId" | "groupBy"
-    > = {},
-): ArticleQuery {
+export function articleFiltersForReaderRoute({
+    state,
+    scope,
+    scopeId,
+    search,
+}: ReaderRoute): ArticleFilters {
     return {
-        state: route.state,
-        ...(route.scope === "feed" && route.scopeId !== null
-            ? { feedId: route.scopeId }
-            : {}),
-        ...(route.scope === "folder" && route.scopeId !== null
-            ? { folderId: route.scopeId }
-            : {}),
-        ...(route.search ? { search: route.search } : {}),
-        ...options,
+        state,
+        ...(scope === "feed" && scopeId !== null && { feedId: scopeId }),
+        ...(scope === "folder" && scopeId !== null && { folderId: scopeId }),
+        ...(search && { search }),
     };
 }
 

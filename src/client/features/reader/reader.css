@@ -83,6 +83,11 @@
     min-height: calc(100cqh + 1px);
 }
 
+/* Keep Virtuoso's footer wrapper from scrolling past new arrivals. */
+.article-list div:has(> .virtual-article-footer.is-end) {
+    overflow-anchor: none;
+}
+
 .virtual-article-header {
     height: var(--space-16);
 }

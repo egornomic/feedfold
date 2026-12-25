@@ -44,7 +44,7 @@ export function readerFixture(path = "/articles/unread", count = 10) {
   const application = new ApplicationApi(services);
   const gates = new Map<
     ApiOperation,
-    { wait: Promise<void>; release: () => void; held: number; beforeRequest: boolean }
+    { wait: () => Promise<void>; release: () => void; beforeRequest: boolean }
   >();
   const failures: Error[] = [];
   const bridge: FeedfoldDesktopBridge = {
@@ -55,13 +55,11 @@ export function readerFixture(path = "/articles/unread", count = 10) {
       try {
         const gate = gates.get(request.operation);
         if (gate?.beforeRequest) {
-          gate.held += 1;
-          await gate.wait;
+          await gate.wait();
         }
         const value = await application.invoke(request);
         if (gate && !gate.beforeRequest) {
-          gate.held += 1;
-          await gate.wait;
+          await gate.wait();
         }
         return { ok: true, value };
       } catch (error) {
@@ -115,22 +113,24 @@ export function readerFixture(path = "/articles/unread", count = 10) {
     container,
     dom,
     hold(operation: ApiOperation, beforeRequest = false) {
-      let resolve = () => {};
-      let reject: (error: Error) => void = () => {};
+      const entered = Promise.withResolvers<void>();
+      const reply = Promise.withResolvers<void>();
       const gate = {
         beforeRequest,
         held: 0,
-        wait: new Promise<void>((done, fail) => {
-          resolve = done;
-          reject = fail;
-        }),
+        entered: entered.promise,
+        wait() {
+          gate.held += 1;
+          entered.resolve();
+          return reply.promise;
+        },
         release() {
           gates.delete(operation);
-          resolve();
+          reply.resolve();
         },
         fail() {
           gates.delete(operation);
-          reject(new ApplicationApiError(503, "The list is temporarily unavailable"));
+          reply.reject(new ApplicationApiError(503, "The list is temporarily unavailable"));
         },
       };
       gates.set(operation, gate);

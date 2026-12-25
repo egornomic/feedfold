@@ -611,8 +611,6 @@ describe("feed refresh and full-text extraction", () => {
     expect(firstPage.articles).toHaveLength(100);
     assert(firstPage.nextCursor !== null);
     const secondPage = database.articles.listArticlePage(TEST_USER_ID, {
-      state: "all",
-      limit: 100,
       cursor: firstPage.nextCursor,
     });
     expect(secondPage.articles).toHaveLength(25);
@@ -648,8 +646,6 @@ describe("feed refresh and full-text extraction", () => {
     expect(unreadAnchoredPage.articles[11]?.id).toBe(fullQueue[targetIndex + 1]?.id);
     assert(unreadAnchoredPage.nextCursor !== null);
     const unreadOlderPage = database.articles.listArticlePage(TEST_USER_ID, {
-      state: "unread",
-      limit: 20,
       cursor: unreadAnchoredPage.nextCursor,
     });
     expect(unreadOlderPage.articles.map((article) => article.id)).toEqual(

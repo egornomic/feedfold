@@ -379,6 +379,38 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     },
   );
 
+  it.skipIf(Boolean(desktopAppPath))(
+    "continues from the current article after other lists evict its reading order",
+    async () => {
+      const { feed } = seedReaderBacklog(database, "Long session", 102);
+      const page = await open("magazine");
+      try {
+        await page.goto(`${origin}feeds/${feed.id}/all`);
+        await page.locator(".article-open-button").first().waitFor();
+        // Another device opens enough queues to displace this one.
+        for (let n = 0; n < 20; n++) {
+          const other = await readerApi.get(
+            `/api/articles?feedId=${feed.id}&state=unread&limit=2&anchorId=${n + 1}`,
+          );
+          expect(other.ok()).toBe(true);
+        }
+        const expired = page.waitForResponse((response) => response.status() === 410);
+        await bottom(page);
+        await page.getByRole("button", { name: "Open Long session 0099", exact: true }).click();
+        await expired;
+        const heading = page.locator(".article-swipe-layer.is-active h2");
+        await heading.filter({ hasText: "0099" }).waitFor();
+        await page.keyboard.press("j");
+        await heading.filter({ hasText: "0100" }).waitFor();
+        await page.keyboard.press("k");
+        await heading.filter({ hasText: "0099" }).waitFor();
+        expect(await page.getByText(/Could not load more articles/).count()).toBe(0);
+      } finally {
+        await page.close();
+      }
+    },
+  );
+
   it.each(["pending", "complete", "unannounced", "left reader"] as const)(
     "continues reading new deliveries with a %s queue update",
     async (delivery) => {

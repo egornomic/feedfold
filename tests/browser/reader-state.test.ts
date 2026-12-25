@@ -173,9 +173,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       });
       const [response] = await Promise.all([
         desktopAppPath
-          ? readerApi.get(
-              `/api/articles?feedId=${sample.feed.id}&state=unread&cursor=${encodeURIComponent(nextCursor)}`,
-            )
+          ? readerApi.get(`/api/articles?cursor=${encodeURIComponent(nextCursor)}`)
           : page.waitForResponse((response) => response.url().includes("cursor=")),
         // Follow the end as the virtual list measures rows and appends the next page.
         expect
@@ -484,6 +482,32 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.close();
     }
   });
+
+  it("marks only the loaded articles as read after scrolling past a thousand", async () => {
+    const sample = seedReaderBacklog(database, "Long reading session", 1101);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      await page.getByRole("button", { name: "Open Long reading session 0000" }).waitFor();
+      const row = page.locator(".virtual-article-row").first();
+      for (let count = 200; count <= 1100; count += 100) {
+        await bottom(page);
+        await page.locator(`.virtual-article-row[aria-setsize="${count}"]`).first().waitFor();
+      }
+      await page.getByRole("button", { name: "Mark loaded articles as read", exact: true }).click();
+      await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(1);
+      expect(await row.getAttribute("aria-setsize")).toBe("1100");
+      const remaining = database.articles.listArticlePage(1, {
+        state: "unread",
+        feedId: sample.feed.id,
+      });
+      expect(remaining.articles.map((article) => article.title)).toEqual([
+        "Long reading session 1100",
+      ]);
+    } finally {
+      await page.close();
+    }
+  }, 20000);
 
   it("removes older articles from the unread queue after a bulk read without reloading", async () => {
     const sample = seedReaderBacklog(database, "Bulk read queue", 3);
