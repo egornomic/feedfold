@@ -93,6 +93,34 @@ describe("account-owned Saved", () => {
     expect(await saved()).toEqual(before);
   });
 
+  it("restores a paused RSS feed even if no reader yet owns its articles", async () => {
+    const { database, feed, request, stranger, articles } = await savedReader();
+    const paused = database.feeds.createFeed(stranger.user.id, {
+      feedUrl: feed.feedUrl,
+      paused: true,
+    });
+    expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);
+    for (const { id } of articles) {
+      expect((await request(`/api/articles/${id}/state`, "PATCH", { isSaved: false })).status).toBe(
+        200,
+      );
+    }
+    database.connection.exec(
+      await readFile(new URL("../../scripts/sanitize-youtube-backup.sql", import.meta.url), "utf8"),
+    );
+    const resumed = await request(
+      `/api/feeds/${paused.id}`,
+      "PATCH",
+      { paused: false },
+      stranger.token,
+    );
+    expect(await resumed.json()).toMatchObject({ totalCount: 2, unreadCount: 2 });
+    const page = await request("/api/articles?state=all", "GET", undefined, stranger.token);
+    expect(await page.json()).toMatchObject({
+      articles: articles.map(({ id }) => ({ id, isSaved: false })),
+    });
+  });
+
   it("keeps the full feed for a paused subscriber when another reader removes a save", async () => {
     const { database, stranger, feed, articles, request } = await savedReader();
     const paused = database.feeds.createFeed(stranger.user.id, {
