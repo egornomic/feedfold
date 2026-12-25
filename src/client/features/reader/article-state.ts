@@ -2,6 +2,7 @@ import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import type {
     Article,
     ArticlePage,
+    ArticleQuery,
     BootstrapData,
 } from "../../../shared/types.js";
 import { readerKeys, updateCachedArticleStates } from "../../api/query.js";
@@ -90,6 +91,31 @@ function applyChanges(
         });
     }
     updateCachedArticleStates(client, changes);
+    // Keep the open queue stable. Reopening a cached list that gained
+    // articles must start in server order, before pagination or grouping.
+    client.removeQueries({
+        queryKey: readerKeys.lists,
+        predicate: (query) => {
+            if (query.getObserversCount()) {
+                return false;
+            }
+            const { state, feedId } = query.queryKey[2] as ArticleQuery;
+            return counts.some(({ article, unreadDelta, savedDelta }) => {
+                if (
+                    feedId !== undefined &&
+                    article.feedId !== feedId &&
+                    !article.memberships?.some((link) => link.feedId === feedId)
+                ) {
+                    return false;
+                }
+                return (
+                    (state === "unread" && unreadDelta > 0) ||
+                    (state === "read" && unreadDelta < 0) ||
+                    (state === "saved" && savedDelta > 0)
+                );
+            });
+        },
+    });
     client.setQueryData<BootstrapData>(
         readerKeys.bootstrap,
         (bootstrap) => bootstrap && updateBootstrapCounts(bootstrap, counts),
