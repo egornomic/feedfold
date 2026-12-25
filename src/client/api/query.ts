@@ -1,7 +1,9 @@
 import {
+    hashKey,
     type InfiniteData,
     infiniteQueryOptions,
     QueryClient,
+    type QueryKey,
     queryOptions,
     replaceEqualDeep,
 } from "@tanstack/react-query";
@@ -119,6 +121,30 @@ export async function invalidateReader(
     await client.invalidateQueries({ queryKey: readerKeys.all });
 }
 
+// Changing part of a response must not make an old feed look freshly downloaded.
+export function patchReaderData<T>(
+    client: QueryClient,
+    key: QueryKey,
+    update: (current: T) => T,
+) {
+    const query = client.getQueryCache().get<T>(hashKey(key));
+    if (!query || query.state.data === undefined) {
+        return;
+    }
+    const data = update(query.state.data);
+    if (data === query.state.data) {
+        return;
+    }
+    if (query.state.fetchStatus === "fetching") {
+        // Keep the edit if a pending next-page download is cancelled.
+        client.setQueryData<T>(key, data, {
+            updatedAt: query.state.dataUpdatedAt,
+        });
+    } else {
+        query.setState({ data });
+    }
+}
+
 export function updateCachedArticleStates(
     client: QueryClient,
     changes: ReadonlyMap<number, Partial<Pick<Article, "isRead" | "isSaved">>>,
@@ -185,36 +211,23 @@ function updateCachedArticles(
             ? next
             : articles;
     };
-    const queue = client.getQueryData<Article[]>(readerKeys.queue);
-    if (queue) {
-        const next = updateArticles(queue);
-        if (next !== queue) {
-            client.setQueryData(readerKeys.queue, next);
-        }
-    }
-    for (const [key, data] of client.getQueriesData<InfiniteData<ArticlePage>>({
-        queryKey: readerKeys.lists,
-    })) {
-        if (!data) {
-            continue;
-        }
+    patchReaderData(client, readerKeys.queue, updateArticles);
+    const updatePages = (data: InfiniteData<ArticlePage>) => {
         const pages = data.pages.map((page) => {
             const articles = updateArticles(page.articles);
             return articles === page.articles ? page : { ...page, articles };
         });
-        if (pages.some((page, index) => page !== data.pages[index])) {
-            client.setQueryData(key, { ...data, pages });
-        }
+        return pages.some((page, index) => page !== data.pages[index])
+            ? { ...data, pages }
+            : data;
+    };
+    for (const { queryKey } of client
+        .getQueryCache()
+        .findAll({ queryKey: readerKeys.lists })) {
+        patchReaderData(client, queryKey, updatePages);
     }
     for (const id of detailIds) {
-        const article = client.getQueryData<Article>(readerKeys.article(id));
-        if (!article) {
-            continue;
-        }
-        const next = update(article);
-        if (next !== article) {
-            client.setQueryData(readerKeys.article(id), next);
-        }
+        patchReaderData(client, readerKeys.article(id), update);
     }
 }
 

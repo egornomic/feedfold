@@ -19,6 +19,7 @@ import {
     bootstrapQuery,
     counterMutationKey,
     invalidateReader,
+    patchReaderData,
     readerKeys,
     rulesQuery,
 } from "../../api/query.js";
@@ -209,11 +210,7 @@ export function useReaderData() {
                 const snapshot = { queryKey: readerKeys.bootstrap };
                 const interrupted = client.isFetching(snapshot) > 0;
                 void client.cancelQueries(snapshot);
-                client.setQueryData(
-                    readerKeys.bootstrap,
-                    (current: BootstrapData | undefined) =>
-                        current ? update(current) : current,
-                );
+                patchReaderData(client, readerKeys.bootstrap, update);
                 if (interrupted) {
                     void client.invalidateQueries(snapshot);
                 }
@@ -269,14 +266,6 @@ export function useReaderData() {
                         // A queued action starts from the preceding action's
                         // committed or restored state.
                         if (queued) {
-                            // Preserve a refresh requested by a different tab
-                            // before the next optimistic update clears it.
-                            if (
-                                client.getQueryState(readerKeys.bootstrap)
-                                    ?.isInvalidated
-                            ) {
-                                interrupted.push(readerKeys.bootstrap);
-                            }
                             rollback = optimistic?.();
                         }
                         return request();
