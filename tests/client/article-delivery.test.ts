@@ -82,18 +82,45 @@ function activeExpandedArticleTitle(container: HTMLElement): string | null {
 }
 
 describe("live article delivery", () => {
-  it.each(["first", "last"])(
-    "keeps the publisher's correction when an older article download finishes %s",
-    async (order) => {
+  it.each([
+    ["first", "feed"],
+    ["last", "feed"],
+    ["first", "full"],
+    ["last", "full"],
+  ])(
+    "keeps the publisher's correction when an older download finishes %s with %s text open",
+    async (order, view) => {
       const fixture = readerFixture("/articles/all", 1);
       const { container, database, feed } = fixture;
       const body = () =>
         container.querySelector(".article-swipe-layer.is-active .article-content")?.textContent;
       try {
+        if (view === "full") {
+          const [story] = database.articles.listArticlePage(1, { state: "all" }).articles;
+          if (!story) throw new Error("Missing story");
+          database.connection
+            .prepare("UPDATE articles SET url = ? WHERE id = ?")
+            .run("https://example.test/first", story.id);
+          database.extractions.requestExtraction(1, story.id);
+          database.extractions.markExtractionProcessing(story.id);
+          database.extractions.completeExtraction(story.id, {
+            contentHtml: "<p>Extracted article.</p>",
+            contentSource: "article",
+            status: "complete",
+            error: null,
+            imageUrl: null,
+          });
+        }
         await fixture.mount();
         await waitFor("story list", () => !!container.querySelector(".article-open-button"));
         await act(async () => openArticleButton(container, "Article 1").click());
         await waitFor("original article", () => body()?.includes("Full content 1") === true);
+        if (view === "full") {
+          await act(async () =>
+            container.querySelector<HTMLButtonElement>(".full-content-action")?.click(),
+          );
+          await waitFor("extracted article", () => body()?.includes("Extracted article.") === true);
+        }
         const detail = fixture.hold("article");
         const list = fixture.hold("articles", true);
         await act(async () => fixture.services.refreshService.notifyDataChanged(1));

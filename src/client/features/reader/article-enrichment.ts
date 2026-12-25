@@ -219,7 +219,6 @@ export function useArticleEnrichment({
                     .find((item) => item.id === article.id);
                 if (
                     !current ||
-                    fullContentVisibleIdsRef.current.has(article.id) ||
                     queue.fullContentLoadedIds.current.has(article.id)
                 ) {
                     return;
