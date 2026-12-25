@@ -196,12 +196,10 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     const articleEnrichment = useArticleEnrichment({
         bootstrap,
         queue,
-        route,
         dataResource,
         showToast,
     });
     const articleActions = useArticleActions({
-        loadFullArticle: articleEnrichment.loadFullArticle,
         queue,
         route,
         dataResource,

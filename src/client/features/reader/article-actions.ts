@@ -11,6 +11,7 @@ import { api, errorMessage } from "../../api/api";
 import {
     type ArticleStateChange,
     articleLibrary,
+    articleQuery,
     pendingArticleEdits,
     readerKeys,
 } from "../../api/query";
@@ -18,7 +19,6 @@ import { useRequestMutation } from "../../api/use-request-mutation";
 import type { AppRouteController } from "../../app/route";
 import { useReaderPreferences } from "../../app/session-state";
 import { copyText } from "../../platform/clipboard";
-import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
 import type { ReaderData } from "./reader-data";
 import {
@@ -27,7 +27,6 @@ import {
 } from "./reader-state";
 
 interface ArticleActionsOptions {
-    loadFullArticle: ArticleEnrichmentController["loadFullArticle"];
     queue: ArticleQueueController;
     route: AppRouteController;
     dataResource: ReaderData;
@@ -51,7 +50,6 @@ function markedReadMessage(count: number, showCounts: boolean) {
 }
 
 export function useArticleActions({
-    loadFullArticle,
     queue,
     route,
     dataResource,
@@ -120,10 +118,12 @@ export function useArticleActions({
                         article.id,
                         change,
                     );
-                    // The read or saved change is already visible. Only reuse
-                    // the body if no newer delivery or prompt edit superseded it.
+                    // The first read can supply a missing body. Later state
+                    // replies must never replace a newer extraction or summary.
+                    const cached = client.getQueryState(key);
                     if (
-                        !client.getQueryState(key)?.isInvalidated &&
+                        !cached?.data &&
+                        !cached?.isInvalidated &&
                         (!updated.aiSummary || settings() === before)
                     ) {
                         client.setQueryData(key, updated);
@@ -168,7 +168,6 @@ export function useArticleActions({
             // already prepared, only ask the server for a count.
             const detail = client.getQueryState(readerKeys.article(article.id));
             if (
-                queue.fullContentLoadedIds.current.has(article.id) ||
                 detail?.data !== undefined ||
                 detail?.fetchStatus === "fetching" ||
                 pending.size > 0
@@ -177,24 +176,15 @@ export function useArticleActions({
                     [article],
                     "Could not update the article",
                 );
-                void loadFullArticle(article, true);
+                // A queued write must not hold up the next story.
+                if (pending.size && !detail?.data) {
+                    void client.prefetchQuery(articleQuery(article.id));
+                }
             } else {
-                queue.openingArticleIds.current.add(article.id);
-                void changeArticleState(article, { isRead: true }).then(() => {
-                    queue.openingArticleIds.current.delete(article.id);
-                    // A failed read update must not prevent opening the article.
-                    void loadFullArticle(article, true);
-                });
+                void changeArticleState(article, { isRead: true });
             }
         },
-        [
-            changeArticleState,
-            markArticlesRead,
-            client,
-            loadFullArticle,
-            queue.fullContentLoadedIds,
-            queue.openingArticleIds,
-        ],
+        [changeArticleState, markArticlesRead, client],
     );
 
     // A second shortcut can arrive before an earlier change reaches the
@@ -242,9 +232,7 @@ export function useArticleActions({
                 );
             }
             openedArticleId.current = article.id;
-            if (article.isRead) {
-                void loadFullArticle(article, true);
-            } else {
+            if (!article.isRead) {
                 markOpenedArticleRead(article);
             }
             route.navigate(
@@ -253,7 +241,7 @@ export function useArticleActions({
                 index,
             );
         },
-        [markOpenedArticleRead, loadFullArticle, queue.getArticles, route],
+        [markOpenedArticleRead, queue.getArticles, route],
     );
 
     useEffect(() => {

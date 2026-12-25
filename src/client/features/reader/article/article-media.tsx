@@ -218,7 +218,23 @@ export function TelegramPostMedia({ article }: { article: Article }) {
     );
 }
 
-export function ArticleMediaPlayer({ article }: { article: Article }) {
+// Leaving a page must stop cross-origin playback immediately. Replace the
+// frame once on departure and keep the new player on the return trip.
+export function ArticleMediaPlayer({
+    article,
+    active,
+}: {
+    article: Article;
+    active: boolean;
+}) {
+    const [session, setSession] = useState({ active, key: 0 });
+    if (session.active !== active) {
+        setSession({ active, key: active ? session.key : session.key + 1 });
+    }
+    return <EmbeddedPlayer key={session.key} article={article} />;
+}
+
+function EmbeddedPlayer({ article }: { article: Article }) {
     const media = article.media;
     const [showPreview, setShowPreview] = useState(true);
     const [interactive, setInteractive] = useState(false);

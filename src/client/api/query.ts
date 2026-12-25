@@ -6,6 +6,7 @@ import {
     type QueryFilters,
     type QueryKey,
     queryOptions,
+    replaceEqualDeep,
     skipToken,
 } from "@tanstack/react-query";
 import {
@@ -41,6 +42,17 @@ export function createQueryClient() {
                 networkMode: "always",
             },
             mutations: { retry: false, networkMode: "always" },
+        },
+    });
+    // A background download can finish after extraction has already
+    // supplied a newer body. Compare revisions at the point of cache write.
+    client.setQueryDefaults(readerKeys.details, {
+        structuralSharing: (previous, next) => {
+            const cached = previous as Article | undefined;
+            const incoming = next as Article;
+            return cached && cached.contentRevision > incoming.contentRevision
+                ? cached
+                : replaceEqualDeep(cached, incoming);
         },
     });
     // The library lives until sign-out. Individual articles expire with their views.
@@ -369,14 +381,11 @@ export function invalidateArticleSummaries(
         article.aiSummary && promptIds.has(article.aiSummary.promptId)
             ? { ...article, aiSummary: null }
             : article;
-    patchReaderData<Article[]>(client, readerKeys.queue, (rows) =>
-        rows.map(clear),
-    );
     // A download that started before the settings change can include a
     // summary that the server discarded. Restart only those in progress.
     for (const { queryKey, state } of client
         .getQueryCache()
-        .findAll({ queryKey: ["reader", "article"] })) {
+        .findAll({ queryKey: readerKeys.details })) {
         const pending = state.fetchStatus === "fetching";
         const request = { queryKey, exact: true };
         if (pending) {

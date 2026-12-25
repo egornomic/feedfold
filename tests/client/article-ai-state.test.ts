@@ -143,7 +143,6 @@ describe("article AI state", () => {
           const enrichment = enrichmentModule.useArticleEnrichment({
             bootstrap,
             queue,
-            route,
             dataResource,
             showToast: () => {},
           });

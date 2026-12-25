@@ -491,18 +491,18 @@ describe("reader state", () => {
       summarizedArticle(3, "kept"),
     ];
     const client = new QueryClient();
-    client.setQueryData(readerKeys.queue, articles);
     for (const story of articles) client.setQueryData(readerKeys.article(story.id), story);
     const unchanged = articleSettingsInvalidation(previous, previous);
     expect(unchanged.resetTranslationState).toBe(false);
     invalidateArticleSummaries(client, unchanged.invalidatedSummaryPromptIds);
-    expect(client.getQueryData(readerKeys.queue)).toBe(articles);
+    for (const story of articles) {
+      expect(client.getQueryData(readerKeys.article(story.id))).toBe(story);
+    }
 
     invalidateArticleSummaries(client, invalidation.invalidatedSummaryPromptIds);
     const expected = articles.map((story) =>
       story.id === 3 ? story : { ...story, aiSummary: null },
     );
-    expect(client.getQueryData(readerKeys.queue)).toEqual(expected);
     for (const story of expected) {
       expect(client.getQueryData(readerKeys.article(story.id))).toEqual(story);
     }
