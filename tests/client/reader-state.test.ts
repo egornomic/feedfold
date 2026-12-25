@@ -1,15 +1,14 @@
 import { QueryClient } from "@tanstack/react-query";
 import { assert, describe, expect, it } from "vitest";
 import {
-  articleLibrary,
   articlePagesQuery,
+  articleStates,
   invalidateArticleSummaries,
   readerKeys,
 } from "../../src/client/api/query.js";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
 import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
 import {
-  appendUnseenArticles,
   articleSettingsInvalidation,
   filterRuleName,
   firstUnseenArticlePage,
@@ -17,6 +16,7 @@ import {
   readerRouteForSelection,
   readerScopeLabel,
   readerScopeUnreadCount,
+  reconcileArticles,
   refreshFeedIds,
   shouldAutoMarkRoutedArticleRead,
   updateBootstrapCounts,
@@ -202,6 +202,51 @@ describe("reader state", () => {
     expect(refreshFeedIds(data, null, 1)).toEqual([10, 11]);
   });
 
+  it("keeps the source article at its prior position when a rule hides it", () => {
+    const source = { ...article, id: 2 };
+    const { articles } = reconcileArticles(
+      [],
+      [
+        {
+          articles: [
+            { ...article, id: 1 },
+            { ...article, id: 3 },
+          ],
+          nextCursor: null,
+          anchorIndex: null,
+        },
+      ],
+      { state: "all" },
+      "replace",
+      { article: source, index: 1 },
+      (row) => row,
+    );
+    expect(articles.map((row) => row.id)).toEqual([1, 2, 3]);
+  });
+
+  it("keeps newer article content and refreshed read and saved flags on return from a rule", () => {
+    const client = new QueryClient();
+    const flags = articleStates(client);
+    const source = { ...article, contentRevision: 2, contentHtml: "<p>Full source article</p>" };
+    const refreshed = { ...article, contentRevision: 1, isRead: true, isSaved: true };
+    flags.change([refreshed]);
+    const { articles } = reconcileArticles(
+      [],
+      [{ articles: [refreshed], nextCursor: null, anchorIndex: null }],
+      { state: "all" },
+      "replace",
+      { article: source, index: 0 },
+      flags.current,
+    );
+    expect(articles[0]).toMatchObject({
+      id: source.id,
+      contentHtml: source.contentHtml,
+      isRead: true,
+      isSaved: true,
+    });
+    client.clear();
+  });
+
   it("adds newly delivered articles after the current reading sequence", () => {
     const current = [
       { ...article, id: 1, isRead: true },
@@ -210,9 +255,22 @@ describe("reader state", () => {
     ];
     const delivered = { ...article, id: 4 };
 
-    const result = appendUnseenArticles(current, [delivered, { ...article, id: 3 }, delivered]);
+    const { articles } = reconcileArticles(
+      current,
+      [
+        {
+          articles: [delivered, { ...article, id: 3 }, delivered],
+          nextCursor: null,
+          anchorIndex: null,
+        },
+      ],
+      { state: "unread" },
+      "refresh",
+      null,
+      (row) => row,
+    );
 
-    expect(result).toEqual([...current, delivered]);
+    expect(articles).toEqual([...current, delivered]);
   });
 
   it("updates stored read and saved state without replacing the active queue's content or order", () => {
@@ -234,7 +292,7 @@ describe("reader state", () => {
 
     const client = new QueryClient();
     client.setQueryData(readerKeys.queue, current);
-    articleLibrary(client).change(new Map(refreshed.map((row) => [row.id, row])));
+    articleStates(client).change(refreshed);
     const updated = client.getQueryData<Article[]>(readerKeys.queue) ?? [];
     expect(
       updated.map(({ id, title, isRead, isSaved }) => ({
@@ -366,8 +424,8 @@ describe("reader state", () => {
         pageParams: [null],
       });
 
-      const library = articleLibrary(client);
-      library.change(new Map(page.articles.map((row) => [row.id, row])));
+      const flags = articleStates(client);
+      flags.change(page.articles);
       const undo = updateReaderArticleStates(client, page.articles, { isRead: true });
       const pending = client.getQueryData<BootstrapData>(readerKeys.bootstrap);
       expect(pending?.counts.unread).toBe(0);
@@ -379,7 +437,7 @@ describe("reader state", () => {
       expect(client.getQueryData(readerKeys.bootstrap)).toEqual(database.bootstrap.getBootstrap(1));
       const detail = client.getQueryData<Article>(readerKeys.article(second.id));
       assert.isDefined(detail);
-      expect(library.current(detail)).toMatchObject({
+      expect(flags.current(detail)).toMatchObject({
         isRead: false,
         isSaved: true,
       });
@@ -430,8 +488,8 @@ describe("reader state", () => {
           pages: [database.articles.listArticlePage(1, { state: "all" })],
           pageParams: [null],
         });
-        const library = articleLibrary(client);
-        library.change(new Map([[stored.id, stored]]));
+        const flags = articleStates(client);
+        flags.change([stored]);
         const rollback = updateReaderArticleStates(client, [stored], { isRead });
         // Duplicate deliveries must not change counts a second time.
         updateReaderArticleStates(client, [stored], { isRead });
@@ -448,8 +506,8 @@ describe("reader state", () => {
           ?.articles[0];
         assert.isDefined(detail);
         assert.isDefined(row);
-        expect(library.current(detail).isRead).toBe(isRead);
-        expect(library.current(row).isRead).toBe(isRead);
+        expect(flags.current(detail).isRead).toBe(isRead);
+        expect(flags.current(row).isRead).toBe(isRead);
         // Undo the same transition locally and through the real database.
         rollback();
         database.articles.updateArticleState(1, stored.id, { isRead: stored.isRead });

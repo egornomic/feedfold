@@ -124,7 +124,7 @@ describe("reader query coordination", () => {
       await waitFor("newer save", () => detail.getCurrentResult().data?.isSaved === true);
       const current = detail.getCurrentResult().data;
       if (!current) throw new Error("Missing saved article");
-      expect(queries.articleLibrary(client).current(current)).toMatchObject({
+      expect(queries.articleStates(client).current(current)).toMatchObject({
         isSaved: true,
         aiSummary: null,
       });
@@ -150,9 +150,9 @@ describe("reader query coordination", () => {
 
       const [row] = (await list).pages[0]?.articles ?? [];
       if (!row) throw new Error("Missing list article");
-      const library = queries.articleLibrary(client);
-      expect(library.current(row).isSaved).toBe(true);
-      expect(library.current(detail).isSaved).toBe(true);
+      const flags = queries.articleStates(client);
+      expect(flags.current(row).isSaved).toBe(true);
+      expect(flags.current(detail).isSaved).toBe(true);
     } finally {
       slow.release();
       await fixture.close();
@@ -182,10 +182,10 @@ describe("reader query coordination", () => {
       client.removeQueries({ queryKey: list.queryKey, exact: true });
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      const library = queries.articleLibrary(client);
+      const flags = queries.articleStates(client);
       const returned = await client.fetchInfiniteQuery(all);
-      expect(returned.pages[0]?.articles.map(library.current)[0]?.isSaved).toBe(true);
-      expect(library.current(await client.fetchQuery(detail)).isSaved).toBe(true);
+      expect(returned.pages[0]?.articles.map(flags.current)[0]?.isSaved).toBe(true);
+      expect(flags.current(await client.fetchQuery(detail)).isSaved).toBe(true);
     } finally {
       await fixture.close();
     }
@@ -208,15 +208,15 @@ describe("reader query coordination", () => {
         await waitFor("next page request", () => delivery.held > 0);
         const change = { isRead: true, isSaved: true };
         fixture.database.articles.updateArticleState(1, first.id, change);
-        const library = fixture.queries.articleLibrary(fixture.client);
-        library.change(new Map([[first.id, change]]));
+        const flags = fixture.queries.articleStates(fixture.client);
+        flags.change([{ id: first.id, ...change }]);
         if (outcome === "is cancelled") {
           await fixture.client.cancelQueries({ queryKey: fixture.queries.readerKeys.lists });
         }
         delivery.release();
         const articles = (await next).data?.pages.flatMap((page) => page.articles);
         expect(articles).toHaveLength(outcome === "arrives" ? 3 : 2);
-        expect(articles?.map(library.current)[0]).toMatchObject({ id: first.id, ...change });
+        expect(articles?.map(flags.current)[0]).toMatchObject({ id: first.id, ...change });
 
         fixture.database.articles.updateArticleState(1, first.id, { isSaved: false });
         const refreshed = await pages.refetch();
@@ -276,7 +276,7 @@ describe("reader query coordination", () => {
       const expected = { id: story.id, isRead: true, isSaved: true };
       expect(database.articles.getArticle(1, story.id)).toMatchObject(expected);
       expect(
-        (await next).data?.pages[1]?.articles.map(queries.articleLibrary(client).current)[0],
+        (await next).data?.pages[1]?.articles.map(queries.articleStates(client).current)[0],
       ).toMatchObject(expected);
     } finally {
       list.destroy();
@@ -297,7 +297,7 @@ describe("reader query coordination", () => {
       const visible = () =>
         list
           .getCurrentResult()
-          .data?.pages[0]?.articles.map(queries.articleLibrary(client).current) ?? [];
+          .data?.pages[0]?.articles.map(queries.articleStates(client).current) ?? [];
       await waitFor("first two unread stories", () => visible().length === 2);
       const first = visible()[0];
       if (!first) throw new Error("Missing first story");

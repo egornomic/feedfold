@@ -10,8 +10,8 @@ import {
 import { api, errorMessage } from "../../api/api";
 import {
     type ArticleStateChange,
-    articleLibrary,
     articleQuery,
+    articleStates,
     pendingArticleEdits,
     readerKeys,
 } from "../../api/query";
@@ -196,7 +196,7 @@ export function useArticleActions({
     ) {
         const pending = pendingArticleEdits(client).get(article.id);
         const next = !(
-            pending?.[field] ?? articleLibrary(client).current(article)[field]
+            pending?.[field] ?? articleStates(client).current(article)[field]
         );
         void changeArticleState(article, { [field]: next }).then((saved) => {
             if (saved && notify) {
@@ -323,29 +323,20 @@ export function useArticleActions({
             if (direction === -1) {
                 return false;
             }
-            if (queue.nextCursor) {
-                const [next] = await queue.loadMoreArticles();
-                if (!next || route.current() !== currentRoute) {
-                    return false;
-                }
-                openArticle(next);
-                return true;
-            }
-            if (queue.loading || queue.loadingMore || !queue.queueReady) {
+            if (
+                !queue.nextCursor &&
+                (queue.loading || queue.loadingMore || !queue.queueReady)
+            ) {
                 return false;
             }
-            await queue.loadMoreArticles();
+            const next = await queue.loadMoreArticles();
             if (route.current() !== currentRoute) {
                 return false;
             }
-            const articles = queue.getArticles();
-            const next =
-                articles[
-                    articles.findIndex((article) => article.id === currentId) +
-                        1
-                ];
             if (next) {
                 openArticle(next);
+            } else if (queue.nextCursor) {
+                return false;
             } else {
                 route.navigate(
                     filter === "all" && route.readerRoute.state === "all"

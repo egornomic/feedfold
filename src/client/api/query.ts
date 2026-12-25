@@ -55,12 +55,12 @@ export function createQueryClient() {
                 : replaceEqualDeep(cached, incoming);
         },
     });
-    // The library lives until sign-out. Individual articles expire with their views.
+    // The flag store lives until sign-out. Individual articles expire with their views.
     client.setQueryDefaults(readerKeys.states, {
         queryFn: skipToken,
         gcTime: Infinity,
     });
-    // Several overlapping lists can expire together. Sweep the library once,
+    // Several overlapping lists can expire together. Discard unused flags once,
     // after their removal and any outstanding page downloads have finished.
     let expired = false;
     let cleanup: ReturnType<typeof setTimeout>;
@@ -73,7 +73,7 @@ export function createQueryClient() {
         cleanup = setTimeout(() => {
             if (!client.isFetching({ queryKey: readerKeys.lists })) {
                 expired = false;
-                client.getQueryData<ArticleLibrary>(readerKeys.states)?.prune();
+                client.getQueryData<ArticleStates>(readerKeys.states)?.prune();
             }
         }, 0);
     });
@@ -109,7 +109,7 @@ export const articleQuery = (
     queryOptions({
         queryKey: readerKeys.article(id),
         queryFn: ({ client, signal }) =>
-            articleLibrary(client).receive(signal, reader.article(id, signal)),
+            articleStates(client).receive(signal, reader.article(id, signal)),
     });
 export const xArticleMediaQuery = (articleId: number, postId: string) =>
     queryOptions({
@@ -146,14 +146,16 @@ export function pendingArticleEdits(client: QueryClient) {
     return edits;
 }
 
-interface ArticleStatus extends Pick<Article, "isRead" | "isSaved"> {
-    readVersion: number;
-    savedVersion: number;
+export type ArticleUpdate = { id: number } & ArticleStateChange;
+interface Flag {
+    value: boolean;
+    version: number;
 }
+type ArticleStatus = Partial<Record<keyof ArticleStateChange, Flag>>;
 
-// Each account has one set of read and saved flags. The queue is a projection
-// for display. Cached pages and prepared bodies are immutable server responses.
-class ArticleLibrary {
+// Cached pages and prepared bodies share the same read and saved flags.
+// Order responses by request start. Saving must not block an independent read.
+class ArticleStates {
     private readonly states = new Map<number, ArticleStatus>();
     private version = 0;
 
@@ -161,46 +163,58 @@ class ArticleLibrary {
 
     current = (article: Article): Article => {
         const state = this.states.get(article.id);
-        return !state ||
-            (state.isRead === article.isRead &&
-                state.isSaved === article.isSaved)
+        const isRead = state?.isRead?.value ?? article.isRead;
+        const isSaved = state?.isSaved?.value ?? article.isSaved;
+        return isRead === article.isRead && isSaved === article.isSaved
             ? article
-            : { ...article, isRead: state.isRead, isSaved: state.isSaved };
+            : { ...article, isRead, isSaved };
     };
 
-    // The two fields may be edited independently while a page is in flight.
-    // A response can populate only fields that were settled when it started.
     private merge(
-        id: number,
-        change: ArticleStateChange,
+        updates: readonly ArticleUpdate[],
         version: number,
-        pending?: ArticleStateChange,
+        pending?: ReadonlyMap<number, ArticleStateChange>,
     ) {
-        const current = this.states.get(id);
-        if (!current) {
-            if (change.isRead !== undefined && change.isSaved !== undefined) {
-                this.states.set(id, {
-                    isRead: change.isRead,
-                    isSaved: change.isSaved,
-                    readVersion: version,
-                    savedVersion: version,
-                });
+        for (const update of updates) {
+            const { id } = update;
+            const state = this.states.get(id) ?? {};
+            const editing = pending?.get(id);
+            for (const field of ["isRead", "isSaved"] as const) {
+                const value = update[field];
+                if (
+                    value !== undefined &&
+                    editing?.[field] === undefined &&
+                    version >= (state[field]?.version ?? 0)
+                ) {
+                    state[field] = { value, version };
+                }
             }
-            return;
+            this.states.set(id, state);
         }
-        for (const field of ["isRead", "isSaved"] as const) {
-            const value = change[field];
-            const stamp = field === "isRead" ? "readVersion" : "savedVersion";
-            if (
-                value === undefined ||
-                version < current[stamp] ||
-                pending?.[field] !== undefined
-            ) {
-                continue;
-            }
-            current[field] = value;
-            current[stamp] = version;
+    }
+
+    change(updates: readonly ArticleUpdate[]) {
+        this.merge(updates, ++this.version);
+        patchReaderData<Article[]>(this.client, readerKeys.queue, (rows) =>
+            rows.map(this.current),
+        );
+    }
+
+    async receive<T extends Article | ArticlePage>(
+        signal: AbortSignal,
+        response: Promise<T>,
+    ) {
+        const version = ++this.version;
+        const pending = pendingArticleEdits(this.client);
+        const result = await response;
+        if (!signal.aborted) {
+            this.merge(
+                "articles" in result ? result.articles : [result],
+                version,
+                pending,
+            );
         }
+        return result;
     }
 
     // Keep flags for the open queue and for every cached list or detail that
@@ -226,44 +240,15 @@ class ArticleLibrary {
             this.states.delete(id);
         }
     }
-
-    change(changes: ReadonlyMap<number, ArticleStateChange>) {
-        const version = ++this.version;
-        for (const [id, change] of changes) {
-            this.merge(id, change, version);
-        }
-        patchReaderData<Article[]>(this.client, readerKeys.queue, (rows) =>
-            rows.map(this.current),
-        );
-    }
-
-    async receive<T extends Article | ArticlePage>(
-        signal: AbortSignal,
-        response: Promise<T>,
-    ) {
-        const version = ++this.version;
-        const pending = pendingArticleEdits(this.client);
-        const result = await response;
-        if (signal.aborted) {
-            return result;
-        }
-        // The queue applies all pages together once the download finishes.
-        const data: Article | ArticlePage = result;
-        for (const article of "articles" in data ? data.articles : [data]) {
-            this.merge(article.id, article, version, pending.get(article.id));
-        }
-        return result;
-    }
 }
 
-export function articleLibrary(client: QueryClient) {
-    const current = client.getQueryData<ArticleLibrary>(readerKeys.states);
-    if (current) {
-        return current;
+export function articleStates(client: QueryClient) {
+    let flags = client.getQueryData<ArticleStates>(readerKeys.states);
+    if (!flags) {
+        flags = new ArticleStates(client);
+        client.setQueryData(readerKeys.states, flags);
     }
-    const library = new ArticleLibrary(client);
-    client.setQueryData(readerKeys.states, library);
-    return library;
+    return flags;
 }
 
 export const articlePagesQuery = (
@@ -282,7 +267,7 @@ export const articlePagesQuery = (
                 : previousSnapshot
                   ? { ...query, previousSnapshot }
                   : query;
-            return articleLibrary(client).receive(
+            return articleStates(client).receive(
                 signal,
                 reader.articles(request, signal),
             );
@@ -304,7 +289,7 @@ function patchOpenList(client: QueryClient, reason: ReaderDataInvalidation) {
     }
     const query = list.queryKey[2] as ArticleQuery;
     const { state } = query;
-    const library = articleLibrary(client);
+    const flags = articleStates(client);
     // Refetch if the change affects membership, or a previous local read
     // left room for another matching story in the loaded pages.
     if (
@@ -315,13 +300,13 @@ function patchOpenList(client: QueryClient, reason: ReaderDataInvalidation) {
         list.state.data.pages.some((page) =>
             page.articles.some(
                 (article) =>
-                    !articleMatchesState(library.current(article), state),
+                    !articleMatchesState(flags.current(article), state),
             ),
         )
     ) {
         return;
     }
-    library.change(new Map([[reason.id, reason.state]]));
+    flags.change([{ id: reason.id, ...reason.state }]);
     return list;
 }
 

@@ -6,7 +6,8 @@ import type {
 } from "../../../shared/types.js";
 import {
     type ArticleStateChange,
-    articleLibrary,
+    type ArticleUpdate,
+    articleStates,
     patchReaderData,
     readerKeys,
 } from "../../api/query.js";
@@ -25,34 +26,7 @@ export function belongsToFeed(
     );
 }
 
-function applyChanges(
-    client: QueryClient,
-    articles: readonly Article[],
-    changes: ReadonlyMap<number, ArticleStateChange>,
-) {
-    const library = articleLibrary(client);
-    const counts: ArticleCountChange[] = [];
-    const inverse = new Map<number, ArticleStateChange>();
-    for (const item of articles) {
-        const article = library.current(item);
-        const { id } = article;
-        const { isRead = article.isRead, isSaved = article.isSaved } =
-            changes.get(id) ?? {};
-        if (isRead === article.isRead && isSaved === article.isSaved) {
-            continue;
-        }
-        counts.push({
-            article,
-            unreadDelta: Number(article.isRead) - Number(isRead),
-            savedDelta: Number(isSaved) - Number(article.isSaved),
-        });
-        // Only undo fields that changed. A subsequent change to another field survives.
-        inverse.set(id, {
-            ...(isRead !== article.isRead && { isRead: article.isRead }),
-            ...(isSaved !== article.isSaved && { isSaved: article.isSaved }),
-        });
-    }
-    library.change(changes);
+function updateCounts(client: QueryClient, counts: ArticleCountChange[]) {
     // Keep the open queue stable. Reopening a cached list that gained
     // articles must start in server order, before pagination or grouping.
     client.removeQueries({
@@ -77,7 +51,6 @@ function applyChanges(
     patchReaderData<BootstrapData>(client, readerKeys.bootstrap, (bootstrap) =>
         updateBootstrapCounts(bootstrap, counts),
     );
-    return inverse;
 }
 
 export function updateReaderArticleStates(
@@ -85,12 +58,32 @@ export function updateReaderArticleStates(
     articles: readonly Article[],
     change: ArticleStateChange,
 ): () => void {
-    const inverse = applyChanges(
-        client,
-        articles,
-        new Map(articles.map(({ id }) => [id, change])),
-    );
+    const flags = articleStates(client);
+    function apply(updates: ArticleUpdate[]) {
+        const previous = articles.map(flags.current);
+        flags.change(updates);
+        const undo: ArticleUpdate[] = [];
+        const counts: ArticleCountChange[] = [];
+        for (const article of previous) {
+            const next = flags.current(article);
+            if (next === article) {
+                continue;
+            }
+            const unreadDelta = Number(article.isRead) - Number(next.isRead);
+            const savedDelta = Number(next.isSaved) - Number(article.isSaved);
+            counts.push({ article, unreadDelta, savedDelta });
+            // Only reverse changed fields. A save must survive a failed read.
+            undo.push({
+                id: article.id,
+                ...(unreadDelta && { isRead: article.isRead }),
+                ...(savedDelta && { isSaved: article.isSaved }),
+            });
+        }
+        updateCounts(client, counts);
+        return undo;
+    }
+    const undo = apply(articles.map(({ id }) => ({ id, ...change })));
     return () => {
-        applyChanges(client, articles, inverse);
+        apply(undo);
     };
 }
