@@ -175,6 +175,8 @@ export function AiSettingsSection({
                     ),
                 submitOrigin(event),
             );
+            setApiKey("");
+            setShowKey(false);
             try {
                 const updated = await mutateRequest(() =>
                     api.updateAiFeature("article_summary", {
@@ -183,14 +185,14 @@ export function AiSettingsSection({
                     }),
                 );
                 onAiSettings(updated);
-                setApiKey("");
-                setShowKey(false);
                 showToast(
                     `${provider.label} API key saved for summaries and translations`,
                 );
             } catch (caught) {
                 onAiSettings(keySettings);
-                throw caught;
+                setError(
+                    `${provider.label} API key saved. Could not save the model. ${errorMessage(caught)}`,
+                );
             }
         } catch (caught) {
             setError(errorMessage(caught));
