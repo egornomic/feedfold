@@ -135,28 +135,25 @@ const olderArticles = articleFilters.extend({
     confirmedCount: z.number().int().positive(),
 });
 
+const pageLimit = z.number().int().min(1).max(MAX_ARTICLE_PAGE_SIZE);
+const articleList = articleFilters.extend({
+    state: articleFilters.shape.state.default("unread"),
+    groupBy: z.literal("feed").exactOptional(),
+    limit: pageLimit.exactOptional(),
+    anchorId: resourceId.exactOptional(),
+    includeContent: z.boolean().exactOptional(),
+});
+const openList = articleList.extend({
+    previousSnapshot: z.uuid().exactOptional(),
+});
+const continuation = z.strictObject({
+    cursor: z.string(),
+    includeContent: articleList.shape.includeContent,
+});
 export const inputs = {
     url: z.object({ url: httpUrl }).strict(),
     articles: z
-        .union([
-            z.strictObject({
-                cursor: z.string(),
-                includeContent: z.boolean().exactOptional(),
-            }),
-            articleFilters.extend({
-                state: articleFilters.shape.state.default("unread"),
-                previousSnapshot: z.uuid().exactOptional(),
-                groupBy: z.literal("feed").exactOptional(),
-                limit: z
-                    .number()
-                    .int()
-                    .min(1)
-                    .max(MAX_ARTICLE_PAGE_SIZE)
-                    .exactOptional(),
-                anchorId: resourceId.exactOptional(),
-                includeContent: z.boolean().exactOptional(),
-            }),
-        ])
+        .union([continuation, openList])
         .refine(
             (request) =>
                 !("cursor" in request) ||
@@ -311,3 +308,8 @@ export type FeedUpdateInput = z.input<typeof inputs.updateFeed>;
 export type CustomPromptChange = z.input<typeof promptChange>;
 export type FolderInput = z.input<typeof inputs.createFolder>;
 export type RuleInput = z.input<typeof inputs.createRule>;
+export type ArticleFilters = z.output<typeof articleFilters>;
+export type ArticleQuery = z.output<typeof articleList>;
+export type ArticleListRequest = z.output<typeof openList>;
+export type ArticleContinuation = z.output<typeof continuation>;
+export type ArticlePageRequest = z.output<typeof inputs.articles>;

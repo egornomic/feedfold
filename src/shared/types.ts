@@ -1,3 +1,13 @@
+import type { ArticleFilters, ArticleQuery } from "./api/inputs.js";
+
+export type {
+    ArticleContinuation,
+    ArticleFilters,
+    ArticleListRequest,
+    ArticlePageRequest,
+    ArticleQuery,
+} from "./api/inputs.js";
+
 export type RegistrationMode = "closed" | "invite" | "open";
 
 export interface InvitationSummary {
@@ -414,36 +424,11 @@ export function articleMatchesState(
     return true;
 }
 
-export interface ArticleFilters {
-    state: ArticleState;
-    feedId?: number;
-    folderId?: number;
-    search?: string;
-}
-
-export interface ArticleQuery extends ArticleFilters {
-    groupBy?: "feed";
-    limit?: number;
-    anchorId?: number;
-    includeContent?: boolean;
-}
-
 export const MAX_ARTICLE_PAGE_SIZE = 500;
 
 export function articlePageSize({ limit = 200 }: ArticleQuery) {
     return Math.max(1, Math.min(limit, MAX_ARTICLE_PAGE_SIZE));
 }
-
-export interface ArticleListRequest extends ArticleQuery {
-    previousSnapshot?: string;
-}
-
-export interface ArticleContinuation {
-    cursor: string;
-    includeContent?: boolean;
-}
-
-export type ArticlePageRequest = ArticleListRequest | ArticleContinuation;
 
 export interface OlderArticleQuery extends ArticleFilters {
     olderThan: string;
