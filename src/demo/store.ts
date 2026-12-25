@@ -547,14 +547,18 @@ export class DemoStore {
         previewMarkRead: (request) => this.previewMarkRead(request),
         markRead: (request) => this.markRead(request),
         refresh: ({ feedIds }) => {
-            const activeFeeds = this.data.feeds.filter((feed) => !feed.paused);
-            return {
-                requested: feedIds
-                    ? activeFeeds.filter((feed) => feedIds.includes(feed.id))
-                          .length
-                    : activeFeeds.length,
-                refreshingFeedIds: [],
-            };
+            const active = this.data.feeds.filter(
+                (feed) =>
+                    !feed.paused && (!feedIds || feedIds.includes(feed.id)),
+            );
+            const now = new Date().toISOString();
+            for (const feed of active) {
+                feed.lastAttemptAt = now;
+                if (!feed.lastErrorKind && !feed.deliveryError) {
+                    feed.lastSuccessAt = now;
+                }
+            }
+            return { requested: active.length, refreshingFeedIds: [] };
         },
         discoverFeed: ({ url }) => {
             const title = titleFromUrl(url);

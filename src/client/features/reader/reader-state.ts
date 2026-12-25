@@ -224,7 +224,10 @@ export function refreshFeedIds(
     const folderIds = folderBranchIds(folderId, bootstrap.folders);
     return bootstrap.feeds
         .filter(
-            (feed) => feed.folderId !== null && folderIds.has(feed.folderId),
+            (feed) =>
+                !feed.paused &&
+                feed.folderId !== null &&
+                folderIds.has(feed.folderId),
         )
         .map((feed) => feed.id);
 }

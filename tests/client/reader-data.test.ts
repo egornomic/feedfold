@@ -277,10 +277,7 @@ describe("reader query coordination", () => {
       );
       let settled = false;
       await act(async () => {
-        const refresh = await fixture.current.data.beginRefresh(
-          [fixture.feed.id],
-          [fixture.feed.id],
-        );
+        const refresh = await fixture.current.data.beginRefresh([fixture.feed.id]);
         void refresh.settled.then(() => {
           settled = true;
         });
@@ -302,6 +299,68 @@ describe("reader query coordination", () => {
     }
   });
 
+  it("releases the reader if the refresh was accepted but its result cannot be confirmed", async () => {
+    const fixture = await dataFixture();
+    try {
+      await fixture.mount();
+      await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
+      const reply = fixture.hold("refresh");
+      const refresh = fixture.current.data.beginRefresh([fixture.feed.id]);
+      await waitFor("accepted request", () => reply.held > 0);
+      await act(async () => fixture.services.refreshService.waitForIdle());
+      fixture.database.connection.exec("ALTER TABLE folders RENAME TO unavailable_folders");
+      try {
+        await act(async () => {
+          reply.release();
+          const { result, settled } = await refresh;
+          expect(result.requested).toBe(1);
+          await expect(settled).resolves.toEqual({ kind: "unconfirmed" });
+        });
+        expect(fixture.titles).toEqual(["Article 1"]);
+      } finally {
+        fixture.database.connection.exec("ALTER TABLE unavailable_folders RENAME TO folders");
+      }
+      await act(async () => fixture.current.data.reload());
+      await waitFor("recovery", () => fixture.current.bootstrap.isSuccess);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("counts only feeds that actually refreshed and leaves paused feeds alone", async () => {
+    const fixture = await dataFixture();
+    const { database, feed } = fixture;
+    const deferred = database.feeds.createFeed(1, {
+      title: "Publisher asked to wait",
+      feedUrl: "https://example.test/deferred.xml",
+    });
+    database.feeds.createFeed(1, {
+      title: "Paused",
+      feedUrl: "https://example.test/paused.xml",
+      paused: true,
+    });
+    database.connection
+      .prepare("UPDATE feed_sources SET publisher_not_before = ?")
+      .run(new Date(Date.now() + 60_000).toISOString());
+    try {
+      await fixture.mount();
+      await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
+      const reply = fixture.hold("refresh");
+      const refresh = fixture.current.data.beginRefresh();
+      await waitFor("accepted request", () => reply.held > 0);
+      await act(async () => fixture.deliver("Delivered story"));
+      await act(async () => {
+        reply.release();
+        const { result, settled } = await refresh;
+        expect(result.refreshingFeedIds).toEqual([feed.id, deferred.id]);
+        await expect(settled).resolves.toEqual({ kind: "finished", refreshed: 1, total: 2 });
+      });
+      await waitFor("new story", () => fixture.titles.includes("Delivered story"));
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("reports a rejected refresh without discarding the readable snapshot", async () => {
     const fixture = await dataFixture();
     try {
@@ -309,9 +368,9 @@ describe("reader query coordination", () => {
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       fixture.database.connection.exec("ALTER TABLE feeds RENAME TO unavailable_feeds");
       await act(async () => {
-        await expect(
-          fixture.current.data.beginRefresh([fixture.feed.id], [fixture.feed.id]),
-        ).rejects.toThrow("no such table: feeds");
+        await expect(fixture.current.data.beginRefresh([fixture.feed.id])).rejects.toThrow(
+          "no such table: feeds",
+        );
       });
       expect(fixture.current.bootstrap.data?.counts.unread).toBe(1);
       expect(fixture.titles).toEqual(["Article 1"]);

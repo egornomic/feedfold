@@ -63,6 +63,17 @@ describe("static demo data", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("records a refresh only for selected active subscriptions", () => {
+    const store = new DemoStore(DEMO_NOW);
+    store.invoke("updateFeed", { id: 2, input: { paused: true } });
+    const before = new Map(store.bootstrap().feeds.map((feed) => [feed.id, feed.lastSuccessAt]));
+    expect(store.invoke("refresh", { feedIds: [1, 2] }).requested).toBe(1);
+    const updated = store
+      .bootstrap()
+      .feeds.filter((feed) => feed.lastSuccessAt !== before.get(feed.id));
+    expect(updated.map((feed) => feed.id)).toEqual([1]);
+  });
+
   it("keeps reader filters and counts in sync with article actions", () => {
     const store = new DemoStore(DEMO_NOW);
 

@@ -204,6 +204,8 @@ describe("reader state", () => {
     expect(refreshFeedIds(data, 12, 1)).toEqual([12]);
     expect(refreshFeedIds(data, null, 1)).toEqual([10, 11]);
     expect(refreshFeedIds(data, null, null)).toBeUndefined();
+    data.feeds.push({ ...feed(14, 2, "Paused"), paused: true });
+    expect(refreshFeedIds(data, null, 1)).toEqual([10, 11]);
   });
 
   it("adds newly delivered articles after the current reading sequence", () => {
