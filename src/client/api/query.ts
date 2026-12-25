@@ -43,6 +43,11 @@ export function createQueryClient() {
             mutations: { retry: false, networkMode: "always" },
         },
     });
+    // The library lives until sign-out. Individual articles expire with their views.
+    client.setQueryDefaults(readerKeys.states, {
+        queryFn: skipToken,
+        gcTime: Infinity,
+    });
     // Several overlapping lists can expire together. Sweep the library once,
     // after their removal and any outstanding page downloads have finished.
     let expired = false;
@@ -238,13 +243,6 @@ class ArticleLibrary {
         return result;
     }
 }
-
-export const libraryQuery = (client: QueryClient) =>
-    queryOptions<ArticleLibrary>({
-        queryKey: readerKeys.states,
-        queryFn: skipToken,
-        initialData: () => new ArticleLibrary(client),
-    });
 
 export function articleLibrary(client: QueryClient) {
     const current = client.getQueryData<ArticleLibrary>(readerKeys.states);

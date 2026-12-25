@@ -12,30 +12,18 @@ export function articlesWithContextReturn(
     if (!returnTarget) {
         return articles;
     }
-    const nextArticles = [...articles];
-
-    const currentIndex = nextArticles.findIndex(
-        (article) => article.id === returnTarget.article.id,
-    );
-    if (currentIndex === -1) {
-        nextArticles.splice(
-            Math.min(returnTarget.index, nextArticles.length),
-            0,
-            returnTarget.article,
-        );
-        return nextArticles;
+    const { article, index } = returnTarget;
+    const position = articles.findIndex((row) => row.id === article.id);
+    const current = articles[position];
+    if (!current) {
+        return articles.toSpliced(index, 0, article);
     }
-
-    const currentArticle = nextArticles[currentIndex];
-    if (
-        currentArticle &&
-        currentArticle.contentRevision <= returnTarget.article.contentRevision
-    ) {
-        nextArticles[currentIndex] = {
-            ...returnTarget.article,
-            isRead: currentArticle.isRead,
-            isSaved: currentArticle.isSaved,
-        };
+    if (current.contentRevision > article.contentRevision) {
+        return articles;
     }
-    return nextArticles;
+    return articles.with(position, {
+        ...article,
+        isRead: current.isRead,
+        isSaved: current.isSaved,
+    });
 }

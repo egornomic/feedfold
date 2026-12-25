@@ -10,10 +10,10 @@ import { destinations, jumpResults } from "../../src/client/features/navigation/
 import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
 import {
   appendUnseenArticles,
-  articleQueryForReaderRoute,
   articleSettingsInvalidation,
   filterRuleName,
   firstUnseenArticlePage,
+  readerPageQuery,
   readerRouteForSelection,
   readerScopeLabel,
   readerScopeUnreadCount,
@@ -181,13 +181,7 @@ describe("reader state", () => {
       state: "saved",
       search: "design systems",
     });
-    expect(
-      articleQueryForReaderRoute(route, {
-        limit: 20,
-        includeContent: true,
-        anchorId: 7,
-      }),
-    ).toEqual({
+    expect(readerPageQuery(route, "expanded", 7)).toEqual({
       state: "saved",
       folderId: 2,
       search: "design systems",
@@ -219,11 +213,7 @@ describe("reader state", () => {
 
     const result = appendUnseenArticles(current, [delivered, { ...article, id: 3 }, delivered]);
 
-    expect(result.articles.map(({ id }) => id)).toEqual([1, 2, 3, 4]);
-    expect(result.appended.map(({ id }) => id)).toEqual([4]);
-    expect(result.articles.findIndex(({ id }) => id === 2)).toBe(1);
-    expect(result.articles.slice(2).map(({ id }) => id)).toEqual([3, 4]);
-    expect(result.articles[1]).toMatchObject({ id: 2, isRead: true, isSaved: true });
+    expect(result).toEqual([...current, delivered]);
   });
 
   it("updates stored read and saved state without replacing the active queue's content or order", () => {

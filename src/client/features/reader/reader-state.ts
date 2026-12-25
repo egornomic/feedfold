@@ -4,6 +4,7 @@ import { folderBranchIds } from "../../../shared/folder-tree.js";
 import {
     type AppSettings,
     type Article,
+    type ArticleFilters,
     type ArticlePage,
     type ArticleQuery,
     type ArticleState,
@@ -55,10 +56,7 @@ export function appendUnseenArticles(
         ids.add(article.id);
         return true;
     });
-    return {
-        articles: appended.length === 0 ? articles : [...articles, ...appended],
-        appended,
-    };
+    return appended.length ? [...articles, ...appended] : articles;
 }
 
 type ArticlePageBatch = Pick<ArticlePage, "articles" | "nextCursor">;
@@ -115,32 +113,27 @@ export function readerPageQuery(
     route: ReaderRoute,
     mode: ReadingMode,
     anchor: number | null = null,
-) {
-    return articleQueryForReaderRoute(route, {
+): ArticleQuery {
+    return {
+        ...articleFiltersForReaderRoute(route),
         limit: mode === "expanded" ? 20 : 100,
         includeContent: mode === "expanded",
         ...(mode === "grouped" ? { groupBy: "feed" } : {}),
         ...(anchor !== null ? { anchorId: anchor } : {}),
-    });
+    };
 }
 
-export function articleQueryForReaderRoute(
-    route: ReaderRoute,
-    options: Pick<
-        ArticleQuery,
-        "limit" | "includeContent" | "anchorId" | "groupBy"
-    > = {},
-): ArticleQuery {
+export function articleFiltersForReaderRoute({
+    state,
+    scope,
+    scopeId,
+    search,
+}: ReaderRoute): ArticleFilters {
     return {
-        state: route.state,
-        ...(route.scope === "feed" && route.scopeId !== null
-            ? { feedId: route.scopeId }
-            : {}),
-        ...(route.scope === "folder" && route.scopeId !== null
-            ? { folderId: route.scopeId }
-            : {}),
-        ...(route.search ? { search: route.search } : {}),
-        ...options,
+        state,
+        ...(scope === "feed" && scopeId !== null && { feedId: scopeId }),
+        ...(scope === "folder" && scopeId !== null && { folderId: scopeId }),
+        ...(search && { search }),
     };
 }
 

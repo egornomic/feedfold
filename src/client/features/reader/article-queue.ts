@@ -19,7 +19,6 @@ import {
     articlePagesQuery,
     articleQuery,
     expiredArticlePage,
-    libraryQuery,
     readerKeys,
 } from "../../api/query";
 import type { AppRouteController } from "../../app/route";
@@ -103,9 +102,7 @@ export function useArticleQueue({
         // The queue already reuses unchanged rows and prepared bodies.
         structuralSharing: false,
     });
-    const { data: library = articleLibrary(client) } = useQuery(
-        libraryQuery(client),
-    );
+    const library = articleLibrary(client);
     const getArticles = useCallback(
         () => client.getQueryData<Article[]>(readerKeys.queue) ?? [],
         [client],
@@ -315,15 +312,19 @@ export function useArticleQueue({
         const live = sameQueue && !reconcile;
         // A grouped delivery replaces whole pairs in feed order. Keep locally
         // marked rows in place while they still belong to the delivered pair.
-        const visibleIds =
-            grouped && live
-                ? new Set(current.map((article) => article.id))
-                : null;
+        const visibleIds = grouped && live ? new Set<number>() : null;
+        const prepared = new Map<number, Article>();
+        for (const article of current) {
+            visibleIds?.add(article.id);
+            if (fullContentLoadedIds.current.has(article.id)) {
+                prepared.set(article.id, article);
+            }
+        }
         // A snapshot contains each article once. Use live flags for the
         // filter, including for a list opened from the cache.
         const { state } = route.readerRoute;
         const delivered = new Map<number, Article>();
-        const matchingCandidates: Article[] = [];
+        let next: Article[] = [];
         for (const page of pages.data.pages) {
             for (const row of page.articles) {
                 const article = library.current(row);
@@ -332,7 +333,7 @@ export function useArticleQueue({
                     visibleIds?.has(article.id) ||
                     articleMatchesState(article, state)
                 ) {
-                    matchingCandidates.push(article);
+                    next.push(prepared.get(article.id) ?? article);
                 }
             }
         }
@@ -341,24 +342,16 @@ export function useArticleQueue({
             grouped &&
             !sameQueue &&
             anchor === null &&
-            matchingCandidates.length < delivered.size
+            next.length < delivered.size
         ) {
             void refetchPages({ cancelRefetch: false });
         }
-        const prepared = new Map(
-            current
-                .filter((article) =>
-                    fullContentLoadedIds.current.has(article.id),
-                )
-                .map((article) => [article.id, article]),
-        );
         // A grouped delivery or an explicit change takes the server order.
         // Otherwise new stories join the end of the current reading sequence.
         const keepOrder =
             !grouped &&
             !reconcile &&
             (sameQueue || (route.routedArticleId !== null && anchor === null));
-        let next: Article[];
         if (keepOrder) {
             const retained = live
                 ? retainReadingPosition(
@@ -372,11 +365,7 @@ export function useArticleQueue({
                           : activeArticleId,
                   )
                 : current;
-            next = appendUnseenArticles(retained, matchingCandidates).articles;
-        } else {
-            next = matchingCandidates.map(
-                (article) => prepared.get(article.id) ?? article,
-            );
+            next = appendUnseenArticles(retained, next);
         }
         next = articlesWithContextReturn(next, returnTarget);
         if (detail.data && route.routedArticleId === detail.data.id) {
@@ -389,31 +378,25 @@ export function useArticleQueue({
         }
         // A corrected story keeps its place. Only reuse a body if it is
         // still current, including when returning from another route.
+        const ready = new Set<number>();
         next = next.map((row) => {
             const fresh = delivered.get(row.id);
-            if (!fresh) {
-                return library.current(row);
+            const article =
+                fresh && fresh.contentRevision > row.contentRevision
+                    ? fresh
+                    : library.current(row);
+            if (
+                readingMode === "expanded" ||
+                prepared.get(article.id)?.contentRevision ===
+                    article.contentRevision ||
+                (article.id === detail.data?.id &&
+                    detail.data.contentRevision === article.contentRevision)
+            ) {
+                ready.add(article.id);
             }
-            if (fresh.contentRevision > row.contentRevision) {
-                return fresh;
-            }
-            return withSubscription(library.current(row), fresh);
+            return fresh ? withSubscription(article, fresh) : article;
         });
-        // A returning feed can contain fresh summaries for previously opened
-        // articles. Only the bodies carried into this queue are ready to show.
-        fullContentLoadedIds.current = new Set(
-            next
-                .filter(
-                    (article) =>
-                        readingMode === "expanded" ||
-                        prepared.get(article.id)?.contentRevision ===
-                            article.contentRevision ||
-                        (article.id === detail.data?.id &&
-                            detail.data.contentRevision ===
-                                article.contentRevision),
-                )
-                .map((article) => article.id),
-        );
+        fullContentLoadedIds.current = ready;
         applied.current = {
             key: requestKey,
             data: pages.data,
@@ -537,7 +520,7 @@ export function useArticleQueue({
             if (latestRequestKey.current !== requestKey) {
                 return [];
             }
-            setArticles(appendUnseenArticles(getArticles(), appended).articles);
+            setArticles(appendUnseenArticles(getArticles(), appended));
             return appended;
         } catch (error) {
             showToast(`Could not load more articles: ${errorMessage(error)}`);

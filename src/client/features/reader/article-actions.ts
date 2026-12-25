@@ -23,7 +23,7 @@ import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
 import type { ReaderData } from "./reader-data";
 import {
-    articleQueryForReaderRoute,
+    articleFiltersForReaderRoute,
     shouldAutoMarkRoutedArticleRead,
 } from "./reader-state";
 
@@ -140,6 +140,29 @@ export function useArticleActions({
         [changeArticlesState, client],
     );
 
+    // Both scrolling and the toolbar select unread rows from the same queue.
+    // Keep that selection fixed and let each batch roll back independently.
+    const markArticlesRead = useCallback(
+        async (
+            articles: Article[],
+            failureMessage = "Could not mark articles as read",
+        ) => {
+            for (let i = 0; i < articles.length; i += MARK_READ_BATCH_SIZE) {
+                const marked = await changeArticlesState(
+                    articles.slice(i, i + MARK_READ_BATCH_SIZE),
+                    { isRead: true },
+                    (articleIds) => api.markRead({ articleIds }),
+                    failureMessage,
+                );
+                if (!marked) {
+                    return false;
+                }
+            }
+            return true;
+        },
+        [changeArticlesState],
+    );
+
     const markOpenedArticleRead = useCallback(
         (article: Article) => {
             const pending = pendingArticleEdits(client);
@@ -155,10 +178,8 @@ export function useArticleActions({
                 detail?.fetchStatus === "fetching" ||
                 pending.size > 0
             ) {
-                void changeArticlesState(
+                void markArticlesRead(
                     [article],
-                    { isRead: true },
-                    (ids) => api.markRead({ articleIds: ids }),
                     "Could not update the article",
                 );
                 void loadFullArticle(article, true);
@@ -173,7 +194,7 @@ export function useArticleActions({
         },
         [
             changeArticleState,
-            changeArticlesState,
+            markArticlesRead,
             client,
             loadFullArticle,
             queue.fullContentLoadedIds,
@@ -416,36 +437,6 @@ export function useArticleActions({
         [showToast],
     );
 
-    const markArticleBatchRead = useCallback(
-        async (candidates: Article[]): Promise<boolean> => {
-            const unique = new Map<number, Article>();
-            for (const article of candidates) {
-                if (!article.isRead) {
-                    unique.set(article.id, article);
-                }
-            }
-            const unreadArticles = [...unique.values()];
-            // Use the selection at click time. Each batch can roll back independently.
-            for (
-                let start = 0;
-                start < unreadArticles.length;
-                start += MARK_READ_BATCH_SIZE
-            ) {
-                const marked = await changeArticlesState(
-                    unreadArticles.slice(start, start + MARK_READ_BATCH_SIZE),
-                    { isRead: true },
-                    (ids) => api.markRead({ articleIds: ids }),
-                    "Could not mark articles as read",
-                );
-                if (!marked) {
-                    return false;
-                }
-            }
-            return true;
-        },
-        [changeArticlesState],
-    );
-
     const markVisibleRead = useCallback(async () => {
         const unreadArticles = queue.articles.filter(
             (article) => !article.isRead,
@@ -454,15 +445,15 @@ export function useArticleActions({
             showToast("This view has no unread articles.");
             return;
         }
-        if (await markArticleBatchRead(unreadArticles)) {
+        if (await markArticlesRead(unreadArticles)) {
             showToast(markedReadMessage(unreadArticles.length, showCounts));
         }
-    }, [markArticleBatchRead, queue.articles, showCounts, showToast]);
+    }, [markArticlesRead, queue.articles, showCounts, showToast]);
 
     const markOlderArticlesRead = useCallback(
         async (days: MarkReadAgeDays) => {
             try {
-                const filters = articleQueryForReaderRoute(route.readerRoute);
+                const filters = articleFiltersForReaderRoute(route.readerRoute);
                 await mutateRequest(async () => {
                     const noMatchesMessage = "No matching unread articles";
                     const { count, olderThan } = await api.previewMarkRead({
@@ -523,7 +514,7 @@ export function useArticleActions({
         moveArticle,
         copyArticleUrl,
         openArticleSource,
-        markPassedArticlesRead: markArticleBatchRead,
+        markPassedArticlesRead: markArticlesRead,
         markVisibleRead,
         markOlderArticlesRead,
     };
