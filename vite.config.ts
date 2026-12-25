@@ -109,7 +109,7 @@ function katexFonts(): Plugin {
                         Object.entries(katexRanges[name])
                             .map(([part, range]) =>
                                 face
-                                    .replace("{", `{unicode-range:${range};`)
+                                    .replaceAll("{", `{unicode-range:${range};`)
                                     .replace(
                                         source,
                                         `/src/client/fonts/${name}-${part}.woff2?no-inline`,
