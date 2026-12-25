@@ -9,6 +9,7 @@ import {
     useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { preloadMathFonts } from "../../../fonts/preload.js";
 import { PassageToggle } from "../../../ui/passage-fold.js";
 import { CopyCodeButton } from "./code-block.js";
 import { type Footnote, FootnotePreview, linkFootnotes } from "./footnotes.js";
@@ -105,6 +106,18 @@ export const ArticleHtml = memo(function ArticleHtml({
         // Set image loading before the browser starts fetching a long post.
         const template = document.createElement("template");
         template.innerHTML = sanitizedHtml;
+        // Use the first letter of each italic run to select its script. Symbols
+        // can belong to several ranges, so let layout choose their font.
+        const italic = Array.from(
+            template.content.querySelectorAll("em, i, cite, var, dfn"),
+            (element) => element.textContent.match(/[\p{Letter}0-9]/u)?.[0],
+        ).join("");
+        if (italic) {
+            void document.fonts?.load(
+                'italic 1em "IBM Plex Sans Variable"',
+                italic,
+            );
+        }
         const container = containerRef.current;
         if (!container) {
             return;
@@ -222,9 +235,11 @@ export const ArticleHtml = memo(function ArticleHtml({
                 },
             },
         );
-        if (!mathText.nextNode()) {
+        const first = mathText.nextNode();
+        if (!first?.textContent) {
             return;
         }
+        preloadMathFonts(first.textContent);
         let active = true;
         void Promise.all([
             import("katex/contrib/auto-render"),
