@@ -1,8 +1,9 @@
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { inputs } from "../../../shared/api/inputs.js";
+import type { ApiInput } from "../../../shared/api/operations.js";
 import type { ApplicationService } from "../../application-service.js";
 import { QuotaExceededError } from "../../quota.js";
 import type { XMediaService } from "../../x-media.js";
@@ -14,12 +15,17 @@ export async function articleRoutes(
     app: FastifyInstance,
     {
         articles,
+        notifyReaders,
         application,
         ai,
         xMedia,
         userId,
     }: {
         articles: ArticleRepository;
+        notifyReaders: (
+            request: FastifyRequest,
+            change?: ApiInput<"updateArticleState">,
+        ) => void;
         application: ApplicationService;
         ai: AiService;
         xMedia: XMediaService;
@@ -178,7 +184,17 @@ export async function articleRoutes(
         const { id } = idParams.parse(request.params);
         const body = inputs.updateArticleState.parse(request.body);
         const article = articles.updateArticleState(userId(request), id, body);
-        return article ?? missing(reply, "Article");
+        if (!article) {
+            return missing(reply, "Article");
+        }
+        // Publish state changes in commit order, before sending the article body.
+        notifyReaders(
+            request,
+            article.feedId === null && !article.isSaved
+                ? undefined
+                : { id, state: body },
+        );
+        return article;
     });
 
     app.post("/api/articles/mark-read/preview", async (request) => {
@@ -188,7 +204,16 @@ export async function articleRoutes(
 
     app.post("/api/articles/mark-read", async (request) => {
         const body = inputs.markRead.parse(request.body);
-        return { updated: articles.markArticlesRead(userId(request), body) };
+        const updated = articles.markArticlesRead(userId(request), body);
+        const id =
+            "articleIds" in body && body.articleIds.length === 1
+                ? body.articleIds[0]
+                : undefined;
+        notifyReaders(
+            request,
+            id && updated ? { id, state: { isRead: true } } : undefined,
+        );
+        return { updated };
     });
 
     app.post("/api/articles/:id/extract", async (request) => {

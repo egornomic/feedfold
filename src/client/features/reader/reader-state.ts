@@ -1,13 +1,15 @@
 import { changedCustomPromptIds } from "../../../shared/ai-prompts.js";
 import type { ReaderRoute } from "../../../shared/app-routes.js";
 import { folderBranchIds } from "../../../shared/folder-tree.js";
-import type {
-    AppSettings,
-    Article,
-    ArticleQuery,
-    ArticleState,
-    BootstrapData,
-    ReadingMode,
+import {
+    type AppSettings,
+    type Article,
+    type ArticlePage,
+    type ArticleQuery,
+    type ArticleState,
+    articleMatchesState,
+    type BootstrapData,
+    type ReadingMode,
 } from "../../../shared/types.js";
 
 const FILTER_RULE_NAME_TEXT_LIMIT = 72;
@@ -17,39 +19,31 @@ export interface ArticleSettingsInvalidation {
     invalidatedSummaryPromptIds: ReadonlySet<string | null>;
 }
 
-export interface AppendedArticles {
-    articles: Article[];
-    appended: Article[];
-}
-
-export interface ArticlePageBatch {
-    candidates: Article[];
-    nextCursor: string | null;
-}
-
-export function articleMatchesState(
-    article: Article,
+// A delivery can push stories past the loaded window. Only remove a
+// missing row within that window, and keep the open story and local edits.
+export function retainReadingPosition(
+    current: Article[],
+    delivered: ReadonlyMap<number, Article>,
+    hasMore: boolean,
     state: ArticleState,
-): boolean {
-    if (state === "hidden") {
-        return Boolean(article.hiddenByRuleIds);
-    }
-    if (state === "unread") {
-        return !article.isRead;
-    }
-    if (state === "read") {
-        return article.isRead;
-    }
-    if (state === "saved") {
-        return article.isSaved;
-    }
-    return true;
+    activeId: number | null,
+) {
+    const through = hasMore
+        ? current.findLastIndex(({ id }) => delivered.has(id))
+        : current.length;
+    return current.filter(
+        (article, index) =>
+            index > through ||
+            delivered.has(article.id) ||
+            article.id === activeId ||
+            (state !== "hidden" && !articleMatchesState(article, state)),
+    );
 }
 
 export function appendUnseenArticles(
     articles: Article[],
     candidates: Article[],
-): AppendedArticles {
+) {
     const ids = new Set(articles.map((article) => article.id));
     const appended = candidates.filter((article) => {
         if (ids.has(article.id)) {
@@ -64,27 +58,27 @@ export function appendUnseenArticles(
     };
 }
 
+type ArticlePageBatch = Pick<ArticlePage, "articles" | "nextCursor">;
+
 export async function firstUnseenArticlePage(
     articles: Article[],
-    cursor: string,
-    loadPage: (cursor: string) => Promise<ArticlePageBatch | undefined>,
-): Promise<ArticlePageBatch & { appended: Article[] }> {
-    let nextCursor: string | null = cursor;
-    while (nextCursor) {
-        const page = await loadPage(nextCursor);
+    cursor: string | null,
+    loadPage: (cursor: string | null) => Promise<ArticlePageBatch | undefined>,
+): Promise<ArticlePageBatch> {
+    const seen = new Set(articles.map((article) => article.id));
+    let next = cursor;
+    for (;;) {
+        const page = await loadPage(next);
         if (!page) {
-            return { candidates: [], nextCursor, appended: [] };
+            return { articles: [], nextCursor: next };
         }
-        const appended = appendUnseenArticles(
-            articles,
-            page.candidates,
-        ).appended;
-        if (appended.length > 0 || page.nextCursor === null) {
-            return { ...page, appended };
+        // A refresh can put already visible rows on a later page.
+        const unseen = page.articles.filter(({ id }) => !seen.has(id));
+        if (!cursor || unseen.length || !page.nextCursor) {
+            return { articles: unseen, nextCursor: page.nextCursor };
         }
-        nextCursor = page.nextCursor;
+        next = page.nextCursor;
     }
-    return { candidates: [], nextCursor: null, appended: [] };
 }
 
 export function readerRouteForSelection(
@@ -131,7 +125,7 @@ export function articleQueryForReaderRoute(
     route: ReaderRoute,
     options: Pick<
         ArticleQuery,
-        "limit" | "includeContent" | "cursor" | "anchorId" | "groupBy"
+        "limit" | "includeContent" | "anchorId" | "groupBy"
     > = {},
 ): ArticleQuery {
     return {

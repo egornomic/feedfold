@@ -1,271 +1,186 @@
-import { z } from "zod";
-import type { ArticleStream } from "./article-ordering.js";
-import type { ArticleQuery, SortDirection } from "./types.js";
+import { orderedArticleIds, type ReadingOrder } from "./article-ordering.js";
+import {
+    type ArticleContinuation,
+    type ArticlePageRequest,
+    type ArticleQuery,
+    articlePageSize,
+    MAX_ARTICLE_PAGE_SIZE,
+} from "./types.js";
 
-interface ArticlePosition {
-    id: number;
-    sortAt: number;
+const IDLE_MS = 2 * 60 * 60 * 1000;
+const MAX_PER_ACCOUNT = 16;
+const MAX_SNAPSHOTS = 512;
+const MAX_BYTES = 64 * 1024 * 1024;
+
+interface Snapshot {
+    userId: number;
+    query: ArticleQuery;
+    ids: Float64Array;
+    lastUsed: number;
 }
 
-export interface QueueEntry extends ArticlePosition {
-    feedId: number | null;
-    order: ArticleStream;
-    contentBytes?: number | undefined;
-}
+export class SnapshotExpired extends Error {
+    readonly code = "snapshot_expired";
 
-type Boundary = ArticlePosition & { consumed: number; group: number };
-type Cursor = Map<number, Boundary>;
-
-// Use numeric group IDs and millisecond timestamps to keep 300 groups within
-// the request URL limit. Zero is the root, negative IDs identify feed streams.
-const boundaries = z.array(
-    z.tuple([
-        z.int(),
-        z.int(),
-        z.int(),
-        z.int().positive(),
-        z.int().positive(),
-    ]),
-);
-
-function decodeCursor<T>(value: string, schema: z.ZodType<T>): T | null {
-    try {
-        return schema.parse(
-            JSON.parse(atob(value.replaceAll("-", "+").replaceAll("_", "/"))),
-        );
-    } catch {
-        return null;
+    constructor() {
+        super("This article page has expired. Reload the list.");
     }
 }
 
-function encodeCursor(rows: unknown): string {
-    return btoa(JSON.stringify(rows))
-        .replaceAll("+", "-")
-        .replaceAll("/", "_")
-        .replace(/=+$/, "");
+interface PageEntry {
+    id: number;
+    contentBytes?: number;
 }
 
-function newest(a: ArticlePosition, b: ArticlePosition) {
-    return b.sortAt - a.sortAt || b.id - a.id;
-}
+type Select<T> = (query: ArticleQuery, ids: number[]) => T[];
 
-function oldest(a: ArticlePosition, b: ArticlePosition) {
-    return -newest(a, b);
-}
-
-function pageWindow<T extends QueueEntry>(
-    ranked: Ranked<T>[],
-    query: ArticleQuery,
+// Read from the live library in page-sized batches. Yield an empty slot
+// for a lost match so the cursor advances past it and the page fills up.
+function* pageEntries<T extends PageEntry>(
+    ids: Float64Array,
+    start: number,
     limit: number,
+    query: ArticleQuery,
+    select: Select<T>,
 ) {
-    const findAnchor = query.anchorId !== undefined && !query.cursor;
-    const anchor = findAnchor
-        ? ranked.findIndex(({ entry }) => entry.id === query.anchorId)
-        : -1;
-    const start = Math.max(0, anchor - Math.floor(limit / 2));
-    // Stop after a complete post so large newsletters do not hold up the
-    // first screen. Keep the requested window around a linked article.
-    let end = start + limit;
-    if (query.includeContent && !findAnchor) {
-        let bytes = 0;
-        for (let index = start; index < Math.min(end, ranked.length); index++) {
-            bytes += ranked[index]?.entry.contentBytes ?? 0;
-            if (bytes >= 128 * 1024 && index > start) {
-                end = index + 1;
+    let offset = start;
+    while (offset < ids.length) {
+        // If a rule or unsubscribe emptied the page, scan ahead in bulk.
+        const size = offset === start ? limit : MAX_ARTICLE_PAGE_SIZE;
+        const batch = Array.from(ids.subarray(offset, offset + size));
+        offset += batch.length;
+        const matches = new Map(
+            select(query, batch).map((entry) => [entry.id, entry]),
+        );
+        for (const id of batch) {
+            yield matches.get(id);
+        }
+    }
+}
+
+export class ArticleSnapshots {
+    private readonly snapshots = new Map<string, Snapshot>();
+    private bytes = 0;
+
+    private remove(key: string, snapshot: Snapshot) {
+        this.snapshots.delete(key);
+        this.bytes -= snapshot.ids.byteLength;
+    }
+
+    prune() {
+        const cutoff = Date.now() - IDLE_MS;
+        for (const [key, snapshot] of this.snapshots) {
+            if (snapshot.lastUsed > cutoff) {
                 break;
             }
+            this.remove(key, snapshot);
         }
     }
-    return {
-        end,
-        entries: ranked.slice(start, end).map(({ entry }) => entry),
-        anchorIndex: anchor < 0 ? null : anchor - start,
-    };
-}
 
-// A feed can drop out of Unread or expose older articles between requests.
-// Remember the feeds already shown and, for a split pair, its second article.
-const feedCursor = z.tuple([z.int().positive().nullable(), z.array(z.int())]);
-
-function groupedPage<T extends QueueEntry>(
-    entries: T[],
-    query: ArticleQuery,
-    limit: number,
-    direction: SortDirection,
-) {
-    const cursor = query.cursor
-        ? decodeCursor(query.cursor, feedCursor)
-        : ([null, []] as const);
-    if (!cursor) {
-        return null;
-    }
-    const [pendingId, previous] = cursor;
-    const seen = new Set(previous);
-    // A detached save has no subscription to open for its older articles.
-    const feedKey = ({ entry }: Ranked<T>) => entry.feedId ?? -entry.id;
-    const groups = new Map<number, Ranked<T>[]>();
-    const ranked: Ranked<T>[] = [];
-    // The first appearance of each feed in the reading order sets its position.
-    for (const item of rankEntries(entries, direction)) {
-        const key = feedKey(item);
-        if (item.entry.id === pendingId) {
-            ranked.push(item);
-        } else if (!seen.has(key)) {
-            const group = groups.get(key);
-            if (!group) {
-                groups.set(key, [item]);
-            } else if (group.length < 2) {
-                group.push(item);
-            } else if (!query.cursor && item.entry.id === query.anchorId) {
-                group[1] = item;
-            }
-        }
-    }
-    for (const group of groups.values()) {
-        ranked.push(...group);
-    }
-    const { end, ...page } = pageWindow(ranked, query, limit);
-    const next = ranked[end];
-    if (next) {
-        for (const item of ranked.slice(0, end)) {
-            seen.add(feedKey(item));
-        }
-    }
-    return {
-        ...page,
-        nextCursor: next
-            ? encodeCursor([
-                  seen.has(feedKey(next)) ? next.entry.id : null,
-                  [...seen],
-              ])
-            : null,
-    };
-}
-
-interface Ranked<T> {
-    entry: T;
-    streamRound: number;
-    round: number;
-}
-
-function comparePriority(
-    a: QueueEntry,
-    b: QueueEntry,
-    direction: SortDirection,
-) {
-    const compare = direction === "oldest" ? oldest : newest;
-    const date =
-        direction === "oldest" ? a.sortAt - b.sortAt : b.sortAt - a.sortAt;
-    return date + b.order.bonus - a.order.bonus || compare(a, b);
-}
-
-function rankEntries<T extends QueueEntry>(
-    entries: T[],
-    direction: SortDirection,
-    cursor: Cursor = new Map(),
-    limit = Infinity,
-) {
-    // Include streams that have disappeared from Unread since the last page.
-    const consumed = new Map<number, number>();
-    for (const boundary of cursor.values()) {
-        consumed.set(
-            boundary.group,
-            (consumed.get(boundary.group) ?? 0) + boundary.consumed,
+    private store(userId: number, query: ArticleQuery, ids: Float64Array) {
+        const owned = [...this.snapshots].filter(
+            ([, item]) => item.userId === userId,
         );
-    }
-    const groups = new Map<number, Ranked<T>[]>();
-    for (const [stream, items] of Map.groupBy(
-        entries,
-        (entry) => entry.order.stream,
-    )) {
-        const boundary = cursor.get(stream);
-        const order = items[0]?.order;
-        if (!order) {
-            continue;
+        if (owned.length >= MAX_PER_ACCOUNT && owned[0]) {
+            this.remove(...owned[0]);
         }
-        const group = groups.get(order.group) ?? [];
-        groups.set(order.group, group);
-        const compare = order.direction === "oldest" ? oldest : newest;
-        let streamRound = boundary?.consumed ?? 0;
-        for (const entry of items.sort(compare)) {
-            if (boundary && compare(entry, boundary) <= 0) {
+        for (const [key, snapshot] of this.snapshots) {
+            if (
+                this.bytes + ids.byteLength <= MAX_BYTES &&
+                this.snapshots.size < MAX_SNAPSHOTS
+            ) {
+                break;
+            }
+            this.remove(key, snapshot);
+        }
+        const key = crypto.randomUUID();
+        this.snapshots.set(key, { userId, query, ids, lastUsed: Date.now() });
+        this.bytes += ids.byteLength;
+        return key;
+    }
+
+    private resume(
+        userId: number,
+        { cursor, includeContent }: ArticleContinuation,
+    ) {
+        const key = cursor.slice(0, 36);
+        const snapshot = this.snapshots.get(key);
+        const start = Number.parseInt(cursor.slice(37), 16);
+        if (
+            !snapshot ||
+            snapshot.userId !== userId ||
+            start >= snapshot.ids.length
+        ) {
+            throw new SnapshotExpired();
+        }
+        snapshot.lastUsed = Date.now();
+        this.snapshots.delete(key);
+        this.snapshots.set(key, snapshot);
+        return {
+            key,
+            start,
+            anchorIndex: null,
+            query:
+                includeContent === undefined
+                    ? snapshot.query
+                    : { ...snapshot.query, includeContent },
+            ids: snapshot.ids,
+        };
+    }
+
+    page<T extends PageEntry>(
+        userId: number,
+        request: ArticlePageRequest,
+        order: (query: ArticleQuery) => ReadingOrder,
+        select: Select<T>,
+    ) {
+        this.prune();
+        const { key, start, anchorIndex, query, ids } =
+            "cursor" in request
+                ? this.resume(userId, request)
+                : {
+                      key: null,
+                      query: request,
+                      ...orderedArticleIds(
+                          order(request),
+                          request,
+                          (filters, id) => select(filters, [id]).length > 0,
+                      ),
+                  };
+        const { anchorId, ...filters } = query;
+        const limit = articlePageSize(query);
+        const entries: T[] = [];
+        let end = start;
+        let bytes = 0;
+        for (const entry of pageEntries(ids, start, limit, query, select)) {
+            end++;
+            if (!entry) {
                 continue;
             }
-            group.push({ entry, streamRound: streamRound++, round: 0 });
-            if (streamRound > (boundary?.consumed ?? 0) + limit) {
+            entries.push(entry);
+            bytes += entry.contentBytes ?? 0;
+            // Keep the full window around a direct link. Otherwise stop
+            // after a complete post once the content budget is reached.
+            if (
+                entries.length >= limit ||
+                (query.includeContent &&
+                    anchorId === undefined &&
+                    entries.length >= 2 &&
+                    bytes >= 128 * 1024)
+            ) {
                 break;
             }
         }
-    }
-    const ranked: Ranked<T>[] = [];
-    for (const [id, group] of groups) {
-        group.sort(
-            (a, b) =>
-                a.streamRound - b.streamRound ||
-                comparePriority(a.entry, b.entry, a.entry.order.groupDirection),
-        );
-        let round = consumed.get(id) ?? 0;
-        for (const item of group) {
-            item.round = round++;
-            ranked.push(item);
+        let nextCursor = null;
+        if (end < ids.length) {
+            const reference = key ?? this.store(userId, filters, ids);
+            nextCursor = `${reference}.${end.toString(16).padStart(8, "0")}`;
         }
+        return {
+            query,
+            entries,
+            nextCursor,
+            anchorIndex,
+        };
     }
-    return ranked.sort(
-        (a, b) =>
-            a.round - b.round || comparePriority(a.entry, b.entry, direction),
-    );
-}
-
-export function articlePage<T extends QueueEntry>(
-    entries: T[],
-    query: ArticleQuery,
-    direction: SortDirection,
-) {
-    const limit = Math.max(1, Math.min(query.limit ?? 200, 500));
-    if (query.groupBy === "feed" && query.feedId === undefined) {
-        return groupedPage(entries, query, limit, direction);
-    }
-    const rows = query.cursor ? decodeCursor(query.cursor, boundaries) : [];
-    if (!rows) {
-        return null;
-    }
-    const cursor: Cursor = new Map(
-        rows.map(([stream, group, sortAt, id, consumed]) => [
-            stream,
-            { group, sortAt, id, consumed },
-        ]),
-    );
-    const findAnchor = query.anchorId !== undefined && !query.cursor;
-    const ranked = rankEntries(
-        entries,
-        direction,
-        cursor,
-        findAnchor ? Infinity : limit,
-    );
-    const { end, ...page } = pageWindow(ranked, query, limit);
-    const more = end < ranked.length;
-    if (more) {
-        for (const { entry, streamRound } of ranked.slice(0, end)) {
-            cursor.set(entry.order.stream, {
-                group: entry.order.group,
-                sortAt: entry.sortAt,
-                id: entry.id,
-                consumed: streamRound + 1,
-            });
-        }
-    }
-    return {
-        ...page,
-        nextCursor: more
-            ? encodeCursor(
-                  Array.from(cursor, ([stream, item]) => [
-                      stream,
-                      item.group,
-                      item.sortAt,
-                      item.id,
-                      item.consumed,
-                  ]),
-              )
-            : null,
-    };
 }

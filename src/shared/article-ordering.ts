@@ -1,17 +1,18 @@
-import type {
-    AppSettings,
-    ArticleOrdering,
-    Feed,
-    Folder,
-    SortDirection,
+import {
+    type AppSettings,
+    type ArticleOrdering,
+    type ArticleQuery,
+    articlePageSize,
+    type Feed,
+    type Folder,
+    type SortDirection,
 } from "./types.js";
 
 type Preferences = Pick<AppSettings, "ordering" | "sortDirection">;
 export type FolderOrder = Pick<Folder, "id" | "parentId" | keyof Preferences>;
 type FeedOrder = Pick<Feed, "id" | "folderId" | "sortDirection">;
 
-// A stream has one date direction and one pagination boundary. Streams
-// take turns inside a group, then groups take turns across the whole queue.
+// Streams take turns inside a folder, then folders take turns across the queue.
 export interface ArticleStream {
     group: number;
     stream: number;
@@ -116,4 +117,137 @@ export function articleOrdering(
         streams.set(feed.id, order);
         return order;
     };
+}
+
+interface QueueEntry {
+    id: number;
+    feedId: number | null;
+    sortAt: number;
+    order: ArticleStream;
+}
+
+function newest(a: QueueEntry, b: QueueEntry) {
+    return b.sortAt - a.sortAt || b.id - a.id;
+}
+
+function oldest(a: QueueEntry, b: QueueEntry) {
+    return -newest(a, b);
+}
+
+function priority(a: QueueEntry, b: QueueEntry, direction: SortDirection) {
+    const date =
+        direction === "oldest" ? a.sortAt - b.sortAt : b.sortAt - a.sortAt;
+    return (
+        date + b.order.bonus - a.order.bonus ||
+        (direction === "oldest" ? oldest : newest)(a, b)
+    );
+}
+
+// A stream takes one turn per round. Each folder then takes one turn
+// across the library. Nothing needs to know where a page will end.
+function interleave(streams: QueueEntry[][], direction: SortDirection) {
+    if (streams.length === 1) {
+        return streams[0] ?? [];
+    }
+    const result: QueueEntry[] = [];
+    let active = streams;
+    for (let round = 0; active.length; round++) {
+        const turn: QueueEntry[] = [];
+        active = active.filter((stream) => {
+            const entry = stream[round];
+            if (entry) {
+                turn.push(entry);
+            }
+            return stream.length > round + 1;
+        });
+        turn.sort((a, b) => priority(a, b, direction));
+        for (const item of turn) {
+            result.push(item);
+        }
+    }
+    return result;
+}
+
+function readingOrder(entries: QueueEntry[], direction: SortDirection) {
+    const groups = Map.groupBy(entries, (entry) => entry.order.group);
+    const queues: QueueEntry[][] = [];
+    for (const group of groups.values()) {
+        const streams = Map.groupBy(group, (entry) => entry.order.stream);
+        for (const stream of streams.values()) {
+            stream.sort(
+                stream[0]?.order.direction === "oldest" ? oldest : newest,
+            );
+        }
+        queues.push(
+            interleave(
+                [...streams.values()],
+                group[0]?.order.groupDirection ?? direction,
+            ),
+        );
+    }
+    return interleave(queues, direction);
+}
+
+// Detached saves have no subscription in which to see more.
+function feedKey(entry: QueueEntry) {
+    return entry.feedId ?? -entry.id;
+}
+
+function headlines(entries: QueueEntry[], anchorId?: number) {
+    const pairs = new Map<number, QueueEntry[]>();
+    for (const entry of entries) {
+        const key = feedKey(entry);
+        const pair = pairs.get(key);
+        if (!pair) {
+            pairs.set(key, [entry]);
+        } else if (pair.length < 2 || entry.id === anchorId) {
+            pair[1] = entry;
+        }
+    }
+    return [...pairs.values()].flat();
+}
+
+export interface ReadingOrder {
+    entries: QueueEntry[];
+    direction: SortDirection;
+}
+
+export function orderedArticleIds(
+    { entries, direction }: ReadingOrder,
+    query: ArticleQuery,
+    matches: (filter: ArticleQuery, id: number) => boolean,
+) {
+    const { anchorId, ...filters } = query;
+    const grouped = query.groupBy === "feed" && query.feedId === undefined;
+    const ordered = readingOrder(entries, direction);
+    let rows = grouped ? headlines(ordered, anchorId) : ordered;
+    const anchor =
+        anchorId === undefined
+            ? -1
+            : rows.findIndex((entry) => entry.id === anchorId);
+    const limit = articlePageSize(query);
+    const start = Math.max(0, anchor - Math.floor(limit / 2));
+    const end = start + limit;
+    // A linked story outside the filter gets a place on the first page
+    // only. Other feeds retain their usual turns after the linked pair.
+    if (
+        grouped &&
+        anchorId !== undefined &&
+        anchor >= 0 &&
+        end < rows.length &&
+        !matches(filters, anchorId)
+    ) {
+        const shown = new Set(rows.slice(0, end).map(feedKey));
+        const regular = readingOrder(
+            entries.filter((entry) => entry.id !== anchorId),
+            direction,
+        );
+        rows = [
+            ...rows.filter((entry) => shown.has(feedKey(entry))),
+            ...headlines(regular).filter((entry) => !shown.has(feedKey(entry))),
+        ];
+    }
+    // Keep only IDs. SQLite article IDs can exceed 32 bits.
+    const ids = Float64Array.from(rows, (entry) => entry.id);
+    return { start, ids, anchorIndex: anchor < 0 ? null : anchor - start };
 }

@@ -143,6 +143,90 @@ describe("reader query coordination", () => {
     },
   );
 
+  it("keeps a pending save and a later read when the same story moves to the next page", async () => {
+    const fixture = await dataFixture(4);
+    const { client, queries, database } = fixture;
+    const { InfiniteQueryObserver } = await import("@tanstack/react-query");
+    const { api } = await import("../../src/client/api/api.js");
+    const list = new InfiniteQueryObserver(
+      client,
+      queries.articlePagesQuery({ state: "all", limit: 2 }),
+    );
+    try {
+      await fixture.mount();
+      await waitFor("initial list", () => fixture.titles.length === 4);
+      const initial = (await list.refetch()).data?.pages[0]?.articles;
+      const story = initial?.[1];
+      if (!story) throw new Error("Missing last visible article");
+      client.setQueryData(queries.readerKeys.queue, initial);
+      await act(async () => fixture.deliver("Breaking news"));
+      await waitFor("new arrival", () => fixture.titles.length === 5);
+      await list.refetch();
+
+      const change = (state: ArticleStateChange) =>
+        fixture.current.data.runCounterMutation(
+          [story],
+          () => api.updateArticleState(story.id, state),
+          state,
+        );
+      const save = fixture.hold("updateArticleState", true);
+      let saved: Promise<unknown> | undefined;
+      await act(async () => {
+        saved = change({ isSaved: true });
+      });
+      await waitFor("pending save", () => save.held === 1);
+      const delivery = fixture.hold("articles");
+      const next = list.fetchNextPage();
+      await waitFor("delayed page", () => delivery.held === 1);
+      await act(async () => {
+        save.release();
+        await saved;
+        await change({ isRead: true });
+      });
+      delivery.release();
+      const expected = { id: story.id, isRead: true, isSaved: true };
+      expect(database.articles.getArticle(1, story.id)).toMatchObject(expected);
+      expect((await next).data?.pages[1]?.articles[0]).toMatchObject(expected);
+    } finally {
+      list.destroy();
+      await fixture.close();
+    }
+  });
+
+  it("shows a remote save immediately and replaces a story read elsewhere in Unread", async () => {
+    const fixture = await dataFixture(3);
+    const { client, database, queries } = fixture;
+    const { InfiniteQueryObserver } = await import("@tanstack/react-query");
+    const list = new InfiniteQueryObserver(
+      client,
+      queries.articlePagesQuery({ state: "unread", limit: 2 }),
+    );
+    const unsubscribe = list.subscribe(() => {});
+    try {
+      const visible = () => list.getCurrentResult().data?.pages[0]?.articles ?? [];
+      await waitFor("first two unread stories", () => visible().length === 2);
+      const first = visible()[0];
+      if (!first) throw new Error("Missing first story");
+      const remoteEdit = (state: ArticleStateChange) => {
+        database.articles.updateArticleState(1, first.id, state);
+        return queries.invalidateReader(client, { id: first.id, state });
+      };
+      const delivery = fixture.hold("articles");
+      const saved = remoteEdit({ isSaved: true });
+      await waitFor(
+        "saved flag while list downloads are delayed",
+        () => visible()[0]?.isSaved === true,
+      );
+      delivery.release();
+      await saved;
+      await remoteEdit({ isRead: true });
+      expect(visible().map((article) => article.title)).toEqual(["Article 2", "Article 3"]);
+    } finally {
+      unsubscribe();
+      await fixture.close();
+    }
+  });
+
   it.each([false, true])(
     "reconciles deliveries and reconnects, including during startup (%s)",
     async (duringStartup) => {
@@ -264,18 +348,17 @@ describe("reader query coordination", () => {
       });
       let mutation: Promise<void> | undefined;
       await act(async () => {
-        fixture.current.data.mutateBootstrap((data) => ({
-          ...data,
-          counts: { ...data.counts, unread: 0 },
-          feeds: data.feeds.map((feed) => ({ ...feed, unreadCount: 0 })),
-        }));
-        mutation = fixture.current.data.runCounterMutation([article], async () => {
-          await gate;
-          await fixture.application.invoke({
-            operation: "updateArticleState",
-            payload: { id: article.id, state: { isRead: true } },
-          });
-        });
+        mutation = fixture.current.data.runCounterMutation(
+          [article],
+          async () => {
+            await gate;
+            await fixture.application.invoke({
+              operation: "updateArticleState",
+              payload: { id: article.id, state: { isRead: true } },
+            });
+          },
+          { isRead: true },
+        );
       });
       await waitFor("optimistic count", () => fixture.current.bootstrap.data?.counts.unread === 0);
       await act(async () => snapshot.release());
@@ -307,7 +390,7 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       await act(async () => {
-        mutation = fixture.current.data.runCounterMutation([], () => gate);
+        mutation = fixture.current.data.runCounterMutation([], () => gate, { isRead: true });
       });
       await waitFor(
         "pending read",
@@ -341,9 +424,6 @@ describe("reader query coordination", () => {
     const fixture = await dataFixture();
     const { client, database, feed } = fixture;
     const { api } = await import("../../src/client/api/api.js");
-    const { updateReaderArticleStates } = await import(
-      "../../src/client/features/reader/article-state.js"
-    );
     const pending = fixture.hold("updateArticleState");
     let changes: Promise<unknown> | undefined;
     try {
@@ -358,7 +438,7 @@ describe("reader query coordination", () => {
         fixture.current.data.runCounterMutation(
           [article],
           () => api.updateArticleState(article.id, change),
-          () => updateReaderArticleStates(client, new Map([[article.id, change]])),
+          change,
         );
       await act(async () => {
         changes = Promise.all([update({ isSaved: true }), update({ isRead: true })]);

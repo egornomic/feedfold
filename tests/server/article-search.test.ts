@@ -9,7 +9,7 @@ import { AuthService } from "../../src/server/features/auth/service.js";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
 import { type ParsedArticle, visibleClause } from "../../src/server/features/shared.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
-import type { ArticlePage, ArticleQuery } from "../../src/shared/types.js";
+import type { ArticlePage, ArticlePageRequest } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
@@ -56,7 +56,7 @@ async function reader(path = ":memory:") {
         etag: null,
         parsed: { title: "Search feed", siteUrl: null, articles },
       }),
-    search: async (query: ArticleQuery, token = session.token) => {
+    search: async (query: ArticlePageRequest, token = session.token) => {
       const parameters = new URLSearchParams(
         Object.entries(query).map(([key, value]) => [key, String(value)]),
       );
@@ -257,7 +257,7 @@ describe("indexed article search", () => {
     const seen = [...first.articles];
     let cursor = first.nextCursor;
     while (cursor) {
-      const next = await search({ ...query, cursor });
+      const next = await search({ cursor });
       seen.push(...next.articles);
       cursor = next.nextCursor;
     }

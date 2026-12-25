@@ -173,9 +173,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       });
       const [response] = await Promise.all([
         desktopAppPath
-          ? readerApi.get(
-              `/api/articles?feedId=${sample.feed.id}&state=unread&cursor=${encodeURIComponent(nextCursor)}`,
-            )
+          ? readerApi.get(`/api/articles?cursor=${encodeURIComponent(nextCursor)}`)
           : page.waitForResponse((response) => response.url().includes("cursor=")),
         // Follow the end as the virtual list measures rows and appends the next page.
         expect

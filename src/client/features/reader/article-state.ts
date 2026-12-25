@@ -6,6 +6,7 @@ import type {
     BootstrapData,
 } from "../../../shared/types.js";
 import {
+    type ArticleStateChange,
     patchReaderData,
     readerKeys,
     updateCachedArticleStates,
@@ -15,22 +16,17 @@ import {
     updateBootstrapCounts,
 } from "./reader-state.js";
 
-export type ArticleStateChange = Partial<Pick<Article, "isRead" | "isSaved">>;
+export type { ArticleStateChange };
+
 type ArticleChanges = ReadonlyMap<number, ArticleStateChange>;
 
 export function reconcileArticleStates(
     client: QueryClient,
     articles: Article[],
 ) {
-    updateCachedArticleStates(
-        client,
-        new Map(
-            articles.map(({ id, isRead, isSaved }) => [
-                id,
-                { isRead, isSaved },
-            ]),
-        ),
-    );
+    const delivered = new Map(articles.map((article) => [article.id, article]));
+    updateCachedArticleStates(client, delivered);
+    return delivered;
 }
 
 function cachedArticles(client: QueryClient, changes: ArticleChanges) {

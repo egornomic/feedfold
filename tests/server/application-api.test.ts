@@ -321,7 +321,6 @@ describe("local application API", () => {
       expect(article.feedContentHtml).toBe("<p>Contract story content.</p>");
       assert.isNotNull(firstPage.nextCursor);
       const nextPage = await client.articles({
-        ...query,
         cursor: firstPage.nextCursor,
         includeContent: false,
       });

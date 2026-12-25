@@ -21,8 +21,6 @@ export const readerMutationRoutes = {
  * on the account must receive.
  */
 export const sharedReaderStateRoutes = {
-    updateArticleState: "PATCH /api/articles/:id/state",
-    markRead: "POST /api/articles/mark-read",
     updateAiFeature: "PATCH /api/ai/features/:feature",
     saveAiProviderKey: "PUT /api/ai/providers/:provider/key",
     deleteAiProviderKey: "DELETE /api/ai/providers/:provider/key",

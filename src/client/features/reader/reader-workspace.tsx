@@ -335,7 +335,7 @@ export function ReaderWorkspace({
                                 queue.readingMode === readingMode
                             }
                             loadingMore={queue.loadingMore}
-                            onLoadMore={() => void queue.loadOlderArticles()}
+                            onLoadMore={() => void queue.loadMoreArticles()}
                             onOpen={articleActions.openArticle}
                             onMarkPassedRead={
                                 articleActions.markPassedArticlesRead
@@ -477,7 +477,7 @@ export function ReaderWorkspace({
                             queue.readingMode === readingMode
                         }
                         loadingMore={queue.loadingMore}
-                        onLoadMore={() => void queue.loadOlderArticles()}
+                        onLoadMore={() => void queue.loadMoreArticles()}
                         onActivate={(article) =>
                             queue.selectArticle(article.id)
                         }

@@ -8,17 +8,17 @@ import type {
     ReadingMode,
 } from "../../../shared/types";
 import { api, errorMessage } from "../../api/api";
-import { readerKeys } from "../../api/query";
+import {
+    type ArticleStateChange,
+    pendingArticleEdits,
+    readerKeys,
+} from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import type { AppRouteController } from "../../app/route";
 import { useReaderPreferences } from "../../app/session-state";
 import { copyText } from "../../platform/clipboard";
 import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
-import {
-    type ArticleStateChange,
-    updateReaderArticleStates,
-} from "./article-state";
 import type { ReaderData } from "./reader-data";
 import {
     articleQueryForReaderRoute,
@@ -65,9 +65,6 @@ export function useArticleActions({
     const client = useQueryClient();
     const { run: mutateRequest, isPending: markReadPending } =
         useRequestMutation();
-    const pendingChanges = useRef(
-        new Set<{ ids: number[]; change: ArticleStateChange }>(),
-    );
     const openedArticleId = useRef<number | null>(null);
     const activeArticleIdRef = useRef(queue.activeArticleId);
     activeArticleIdRef.current = queue.activeArticleId;
@@ -89,25 +86,19 @@ export function useArticleActions({
             failureMessage: string,
             keepDownload = false,
         ): Promise<boolean> => {
-            const ids = [...new Set(candidates.map((article) => article.id))];
-            const pending = { ids, change };
-            pendingChanges.current.add(pending);
             try {
                 const result = await dataResource.runCounterMutation(
                     candidates,
-                    () => request(ids),
-                    () =>
-                        updateReaderArticleStates(
-                            client,
-                            new Map(ids.map((id) => [id, change])),
-                        ),
+                    request,
+                    change,
                     keepDownload,
                 );
                 // Feed-backed articles already updated their counts locally.
                 // Reconcile saved-only articles and partial changes with the server.
                 if (
                     candidates.some((article) => article.feedId === null) ||
-                    ("updated" in result && result.updated !== ids.length)
+                    ("updated" in result &&
+                        result.updated !== candidates.length)
                 ) {
                     void dataResource.loadBootstrap();
                 }
@@ -115,11 +106,9 @@ export function useArticleActions({
             } catch (caught) {
                 showToast(`${failureMessage}: ${errorMessage(caught)}`);
                 return false;
-            } finally {
-                pendingChanges.current.delete(pending);
             }
         },
-        [client, dataResource, showToast],
+        [dataResource, showToast],
     );
     const changeArticleState = useCallback(
         (article: Article, change: ArticleStateChange) =>
@@ -153,8 +142,9 @@ export function useArticleActions({
 
     const markOpenedArticleRead = useCallback(
         (article: Article) => {
-            for (const { ids, change } of pendingChanges.current) {
-                if (change.isRead !== undefined && ids.includes(article.id)) {
+            const pending = pendingArticleEdits(client);
+            for (const { ids, change } of pending) {
+                if (change.isRead !== undefined && ids.has(article.id)) {
                     return;
                 }
             }
@@ -165,7 +155,7 @@ export function useArticleActions({
                 queue.fullContentLoadedIds.current.has(article.id) ||
                 detail?.data !== undefined ||
                 detail?.fetchStatus === "fetching" ||
-                pendingChanges.current.size > 0
+                pending.length > 0
             ) {
                 void changeArticlesState(
                     [article],
@@ -206,8 +196,8 @@ export function useArticleActions({
             queue.getArticles().find((item) => item.id === article.id) ??
             article;
         let value = current[field];
-        for (const { ids, change } of pendingChanges.current) {
-            if (change[field] !== undefined && ids.includes(article.id)) {
+        for (const { ids, change } of pendingArticleEdits(client)) {
+            if (change[field] !== undefined && ids.has(article.id)) {
                 value = change[field];
             }
         }
@@ -358,41 +348,32 @@ export function useArticleActions({
             const stillAtArticle = () =>
                 route.current() === currentRoute &&
                 (routed || activeArticleIdRef.current === currentId);
-            if (
-                direction === 1 &&
-                currentIndex === queue.articles.length - 1 &&
-                queue.nextCursor
-            ) {
-                const appended = await queue.loadOlderArticles();
-                const next = appended[0];
-                if (!next || !stillAtArticle()) {
+            if (direction === 1 && currentIndex === queue.articles.length - 1) {
+                const end = !queue.nextCursor;
+                if (
+                    end &&
+                    (queue.loading || queue.loadingMore || !queue.queueReady)
+                ) {
                     return false;
                 }
-                open(next);
-                return true;
-            }
-            if (
-                direction === 1 &&
-                currentIndex === queue.articles.length - 1 &&
-                !queue.nextCursor &&
-                !queue.loading &&
-                !queue.loadingMore &&
-                queue.queueReady
-            ) {
-                await queue.refreshQueue();
+                const appended = await queue.loadMoreArticles();
                 if (!stillAtArticle()) {
                     return false;
                 }
                 const articles = queue.getArticles();
-                const next =
-                    articles[
-                        articles.findIndex(
-                            (article) => article.id === currentId,
-                        ) + 1
-                    ];
+                const next = end
+                    ? articles[
+                          articles.findIndex(
+                              (article) => article.id === currentId,
+                          ) + 1
+                      ]
+                    : appended[0];
                 if (next) {
                     open(next);
                     return true;
+                }
+                if (!end) {
+                    return false;
                 }
                 route.navigate(
                     filter === "all" && route.readerRoute.state === "all"

@@ -8,6 +8,7 @@ import {
     FEED_POLL_INTERVAL_MINUTES,
     type FeedPollIntervalMinutes,
     MARK_READ_AGE_DAYS,
+    MAX_ARTICLE_PAGE_SIZE,
 } from "../types.js";
 
 export const resourceId = z.number().int().positive();
@@ -135,14 +136,31 @@ const olderArticles = articleFilters.extend({
 
 export const inputs = {
     url: z.object({ url: httpUrl }).strict(),
-    articles: articleFilters.extend({
-        state: articleFilters.shape.state.default("unread"),
-        groupBy: z.literal("feed").exactOptional(),
-        limit: z.number().int().min(1).max(500).exactOptional(),
-        cursor: z.string().min(1).max(50_000).exactOptional(),
-        anchorId: resourceId.exactOptional(),
-        includeContent: z.boolean().exactOptional(),
-    }),
+    articles: z
+        .union([
+            z.strictObject({
+                cursor: z.string(),
+                includeContent: z.boolean().exactOptional(),
+            }),
+            articleFilters.extend({
+                state: articleFilters.shape.state.default("unread"),
+                groupBy: z.literal("feed").exactOptional(),
+                limit: z
+                    .number()
+                    .int()
+                    .min(1)
+                    .max(MAX_ARTICLE_PAGE_SIZE)
+                    .exactOptional(),
+                anchorId: resourceId.exactOptional(),
+                includeContent: z.boolean().exactOptional(),
+            }),
+        ])
+        .refine(
+            (request) =>
+                !("cursor" in request) ||
+                /^[0-9a-f-]{36}\.[0-9a-f]{8}$/.test(request.cursor),
+            "This article page has expired. Reload the list.",
+        ),
     updateArticleState: z
         .object({
             isRead: z.boolean().exactOptional(),

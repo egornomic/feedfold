@@ -394,6 +394,25 @@ export interface BootstrapData {
     };
 }
 
+export function articleMatchesState(
+    article: Article,
+    state: ArticleState,
+): boolean {
+    if (state === "hidden") {
+        return Boolean(article.hiddenByRuleIds);
+    }
+    if (state === "unread") {
+        return !article.isRead;
+    }
+    if (state === "read") {
+        return article.isRead;
+    }
+    if (state === "saved") {
+        return article.isSaved;
+    }
+    return true;
+}
+
 export interface ArticleFilters {
     state: ArticleState;
     feedId?: number;
@@ -404,10 +423,22 @@ export interface ArticleFilters {
 export interface ArticleQuery extends ArticleFilters {
     groupBy?: "feed";
     limit?: number;
-    cursor?: string;
     anchorId?: number;
     includeContent?: boolean;
 }
+
+export const MAX_ARTICLE_PAGE_SIZE = 500;
+
+export function articlePageSize({ limit = 200 }: ArticleQuery) {
+    return Math.max(1, Math.min(limit, MAX_ARTICLE_PAGE_SIZE));
+}
+
+export interface ArticleContinuation {
+    cursor: string;
+    includeContent?: boolean;
+}
+
+export type ArticlePageRequest = ArticleQuery | ArticleContinuation;
 
 export interface OlderArticleQuery extends ArticleFilters {
     olderThan: string;

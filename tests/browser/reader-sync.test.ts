@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
+  bottom,
   browser,
   context,
   database,
@@ -712,7 +713,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("removes articles read in another tab from this tab's unread list", async () => {
-    const sample = seedReaderBacklog(database, "Read in another tab", 3);
+    const sample = seedReaderBacklog(database, "Read in another tab", 102);
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     const [first, second] = database.articles.listArticlePage(1, {
@@ -733,6 +734,21 @@ describe("reader state across devices and tabs", () => {
       await page
         .getByRole("button", { name: `Mark ${second.title} as unread`, exact: true })
         .waitFor();
+      await expect.poll(() => database.articles.getArticle(1, second.id)?.isRead).toBe(true);
+      // A save elsewhere refreshes the 100 unread matches. The local read stays too.
+      expect(
+        (
+          await context.request.patch(`/api/articles/${first.id}/state`, {
+            data: { isSaved: true },
+          })
+        ).ok(),
+      ).toBe(true);
+      await page
+        .getByRole("button", { name: `Remove ${first.title} from Saved`, exact: true })
+        .waitFor();
+      await expect
+        .poll(() => page.locator(".virtual-article-row").first().getAttribute("aria-setsize"))
+        .toBe("101");
       expect(
         (
           await context.request.patch(`/api/articles/${first.id}/state`, {
@@ -786,6 +802,7 @@ describe("reader state across devices and tabs", () => {
 
   it("keeps loaded unread articles when newer ones arrive in another delivery", async () => {
     const sample = seedReaderBacklog(database, "Pushed past the first page", 150);
+    const release = Promise.withResolvers<void>();
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     const queueLength = () =>
@@ -802,24 +819,28 @@ describe("reader state across devices and tabs", () => {
       await connected;
       expect(await queueLength()).toBe(100);
 
+      const neighbor = database.articles.listArticlePage(1, {
+        feedId: sample.feed.id,
+        state: "unread",
+        limit: 100,
+      }).articles[98];
+      if (!neighbor) throw new Error("Missing penultimate article");
       database.feeds.updateFeed(1, sample.feed.id, { paused: false });
       database.feeds.completeSourceRefresh(sample.sourceId, {
         ...sample.refresh,
         parsed: {
           title: sample.feed.title,
           siteUrl: null,
-          articles: [
-            {
-              externalId: "newer-article",
-              title: "Newer delivered article",
-              url: "https://example.test/newer-delivered-article",
-              author: null,
-              publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
-              summary: "Delivered after the page loaded.",
-              imageUrl: null,
-              feedContentHtml: "<p>Delivered after the page loaded.</p>",
-            },
-          ],
+          articles: [1, 2].map((n) => ({
+            externalId: `newer-article-${n}`,
+            title: `Newer delivered article ${n}`,
+            url: null,
+            author: null,
+            publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
+            summary: "Delivered after the page loaded.",
+            imageUrl: null,
+            feedContentHtml: "<p>Delivered after the page loaded.</p>",
+          })),
         },
       });
       expect(
@@ -833,8 +854,42 @@ describe("reader state across devices and tabs", () => {
         .getByRole("heading", { name: "Pushed past the first page, renamed" })
         .first()
         .waitFor();
-      await expect.poll(queueLength).toBe(101);
+      await expect.poll(queueLength).toBe(102);
+
+      // Both rows are still on screen and now also on the next server page.
+      // One save preceded the request. A read and another save happen in flight.
+      database.articles.updateArticleState(1, neighbor.id, { isSaved: true });
+      const delayed = Promise.withResolvers<void>();
+      await page.route(/\/api\/articles\?cursor=/, async (route) => {
+        const response = await route.fetch();
+        delayed.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      });
+      await bottom(page);
+      await delayed.promise;
+      const read = page.waitForResponse(`/api/articles/${neighbor.id}/state`);
+      await page
+        .getByRole("button", { name: `Mark ${neighbor.title} as read`, exact: true })
+        .click();
+      expect((await read).ok()).toBe(true);
+      const title = "Pushed past the first page 0099";
+      const save = page.getByRole("button", { name: `Save ${title}`, exact: true });
+      const saved = page.waitForResponse(/\/api\/articles\/\d+\/state$/);
+      await save.click();
+      expect((await saved).ok()).toBe(true);
+      release.resolve();
+      await expect.poll(queueLength).toBe(152);
+      await page
+        .getByRole("button", { name: `Mark ${neighbor.title} as unread`, exact: true })
+        .waitFor();
+      for (const savedTitle of [title, neighbor.title]) {
+        await page
+          .getByRole("button", { name: `Remove ${savedTitle} from Saved`, exact: true })
+          .waitFor();
+      }
     } finally {
+      release.resolve();
       await page.close();
     }
   });

@@ -187,7 +187,7 @@ describe("reader state", () => {
       articleQueryForReaderRoute(route, {
         limit: 20,
         includeContent: true,
-        cursor: "next-page",
+        anchorId: 7,
       }),
     ).toEqual({
       state: "saved",
@@ -195,7 +195,7 @@ describe("reader state", () => {
       search: "design systems",
       limit: 20,
       includeContent: true,
-      cursor: "next-page",
+      anchorId: 7,
     });
 
     expect(readerRouteForSelection("unread", 10, 2, "").scope).toBe("feed");
@@ -300,17 +300,16 @@ describe("reader state", () => {
       const loadedCursors: string[] = [];
 
       const page = await firstUnseenArticlePage(loaded, freshHead.nextCursor, async (cursor) => {
+        if (!cursor) throw new Error("Missing continuation");
         loadedCursors.push(cursor);
         const next = database.articles.listArticlePage(1, {
-          state: "unread",
-          limit: 2,
           cursor,
         });
-        return { candidates: next.articles, nextCursor: next.nextCursor };
+        return next;
       });
 
       expect(loadedCursors).toHaveLength(3);
-      expect(page.appended.map(({ title }) => title)).toEqual(["Article 2", "Article 1"]);
+      expect(page.articles.map(({ title }) => title)).toEqual(["Article 2", "Article 1"]);
       expect(page.nextCursor).toBeNull();
     } finally {
       database.close();

@@ -1,5 +1,6 @@
 import { SqliteError } from "better-sqlite3";
 import { ZodError } from "zod";
+import { SnapshotExpired } from "../shared/article-page.js";
 import {
     ApplicationApiError,
     InvalidRequestError,
@@ -20,6 +21,9 @@ export interface ApplicationErrorResponse {
 export function applicationError(
     error: unknown,
 ): ApplicationErrorResponse | null {
+    if (error instanceof SnapshotExpired) {
+        return { status: 410, message: error.message, code: error.code };
+    }
     if (error instanceof ApplicationApiError) {
         return {
             status: error.status,

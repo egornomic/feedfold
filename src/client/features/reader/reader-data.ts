@@ -16,6 +16,8 @@ import type {
 } from "../../../shared/types.js";
 import { api } from "../../api/api.js";
 import {
+    type ArticleEdit,
+    type ArticleStateChange,
     bootstrapQuery,
     counterMutationKey,
     invalidateReader,
@@ -23,6 +25,7 @@ import {
     readerKeys,
     rulesQuery,
 } from "../../api/query.js";
+import { updateReaderArticleStates } from "./article-state.js";
 
 export type ReaderDataMutations = Pick<
     typeof api,
@@ -39,7 +42,7 @@ export type ReaderDataMutations = Pick<
     | "deleteRule"
 >;
 
-interface CounterMutation {
+interface CounterMutation extends ArticleEdit {
     feedIds: Set<number | null>;
     request: () => Promise<unknown>;
     rollback: (() => void) | undefined;
@@ -220,8 +223,8 @@ export function useReaderData() {
                     Article,
                     "id" | "feedId" | "memberships"
                 >[],
-                request: () => Promise<T>,
-                optimistic?: () => () => void,
+                request: (ids: number[]) => Promise<T>,
+                change: ArticleStateChange,
                 keepDownload = false,
             ): Promise<T> => {
                 const feedIds = new Set(
@@ -232,9 +235,12 @@ export function useReaderData() {
                             ) ?? [article.feedId],
                     ),
                 );
-                const changed = new Set(
-                    keepDownload ? [] : articles.map((article) => article.id),
-                );
+                const ids = new Set(articles.map((article) => article.id));
+                const optimistic = () =>
+                    updateReaderArticleStates(
+                        client,
+                        new Map(Array.from(ids, (id) => [id, change])),
+                    );
                 // Appending a page preserves the current pages. Let that
                 // download and unrelated article preloads finish.
                 const replaced = (query: Query) => {
@@ -248,7 +254,7 @@ export function useReaderData() {
                     }
                     return (
                         query.queryKey[1] !== "article" ||
-                        changed.has(query.queryKey[2] as number)
+                        (!keepDownload && ids.has(query.queryKey[2] as number))
                     );
                 };
                 const interrupted = client
@@ -266,17 +272,19 @@ export function useReaderData() {
                 });
                 const queued =
                     client.isMutating({ mutationKey: counterMutationKey }) > 0;
-                let rollback = queued ? undefined : optimistic?.();
+                let rollback = queued ? undefined : optimistic();
                 return (await counterMutation({
+                    ids,
+                    change,
                     feedIds,
                     request: async () => {
                         await cancelled;
                         // A queued action starts from the preceding action's
                         // committed or restored state.
                         if (queued) {
-                            rollback = optimistic?.();
+                            rollback = optimistic();
                         }
-                        return request();
+                        return request([...ids]);
                     },
                     rollback: () => rollback?.(),
                     interrupted,

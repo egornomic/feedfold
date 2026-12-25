@@ -175,6 +175,15 @@ export const api = createApiClient({
                           connectedBefore = true;
                       });
                       events.addEventListener("message", invalidate);
+                      events.addEventListener("article", (event) => {
+                          if (active) {
+                              listener(
+                                  JSON.parse(
+                                      event.data,
+                                  ) as ApiInput<"updateArticleState">,
+                              );
+                          }
+                      });
                       events.addEventListener("error", () => {
                           invalidate();
                           // Browsers stop retrying after an error response,
