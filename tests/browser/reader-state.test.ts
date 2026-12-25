@@ -201,6 +201,39 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("shows newly matching articles when returning to cached Unread and Saved lists", async () => {
+    const { feed } = seedReaderBacklog(database, "Returning to Unread", 3);
+    const [first, second] = database.articles.listArticlePage(1, {
+      feedId: feed.id,
+      state: "all",
+    }).articles;
+    if (!first || !second) throw new Error("Missing articles");
+    database.articles.updateArticleState(1, first.id, { isSaved: true, isRead: true });
+    const page = await open("magazine");
+    const saved = page.getByRole("button", { name: /^Saved / }).first();
+    const titles = () => page.locator(".article-open-button").allTextContents();
+    try {
+      await page.goto(`${origin}feeds/${feed.id}/unread`);
+      await expect.poll(titles).toHaveLength(2);
+      expect(await titles()).not.toContain(`Open ${first.title}`);
+      await saved.click();
+      await page.getByRole("button", { name: `Mark ${first.title} as unread` }).click();
+      await expect.poll(() => database.articles.getArticle(1, first.id)?.isRead).toBe(false);
+      await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
+      await expect.poll(titles).toHaveLength(3);
+      expect((await titles())[0]).toBe(`Open ${first.title}`);
+      await page.getByRole("button", { name: `Save ${second.title}` }).click();
+      await expect.poll(() => database.articles.getArticle(1, second.id)?.isSaved).toBe(true);
+      await saved.click();
+      await page.waitForURL(`${origin}articles/saved`);
+      await expect
+        .poll(async () => (await titles()).slice(0, 2))
+        .toEqual([`Open ${second.title}`, `Open ${first.title}`]);
+    } finally {
+      await page.close();
+    }
+  });
+
   it.each(["folder", "feed"] as const)(
     "excludes a newly read article when revisiting a cached unread %s",
     async (scope) => {
