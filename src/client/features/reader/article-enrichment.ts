@@ -57,6 +57,10 @@ interface ArticleEnrichmentOptions {
     showToast: (message: string) => void;
 }
 
+function summaryQueryKey(articleId: number, promptId: string | null) {
+    return ["enrichment", "summary", promptId, articleId];
+}
+
 function updateArticleState<T>(
     states: Map<number, T>,
     articleId: number,
@@ -126,11 +130,10 @@ export function useArticleEnrichment({
         [],
     );
     const invalidate = useCallback(
-        (kind: "summary" | "translation", articleId?: number) => {
-            const queryKey =
-                articleId === undefined
-                    ? ["enrichment", kind]
-                    : ["enrichment", kind, articleId];
+        (
+            ...scope: ["summary", (string | null)?] | ["translation", number?]
+        ) => {
+            const queryKey = ["enrichment", ...scope];
             void client.cancelQueries({ queryKey });
             client.removeQueries({ queryKey });
         },
@@ -385,17 +388,6 @@ export function useArticleEnrichment({
         ],
     );
 
-    const summaryQueryKey = useCallback(
-        (articleId: number, promptId: string | null) => [
-            "enrichment",
-            "summary",
-            articleId,
-            promptId,
-            bootstrap?.settings.customPrompts,
-        ],
-        [bootstrap?.settings.customPrompts],
-    );
-
     const generateArticleSummary = useCallback(
         async (
             article: Article,
@@ -454,7 +446,6 @@ export function useArticleEnrichment({
             client,
             mutateRequest,
             updateArticleSummaryState,
-            summaryQueryKey,
         ],
     );
 
@@ -490,7 +481,6 @@ export function useArticleEnrichment({
             client,
             generateArticleSummary,
             updateArticleSummaryState,
-            summaryQueryKey,
         ],
     );
 
@@ -642,41 +632,63 @@ export function useArticleEnrichment({
         ],
     );
 
+    const previousSettings = useRef(bootstrap?.settings);
+    useEffect(() => {
+        const previous = previousSettings.current;
+        const settings = bootstrap?.settings;
+        previousSettings.current = settings;
+        if (!previous || !settings || previous === settings) {
+            return;
+        }
+        if (
+            settings.ordering !== previous.ordering ||
+            settings.sortDirection !== previous.sortDirection
+        ) {
+            void queue.loadArticles();
+        }
+        const { resetTranslationState, invalidatedSummaryPromptIds } =
+            articleSettingsInvalidation(previous, settings);
+        if (resetTranslationState) {
+            invalidate("translation");
+            setArticleTranslationStates(new Map());
+        }
+        if (invalidatedSummaryPromptIds.size) {
+            for (const id of invalidatedSummaryPromptIds) {
+                invalidate("summary", id);
+            }
+            setArticleSummaryStates(
+                (states) =>
+                    new Map(
+                        [...states].filter(
+                            ([, state]) =>
+                                !invalidatedSummaryPromptIds.has(
+                                    state.promptId,
+                                ),
+                        ),
+                    ),
+            );
+            queue.setArticles((current) =>
+                invalidateArticleSummaries(
+                    current,
+                    invalidatedSummaryPromptIds,
+                ),
+            );
+        }
+    }, [
+        bootstrap?.settings,
+        invalidate,
+        queue.loadArticles,
+        queue.setArticles,
+    ]);
+
     const applySettings = useCallback(
         (settings: AppSettings) => {
-            if (!bootstrap) {
-                return;
-            }
-            if (
-                settings.ordering !== bootstrap.settings.ordering ||
-                settings.sortDirection !== bootstrap.settings.sortDirection
-            ) {
-                void queue.loadArticles();
-            }
-            const invalidation = articleSettingsInvalidation(
-                bootstrap.settings,
-                settings,
-            );
-            if (invalidation.resetTranslationState) {
-                invalidate("translation");
-                setArticleTranslationStates(new Map());
-            }
-            if (invalidation.invalidatedSummaryPromptIds.size > 0) {
-                invalidate("summary");
-                setArticleSummaryStates(new Map());
-                queue.setArticles((current) =>
-                    invalidateArticleSummaries(
-                        current,
-                        invalidation.invalidatedSummaryPromptIds,
-                    ),
-                );
-            }
             dataResource.mutateBootstrap((current) => ({
                 ...current,
                 settings,
             }));
         },
-        [bootstrap, dataResource, invalidate, queue],
+        [dataResource],
     );
 
     const applyAiSettings = useCallback(

@@ -230,3 +230,28 @@ it("shows the updated summary after switching away from it and back", async () =
     await page.close();
   }
 }, 30_000);
+
+it("uses the current prompt after an edit in another tab without losing other results", async () => {
+  const page = await openArticle(5);
+  const previous = database.settings.getSettings(1).summaryPrompt;
+  try {
+    await runAction(page, "Summarize");
+    await panel(page).getByText("Summary result").waitFor();
+    await runAction(page, "Key ideas");
+    await panel(page).getByText("Key ideas. result").waitFor();
+    const refreshed = page.waitForResponse("**/api/bootstrap");
+    const changed = await context.request.patch("/api/settings", {
+      data: { summaryPrompt: "List dates" },
+    });
+    expect(changed.ok()).toBe(true);
+    await (await refreshed).finished();
+    await reloadArticle(page, 6);
+    expect((await shownResult(page)).text).toBe("Key ideas. result");
+    await runAction(page, "Summarize");
+    await panel(page).getByText("List dates result").waitFor();
+    expect(database.articles.getArticle(1, 6)?.aiSummary?.text).toBe("List dates result");
+  } finally {
+    await page.close();
+    database.settings.updateSettings(1, { summaryPrompt: previous });
+  }
+}, 30_000);

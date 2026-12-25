@@ -2,6 +2,16 @@ import type { AiCustomPrompt } from "./types.js";
 
 export const AI_PROMPT_MAX_LENGTH = 10_000;
 
+export function changedCustomPromptIds(
+    previous: AiCustomPrompt[],
+    next: AiCustomPrompt[],
+) {
+    const prompts = new Map(next.map(({ id, prompt }) => [id, prompt]));
+    return previous
+        .filter(({ id, prompt }) => prompts.get(id) !== prompt)
+        .map(({ id }) => id);
+}
+
 export const DEFAULT_FACTCHECK_PROMPT = {
     id: "61f0b5fe-7f8a-4ed7-a062-2ab5410fe9e1",
     name: "Fact-check",

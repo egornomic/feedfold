@@ -799,6 +799,43 @@ describe("AI article summaries", () => {
     ).rejects.toMatchObject({ code: "CUSTOM_PROMPT_NOT_FOUND", statusCode: 404 });
   });
 
+  it.each(["default", "custom", "deleted", "translation"] as const)(
+    "discards a late result when its %s prompt is no longer current",
+    async (change) => {
+      const { database, readerId } = await databaseWithUsers();
+      const { articleId } = addArticle(database, readerId);
+      const { providers } = await liveOpenAiProvider();
+      const service = new AiService(database, { credentialCipher: null, providers });
+      service.setFeatureSetting(readerId, "article_summary", "openai");
+      const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
+      const custom = { id: crypto.randomUUID(), name: "Dates", prompt: "List all dates." };
+      database.settings.updateSettings(readerId, {
+        customPrompts: [custom],
+        translationLanguage: "French",
+      });
+
+      const pending =
+        change === "translation"
+          ? service.translateArticle(readerId, articleId, "feed", credential)
+          : service.summarizeArticle(
+              readerId,
+              articleId,
+              change === "default" ? null : custom.id,
+              false,
+              credential,
+            );
+      database.settings.updateSettings(readerId, {
+        summaryPrompt: "Summarize in a single sentence.",
+        translationPrompt: "Use formal language.",
+        customPrompts:
+          change === "deleted" ? [] : [{ ...custom, prompt: "List only future dates." }],
+      });
+      await expect(pending).rejects.toMatchObject({ statusCode: 409 });
+      expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toBeNull();
+      expect(database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")).toBeNull();
+    },
+  );
+
   it("keeps a summary for metadata-only refreshes and invalidates it when source text changes", async () => {
     const { database, readerId, partnerId } = await databaseWithUsers();
     const { feedId, articleId } = addArticle(database, readerId);

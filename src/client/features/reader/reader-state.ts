@@ -1,3 +1,4 @@
+import { changedCustomPromptIds } from "../../../shared/ai-prompts.js";
 import type { ReaderRoute } from "../../../shared/app-routes.js";
 import { folderBranchIds } from "../../../shared/folder-tree.js";
 import type {
@@ -242,13 +243,11 @@ export function articleSettingsInvalidation(
         invalidatedSummaryPromptIds.add(null);
     }
 
-    const nextCustomPrompts = new Map(
-        next.customPrompts.map((prompt) => [prompt.id, prompt.prompt]),
-    );
-    for (const prompt of previous.customPrompts) {
-        if (nextCustomPrompts.get(prompt.id) !== prompt.prompt) {
-            invalidatedSummaryPromptIds.add(prompt.id);
-        }
+    for (const id of changedCustomPromptIds(
+        previous.customPrompts,
+        next.customPrompts,
+    )) {
+        invalidatedSummaryPromptIds.add(id);
     }
 
     return {

@@ -10,6 +10,7 @@ import type {
     AiProvider,
     AiRequestCredential,
     AiSettings,
+    AppSettings,
     ArticleAiSummary,
     ArticleAiTranslation,
 } from "../../../shared/types.js";
@@ -40,6 +41,22 @@ import type { AiGenerationResult, AiProviderAdapter } from "./types.js";
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 const VIDEO_REQUEST_TIMEOUT_MS = 240_000;
+
+function summaryPrompt(settings: AppSettings, id: string | null) {
+    return id === null
+        ? settings.summaryPrompt
+        : settings.customPrompts.find((item) => item.id === id)?.prompt;
+}
+
+function requireCurrentPrompt(original: string, current: string | undefined) {
+    if (original !== current) {
+        throw new AiError(
+            "PROMPT_CHANGED",
+            409,
+            "The prompt changed. Choose an AI action again.",
+        );
+    }
+}
 
 function promptVersion(
     prompt: string,
@@ -341,19 +358,17 @@ export class AiService {
         regenerate = false,
         credential?: AiRequestCredential,
     ): Promise<ArticleAiSummary | null> {
-        const { summaryPrompt, customPrompts } =
-            this.database.settings.getSettings(userId);
-        const customPrompt = customPromptId
-            ? customPrompts.find((prompt) => prompt.id === customPromptId)
-            : null;
-        if (customPromptId && !customPrompt) {
+        const prompt = summaryPrompt(
+            this.database.settings.getSettings(userId),
+            customPromptId,
+        );
+        if (prompt === undefined) {
             throw new AiError(
                 "CUSTOM_PROMPT_NOT_FOUND",
                 404,
                 "This custom prompt no longer exists. Choose another AI action.",
             );
         }
-        const prompt = customPrompt?.prompt ?? summaryPrompt;
         const version = promptVersion(
             prompt,
             DEFAULT_ARTICLE_SUMMARY_PROMPT,
@@ -479,6 +494,11 @@ export class AiService {
                   request,
                   credential,
               );
+        const settings = this.database.settings.findSettings(userId);
+        if (!settings) {
+            return null;
+        }
+        requireCurrentPrompt(prompt, summaryPrompt(settings, promptId));
         if (useWebSearch) {
             return {
                 text: generated.text,
@@ -553,6 +573,11 @@ export class AiService {
             },
             credential,
         );
+        const settings = this.database.settings.findSettings(userId);
+        if (!settings) {
+            return null;
+        }
+        requireCurrentPrompt(prompt, settings.translationPrompt);
         const html = renderArticleTranslation(prepared, generated.text);
         const saved = this.database.ai.saveArticleAiTranslation(
             userId,

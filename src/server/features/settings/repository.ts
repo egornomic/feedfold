@@ -5,7 +5,7 @@ import { type Row, toBoolean } from "../shared.js";
 export class SettingsRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
 
-    getSettings(userId: number): AppSettings {
+    findSettings(userId: number): AppSettings | null {
         const row = this.sqlite
             .prepare(
                 `SELECT ordering, sort_direction AS sortDirection, poll_interval_minutes AS pollIntervalMinutes,
@@ -19,7 +19,10 @@ export class SettingsRepository {
                 custom_prompts_json AS customPromptsJson
          FROM settings WHERE user_id = ?`,
             )
-            .get(userId) as Row;
+            .get(userId) as Row | undefined;
+        if (!row) {
+            return null;
+        }
         return {
             ordering: row.ordering as AppSettings["ordering"],
             sortDirection: row.sortDirection as AppSettings["sortDirection"],

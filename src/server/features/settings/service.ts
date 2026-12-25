@@ -1,4 +1,5 @@
 import type Sqlite from "better-sqlite3";
+import { changedCustomPromptIds } from "../../../shared/ai-prompts.js";
 import {
     type AppSettings,
     normalizeFeedPollInterval,
@@ -13,12 +14,20 @@ export class SettingsService {
         private readonly ai: AiRepository,
     ) {}
 
+    findSettings(userId: number): AppSettings | null {
+        return this.repository.findSettings(userId);
+    }
+
     getSettings(userId: number): AppSettings {
-        return this.repository.getSettings(userId);
+        const settings = this.findSettings(userId);
+        if (!settings) {
+            throw new Error("Account settings not found.");
+        }
+        return settings;
     }
 
     updateSettings(userId: number, input: Partial<AppSettings>): AppSettings {
-        const current = this.repository.getSettings(userId);
+        const current = this.getSettings(userId);
         const next: AppSettings = {
             ordering: input.ordering ?? current.ordering,
             sortDirection: input.sortDirection ?? current.sortDirection,
@@ -44,15 +53,6 @@ export class SettingsService {
                 input.translationPrompt?.trim() || current.translationPrompt,
             customPrompts: input.customPrompts ?? current.customPrompts,
         };
-        const nextCustomPrompts = new Map(
-            next.customPrompts.map((prompt) => [prompt.id, prompt]),
-        );
-        const invalidatedPromptIds = current.customPrompts
-            .filter(
-                (prompt) =>
-                    nextCustomPrompts.get(prompt.id)?.prompt !== prompt.prompt,
-            )
-            .map((prompt) => prompt.id);
 
         this.sqlite.transaction(() => {
             this.repository.saveSettings(userId, next);
@@ -61,12 +61,15 @@ export class SettingsService {
             }
             this.ai.deleteCustomPromptArticleSummaries(
                 userId,
-                invalidatedPromptIds,
+                changedCustomPromptIds(
+                    current.customPrompts,
+                    next.customPrompts,
+                ),
             );
             if (next.translationPrompt !== current.translationPrompt) {
                 this.ai.deleteArticleTranslations(userId);
             }
         })();
-        return this.repository.getSettings(userId);
+        return this.getSettings(userId);
     }
 }
