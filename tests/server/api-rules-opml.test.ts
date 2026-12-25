@@ -106,9 +106,9 @@ describe("live API, OPML, and filtering rules", () => {
       const beforeMatches = readMatches();
       // Fail only after an earlier article was updated in this same save.
       database.connection.exec(`
-        CREATE TRIGGER interrupt_rule_save BEFORE UPDATE OF is_read ON feed_articles
+        CREATE TRIGGER interrupt_rule_save BEFORE UPDATE OF is_read ON library_articles
         WHEN NEW.is_read = 1 AND EXISTS (
-          SELECT 1 FROM feed_articles WHERE feed_id = NEW.feed_id AND is_read = 1
+          SELECT 1 FROM library_articles WHERE user_id = NEW.user_id AND is_read = 1
         )
         BEGIN SELECT RAISE(ABORT, 'article update interrupted'); END;
       `);

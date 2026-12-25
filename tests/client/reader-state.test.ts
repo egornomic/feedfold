@@ -320,6 +320,25 @@ describe("reader state", () => {
     ).toBe(false);
   });
 
+  it("counts a read change in each visible subscription and only once in the parent folder", () => {
+    const before = bootstrap();
+    const shared = {
+      ...article,
+      isRead: true,
+      memberships: [
+        { feedId: 10, visible: true },
+        { feedId: 11, visible: true },
+        { feedId: 12, visible: false },
+      ],
+    };
+    const updated = updateBootstrapCounts(before, [
+      { article: shared, unreadDelta: 1, savedDelta: 1 },
+    ]);
+    expect(updated.counts).toEqual({ ...before.counts, unread: 2, saved: 1 });
+    expect(updated.feeds.map((feed) => feed.unreadCount)).toEqual([2, 2, 1, 1]);
+    expect(updated.folders.map((folder) => folder.unreadCount)).toEqual([2, 2, 1]);
+  });
+
   it("updates only the affected counters and never makes a count negative", () => {
     const updated = updateBootstrapCounts(bootstrap(), [
       { article, unreadDelta: -2, savedDelta: 1 },

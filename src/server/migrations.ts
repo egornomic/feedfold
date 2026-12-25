@@ -7,6 +7,7 @@ import {
 } from "../shared/ai-prompts.js";
 import { inputs } from "../shared/api/inputs.js";
 import { articleSearchText } from "../shared/article-search.js";
+import { POSTING_GAP_LIMIT } from "../shared/posting-frequency.js";
 import {
     type FeedPollIntervalMinutes,
     normalizeFeedPollInterval,
@@ -20,11 +21,15 @@ import {
 import { firstSafeImageUrl } from "./article-image.js";
 import { youtubeMediaFromUrl } from "./article-media.js";
 import {
-    sourcePollInterval,
+    pollIntervalForPosts,
     staggeredPollAt,
 } from "./features/feeds/schedule.js";
 import { RuleRepository } from "./features/rules/repository.js";
-import { incompleteSnapshot } from "./features/shared.js";
+import {
+    accountLibrary,
+    articleSearchTriggers,
+    incompleteSnapshot,
+} from "./migrations/account-library.js";
 import { removeTelegramFeedImages } from "./telegram-feed.js";
 import { xContentHtml, xContentUrl } from "./x-feed.js";
 
@@ -1725,9 +1730,20 @@ const migrations: Migration[] = [
                 poll_interval_minutes: FeedPollIntervalMinutes;
                 last_attempt_at: string | null;
             }>) {
-                const interval = sourcePollInterval(
-                    database,
-                    source.id,
+                const posts = database
+                    .prepare(
+                        `SELECT DISTINCT schedule_posted_at FROM articles
+                     WHERE source_id = ? AND schedule_posted_at <= ?
+                     ORDER BY schedule_posted_at DESC LIMIT ?`,
+                    )
+                    .pluck()
+                    .all(
+                        source.id,
+                        completedAt,
+                        POSTING_GAP_LIMIT + 1,
+                    ) as string[];
+                const interval = pollIntervalForPosts(
+                    posts,
                     source.poll_interval_minutes,
                     completedAt,
                 );
@@ -1916,21 +1932,7 @@ const migrations: Migration[] = [
                article_text(feed_content_html), article_text(content_html)
         FROM articles;
 
-      CREATE TRIGGER articles_search_insert AFTER INSERT ON articles BEGIN
-        INSERT INTO article_search(rowid, title, author, summary, feed_text, content_text)
-          VALUES (NEW.id, NEW.title, NEW.author, NEW.summary,
-                  article_text(NEW.feed_content_html), article_text(NEW.content_html));
-      END;
-      CREATE TRIGGER articles_search_update
-      AFTER UPDATE OF title, author, summary, feed_content_html, content_html ON articles BEGIN
-        UPDATE article_search SET title = NEW.title, author = NEW.author, summary = NEW.summary,
-          feed_text = article_text(NEW.feed_content_html),
-          content_text = article_text(NEW.content_html)
-        WHERE rowid = NEW.id;
-      END;
-      CREATE TRIGGER articles_search_delete AFTER DELETE ON articles BEGIN
-        DELETE FROM article_search WHERE rowid = OLD.id;
-      END;
+      ${articleSearchTriggers}
       ANALYZE;
     `,
     },
@@ -1938,9 +1940,8 @@ const migrations: Migration[] = [
         sql: "ALTER TABLE feed_sources DROP COLUMN health_status;",
     },
     {
+        // The library migration now rebuilds matches from visible text.
         sql: "",
-        // Rebuild from visible text without replaying mark-as-read actions.
-        after: (database) => new RuleRepository(database).rebuildMatches(),
     },
     {
         sql: `ALTER TABLE feeds ADD COLUMN sort_direction TEXT
@@ -2048,6 +2049,12 @@ const migrations: Migration[] = [
               UPDATE rules SET action = old_action;
               ALTER TABLE rules DROP COLUMN old_action;`,
     },
+    {
+        foreignKeysOff: true,
+        sql: accountLibrary,
+        // Rebuild the derived matches without replaying mark-as-read actions.
+        after: (database) => new RuleRepository(database).rebuildMatches(),
+    },
 ];
 
 export function migrateDatabase(
@@ -2085,6 +2092,13 @@ export function migrateDatabase(
                     : migration.sql;
             database.exec(sql);
             migration.after?.(database);
+            const violations = database.pragma(
+                "foreign_key_check",
+            ) as unknown[];
+            assert(
+                violations.length === 0,
+                `Migration ${index + 1} broke foreign keys`,
+            );
             database
                 .prepare(
                     "INSERT INTO migrations (version, applied_at) VALUES (?, ?)",
@@ -2101,10 +2115,5 @@ export function migrateDatabase(
                 database.pragma("foreign_keys = ON");
             }
         }
-        const violations = database.pragma("foreign_key_check") as unknown[];
-        assert(
-            violations.length === 0,
-            `Migration ${index + 1} broke foreign keys`,
-        );
     }
 }

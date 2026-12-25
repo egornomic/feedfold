@@ -571,6 +571,94 @@ describe("YouTube data retention", () => {
 });
 
 describe("YouTube backup privacy", () => {
+  it("restores a saved video without the synced subscription or unrelated publisher cache", async () => {
+    const { database, service } = setup();
+    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const owner = await auth.register("collector", "reader-password");
+    const neighbor = await auth.register("neighbor", "reader-password");
+    if (!owner || !neighbor) throw new Error("Missing reader");
+    service.reconcile(owner.user.id, [first]);
+    const [synced] = database.feeds.listFeeds(owner.user.id);
+    if (!synced) throw new Error("Missing synced channel");
+    const paused = database.feeds.createFeed(neighbor.user.id, {
+      feedUrl: synced.feedUrl,
+      paused: true,
+    });
+    expect(() =>
+      database.connection
+        .prepare("INSERT INTO youtube_feeds (user_id,channel_id,feed_id) VALUES (?,?,?)")
+        .run(owner.user.id, second.id, paused.id),
+    ).toThrow("FOREIGN KEY");
+    completeFeedRefresh(database.feeds, synced.id, {
+      httpStatus: 200,
+      etag: '"old"',
+      lastModified: null,
+      parsed: {
+        title: "Channel",
+        siteUrl: null,
+        articles: ["Archive", "Discard"].map((title) => ({
+          title,
+          externalId: title,
+          url: `https://www.youtube.com/watch?v=${title}`,
+          author: null,
+          publishedAt: null,
+          summary: "",
+          imageUrl: null,
+          feedContentHtml: `<p>${title}</p>`,
+        })),
+      },
+    });
+    const [video] = database.articles.listArticlePage(owner.user.id, {
+      state: "all",
+      search: "Archive",
+    }).articles;
+    if (!video) throw new Error("Missing video");
+    database.articles.updateArticleState(owner.user.id, video.id, { isRead: true, isSaved: true });
+
+    const directory = mkdtempSync(join(tmpdir(), "feedfold-synced-backup-"));
+    cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+    const path = join(directory, "restore.db");
+    await database.connection.backup(path);
+    const snapshot = new Sqlite(path);
+    try {
+      snapshot.exec(
+        readFileSync(new URL("../../scripts/sanitize-youtube-backup.sql", import.meta.url), "utf8"),
+      );
+      expect(snapshot.pragma("integrity_check", { simple: true })).toBe("ok");
+      expect(snapshot.pragma("foreign_key_check")).toEqual([]);
+      expect(snapshot.prepare("SELECT title FROM articles").pluck().all()).toEqual(["Archive"]);
+      expect(snapshot.prepare("SELECT rowid FROM article_search").pluck().all()).toEqual([
+        video.id,
+      ]);
+    } finally {
+      snapshot.close();
+    }
+    const restored = new AppDatabase(path);
+    try {
+      expect(restored.feeds.listFeeds(owner.user.id)).toEqual([]);
+      expect(
+        restored.articles.listArticlePage(owner.user.id, { state: "saved", includeContent: true })
+          .articles,
+      ).toMatchObject([
+        {
+          id: video.id,
+          feedId: null,
+          feedTitle: synced.title,
+          isSaved: true,
+          isRead: true,
+          feedContentHtml: "<p>Archive</p>",
+        },
+      ]);
+      expect(restored.articles.getArticle(neighbor.user.id, video.id)).toBeNull();
+      expect(restored.feeds.getFeed(neighbor.user.id, paused.id)?.paused).toBe(true);
+      expect(restored.feeds.getRefreshCandidates([paused.id])).toMatchObject([{ etag: null }]);
+      expect(database.feeds.getRefreshCandidates([synced.id])).toMatchObject([{ etag: '"old"' }]);
+      expect(service.status(owner.user.id).connected).toBe(true);
+    } finally {
+      restored.close();
+    }
+  });
+
   it("restores account login and ordinary feeds but cannot restore Google connections or synced subscriptions", async () => {
     const { database, service } = setup();
     const auth = new AuthService(database.auth, 20);

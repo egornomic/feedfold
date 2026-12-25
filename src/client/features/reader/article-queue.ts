@@ -33,6 +33,37 @@ import {
     readerPageQuery,
 } from "./reader-state";
 
+// A detail request has no feed filter. Keep the menu and rule explanation
+// for the subscription the reader opened while that link still exists.
+function detailInQueue(detail: Article, listed: Article): Article {
+    return detail.feedId !== listed.feedId &&
+        detail.memberships?.some(({ feedId }) => feedId === listed.feedId)
+        ? withSubscription(detail, listed)
+        : detail;
+}
+
+function withSubscription(article: Article, listed: Article): Article {
+    const { feedId, feedTitle, folderId, memberships, hiddenByRuleIds } =
+        listed;
+    if (
+        feedId === article.feedId &&
+        feedTitle === article.feedTitle &&
+        folderId === article.folderId &&
+        memberships === article.memberships &&
+        hiddenByRuleIds === article.hiddenByRuleIds
+    ) {
+        return article;
+    }
+    return {
+        ...article,
+        feedId,
+        feedTitle,
+        folderId,
+        memberships,
+        hiddenByRuleIds,
+    };
+}
+
 export interface ArticleQueueController {
     loadMoreError: boolean;
     queueReady: boolean;
@@ -187,7 +218,9 @@ export function useArticleQueue({
         setArticles((current) =>
             current.some((item) => item.id === article.id)
                 ? current.map((item) =>
-                      item.id === article.id ? article : item,
+                      item.id === article.id
+                          ? detailInQueue(article, item)
+                          : item,
                   )
                 : [article, ...current],
         );
@@ -371,9 +404,7 @@ export function useArticleQueue({
         // Retain prepared bodies and reading order, but use the latest rule matches.
         next = next.map((article) => {
             const fresh = delivered.get(article.id);
-            return fresh && fresh.hiddenByRuleIds !== article.hiddenByRuleIds
-                ? { ...article, hiddenByRuleIds: fresh.hiddenByRuleIds }
-                : article;
+            return fresh ? withSubscription(article, fresh) : article;
         });
         // A returning feed can contain fresh summaries for previously opened
         // articles. Only the bodies carried into this queue are ready to show.
@@ -577,7 +608,7 @@ export function useArticleQueue({
                 current.map((article) =>
                     article.id === updated.id
                         ? {
-                              ...updated,
+                              ...detailInQueue(updated, article),
                               isRead: article.isRead,
                               isSaved: article.isSaved,
                           }

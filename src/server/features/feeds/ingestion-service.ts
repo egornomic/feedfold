@@ -1,9 +1,9 @@
 import type Sqlite from "better-sqlite3";
 import { cleanArticleHtml } from "../../article-html.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
-import type { ArticleRepository } from "../articles/repository.js";
 import type { RuleRepository } from "../rules/repository.js";
-import type { ParsedFeed } from "../shared.js";
+import { now, type ParsedFeed } from "../shared.js";
+import { FeedContentRepository } from "./content-repository.js";
 import type { FeedRepository, SourceSubscription } from "./repository.js";
 
 const INITIAL_ARTICLE_LIMIT = 10;
@@ -15,27 +15,29 @@ export interface SuccessfulFeedRefresh {
     scheduled?: boolean;
     parsed?: ParsedFeed;
     webMatchCount?: number;
-    expectedSelectionRevision?: number;
+    refreshId?: string;
 }
 
 export class FeedIngestionService {
+    private readonly content: FeedContentRepository;
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly feeds: FeedRepository,
-        private readonly articles: ArticleRepository,
         private readonly rules: RuleRepository,
         private readonly quotas: QuotaService,
-    ) {}
+    ) {
+        this.content = new FeedContentRepository(sqlite);
+    }
 
-    initializeSubscription(
-        userId: number,
-        feedId: number,
-        sourceId: number,
-    ): void {
-        if (!this.feeds.isInitialSourceRefresh(sourceId)) {
+    deliverSnapshot(userId: number, feedId: number, sourceId: number): void {
+        if (this.feeds.hasSnapshot(sourceId)) {
             this.deliver(
                 sourceId,
-                { userId, feedId, initialized: false },
+                {
+                    userId,
+                    feedId,
+                    initialized: !this.feeds.subscriptionNeedsRefresh(feedId),
+                },
                 new Set(),
             );
         }
@@ -43,32 +45,47 @@ export class FeedIngestionService {
 
     private deliver(
         sourceId: number,
-        { userId, feedId, initialized }: SourceSubscription,
+        subscription: SourceSubscription,
         changed: ReadonlySet<number>,
     ): void {
-        this.sqlite.transaction(() => {
-            const delivered = this.articles.deliverSourceArticles(
-                feedId,
-                sourceId,
-                initialized ? undefined : INITIAL_ARTICLE_LIMIT,
-            );
-            if (!initialized || delivered.size || changed.size) {
-                this.quotas.assertAccountStorage(userId);
+        const { userId, feedId, initialized } = subscription;
+        const limit = initialized ? undefined : INITIAL_ARTICLE_LIMIT;
+        const linked = this.content.linkExisting(subscription, sourceId, limit);
+        let added: number[] = [];
+        try {
+            // Roll back only new ownership for the account that ran out of room.
+            added = this.sqlite.transaction(() => {
+                const delivered = this.content.deliverNew(
+                    subscription,
+                    sourceId,
+                    limit,
+                );
+                if (delivered.length) {
+                    this.quotas.assertAccountStorage(userId);
+                }
+                this.feeds.markSubscriptionInitialized(feedId, now());
+                return delivered;
+            })();
+        } catch (error) {
+            if (!(error instanceof QuotaExceededError)) {
+                throw error;
             }
-            this.feeds.markSubscriptionInitialized(
-                feedId,
-                new Date().toISOString(),
-            );
-            // Changed articles are evaluated once for every owner after delivery.
-            this.rules.recomputeRulesForFeedArticles(
-                userId,
-                feedId,
-                [...delivered].filter((id) => !changed.has(id)),
-            );
-        })();
+            this.feeds.recordDeliveryError(feedId, error.message);
+        }
+        // Changed content is matched for every owner after delivery. Existing
+        // readers get the new feed's filters without replaying read actions.
+        this.rules.matchDelivery(
+            userId,
+            feedId,
+            added.filter((id) => !changed.has(id)),
+            linked,
+        );
     }
 
-    completeRefresh(sourceId: number, input: SuccessfulFeedRefresh): boolean {
+    completeRefresh(
+        sourceId: number,
+        input: SuccessfulFeedRefresh,
+    ): ReadonlySet<number> | null {
         const parsed = input.parsed
             ? {
                   ...input.parsed,
@@ -88,21 +105,26 @@ export class FeedIngestionService {
 
         return this.sqlite.transaction(() => {
             if (
-                input.expectedSelectionRevision !== undefined &&
-                !this.feeds.selectionRevisionMatches(
-                    sourceId,
-                    input.expectedSelectionRevision,
-                )
+                input.refreshId !== undefined &&
+                !this.feeds.isCurrentRefresh(sourceId, input.refreshId)
             ) {
-                return false;
+                return null;
             }
 
-            const initialRefresh = this.feeds.isInitialSourceRefresh(sourceId);
+            const initialRefresh = !this.feeds.hasSnapshot(sourceId);
+            if (initialRefresh && input.httpStatus === 304) {
+                this.feeds.markFeedFailure(sourceId, {
+                    httpStatus: 304,
+                    errorKind: "http",
+                    error: "The publisher reported no change before sending a feed.",
+                });
+                return null;
+            }
             if (parsed) {
                 this.feeds.updateFromParsedFeed(sourceId, parsed);
             }
             const changedArticleIds = parsed
-                ? this.articles.storeParsedFeedArticles(sourceId, parsed)
+                ? this.content.storeSnapshot(sourceId, parsed, input)
                 : new Set<number>();
             this.quotas.assertGlobalStorage();
             this.feeds.completeSuccessfulRefresh(sourceId, {
@@ -114,20 +136,10 @@ export class FeedIngestionService {
             for (const subscription of this.feeds.listDeliverableSourceSubscriptions(
                 sourceId,
             )) {
-                try {
-                    this.deliver(sourceId, subscription, changedArticleIds);
-                } catch (error) {
-                    if (!(error instanceof QuotaExceededError)) {
-                        throw error;
-                    }
-                    this.feeds.recordDeliveryError(
-                        subscription.feedId,
-                        error.message,
-                    );
-                }
+                this.deliver(sourceId, subscription, changedArticleIds);
             }
             this.rules.recomputeRulesForArticles(changedArticleIds);
-            return true;
+            return changedArticleIds;
         })();
     }
 }

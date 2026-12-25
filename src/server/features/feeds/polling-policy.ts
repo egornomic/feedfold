@@ -203,11 +203,11 @@ export class FeedPollingPolicy {
             .run(notBefore, sourceId);
     }
 
-    defer(sourceId: number, until: number): void {
+    defer(sourceId: number, refreshId: string, until: number): void {
         const next = this.nextPollAt(sourceId, until);
         this.sqlite
-            .prepare(`UPDATE feed_sources SET refreshing = 0,
-      next_poll_at = MAX(COALESCE(next_poll_at, ''), ?) WHERE id = ?`)
-            .run(new Date(next).toISOString(), sourceId);
+            .prepare(`UPDATE feed_sources SET refresh_id = NULL,
+      next_poll_at = MAX(COALESCE(next_poll_at, ''), ?) WHERE id = ? AND refresh_id = ?`)
+            .run(new Date(next).toISOString(), sourceId, refreshId);
     }
 }

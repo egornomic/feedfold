@@ -805,8 +805,9 @@ describe("feed refresh and full-text extraction", () => {
       ?.id;
     if (!articleId) throw new Error("Article was not stored");
     expect(database.extractions.requestExtraction(TEST_USER_ID, articleId)).toBe(true);
-    expect(database.extractions.markExtractionProcessing(articleId)).toBe(true);
-    database.extractions.completeExtraction(articleId, {
+    const job = database.extractions.claimExtraction(articleId);
+    if (!job) throw new Error("Missing extraction request");
+    database.extractions.completeExtraction(job, {
       contentHtml: '<p>Full article.</p><img src="https://cdn.example.test/hero.jpg">',
       imageUrl: "https://cdn.example.test/hero.jpg",
       contentSource: "article",
@@ -832,68 +833,90 @@ describe("feed refresh and full-text extraction", () => {
     });
   });
 
-  it("does not let an obsolete extraction overwrite a changed feed item", async () => {
-    const database = await temporaryDatabase();
-    cleanups.push(() => database.close());
-    const feed = database.feeds.createFeed(TEST_USER_ID, {
-      feedUrl: "https://example.test/feed",
-      title: "Feed",
-    });
-    const article = {
-      externalId: "story",
-      title: "Story",
-      url: "https://example.test/old-story",
-      author: null,
-      publishedAt: null,
-      summary: "Old summary",
-      imageUrl: null,
-      feedContentHtml: "<p>Old feed article.</p>",
-    };
-    completeFeedRefresh(database.feeds, feed.id, {
-      httpStatus: 200,
-      etag: null,
-      lastModified: null,
-      parsed: { title: "Feed", siteUrl: "https://example.test", articles: [article] },
-    });
-    const articleId = database.articles.listArticlePage(TEST_USER_ID, { state: "all" }).articles[0]
-      ?.id;
-    if (!articleId) throw new Error("Article was not stored");
-    expect(database.extractions.requestExtraction(TEST_USER_ID, articleId)).toBe(true);
-    expect(database.extractions.markExtractionProcessing(articleId)).toBe(true);
-
-    completeFeedRefresh(database.feeds, feed.id, {
-      httpStatus: 200,
-      etag: null,
-      lastModified: null,
-      parsed: {
+  it.each([false, true])(
+    "rejects an obsolete extraction after a publisher edit (replacement in progress: %s)",
+    async (restart) => {
+      const database = await temporaryDatabase();
+      cleanups.push(() => database.close());
+      const feed = database.feeds.createFeed(TEST_USER_ID, {
+        feedUrl: "https://example.test/feed",
         title: "Feed",
-        siteUrl: "https://example.test",
-        articles: [
-          {
-            ...article,
-            url: "https://example.test/new-story",
-            summary: "New summary",
-            feedContentHtml: "<p>New feed article.</p>",
-          },
-        ],
-      },
-    });
-    database.extractions.completeExtraction(articleId, {
-      contentHtml: "<p>Obsolete extracted article.</p>",
-      imageUrl: null,
-      contentSource: "article",
-      status: "complete",
-      error: null,
-    });
+      });
+      const article = {
+        externalId: "story",
+        title: "Story",
+        url: "https://example.test/old-story",
+        author: null,
+        publishedAt: null,
+        summary: "Old summary",
+        imageUrl: null,
+        feedContentHtml: "<p>Old feed article.</p>",
+      };
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        lastModified: null,
+        parsed: { title: "Feed", siteUrl: "https://example.test", articles: [article] },
+      });
+      const articleId = database.articles.listArticlePage(TEST_USER_ID, { state: "all" })
+        .articles[0]?.id;
+      if (!articleId) throw new Error("Article was not stored");
+      expect(database.extractions.requestExtraction(TEST_USER_ID, articleId)).toBe(true);
+      const job = database.extractions.claimExtraction(articleId);
+      if (!job) throw new Error("Missing extraction request");
 
-    expect(database.articles.getArticle(TEST_USER_ID, articleId)).toMatchObject({
-      url: "https://example.test/new-story",
-      summary: "New summary",
-      feedContentHtml: "<p>New feed article.</p>",
-      contentHtml: null,
-      extractionStatus: "feed",
-    });
-  });
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        lastModified: null,
+        parsed: {
+          title: "Feed",
+          siteUrl: "https://example.test",
+          articles: [
+            {
+              ...article,
+              url: "https://example.test/new-story",
+              summary: "New summary",
+              feedContentHtml: "<p>New feed article.</p>",
+            },
+          ],
+        },
+      });
+      if (restart)
+        expect(database.extractions.requestExtraction(TEST_USER_ID, articleId)).toBe(true);
+      const replacement = database.extractions.claimExtraction(articleId);
+      expect(Boolean(replacement)).toBe(restart);
+
+      database.extractions.completeExtraction(job, {
+        contentHtml: "<p>Obsolete extracted article.</p>",
+        imageUrl: null,
+        contentSource: "article",
+        status: "complete",
+        error: null,
+      });
+
+      expect(database.articles.getArticle(TEST_USER_ID, articleId)).toMatchObject({
+        url: "https://example.test/new-story",
+        summary: "New summary",
+        feedContentHtml: "<p>New feed article.</p>",
+        contentHtml: null,
+        extractionStatus: restart ? "processing" : "feed",
+      });
+      if (replacement) {
+        database.extractions.completeExtraction(replacement, {
+          contentHtml: "<p>Corrected story.</p>",
+          imageUrl: null,
+          contentSource: "article",
+          status: "complete",
+          error: null,
+        });
+        expect(database.articles.getArticle(TEST_USER_ID, articleId)).toMatchObject({
+          contentHtml: "<p>Corrected story.</p>",
+          extractionStatus: "complete",
+        });
+      }
+    },
+  );
 
   it("stores playable media without text extraction and filters Shorts by media type", async () => {
     const database = await temporaryDatabase();

@@ -163,8 +163,9 @@ describe("indexed article search", () => {
     expect(rule.matchedCount).toBe(0);
     const extraction = database.extractions;
     expect(extraction.requestExtraction(userId, entry.id)).toBe(true);
-    expect(extraction.markExtractionProcessing(entry.id)).toBe(true);
-    extraction.completeExtraction(entry.id, {
+    const job = extraction.claimExtraction(entry.id);
+    if (!job) throw new Error("Missing extraction request");
+    extraction.completeExtraction(job, {
       contentHtml: "<p>Extracted<strong>needle</strong></p>",
       imageUrl: null,
       contentSource: "article",
@@ -203,7 +204,8 @@ describe("indexed article search", () => {
         database.connection
           .prepare("UPDATE articles SET title = 'Rollbackneedle' WHERE id = ?")
           .run(entry.id);
-        database.connection.prepare("DELETE FROM articles WHERE id = ?").run(entry.id);
+        database.feeds.deleteFeed(userId, feed.id);
+        expect(database.articles.getArticle(userId, entry.id)).toBeNull();
         throw new Error("Rollback");
       })(),
     ).toThrow("Rollback");
@@ -311,8 +313,8 @@ describe("indexed article search", () => {
         .prepare(`SELECT articles.id FROM feeds
       JOIN feed_articles ON feed_articles.feed_id = feeds.id
       JOIN articles ON articles.id = feed_articles.article_id
-      WHERE feeds.user_id = 1 AND ${visibleClause}`)
-        .all(),
+      WHERE feeds.user_id = @userId AND ${visibleClause}`)
+        .all({ userId: 1 }),
     ).toHaveLength(0);
     migrateDatabase(connection, 180);
     const articles = new ArticleRepository(connection);

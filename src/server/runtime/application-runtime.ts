@@ -120,7 +120,6 @@ export function createApplicationRuntime({
         services,
         start(): void {
             database.auth.pruneInvitationHistory();
-            database.feeds.deleteOrphanSources();
             retentionTimer = setInterval(
                 () => database.auth.pruneInvitationHistory(),
                 60 * 60 * 1_000,

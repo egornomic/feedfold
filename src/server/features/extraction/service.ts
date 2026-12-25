@@ -1,7 +1,11 @@
 import type Sqlite from "better-sqlite3";
 import type { QuotaService } from "../../quota.js";
 import type { RuleRepository } from "../rules/repository.js";
-import type { ExtractionRecord } from "../shared.js";
+import type {
+    ExtractionJob,
+    ExtractionOutcome,
+    ExtractionRecord,
+} from "../shared.js";
 import type { ExtractionRepository } from "./repository.js";
 
 const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
@@ -18,12 +22,8 @@ export class ExtractionService {
         return this.repository.getPendingExtractions(limit);
     }
 
-    getExtractionRecord(id: number): ExtractionRecord | null {
-        return this.repository.getExtractionRecord(id);
-    }
-
-    markExtractionProcessing(id: number): boolean {
-        return this.repository.markExtractionProcessing(id);
+    claimExtraction(id: number): ExtractionJob | undefined {
+        return this.repository.claimExtraction(id);
     }
 
     requestExtraction(userId: number, id: number): boolean {
@@ -33,8 +33,11 @@ export class ExtractionService {
                 return false;
             }
             this.quotas.consume("article_extraction", userId);
-            this.quotas.assertArticleAccountsStorage(
-                id,
+            // The requester needs room for the result. A different reader's
+            // quota cannot veto an update to shared public content.
+            this.quotas.assertAccountStorage(
+                userId,
+                0,
                 MAX_EXTRACTED_ARTICLE_BYTES,
             );
             this.quotas.assertGlobalStorage(MAX_EXTRACTED_ARTICLE_BYTES);
@@ -50,28 +53,10 @@ export class ExtractionService {
         return this.quotas.runOutbound(task);
     }
 
-    completeExtraction(
-        id: number,
-        input: {
-            contentHtml: string | null;
-            imageUrl: string | null;
-            contentSource: "article" | null;
-            status: "complete" | "failed";
-            error: string | null;
-        },
-    ): void {
+    completeExtraction(job: ExtractionJob, input: ExtractionOutcome): void {
         this.sqlite.transaction(() => {
-            if (this.repository.completeExtraction(id, input)) {
-                this.rules.recomputeRulesForArticle(id);
-                const users = this.sqlite
-                    .prepare(
-                        "SELECT DISTINCT user_id AS userId FROM " +
-                            "account_articles WHERE article_id = ?",
-                    )
-                    .all(id) as Array<{ userId: number }>;
-                for (const { userId } of users) {
-                    this.quotas.assertAccountStorage(userId);
-                }
+            if (this.repository.completeExtraction(job, input)) {
+                this.rules.recomputeRulesForArticle(job.id);
                 this.quotas.assertGlobalStorage();
             }
         })();

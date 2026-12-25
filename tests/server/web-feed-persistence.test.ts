@@ -194,6 +194,74 @@ describe("web feed persistence", () => {
     }
   });
 
+  it.each([false, true])(
+    "keeps a saved link and downloaded text through a repair (shared selection: %s)",
+    async (shared) => {
+      const database = await temporaryDatabase();
+      try {
+        const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+        await auth.register("reader", "reader-password");
+        const other = await auth.register("neighbor", "reader-password");
+        if (!other) throw new Error("Missing reader");
+        const pageUrl = "https://example.test/updates";
+        const item = article(`${pageUrl}/story`, "Original", `${pageUrl}/story`);
+        const parsed = { title: "News", siteUrl: pageUrl, articles: [item] };
+        const input = {
+          title: "Updates",
+          pageUrl,
+          config: config(pageUrl),
+          folderId: null,
+          parsed,
+        };
+        const feed = database.feeds.createWebFeed(1, input);
+        if (shared) database.feeds.createWebFeed(other.user.id, input);
+        const [story] = database.articles.listArticlePage(1, { state: "all" }).articles;
+        if (!story) throw new Error("Missing story");
+        database.articles.updateArticleState(1, story.id, { isRead: true, isSaved: true });
+        database.extractions.requestExtraction(1, story.id);
+        const job = database.extractions.claimExtraction(story.id);
+        if (!job) throw new Error("Missing extraction request");
+        database.extractions.completeExtraction(job, {
+          status: "complete",
+          error: null,
+          contentSource: "article",
+          contentHtml: "<p>Full story</p>",
+          imageUrl: null,
+        });
+
+        database.feeds.updateWebFeedSelection(1, feed.id, config(pageUrl, "article"), {
+          ...parsed,
+          articles: [{ ...item, title: "Corrected" }, article("new", "Next", `${pageUrl}/next`)],
+        });
+        expect(database.articles.getArticle(1, story.id)).toMatchObject({
+          title: shared ? "Original" : "Corrected",
+          feedId: feed.id,
+          contentHtml: "<p>Full story</p>",
+          isRead: true,
+          isSaved: true,
+        });
+        expect(database.bootstrap.getBootstrap(1).counts).toEqual({ all: 2, unread: 1, saved: 1 });
+        if (shared) {
+          expect(database.articles.getArticle(other.user.id, story.id)).toMatchObject({
+            title: "Original",
+            isRead: false,
+            isSaved: false,
+          });
+          expect(database.bootstrap.getBootstrap(other.user.id).counts.all).toBe(1);
+        }
+        database.feeds.deleteFeed(1, feed.id);
+        expect(database.articles.getArticle(1, story.id)).toMatchObject({
+          feedId: null,
+          contentHtml: "<p>Full story</p>",
+          isSaved: true,
+        });
+        expect(database.connection.pragma("foreign_key_check")).toEqual([]);
+      } finally {
+        database.close();
+      }
+    },
+  );
+
   it("atomically saves selections and refreshes stable items without losing history or state", async () => {
     const database = await temporaryDatabase();
     const pageUrl = "https://example.test/releases";
@@ -230,7 +298,6 @@ describe("web feed persistence", () => {
         sourceKind: "web",
         pollIntervalMinutes: 180,
         webConfig: config(pageUrl),
-        selectionRevision: 1,
         lastMatchCount: 3,
       });
       if (record?.sourceKind !== "web") throw new Error("Expected a stored web feed config");
@@ -260,6 +327,8 @@ describe("web feed persistence", () => {
         initialArticles[0]?.publishedAt,
       );
 
+      const refreshId = database.feeds.claimRefresh(record.id);
+      if (!refreshId) throw new Error("Missing original refresh");
       const revised: ParsedFeed = {
         title: "Example releases",
         siteUrl: pageUrl,
@@ -290,7 +359,6 @@ describe("web feed persistence", () => {
       expect(database.feeds.getRefreshCandidates([feed.id])[0]).toMatchObject({
         sourceKind: "web",
         webConfig: config(pageUrl, "article.release"),
-        selectionRevision: 2,
         lastMatchCount: 2,
         pollIntervalMinutes: 180,
       });
@@ -298,6 +366,7 @@ describe("web feed persistence", () => {
         .listArticlePage(TEST_USER_ID, { state: "all" })
         .articles.find(({ url }) => url === first.url);
       expect(corrected).toMatchObject({
+        id: first.id,
         title: "Corrected title",
         summary: "Corrected summary",
         isRead: true,
@@ -318,7 +387,7 @@ describe("web feed persistence", () => {
         httpStatus: 200,
         error: "Stale selection failed",
         errorKind: "selection_broken",
-        expectedSelectionRevision: 1,
+        refreshId,
       });
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
@@ -330,7 +399,7 @@ describe("web feed persistence", () => {
           articles: [article("web:stale", "Stale article", "https://example.test/releases/stale")],
         },
         webMatchCount: 1,
-        expectedSelectionRevision: 1,
+        refreshId,
       });
       expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
         lastErrorKind: null,
@@ -343,7 +412,7 @@ describe("web feed persistence", () => {
           .articles.some(({ url }) => url === "https://example.test/releases/stale"),
       ).toBe(false);
 
-      database.feeds.markSourceRefreshing(database.feeds.sourceIdForFeed(feed.id));
+      database.feeds.claimRefresh(database.feeds.sourceIdForFeed(feed.id));
       failFeedRefresh(database.feeds, feed.id, {
         httpStatus: null,
         error: "The page could not be reached",
@@ -354,7 +423,7 @@ describe("web feed persistence", () => {
         lastMatchCount: 2,
         totalCount: 3,
       });
-      database.feeds.markSourceRefreshing(database.feeds.sourceIdForFeed(feed.id));
+      database.feeds.claimRefresh(database.feeds.sourceIdForFeed(feed.id));
       expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
         refreshing: true,
         lastErrorKind: "network",

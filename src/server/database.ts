@@ -68,7 +68,7 @@ export class AppDatabase {
         }
         this.connection
             .prepare(
-                "UPDATE feed_sources SET refreshing = 0 WHERE refreshing = 1",
+                "UPDATE feed_sources SET refresh_id = NULL WHERE refresh_id IS NOT NULL",
             )
             .run();
         this.connection
@@ -104,16 +104,11 @@ export class AppDatabase {
             this.connection,
             feedRepository,
             folderRepository,
-            this.articles,
             this.rules,
             servicePolicy,
             this.quotas,
         );
-        this.auth = new AuthRepository(
-            this.connection,
-            this.quotas,
-            this.feeds,
-        );
+        this.auth = new AuthRepository(this.connection, this.quotas);
         this.extractions = new ExtractionService(
             this.connection,
             extractionRepository,

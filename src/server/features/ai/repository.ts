@@ -187,18 +187,15 @@ export class AiRepository {
                 article_ai_summaries.input_tokens AS aiSummaryInputTokens,
                 article_ai_summaries.output_tokens AS aiSummaryOutputTokens,
                 article_ai_summaries.generated_at AS aiSummaryGeneratedAt
-         FROM articles
+         FROM library_articles
+         JOIN articles ON articles.id = library_articles.article_id
          LEFT JOIN article_ai_summaries
            ON article_ai_summaries.article_id = articles.id
-          AND article_ai_summaries.user_id = ?
+          AND article_ai_summaries.user_id = library_articles.user_id
           AND article_ai_summaries.source_revision = articles.content_revision
-         WHERE articles.id = ?
-           AND EXISTS (
-             SELECT 1 FROM account_articles
-             WHERE account_articles.article_id = articles.id AND account_articles.user_id = ?
-           )`,
+         WHERE articles.id = ? AND library_articles.user_id = ?`,
             )
-            .get(userId, id, userId) as Row | undefined;
+            .get(id, userId) as Row | undefined;
         if (!row) {
             return null;
         }
@@ -240,14 +237,22 @@ export class AiRepository {
          JOIN articles ON articles.id = article_ai_summaries.article_id
          WHERE article_ai_summaries.article_id = ?
            AND article_ai_summaries.user_id = ?
-           AND article_ai_summaries.source_revision = articles.content_revision
-           AND EXISTS (
-             SELECT 1 FROM account_articles
-             WHERE account_articles.article_id = articles.id AND account_articles.user_id = ?
-           )`,
+           AND article_ai_summaries.source_revision = articles.content_revision`,
             )
-            .get(id, userId, userId) as Row | undefined;
+            .get(id, userId) as Row | undefined;
         return row ? mapStoredArticleAiSummary(row) : null;
+    }
+
+    // A generation may finish after a refresh, an unsave or account deletion.
+    private ownsRevision(userId: number, id: number, revision: number) {
+        return (
+            this.sqlite
+                .prepare(
+                    `SELECT 1 FROM library_articles JOIN articles ON articles.id = library_articles.article_id
+             WHERE library_articles.user_id = ? AND articles.id = ? AND articles.content_revision = ?`,
+                )
+                .get(userId, id, revision) !== undefined
+        );
     }
 
     saveArticleAiSummary(
@@ -265,17 +270,7 @@ export class AiRepository {
         },
     ): StoredArticleAiSummary | null {
         const save = this.sqlite.transaction(() => {
-            const current = this.sqlite
-                .prepare(
-                    `SELECT articles.content_revision AS revision
-           FROM articles
-           WHERE articles.id = ? AND EXISTS (
-             SELECT 1 FROM account_articles
-             WHERE account_articles.article_id = articles.id AND account_articles.user_id = ?
-           )`,
-                )
-                .get(id, userId) as { revision: number } | undefined;
-            if (!current || current.revision !== sourceRevision) {
+            if (!this.ownsRevision(userId, id, sourceRevision)) {
                 return null;
             }
             this.sqlite
@@ -340,13 +335,9 @@ export class AiRepository {
            AND article_ai_translations.user_id = ?
            AND article_ai_translations.target_language = ? COLLATE NOCASE
            AND article_ai_translations.source_kind = ?
-           AND article_ai_translations.source_revision = articles.content_revision
-           AND EXISTS (
-             SELECT 1 FROM account_articles
-             WHERE account_articles.article_id = articles.id AND account_articles.user_id = ?
-           )`,
+           AND article_ai_translations.source_revision = articles.content_revision`,
             )
-            .get(id, userId, language, sourceKind, userId) as Row | undefined;
+            .get(id, userId, language, sourceKind) as Row | undefined;
         return row ? mapStoredArticleAiTranslation(row) : null;
     }
 
@@ -365,17 +356,7 @@ export class AiRepository {
         },
     ): StoredArticleAiTranslation | null {
         const save = this.sqlite.transaction(() => {
-            const current = this.sqlite
-                .prepare(
-                    `SELECT articles.content_revision AS revision
-           FROM articles
-           WHERE articles.id = ? AND EXISTS (
-             SELECT 1 FROM account_articles
-             WHERE account_articles.article_id = articles.id AND account_articles.user_id = ?
-           )`,
-                )
-                .get(id, userId) as { revision: number } | undefined;
-            if (!current || current.revision !== sourceRevision) {
+            if (!this.ownsRevision(userId, id, sourceRevision)) {
                 return null;
             }
             this.sqlite

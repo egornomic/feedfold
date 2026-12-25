@@ -80,7 +80,7 @@ function applyChanges(
         counts.push({
             article,
             unreadDelta:
-                change.isRead === undefined || article.hiddenByRuleIds
+                change.isRead === undefined
                     ? 0
                     : Number(article.isRead) - Number(change.isRead),
             savedDelta:

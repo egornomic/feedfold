@@ -10,6 +10,7 @@ import {
   open,
   origin,
   other,
+  readerApi,
   settle,
   surface,
 } from "./reader-browser-fixture.js";
@@ -68,7 +69,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           database.settings.updateSettings(1, { markReadOnScroll });
           const page = await open(mode);
           const unreadCount = async () => {
-            const response = await page.request.get(
+            const response = await readerApi.get(
               `/api/articles?feedId=${sample.feed.id}&state=unread`,
             );
             expect(response.status()).toBe(200);
@@ -283,7 +284,9 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
 
     it(`${mode}: unmounting unseen rows does not read them; intentional scrolling reads passed rows`, async () => {
       database.connection
-        .prepare("UPDATE feed_articles SET is_read = 0 WHERE feed_id = ?")
+        .prepare(
+          "UPDATE library_articles SET is_read = 0 WHERE user_id=1 AND article_id IN (SELECT article_id FROM feed_articles WHERE feed_id = ?)",
+        )
         .run(backlog.feed.id);
       const page = await open(mode);
       try {
@@ -381,8 +384,10 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       } finally {
         await page.close();
         database.connection
-          .prepare("DELETE FROM articles WHERE source_id = ? AND external_id = ?")
-          .run(backlog.sourceId, `new-${mode}`);
+          .prepare(`DELETE FROM feed_articles WHERE feed_id = ? AND article_id = (
+            SELECT id FROM articles WHERE source_id = ? AND external_id = ?
+          )`)
+          .run(backlog.feed.id, backlog.sourceId, `new-${mode}`);
       }
     });
   }

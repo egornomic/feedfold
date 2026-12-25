@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
+import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
@@ -100,6 +101,179 @@ describe("publisher-aware polling over HTTP", () => {
     expect(app.database.feeds.listFeeds(1)).toMatchObject([{ title: "/new", totalCount: 2 }]);
     expect(app.database.feeds.getFeed(1, old.id)).toBeNull();
     expect(app.database.articles.getArticle(1, article.id)).toBeNull();
+  });
+
+  it("discards a late response when a save keeps the same publisher alive across resubscription", async () => {
+    const app = await reader();
+    const tags: (string | undefined)[] = [];
+    const site = await publisher((_path, response) => {
+      tags.push(response.req.headers["if-none-match"]);
+      if (tags.length === 2) {
+        app.database.feeds.deleteFeed(1, original.id);
+        const replacement = app.database.feeds.createFeed(1, { feedUrl: site.origin });
+        app.refresh.request([replacement.id]);
+        response
+          .writeHead(200, { ETag: '"late"' })
+          .end(rss().replace("News", "Obsolete").replace("one", "obsolete-id"));
+        return;
+      }
+      const version = tags.length === 1 ? "Original" : "Replacement";
+      response.writeHead(200, { ETag: `"${version}"` }).end(rss().replace("News", version));
+    });
+    const original = app.database.feeds.createFeed(1, { feedUrl: site.origin });
+    await app.check([original.id]);
+    const [saved] = app.database.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!saved) throw new Error("Missing article");
+    app.database.articles.updateArticleState(1, saved.id, { isSaved: true, isRead: true });
+    await app.check([original.id]);
+    expect(tags).toEqual([undefined, '"Original"', undefined]);
+    expect(app.database.feeds.getFeed(1, original.id)).toBeNull();
+    expect(app.database.feeds.listFeeds(1)).toMatchObject([
+      { title: "Replacement", totalCount: 2, refreshing: false },
+    ]);
+    expect(app.database.feeds.getRefreshCandidates()).toMatchObject([{ etag: '"Replacement"' }]);
+    expect(app.database.articles.getArticle(1, saved.id)).toMatchObject({
+      isSaved: true,
+      isRead: true,
+      title: saved.title,
+    });
+  });
+
+  it("fetches a shared source once when two workers request it at the same time", async () => {
+    const site = await publisher((_path, response) => response.end(rss()));
+    const app = await reader();
+    const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
+    const worker = new FeedRefreshService(
+      app.database.feeds,
+      new DefaultFeedSourceLoader((task) => task(), 2_000, undefined, fetch),
+    );
+    cleanups.push(() => worker.stop());
+    app.refresh.request([feed.id]);
+    worker.request([feed.id]);
+    await Promise.all([app.refresh.waitForIdle(), worker.waitForIdle()]);
+    expect(site.requests).toHaveLength(1);
+    expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
+      totalCount: 2,
+      refreshing: false,
+    });
+    worker.request([feed.id]);
+    await worker.waitForIdle();
+    expect(site.requests).toHaveLength(2);
+  });
+
+  it("applies the initial article limit to the first full response after a premature 304", async () => {
+    const site = await publisher((_path, response) => {
+      if (site.requests.length === 1) {
+        response.writeHead(304).end();
+        return;
+      }
+      const items = Array.from(
+        { length: 15 },
+        (_, id) => `<item><guid>${id}</guid><title>Story ${id}</title></item>`,
+      );
+      response.end(rss().replace(/<item>.*<\/item>/s, items.join("")));
+    });
+    const app = await reader();
+    const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
+    await app.check([feed.id]);
+    expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
+      lastErrorKind: "http",
+      lastSuccessAt: null,
+      totalCount: 0,
+    });
+    await app.check([feed.id]);
+    expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
+      lastErrorKind: null,
+      totalCount: 10,
+    });
+  });
+
+  it("sends a publisher correction to a former subscriber only while the save exists", async () => {
+    let title = "One";
+    const site = await publisher((_path, response) => response.end(rss().replace("One", title)));
+    const app = await reader();
+    const auth = new AuthService(app.database.auth, 20, { maxAccounts: 3 });
+    const first = await auth.register("collector", "reader-password");
+    const second = await auth.register("subscriber", "reader-password");
+    if (!first || !second) throw new Error("Missing readers");
+    const savedBy = first.user.id;
+    const former = app.database.feeds.createFeed(savedBy, { feedUrl: site.origin });
+    const active = app.database.feeds.createFeed(second.user.id, { feedUrl: site.origin });
+    await app.check([active.id]);
+    const [article] = app.database.articles.listArticlePage(savedBy, {
+      state: "all",
+      search: title,
+    }).articles;
+    if (!article) throw new Error("Missing article");
+    app.database.articles.updateArticleState(savedBy, article.id, { isSaved: true });
+    app.database.feeds.deleteFeed(savedBy, former.id);
+
+    const updates: Array<string | undefined> = [];
+    const unsubscribe = app.refresh.subscribe(savedBy, () => {
+      updates.push(app.database.articles.getArticle(savedBy, article.id)?.title);
+    });
+    await app.check([active.id]);
+    expect(updates).toEqual([]);
+    title = "Corrected headline";
+    await app.check([active.id]);
+    expect(updates).toEqual([title]);
+    app.database.articles.updateArticleState(savedBy, article.id, { isSaved: false });
+    title = "Another correction";
+    await app.check([active.id]);
+    expect(updates).toEqual(["Corrected headline"]);
+    unsubscribe();
+  });
+
+  it("retries the same publisher update for both readers after a delivery is interrupted", async () => {
+    const tags: (string | undefined)[] = [];
+    const site = await publisher((_path, response) => {
+      tags.push(response.req.headers["if-none-match"]);
+      if (tags.length === 1) {
+        response.writeHead(200, { ETag: '"first"' }).end(rss());
+        return;
+      }
+      const body = rss("<item><guid>third</guid><title>Third</title></item>");
+      response.writeHead(200, { ETag: '"second"' }).end(body.replace("One", "Corrected"));
+    });
+    const app = await reader();
+    const { articles, auth, connection, feeds } = app.database;
+    const accounts = new AuthService(auth, 20, { maxAccounts: 3 });
+    const first = await accounts.register("first", "reader-password");
+    const second = await accounts.register("second", "reader-password");
+    if (!first || !second) throw new Error("Missing readers");
+    const a = first.user.id;
+    const b = second.user.id;
+    const feed = feeds.createFeed(a, { feedUrl: site.origin });
+    feeds.createFeed(b, { feedUrl: site.origin });
+    await app.check([feed.id]);
+    const [story] = articles.listArticlePage(a, { state: "all", search: "One" }).articles;
+    if (!story) throw new Error("Missing original story");
+    articles.updateArticleState(a, story.id, { isSaved: true, isRead: true });
+
+    connection.exec(`
+      CREATE TEMP TRIGGER interrupt_delivery BEFORE INSERT ON feed_articles
+      WHEN NEW.user_id = ${b}
+      BEGIN SELECT RAISE(ABORT, 'delivery interrupted'); END;
+    `);
+    await app.check([feed.id]);
+    for (const id of [a, b]) {
+      expect(feeds.listFeeds(id)).toMatchObject([
+        { totalCount: 2, lastError: "delivery interrupted" },
+      ]);
+      expect(articles.getArticle(id, story.id)).toMatchObject({ title: "One" });
+    }
+
+    connection.exec("DROP TRIGGER interrupt_delivery");
+    await app.check([feed.id]);
+    expect(tags).toEqual([undefined, '"first"', '"first"']);
+    for (const id of [a, b]) {
+      expect(feeds.listFeeds(id)).toMatchObject([{ totalCount: 3, lastError: null }]);
+      expect(articles.getArticle(id, story.id)).toMatchObject({
+        title: "Corrected",
+        isSaved: id === a,
+        isRead: id === a,
+      });
+    }
   });
 
   it("uses a validator only while it describes the current feed body", async () => {

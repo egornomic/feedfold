@@ -5,7 +5,7 @@ import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { InvalidRequestError, OperationForbiddenError } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
 import type { ServicePolicy } from "../../service-policy.js";
-import type { ArticleRepository } from "../articles/repository.js";
+import type { FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { RuleRepository } from "../rules/repository.js";
 import type { FeedRecord, ParsedFeed } from "../shared.js";
@@ -14,7 +14,7 @@ import {
     type SuccessfulFeedRefresh,
 } from "./ingestion-service.js";
 import { FeedPollingPolicy } from "./polling-policy.js";
-import type { FeedRepository, SourceSubscription } from "./repository.js";
+import type { FeedRepository } from "./repository.js";
 
 export class FeedService {
     private readonly ingestion: FeedIngestionService;
@@ -24,7 +24,6 @@ export class FeedService {
         private readonly sqlite: Sqlite.Database,
         private readonly repository: FeedRepository,
         private readonly folders: FolderRepository,
-        articles: ArticleRepository,
         private readonly rules: RuleRepository,
         private readonly servicePolicy: ServicePolicy,
         private readonly quotas: QuotaService,
@@ -33,14 +32,13 @@ export class FeedService {
         this.ingestion = new FeedIngestionService(
             sqlite,
             repository,
-            articles,
             rules,
             this.quotas,
         );
     }
 
-    listFeeds(userId: number): Feed[] {
-        return this.repository.listFeeds(userId);
+    listFeeds(userId: number, counts?: FeedCounts): Feed[] {
+        return this.repository.listFeeds(userId, counts);
     }
 
     getFeed(userId: number, id: number): Feed | null {
@@ -104,7 +102,7 @@ export class FeedService {
             this.assertCanCreateFeed(userId);
             const { id, sourceId } = this.repository.createFeed(userId, input);
             if (!input.paused) {
-                this.ingestion.initializeSubscription(userId, id, sourceId);
+                this.ingestion.deliverSnapshot(userId, id, sourceId);
             }
             const feed = this.repository.getFeed(userId, id);
             assert(feed, "The new feed is missing");
@@ -228,12 +226,19 @@ export class FeedService {
                         "a separate feed for another source.",
                 );
             }
-            this.repository.updateFeed(userId, existing, input);
+            const resumedSource = this.repository.updateFeed(
+                userId,
+                existing,
+                input,
+            );
             if (
                 input.folderId !== undefined &&
                 input.folderId !== existing.folderId
             ) {
                 this.rules.recomputeFolderRules(userId, id);
+            }
+            if (resumedSource !== null) {
+                this.ingestion.deliverSnapshot(userId, id, resumedSource);
             }
             return this.repository.getFeed(userId, id);
         })();
@@ -241,10 +246,6 @@ export class FeedService {
 
     deleteFeed(userId: number, id: number): boolean {
         return this.repository.deleteFeed(userId, id);
-    }
-
-    deleteOrphanSources(): void {
-        this.repository.deleteOrphanSources();
     }
 
     getWebFeedConfig(userId: number, id: number): WebFeedConfig | null {
@@ -267,18 +268,25 @@ export class FeedService {
         return this.repository.getDueFeedIds(at);
     }
 
-    markSourceRefreshing(sourceId: number): void {
-        this.repository.markFeedRefreshing(sourceId);
+    claimRefresh(sourceId: number): string | null {
+        return this.repository.claimRefresh(sourceId);
     }
 
-    listSourceSubscriptions(sourceId: number): SourceSubscription[] {
-        return this.repository.listSourceSubscriptions(sourceId);
+    isCurrentRefresh(sourceId: number, refreshId: string): boolean {
+        return this.repository.isCurrentRefresh(sourceId, refreshId);
+    }
+
+    readersForRefresh(
+        sourceId: number,
+        changed: ReadonlySet<number> | null,
+    ): number[] {
+        return this.repository.readersForRefresh(sourceId, changed);
     }
 
     completeSourceRefresh(
         sourceId: number,
         input: SuccessfulFeedRefresh,
-    ): boolean {
+    ): ReadonlySet<number> | null {
         return this.ingestion.completeRefresh(sourceId, input);
     }
 

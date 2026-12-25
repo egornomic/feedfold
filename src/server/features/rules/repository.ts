@@ -13,7 +13,6 @@ import type { Article, Rule, RuleCondition } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
 import {
     folderBranchSql,
-    nextIdSql,
     now,
     parseArticleMedia,
     type Row,
@@ -24,7 +23,7 @@ const ruleColumns = `id, name, feed_id AS feedId, folder_id AS folderId,
     conditions_json AS conditionsJson, condition_operator AS conditionOperator,
     action, enabled, created_at AS createdAt, updated_at AS updatedAt`;
 const rulesWithCounts = `SELECT ${ruleColumns},
-    (SELECT COUNT(*) FROM article_rule_matches WHERE rule_id = rules.id) AS matchedCount
+    (SELECT COUNT(DISTINCT article_id) FROM article_rule_matches WHERE rule_id = rules.id) AS matchedCount
     FROM rules WHERE user_id = ?`;
 
 type RuleRow = Omit<Rule, "conditions" | "enabled" | "matchedCount"> & {
@@ -78,11 +77,16 @@ export class RuleRepository {
             "DELETE FROM article_rule_matches WHERE feed_id = ? AND article_id = ? AND rule_id = ?",
         );
         this.insertMatch = sqlite.prepare(
-            `INSERT OR IGNORE INTO article_rule_matches (feed_id, article_id, rule_id)
-             VALUES (?, ?, ?)`,
+            `INSERT INTO article_rule_matches (user_id, feed_id, article_id, rule_id)
+             SELECT user_id, id, ?, ? FROM feeds WHERE id = ?
+             ON CONFLICT DO NOTHING`,
         );
         this.markRead = sqlite.prepare(
-            "UPDATE feed_articles SET is_read = 1 WHERE feed_id = ? AND article_id = ?",
+            `UPDATE library_articles SET is_read = 1
+             WHERE user_id = (SELECT user_id FROM feeds WHERE id = @feedId)
+               AND article_id = @articleId AND is_read = 0
+               AND NOT EXISTS (SELECT 1 FROM article_rule_matches
+                 WHERE rule_id = @ruleId AND article_id = @articleId AND feed_id <> @feedId)`,
         );
     }
 
@@ -123,18 +127,20 @@ export class RuleRepository {
 
     previewRule(userId: number, input: ApiInput<"previewRule">) {
         this.assertRuleScope(userId, input.feedId, input.folderId);
-        return previewRule(this.ruleArticles(userId, input), input, (row) =>
-            this.ruleArticle(row),
+        return previewRule(
+            this.ruleArticles(userId, input, "preview"),
+            input,
+            (row) => this.ruleArticle(row),
         );
     }
 
-    private ruleArticles(userId: number, input: ApiInput<"previewRule">) {
+    private ruleArticles(
+        userId: number,
+        input: ApiInput<"previewRule">,
+        mode: "preview" | "apply" = "apply",
+    ) {
         const filters = ["feeds.user_id = ?"];
         const values = [userId];
-        if (input.cursor) {
-            filters.push("(feeds.id, feed_articles.article_id) >= (?, ?)");
-            values.push(input.cursor.feedId, input.cursor.articleId);
-        }
         if (input.feedId !== null) {
             filters.push("feeds.id = ?");
             values.push(input.feedId);
@@ -144,6 +150,15 @@ export class RuleRepository {
             values.push(input.folderId, userId, userId);
         }
 
+        // The preview counts articles. Applying the rule records every
+        // matching subscription so each feed can filter independently.
+        const preview = mode === "preview";
+        const cursor = input.cursor
+            ? "WHERE (scope.feedId,scope.articleId) >= (?, ?)"
+            : "";
+        if (input.cursor) {
+            values.push(input.cursor.feedId, input.cursor.articleId);
+        }
         // Leave article bodies in SQLite for title, author and media rules.
         const fields = new Set(input.conditions.map(({ field }) => field));
         const content =
@@ -152,16 +167,23 @@ export class RuleRepository {
             fields.has("paragraph");
         return this.sqlite
             .prepare(
-                `SELECT articles.id, feeds.id AS feedId, feeds.title AS feedTitle, article_search.title,
+                `WITH scope AS (
+                    SELECT feed_articles.article_id AS articleId,
+                        ${preview ? "min(feeds.id)" : "feeds.id"} AS feedId
+                    FROM feeds JOIN feed_articles ON feed_articles.feed_id = feeds.id
+                    WHERE ${filters.join(" AND ")}
+                    ${preview ? "GROUP BY feed_articles.article_id" : ""}
+                 )
+                 SELECT articles.id, scope.feedId, feeds.title AS feedTitle, article_search.title,
                     article_search.author, article_search.summary
                     ${content ? ", article_search.feed_text, article_search.content_text" : ""}
                     ${fields.has("media") ? ", articles.media_json" : ""}
-             FROM feeds
-             JOIN feed_articles ON feed_articles.feed_id = feeds.id
-             JOIN articles ON articles.id = feed_articles.article_id
+             FROM scope
+             JOIN feeds ON feeds.id = scope.feedId
+             JOIN articles ON articles.id = scope.articleId
              JOIN article_search ON article_search.rowid = articles.id
-             WHERE ${filters.join(" AND ")}
-             ORDER BY feeds.id, feed_articles.article_id`,
+             ${cursor}
+             ${preview ? "ORDER BY scope.feedId, scope.articleId" : ""}`,
             )
             .iterate(...values) as Iterable<
             ArticleRow &
@@ -177,9 +199,9 @@ export class RuleRepository {
             const result = this.sqlite
                 .prepare(
                     `INSERT INTO rules (
-           id, user_id, name, feed_id, folder_id, conditions_json, condition_operator, action, enabled,
+           user_id, name, feed_id, folder_id, conditions_json, condition_operator, action, enabled,
            created_at, updated_at
-         ) VALUES (${nextIdSql("rules")}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 )
                 .run(
                     userId,
@@ -355,12 +377,19 @@ export class RuleRepository {
         this.recomputeRules(articleIds);
     }
 
-    recomputeRulesForFeedArticles(
+    matchDelivery(
         userId: number,
         feedId: number,
-        articleIds: Iterable<number>,
+        added: number[],
+        linked: number[],
     ): void {
-        this.recomputeRules(articleIds, { userId, feedId });
+        if (added.length || linked.length) {
+            this.recomputeRules([...added, ...linked], {
+                userId,
+                feedId,
+                linked: new Set(linked),
+            });
+        }
     }
 
     recomputeFolderRules(userId: number, feedId?: number): void {
@@ -377,7 +406,7 @@ export class RuleRepository {
 
     private recomputeRules(
         articleIds: Iterable<number>,
-        scope?: { userId: number; feedId: number },
+        scope?: { userId: number; feedId: number; linked: ReadonlySet<number> },
     ): void {
         const deliveries = this.sqlite.prepare(
             `SELECT rules.id, feeds.id AS feedId, feeds.folder_id AS folderId,
@@ -417,7 +446,12 @@ export class RuleRepository {
                     (folderId !== null && rule.folderIds.has(folderId));
                 const match = inScope && article && rule.matches(article);
                 if (match && !matched) {
-                    this.recordMatch(id, feedId, articleId, rule.markRead);
+                    this.recordMatch(
+                        id,
+                        feedId,
+                        articleId,
+                        rule.markRead && !scope?.linked.has(articleId),
+                    );
                 } else if (!match && matched) {
                     this.deleteMatch.run(feedId, articleId, id);
                 }
@@ -444,9 +478,9 @@ export class RuleRepository {
         articleId: number,
         markRead: boolean,
     ) {
-        const inserted = this.insertMatch.run(feedId, articleId, ruleId);
+        const inserted = this.insertMatch.run(articleId, ruleId, feedId);
         if (inserted.changes && markRead) {
-            this.markRead.run(feedId, articleId);
+            this.markRead.run({ feedId, articleId, ruleId });
         }
     }
 }

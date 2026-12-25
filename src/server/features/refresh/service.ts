@@ -8,6 +8,7 @@ import type { FeedService } from "../feeds/service.js";
 import type { FeedRecord } from "../shared.js";
 
 interface RefreshJob {
+    refreshId: string;
     feed: FeedRecord;
     scheduled: boolean;
     phase: "queued" | "running";
@@ -19,8 +20,8 @@ type QueueLifecycle =
     | { phase: "stopped" };
 
 export class FeedRefreshService {
-    // Keyed by source and kept in request order, so the oldest queued job runs first.
-    private readonly jobs = new Map<number, RefreshJob>();
+    // Keep insertion order so the oldest queued job runs first.
+    private readonly jobs = new Set<RefreshJob>();
     private readonly listeners = new Map<
         number,
         Set<(sourceReaderId?: string) => void>
@@ -79,21 +80,24 @@ export class FeedRefreshService {
             0,
             this.maxPending - this.jobsIn("queued").length,
         );
-        const accepted = candidates
-            .filter((feed) => !this.jobs.has(feed.id))
-            .slice(0, available);
-        for (const feed of accepted) {
-            this.jobs.set(feed.id, { feed, scheduled, phase: "queued" });
-            this.feeds.markSourceRefreshing(feed.id);
+        const acceptedSourceIds = new Set<number>();
+        for (const feed of candidates) {
+            if (acceptedSourceIds.size >= available) {
+                break;
+            }
+            const refreshId = this.feeds.claimRefresh(feed.id);
+            if (refreshId) {
+                this.jobs.add({ refreshId, feed, scheduled, phase: "queued" });
+                acceptedSourceIds.add(feed.id);
+            }
         }
         this.pump();
-        const acceptedSourceIds = new Set(accepted.map((feed) => feed.id));
         const refreshingFeedIds = feedIds
             ? feedIds.filter((feedId) =>
                   acceptedSourceIds.has(this.feeds.sourceIdForFeed(feedId)),
               )
-            : accepted.map((feed) => feed.id);
-        return { requested: accepted.length, refreshingFeedIds };
+            : [...acceptedSourceIds];
+        return { requested: acceptedSourceIds.size, refreshingFeedIds };
     }
 
     subscribe(
@@ -114,12 +118,12 @@ export class FeedRefreshService {
     }
 
     private jobsIn(phase: RefreshJob["phase"]): RefreshJob[] {
-        return [...this.jobs.values()].filter((job) => job.phase === phase);
+        return [...this.jobs].filter((job) => job.phase === phase);
     }
 
     private pump(): void {
         let running = this.jobsIn("running").length;
-        for (const job of this.jobs.values()) {
+        for (const job of this.jobs) {
             if (running >= this.concurrency) {
                 break;
             }
@@ -128,14 +132,8 @@ export class FeedRefreshService {
             }
             job.phase = "running";
             running += 1;
-            const { feed, scheduled } = job;
-            void this.refresh(feed, scheduled).finally(() => {
-                this.jobs.delete(feed.id);
-                for (const subscription of this.feeds.listSourceSubscriptions(
-                    feed.id,
-                )) {
-                    this.notifyDataChanged(subscription.userId);
-                }
+            void this.refresh(job).finally(() => {
+                this.jobs.delete(job);
                 this.pump();
                 this.resolveIdleIfNeeded();
             });
@@ -143,37 +141,34 @@ export class FeedRefreshService {
         this.resolveIdleIfNeeded();
     }
 
-    private async refresh(feed: FeedRecord, scheduled: boolean): Promise<void> {
-        if (this.feeds.listSourceSubscriptions(feed.id).length === 0) {
+    private async refresh({
+        feed,
+        scheduled,
+        refreshId,
+    }: RefreshJob): Promise<void> {
+        if (!this.feeds.isCurrentRefresh(feed.id, refreshId)) {
             return;
         }
         let httpStatus: number | null = null;
-        const expectedSelectionRevision =
-            feed.sourceKind === "web" ? feed.selectionRevision : undefined;
+        let changed: ReadonlySet<number> | null = null;
         try {
             this.feeds.polling.assertAllowed(feed.id);
             const result = await this.sourceLoader.load(
                 feed,
                 this.feeds.polling.forSource(feed.id),
             );
-            if (this.feeds.listSourceSubscriptions(feed.id).length === 0) {
-                return;
-            }
             httpStatus = result.httpStatus;
-            this.feeds.completeSourceRefresh(feed.id, {
+            changed = this.feeds.completeSourceRefresh(feed.id, {
                 ...result,
                 httpStatus: result.httpStatus ?? 200,
                 scheduled,
-                ...(expectedSelectionRevision === undefined
-                    ? {}
-                    : { expectedSelectionRevision }),
+                refreshId,
             });
         } catch (error) {
-            if (this.feeds.listSourceSubscriptions(feed.id).length === 0) {
-                return;
-            }
             if (error instanceof FeedRequestDeferred) {
-                this.feeds.polling.defer(feed.id, error.until);
+                if (this.feeds.isCurrentRefresh(feed.id, refreshId)) {
+                    this.feeds.polling.defer(feed.id, refreshId, error.until);
+                }
                 return;
             }
             const failure =
@@ -192,10 +187,15 @@ export class FeedRefreshService {
                     ? error.message
                     : String(error)
                 ).slice(0, 500),
-                ...(expectedSelectionRevision === undefined
-                    ? {}
-                    : { expectedSelectionRevision }),
+                refreshId,
             });
+        } finally {
+            for (const userId of this.feeds.readersForRefresh(
+                feed.id,
+                changed,
+            )) {
+                this.notifyDataChanged(userId);
+            }
         }
     }
 
@@ -211,12 +211,10 @@ export class FeedRefreshService {
             clearInterval(this.lifecycle.timer);
         }
         this.lifecycle = { phase: "stopped" };
-        for (const { feed } of this.jobsIn("queued")) {
-            this.jobs.delete(feed.id);
-            if (this.feeds.listSourceSubscriptions(feed.id).length === 0) {
-                continue;
-            }
-            this.feeds.failSourceRefresh(feed.id, {
+        for (const job of this.jobsIn("queued")) {
+            this.jobs.delete(job);
+            this.feeds.failSourceRefresh(job.feed.id, {
+                refreshId: job.refreshId,
                 httpStatus: null,
                 error: "The refresh stopped because the server shut down. Refresh the feed again.",
                 errorKind: "network",

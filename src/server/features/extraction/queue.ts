@@ -7,7 +7,7 @@ import { firstSafeImageUrl } from "../../article-image.js";
 import { USER_AGENT } from "../../feed-http.js";
 import { readResponseText } from "../../http-response.js";
 import { fetchPublic } from "../../public-network.js";
-import type { ExtractionRecord } from "../shared.js";
+import type { ExtractionOutcome, ExtractionRecord } from "../shared.js";
 import type { ExtractionService } from "./service.js";
 
 const MAX_ARTICLE_BYTES = 5 * 1024 * 1024;
@@ -25,14 +25,6 @@ async function cancelBody(response: Response): Promise<void> {
         // The extraction error remains factual even if the remote peer closes first.
     }
 }
-
-export type ExtractionOutcome = {
-    contentHtml: string | null;
-    imageUrl: string | null;
-    contentSource: "article" | null;
-    status: "complete" | "failed";
-    error: string | null;
-};
 
 export async function extractArticle(
     record: ExtractionRecord,
@@ -210,24 +202,24 @@ export class ExtractionQueue {
     }
 
     private async process(articleId: number): Promise<void> {
-        const record = this.extractions.getExtractionRecord(articleId);
-        if (!record || !this.extractions.markExtractionProcessing(articleId)) {
+        const job = this.extractions.claimExtraction(articleId);
+        if (!job) {
             return;
         }
         try {
             await this.extractions.runExtraction(async () => {
                 const outcome = await extractArticle(
-                    record,
+                    job,
                     this.timeoutMs,
                     (url, options) =>
                         this.extractions.runOutbound(() =>
                             this.fetcher(url, options),
                         ),
                 );
-                this.extractions.completeExtraction(articleId, outcome);
+                this.extractions.completeExtraction(job, outcome);
             });
         } catch (error) {
-            this.extractions.completeExtraction(articleId, {
+            this.extractions.completeExtraction(job, {
                 contentHtml: null,
                 imageUrl: null,
                 contentSource: null,

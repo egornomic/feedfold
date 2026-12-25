@@ -10,6 +10,7 @@ import {
   FeedPollingPolicy,
   FeedRequestDeferred,
 } from "../../src/server/features/feeds/polling-policy.js";
+import { sourcePollInterval } from "../../src/server/features/feeds/schedule.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import {
   DEFAULT_ARTICLE_SUMMARY_PROMPT,
@@ -17,6 +18,7 @@ import {
   DEFAULT_CUSTOM_PROMPTS,
 } from "../../src/shared/ai-prompts.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
 const directories: string[] = [];
@@ -33,6 +35,230 @@ afterEach(async () => {
 });
 
 describe("database migrations", () => {
+  it("opens a reader's existing library once per article and preserves saved text, rules and read choices", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "feedfold-library-"));
+    directories.push(directory);
+    const path = join(directory, "library.db");
+    const previous = new Sqlite(path);
+    try {
+      migrateDatabase(previous, 180, 68);
+      previous.exec(`
+        INSERT INTO users (id, username, password_hash, created_at, updated_at)
+          VALUES (2,'neighbor','','2026-01-01','2026-01-01');
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at,last_success_at,etag,current_article_ids)
+          VALUES (1,'https://example.test/a','published','A','2026-01-01','2026-01-01','2026-01-02','complete','[1,2,4]'),
+                 (2,'https://example.test/b','published','B','2026-01-01','2026-01-01','2026-01-02','partial','[5,99]');
+        INSERT INTO feeds (id,user_id,source_id,title,created_at,updated_at)
+          VALUES (1,1,2,'Moved','2026-01-01','2026-01-02'),
+                 (2,1,1,'Again','2026-01-02','2026-01-02'),
+                 (3,2,1,'Neighbor','2026-01-01','2026-01-02');
+        INSERT INTO articles (id,source_id,external_id,title,discovered_at,feed_content_html)
+          VALUES (1,1,'one','Saved essay','2026-01-01','<p>First</p>'),
+                 (2,1,'two','Unread essay','2026-01-02','<p>Second</p>'),
+                 (3,1,'three','Detached essay','2026-01-03','<p>Third</p>'),
+                 (4,1,'four','Undelivered essay','2026-01-04','<p>Fourth</p>'),
+                 (5,2,'five','Different essay','2026-01-05','<p>Fifth</p>');
+        INSERT INTO feed_articles (feed_id,article_id,delivered_at,is_read)
+          VALUES (1,1,'2026-01-01',0),(2,1,'2026-01-02',1),
+                 (1,2,'2026-01-01',1),(2,2,'2026-01-02',0),
+                 (3,1,'2026-01-01',0),(3,5,'2026-01-02',1);
+        INSERT INTO saved_articles (user_id,article_id,feed_title,is_read,saved_at)
+          VALUES (1,1,'Original',1,'2026-02-01'),(1,3,'Removed',0,'2026-02-03');
+        INSERT INTO rules(user_id,name,conditions_json,condition_operator,action,created_at,updated_at)
+          VALUES (1,'Essays','[{"field":"title","pattern":"essay"}]','and','mark_read','2026-01-01','2026-01-01');
+        INSERT INTO article_ai_summaries(user_id,article_id,source_revision,prompt_version,source_kind,provider,model,summary_text,generated_at)
+          VALUES (1,3,1,1,'feed','openai','test','Private summary','2026-01-04');
+        INSERT INTO article_ai_translations(user_id,article_id,target_language,source_kind,source_revision,prompt_version,provider,model,translation_html,generated_at)
+          VALUES (1,3,'French','feed',1,1,'openai','test','<p>Trois</p>','2026-01-04');
+      `);
+    } finally {
+      previous.close();
+    }
+
+    const database = new AppDatabase(path);
+    const auth = new AuthService(database.auth, 30, { maxAccounts: 3 });
+    const { app, close } = await createTestApp(database, auth);
+    try {
+      const session = await auth.register("upgraded-reader", "reader-password");
+      if (!session) throw new Error("Missing session");
+      const read = async (url: string) => {
+        const response = await app.inject({
+          url,
+          headers: { cookie: `feedfold_session=${session.token}` },
+        });
+        expect(response.statusCode).toBe(200);
+        return response.json();
+      };
+      expect(await read("/api/bootstrap")).toMatchObject({
+        counts: { all: 2, unread: 1, saved: 2 },
+      });
+      expect(await read("/api/articles?state=unread")).toMatchObject({
+        articles: [{ id: 2, isRead: false }],
+      });
+      expect(await read("/api/articles?state=saved&includeContent=true")).toMatchObject({
+        articles: [
+          {
+            id: 3,
+            feedId: null,
+            feedTitle: "Removed",
+            isRead: false,
+            feedContentHtml: "<p>Third</p>",
+            aiSummary: { text: "Private summary" },
+          },
+          { id: 1, isRead: true },
+        ],
+      });
+      expect(database.ai.getArticleAiTranslation(1, 3, "French", "feed")?.html).toBe(
+        "<p>Trois</p>",
+      );
+      expect(database.ai.getArticleAiTranslation(2, 3, "French", "feed")).toBeNull();
+      expect(database.rules.listRules(1)).toMatchObject([{ matchedCount: 2 }]);
+      expect(database.articles.getArticle(2, 1)).toMatchObject({ isRead: false, isSaved: false });
+      expect(database.articles.getArticle(1, 4)).toBeNull();
+      expect(database.articles.getArticle(1, 5)).toBeNull();
+      expect(database.feeds.getRefreshCandidates([1])).toMatchObject([{ etag: null }]);
+      expect(database.feeds.getRefreshCandidates([2])).toMatchObject([{ etag: "complete" }]);
+      expect(() =>
+        database.connection.exec(`
+        INSERT INTO feed_articles(user_id,feed_id,article_id,delivered_at) VALUES (1,3,3,'2026-02-10')
+      `),
+      ).toThrow("FOREIGN KEY");
+      expect(() => database.connection.exec("DELETE FROM articles WHERE id = 3")).toThrow(
+        "FOREIGN KEY",
+      );
+      database.feeds.deleteFeed(1, 1);
+      database.feeds.deleteFeed(1, 2);
+      expect(await read("/api/articles/1")).toMatchObject({
+        feedTitle: "Original",
+        isSaved: true,
+        isRead: true,
+      });
+      expect(database.articles.getArticle(1, 2)).toBeNull();
+      expect(database.connection.pragma("integrity_check", { simple: true })).toBe("ok");
+      expect(database.connection.pragma("foreign_key_check")).toEqual([]);
+    } finally {
+      await close();
+      database.close();
+    }
+  });
+
+  it("never assigns an old link to a replacement, including records removed before upgrade", () => {
+    const sqlite = new Sqlite(":memory:");
+    try {
+      migrateDatabase(sqlite, 180, 68);
+      // Delete the highest IDs with the original database's deletion tracking.
+      function insertRecords(id: number | null) {
+        const ids: number[] = [];
+        const insert = (statement: string, ...values: number[]) => {
+          const next = Number(sqlite.prepare(statement).run(id, ...values).lastInsertRowid);
+          ids.push(next);
+          return next;
+        };
+        const user = insert(
+          "INSERT INTO users(id,username,password_hash,created_at,updated_at) VALUES (?,'test','','2026-01-01','2026-01-01')",
+        );
+        const source = insert(
+          "INSERT INTO feed_sources(id,feed_url,source_kind,title,created_at,updated_at) VALUES (?,'https://test.example/feed','published','News','2026-01-01','2026-01-01')",
+        );
+        const folder = insert(
+          "INSERT INTO folders(id,user_id,name,created_at,updated_at) VALUES (?,?,'News','2026-01-01','2026-01-01')",
+          user,
+        );
+        const feed = insert(
+          "INSERT INTO feeds(id,user_id,source_id,folder_id,title,created_at,updated_at) VALUES (?,?,?,?,'News','2026-01-01','2026-01-01')",
+          user,
+          source,
+          folder,
+        );
+        insert(
+          "INSERT INTO rules(id,user_id,feed_id,name,conditions_json,condition_operator,created_at,updated_at) VALUES (?,?,?,'Test','[]','and','2026-01-01','2026-01-01')",
+          user,
+          feed,
+        );
+        insert(
+          "INSERT INTO articles(id,source_id,external_id,title,discovered_at) VALUES (?,?,'post','New','2026-01-01')",
+          source,
+        );
+        return ids;
+      }
+      insertRecords(81);
+      sqlite.exec("DELETE FROM users WHERE id=81; DELETE FROM feed_sources WHERE id=81;");
+      migrateDatabase(sqlite, 180);
+      const next = insertRecords(null);
+      expect(next.every((id) => id > 81)).toBe(true);
+      sqlite.exec(
+        "DELETE FROM users WHERE username='test'; DELETE FROM articles; DELETE FROM feed_sources;",
+      );
+      const later = insertRecords(null);
+      expect(later.every((id, index) => id > Number(next[index]))).toBe(true);
+      expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("leaves the old library usable if an invalid cross-account rule prevents the upgrade", () => {
+    const sqlite = new Sqlite(":memory:");
+    try {
+      migrateDatabase(sqlite, 180, 68);
+      sqlite.exec(`
+        INSERT INTO users (id,username,password_hash,created_at,updated_at)
+          VALUES (2,'neighbor','','2026-01-01','2026-01-01');
+        INSERT INTO folders (id,user_id,name,created_at,updated_at)
+          VALUES (1,2,'Private','2026-01-01','2026-01-01');
+        INSERT INTO rules(user_id,folder_id,name,conditions_json,condition_operator,created_at,updated_at)
+          VALUES (1,1,'Wrong owner','[]','and','2026-01-01','2026-01-01');
+        INSERT INTO feed_sources(id,feed_url,source_kind,title,created_at,updated_at)
+          VALUES (1,'https://example.test/feed','published','News','2026-01-01','2026-01-01');
+        INSERT INTO articles(id,source_id,external_id,title,discovered_at)
+          VALUES (1,1,'one','Saved essay','2026-01-01');
+        INSERT INTO saved_articles(user_id,article_id,feed_title,is_read,saved_at)
+          VALUES (1,1,'Original',1,'2026-01-03');
+      `);
+      expect(() => migrateDatabase(sqlite, 180)).toThrow("foreign keys");
+      expect(sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
+      expect(
+        sqlite.prepare("SELECT feed_title,is_saved,is_read FROM account_articles").all(),
+      ).toEqual([{ feed_title: "Original", is_saved: 1, is_read: 1 }]);
+      sqlite.exec("DELETE FROM rules");
+      migrateDatabase(sqlite, 180);
+      expect(
+        sqlite.prepare("SELECT saved_feed_title,saved_at,is_read FROM library_articles").get(),
+      ).toEqual({ saved_feed_title: "Original", saved_at: "2026-01-03", is_read: 1 });
+      expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("keeps a publisher's posting rate after discarding old bodies, including with future posts", () => {
+    const db = new Sqlite(":memory:");
+    try {
+      migrateDatabase(db, 180, 68);
+      db.exec(`
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
+          VALUES (1,'https://example.test/updates','published','News','2026-01-01','2026-01-01');
+        INSERT INTO feeds (id,user_id,source_id,title,created_at,updated_at)
+          VALUES (1,1,1,'News','2026-01-01','2026-01-01');
+      `);
+      const current = Date.now();
+      const at = (minutes: number) => new Date(current + minutes * 60_000).toISOString();
+      const add = db.prepare(`INSERT INTO articles
+          (source_id,external_id,title,discovered_at,schedule_posted_at)
+          VALUES (1,?,'Post',?,?)`);
+      for (const minute of [-60, 0, ...Array.from({ length: 15 }, (_, i) => 1440 + i)]) {
+        add.run(String(minute), at(0), at(minute));
+      }
+      migrateDatabase(db, 180);
+      expect(db.prepare("SELECT count(*) FROM articles").pluck().get()).toBe(0);
+      expect(sourcePollInterval(db, 1, 180, at(0))).toBe(10);
+      expect(sourcePollInterval(db, 1, 10, at(240))).toBe(30);
+      expect(sourcePollInterval(db, 1, 30, at(1460))).toBe(5);
+    } finally {
+      db.close();
+    }
+  });
+
   it("keeps explicit reading directions in nested folders when upgrading", () => {
     const db = new Sqlite(":memory:");
     try {
@@ -85,7 +311,9 @@ describe("database migrations", () => {
       );
       expect(
         database
-          .prepare("SELECT is_read, is_saved FROM account_articles WHERE article_id = 1")
+          .prepare(
+            "SELECT is_read, saved_at IS NOT NULL AS is_saved FROM library_articles WHERE article_id = 1",
+          )
           .get(),
       ).toEqual({ is_read: 1, is_saved: 1 });
     } finally {
@@ -132,7 +360,9 @@ describe("database migrations", () => {
           database.articles.listArticlePage(1, { state: "saved" }).articles.map(({ id }) => id),
         ).toEqual([1, 2]);
         const savedDates = database.connection
-          .prepare("SELECT article_id, saved_at FROM saved_articles ORDER BY article_id")
+          .prepare(
+            "SELECT article_id, saved_at FROM library_articles WHERE saved_at IS NOT NULL ORDER BY article_id",
+          )
           .all();
         expect(savedDates).toEqual([
           { article_id: 1, saved_at: "2026-09-03T10:00:00.000Z" },
@@ -148,7 +378,9 @@ describe("database migrations", () => {
         });
         expect(
           database.connection
-            .prepare("SELECT article_id, saved_at FROM saved_articles ORDER BY article_id")
+            .prepare(
+              "SELECT article_id, saved_at FROM library_articles WHERE saved_at IS NOT NULL ORDER BY article_id",
+            )
             .all(),
         ).toEqual(savedDates);
         expect(
@@ -188,10 +420,21 @@ describe("database migrations", () => {
         .all();
       migrateDatabase(sqlite, 180);
       expect(
-        sqlite.prepare("SELECT * FROM saved_articles ORDER BY user_id, article_id").all(),
+        sqlite
+          .prepare(
+            "SELECT user_id, article_id, saved_feed_title AS feed_title, is_read, saved_at FROM library_articles WHERE saved_at IS NOT NULL ORDER BY user_id, article_id",
+          )
+          .all(),
       ).toEqual(savedRows);
       expect(
-        sqlite.prepare("SELECT * FROM account_articles ORDER BY user_id, article_id").all(),
+        sqlite
+          .prepare(`SELECT library.user_id, library.article_id, feed_articles.feed_id, coalesce(feeds.title, library.saved_feed_title) AS feed_title,
+             feeds.folder_id, library.is_read, library.saved_at IS NOT NULL AS is_saved, library.saved_at
+             FROM library_articles library
+             LEFT JOIN feed_articles USING(user_id, article_id)
+             LEFT JOIN feeds ON feeds.id = feed_articles.feed_id
+             ORDER BY library.user_id, library.article_id`)
+          .all(),
       ).toEqual([
         {
           user_id: 1,
@@ -224,23 +467,31 @@ describe("database migrations", () => {
           saved_at: "2026-09-04T10:00:00.000Z",
         },
       ]);
-      sqlite.exec("UPDATE feed_articles SET is_read = 0 WHERE feed_id = 1 AND article_id = 1");
+      sqlite.exec("UPDATE library_articles SET is_read = 0 WHERE user_id = 1 AND article_id = 1");
       expect(
         sqlite
-          .prepare("SELECT is_read FROM saved_articles WHERE article_id = 1 ORDER BY user_id")
+          .prepare(
+            "SELECT is_read FROM library_articles WHERE saved_at IS NOT NULL AND article_id = 1 ORDER BY user_id",
+          )
           .pluck()
           .all(),
       ).toEqual([0, 0]);
-      sqlite.exec("UPDATE feed_articles SET is_read = 1 WHERE feed_id = 1 AND article_id = 1");
+      sqlite.exec("UPDATE library_articles SET is_read = 1 WHERE user_id = 1 AND article_id = 1");
       expect(
         sqlite
-          .prepare("SELECT is_read FROM saved_articles WHERE article_id = 1 ORDER BY user_id")
+          .prepare(
+            "SELECT is_read FROM library_articles WHERE saved_at IS NOT NULL AND article_id = 1 ORDER BY user_id",
+          )
           .pluck()
           .all(),
       ).toEqual([1, 0]);
       migrateDatabase(sqlite, 180);
       expect(
-        sqlite.prepare("SELECT * FROM saved_articles ORDER BY user_id, article_id").all(),
+        sqlite
+          .prepare(
+            "SELECT user_id, article_id, saved_feed_title AS feed_title, is_read, saved_at FROM library_articles WHERE saved_at IS NOT NULL ORDER BY user_id, article_id",
+          )
+          .all(),
       ).toEqual(savedRows);
       expect(sqlite.pragma("foreign_key_check")).toEqual([]);
       expect(sqlite.pragma("integrity_check", { simple: true })).toBe("ok");
@@ -482,52 +733,39 @@ describe("database migrations", () => {
     }
   });
 
-  it("moves existing X subscriptions and stored media off Nitter without changing article state", () => {
-    const database = new AppDatabase(":memory:");
+  it("moves existing X subscriptions and stored media off Nitter without changing article state", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "feedfold-nitter-"));
+    directories.push(directory);
+    const path = join(directory, "reader.db");
+    const sqlite = new Sqlite(path);
     try {
-      const feed = database.feeds.createFeed(1, { feedUrl: "https://nitter.net/person/rss" });
-      database.connection
-        .prepare(
-          "UPDATE feed_sources SET feed_url = ? WHERE id = (SELECT source_id FROM feeds WHERE id = ?)",
-        )
-        .run("https://nitter.net/person/rss", feed.id);
-      completeFeedRefresh(database.feeds, feed.id, {
-        httpStatus: 200,
-        etag: "old-instance-etag",
-        lastModified: null,
-        parsed: {
-          title: "person / @person",
-          siteUrl: "https://nitter.net/person",
-          articles: [
-            {
-              externalId: "2095678312773554533",
-              title: "A video post",
-              author: "person",
-              url: "https://nitter.net/person/status/2095678312773554533#m",
-              publishedAt: null,
-              summary: "A video post",
-              imageUrl: "https://nitter.net/pic/media%2Fposter.jpg",
-              feedContentHtml:
-                '<p>A video post</p><a href="https://nitter.net/person/status/2095678312773554533#m"><br>Video<br><img src="https://nitter.net/pic/media%2Fposter.jpg"></a>',
-            },
-          ],
-        },
-      });
-      const article = database.articles.listArticlePage(1, { state: "all" }).articles[0];
-      if (!article) throw new Error("Expected the existing X post");
-      database.articles.updateArticleState(1, article.id, { isRead: true, isSaved: true });
-      database.connection.prepare("DELETE FROM migrations WHERE version = 42").run();
-
-      migrateDatabase(database.connection, 180, 42);
-
-      expect(database.feeds.getFeed(1, feed.id)).toMatchObject({
+      migrateDatabase(sqlite, 180, 41);
+      sqlite.exec(`
+        INSERT INTO feed_sources(id,feed_url,source_kind,title,site_url,etag,created_at,updated_at)
+        VALUES(1,'https://nitter.net/person/rss','published','person / @person','https://nitter.net/person',
+          'old-instance-etag','2026-09-01','2026-09-01');
+        INSERT INTO feeds(id,user_id,source_id,title,created_at,updated_at)
+        VALUES(1,1,1,'person / @person','2026-09-01','2026-09-01');
+        INSERT INTO articles(id,source_id,external_id,title,url,author,discovered_at,summary,image_url,feed_content_html)
+        VALUES(1,1,'2095678312773554533','A video post','https://nitter.net/person/status/2095678312773554533#m',
+          'person','2026-09-01','A video post','https://nitter.net/pic/media%2Fposter.jpg',
+          '<p>A video post</p><a href="https://nitter.net/person/status/2095678312773554533#m"><br>Video<br><img src="https://nitter.net/pic/media%2Fposter.jpg"></a>');
+        INSERT INTO feed_articles(feed_id,article_id,delivered_at,is_read,is_starred)
+        VALUES(1,1,'2026-09-01',1,1);
+      `);
+    } finally {
+      sqlite.close();
+    }
+    const database = new AppDatabase(path);
+    try {
+      expect(database.feeds.getFeed(1, 1)).toMatchObject({
         feedUrl: "https://x.com/person/rss",
         siteUrl: "https://x.com/person",
         totalCount: 1,
       });
-      const migrated = database.articles.getArticle(1, article.id);
+      const migrated = database.articles.getArticle(1, 1);
       expect(migrated).toMatchObject({
-        id: article.id,
+        id: 1,
         isRead: true,
         isSaved: true,
         title: "",
@@ -600,11 +838,8 @@ describe("database migrations", () => {
       expect(
         sqlite
           .prepare(
-            `SELECT feeds.user_id AS userId, feed_articles.is_read AS isRead,
-                    feed_articles.is_saved AS isSaved
-             FROM account_articles AS feed_articles
-             JOIN feeds ON feeds.id = feed_articles.feed_id
-             ORDER BY feeds.user_id`,
+            `SELECT user_id AS userId, is_read AS isRead, saved_at IS NOT NULL AS isSaved
+             FROM library_articles ORDER BY user_id`,
           )
           .all(),
       ).toEqual([
@@ -1179,8 +1414,8 @@ Return only the summary in plain text.`,
         database.connection
           .prepare(
             `SELECT etag, last_modified AS lastModified
-             FROM feed_sources
-             WHERE id = (SELECT source_id FROM feeds WHERE id = 2)`,
+             FROM feeds LEFT JOIN source_snapshots USING(source_id)
+             WHERE feeds.id = 2`,
           )
           .get(),
       ).toEqual({ etag: null, lastModified: null });
@@ -1196,7 +1431,7 @@ Return only the summary in plain text.`,
       ).not.toBe("");
       expect(
         database.connection
-          .prepare("SELECT saved_at FROM saved_articles WHERE article_id = 3")
+          .prepare("SELECT saved_at FROM library_articles WHERE article_id = 3")
           .pluck()
           .get(),
       ).toBe("2026-07-13T00:00:00.000Z");

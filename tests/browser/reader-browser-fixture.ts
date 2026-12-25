@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   _electron,
+  type APIRequestContext,
   type Browser,
   type BrowserContext,
   chromium,
@@ -27,6 +28,7 @@ let server: Awaited<ReturnType<typeof createTestApp>>;
 let vite: ViteDevServer;
 export let browser: Browser;
 export let context: BrowserContext;
+export let readerApi: APIRequestContext;
 export let origin: string;
 export let backlog: ReturnType<typeof seedReaderBacklog>;
 export let other: ReturnType<typeof seedReaderBacklog>;
@@ -93,7 +95,10 @@ beforeAll(async () => {
   }));
   browser = await chromium.launch({ headless: true });
   context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });
-  const response = await context.request.post("/api/auth/register", {
+  // Electron reads the same SQLite database through IPC. Keep the signed-in
+  // HTTP client for checking the account's state in both hosts.
+  readerApi = context.request;
+  const response = await readerApi.post("/api/auth/register", {
     data: { username: "virtual-reader", password: "reader-password" },
   });
   expect(response.status()).toBe(201);
