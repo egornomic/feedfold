@@ -16,7 +16,6 @@ describe("onboarding Shorts preference", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: "Mixed reading",
             siteUrl: null,

@@ -26,7 +26,6 @@ const refresh = (
   completeFeedRefresh(database.feeds, feedId, {
     httpStatus: 200,
     etag: null,
-    lastModified: null,
     scheduled,
     parsed: { title: "News", siteUrl: "https://example.test", articles },
   });
@@ -121,7 +120,6 @@ describe("adaptive feed scheduling", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 304,
         etag: null,
-        lastModified: null,
         scheduled: true,
       });
       expect(database.feeds.getFeed(1, feed.id)).toMatchObject({

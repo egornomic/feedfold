@@ -5,7 +5,7 @@ export function completeFeedRefresh(
   feedId: number,
   input: Parameters<FeedService["completeSourceRefresh"]>[1],
 ): boolean {
-  return feeds.completeSourceRefresh(feeds.sourceIdForFeed(feedId), input);
+  return feeds.completeSourceRefresh(feeds.sourceIdForFeed(feedId), input) !== null;
 }
 
 export function failFeedRefresh(

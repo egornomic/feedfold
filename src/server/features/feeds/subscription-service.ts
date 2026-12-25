@@ -26,7 +26,11 @@ export class FeedSubscriptionService {
     async create(userId: number, input: FeedInput): Promise<Feed> {
         if (input.sourceKind === "published") {
             const feed = this.feeds.createFeed(userId, input);
-            if (feed.paused || !this.feeds.subscriptionNeedsRefresh(feed.id)) {
+            if (
+                feed.paused ||
+                feed.deliveryError ||
+                !this.feeds.subscriptionNeedsRefresh(feed.id)
+            ) {
                 return feed;
             }
             this.refresh.request([feed.id]);

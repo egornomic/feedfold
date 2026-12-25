@@ -21,7 +21,6 @@ import { fetchXFeed, nitterBaseUrls, XFeedError } from "./x-feed.js";
 export interface LoadedFeedSource {
     httpStatus: number | null;
     etag: string | null;
-    lastModified: string | null;
     parsed?: ParsedFeed;
     webMatchCount?: number;
 }
@@ -122,7 +121,6 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
                 return {
                     httpStatus: result.httpStatus,
                     etag: null,
-                    lastModified: null,
                     parsed: result.parsed,
                     webMatchCount: result.matchCount,
                 };
@@ -138,7 +136,6 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
                 return {
                     httpStatus: 200,
                     etag: null,
-                    lastModified: null,
                     parsed,
                 };
             }
@@ -167,7 +164,6 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
             const metadata = {
                 httpStatus,
                 etag: response.headers.get("etag"),
-                lastModified: response.headers.get("last-modified"),
             };
             if (httpStatus === 304) {
                 return metadata;

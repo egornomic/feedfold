@@ -166,13 +166,21 @@ export function useReaderData() {
                 }
             },
             runCounterMutation: async <T>(
-                articles: readonly Pick<Article, "id" | "feedId">[],
+                articles: readonly Pick<
+                    Article,
+                    "id" | "feedId" | "memberships"
+                >[],
                 request: () => Promise<T>,
                 optimistic?: () => () => void,
                 keepDownload = false,
             ): Promise<T> => {
                 const feedIds = new Set(
-                    articles.map((article) => article.feedId),
+                    articles.flatMap(
+                        (article) =>
+                            article.memberships?.map(
+                                ({ feedId }) => feedId,
+                            ) ?? [article.feedId],
+                    ),
                 );
                 const changed = new Set(
                     keepDownload ? [] : articles.map((article) => article.id),

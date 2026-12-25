@@ -477,12 +477,7 @@ describe("service policy", () => {
       expect(refresh.requestScheduled(feedIds)).toMatchObject({ requested: 2 });
       await refresh.waitForIdle();
       expect(requests).toBe(2);
-      expect(
-        database.connection
-          .prepare("SELECT COUNT(*) FROM feed_sources WHERE refreshing = 1")
-          .pluck()
-          .get(),
-      ).toBe(0);
+      expect(database.feeds.listFeeds(1).every((feed) => !feed.refreshing)).toBe(true);
     } finally {
       await refresh.stop();
       database.close();
@@ -629,7 +624,6 @@ describe("service policy", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: "Quota feed",
             siteUrl: "https://publisher.example.test/",
@@ -657,7 +651,6 @@ describe("service policy", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 304,
           etag: null,
-          lastModified: null,
         }),
       ).toBe(true);
       expect(database.connection.prepare("SELECT COUNT(*) FROM feed_articles").pluck().get()).toBe(
@@ -676,7 +669,6 @@ describe("service policy", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: "News",
             siteUrl: null,
@@ -717,7 +709,6 @@ describe("service policy", () => {
         completeFeedRefresh(storageDatabase.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: "Large",
             siteUrl: null,

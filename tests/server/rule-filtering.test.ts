@@ -51,7 +51,6 @@ function seededDatabase(): {
   completeFeedRefresh(database.feeds, scopedFeed.id, {
     httpStatus: 200,
     etag: null,
-    lastModified: null,
     parsed: {
       title: "Scoped feed",
       siteUrl: null,
@@ -68,7 +67,6 @@ function seededDatabase(): {
   completeFeedRefresh(database.feeds, outsideFeed.id, {
     httpStatus: 200,
     etag: null,
-    lastModified: null,
     parsed: {
       title: "Outside feed",
       siteUrl: null,
@@ -102,7 +100,6 @@ describe("article filtering rules", () => {
     completeFeedRefresh(database.feeds, scopedFeedId, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Scoped feed",
         siteUrl: null,
@@ -242,7 +239,6 @@ describe("article filtering rules", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Incoming",
         siteUrl: null,

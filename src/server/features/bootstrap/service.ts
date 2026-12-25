@@ -15,19 +15,12 @@ export class BootstrapService {
     ) {}
 
     getBootstrap(userId: number): Omit<BootstrapData, "aiSettings"> {
-        const feeds = this.feeds.listFeeds(userId);
+        const { counts, feeds, folders } = this.articles.getCounts(userId);
         return {
-            folders: this.folders.listFolders(userId, feeds),
-            feeds,
+            folders: this.folders.listFolders(userId, folders),
+            feeds: this.feeds.listFeeds(userId, feeds),
             settings: this.settings.getSettings(userId),
-            counts: {
-                unread: feeds.reduce(
-                    (count, feed) => count + feed.unreadCount,
-                    0,
-                ),
-                all: feeds.reduce((count, feed) => count + feed.totalCount, 0),
-                saved: this.articles.getSavedCount(userId),
-            },
+            counts,
             capabilities: { manualRefresh: this.servicePolicy.manualRefresh },
         };
     }

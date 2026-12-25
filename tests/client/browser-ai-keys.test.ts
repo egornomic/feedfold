@@ -153,7 +153,6 @@ describe("browser-held AI keys", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: "Test",
           siteUrl: "https://example.test",

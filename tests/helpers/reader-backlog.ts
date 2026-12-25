@@ -10,7 +10,7 @@ export function seedReaderBacklog(
     title,
     feedUrl: `https://example.test/${encodeURIComponent(title)}.xml`,
   });
-  const refresh = { httpStatus: 200, etag: null, lastModified: null };
+  const refresh = { httpStatus: 200, etag: null };
   const sourceId = database.feeds.sourceIdForFeed(feed.id);
   database.feeds.completeSourceRefresh(sourceId, {
     ...refresh,

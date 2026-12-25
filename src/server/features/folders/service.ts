@@ -1,6 +1,6 @@
 import type Sqlite from "better-sqlite3";
 import type { FolderInput } from "../../../shared/api/inputs.js";
-import type { Feed, Folder } from "../../../shared/types.js";
+import type { Folder } from "../../../shared/types.js";
 import type { RuleRepository } from "../rules/repository.js";
 import type { FolderRepository } from "./repository.js";
 
@@ -11,11 +11,8 @@ export class FolderService {
         private readonly rules: RuleRepository,
     ) {}
 
-    listFolders(
-        userId: number,
-        feeds: readonly Pick<Feed, "folderId" | "unreadCount">[],
-    ): Folder[] {
-        return this.repository.listFolders(userId, feeds);
+    listFolders(userId: number, counts: ReadonlyMap<number, number>): Folder[] {
+        return this.repository.listFolders(userId, counts);
     }
 
     getFolder(userId: number, id: number): Folder | null {

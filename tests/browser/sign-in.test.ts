@@ -50,7 +50,6 @@ it("saves suggestions from each selected source and resumes setup after a reload
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: { title, siteUrl, articles: [] },
         });
       }
