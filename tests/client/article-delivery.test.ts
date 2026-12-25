@@ -164,22 +164,23 @@ describe("live article delivery", () => {
         () => container.querySelectorAll(".article-open-button").length === 3,
       );
       const pending = fixture.hold("markRead", true);
-      await act(async () =>
+      await act(async () => {
         container
           .querySelector<HTMLButtonElement>('[aria-label="Mark loaded articles as read"]')
-          ?.click(),
-      );
-      await waitFor("bulk read request", () => pending.held === 1);
-      completeFeedRefresh(database.feeds, feed.id, {
-        httpStatus: 200,
-        etag: null,
-        parsed: {
-          title: feed.title,
-          siteUrl: null,
-          articles: [parsedArticle("late", "Late delivery", "2026-09-24T12:00:00.000Z")],
-        },
+          ?.click();
+        // Deliver in the same turn, before the next render can pause the sidebar.
+        await pending.entered;
+        completeFeedRefresh(database.feeds, feed.id, {
+          httpStatus: 200,
+          etag: null,
+          parsed: {
+            title: feed.title,
+            siteUrl: null,
+            articles: [parsedArticle("late", "Late delivery", "2026-09-24T12:00:00.000Z")],
+          },
+        });
+        fixture.services.refreshService.notifyDataChanged(1);
       });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
       await act(async () => pending.release());
       await waitFor(
         "late delivery",
@@ -188,7 +189,10 @@ describe("live article delivery", () => {
       expect(
         [...container.querySelectorAll(".article-list-title")].map((row) => row.textContent),
       ).toEqual(["Article 1", "Article 2", "Article 3", "Late delivery"]);
-      expect(container.querySelector(".feed-nav-item .nav-count")?.getAttribute("title")).toBe("1");
+      await waitFor(
+        "one remaining unread story in the sidebar",
+        () => container.querySelector(".feed-nav-item .nav-count")?.getAttribute("title") === "1",
+      );
       expect(
         database.articles.listArticlePage(1, { state: "unread" }).articles.map((row) => row.title),
       ).toEqual(["Late delivery"]);

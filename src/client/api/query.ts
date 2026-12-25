@@ -6,6 +6,7 @@ import {
     type QueryFilters,
     type QueryKey,
     queryOptions,
+    skipToken,
 } from "@tanstack/react-query";
 import {
     type Article,
@@ -238,9 +239,9 @@ class ArticleLibrary {
 }
 
 export const libraryQuery = (client: QueryClient) =>
-    queryOptions({
+    queryOptions<ArticleLibrary>({
         queryKey: readerKeys.states,
-        enabled: false,
+        queryFn: skipToken,
         initialData: () => new ArticleLibrary(client),
     });
 
@@ -279,10 +280,7 @@ export const articlePagesQuery = (
     });
 
 function patchOpenList(client: QueryClient, reason: ReaderDataInvalidation) {
-    if (
-        typeof reason === "string" ||
-        client.isMutating({ mutationKey: counterMutationKey })
-    ) {
+    if (typeof reason === "string") {
         return;
     }
     const list = client.getQueryCache().find<InfiniteData<ArticlePage>>({

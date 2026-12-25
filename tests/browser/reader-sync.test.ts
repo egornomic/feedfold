@@ -37,6 +37,33 @@ async function openFeed(device: BrowserContext, feedId: number): Promise<Page> {
   return page;
 }
 
+async function deliverArticle(sample: ReturnType<typeof seedReaderBacklog>, title: string) {
+  const example = sample.articles[0];
+  if (!example) throw new Error("Missing sample article");
+  const { feed } = sample;
+  database.feeds.updateFeed(1, feed.id, { paused: false });
+  database.feeds.completeSourceRefresh(sample.sourceId, {
+    ...sample.refresh,
+    parsed: {
+      title: feed.title,
+      siteUrl: null,
+      articles: [
+        {
+          ...example,
+          externalId: "next",
+          title,
+          url: null,
+          publishedAt: new Date(Date.UTC(2026, 8, 24)).toISOString(),
+        },
+      ],
+    },
+  });
+  const result = await context.request.patch(`/api/feeds/${feed.id}`, {
+    data: { title: feed.title },
+  });
+  expect(result.ok()).toBe(true);
+}
+
 const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
@@ -334,7 +361,7 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
-  it("opens another feed while the previous feed is marking an article read", async () => {
+  it("opens another feed and receives its deliveries while the previous read is pending", async () => {
     const source = seedReaderBacklog(database, "First destination", 3);
     const target = seedReaderBacklog(database, "Next destination", 3);
     const page = await openFeed(context, source.feed.id);
@@ -352,6 +379,8 @@ describe("reader state across devices and tabs", () => {
         page.locator(`button.feed-nav-item[data-management-feed-id="${feedId}"]`).click();
       await select(target.feed.id);
       await page.getByText("Next destination 0000", { exact: true }).waitFor();
+      await deliverArticle(target, "New in the second feed");
+      await page.getByText("New in the second feed", { exact: true }).waitFor();
       const finished = page.waitForResponse(/\/api\/articles\/(?:\d+\/state|mark-read)$/);
       release.resolve();
       await (await finished).finished();
@@ -804,15 +833,14 @@ describe("reader state across devices and tabs", () => {
     const folder = database.folders.createFolder(1, { name: "Two streams", ordering: "balanced" });
     const feeds = ["Morning", "Evening"].map((title) => {
       const sample = seedReaderBacklog(database, title, 60);
-      database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id, paused: false });
+      database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
       return sample;
     });
     const query = { state: "unread", folderId: folder.id, limit: 100 } as const;
     const initial = database.articles.listArticlePage(1, query);
     const displaced = initial.articles[98];
     const source = feeds.find((item) => item.feed.id === displaced?.feedId);
-    const example = source?.articles[0];
-    if (!source || !example || !displaced) throw new Error("Missing feed at the page boundary");
+    if (!source || !displaced) throw new Error("Missing feed at the page boundary");
     const page = await context.newPage();
     const length = () => page.locator(".virtual-article-row").first().getAttribute("aria-setsize");
     try {
@@ -820,29 +848,7 @@ describe("reader state across devices and tabs", () => {
       await page.goto(`${origin}folders/${folder.id}/unread`);
       await connected;
       await expect.poll(length).toBe("100");
-      database.feeds.completeSourceRefresh(source.sourceId, {
-        ...source.refresh,
-        parsed: {
-          title: source.feed.title,
-          siteUrl: null,
-          articles: [
-            {
-              ...example,
-              externalId: "next",
-              title: "Next edition",
-              url: null,
-              publishedAt: new Date(Date.UTC(2026, 8, 24)).toISOString(),
-            },
-          ],
-        },
-      });
-      expect(
-        (
-          await context.request.patch(`/api/feeds/${source.feed.id}`, {
-            data: { title: "Updated edition" },
-          })
-        ).ok(),
-      ).toBe(true);
+      await deliverArticle(source, "Next edition");
       await expect.poll(length).toBe("101");
       expect(
         (

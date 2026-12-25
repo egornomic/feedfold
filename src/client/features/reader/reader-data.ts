@@ -110,6 +110,7 @@ export function counterMutationsForFeed(
 export function useReaderData() {
     const client = useQueryClient();
     const [mutationRevision, setMutationRevision] = useState(0);
+    const [deliveryPending, setDeliveryPending] = useState(false);
     const changingCounters =
         useIsMutating({ mutationKey: counterMutationKey }) > 0;
     const bootstrap = useQuery({
@@ -128,10 +129,23 @@ export function useReaderData() {
     useEffect(
         () =>
             api.subscribeReaderDataInvalidations((reason) => {
+                // Let the reader pause affected queries first. An unrelated
+                // feed stays enabled while this edit is in progress.
+                if (client.isMutating({ mutationKey: counterMutationKey })) {
+                    setDeliveryPending(true);
+                    return;
+                }
                 void invalidateReader(client, reason);
             }),
         [client],
     );
+
+    useEffect(() => {
+        if (deliveryPending) {
+            setDeliveryPending(false);
+            void invalidateReader(client);
+        }
+    }, [client, deliveryPending]);
 
     const { mutateAsync: mutate } = useMutation({
         mutationFn: ({

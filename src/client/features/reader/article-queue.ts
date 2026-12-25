@@ -14,6 +14,7 @@ import {
 } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
 import {
+    articleLibrary,
     articlePagesQuery,
     articleQuery,
     expiredArticlePage,
@@ -101,7 +102,9 @@ export function useArticleQueue({
         // The queue already reuses unchanged rows and prepared bodies.
         structuralSharing: false,
     });
-    const { data: library } = useQuery(libraryQuery(client));
+    const { data: library = articleLibrary(client) } = useQuery(
+        libraryQuery(client),
+    );
     const getArticles = useCallback(
         () => client.getQueryData<Article[]>(readerKeys.queue) ?? [],
         [client],
