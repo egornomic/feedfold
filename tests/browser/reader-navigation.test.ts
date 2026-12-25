@@ -8,6 +8,7 @@ import {
   desktopAppPath,
   open,
   origin,
+  readerApi,
   settle,
   surface,
 } from "./reader-browser-fixture.js";
@@ -180,7 +181,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         });
         await settle(page);
         const { id } = await anchor(page);
-        const response = await page.request.get(queueApi);
+        const response = await readerApi.get(queueApi);
         expect(response.ok()).toBe(true);
         const { articles } = (await response.json()) as {
           articles: { id: number; title: string }[];
@@ -204,7 +205,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
 
         await expect
           .poll(async () => {
-            const response = await page.request.get(queueApi);
+            const response = await readerApi.get(queueApi);
             if (!response.ok()) return false;
             const { articles } = (await response.json()) as {
               articles: { id: number; isRead: boolean }[];
@@ -263,9 +264,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         )
         .toBe(0);
       await settle(page);
-      const response = await page.request.get(
-        `/api/articles?feedId=${sample.feed.id}&state=unread`,
-      );
+      const response = await readerApi.get(`/api/articles?feedId=${sample.feed.id}&state=unread`);
       expect(response.status()).toBe(200);
       expect((await response.json()).articles).toEqual([]);
       await page.context().setOffline(true);
@@ -431,7 +430,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           parsed: { title: sample.feed.title, siteUrl: null, articles: delivered },
         });
         database.feeds.updateFeed(1, sample.feed.id, { paused: true });
-        const fresh = await page.request.get(`/api/articles?feedId=${sample.feed.id}&state=unread`);
+        const fresh = await readerApi.get(`/api/articles?feedId=${sample.feed.id}&state=unread`);
         expect(fresh.status()).toBe(200);
         expect(
           (await fresh.json()).articles.map((article: { title: string }) => article.title),

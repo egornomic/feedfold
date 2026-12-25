@@ -603,11 +603,14 @@ describe("hosted account authentication", () => {
       .run(sourceId, timestamp);
     const articleId = Number(database.connection.prepare("SELECT id FROM articles").pluck().get());
     database.connection
+      .prepare("INSERT INTO library_articles (user_id,article_id,is_read) VALUES (?,?,1)")
+      .run(userId, articleId);
+    database.connection
       .prepare(
-        `INSERT INTO feed_articles (feed_id, article_id, delivered_at, is_read)
-         VALUES (?, ?, ?, 1)`,
+        `INSERT INTO feed_articles (user_id,feed_id, article_id, delivered_at)
+         VALUES (?, ?, ?, ?)`,
       )
-      .run(feedId, articleId, timestamp);
+      .run(userId, feedId, articleId, timestamp);
     database.articles.updateArticleState(userId, articleId, { isSaved: true });
     database.connection
       .prepare(
@@ -624,8 +627,10 @@ describe("hosted account authentication", () => {
       .run(userId, timestamp, timestamp);
     const ruleId = Number(database.connection.prepare("SELECT id FROM rules").pluck().get());
     database.connection
-      .prepare(`INSERT INTO article_rule_matches (feed_id, article_id, rule_id) VALUES (?, ?, ?)`)
-      .run(feedId, articleId, ruleId);
+      .prepare(
+        `INSERT INTO article_rule_matches (user_id,feed_id, article_id, rule_id) VALUES (?, ?, ?, ?)`,
+      )
+      .run(userId, feedId, articleId, ruleId);
     database.connection
       .prepare(
         `INSERT INTO ai_credentials (
@@ -642,17 +647,17 @@ describe("hosted account authentication", () => {
     database.connection
       .prepare(
         `INSERT INTO article_ai_summaries (
-           user_id, article_id, source_revision, prompt_version, source_kind, provider, model,
+           user_id, article_id, prompt_version, source_kind, provider, model,
            summary_text, generated_at
-         ) VALUES (?, ?, 1, 1, 'feed', 'openai', 'test-model', 'Summary', ?)`,
+         ) VALUES (?, ?, 1, 'feed', 'openai', 'test-model', 'Summary', ?)`,
       )
       .run(userId, articleId, timestamp);
     database.connection
       .prepare(
         `INSERT INTO article_ai_translations (
-           user_id, article_id, target_language, source_kind, source_revision, prompt_version,
+           user_id, article_id, target_language, source_kind, prompt_version,
            provider, model, translation_html, generated_at
-         ) VALUES (?, ?, 'Polish', 'feed', 1, 1, 'openai', 'test-model', '<p>Tekst</p>', ?)`,
+         ) VALUES (?, ?, 'Polish', 'feed', 1, 'openai', 'test-model', '<p>Tekst</p>', ?)`,
       )
       .run(userId, articleId, timestamp);
     database.connection
@@ -729,7 +734,7 @@ describe("hosted account authentication", () => {
       "folders",
       "feeds",
       "feed_articles",
-      "saved_articles",
+      "library_articles",
       "ignored_feed_articles",
       "rules",
       "article_rule_matches",

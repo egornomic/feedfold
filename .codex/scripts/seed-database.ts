@@ -62,7 +62,6 @@ if (!existsSync(path)) {
                 database.feeds.completeSourceRefresh(sourceId, {
                     httpStatus: 200,
                     etag: null,
-                    lastModified: null,
                     parsed: {
                         title: source.title,
                         siteUrl: source.siteUrl,

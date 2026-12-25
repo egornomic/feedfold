@@ -1,5 +1,6 @@
 import { act, createElement, Fragment } from "react";
 import { describe, expect, it } from "vitest";
+import { completeFeedRefresh } from "../helpers/feeds.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
@@ -14,6 +15,50 @@ async function clickBackWithPointer(fixture: ReturnType<typeof readerFixture>) {
 }
 
 describe("reader navigation", () => {
+  it("keeps feed actions on the subscription used to open a shared article", async () => {
+    const fixture = readerFixture("/articles/all", 1);
+    const { database, feed, container } = fixture;
+    try {
+      const [story] = database.articles.listArticlePage(1, {
+        state: "all",
+        includeContent: true,
+      }).articles;
+      if (!story) throw new Error("Missing story");
+      database.feeds.updateFeed(1, feed.id, { feedUrl: "https://example.test/moved" });
+      const second = database.feeds.createFeed(1, {
+        feedUrl: feed.feedUrl,
+        title: "Second subscription",
+      });
+      completeFeedRefresh(database.feeds, second.id, {
+        httpStatus: 200,
+        etag: null,
+        parsed: {
+          title: second.title,
+          siteUrl: null,
+          articles: [{ ...story, externalId: "article-0" }],
+        },
+      });
+      fixture.dom.window.history.replaceState(null, "", `/feeds/${second.id}/all`);
+      await fixture.mount();
+      await waitFor("second feed", () => !!container.querySelector(".article-open-button"));
+      await act(async () =>
+        container.querySelector<HTMLButtonElement>(".article-open-button")?.click(),
+      );
+      await waitFor(
+        "open article",
+        () =>
+          container.querySelector(".article-swipe-layer.is-active .article-content")
+            ?.textContent === "Full content 1",
+      );
+      expect(
+        container.querySelector(".article-swipe-layer.is-active .article-source-trigger")
+          ?.textContent,
+      ).toBe(second.title);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it.each([false, true])(
     "restores a rejected bulk read before a background reload can finish (queued unread: %s)",
     async (queuedUnread) => {
@@ -27,7 +72,7 @@ describe("reader navigation", () => {
         );
         const mutation = fixture.hold("markRead", true);
         fixture.database.connection.exec(`
-        CREATE TRIGGER reject_article_state BEFORE UPDATE ON feed_articles
+        CREATE TRIGGER reject_article_state BEFORE UPDATE ON library_articles
         BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
       `);
         await act(async () =>
@@ -344,8 +389,7 @@ describe("reader navigation", () => {
         const mutation = fixture.hold("updateArticleState", true);
         // Exercise a real rejected database write, leaving the server's article unchanged.
         fixture.database.connection.exec(`
-          CREATE TRIGGER reject_article_state BEFORE
-          ${state === "saved" ? "DELETE ON saved_articles" : "UPDATE ON feed_articles"}
+          CREATE TRIGGER reject_article_state BEFORE UPDATE ON library_articles
           BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
         `);
         await act(async () => action()?.click());
@@ -375,9 +419,9 @@ describe("reader navigation", () => {
     const fixture = readerFixture();
     try {
       fixture.database.connection.exec(`
-        CREATE TRIGGER reject_article_state BEFORE UPDATE ON feed_articles
+        CREATE TRIGGER reject_article_state BEFORE UPDATE OF is_read ON library_articles WHEN NEW.is_read <> OLD.is_read
         BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
-        CREATE TRIGGER reject_save BEFORE INSERT ON saved_articles
+        CREATE TRIGGER reject_save BEFORE UPDATE OF saved_at ON library_articles WHEN NEW.saved_at IS NOT OLD.saved_at
         BEGIN SELECT RAISE(ABORT, 'article save rejected'); END;
       `);
       const appPath: string = "../../src/client/app/app.js";

@@ -8,6 +8,7 @@ import {
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { lazy, Suspense } from "react";
 import type { AiCustomPrompt, Article } from "../../../../shared/types";
+import { preloadMathFonts } from "../../../fonts/preload";
 import { surfaceTransition } from "../../../ui/motion";
 import type {
     ArticleSummaryViewState,
@@ -71,6 +72,9 @@ export function ArticleSummaryPanel({
                   "The article text has changed. Create a summary from the current text.",
           };
 
+    if (summary?.text.includes("$$")) {
+        preloadMathFonts(summary.text);
+    }
     return (
         <motion.section
             initial={

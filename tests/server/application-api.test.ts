@@ -209,7 +209,6 @@ describe("local application API", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: feed.title,
         siteUrl: "https://example.test/",
@@ -293,7 +292,6 @@ describe("local application API", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: feed.title,
           siteUrl: null,

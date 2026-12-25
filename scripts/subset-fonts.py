@@ -1,0 +1,160 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["fonttools[woff]==4.69.1", "brotli==1.2.1"]
+# ///
+"""Run uv run scripts/subset-fonts.py after installing the app dependencies."""
+
+import hashlib
+import json
+import string
+import subprocess
+import tarfile
+from io import BytesIO
+from pathlib import Path
+
+from fontTools import subset
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+
+ROOT = Path(__file__).resolve().parents[1]
+FONTS = ROOT / "src/client/fonts"
+LEGAL = ROOT / "public/legal"
+PLEX = "https://registry.npmjs.org/@fontsource-variable/ibm-plex-sans/-/ibm-plex-sans-5.3.0.tgz"
+PLEX_SHA256 = "0cdf43f91e27c4dcc53ffee829fd1ebe45c810c24684766bc1e5f5609d3ffc16"
+
+# Keep letters that kern together in one file, including accented capitals.
+# Keep the original order for marks that appear in more than one script.
+EXTENDED = {
+    "cyrillic-ext": "ӢӤӸ₴",
+    "cyrillic": "ЍЏ№",
+    "greek": "΄΅",
+    "vietnamese": "₫",
+    "latin-ext": "ƒˇ˝†₡₤₦₨₩₪₫₭₮₱₲₴₵₸₹₺₽₿ℓ",
+    "latin": "¢¤¦§¨¬¯±´¶¸¼½¾ʻʼˆ˚˜\u2002�",
+}
+
+# Equations in the reader, common variables and operators, and named alphabets.
+MATH_CORE = {
+    "AMS": "BCFHNPQRZ",
+    "Caligraphic": "ABCDEHILMNPQRSTUV",
+    "Fraktur": "ABCGHILMNPQRSTUV",
+    "Main-Regular": " 0123456789()+,-./:=<>±×÷−⋅∞⇒⟹≤≥∂",
+    "Math": "abcdefghijklmnopqrstuvwxyzXYZαβγθπ",
+    "Script": "ABCDEHILMNPQRSTUV",
+    "Size": "()[]{}∏∑√∫",
+}
+
+
+def unicode_range(points: set[int]) -> str:
+    spans = []
+    for point in sorted(points):
+        if spans and spans[-1][1] == point - 1:
+            spans[-1][1] = point
+        else:
+            spans.append([point, point])
+    return ", ".join(
+        f"U+{start:04X}" + (f"-{end:04X}" if start != end else "")
+        for start, end in spans
+    )
+
+
+def write_font(source: bytes, points: set[int], path: Path) -> None:
+    # WebKit uses glyph names and the original bounds when it rasterizes type.
+    font = TTFont(BytesIO(source), recalcBBoxes=False, recalcTimestamp=False)
+    options = subset.Options()
+    options.glyph_names = True
+    options.notdef_outline = True
+    options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
+    options.layout_features = ["ccmp", "kern", "liga", "locl", "mark", "rvrn"]
+    subsetter = subset.Subsetter(options=options)
+    # macOS measures these glyphs to draw the rest of each alphabet. Keep the
+    # outlines in both files, but expose each character in only one CSS range.
+    metrics = set(map(ord, "XoΧοХоӧǒộ")) & font.getBestCmap().keys()
+    subsetter.populate(unicodes=points | metrics)
+    subsetter.subset(font)
+    if "fvar" in font:
+        instantiateVariableFont(font, {"wght": (400, 700)}, inplace=True)
+    font.save(path)
+
+
+def plex_face(
+    style: str, url: str, points: set[int], fmt: str = "woff2-variations"
+) -> str:
+    return f"""@font-face {{
+    font-family: "IBM Plex Sans Variable";
+    font-style: {style};
+    font-display: swap;
+    font-weight: 400 700;
+    src: url({url}) format("{fmt}");
+    unicode-range: {unicode_range(points)};
+}}"""
+
+
+def plex() -> None:
+    archive = subprocess.check_output(["curl", "-fsSL", PLEX])
+    if hashlib.sha256(archive).hexdigest() != PLEX_SHA256:
+        raise ValueError("Unexpected IBM Plex Sans archive")
+    faces = []
+    legal = []
+    with tarfile.open(fileobj=BytesIO(archive)) as package:
+        ranges = json.load(package.extractfile("package/unicode.json"))
+        for script, extra in EXTENDED.items():
+            allowed = set()
+            for span in ranges[script].split(","):
+                ends = span.removeprefix("U+").split("-")
+                allowed.update(range(int(ends[0], 16), int(ends[-1], 16) + 1))
+            for style in ("normal", "italic"):
+                name = f"ibm-plex-sans-{script}-wght-{style}"
+                data = package.extractfile(f"package/files/{name}.woff2").read()
+                cmap = set(TTFont(BytesIO(data)).getBestCmap())
+                extended = cmap & set(map(ord, extra))
+                shared = script == "latin" and style == "normal"
+                # WebKit uses the last face to draw gaps in link underlines.
+                for part, points in (("extended", extended), ("core", cmap - extended)):
+                    file = f"{name}-{part}.woff2"
+                    write_font(data, points, (LEGAL if shared else FONTS) / file)
+                    url = f"/legal/{file}" if shared else f"./{file}?no-inline"
+                    coverage = points & allowed
+                    # Preserve WebKit's spacing for the narrow no-break space.
+                    if script == "latin" and part == "core":
+                        coverage.add(0x202F)
+                    faces.append(plex_face(style, url, coverage))
+                    if shared:
+                        legal.append(
+                            plex_face(style, f"./{file}", points | coverage, "woff2")
+                        )
+    (FONTS / "plex.css").write_text(
+        "/* Generated by scripts/subset-fonts.py */\n" + "\n\n".join(faces) + "\n"
+    )
+    css = LEGAL / "style.css"
+    styles = css.read_text()
+    css.write_text("\n\n".join(legal) + "\n\n" + styles[styles.index(":root") :])
+
+
+def katex() -> None:
+    ranges = {}
+    for path in sorted((ROOT / "node_modules/katex/dist/fonts").glob("*.woff2")):
+        name = path.stem.removeprefix("KaTeX_")
+        family = name.split("-")[0].rstrip(string.digits)
+        chars = MATH_CORE.get(
+            name, MATH_CORE.get(family, string.ascii_letters + string.digits)
+        )
+        data = path.read_bytes()
+        cmap = set(TTFont(BytesIO(data)).getBestCmap())
+        # WebKit requests the face that provides the space for each equation.
+        core = cmap & set(map(ord, chars + " \u00a0"))
+        ranges[path.stem] = {}
+        for part, points in (("extended", cmap - core), ("core", core)):
+            write_font(data, points, FONTS / f"{path.stem}-{part}.woff2")
+            ranges[path.stem][part] = unicode_range(points)
+    (FONTS / "katex-ranges.json").write_text(json.dumps(ranges, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    plex()
+    katex()
+    subprocess.run(
+        ["node_modules/.bin/biome", "format", "--write", FONTS, LEGAL / "style.css"],
+        cwd=ROOT,
+        check=True,
+    )

@@ -45,7 +45,6 @@ async function dataFixture(count = 1) {
       completeFeedRefresh(fixture.database.feeds, fixture.feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: fixture.feed.title,
           siteUrl: null,
@@ -513,7 +512,6 @@ describe("reader query coordination", () => {
         completeFeedRefresh(fixture.database.feeds, added.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: added.title,
             siteUrl: null,

@@ -1,4 +1,3 @@
-import type Sqlite from "better-sqlite3";
 import { telegramPostIdentity } from "../../shared/telegram.js";
 import type {
     AiArticleSourceKind,
@@ -7,34 +6,20 @@ import type {
     ArticleAiSummary,
     ArticleAiTranslation,
     ArticleMedia,
-    FeedPollIntervalMinutes,
     FeedSourceKind,
     WebFeedConfig,
 } from "../../shared/types.js";
 
-interface FeedRecordBase {
+export type FeedRecord = {
     id: number;
-    title: string;
     feedUrl: string;
-    siteUrl: string | null;
     etag: string | null;
-    lastModified: string | null;
-    pollIntervalMinutes: FeedPollIntervalMinutes;
-}
+} & (
+    | { sourceKind: "published"; webConfig: null }
+    | { sourceKind: "web"; webConfig: WebFeedConfig }
+);
 
-export type FeedRecord =
-    | (FeedRecordBase & {
-          sourceKind: "published";
-          webConfig: null;
-          selectionRevision: null;
-          lastMatchCount: null;
-      })
-    | (FeedRecordBase & {
-          sourceKind: "web";
-          webConfig: WebFeedConfig;
-          selectionRevision: number;
-          lastMatchCount: number;
-      });
+export type RefreshCandidate = FeedRecord & { feedIds: number[] };
 
 export interface ParsedArticle {
     externalId: string;
@@ -65,6 +50,18 @@ export interface ExtractionRecord {
     url: string | null;
 }
 
+export interface ExtractionJob extends ExtractionRecord {
+    attempt: number;
+}
+
+export type ExtractionOutcome = {
+    contentHtml: string | null;
+    imageUrl: string | null;
+    contentSource: "article" | null;
+    status: "complete" | "failed";
+    error: string | null;
+};
+
 export interface AiArticleRecord {
     id: number;
     revision: number;
@@ -79,19 +76,16 @@ export interface AiArticleRecord {
 }
 
 export interface StoredArticleAiSummary extends ArticleAiSummary {
-    sourceRevision: number;
     promptVersion: number;
 }
 
 export interface StoredArticleAiTranslation extends ArticleAiTranslation {
-    sourceRevision: number;
     promptVersion: number;
 }
 
 export type Row = Record<string, unknown>;
 
 export const WEB_FEED_POLL_INTERVAL_MINUTES = 180;
-export const feedPollIntervalSql = "feed_sources.poll_interval_minutes";
 
 export const folderBranchSql = `WITH RECURSIVE folder_tree(id) AS (
     SELECT id FROM folders WHERE id = ? AND user_id = ?
@@ -99,23 +93,6 @@ export const folderBranchSql = `WITH RECURSIVE folder_tree(id) AS (
     SELECT folders.id FROM folders JOIN folder_tree ON folders.parent_id = folder_tree.id
     WHERE folders.user_id = ?
 ) SELECT id FROM folder_tree`;
-
-// SQLite can reuse the largest deleted row ID. Old links and in-flight
-// requests must never address a replacement record.
-export function nextIdSql(
-    table:
-        | "users"
-        | "feed_sources"
-        | "feeds"
-        | "articles"
-        | "folders"
-        | "rules",
-): string {
-    return `(SELECT MAX(id) + 1 FROM (
-        SELECT MAX(id) AS id FROM ${table}
-        UNION ALL SELECT id FROM deleted_ids WHERE table_name = '${table}'
-    ))`;
-}
 
 export function now(): string {
     return new Date().toISOString();
@@ -128,15 +105,6 @@ export function toBoolean(value: unknown): boolean {
 export function parseArticleMedia(value: unknown): ArticleMedia | null {
     return value === null ? null : (JSON.parse(String(value)) as ArticleMedia);
 }
-
-export const feedRecordColumns = `feed_sources.id, feed_sources.title,
-  feed_sources.feed_url AS feedUrl, feed_sources.site_url AS siteUrl,
-  feed_sources.source_kind AS sourceKind,
-  feed_sources.etag, feed_sources.last_modified AS lastModified,
-  ${feedPollIntervalSql} AS pollIntervalMinutes,
-  source_web_feed_configs.config_json AS webConfigJson,
-  source_web_feed_configs.selection_revision AS selectionRevision,
-  source_web_feed_configs.last_match_count AS lastMatchCount`;
 
 export function mapArticle(row: Row): Article {
     const id = Number(row.id);
@@ -178,8 +146,30 @@ export function mapArticle(row: Row): Article {
         isRead: toBoolean(row.isRead),
         isSaved: toBoolean(row.isSaved),
         ...(hiddenByRuleIds?.length ? { hiddenByRuleIds } : {}),
+        ...(row.memberships
+            ? {
+                  memberships: (
+                      JSON.parse(String(row.memberships)) as {
+                          feedId: number;
+                          visible: number;
+                      }[]
+                  ).map(({ feedId, visible }) => ({
+                      feedId,
+                      visible: toBoolean(visible),
+                  })),
+              }
+            : {}),
     };
 }
+
+export const articleSummaryColumns = `article_ai_summaries.prompt_id AS aiSummaryPromptId,
+    article_ai_summaries.source_kind AS aiSummarySourceKind,
+    article_ai_summaries.provider AS aiSummaryProvider,
+    article_ai_summaries.model AS aiSummaryModel,
+    article_ai_summaries.summary_text AS aiSummaryText,
+    article_ai_summaries.input_tokens AS aiSummaryInputTokens,
+    article_ai_summaries.output_tokens AS aiSummaryOutputTokens,
+    article_ai_summaries.generated_at AS aiSummaryGeneratedAt`;
 
 function mapArticleAiSummary(row: Row): ArticleAiSummary | null {
     if (row.aiSummaryText === null || row.aiSummaryText === undefined) {
@@ -218,24 +208,19 @@ export function mapStoredArticleAiSummary(
     }
     return {
         ...summary,
-        sourceRevision: Number(row.aiSummarySourceRevision),
         promptVersion: Number(row.aiSummaryPromptVersion),
     };
 }
 
 export function mapStoredArticleAiTranslation(
     row: Row,
-): StoredArticleAiTranslation | null {
-    if (row.aiTranslationHtml === null || row.aiTranslationHtml === undefined) {
-        return null;
-    }
+): StoredArticleAiTranslation {
     return {
         html: String(row.aiTranslationHtml),
         language: String(row.aiTranslationLanguage),
         provider: row.aiTranslationProvider as AiProvider,
         model: String(row.aiTranslationModel),
         sourceKind: row.aiTranslationSourceKind as AiArticleSourceKind,
-        sourceRevision: Number(row.aiTranslationSourceRevision),
         promptVersion: Number(row.aiTranslationPromptVersion),
         generatedAt: String(row.aiTranslationGeneratedAt),
         usage: {
@@ -251,10 +236,10 @@ export function mapStoredArticleAiTranslation(
     };
 }
 
-const matchingHideRules = `SELECT arm.rule_id AS id
+const matchingHideRules = (articleId: string) => `SELECT arm.rule_id AS id
   FROM article_rule_matches arm
   JOIN rules hidden_rule ON hidden_rule.id = arm.rule_id
-  WHERE arm.article_id = articles.id
+  WHERE arm.article_id = ${articleId}
     AND arm.feed_id = feeds.id
     AND hidden_rule.enabled = 1
     AND hidden_rule.action = 'hide'`;
@@ -282,57 +267,27 @@ const applicableKeepRules = `SELECT keep_rule.id
         )
       )`;
 
-const matchingKeepRules = `SELECT 1
+const matchingKeepRules = (articleId: string) => `SELECT 1
     FROM article_rule_matches keep_match
     JOIN rules matched_keep_rule ON matched_keep_rule.id = keep_match.rule_id
-    WHERE keep_match.article_id = articles.id
+    WHERE keep_match.article_id = ${articleId}
       AND keep_match.feed_id = feeds.id
       AND matched_keep_rule.enabled = 1
       AND matched_keep_rule.action = 'keep'`;
 
-export const visibleClause = `NOT EXISTS (${matchingHideRules})
-    AND (NOT EXISTS (${applicableKeepRules}) OR EXISTS (${matchingKeepRules}))`;
+// Folder ancestry depends only on the subscription. SQLite builds this
+// set once per query, even when a feed has thousands of articles.
+const feedsWithKeepRules = `SELECT feeds.id FROM feeds
+    WHERE feeds.user_id = @userId AND EXISTS (${applicableKeepRules})`;
+
+export const visibleClause = `NOT EXISTS (${matchingHideRules("feed_articles.article_id")})
+    AND (feeds.id NOT IN (${feedsWithKeepRules}) OR EXISTS (${matchingKeepRules("feed_articles.article_id")}))`;
 
 // One keep match satisfies all applicable keep rules. A hide match still wins.
 export const hiddenRuleIds = `(
     SELECT json_group_array(id ORDER BY id) FROM (
-        ${matchingHideRules}
+        ${matchingHideRules("articles.id")}
         UNION ALL
-        ${applicableKeepRules} AND NOT EXISTS (${matchingKeepRules})
+        ${applicableKeepRules} AND NOT EXISTS (${matchingKeepRules("articles.id")})
     )
 )`;
-
-const noSubscriptions = `NOT EXISTS (
-    SELECT 1 FROM feeds WHERE source_id = feed_sources.id
-)`;
-
-export const incompleteSnapshot = `EXISTS (
-    SELECT 1 FROM json_each(feed_sources.current_article_ids) AS entry
-    LEFT JOIN articles ON articles.id = entry.value AND articles.source_id = feed_sources.id
-    WHERE articles.id IS NULL
-)`;
-
-export function deleteOrphanSources(sqlite: Sqlite.Database): void {
-    sqlite.transaction(() => {
-        sqlite.exec(`
-            DELETE FROM articles
-            WHERE source_id IN (SELECT id FROM feed_sources WHERE ${noSubscriptions})
-              AND NOT EXISTS (SELECT 1 FROM feed_articles WHERE article_id = articles.id)
-              AND NOT EXISTS (SELECT 1 FROM saved_articles WHERE article_id = articles.id);
-
-            DELETE FROM feed_sources
-            WHERE ${noSubscriptions}
-              AND NOT EXISTS (SELECT 1 FROM articles WHERE source_id = feed_sources.id);
-
-            -- A refresh stops without a result when its last subscription goes away.
-            UPDATE feed_sources SET refreshing = 0 WHERE refreshing = 1 AND ${noSubscriptions};
-
-            -- A saved article can keep a source alive after pruning. A partial
-            -- snapshot needs a full response when the next reader subscribes.
-            UPDATE feed_sources
-            SET current_article_ids = '[]', last_success_at = NULL,
-                etag = NULL, last_modified = NULL
-            WHERE ${noSubscriptions} AND ${incompleteSnapshot};
-        `);
-    })();
-}

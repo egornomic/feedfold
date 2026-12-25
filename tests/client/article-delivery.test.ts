@@ -102,8 +102,9 @@ describe("live article delivery", () => {
             .prepare("UPDATE articles SET url = ? WHERE id = ?")
             .run("https://example.test/first", story.id);
           database.extractions.requestExtraction(1, story.id);
-          database.extractions.markExtractionProcessing(story.id);
-          database.extractions.completeExtraction(story.id, {
+          const job = database.extractions.claimExtraction(story.id);
+          if (!job) throw new Error("Missing extraction request");
+          database.extractions.completeExtraction(job, {
             contentHtml: "<p>Extracted article.</p>",
             contentSource: "article",
             status: "complete",
@@ -128,7 +129,6 @@ describe("live article delivery", () => {
         completeFeedRefresh(database.feeds, feed.id, {
           httpStatus: 200,
           etag: null,
-          lastModified: null,
           parsed: {
             title: feed.title,
             siteUrl: null,
@@ -207,7 +207,6 @@ describe("live article delivery", () => {
       completeFeedRefresh(database.feeds, feed.id, {
         httpStatus: 200,
         etag: null,
-        lastModified: null,
         parsed: {
           title: feed.title,
           siteUrl: null,
@@ -287,7 +286,6 @@ describe("live article delivery", () => {
     completeFeedRefresh(database.feeds, feed.id, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: feed.title,
         siteUrl: null,

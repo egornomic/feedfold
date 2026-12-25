@@ -10,6 +10,7 @@ import {
     type PreviewServer,
     type ViteDevServer,
 } from "vite";
+import katexRanges from "./src/client/fonts/katex-ranges.json";
 import { socialUrlMetadata } from "./src/shared/social-metadata";
 
 const apiOrigin =
@@ -90,6 +91,33 @@ function socialMetadataPlugin(): Plugin {
                     })),
                 ],
             };
+        },
+    };
+}
+
+// Keep KaTeX's own styles and alternate font formats. Only split its WOFF2 sources.
+function katexFonts(): Plugin {
+    return {
+        name: "feedfold-katex-fonts",
+        enforce: "pre",
+        transform: {
+            filter: { id: /\/katex\/dist\/katex\.min\.css$/ },
+            handler(css) {
+                return css.replace(
+                    /@font-face\{[^}]*url\((fonts\/(KaTeX_[\w-]+)\.woff2)\)[^}]*\}/g,
+                    (face, source: string, name: keyof typeof katexRanges) =>
+                        Object.entries(katexRanges[name])
+                            .map(([part, range]) =>
+                                face
+                                    .replaceAll("{", `{unicode-range:${range};`)
+                                    .replace(
+                                        source,
+                                        `/src/client/fonts/${name}-${part}.woff2?no-inline`,
+                                    ),
+                            )
+                            .join(""),
+                );
+            },
         },
     };
 }
@@ -236,6 +264,7 @@ export default defineConfig(({ command, mode }) => ({
             configureServer: legalPages,
             configurePreviewServer: legalPages,
         },
+        katexFonts(),
         react(),
         mode !== "desktop" && readerPwa(),
         socialMetadataPlugin(),

@@ -1,28 +1,23 @@
-import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import type Sqlite from "better-sqlite3";
 import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
 import type {
     Feed,
     FeedErrorKind,
     FeedPollIntervalMinutes,
-    FeedSourceKind,
     WebFeedConfig,
 } from "../../../shared/types.js";
 import { xFeedUrl } from "../../../shared/x.js";
 import { accountActivityCutoff } from "../../account-activity.js";
 import { nitterBaseUrls } from "../../x-feed.js";
+import { articleCounts, type FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import {
-    deleteOrphanSources,
     type FeedRecord,
-    feedPollIntervalSql,
-    feedRecordColumns,
-    nextIdSql,
     now,
     type ParsedFeed,
-    type Row,
+    type RefreshCandidate,
     toBoolean,
-    visibleClause,
     WEB_FEED_POLL_INTERVAL_MINUTES,
 } from "../shared.js";
 import { FeedPollingPolicy } from "./polling-policy.js";
@@ -32,16 +27,23 @@ import {
     staggeredPollAt,
 } from "./schedule.js";
 
+type FeedRow = Omit<
+    Feed,
+    "paused" | "refreshing" | "totalCount" | "unreadCount"
+> & {
+    paused: number;
+    refreshing: number;
+};
+
+type RefreshRow = Pick<FeedRecord, "id" | "feedUrl" | "etag"> & {
+    feedIds: string;
+    webConfig: string | null;
+};
+
 export interface SourceSubscription {
     feedId: number;
     userId: number;
     initialized: boolean;
-}
-
-function refreshSelection(feedIds?: number[]) {
-    return feedIds
-        ? `feeds.id IN (${feedIds.map(() => "?").join(", ")})`
-        : "feeds.paused = 0";
 }
 
 export class FeedRepository {
@@ -49,10 +51,11 @@ export class FeedRepository {
         private readonly sqlite: Sqlite.Database,
         private readonly folders: FolderRepository,
         private readonly accountActivityWindowDays: number | null,
+        private readonly workerId: number,
     ) {}
 
-    listFeeds(userId: number): Feed[] {
-        return this.selectFeeds(userId);
+    listFeeds(userId: number, counts?: FeedCounts): Feed[] {
+        return this.selectFeeds(userId, undefined, counts);
     }
 
     countFeeds(userId: number, sourceKind?: Feed["sourceKind"]): number {
@@ -73,112 +76,67 @@ export class FeedRepository {
         );
     }
 
-    private selectFeeds(userId: number, feedId?: number): Feed[] {
+    private selectFeeds(
+        userId: number,
+        feedId?: number,
+        counts: FeedCounts = articleCounts(this.sqlite, userId, feedId).feeds,
+    ): Feed[] {
         const feedIdClause = feedId === undefined ? "" : "AND feeds.id = ?";
         const rows = this.sqlite
-            .prepare(
+            .prepare<number[], FeedRow>(
                 `SELECT feeds.id, feeds.folder_id AS folderId, feeds.title,
                 feeds.sort_direction AS sortDirection, feeds.delivery_error AS deliveryError,
                 feed_sources.feed_url AS feedUrl, COALESCE(feeds.site_url, feed_sources.site_url) AS siteUrl,
                 feed_sources.source_kind AS sourceKind,
                 feed_sources.last_error_kind AS lastErrorKind,
-                source_web_feed_configs.last_match_count AS lastMatchCount,
+                feed_sources.last_match_count AS lastMatchCount,
                 feeds.created_at AS createdAt,
-                ${feedPollIntervalSql} AS pollIntervalMinutes,
-                feeds.paused, feed_sources.refreshing,
-                MAX(COALESCE(articles.published_at, feed_articles.delivered_at)) AS lastPostAt,
+                feed_sources.poll_interval_minutes AS pollIntervalMinutes,
+                feeds.paused, feed_sources.refresh_id IS NOT NULL AS refreshing,
+                (SELECT MAX(COALESCE(articles.published_at, feed_articles.delivered_at))
+                   FROM feed_articles JOIN articles INDEXED BY article_stats_idx ON articles.id = feed_articles.article_id
+                   WHERE feed_articles.feed_id = feeds.id) AS lastPostAt,
                 feed_sources.last_attempt_at AS lastAttemptAt,
                 feed_sources.last_success_at AS lastSuccessAt,
                 feed_sources.last_http_status AS lastHttpStatus,
                 feed_sources.last_error AS lastError,
-                feed_sources.next_poll_at AS nextPollAt,
-                SUM(CASE WHEN articles.id IS NOT NULL AND feed_articles.is_read = 0
-                         AND ${visibleClause} THEN 1 ELSE 0 END) AS unreadCount,
-                SUM(CASE WHEN articles.id IS NOT NULL AND ${visibleClause} THEN 1 ELSE 0 END)
-                  AS totalCount
+                feed_sources.next_poll_at AS nextPollAt
          FROM feeds
          JOIN feed_sources ON feed_sources.id = feeds.source_id
-         LEFT JOIN source_web_feed_configs
-           ON source_web_feed_configs.source_id = feed_sources.id
-         LEFT JOIN feed_articles ON feed_articles.feed_id = feeds.id
-         LEFT JOIN articles ON articles.id = feed_articles.article_id
          WHERE feeds.user_id = ? ${feedIdClause}
-         GROUP BY feeds.id
          ORDER BY feeds.title COLLATE NOCASE`,
             )
-            .all(
-                ...(feedId === undefined ? [userId] : [userId, feedId]),
-            ) as Row[];
-        return rows.map(
-            (row): Feed => ({
-                id: Number(row.id),
-                folderId: row.folderId === null ? null : Number(row.folderId),
-                sortDirection: row.sortDirection as Feed["sortDirection"],
-                deliveryError: row.deliveryError as string | null,
-                title: String(row.title),
-                feedUrl: String(row.feedUrl),
-                siteUrl: row.siteUrl === null ? null : String(row.siteUrl),
-                sourceKind: row.sourceKind as FeedSourceKind,
-                lastErrorKind:
-                    row.lastErrorKind === null
-                        ? null
-                        : (row.lastErrorKind as FeedErrorKind),
-                lastMatchCount:
-                    row.lastMatchCount === null
-                        ? null
-                        : Number(row.lastMatchCount),
-                createdAt: String(row.createdAt),
-                pollIntervalMinutes: Number(row.pollIntervalMinutes),
-                unreadCount: Number(row.unreadCount),
-                totalCount: Number(row.totalCount),
-                paused: toBoolean(row.paused),
-                refreshing: toBoolean(row.refreshing),
-                lastPostAt:
-                    row.lastPostAt === null ? null : String(row.lastPostAt),
-                lastAttemptAt:
-                    row.lastAttemptAt === null
-                        ? null
-                        : String(row.lastAttemptAt),
-                lastSuccessAt:
-                    row.lastSuccessAt === null
-                        ? null
-                        : String(row.lastSuccessAt),
-                lastHttpStatus:
-                    row.lastHttpStatus === null
-                        ? null
-                        : Number(row.lastHttpStatus),
-                lastError:
-                    row.lastError === null ? null : String(row.lastError),
-                nextPollAt:
-                    row.nextPollAt === null ? null : String(row.nextPollAt),
-            }),
-        );
+            .all(...(feedId === undefined ? [userId] : [userId, feedId]));
+        return rows.map((row) => ({
+            ...row,
+            paused: toBoolean(row.paused),
+            refreshing: toBoolean(row.refreshing),
+            ...(counts.get(row.id) ?? { unreadCount: 0, totalCount: 0 }),
+        }));
     }
 
     getFeed(userId: number, id: number): Feed | null {
         return this.selectFeeds(userId, id)[0] ?? null;
     }
 
-    private publishedSource(feedUrl: string, userId: number): number {
+    private publishedSource(feedUrl: string, userId: number) {
         const timestamp = now();
         this.sqlite
             .prepare(
                 `INSERT OR IGNORE INTO feed_sources (
-           id, feed_url, source_kind, source_config_key, title, poll_interval_minutes,
+           feed_url, source_kind, title, poll_interval_minutes,
            next_poll_at, created_at, updated_at
-         ) VALUES (${nextIdSql("feed_sources")}, ?, 'published', '', ?,
+         ) VALUES (?, 'published', ?,
                    (SELECT poll_interval_minutes FROM settings WHERE user_id = ?), ?, ?, ?)`,
             )
             .run(feedUrl, feedUrl, userId, timestamp, timestamp, timestamp);
-        return Number(
-            this.sqlite
-                .prepare(
-                    `SELECT id FROM feed_sources
-           WHERE source_kind = 'published' AND feed_url = ? AND source_config_key = ''`,
-                )
-                .pluck()
-                .get(feedUrl),
-        );
+        return this.sqlite
+            .prepare(
+                `SELECT id, CASE WHEN source_snapshots.source_id IS NULL THEN feed_url ELSE title END AS title
+                 FROM feed_sources LEFT JOIN source_snapshots ON source_snapshots.source_id = feed_sources.id
+                 WHERE source_kind = 'published' AND feed_url = ?`,
+            )
+            .get(feedUrl) as { id: number; title: string };
     }
 
     createFeed(
@@ -196,27 +154,31 @@ export class FeedRepository {
         const feedUrl =
             xFeedUrl(input.feedUrl, nitterBaseUrls()) ??
             new URL(input.feedUrl).toString();
-        const sourceId = this.publishedSource(feedUrl, userId);
+        const source = this.publishedSource(feedUrl, userId);
         const result = this.sqlite
             .prepare(
                 `INSERT INTO feeds (
-           id, user_id, source_id, folder_id, title, site_url, paused, created_at, updated_at
-         ) VALUES (${nextIdSql("feeds")}, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           user_id, source_id, folder_id, title, site_url, paused, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
                 userId,
-                sourceId,
+                source.id,
                 input.folderId ?? null,
-                input.title?.trim() || feedUrl,
+                input.title?.trim() || source.title,
                 input.siteUrl ?? null,
                 input.paused ? 1 : 0,
                 timestamp,
                 timestamp,
             );
-        return { id: Number(result.lastInsertRowid), sourceId };
+        return { id: Number(result.lastInsertRowid), sourceId: source.id };
     }
 
-    updateFeed(userId: number, existing: Feed, input: FeedUpdateInput): void {
+    updateFeed(
+        userId: number,
+        existing: Feed,
+        input: FeedUpdateInput,
+    ): number | null {
         const { id } = existing;
         this.folders.assertFolderExists(userId, input.folderId);
         const feedUrl = input.feedUrl
@@ -230,13 +192,16 @@ export class FeedRepository {
             );
         }
         const oldSourceId = this.sourceIdForFeed(id);
-        const sourceId =
+        const newSource =
             existing.sourceKind === "published" && feedUrl !== existing.feedUrl
                 ? this.publishedSource(feedUrl, userId)
-                : oldSourceId;
+                : null;
+        const sourceId = newSource?.id ?? oldSourceId;
         const title =
             input.title ??
-            (existing.title === existing.feedUrl ? feedUrl : existing.title);
+            (newSource && existing.title === existing.feedUrl
+                ? newSource.title
+                : existing.title);
         const paused = input.paused ?? existing.paused;
         const sourceChanged = sourceId !== oldSourceId;
         this.sqlite
@@ -266,29 +231,26 @@ export class FeedRepository {
                 .prepare("UPDATE feeds SET site_url = ? WHERE id = ?")
                 .run(input.siteUrl ?? null, id);
         }
+        if (sourceChanged) {
+            this.resetSubscription(id);
+        }
         if (!paused && (sourceChanged || existing.paused)) {
             this.sqlite
                 .prepare(
                     "UPDATE feed_sources SET next_poll_at = ? WHERE id = ?",
                 )
                 .run(now(), sourceId);
+            return sourceId;
         }
-        if (sourceChanged) {
-            this.resetSubscription(id);
-        }
+        return null;
     }
 
     deleteFeed(userId: number, id: number): boolean {
-        const changed = this.sqlite.transaction(() => {
-            const deleted = this.sqlite
+        return (
+            this.sqlite
                 .prepare("DELETE FROM feeds WHERE id = ? AND user_id = ?")
-                .run(id, userId).changes;
-            if (deleted > 0) {
-                this.deleteOrphanSources();
-            }
-            return deleted;
-        })();
-        return changed > 0;
+                .run(id, userId).changes > 0
+        );
     }
 
     private resetSubscription(feedId: number): void {
@@ -301,11 +263,6 @@ export class FeedRepository {
                 "UPDATE feeds SET delivery_error = NULL, initialized_at = NULL WHERE id = ?",
             )
             .run(feedId);
-        this.deleteOrphanSources();
-    }
-
-    deleteOrphanSources(): void {
-        deleteOrphanSources(this.sqlite);
     }
 
     sourceIdForFeed(feedId: number): number {
@@ -317,89 +274,62 @@ export class FeedRepository {
     }
 
     getWebFeedConfig(userId: number, feedId: number): WebFeedConfig | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT source_web_feed_configs.config_json AS configJson
+        const config = this.sqlite
+            .prepare<[number, number], string>(
+                `SELECT feed_sources.web_config
          FROM feeds
          JOIN feed_sources ON feed_sources.id = feeds.source_id
-         JOIN source_web_feed_configs
-           ON source_web_feed_configs.source_id = feed_sources.id
          WHERE feeds.id = ? AND feeds.user_id = ? AND feed_sources.source_kind = 'web'`,
             )
-            .get(feedId, userId) as { configJson: string } | undefined;
-        return row ? (JSON.parse(row.configJson) as WebFeedConfig) : null;
+            .pluck()
+            .get(feedId, userId);
+        return config ? (JSON.parse(config) as WebFeedConfig) : null;
     }
 
-    getRefreshCandidates(feedIds?: number[]): FeedRecord[] {
-        if (feedIds?.length === 0) {
+    getRefreshCandidates(feedIds: number[]): RefreshCandidate[] {
+        if (feedIds.length === 0) {
             return [];
         }
         const rows = this.sqlite
-            .prepare(
-                `SELECT ${feedRecordColumns}
-         FROM feed_sources
-         LEFT JOIN source_web_feed_configs
-           ON source_web_feed_configs.source_id = feed_sources.id
-         WHERE feed_sources.id IN (
-           SELECT source_id FROM feeds WHERE ${refreshSelection(feedIds)}
-         )`,
+            .prepare<[string], RefreshRow>(
+                `SELECT feed_sources.id, feed_sources.feed_url AS feedUrl,
+                        source_snapshots.etag, feed_sources.web_config AS webConfig,
+                        json_group_array(feeds.id) AS feedIds
+                 FROM json_each(?) requested JOIN feeds ON feeds.id = requested.value
+                 JOIN feed_sources ON feed_sources.id = feeds.source_id
+                 LEFT JOIN source_snapshots ON source_snapshots.source_id = feed_sources.id
+                 GROUP BY feed_sources.id ORDER BY min(requested.key)`,
             )
-            .all(...(feedIds ?? [])) as Row[];
-        return rows.map((row): FeedRecord => {
-            const base = {
-                id: Number(row.id),
-                title: String(row.title),
-                feedUrl: String(row.feedUrl),
-                siteUrl: row.siteUrl === null ? null : String(row.siteUrl),
-                etag: row.etag === null ? null : String(row.etag),
-                lastModified:
-                    row.lastModified === null ? null : String(row.lastModified),
-                pollIntervalMinutes: Number(
-                    row.pollIntervalMinutes,
-                ) as FeedPollIntervalMinutes,
-            };
-            const { sourceKind } = row;
-            if (sourceKind === "published") {
-                assert(
-                    row.webConfigJson === null,
-                    `Published feed ${base.id} has a web feed configuration`,
-                );
-                return {
-                    ...base,
-                    sourceKind,
-                    webConfig: null,
-                    selectionRevision: null,
-                    lastMatchCount: null,
+            .all(JSON.stringify(feedIds));
+        return rows.map(
+            ({ webConfig, feedIds, ...source }): RefreshCandidate => {
+                const base = {
+                    ...source,
+                    feedIds: JSON.parse(feedIds) as number[],
                 };
-            }
-            assert(
-                sourceKind === "web",
-                `Feed ${base.id} has an invalid source kind`,
-            );
-            assert(
-                typeof row.webConfigJson === "string",
-                `Web feed ${base.id} is missing its page selection`,
-            );
-            return {
-                ...base,
-                sourceKind,
-                webConfig: JSON.parse(row.webConfigJson) as WebFeedConfig,
-                selectionRevision: Number(row.selectionRevision),
-                lastMatchCount: Number(row.lastMatchCount),
-            };
-        });
+                return webConfig === null
+                    ? { ...base, sourceKind: "published", webConfig: null }
+                    : {
+                          ...base,
+                          sourceKind: "web",
+                          webConfig: JSON.parse(webConfig) as WebFeedConfig,
+                      };
+            },
+        );
     }
 
     getUserRefreshFeeds(userId: number, requestedIds?: number[]) {
-        if (requestedIds?.length === 0) {
-            return [];
-        }
+        const selection = requestedIds
+            ? "id IN (SELECT value FROM json_each(?))"
+            : "paused = 0";
         return this.sqlite
-            .prepare<number[], { id: number; paused: number }>(
-                `SELECT id, paused FROM feeds
-                 WHERE user_id = ? AND ${refreshSelection(requestedIds)}`,
+            .prepare<[number, string?], { id: number; paused: number }>(
+                `SELECT id, paused FROM feeds WHERE user_id = ? AND ${selection}`,
             )
-            .all(userId, ...(requestedIds ?? []));
+            .all(
+                userId,
+                ...(requestedIds ? [JSON.stringify(requestedIds)] : []),
+            );
     }
 
     getDueFeedIds(at = now()): number[] {
@@ -421,7 +351,7 @@ export class FeedRepository {
            FROM feed_sources
            JOIN feeds ON feeds.source_id = feed_sources.id AND feeds.paused = 0
            ${activityJoin}
-           WHERE feed_sources.refreshing = 0
+           WHERE feed_sources.refresh_id IS NULL
              AND (feed_sources.next_poll_at IS NULL OR feed_sources.next_poll_at <= ?)
            GROUP BY feed_sources.id
            ORDER BY COALESCE(feed_sources.next_poll_at, feed_sources.created_at)`,
@@ -430,28 +360,53 @@ export class FeedRepository {
         ).map((row) => row.id);
     }
 
-    markFeedRefreshing(sourceId: number): void {
-        this.sqlite
-            .prepare("UPDATE feed_sources SET refreshing = 1 WHERE id = ?")
-            .run(sourceId);
+    // A single publisher request serves every subscription. Clearing the
+    // claim cancels queued work and makes a late response harmless.
+    claimRefresh(sourceId: number): string | null {
+        const refreshId = randomUUID();
+        const result = this.sqlite
+            .prepare(
+                "UPDATE feed_sources SET refresh_id = ?, refresh_worker = ? WHERE id = ? AND refresh_id IS NULL",
+            )
+            .run(refreshId, this.workerId, sourceId);
+        return result.changes ? refreshId : null;
     }
 
-    listSourceSubscriptions(sourceId: number): SourceSubscription[] {
-        return this.selectSourceSubscriptions(sourceId);
+    isCurrentRefresh(sourceId: number, refreshId: string): boolean {
+        return (
+            this.sqlite
+                .prepare(
+                    "SELECT 1 FROM feed_sources WHERE id = ? AND refresh_id = ?",
+                )
+                .get(sourceId, refreshId) !== undefined
+        );
+    }
+
+    readersForRefresh(
+        sourceId: number,
+        changed: ReadonlySet<number> | null,
+    ): number[] {
+        // A correction can affect a bookmark or an earlier delivery even
+        // after its reader has stopped following this source.
+        return this.sqlite
+            .prepare(
+                `SELECT user_id FROM feeds WHERE source_id = ?
+                 UNION
+                 SELECT user_id FROM library_articles
+                 WHERE article_id IN (SELECT value FROM json_each(?))`,
+            )
+            .pluck()
+            .all(
+                sourceId,
+                changed?.size ? JSON.stringify([...changed]) : "[]",
+            ) as number[];
     }
 
     listDeliverableSourceSubscriptions(sourceId: number): SourceSubscription[] {
-        return this.selectSourceSubscriptions(sourceId, "AND paused = 0");
-    }
-
-    private selectSourceSubscriptions(
-        sourceId: number,
-        eligibilityClause = "",
-    ): SourceSubscription[] {
         return this.sqlite
             .prepare(
                 `SELECT id AS feedId, user_id AS userId, initialized_at IS NOT NULL AS initialized
-         FROM feeds WHERE source_id = ? ${eligibilityClause} ORDER BY id`,
+                 FROM feeds WHERE source_id = ? AND paused = 0 ORDER BY id`,
             )
             .all(sourceId) as SourceSubscription[];
     }
@@ -460,23 +415,22 @@ export class FeedRepository {
         userId: number,
         input: {
             title: string;
-            pageUrl: string;
             folderId: number | null;
             config: WebFeedConfig;
             parsed: ParsedFeed;
         },
-    ): number {
+    ): { id: number; sourceId: number } {
         const timestamp = now();
         const sourceId = this.ensureWebFeedSource(
-            input.pageUrl,
+            userId,
             input.config,
             input.parsed,
         );
         const result = this.sqlite
             .prepare(
                 `INSERT INTO feeds (
-           id, user_id, source_id, folder_id, title, paused, created_at, updated_at
-         ) VALUES (${nextIdSql("feeds")}, ?, ?, ?, ?, 0, ?, ?)`,
+           user_id, source_id, folder_id, title, paused, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, 0, ?, ?)`,
             )
             .run(
                 userId,
@@ -484,88 +438,70 @@ export class FeedRepository {
                 input.folderId,
                 input.title.trim() ||
                     input.parsed.title.trim() ||
-                    input.pageUrl,
+                    input.config.pageUrl,
                 timestamp,
                 timestamp,
             );
-        return Number(result.lastInsertRowid);
+        return { id: Number(result.lastInsertRowid), sourceId };
     }
 
     private ensureWebFeedSource(
-        pageUrl: string,
+        userId: number,
         config: WebFeedConfig,
         parsed: ParsedFeed,
+        feedId: number | null = null,
     ): number {
-        const timestamp = now();
+        const { pageUrl } = config;
         const configJson = JSON.stringify(config);
-        this.sqlite
+        // Removing the old match threshold could leave two histories for the
+        // same selection. Prefer this reader's subscription before sharing another.
+        const existing = this.sqlite
+            .prepare<[number, string, string, number | null], number>(
+                `SELECT feed_sources.id FROM feed_sources
+                 LEFT JOIN feeds ON feeds.source_id = feed_sources.id AND feeds.user_id = ?
+                 WHERE source_kind = 'web' AND feed_url = ? AND web_config = ?
+                 ORDER BY feeds.id = ? DESC, feeds.id IS NULL, feed_sources.id LIMIT 1`,
+            )
+            .pluck()
+            .get(userId, pageUrl, configJson, feedId);
+        if (existing !== undefined) {
+            return existing;
+        }
+        const timestamp = now();
+        const result = this.sqlite
             .prepare(
-                `INSERT OR IGNORE INTO feed_sources (
-           id, feed_url, site_url, source_kind, source_config_key, title, refreshing,
+                `INSERT INTO feed_sources (
+           feed_url, site_url, source_kind, web_config, last_match_count, title,
            poll_interval_minutes, next_poll_at, created_at, updated_at
-         ) VALUES (${nextIdSql("feed_sources")}, ?, ?, 'web', ?, ?, 1, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, 'web', ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
                 pageUrl,
                 parsed.siteUrl ?? pageUrl,
                 configJson,
+                parsed.articles.length,
                 parsed.title.trim() || pageUrl,
                 WEB_FEED_POLL_INTERVAL_MINUTES,
                 timestamp,
                 timestamp,
                 timestamp,
             );
-        const sourceId = Number(
-            this.sqlite
-                .prepare(
-                    `SELECT id FROM feed_sources
-           WHERE source_kind = 'web' AND feed_url = ? AND source_config_key = ?`,
-                )
-                .pluck()
-                .get(pageUrl, configJson),
-        );
-        this.sqlite
-            .prepare(
-                `INSERT OR IGNORE INTO source_web_feed_configs (
-           source_id, config_json, selection_revision, last_match_count, created_at, updated_at
-         ) VALUES (?, ?, 1, ?, ?, ?)`,
-            )
-            .run(
-                sourceId,
-                configJson,
-                parsed.articles.length,
-                timestamp,
-                timestamp,
-            );
-        return sourceId;
+        return Number(result.lastInsertRowid);
     }
 
     updateWebFeedSelectionRecord(
+        userId: number,
         feedId: number,
         config: WebFeedConfig,
         parsed: ParsedFeed,
     ): number {
         const oldSourceId = this.sourceIdForFeed(feedId);
-        const oldRevision = Number(
-            this.sqlite
-                .prepare(
-                    "SELECT selection_revision FROM source_web_feed_configs WHERE source_id = ?",
-                )
-                .pluck()
-                .get(oldSourceId) ?? 0,
-        );
         const newSourceId = this.ensureWebFeedSource(
-            config.pageUrl,
+            userId,
             config,
             parsed,
+            feedId,
         );
-        this.sqlite
-            .prepare(
-                `UPDATE source_web_feed_configs
-         SET selection_revision = MAX(selection_revision, ?)
-         WHERE source_id = ?`,
-            )
-            .run(oldRevision + 1, newSourceId);
         this.sqlite
             .prepare(
                 "UPDATE feeds SET source_id = ?, site_url = NULL, initialized_at = NULL, " +
@@ -574,21 +510,31 @@ export class FeedRepository {
             .run(newSourceId, now(), feedId);
         if (oldSourceId !== newSourceId) {
             this.resetSubscription(feedId);
+            // Keep stable web links, including their downloaded text and
+            // bookmarks. Only the sole reader can move an item to a new
+            // selection. Shared history stays with its original publisher.
+            this.sqlite
+                .prepare(
+                    `UPDATE articles SET source_id = @newSourceId
+                 WHERE source_id = @oldSourceId
+                   AND NOT EXISTS (SELECT 1 FROM feeds WHERE source_id = @oldSourceId)
+                   AND external_id IN (SELECT value FROM json_each(@keys))
+                   AND id IN (SELECT article_id FROM feed_articles WHERE feed_id = @feedId)
+                   AND NOT EXISTS (SELECT 1 FROM library_articles
+                       WHERE article_id = articles.id AND user_id <> (SELECT user_id FROM feeds WHERE id = @feedId))
+                   AND NOT EXISTS (SELECT 1 FROM articles current
+                       WHERE current.source_id = @newSourceId AND current.external_id = articles.external_id)`,
+                )
+                .run({
+                    oldSourceId,
+                    newSourceId,
+                    feedId,
+                    keys: JSON.stringify(
+                        parsed.articles.map((item) => item.externalId),
+                    ),
+                });
         }
         return newSourceId;
-    }
-
-    selectionRevisionMatches(
-        sourceId: number,
-        expectedRevision: number,
-    ): boolean {
-        const revision = this.sqlite
-            .prepare(
-                "SELECT selection_revision FROM source_web_feed_configs WHERE source_id = ?",
-            )
-            .pluck()
-            .get(sourceId);
-        return revision !== undefined && Number(revision) === expectedRevision;
     }
 
     recordDeliveryError(feedId: number, message: string): void {
@@ -614,14 +560,11 @@ export class FeedRepository {
         );
     }
 
-    isInitialSourceRefresh(sourceId: number): boolean {
+    hasSnapshot(sourceId: number): boolean {
         return (
             this.sqlite
-                .prepare(
-                    "SELECT last_success_at FROM feed_sources WHERE id = ?",
-                )
-                .pluck()
-                .get(sourceId) === null
+                .prepare("SELECT 1 FROM source_snapshots WHERE source_id = ?")
+                .get(sourceId) !== undefined
         );
     }
 
@@ -667,7 +610,6 @@ export class FeedRepository {
         input: {
             httpStatus: number;
             etag: string | null;
-            lastModified: string | null;
             scheduled: boolean;
             webMatchCount?: number;
         },
@@ -709,30 +651,25 @@ export class FeedRepository {
         this.sqlite
             .prepare(
                 `UPDATE feed_sources
-         SET refreshing = 0, last_success_at = ?,
+         SET refresh_id = NULL, refresh_worker = NULL, last_success_at = ?,
              last_http_status = ?, last_error_kind = NULL, last_error = NULL,
-             etag = COALESCE(?, CASE WHEN ? = 304 THEN etag END),
-             last_modified = COALESCE(?, CASE WHEN ? = 304 THEN last_modified END),
-             poll_interval_minutes = ?, next_poll_at = ? WHERE id = ?`,
+             poll_interval_minutes = ?, next_poll_at = ?,
+             last_match_count = COALESCE(?, last_match_count) WHERE id = ?`,
             )
             .run(
                 completedAt,
                 input.httpStatus,
-                input.etag,
-                input.httpStatus,
-                input.lastModified,
-                input.httpStatus,
                 pollIntervalMinutes,
                 nextPollAt,
+                input.webMatchCount ?? null,
                 sourceId,
             );
-        if (input.webMatchCount !== undefined) {
+        if (input.httpStatus === 304 && input.etag !== null) {
             this.sqlite
                 .prepare(
-                    `UPDATE source_web_feed_configs
-           SET last_match_count = ?, updated_at = ? WHERE source_id = ?`,
+                    "UPDATE source_snapshots SET etag = ? WHERE source_id = ?",
                 )
-                .run(input.webMatchCount, completedAt, sourceId);
+                .run(input.etag, sourceId);
         }
     }
 
@@ -742,16 +679,13 @@ export class FeedRepository {
             httpStatus: number | null;
             error: string;
             errorKind: FeedErrorKind;
-            expectedSelectionRevision?: number;
+            refreshId?: string;
         },
     ): void {
         this.sqlite.transaction(() => {
             if (
-                input.expectedSelectionRevision !== undefined &&
-                !this.selectionRevisionMatches(
-                    sourceId,
-                    input.expectedSelectionRevision,
-                )
+                input.refreshId !== undefined &&
+                !this.isCurrentRefresh(sourceId, input.refreshId)
             ) {
                 return;
             }
@@ -781,24 +715,19 @@ export class FeedRepository {
             this.sqlite
                 .prepare(
                     `UPDATE feed_sources
-           SET refreshing = 0, last_http_status = ?, last_error_kind = ?,
-               last_error = ?, next_poll_at = ? WHERE id = ?`,
+           SET refresh_id = NULL, refresh_worker = NULL, last_http_status = ?, last_error_kind = ?,
+               last_error = ?, next_poll_at = ?,
+               last_match_count = CASE WHEN ? = 'selection_broken' THEN 0 ELSE last_match_count END
+           WHERE id = ?`,
                 )
                 .run(
                     input.httpStatus,
                     input.errorKind,
                     input.error,
                     nextPollAt,
+                    input.errorKind,
                     sourceId,
                 );
-            if (input.errorKind === "selection_broken") {
-                this.sqlite
-                    .prepare(
-                        `UPDATE source_web_feed_configs
-             SET last_match_count = 0, updated_at = ? WHERE source_id = ?`,
-                    )
-                    .run(now(), sourceId);
-            }
         })();
     }
 

@@ -22,7 +22,10 @@ import { migrateDatabase } from "./migrations.js";
 import { QuotaService } from "./quota.js";
 import { DESKTOP_POLICY, type ServicePolicy } from "./service-policy.js";
 
+export const WORKER_LEASE_MS = 120_000;
+
 export class AppDatabase {
+    private readonly workerId: number;
     readonly connection: Sqlite.Database;
     readonly wasNewDatabase: boolean;
     readonly ai: AiRepository;
@@ -47,7 +50,20 @@ export class AppDatabase {
         this.connection = new Sqlite(path);
         this.connection.pragma("busy_timeout = 5000");
         this.connection.pragma("foreign_keys = ON");
-        this.connection.pragma("journal_mode = WAL");
+        try {
+            this.connection.pragma("journal_mode = WAL");
+        } catch (error) {
+            if (
+                !(error instanceof Sqlite.SqliteError) ||
+                error.code !== "SQLITE_BUSY"
+            ) {
+                throw error;
+            }
+            // Concurrent openers can both hold read locks on a new file.
+            // Wait for the writer with the configured timeout before retrying.
+            this.connection.exec("BEGIN IMMEDIATE; COMMIT");
+            this.connection.pragma("journal_mode = WAL");
+        }
         this.wasNewDatabase =
             this.connection
                 .prepare(
@@ -66,17 +82,7 @@ export class AppDatabase {
                     normalizeFeedPollInterval(defaultPollIntervalMinutes),
                 );
         }
-        this.connection
-            .prepare(
-                "UPDATE feed_sources SET refreshing = 0 WHERE refreshing = 1",
-            )
-            .run();
-        this.connection
-            .prepare(
-                "UPDATE articles SET extraction_status = 'pending' WHERE " +
-                    "extraction_status = 'processing'",
-            )
-            .run();
+        this.workerId = this.renewWorker(null).id;
 
         this.ai = new AiRepository(this.connection);
         this.articles = new ArticleRepository(this.connection);
@@ -93,8 +99,12 @@ export class AppDatabase {
             this.connection,
             folderRepository,
             servicePolicy.accountActivityWindowDays,
+            this.workerId,
         );
-        const extractionRepository = new ExtractionRepository(this.connection);
+        const extractionRepository = new ExtractionRepository(
+            this.connection,
+            this.workerId,
+        );
         this.folders = new FolderService(
             this.connection,
             folderRepository,
@@ -104,16 +114,11 @@ export class AppDatabase {
             this.connection,
             feedRepository,
             folderRepository,
-            this.articles,
             this.rules,
             servicePolicy,
             this.quotas,
         );
-        this.auth = new AuthRepository(
-            this.connection,
-            this.quotas,
-            this.feeds,
-        );
+        this.auth = new AuthRepository(this.connection, this.quotas);
         this.extractions = new ExtractionService(
             this.connection,
             extractionRepository,
@@ -130,7 +135,46 @@ export class AppDatabase {
         this.opml = new OpmlService(this.feeds, this.folders, this.quotas);
     }
 
+    // Opening another connection must not cancel an active download. Only
+    // recover jobs whose worker closed or stopped renewing its lease.
+    recoverInterruptedWork(): boolean {
+        return this.renewWorker(this.workerId).requeued;
+    }
+
+    private renewWorker(id: number | null) {
+        return this.connection.transaction(() => {
+            const now = Date.now();
+            // A null ID asks SQLite for a new worker on the first call.
+            const worker = this.connection
+                .prepare(
+                    "INSERT OR REPLACE INTO background_workers(id, expires_at) VALUES (?, ?)",
+                )
+                .run(id, now + WORKER_LEASE_MS);
+            this.connection
+                .prepare("DELETE FROM background_workers WHERE expires_at <= ?")
+                .run(now);
+            this.connection.exec(`
+                UPDATE feed_sources SET refresh_id = NULL, refresh_worker = NULL WHERE refresh_id IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM background_workers WHERE id = refresh_worker)
+            `);
+            const pending = this.connection
+                .prepare(
+                    `UPDATE articles SET extraction_status = 'pending', extraction_worker = NULL
+                     WHERE extraction_status = 'processing'
+                       AND NOT EXISTS (SELECT 1 FROM background_workers WHERE id = extraction_worker)`,
+                )
+                .run();
+            return {
+                id: Number(worker.lastInsertRowid),
+                requeued: pending.changes > 0,
+            };
+        })();
+    }
+
     close(): void {
+        this.connection
+            .prepare("DELETE FROM background_workers WHERE id = ?")
+            .run(this.workerId);
         this.connection.close();
     }
 }

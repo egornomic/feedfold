@@ -102,9 +102,9 @@ export function recentSourcePosts(
 ) {
     const statement = database
         .prepare(
-            `SELECT DISTINCT schedule_posted_at FROM articles
-       WHERE source_id = ? AND schedule_posted_at <= ?
-       ORDER BY schedule_posted_at DESC LIMIT ?`,
+            `SELECT posted_at FROM source_posts
+       WHERE source_id = ? AND posted_at <= ?
+       ORDER BY posted_at DESC LIMIT ?`,
         )
         .pluck();
     return (sourceId: number) =>

@@ -272,8 +272,9 @@ it("keeps the result for the full article when the feed summary arrives last", a
     await pending.ready;
     expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("feed");
     database.extractions.requestExtraction(1, id);
-    database.extractions.markExtractionProcessing(id);
-    database.extractions.completeExtraction(id, {
+    const job = database.extractions.claimExtraction(id);
+    if (!job) throw new Error("Missing extraction request");
+    database.extractions.completeExtraction(job, {
       contentHtml: "<p>Corrected article text.</p>",
       contentSource: "article",
       status: "complete",

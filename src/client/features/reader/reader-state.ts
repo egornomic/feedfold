@@ -257,17 +257,17 @@ export function articleSettingsInvalidation(
 }
 
 export interface ArticleCountChange {
-    article: Pick<Article, "feedId" | "folderId">;
+    article: Pick<Article, "feedId" | "memberships" | "hiddenByRuleIds">;
     unreadDelta: number;
     savedDelta: number;
 }
 
 function adjustUnread<T extends { id: number; unreadCount: number }>(
     items: Map<number, T>,
-    id: number | null,
+    id: number,
     delta: number,
 ) {
-    const item = id === null ? undefined : items.get(id);
+    const item = items.get(id);
     if (item) {
         items.set(item.id, {
             ...item,
@@ -288,15 +288,27 @@ export function updateBootstrapCounts(
     );
     for (const { article, unreadDelta, savedDelta } of changes) {
         counts.saved = Math.max(0, counts.saved + savedDelta);
-        if (!unreadDelta) {
+        if (!unreadDelta || article.feedId === null) {
+            continue;
+        }
+        const visible =
+            article.memberships
+                ?.filter(({ visible }) => visible)
+                .map(({ feedId }) => feedId) ??
+            (article.hiddenByRuleIds ? [] : [article.feedId]);
+        if (!visible.length) {
             continue;
         }
         counts.unread = Math.max(0, counts.unread + unreadDelta);
-        adjustUnread(feeds, article.feedId, unreadDelta);
-        let folderId = article.folderId;
-        while (folderId !== null) {
-            const folder = adjustUnread(folders, folderId, unreadDelta);
-            folderId = folder?.parentId ?? null;
+        const updated = new Set<number>();
+        for (const feedId of visible) {
+            const feed = adjustUnread(feeds, feedId, unreadDelta);
+            let folderId = feed?.folderId ?? null;
+            while (folderId !== null && !updated.has(folderId)) {
+                updated.add(folderId);
+                const folder = adjustUnread(folders, folderId, unreadDelta);
+                folderId = folder?.parentId ?? null;
+            }
         }
     }
     return {

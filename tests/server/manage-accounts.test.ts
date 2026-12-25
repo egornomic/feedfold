@@ -61,20 +61,18 @@ describe("server account management", () => {
       const first = await setup.register("first", "reader-password");
       const second = await setup.register("second", "reader-password");
       if (!first || !second) throw new Error("Account setup failed");
-      database.feeds.createFeed(first.user.id, {
+      const feed = database.feeds.createFeed(first.user.id, {
         title: "Reader feed",
         feedUrl: "https://example.test/feed.xml",
       });
-      database.connection.prepare("UPDATE feed_sources SET refreshing = 1").run();
+      database.feeds.claimRefresh(database.feeds.sourceIdForFeed(feed.id));
       expect(run("list")).toContain(first.user.publicId);
       run("set-owner", second.user.publicId);
       expect(setup.invitations(first.user.id).allowance.kind).toBe("limited");
       expect(setup.invitations(second.user.id).allowance.kind).toBe("unlimited");
       expect(() => run("set-owner", "missing-account")).toThrow();
       expect(setup.invitations(second.user.id).allowance.kind).toBe("unlimited");
-      expect(
-        database.connection.prepare("SELECT MIN(refreshing) FROM feed_sources").pluck().get(),
-      ).toBe(1);
+      expect(database.feeds.getFeed(first.user.id, feed.id)?.refreshing).toBe(true);
     } finally {
       database.close();
     }

@@ -11,8 +11,6 @@ import {
     type InvitationSummary,
 } from "../../../shared/types.js";
 import type { QuotaService } from "../../quota.js";
-import type { FeedService } from "../feeds/service.js";
-import { nextIdSql } from "../shared.js";
 
 const LEGACY_OWNER = "__legacy_owner__";
 
@@ -120,7 +118,6 @@ export class AuthRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly quotas: QuotaService,
-        private readonly feeds: FeedService,
     ) {}
 
     invitationAvailable(inviteHash: string | null, at: string): boolean {
@@ -340,9 +337,9 @@ export class AuthRepository {
             const result = this.sqlite
                 .prepare(
                     `INSERT INTO users (
-             id, username, password_hash, has_password, password_enrolled_at, public_id,
+             username, password_hash, has_password, password_enrolled_at, public_id,
              webauthn_user_id, enabled, created_at, updated_at
-           ) VALUES (${nextIdSql("users")}, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+           ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
                 )
                 .run(
                     username,
@@ -655,14 +652,11 @@ export class AuthRepository {
             this.sqlite
                 .prepare("DELETE FROM quota_daily_usage WHERE scope = ?")
                 .run(`user:${userId}`);
-            const deleted =
+            return (
                 this.sqlite
                     .prepare("DELETE FROM users WHERE id = ? AND enabled = 1")
-                    .run(userId).changes > 0;
-            if (deleted) {
-                this.feeds.deleteOrphanSources();
-            }
-            return deleted;
+                    .run(userId).changes > 0
+            );
         })();
     }
 

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
 import type { FolderInput } from "../../../shared/api/inputs.js";
 import { validFolderParent } from "../../../shared/folder-tree.js";
-import type { Feed, Folder } from "../../../shared/types.js";
+import type { Folder } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
-import { nextIdSql, now, visibleClause } from "../shared.js";
+import { folderBranchSql, now, visibleClause } from "../shared.js";
 
 type FolderDetails = Omit<Folder, "unreadCount">;
 const folderColumns =
@@ -13,27 +13,14 @@ const folderColumns =
 export class FolderRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
 
-    listFolders(
-        userId: number,
-        feeds: readonly Pick<Feed, "folderId" | "unreadCount">[],
-    ): Folder[] {
-        const folders = this.sqlite
-            .prepare(
-                `SELECT ${folderColumns}, 0 AS unreadCount FROM folders WHERE user_id = ?`,
-            )
-            .all(userId) as Folder[];
-        const byId = new Map(folders.map((folder) => [folder.id, folder]));
-        for (const feed of feeds) {
-            let folderId = feed.folderId;
-            while (folderId !== null) {
-                const folder = byId.get(folderId);
-                if (!folder) {
-                    break;
-                }
-                folder.unreadCount += feed.unreadCount;
-                folderId = folder.parentId;
-            }
-        }
+    listFolders(userId: number, counts: ReadonlyMap<number, number>): Folder[] {
+        const details = this.sqlite
+            .prepare(`SELECT ${folderColumns} FROM folders WHERE user_id = ?`)
+            .all(userId) as FolderDetails[];
+        const folders = details.map((folder) => ({
+            ...folder,
+            unreadCount: counts.get(folder.id) ?? 0,
+        }));
         return folders.sort(
             (left, right) =>
                 left.name.localeCompare(right.name, undefined, {
@@ -44,30 +31,23 @@ export class FolderRepository {
     }
 
     getFolder(userId: number, id: number): Folder | null {
-        const folder = this.sqlite
-            .prepare(
-                `WITH RECURSIVE descendants(id) AS (
-           SELECT id FROM folders WHERE user_id = @userId AND id = @id
-           UNION ALL
-           SELECT folders.id
-           FROM folders JOIN descendants ON folders.parent_id = descendants.id
-           WHERE folders.user_id = @userId
-         )
-         SELECT ${folderColumns},
-                (
-                  SELECT COUNT(*)
-                  FROM descendants
-                  JOIN feeds ON feeds.folder_id = descendants.id
-                  JOIN feed_articles ON feed_articles.feed_id = feeds.id
-                  JOIN articles ON articles.id = feed_articles.article_id
-                  WHERE feed_articles.is_read = 0
-                    AND ${visibleClause}
-                ) AS unreadCount
-         FROM folders
-         WHERE user_id = @userId AND id = @id`,
-            )
-            .get({ userId, id }) as Folder | undefined;
-        return folder ?? null;
+        const folder = this.getFolderDetails(userId, id);
+        if (!folder) {
+            return null;
+        }
+        const unreadCount = Number(
+            this.sqlite
+                .prepare(
+                    `SELECT count(DISTINCT feed_articles.article_id) FROM feeds
+                 JOIN feed_articles ON feed_articles.feed_id = feeds.id
+                 JOIN library_articles library ON library.user_id = feeds.user_id AND library.article_id = feed_articles.article_id
+                 WHERE feeds.user_id = @userId AND feeds.folder_id IN (${folderBranchSql})
+                   AND library.is_read = 0 AND ${visibleClause}`,
+                )
+                .pluck()
+                .get({ userId }, id, userId, userId),
+        );
+        return { ...folder, unreadCount };
     }
 
     getFolderDetails(userId: number, id: number): FolderDetails | undefined {
@@ -109,9 +89,9 @@ export class FolderRepository {
         const result = this.sqlite
             .prepare(
                 `INSERT INTO folders (
-           id, user_id, name, parent_id, position, ordering, sort_direction, created_at, updated_at
+           user_id, name, parent_id, position, ordering, sort_direction, created_at, updated_at
          ) VALUES (
-           ${nextIdSql("folders")}, ?, ?, ?, COALESCE(?, (
+           ?, ?, ?, COALESCE(?, (
              SELECT COALESCE(MAX(position), -1) + 1 FROM folders WHERE user_id = ?
            )), ?, ?, ?, ?
          )`,

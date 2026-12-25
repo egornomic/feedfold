@@ -10,6 +10,7 @@ import {
   desktopAppPath,
   open,
   origin,
+  readerApi,
   settle,
 } from "./reader-browser-fixture.js";
 
@@ -110,11 +111,19 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
       await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).click();
       await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
-      const anchoredPage = page.waitForResponse((response) =>
-        response.url().includes(`anchorId=${selected.id}`),
-      );
+      const anchoredPage = desktopAppPath
+        ? readerApi.get(
+            `/api/articles?feedId=${sample.feed.id}&state=unread&anchorId=${selected.id}`,
+          )
+        : page.waitForResponse((response) => response.url().includes(`anchorId=${selected.id}`));
       await page.reload();
-      expect((await anchoredPage).status()).toBe(200);
+      const response = await anchoredPage;
+      expect(response.status()).toBe(200);
+      const anchored = await response.json();
+      expect(anchored.articles[anchored.anchorIndex]).toMatchObject({
+        id: selected.id,
+        isRead: true,
+      });
       await page.locator('.reading-workspace[aria-busy="false"]').waitFor();
       await settle(page);
       await expect
@@ -133,11 +142,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   it("keeps excluded cached read articles out when loading the next unread page", async () => {
     const sample = seedReaderBacklog(database, "Cached unread pagination", 105);
     const page = await open("magazine");
-    const selected = database.articles.listArticlePage(1, {
+    const {
+      articles: [selected],
+      nextCursor,
+    } = database.articles.listArticlePage(1, {
       feedId: sample.feed.id,
       state: "unread",
-    }).articles[0];
-    if (!selected) throw new Error("The pagination fixture has no article");
+      limit: 100,
+    });
+    if (!selected || !nextCursor) throw new Error("The pagination fixture needs two pages");
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
       await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).waitFor();
@@ -159,7 +172,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         exact: true,
       });
       const [response] = await Promise.all([
-        page.waitForResponse((response) => response.url().includes("cursor=")),
+        desktopAppPath
+          ? readerApi.get(
+              `/api/articles?feedId=${sample.feed.id}&state=unread&cursor=${encodeURIComponent(nextCursor)}`,
+            )
+          : page.waitForResponse((response) => response.url().includes("cursor=")),
         // Follow the end as the virtual list measures rows and appends the next page.
         expect
           .poll(
@@ -179,6 +196,39 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       expect(await page.locator(".article-open-button").allTextContents()).not.toContain(
         `Open ${selected.title}`,
       );
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("shows newly matching articles when returning to cached Unread and Saved lists", async () => {
+    const { feed } = seedReaderBacklog(database, "Returning to Unread", 3);
+    const [first, second] = database.articles.listArticlePage(1, {
+      feedId: feed.id,
+      state: "all",
+    }).articles;
+    if (!first || !second) throw new Error("Missing articles");
+    database.articles.updateArticleState(1, first.id, { isSaved: true, isRead: true });
+    const page = await open("magazine");
+    const saved = page.getByRole("button", { name: /^Saved / }).first();
+    const titles = () => page.locator(".article-open-button").allTextContents();
+    try {
+      await page.goto(`${origin}feeds/${feed.id}/unread`);
+      await expect.poll(titles).toHaveLength(2);
+      expect(await titles()).not.toContain(`Open ${first.title}`);
+      await saved.click();
+      await page.getByRole("button", { name: `Mark ${first.title} as unread` }).click();
+      await expect.poll(() => database.articles.getArticle(1, first.id)?.isRead).toBe(false);
+      await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
+      await expect.poll(titles).toHaveLength(3);
+      expect((await titles())[0]).toBe(`Open ${first.title}`);
+      await page.getByRole("button", { name: `Save ${second.title}` }).click();
+      await expect.poll(() => database.articles.getArticle(1, second.id)?.isSaved).toBe(true);
+      await saved.click();
+      await page.waitForURL(`${origin}articles/saved`);
+      await expect
+        .poll(async () => (await titles()).slice(0, 2))
+        .toEqual([`Open ${second.title}`, `Open ${first.title}`]);
     } finally {
       await page.close();
     }
@@ -207,7 +257,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
         await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
         // The live API excludes the read article; a cached list must agree immediately.
-        const response = await page.request.get(
+        const response = await readerApi.get(
           `/api/articles?state=unread&${scope}Id=${scope === "folder" ? folder.id : sample.feed.id}`,
         );
         expect(response.status()).toBe(200);

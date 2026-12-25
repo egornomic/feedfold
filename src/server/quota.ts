@@ -19,15 +19,6 @@ const LEASE_MS = 120_000;
 const FIRST_WAIT_STEP_MS = 25;
 const MAX_WAIT_STEP_MS = 500;
 
-const ARTICLE_BYTE_COLUMNS = `
-  octet_length(articles.external_id) + octet_length(articles.title) +
-  octet_length(COALESCE(articles.url, '')) + octet_length(COALESCE(articles.author, '')) +
-  octet_length(COALESCE(articles.summary, '')) +
-  octet_length(COALESCE(articles.feed_content_html, '')) +
-  octet_length(COALESCE(articles.content_html, '')) +
-  octet_length(COALESCE(articles.image_url, '')) + octet_length(COALESCE(articles.media_json, ''))
-`;
-
 export class QuotaExceededError extends Error {
     readonly code = "quota_exceeded";
     readonly statusCode = 429;
@@ -296,64 +287,35 @@ export class QuotaService {
         this.assertGlobalStorage();
     }
 
-    assertAccountStorage(
-        userId: number,
-        additionalArticles = 0,
-        additionalBytes = 0,
-    ): void {
-        if (
-            this.policy.quotas.articlesPerAccount === null &&
-            this.policy.quotas.storedBytesPerAccount === null
-        ) {
+    assertAccountStorage(userId: number, additionalBytes = 0): void {
+        const { articlesPerAccount, storedBytesPerAccount } =
+            this.policy.quotas;
+        if (articlesPerAccount === null && storedBytesPerAccount === null) {
             return;
         }
         const row = this.sqlite
             .prepare(
-                `SELECT COUNT(*) AS articleCount, COALESCE(SUM(articleBytes), 0) AS storedBytes
-         FROM (
-           SELECT articles.id, ${ARTICLE_BYTE_COLUMNS} AS articleBytes
-           FROM articles
-           JOIN account_articles ON account_articles.article_id = articles.id
-           WHERE account_articles.user_id = ?
-           GROUP BY articles.id
-         )`,
+                `SELECT COUNT(*) AS articleCount, COALESCE(SUM(articles.stored_bytes), 0) AS storedBytes
+                 FROM library_articles JOIN articles INDEXED BY article_stats_idx ON articles.id = library_articles.article_id
+                 WHERE library_articles.user_id = ?`,
             )
             .get(userId) as { articleCount: number; storedBytes: number };
-        const articleLimit = this.policy.quotas.articlesPerAccount;
         if (
-            articleLimit !== null &&
-            Number(row.articleCount) + additionalArticles > articleLimit
+            articlesPerAccount !== null &&
+            row.articleCount > articlesPerAccount
         ) {
             throw new QuotaExceededError(
                 "This account has reached its " +
-                    `${articleLimit.toLocaleString("en-US")} article limit.`,
+                    `${articlesPerAccount.toLocaleString("en-US")} article limit.`,
             );
         }
-        const byteLimit = this.policy.quotas.storedBytesPerAccount;
         if (
-            byteLimit !== null &&
-            Number(row.storedBytes) + additionalBytes > byteLimit
+            storedBytesPerAccount !== null &&
+            row.storedBytes + additionalBytes > storedBytesPerAccount
         ) {
             throw new QuotaExceededError(
                 "This account has reached its stored-data limit.",
             );
-        }
-    }
-
-    assertArticleAccountsStorage(articleId: number, additionalBytes = 0): void {
-        if (
-            this.policy.quotas.articlesPerAccount === null &&
-            this.policy.quotas.storedBytesPerAccount === null
-        ) {
-            return;
-        }
-        const userIds = this.sqlite
-            .prepare(
-                `SELECT DISTINCT user_id AS userId FROM account_articles WHERE article_id = ?`,
-            )
-            .all(articleId) as Array<{ userId: number }>;
-        for (const { userId } of userIds) {
-            this.assertAccountStorage(userId, 0, additionalBytes);
         }
     }
 
@@ -368,7 +330,11 @@ export class QuotaService {
         const pageSize = Number(
             this.sqlite.pragma("page_size", { simple: true }),
         );
-        if (pageCount * pageSize + additionalBytes > limit) {
+        // Pages freed by a migration or a removal are available to SQLite.
+        const freePages = Number(
+            this.sqlite.pragma("freelist_count", { simple: true }),
+        );
+        if ((pageCount - freePages) * pageSize + additionalBytes > limit) {
             throw new QuotaExceededError(
                 "This feedfold server has reached its storage limit.",
             );

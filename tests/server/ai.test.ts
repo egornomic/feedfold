@@ -68,7 +68,6 @@ function addArticle(database: AppDatabase, userId: number): { feedId: number; ar
   completeFeedRefresh(database.feeds, feed.id, {
     httpStatus: 200,
     etag: null,
-    lastModified: null,
     parsed,
   });
   const articleId = database.articles.listArticlePage(userId, { state: "all" }).articles[0]?.id;
@@ -87,7 +86,6 @@ function addYouTubeArticle(database: AppDatabase, userId: number): number {
   completeFeedRefresh(database.feeds, feed.id, {
     httpStatus: 200,
     etag: null,
-    lastModified: null,
     parsed: {
       title: "Videos",
       siteUrl: "https://www.youtube.com",
@@ -859,8 +857,9 @@ describe("AI article summaries", () => {
 
       const previous = run();
       database.extractions.requestExtraction(readerId, articleId);
-      database.extractions.markExtractionProcessing(articleId);
-      database.extractions.completeExtraction(articleId, {
+      const job = database.extractions.claimExtraction(articleId);
+      if (!job) throw new Error("Missing extraction request");
+      database.extractions.completeExtraction(job, {
         contentHtml: "<p>The full article includes the corrected figure.</p>",
         contentSource: "article",
         status: "complete",
@@ -877,19 +876,27 @@ describe("AI article summaries", () => {
     },
   );
 
-  it("keeps a summary for metadata-only refreshes and invalidates it when source text changes", async () => {
+  it("keeps AI results for metadata edits and removes them when the source text changes", async () => {
     const { database, readerId, partnerId } = await databaseWithUsers();
     const { feedId, articleId } = addArticle(database, readerId);
     const article = database.ai.getArticleForAi(readerId, articleId);
     if (!article) throw new Error("Test article is unavailable");
-    database.ai.saveArticleAiSummary(readerId, articleId, article.revision, {
+    const result = {
       promptVersion: ARTICLE_SUMMARY_PROMPT_VERSION,
-      promptId: null,
       sourceKind: "feed",
       provider: "openai",
       model: "gpt-5.6-luna",
-      text: "Stored summary",
       usage: { inputTokens: 10, outputTokens: 3 },
+    } as const;
+    database.ai.saveArticleAiSummary(readerId, articleId, article.revision, {
+      ...result,
+      promptId: null,
+      text: "Stored summary",
+    });
+    database.ai.saveArticleAiTranslation(readerId, articleId, article.revision, {
+      ...result,
+      language: "French",
+      html: "<p>Traduction</p>",
     });
 
     const metadataOnly = {
@@ -906,7 +913,6 @@ describe("AI article summaries", () => {
     completeFeedRefresh(database.feeds, feedId, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Engineering",
         siteUrl: "https://example.test",
@@ -916,11 +922,13 @@ describe("AI article summaries", () => {
     expect(database.articles.getArticle(readerId, articleId)?.aiSummary?.text).toBe(
       "Stored summary",
     );
+    expect(database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")?.html).toBe(
+      "<p>Traduction</p>",
+    );
 
     completeFeedRefresh(database.feeds, feedId, {
       httpStatus: 200,
       etag: null,
-      lastModified: null,
       parsed: {
         title: "Engineering",
         siteUrl: "https://example.test",
@@ -928,6 +936,12 @@ describe("AI article summaries", () => {
       },
     });
     expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toBeNull();
+    expect(database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")).toBeNull();
+    for (const table of ["article_ai_summaries", "article_ai_translations"]) {
+      expect(
+        database.connection.prepare(`SELECT 1 FROM ${table} WHERE article_id = ?`).get(articleId),
+      ).toBeUndefined();
+    }
     expect(database.ai.getArticleForAi(partnerId, articleId)).toBeNull();
   });
 
