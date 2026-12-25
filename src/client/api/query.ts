@@ -6,7 +6,6 @@ import {
     type QueryFilters,
     type QueryKey,
     queryOptions,
-    replaceEqualDeep,
 } from "@tanstack/react-query";
 import {
     type Article,
@@ -28,7 +27,7 @@ export function expiredArticlePage(error: unknown) {
 }
 
 export function createQueryClient() {
-    return new QueryClient({
+    const client = new QueryClient({
         defaultOptions: {
             queries: {
                 staleTime: 30_000,
@@ -42,6 +41,24 @@ export function createQueryClient() {
             mutations: { retry: false, networkMode: "always" },
         },
     });
+    // Several overlapping lists can expire together. Sweep the library once,
+    // after their removal and any outstanding page downloads have finished.
+    let expired = false;
+    let cleanup: ReturnType<typeof setTimeout>;
+    client.getQueryCache().subscribe(({ type, query }) => {
+        expired ||= type === "removed" && query.queryKey[0] === "reader";
+        if (!expired) {
+            return;
+        }
+        clearTimeout(cleanup);
+        cleanup = setTimeout(() => {
+            if (!client.isFetching({ queryKey: readerKeys.lists })) {
+                expired = false;
+                client.getQueryData<ArticleLibrary>(readerKeys.states)?.prune();
+            }
+        }, 0);
+    });
+    return client;
 }
 
 export const readerKeys = {
@@ -50,6 +67,8 @@ export const readerKeys = {
     rules: ["reader", "rules"] as const,
     lists: ["reader", "articles"] as const,
     queue: ["reader", "queue"] as const,
+    states: ["reader", "states"] as const,
+    details: ["reader", "article"] as const,
     article: (id: number) => ["reader", "article", id] as const,
 };
 export const counterMutationKey = ["article-state"];
@@ -70,7 +89,8 @@ export const articleQuery = (
 ) =>
     queryOptions({
         queryKey: readerKeys.article(id),
-        queryFn: ({ signal }) => reader.article(id, signal),
+        queryFn: ({ client, signal }) =>
+            articleLibrary(client).receive(signal, reader.article(id, signal)),
     });
 export const xArticleMediaQuery = (articleId: number, postId: string) =>
     queryOptions({
@@ -83,60 +103,155 @@ export const telegramArticleMediaQuery = (articleId: number) =>
         queryFn: ({ signal }) => api.telegramArticleMedia(articleId, signal),
     });
 
+export type ArticleStateChange = Partial<Pick<Article, "isRead" | "isSaved">>;
+
 export interface ArticleEdit {
-    ids: Set<number>;
+    articles: readonly Article[];
     change: ArticleStateChange;
 }
 
+// Several shortcuts can be waiting for the same article. The last choice
+// for each field is the one the next shortcut or download must respect.
 export function pendingArticleEdits(client: QueryClient) {
-    return client
-        .getMutationCache()
-        .findAll({ mutationKey: counterMutationKey, status: "pending" })
-        .map(({ state }) => state.variables as ArticleEdit);
+    const edits = new Map<number, ArticleStateChange>();
+    const pending = client.getMutationCache().findAll({
+        mutationKey: counterMutationKey,
+        status: "pending",
+    });
+    for (const { state } of pending) {
+        const { articles, change } = state.variables as ArticleEdit;
+        for (const { id } of articles) {
+            edits.set(id, { ...edits.get(id), ...change });
+        }
+    }
+    return edits;
 }
 
-// Deliveries can push visible rows onto the next server page. For these
-// rows, preserve just the fields edited during or pending at download time.
-async function appendArticlePage(
-    client: QueryClient,
-    download: () => Promise<ArticlePage>,
-) {
-    const edits = pendingArticleEdits(client);
-    const stop = client.getMutationCache().subscribe((event) => {
-        if (
-            event.type === "updated" &&
-            event.action.type === "pending" &&
-            event.mutation.options.mutationKey === counterMutationKey
-        ) {
-            edits.push(event.mutation.state.variables);
-        }
-    });
-    const page = await download().finally(stop);
-    if (!edits.length) {
-        return page;
-    }
-    const queue = client.getQueryData<Article[]>(readerKeys.queue);
-    const articles = page.articles.map((article) => {
-        const changes = edits.filter(({ ids }) => ids.has(article.id));
-        if (!changes.length) {
-            return article;
-        }
-        const current = queue?.find((item) => item.id === article.id);
+interface ArticleStatus extends Pick<Article, "isRead" | "isSaved"> {
+    readVersion: number;
+    savedVersion: number;
+}
+
+// Each account has one set of read and saved flags. The queue is a projection
+// for display. Cached pages and prepared bodies are immutable server responses.
+class ArticleLibrary {
+    private readonly states = new Map<number, ArticleStatus>();
+    private version = 0;
+
+    constructor(private readonly client: QueryClient) {}
+
+    current = (article: Article): Article => {
+        const state = this.states.get(article.id);
+        return !state ||
+            (state.isRead === article.isRead &&
+                state.isSaved === article.isSaved)
+            ? article
+            : { ...article, isRead: state.isRead, isSaved: state.isSaved };
+    };
+
+    // The two fields may be edited independently while a page is in flight.
+    // A response can populate only fields that were settled when it started.
+    private merge(
+        id: number,
+        change: ArticleStateChange,
+        version: number,
+        pending?: ArticleStateChange,
+    ) {
+        const current = this.states.get(id);
         if (!current) {
-            return article;
-        }
-        const state: ArticleStateChange = {};
-        for (const { change } of changes) {
-            if (change.isRead !== undefined) {
-                state.isRead = current.isRead;
+            if (change.isRead !== undefined && change.isSaved !== undefined) {
+                this.states.set(id, {
+                    isRead: change.isRead,
+                    isSaved: change.isSaved,
+                    readVersion: version,
+                    savedVersion: version,
+                });
             }
-            if (change.isSaved !== undefined) {
-                state.isSaved = current.isSaved;
+            return;
+        }
+        for (const field of ["isRead", "isSaved"] as const) {
+            const value = change[field];
+            const stamp = field === "isRead" ? "readVersion" : "savedVersion";
+            if (
+                value === undefined ||
+                version < current[stamp] ||
+                pending?.[field] !== undefined
+            ) {
+                continue;
+            }
+            current[field] = value;
+            current[stamp] = version;
+        }
+    }
+
+    // Keep flags for the open queue and for every cached list or detail that
+    // can still be reopened. A removed list may share rows with another one.
+    prune() {
+        const unused = new Set(this.states.keys());
+        const retain = (article: Article) => unused.delete(article.id);
+        this.client.getQueryData<Article[]>(readerKeys.queue)?.forEach(retain);
+        const lists = this.client.getQueriesData<InfiniteData<ArticlePage>>({
+            queryKey: readerKeys.lists,
+        });
+        for (const [, data] of lists) {
+            for (const page of data?.pages ?? []) {
+                page.articles.forEach(retain);
             }
         }
-        return withArticleState(article, state);
+        for (const [key] of this.client.getQueriesData({
+            queryKey: readerKeys.details,
+        })) {
+            unused.delete(key[2] as number);
+        }
+        for (const id of unused) {
+            this.states.delete(id);
+        }
+    }
+
+    change(changes: ReadonlyMap<number, ArticleStateChange>) {
+        const version = ++this.version;
+        for (const [id, change] of changes) {
+            this.merge(id, change, version);
+        }
+        patchReaderData<Article[]>(this.client, readerKeys.queue, (rows) =>
+            rows.map(this.current),
+        );
+    }
+
+    async receive<T extends Article | ArticlePage>(
+        signal: AbortSignal,
+        response: Promise<T>,
+    ) {
+        const version = ++this.version;
+        const pending = pendingArticleEdits(this.client);
+        const result = await response;
+        if (signal.aborted) {
+            return result;
+        }
+        // The queue applies all pages together once the download finishes.
+        const data: Article | ArticlePage = result;
+        for (const article of "articles" in data ? data.articles : [data]) {
+            this.merge(article.id, article, version, pending.get(article.id));
+        }
+        return result;
+    }
+}
+
+export const libraryQuery = (client: QueryClient) =>
+    queryOptions({
+        queryKey: readerKeys.states,
+        enabled: false,
+        initialData: () => new ArticleLibrary(client),
     });
-    return { ...page, articles };
+
+export function articleLibrary(client: QueryClient) {
+    const current = client.getQueryData<ArticleLibrary>(readerKeys.states);
+    if (current) {
+        return current;
+    }
+    const library = new ArticleLibrary(client);
+    client.setQueryData(readerKeys.states, library);
+    return library;
 }
 
 export const articlePagesQuery = (
@@ -146,38 +261,21 @@ export const articlePagesQuery = (
     infiniteQueryOptions({
         queryKey: [...readerKeys.lists, query],
         initialPageParam: null as string | null,
-        queryFn: async ({ client, queryKey, pageParam, signal }) => {
-            const cached =
-                client.getQueryData<InfiniteData<ArticlePage>>(queryKey);
-            if (!pageParam) {
-                const previousSnapshot = cached?.pages[0]?.snapshotId;
-                return reader.articles(
-                    previousSnapshot ? { ...query, previousSnapshot } : query,
-                    signal,
-                );
-            }
-            const download = () =>
-                reader.articles({ cursor: pageParam }, signal);
-            if (cached?.pages.at(-1)?.nextCursor !== pageParam) {
-                // Refetching from the top uses an entirely new snapshot.
-                return download();
-            }
-            return appendArticlePage(client, download);
+        queryFn: ({ client, queryKey, pageParam, signal }) => {
+            const previousSnapshot =
+                client.getQueryData<InfiniteData<ArticlePage>>(queryKey)
+                    ?.pages[0]?.snapshotId;
+            const request = pageParam
+                ? { cursor: pageParam }
+                : previousSnapshot
+                  ? { ...query, previousSnapshot }
+                  : query;
+            return articleLibrary(client).receive(
+                signal,
+                reader.articles(request, signal),
+            );
         },
         getNextPageParam: (page) => page.nextCursor,
-        structuralSharing: (previous, incoming) => {
-            const current = previous as InfiniteData<ArticlePage> | undefined;
-            const result = incoming as InfiniteData<ArticlePage>;
-            // A next-page request carries a snapshot of the earlier pages.
-            // Keep any read or saved changes made while it was in flight.
-            if (current && result.pages.length === current.pages.length + 1) {
-                return {
-                    ...result,
-                    pages: [...current.pages, ...result.pages.slice(-1)],
-                };
-            }
-            return replaceEqualDeep(previous, incoming);
-        },
     });
 
 function patchOpenList(client: QueryClient, reason: ReaderDataInvalidation) {
@@ -196,6 +294,7 @@ function patchOpenList(client: QueryClient, reason: ReaderDataInvalidation) {
         return;
     }
     const { state, groupBy } = list.queryKey[2] as ArticleQuery;
+    const library = articleLibrary(client);
     // Refetch if the change affects membership, or a previous local read
     // left room for another matching story in the loaded pages.
     if (
@@ -205,13 +304,14 @@ function patchOpenList(client: QueryClient, reason: ReaderDataInvalidation) {
         (reason.state.isSaved !== undefined && state === "saved") ||
         list.state.data.pages.some((page) =>
             page.articles.some(
-                (article) => !articleMatchesState(article, state),
+                (article) =>
+                    !articleMatchesState(library.current(article), state),
             ),
         )
     ) {
         return;
     }
-    updateCachedArticleStates(client, new Map([[reason.id, reason.state]]));
+    library.change(new Map([[reason.id, reason.state]]));
     return list;
 }
 
@@ -255,44 +355,9 @@ export function patchReaderData<T>(
         return;
     }
     const data = update(query.state.data);
-    if (data === query.state.data) {
-        return;
-    }
-    if (query.state.fetchStatus === "fetching") {
-        // Keep the edit if a pending next-page download is cancelled.
-        client.setQueryData<T>(key, data, {
-            updatedAt: query.state.dataUpdatedAt,
-        });
-    } else {
+    if (data !== query.state.data) {
         query.setState({ data });
     }
-}
-
-export type ArticleStateChange = Partial<Pick<Article, "isRead" | "isSaved">>;
-
-function withArticleState(article: Article, change?: ArticleStateChange) {
-    const isRead = change?.isRead ?? article.isRead;
-    const isSaved = change?.isSaved ?? article.isSaved;
-    return article.isRead === isRead && article.isSaved === isSaved
-        ? article
-        : { ...article, isRead, isSaved };
-}
-
-export function updateCachedArticleStates(
-    client: QueryClient,
-    changes: ReadonlyMap<number, ArticleStateChange>,
-    previous?: Map<number, Article>,
-) {
-    updateCachedArticles(client, (article) => {
-        const change = changes.get(article.id);
-        if (!change) {
-            return article;
-        }
-        if (previous && !previous.has(article.id)) {
-            previous.set(article.id, article);
-        }
-        return withArticleState(article, change);
-    });
 }
 
 export function invalidateArticleSummaries(
@@ -302,60 +367,44 @@ export function invalidateArticleSummaries(
     if (!promptIds.size) {
         return;
     }
-    // A detail or list download started before the edit may still contain
-    // a saved summary that the server just discarded.
-    const downloads = client.getQueryCache().findAll({
-        queryKey: readerKeys.all,
-        predicate: ({ queryKey }) =>
-            queryKey[1] === "article" || queryKey[1] === "articles",
-    });
-    const pending = downloads.filter(
-        (query) => query.state.fetchStatus === "fetching",
-    );
-    for (const { queryKey } of pending) {
-        void client.cancelQueries({ queryKey, exact: true });
-    }
-    updateCachedArticles(client, (article) =>
+    const clear = (article: Article) =>
         article.aiSummary && promptIds.has(article.aiSummary.promptId)
             ? { ...article, aiSummary: null }
-            : article,
+            : article;
+    patchReaderData<Article[]>(client, readerKeys.queue, (rows) =>
+        rows.map(clear),
     );
-    for (const { queryKey } of pending) {
-        void client.invalidateQueries({ queryKey, exact: true });
-    }
-}
-
-function updateCachedArticles(
-    client: QueryClient,
-    update: (article: Article) => Article,
-) {
-    const updateArticles = (articles: Article[]) => {
-        const next = articles.map(update);
-        return next.some((article, index) => article !== articles[index])
-            ? next
-            : articles;
-    };
-    patchReaderData(client, readerKeys.queue, updateArticles);
-    const updatePages = (data: InfiniteData<ArticlePage>) => {
-        const pages = data.pages.map((page) => {
-            const articles = updateArticles(page.articles);
-            return articles === page.articles ? page : { ...page, articles };
-        });
-        return pages.some((page, index) => page !== data.pages[index])
-            ? { ...data, pages }
-            : data;
-    };
-    // Use the active queue first, then details, then the most recent list.
-    const cache = client.getQueryCache();
-    for (const { queryKey } of cache.findAll({
-        queryKey: ["reader", "article"],
-    })) {
-        patchReaderData(client, queryKey, update);
-    }
-    for (const { queryKey } of cache
-        .findAll({ queryKey: readerKeys.lists })
-        .reverse()) {
-        patchReaderData(client, queryKey, updatePages);
+    // A download that started before the settings change can include a
+    // summary that the server discarded. Restart only those in progress.
+    for (const { queryKey, state } of client
+        .getQueryCache()
+        .findAll({ queryKey: readerKeys.all })) {
+        if (queryKey[1] !== "article" && queryKey[1] !== "articles") {
+            continue;
+        }
+        const pending = state.fetchStatus === "fetching";
+        const request = { queryKey, exact: true };
+        if (pending) {
+            void client.cancelQueries(request);
+        }
+        if (queryKey[1] === "article") {
+            patchReaderData(client, queryKey, clear);
+        } else {
+            patchReaderData<InfiniteData<ArticlePage>>(
+                client,
+                queryKey,
+                (data) => ({
+                    ...data,
+                    pages: data.pages.map((page) => ({
+                        ...page,
+                        articles: page.articles.map(clear),
+                    })),
+                }),
+            );
+        }
+        if (pending) {
+            void client.invalidateQueries(request);
+        }
     }
 }
 

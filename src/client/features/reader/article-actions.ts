@@ -11,6 +11,7 @@ import {
 import { api, errorMessage } from "../../api/api";
 import {
     type ArticleStateChange,
+    articleLibrary,
     pendingArticleEdits,
     readerKeys,
 } from "../../api/query";
@@ -85,14 +86,12 @@ export function useArticleActions({
             change: ArticleStateChange,
             request: (ids: number[]) => Promise<{ updated: number } | Article>,
             failureMessage: string,
-            keepDownload = false,
         ): Promise<boolean> => {
             try {
                 const result = await dataResource.runCounterMutation(
                     candidates,
                     request,
                     change,
-                    keepDownload,
                 );
                 // Feed-backed articles already updated their counts locally.
                 // Reconcile saved-only articles and partial changes with the server.
@@ -144,10 +143,8 @@ export function useArticleActions({
     const markOpenedArticleRead = useCallback(
         (article: Article) => {
             const pending = pendingArticleEdits(client);
-            for (const { ids, change } of pending) {
-                if (change.isRead !== undefined && ids.has(article.id)) {
-                    return;
-                }
+            if (pending.get(article.id)?.isRead !== undefined) {
+                return;
             }
             // The state response includes the complete article. For articles
             // already prepared, only ask the server for a count.
@@ -156,15 +153,13 @@ export function useArticleActions({
                 queue.fullContentLoadedIds.current.has(article.id) ||
                 detail?.data !== undefined ||
                 detail?.fetchStatus === "fetching" ||
-                pending.length > 0
+                pending.size > 0
             ) {
                 void changeArticlesState(
                     [article],
                     { isRead: true },
                     (ids) => api.markRead({ articleIds: ids }),
                     "Could not update the article",
-                    // loadFullArticle merges this download with the new state.
-                    detail?.data === undefined,
                 );
                 void loadFullArticle(article, true);
             } else {
@@ -193,16 +188,10 @@ export function useArticleActions({
         field: keyof ArticleStateChange,
         notify: boolean,
     ) {
-        const current =
-            queue.getArticles().find((item) => item.id === article.id) ??
-            article;
-        let value = current[field];
-        for (const { ids, change } of pendingArticleEdits(client)) {
-            if (change[field] !== undefined && ids.has(article.id)) {
-                value = change[field];
-            }
-        }
-        const next = !value;
+        const pending = pendingArticleEdits(client).get(article.id);
+        const next = !(
+            pending?.[field] ?? articleLibrary(client).current(article)[field]
+        );
         void changeArticleState(article, { [field]: next }).then((saved) => {
             if (saved && notify) {
                 if (field === "isRead") {

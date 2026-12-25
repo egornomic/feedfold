@@ -1,19 +1,13 @@
 import {
     type MutationFilters,
-    type Query,
     type QueryClient,
-    type QueryKey,
     useIsMutating,
     useMutation,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type {
-    Article,
-    ArticleQuery,
-    BootstrapData,
-} from "../../../shared/types.js";
+import type { Article, BootstrapData } from "../../../shared/types.js";
 import { api } from "../../api/api.js";
 import {
     type ArticleEdit,
@@ -25,7 +19,7 @@ import {
     readerKeys,
     rulesQuery,
 } from "../../api/query.js";
-import { updateReaderArticleStates } from "./article-state.js";
+import { belongsToFeed, updateReaderArticleStates } from "./article-state.js";
 
 export type ReaderDataMutations = Pick<
     typeof api,
@@ -43,10 +37,7 @@ export type ReaderDataMutations = Pick<
 >;
 
 interface CounterMutation extends ArticleEdit {
-    feedIds: Set<number | null>;
-    request: () => Promise<unknown>;
-    rollback: (() => void) | undefined;
-    interrupted: QueryKey[];
+    request: (ids: number[]) => Promise<unknown>;
 }
 
 type RefreshOutcome =
@@ -110,7 +101,9 @@ export function counterMutationsForFeed(
         mutationKey: counterMutationKey,
         predicate: ({ state }) =>
             feedId == null ||
-            (state.variables as CounterMutation).feedIds.has(feedId),
+            (state.variables as ArticleEdit).articles.some((article) =>
+                belongsToFeed(article, feedId),
+            ),
     };
 }
 
@@ -157,22 +150,25 @@ export function useReaderData() {
     const { mutateAsync: counterMutation } = useMutation({
         mutationKey: counterMutationKey,
         scope: { id: "article-state" },
-        mutationFn: async ({ request, rollback }: CounterMutation) => {
+        // The mutation scope serializes edits. Take the previous state when
+        // this edit starts, after the preceding edit committed or rolled back.
+        mutationFn: async ({ request, articles, change }: CounterMutation) => {
+            const sidebar = { queryKey: readerKeys.bootstrap };
+            let reload = client.isFetching(sidebar) > 0;
+            if (reload) {
+                await client.cancelQueries(sidebar);
+            }
+            const undo = updateReaderArticleStates(client, articles, change);
             try {
-                return await request();
+                return await request(articles.map(({ id }) => id));
             } catch (error) {
-                rollback?.();
+                undo();
+                reload = true;
                 throw error;
-            }
-        },
-        onSettled: (_data, error, { interrupted }) => {
-            for (const queryKey of interrupted) {
-                void client.invalidateQueries({ queryKey, exact: true });
-            }
-            if (error) {
-                void client.invalidateQueries({
-                    queryKey: readerKeys.bootstrap,
-                });
+            } finally {
+                if (reload) {
+                    void client.invalidateQueries(sidebar);
+                }
             }
         },
     });
@@ -218,78 +214,16 @@ export function useReaderData() {
                     void client.invalidateQueries(snapshot);
                 }
             },
-            runCounterMutation: async <T>(
-                articles: readonly Pick<
-                    Article,
-                    "id" | "feedId" | "memberships"
-                >[],
+            runCounterMutation: <T>(
+                articles: readonly Article[],
                 request: (ids: number[]) => Promise<T>,
                 change: ArticleStateChange,
-                keepDownload = false,
-            ): Promise<T> => {
-                const feedIds = new Set(
-                    articles.flatMap(
-                        (article) =>
-                            article.memberships?.map(
-                                ({ feedId }) => feedId,
-                            ) ?? [article.feedId],
-                    ),
-                );
-                const ids = new Set(articles.map((article) => article.id));
-                const optimistic = () =>
-                    updateReaderArticleStates(
-                        client,
-                        new Map(Array.from(ids, (id) => [id, change])),
-                    );
-                // Appending a page preserves the current pages. Let that
-                // download and unrelated article preloads finish.
-                const replaced = (query: Query) => {
-                    if (query.queryKey[1] === "articles") {
-                        const { feedId } = query.queryKey[2] as ArticleQuery;
-                        return (
-                            (feedId === undefined || feedIds.has(feedId)) &&
-                            query.state.fetchMeta?.fetchMore?.direction !==
-                                "forward"
-                        );
-                    }
-                    return (
-                        query.queryKey[1] !== "article" ||
-                        (!keepDownload && ids.has(query.queryKey[2] as number))
-                    );
-                };
-                const interrupted = client
-                    .getQueryCache()
-                    .findAll({
-                        queryKey: readerKeys.all,
-                        fetchStatus: "fetching",
-                        predicate: replaced,
-                    })
-                    .map((query) => query.queryKey);
-                // Cancel stale deliveries before applying the immediate article and count changes.
-                const cancelled = client.cancelQueries({
-                    queryKey: readerKeys.all,
-                    predicate: replaced,
-                });
-                const queued =
-                    client.isMutating({ mutationKey: counterMutationKey }) > 0;
-                let rollback = queued ? undefined : optimistic();
-                return (await counterMutation({
-                    ids,
+            ) =>
+                counterMutation({
+                    articles,
                     change,
-                    feedIds,
-                    request: async () => {
-                        await cancelled;
-                        // A queued action starts from the preceding action's
-                        // committed or restored state.
-                        if (queued) {
-                            rollback = optimistic();
-                        }
-                        return request([...ids]);
-                    },
-                    rollback: () => rollback?.(),
-                    interrupted,
-                })) as T;
-            },
+                    request,
+                }) as Promise<T>,
             beginRefresh: async (feedIds?: number[]) => {
                 const before = client.getQueryData<BootstrapData>(
                     readerKeys.bootstrap,

@@ -9,10 +9,10 @@ export function articlesWithContextReturn(
     articles: Article[],
     returnTarget: ContextArticleReturn | null,
 ): Article[] {
-    const nextArticles = [...articles];
     if (!returnTarget) {
-        return nextArticles;
+        return articles;
     }
+    const nextArticles = [...articles];
 
     const currentIndex = nextArticles.findIndex(
         (article) => article.id === returnTarget.article.id,

@@ -1,15 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import { assert, describe, expect, it } from "vitest";
 import {
+  articleLibrary,
   articlePagesQuery,
   invalidateArticleSummaries,
   readerKeys,
 } from "../../src/client/api/query.js";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
-import {
-  reconcileArticleStates,
-  updateReaderArticleStates,
-} from "../../src/client/features/reader/article-state.js";
+import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
 import {
   appendUnseenArticles,
   articleQueryForReaderRoute,
@@ -247,7 +245,7 @@ describe("reader state", () => {
 
     const client = new QueryClient();
     client.setQueryData(readerKeys.queue, current);
-    reconcileArticleStates(client, refreshed);
+    articleLibrary(client).change(new Map(refreshed.map((row) => [row.id, row])));
     const updated = client.getQueryData<Article[]>(readerKeys.queue) ?? [];
     expect(
       updated.map(({ id, title, isRead, isSaved }) => ({
@@ -379,19 +377,20 @@ describe("reader state", () => {
         pageParams: [null],
       });
 
-      const undo = updateReaderArticleStates(
-        client,
-        new Map(page.articles.map(({ id }) => [id, { isRead: true }])),
-      );
+      const library = articleLibrary(client);
+      library.change(new Map(page.articles.map((row) => [row.id, row])));
+      const undo = updateReaderArticleStates(client, page.articles, { isRead: true });
       const pending = client.getQueryData<BootstrapData>(readerKeys.bootstrap);
       expect(pending?.counts.unread).toBe(0);
       expect(pending?.folders.map((folder) => folder.unreadCount)).toEqual([0, 0]);
-      updateReaderArticleStates(client, new Map([[second.id, { isSaved: true }]]));
+      updateReaderArticleStates(client, [second], { isSaved: true });
       database.articles.updateArticleState(1, second.id, { isSaved: true });
       undo();
 
       expect(client.getQueryData(readerKeys.bootstrap)).toEqual(database.bootstrap.getBootstrap(1));
-      expect(client.getQueryData(readerKeys.article(second.id))).toMatchObject({
+      const detail = client.getQueryData<Article>(readerKeys.article(second.id));
+      assert.isDefined(detail);
+      expect(library.current(detail)).toMatchObject({
         isRead: false,
         isSaved: true,
       });
@@ -442,10 +441,11 @@ describe("reader state", () => {
           pages: [database.articles.listArticlePage(1, { state: "all" })],
           pageParams: [null],
         });
-        const change = new Map([[stored.id, { isRead }]]);
-        const rollback = updateReaderArticleStates(client, change);
+        const library = articleLibrary(client);
+        library.change(new Map([[stored.id, stored]]));
+        const rollback = updateReaderArticleStates(client, [stored], { isRead });
         // Duplicate deliveries must not change counts a second time.
-        updateReaderArticleStates(client, change);
+        updateReaderArticleStates(client, [stored], { isRead });
         const optimistic = client.getQueryData<BootstrapData>(readerKeys.bootstrap);
         assert.isDefined(optimistic);
         database.articles.updateArticleState(1, stored.id, { isRead });
@@ -454,11 +454,13 @@ describe("reader state", () => {
         expect(optimistic.feeds).toEqual(persisted.feeds);
         expect(optimistic.counts).toEqual(persisted.counts);
         expect(client.getQueryData<Article[]>(readerKeys.queue)?.[0]?.isRead).toBe(isRead);
-        expect(client.getQueryData<Article>(readerKeys.article(stored.id))?.isRead).toBe(isRead);
-        expect(
-          client.getQueryData<{ pages: { articles: Article[] }[] }>(pagesKey)?.pages[0]?.articles[0]
-            ?.isRead,
-        ).toBe(isRead);
+        const detail = client.getQueryData<Article>(readerKeys.article(stored.id));
+        const row = client.getQueryData<{ pages: { articles: Article[] }[] }>(pagesKey)?.pages[0]
+          ?.articles[0];
+        assert.isDefined(detail);
+        assert.isDefined(row);
+        expect(library.current(detail).isRead).toBe(isRead);
+        expect(library.current(row).isRead).toBe(isRead);
         // Undo the same transition locally and through the real database.
         rollback();
         database.articles.updateArticleState(1, stored.id, { isRead: stored.isRead });

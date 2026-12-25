@@ -6,34 +6,36 @@ import type {
 } from "../../../shared/types.js";
 import {
     type ArticleStateChange,
+    articleLibrary,
     patchReaderData,
     readerKeys,
-    updateCachedArticleStates,
 } from "../../api/query.js";
 import {
     type ArticleCountChange,
     updateBootstrapCounts,
 } from "./reader-state.js";
 
-export type { ArticleStateChange };
-
-type ArticleChanges = ReadonlyMap<number, ArticleStateChange>;
-
-export function reconcileArticleStates(
-    client: QueryClient,
-    articles: Article[],
+export function belongsToFeed(
+    article: Pick<Article, "feedId" | "memberships">,
+    feedId: number,
 ) {
-    const delivered = new Map(articles.map((article) => [article.id, article]));
-    updateCachedArticleStates(client, delivered);
-    return delivered;
+    return (
+        article.feedId === feedId ||
+        article.memberships?.some((link) => link.feedId === feedId)
+    );
 }
 
-function applyChanges(client: QueryClient, changes: ArticleChanges) {
-    const previous = new Map<number, Article>();
-    updateCachedArticleStates(client, changes, previous);
+function applyChanges(
+    client: QueryClient,
+    articles: readonly Article[],
+    changes: ReadonlyMap<number, ArticleStateChange>,
+) {
+    const library = articleLibrary(client);
     const counts: ArticleCountChange[] = [];
     const inverse = new Map<number, ArticleStateChange>();
-    for (const [id, article] of previous) {
+    for (const item of articles) {
+        const article = library.current(item);
+        const { id } = article;
         const { isRead = article.isRead, isSaved = article.isSaved } =
             changes.get(id) ?? {};
         if (isRead === article.isRead && isSaved === article.isSaved) {
@@ -50,6 +52,7 @@ function applyChanges(client: QueryClient, changes: ArticleChanges) {
             ...(isSaved !== article.isSaved && { isSaved: article.isSaved }),
         });
     }
+    library.change(changes);
     // Keep the open queue stable. Reopening a cached list that gained
     // articles must start in server order, before pagination or grouping.
     client.removeQueries({
@@ -60,11 +63,7 @@ function applyChanges(client: QueryClient, changes: ArticleChanges) {
             }
             const { state, feedId } = query.queryKey[2] as ArticleQuery;
             return counts.some(({ article, unreadDelta, savedDelta }) => {
-                if (
-                    feedId !== undefined &&
-                    article.feedId !== feedId &&
-                    !article.memberships?.some((link) => link.feedId === feedId)
-                ) {
+                if (feedId !== undefined && !belongsToFeed(article, feedId)) {
                     return false;
                 }
                 return (
@@ -83,10 +82,15 @@ function applyChanges(client: QueryClient, changes: ArticleChanges) {
 
 export function updateReaderArticleStates(
     client: QueryClient,
-    changes: ArticleChanges,
+    articles: readonly Article[],
+    change: ArticleStateChange,
 ): () => void {
-    const inverse = applyChanges(client, changes);
+    const inverse = applyChanges(
+        client,
+        articles,
+        new Map(articles.map(({ id }) => [id, change])),
+    );
     return () => {
-        applyChanges(client, inverse);
+        applyChanges(client, articles, inverse);
     };
 }
