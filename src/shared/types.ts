@@ -426,6 +426,11 @@ export function articleMatchesState(
 
 export const MAX_ARTICLE_PAGE_SIZE = 500;
 
+// Opening a single feed in Grouped view shows its complete reading queue.
+export function groupsByFeed({ groupBy, feedId }: ArticleQuery) {
+    return groupBy === "feed" && feedId === undefined;
+}
+
 export function articlePageSize({ limit = 200 }: ArticleQuery) {
     return Math.max(1, Math.min(limit, MAX_ARTICLE_PAGE_SIZE));
 }

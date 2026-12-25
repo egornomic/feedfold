@@ -5,6 +5,7 @@ import {
     articlePageSize,
     type Feed,
     type Folder,
+    groupsByFeed,
     type SortDirection,
 } from "./types.js";
 
@@ -218,7 +219,7 @@ export function orderedArticleIds(
     matches: (filter: ArticleQuery, id: number) => boolean,
 ) {
     const { anchorId, ...filters } = query;
-    const grouped = query.groupBy === "feed" && query.feedId === undefined;
+    const grouped = groupsByFeed(query);
     const ordered = readingOrder(entries, direction);
     let rows = grouped ? headlines(ordered, anchorId) : ordered;
     const anchor =

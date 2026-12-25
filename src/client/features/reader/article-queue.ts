@@ -10,6 +10,7 @@ import { appRoutePath, type ReaderRoute } from "../../../shared/app-routes";
 import {
     type Article,
     articleMatchesState,
+    groupsByFeed,
     type ReadingMode,
 } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
@@ -148,7 +149,7 @@ export function useArticleQueue({
     const previousRouteKind = useRef(route.route.kind);
 
     const request = readerPageQuery(route.readerRoute, readingMode, anchor);
-    const grouped = request.groupBy === "feed" && request.feedId === undefined;
+    const grouped = groupsByFeed(request);
     const changingCounters =
         useIsMutating(
             counterMutationsForFeed(

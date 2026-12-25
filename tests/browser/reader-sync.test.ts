@@ -51,7 +51,7 @@ async function deliverArticle(sample: ReturnType<typeof seedReaderBacklog>, titl
       articles: [
         {
           ...example,
-          externalId: "next",
+          externalId: title,
           title,
           url: null,
           publishedAt: new Date(Date.UTC(2026, 8, 24)).toISOString(),
@@ -67,6 +67,11 @@ async function deliverArticle(sample: ReturnType<typeof seedReaderBacklog>, titl
 
 const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
+
+async function expectLoadedCount(page: Page, count: number) {
+  const row = page.locator(".virtual-article-row").first();
+  await expect.poll(() => row.getAttribute("aria-setsize")).toBe(String(count));
+}
 
 describe("reader state across devices and tabs", () => {
   it("previews a folder and saves only the feed selected by its address", async () => {
@@ -776,9 +781,7 @@ describe("reader state across devices and tabs", () => {
       await page
         .getByRole("button", { name: `Remove ${first.title} from Saved`, exact: true })
         .waitFor();
-      await expect
-        .poll(() => page.locator(".virtual-article-row").first().getAttribute("aria-setsize"))
-        .toBe("101");
+      await expectLoadedCount(page, 101);
       expect(
         (
           await context.request.patch(`/api/articles/${first.id}/state`, {
@@ -851,6 +854,23 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it("keeps every loaded article through repeated deliveries in a single grouped feed", async () => {
+    const sample = seedReaderBacklog(database, "Daily editions", 105);
+    const device = await otherDevice();
+    const page = await openFeed(device, sample.feed.id);
+    try {
+      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+      await page.locator(".mode-grouped .article-list-title").first().waitFor();
+      await expectLoadedCount(page, 100);
+      await deliverArticle(sample, "Morning edition");
+      await expectLoadedCount(page, 101);
+      await deliverArticle(sample, "Evening edition");
+      await expectLoadedCount(page, 102);
+    } finally {
+      await device.close();
+    }
+  });
+
   it("keeps the last turn of each feed when a Balanced delivery crosses a page boundary", async () => {
     const folder = database.folders.createFolder(1, { name: "Two streams", ordering: "balanced" });
     const feeds = ["Morning", "Evening"].map((title) => {
@@ -864,14 +884,13 @@ describe("reader state across devices and tabs", () => {
     const source = feeds.find((item) => item.feed.id === displaced?.feedId);
     if (!source || !displaced) throw new Error("Missing feed at the page boundary");
     const page = await context.newPage();
-    const length = () => page.locator(".virtual-article-row").first().getAttribute("aria-setsize");
     try {
       const connected = page.waitForResponse(/\/api\/refresh\/events/);
       await page.goto(`${origin}folders/${folder.id}/unread`);
       await connected;
-      await expect.poll(length).toBe("100");
+      await expectLoadedCount(page, 100);
       await deliverArticle(source, "Next edition");
-      await expect.poll(length).toBe("101");
+      await expectLoadedCount(page, 101);
       expect(
         (
           await context.request.patch(`/api/articles/${displaced.id}/state`, {
@@ -879,9 +898,9 @@ describe("reader state across devices and tabs", () => {
           })
         ).ok(),
       ).toBe(true);
-      await expect.poll(length).toBe("100");
+      await expectLoadedCount(page, 100);
       await bottom(page);
-      await expect.poll(length).toBe("120");
+      await expectLoadedCount(page, 120);
     } finally {
       await page.close();
     }
@@ -892,8 +911,6 @@ describe("reader state across devices and tabs", () => {
     const release = Promise.withResolvers<void>();
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
-    const queueLength = () =>
-      page.locator(".virtual-article-row").first().getAttribute("aria-setsize").then(Number);
     try {
       const connected = page.waitForResponse((response) =>
         response.url().includes("/api/refresh/events"),
@@ -904,7 +921,7 @@ describe("reader state across devices and tabs", () => {
         .first()
         .waitFor();
       await connected;
-      expect(await queueLength()).toBe(100);
+      await expectLoadedCount(page, 100);
 
       const neighbor = database.articles.listArticlePage(1, {
         feedId: sample.feed.id,
@@ -941,7 +958,7 @@ describe("reader state across devices and tabs", () => {
         .getByRole("heading", { name: "Pushed past the first page, renamed" })
         .first()
         .waitFor();
-      await expect.poll(queueLength).toBe(102);
+      await expectLoadedCount(page, 102);
 
       // Both rows are still on screen and now also on the next server page.
       // One save preceded the request. A read and another save happen in flight.
@@ -966,7 +983,7 @@ describe("reader state across devices and tabs", () => {
       await save.click();
       expect((await saved).ok()).toBe(true);
       release.resolve();
-      await expect.poll(queueLength).toBe(152);
+      await expectLoadedCount(page, 152);
       await page
         .getByRole("button", { name: `Mark ${neighbor.title} as unread`, exact: true })
         .waitFor();

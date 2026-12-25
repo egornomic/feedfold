@@ -5,6 +5,7 @@ import {
     type ArticlePageRequest,
     type ArticleQuery,
     articlePageSize,
+    groupsByFeed,
     MAX_ARTICLE_PAGE_SIZE,
 } from "./types.js";
 
@@ -190,7 +191,7 @@ export class ArticleSnapshots {
         // A Balanced delivery can push stories from the middle of the loaded
         // list onto a later page. Only the complete orders tell us what left.
         let removedIds: number[] | undefined;
-        if (more && previous?.userId === userId && !query.groupBy) {
+        if (more && previous?.userId === userId && !groupsByFeed(query)) {
             const matches = new Set(ids);
             removedIds = Array.from(
                 previous.ids.filter((id) => !matches.has(id)),

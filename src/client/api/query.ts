@@ -13,6 +13,7 @@ import {
     type ArticlePage,
     type ArticleQuery,
     articleMatchesState,
+    groupsByFeed,
 } from "../../shared/types.js";
 import type { YouTubeStatus } from "../../shared/youtube.js";
 import { ApiError, api } from "../api/api.js";
@@ -291,12 +292,13 @@ function patchOpenList(client: QueryClient, reason: ReaderDataInvalidation) {
     if (!list?.state.data || list.state.fetchStatus !== "idle") {
         return;
     }
-    const { state, groupBy } = list.queryKey[2] as ArticleQuery;
+    const query = list.queryKey[2] as ArticleQuery;
+    const { state } = query;
     const library = articleLibrary(client);
     // Refetch if the change affects membership, or a previous local read
     // left room for another matching story in the loaded pages.
     if (
-        groupBy ||
+        groupsByFeed(query) ||
         (reason.state.isRead !== undefined &&
             (state === "unread" || state === "read")) ||
         (reason.state.isSaved !== undefined && state === "saved") ||
