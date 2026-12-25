@@ -647,6 +647,37 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it("keeps a manual unread choice when returning from the rule editor", async () => {
+    const { feed } = seedReaderBacklog(database, "Draft filter", 2);
+    const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
+      .articles[1];
+    if (!article) throw new Error("Missing article to filter");
+    const page = await openFeed(context, feed.id);
+    const isRead = () => database.articles.getArticle(1, article.id)?.isRead;
+    try {
+      await page.getByRole("button", { name: `Open ${article.title}`, exact: true }).click();
+      await expect.poll(isRead).toBe(true);
+      await page.getByRole("button", { name: "Mark as unread (U)", exact: true }).click();
+      await expect.poll(isRead).toBe(false);
+      const paragraph = page.getByText("Introduction 1.", { exact: true });
+      await paragraph.dblclick({ position: { x: 12, y: 10 } });
+      await page.getByRole("button", { name: "Filter articles", exact: true }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Back to article" })
+        .last()
+        .click();
+      await paragraph.waitFor();
+      await page.getByRole("button", { name: "Back to articles", exact: true }).click();
+      await page
+        .getByRole("button", { name: `Mark ${article.title} as read`, exact: true })
+        .waitFor();
+      expect(isRead()).toBe(false);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps an article marked unread from another device until it is opened again", async () => {
     const { feed } = seedReaderBacklog(database, "Read later", 2);
     const [article] = database.articles.listArticlePage(1, {

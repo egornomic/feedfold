@@ -308,16 +308,15 @@ export function useArticleActions({
         route.returnToArticleList();
     }
 
-    // A link or history entry opens an article once. Later updates from
-    // other devices can mark it unread while it remains on screen.
+    // Returning from settings or the rule editor resumes the same article.
+    // Only the list or a different article ends this visit.
     useEffect(() => {
         const article = queue.activeArticle;
         const current = route.current();
-        if (current.kind !== "article") {
+        if (current.kind === "reader") {
             openedArticleId.current = null;
-            return;
         }
-        if (!article || article.id !== current.articleId) {
+        if (current.kind !== "article" || article?.id !== current.articleId) {
             return;
         }
         const shouldRead = shouldAutoMarkRoutedArticleRead(
