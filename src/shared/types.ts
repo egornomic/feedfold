@@ -25,7 +25,7 @@ export const ARTICLE_ORDERINGS = ["chronological", "balanced"] as const;
 export type ArticleOrdering = (typeof ARTICLE_ORDERINGS)[number];
 export const DEFAULT_ARTICLE_ORDERING: ArticleOrdering = "balanced";
 export type SortDirection = "newest" | "oldest";
-export type ReadingMode = "magazine" | "expanded" | "grouped";
+export type ReadingMode = "magazine" | "grouped";
 type ExtractionStatus =
     | "pending"
     | "processing"
@@ -406,7 +406,6 @@ export interface ArticleQuery extends ArticleFilters {
     limit?: number;
     cursor?: string;
     anchorId?: number;
-    includeContent?: boolean;
 }
 
 export interface OlderArticleQuery extends ArticleFilters {

@@ -188,17 +188,12 @@ export class ArticleRepository {
             ? "library.saved_at AS sortAt"
             : `${articleDateSql} AS sortAt,
                feeds.source_id AS sourceId, feeds.folder_id AS folderId, feeds.sort_direction AS sortDirection`;
-        const contentSize =
-            query.includeContent && query.anchorId === undefined
-                ? ", articles.content_bytes AS contentBytes"
-                : "";
         const positions = this.sqlite
             .prepare(
-                `SELECT articles.id, ${feedId} AS feedId, ${orderColumns}${contentSize} ${sql}`,
+                `SELECT articles.id, ${feedId} AS feedId, ${orderColumns} ${sql}`,
             )
             .all(...values) as Array<{
             id: number;
-            contentBytes: number | undefined;
             sortAt: string | null;
             feedId: number | null;
             sourceId: number;
@@ -218,17 +213,8 @@ export class ArticleRepository {
         const orderFeed = articleOrdering(defaults, folders);
         const posts = recentSourcePosts(this.sqlite, now());
         const entries = positions.map(
-            ({
+            ({ id, feedId, sortAt, sourceId, folderId, sortDirection }) => ({
                 id,
-                feedId,
-                sortAt,
-                sourceId,
-                folderId,
-                sortDirection,
-                contentBytes,
-            }) => ({
-                id,
-                contentBytes,
                 feedId,
                 sortAt:
                     sortAt === null
@@ -258,7 +244,7 @@ export class ArticleRepository {
         }
         return {
             articles: this.loadArticles(userId, page.entries, {
-                includeContent: query.includeContent === true,
+                detail: false,
                 includeRules:
                     query.state === "hidden" ||
                     savedOrder ||
@@ -272,7 +258,7 @@ export class ArticleRepository {
     getArticle(userId: number, id: number): Article | null {
         return (
             this.loadArticles(userId, [{ id }], {
-                includeContent: true,
+                detail: true,
                 includeRules: true,
             })[0] ?? null
         );
@@ -281,20 +267,17 @@ export class ArticleRepository {
     private loadArticles(
         userId: number,
         entries: { id: number; feedId?: number | null }[],
-        {
-            includeContent,
-            includeRules,
-        }: { includeContent: boolean; includeRules: boolean },
+        { detail, includeRules }: { detail: boolean; includeRules: boolean },
     ): Article[] {
         if (!entries.length) {
             return [];
         }
-        const content = includeContent
+        const content = detail
             ? `articles.feed_content_html AS feedContentHtml,
                articles.content_html AS contentHtml,
                ${articleSummaryColumns}`
             : "NULL AS feedContentHtml, NULL AS contentHtml";
-        const summaries = includeContent
+        const summaries = detail
             ? `LEFT JOIN article_ai_summaries
                  ON article_ai_summaries.article_id = articles.id AND article_ai_summaries.user_id = library.user_id`
             : "";

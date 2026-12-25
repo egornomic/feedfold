@@ -17,6 +17,7 @@ On [feedfold.com](https://feedfold.com/), choose **Sign in → Create account**.
 
 - Add RSS, Atom, or JSON feeds. On sites without feeds, select a list of posts to follow.
 - Hide YouTube Shorts, filter headlines by keyword, or skip just the sponsor paragraph.
+- Use Magazine for previews or Grouped for headlines by feed. Open an article and swipe left or right to read the next or previous article.
 - Press <kbd>J</kbd> or <kbd>K</kbd> to move between articles, <kbd>W</kbd> for full text, and <kbd>S</kbd> to save.
 
 <details>

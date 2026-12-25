@@ -141,7 +141,6 @@ export const inputs = {
         limit: z.number().int().min(1).max(500).exactOptional(),
         cursor: z.string().min(1).max(50_000).exactOptional(),
         anchorId: resourceId.exactOptional(),
-        includeContent: z.boolean().exactOptional(),
     }),
     updateArticleState: z
         .object({

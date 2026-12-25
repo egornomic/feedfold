@@ -100,7 +100,8 @@ describe("static demo data", () => {
 
   it("shows why the demo hid a post and removes the reason when the rule changes", () => {
     const store = new DemoStore(DEMO_NOW);
-    const article = store.article(10);
+    const article = store.articles({ state: "all" }).articles.find((item) => item.id === 10);
+    if (!article) throw new Error("Missing demo article");
     const feedId = article.feedId;
     if (!feedId) throw new Error("Missing feed");
     const rule = store.invoke("createRule", {
@@ -213,7 +214,9 @@ describe("static demo data", () => {
     expect(release.isSaved).toBe(true);
     if (release.feedId === null) throw new Error("The release feed is missing");
     expect(release.url).toMatch(/^https:\/\/github\.com\/egornomic\/feedfold\/releases\/tag\/v/);
-    expect(store.articles({ state: "all", feedId: release.feedId }).articles).toEqual([release]);
+    expect(store.articles({ state: "all", feedId: release.feedId }).articles).toMatchObject([
+      { id: release.id, isSaved: true, feedContentHtml: null, contentHtml: null },
+    ]);
 
     for (const state of ["all", "unread", "saved"] as const) {
       expect(store.articles({ state }).articles[0]?.id).toBe(release.id);
@@ -244,15 +247,18 @@ describe("static demo data", () => {
     const article = store.article(DEMO_RELEASE_ARTICLE_ID);
     if (article.feedId === null) throw new Error("The release feed is missing");
     store.deleteFeed(article.feedId);
-    expect(store.articles({ state: "saved" }).articles).toContainEqual({
+    expect(store.articles({ state: "saved" }).articles).toMatchObject([
+      {
+        id: article.id,
+        feedId: null,
+        folderId: null,
+      },
+    ]);
+    expect(store.articles({ state: "all" }).articles.map(({ id }) => id)).not.toContain(article.id);
+    expect(store.article(article.id)).toMatchObject({
       ...article,
       feedId: null,
       folderId: null,
-    });
-    expect(store.articles({ state: "all" }).articles.map(({ id }) => id)).not.toContain(article.id);
-    expect(store.article(article.id)).toMatchObject({
-      feedTitle: article.feedTitle,
-      isSaved: true,
     });
     expect(store.updateArticleState(article.id, { isSaved: false })).toMatchObject({
       isSaved: false,

@@ -201,7 +201,7 @@ export const ArticleHtml = memo(function ArticleHtml({
             },
             {
                 root: container.closest(
-                    ".expanded-stream, .article-swipe-layer, .article-preload",
+                    ".article-swipe-layer, .article-preload",
                 ),
                 rootMargin: "320px 0px",
             },

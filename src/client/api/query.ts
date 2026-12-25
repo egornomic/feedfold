@@ -163,6 +163,20 @@ export function updateCachedArticleStates(
         return { ...article, ...change };
     };
     updateCachedArticles(client, update, changes.keys());
+    const updatePages = (data: InfiniteData<ArticlePage>) => {
+        const pages = data.pages.map((page) => {
+            const articles = updateArticles(page.articles, update);
+            return articles === page.articles ? page : { ...page, articles };
+        });
+        return pages.some((page, index) => page !== data.pages[index])
+            ? { ...data, pages }
+            : data;
+    };
+    for (const { queryKey } of client
+        .getQueryCache()
+        .findAll({ queryKey: readerKeys.lists })) {
+        patchReaderData(client, queryKey, updatePages);
+    }
 }
 
 export function invalidateArticleSummaries(
@@ -172,12 +186,9 @@ export function invalidateArticleSummaries(
     if (!promptIds.size) {
         return;
     }
-    // A detail or list download started before the edit may still contain
-    // a saved summary that the server just discarded.
+    // Only detail downloads can contain a summary discarded by a prompt edit.
     const downloads = client.getQueryCache().findAll({
-        queryKey: readerKeys.all,
-        predicate: ({ queryKey }) =>
-            queryKey[1] === "article" || queryKey[1] === "articles",
+        queryKey: ["reader", "article"],
     });
     const pending = downloads.filter(
         (query) => query.state.fetchStatus === "fetching",
@@ -191,13 +202,21 @@ export function invalidateArticleSummaries(
             article.aiSummary && promptIds.has(article.aiSummary.promptId)
                 ? { ...article, aiSummary: null }
                 : article,
-        downloads.flatMap(({ queryKey }) =>
-            queryKey[1] === "article" ? [queryKey[2] as number] : [],
-        ),
+        downloads.map(({ queryKey }) => queryKey[2] as number),
     );
     for (const { queryKey } of pending) {
         void client.invalidateQueries({ queryKey, exact: true });
     }
+}
+
+function updateArticles(
+    articles: Article[],
+    update: (article: Article) => Article,
+) {
+    const next = articles.map(update);
+    return next.some((article, index) => article !== articles[index])
+        ? next
+        : articles;
 }
 
 function updateCachedArticles(
@@ -205,27 +224,9 @@ function updateCachedArticles(
     update: (article: Article) => Article,
     detailIds: Iterable<number>,
 ) {
-    const updateArticles = (articles: Article[]) => {
-        const next = articles.map(update);
-        return next.some((article, index) => article !== articles[index])
-            ? next
-            : articles;
-    };
-    patchReaderData(client, readerKeys.queue, updateArticles);
-    const updatePages = (data: InfiniteData<ArticlePage>) => {
-        const pages = data.pages.map((page) => {
-            const articles = updateArticles(page.articles);
-            return articles === page.articles ? page : { ...page, articles };
-        });
-        return pages.some((page, index) => page !== data.pages[index])
-            ? { ...data, pages }
-            : data;
-    };
-    for (const { queryKey } of client
-        .getQueryCache()
-        .findAll({ queryKey: readerKeys.lists })) {
-        patchReaderData(client, queryKey, updatePages);
-    }
+    patchReaderData<Article[]>(client, readerKeys.queue, (articles) =>
+        updateArticles(articles, update),
+    );
     for (const id of detailIds) {
         patchReaderData(client, readerKeys.article(id), update);
     }

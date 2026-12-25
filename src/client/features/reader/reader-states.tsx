@@ -44,84 +44,9 @@ export function ArticleContentSkeleton() {
     );
 }
 
-function ArticleDocumentSkeleton() {
-    return (
-        <div className="article-document" aria-hidden="true">
-            <div className="article-header">
-                <div className="skeleton-title skeleton-line wide" />
-                <div className="article-source-row skeleton-line short" />
-            </div>
-            <ArticleContentSkeleton />
-        </div>
-    );
-}
-
-export function ArticleListSkeleton({ mode }: { mode: ReadingMode }) {
-    if (mode === "expanded") {
+export function ReaderSkeleton({ mode }: { mode: ReadingMode | "article" }) {
+    if (mode === "article") {
         return (
-            <div
-                className="expanded-stream skeleton-stream"
-                role="status"
-                aria-busy="true"
-                aria-label="Loading articles"
-            >
-                {[0, 1, 2].map((key) => (
-                    <div
-                        className="expanded-article skeleton-expanded"
-                        key={key}
-                    >
-                        <div className="expanded-actions" aria-hidden="true">
-                            <div className="article-actions">
-                                <div className="skeleton-line short" />
-                            </div>
-                        </div>
-                        <ArticleDocumentSkeleton />
-                    </div>
-                ))}
-            </div>
-        );
-    }
-    return (
-        <>
-            <div
-                className="article-list skeleton-list"
-                role="status"
-                aria-busy="true"
-                aria-label="Loading articles"
-            >
-                <ol aria-hidden="true">
-                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((key) =>
-                        mode === "grouped" ? (
-                            <li key={key}>
-                                <div className="group-heading">
-                                    <span className="skeleton-line short" />
-                                </div>
-                                {[0, 1].map((row) => (
-                                    <div
-                                        className="article-list-item"
-                                        key={row}
-                                    >
-                                        <div className="article-card-content">
-                                            <div className="article-list-title skeleton-line wide" />
-                                        </div>
-                                    </div>
-                                ))}
-                            </li>
-                        ) : (
-                            <li className="article-list-item" key={key}>
-                                <div className="article-card-content">
-                                    <div className="article-card-image" />
-                                    <div className="article-list-copy">
-                                        <div className="article-list-title skeleton-line wide" />
-                                        <div className="article-list-meta skeleton-line short" />
-                                        <div className="article-list-summary-text skeleton-line" />
-                                    </div>
-                                </div>
-                            </li>
-                        ),
-                    )}
-                </ol>
-            </div>
             <div
                 className="reader-pane"
                 role="status"
@@ -133,9 +58,53 @@ export function ArticleListSkeleton({ mode }: { mode: ReadingMode }) {
                         <div className="skeleton-line short" />
                     </div>
                 </div>
-                <ArticleDocumentSkeleton />
+                <div className="article-document" aria-hidden="true">
+                    <div className="article-header">
+                        <div className="skeleton-title skeleton-line wide" />
+                        <div className="article-source-row skeleton-line short" />
+                    </div>
+                    <ArticleContentSkeleton />
+                </div>
             </div>
-        </>
+        );
+    }
+    return (
+        <div
+            className="article-list skeleton-list"
+            role="status"
+            aria-busy="true"
+            aria-label="Loading articles"
+        >
+            <ol aria-hidden="true">
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((key) =>
+                    mode === "grouped" ? (
+                        <li key={key}>
+                            <div className="group-heading">
+                                <span className="skeleton-line short" />
+                            </div>
+                            {[0, 1].map((row) => (
+                                <div className="article-list-item" key={row}>
+                                    <div className="article-card-content">
+                                        <div className="article-list-title skeleton-line wide" />
+                                    </div>
+                                </div>
+                            ))}
+                        </li>
+                    ) : (
+                        <li className="article-list-item" key={key}>
+                            <div className="article-card-content">
+                                <div className="article-card-image" />
+                                <div className="article-list-copy">
+                                    <div className="article-list-title skeleton-line wide" />
+                                    <div className="article-list-meta skeleton-line short" />
+                                    <div className="article-list-summary-text skeleton-line" />
+                                </div>
+                            </div>
+                        </li>
+                    ),
+                )}
+            </ol>
+        </div>
     );
 }
 

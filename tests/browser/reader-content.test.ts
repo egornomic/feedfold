@@ -8,10 +8,9 @@ import {
   open,
   origin,
   settle,
-  surface,
 } from "./reader-browser-fixture.js";
 
-function seedFootnoteArticle(title: string, html: string, url = origin) {
+function seedArticle(title: string, html: string, url = origin) {
   const sample = seedReaderBacklog(database, title, 1);
   const { id } = database.connection
     .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
@@ -21,7 +20,7 @@ function seedFootnoteArticle(title: string, html: string, url = origin) {
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
   it("previews a footnote and follows both links inside the open article", async () => {
-    const url = seedFootnoteArticle(
+    const url = seedArticle(
       "Notes",
       `<p>Before<br>First claim<sup><a href="#fn:1">1</a></sup>.<br>After</p>
       ${"<p>More text.</p>".repeat(50)}
@@ -73,7 +72,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   });
 
   it("lets a reader select text and follow a link in the footnote preview", async () => {
-    const url = seedFootnoteArticle(
+    const url = seedArticle(
       "Interactive notes",
       `<p>Read the claim<sup id="claim"><a href="#source">1</a></sup>.</p>
       <ol><li id="source"><p>Details from the <a href="/player">original source</a>.
@@ -113,7 +112,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   });
 
   it("aligns standalone footnotes with the first line and returns from the last paragraph", async () => {
-    const url = seedFootnoteArticle(
+    const url = seedArticle(
       "Aligned notes",
       `<p>First<sup><a id="one" href="#first">1</a></sup> and second<a id="two" href="#second">2</a>.</p>
       <div id="first"><p><a href="#one">1</a></p><div><p>First line</p><p>Last paragraph</p></div></div>
@@ -145,7 +144,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   });
 
   it("separates adjacent footnotes and opens each source independently", async () => {
-    const url = seedFootnoteArticle(
+    const url = seedArticle(
       "Adjacent notes",
       `<p>First claim.<sup><a href="#one">1</a></sup><sup><a href="#two">2</a></sup>
       Second claim.<sup><a href="#three">3</a></sup></p>
@@ -172,7 +171,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   });
 
   it("numbers notes per article and returns from a clickable label to the reference the reader followed", async () => {
-    const url = seedFootnoteArticle(
+    const url = seedArticle(
       "References",
       `<p>First claim<a id="here" href="#detail">11</a>.
       Second claim<sup id="first"><a href="#sources%3Athree">a</a></sup>.
@@ -224,14 +223,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  for (const [mode, context, start, end] of [
-    ["magazine", "plain text", "", ""],
-    ["expanded", "plain text", "", ""],
-    ["magazine", "nested list", "<ul><li>Intro<ul><li>", "</li></ul></li></ul>"],
-    ["magazine", "table", "<table><tr><td>", "</td></tr></table>"],
+  for (const [context, start, end] of [
+    ["plain text", "", ""],
+    ["nested list", "<ul><li>Intro<ul><li>", "</li></ul></li></ul>"],
+    ["table", "<table><tr><td>", "</td></tr></table>"],
   ] as const) {
-    it(`${mode}: resumes an opened article at the same paragraph in ${context} after a reload and resize`, async () => {
-      const sample = seedReaderBacklog(database, `Long essay ${mode} ${context}`, 1);
+    it(`resumes an opened article at the same paragraph in ${context} after a reload and resize`, async () => {
+      const sample = seedReaderBacklog(database, `Long essay ${context}`, 1);
       const paragraphs = Array.from(
         { length: 60 },
         (_, i) => `<p>Section ${i}. ${"An essay with many lines of text. ".repeat(9)}</p>`,
@@ -239,15 +237,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       const { id } = database.connection
         .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
         .get(start + paragraphs + end, sample.articles[0]?.title) as { id: number };
-      const page = await open(mode);
+      const page = await open("magazine");
       try {
         await page.goto(`${origin}articles/${id}`);
-        const pane =
-          mode === "magazine" ? page.locator(".article-swipe-layer.is-active") : surface(page);
+        const pane = page.locator(".article-swipe-layer.is-active");
         const paragraph = pane.locator(".article-content p").nth(28);
         const offset = () =>
           paragraph.evaluate((p) => {
-            const reader = p.closest(".article-swipe-layer, .expanded-stream");
+            const reader = p.closest(".article-swipe-layer");
             if (!reader) throw new Error("Missing reader");
             return Math.abs(p.getBoundingClientRect().top - reader.getBoundingClientRect().top);
           });
@@ -350,15 +347,17 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     database.connection
       .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ?")
       .run(html, sample.articles[0]?.title);
-    const page = await open("expanded");
+    const page = await open("magazine");
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+      await page.locator(".article-open-button").first().click();
       const image = page.getByRole("img", { name: "Landscape" });
       await image.scrollIntoViewIfNeeded();
       await expect
         .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
         .toBe(800);
-      const position = () => surface(page).evaluate((element) => element.scrollTop);
+      const position = () =>
+        page.locator(".article-swipe-layer.is-active").evaluate((element) => element.scrollTop);
       const before = await position();
       expect(before).toBeGreaterThan(0);
       await image.click();
@@ -464,86 +463,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  for (const [update, offscreen] of [
-    ["full text", false],
-    ["AI summary", false],
-    ["full text", true],
-  ] as const) {
-    const navigation = offscreen ? " (offscreen keyboard target)" : "";
-    it(`keeps the next article heading steady after loading ${update} above it${navigation}`, async () => {
-      const id = 4;
-      database.connection
-        .prepare(
-          "UPDATE articles SET content_html = ?, extraction_status = 'complete' WHERE id = ?",
-        )
-        .run("<p>Expanded article text.</p>".repeat(30), id);
-      const revision = (
-        database.connection
-          .prepare("SELECT content_revision AS revision FROM articles WHERE id = ?")
-          .get(id) as { revision: number }
-      ).revision;
-      database.ai.saveArticleAiSummary(1, id, revision, {
-        promptVersion: 1,
-        promptId: null,
-        sourceKind: "feed",
-        provider: "openai",
-        model: "saved-summary",
-        text: `## Cached summary\n\n${"A saved summary paragraph.\n\n".repeat(20)}`,
-        usage: { inputTokens: 20, outputTokens: 20 },
-      });
-      const page = await open("expanded");
-      try {
-        for (let activeId = 1; activeId <= id; activeId++) {
-          if (offscreen && activeId === id) {
-            await surface(page).evaluate((element) => {
-              element.scrollTop = 0;
-            });
-            await page.locator(`[data-article-id="${id}"]`).waitFor({ state: "detached" });
-          }
-          await page.keyboard.press("j");
-          await expect
-            .poll(() =>
-              page
-                .locator(".expanded-article.is-active")
-                .locator("..")
-                .getAttribute("data-article-id"),
-            )
-            .toBe(String(activeId));
-        }
-        const next = page.locator(`[data-article-id="${id + 1}"] h2`);
-        await next.evaluate(async (element) => {
-          element.scrollIntoView({ block: "start" });
-          await new Promise(requestAnimationFrame);
-          await new Promise(requestAnimationFrame);
-        });
-        const headingTop = () => next.evaluate((element) => element.getBoundingClientRect().top);
-        const before = await headingTop();
-        const displacement = async () => Math.abs((await headingTop()) - before);
-        await page.keyboard.press(update === "full text" ? "w" : "m");
-        const changedArticle = page.locator(`[data-article-id="${id}"]`);
-        await expect
-          .poll(
-            () =>
-              changedArticle
-                .getByText(
-                  update === "full text" ? "Expanded article text." : "A saved summary paragraph.",
-                  { exact: true },
-                )
-                .count(),
-            { timeout: 5000 },
-          )
-          .toBe(update === "full text" ? 30 : 20);
-        // Content rendering and the observer's scroll correction finish in separate frames.
-        await expect.poll(displacement).toBeLessThan(2);
-        // A later list measurement must not undo the scroll correction.
-        await settle(page);
-        expect(await displacement()).toBeLessThan(2);
-      } finally {
-        await page.close();
-      }
-    });
-  }
-
   it("keeps the prepared player while the article loads and stops it on return", async () => {
     const page = await open("magazine");
     const details = Promise.withResolvers<void>();
@@ -552,8 +471,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         if (route.request().method() === "GET") await details.promise;
         await route.continue();
       });
-      // Start in magazine view without article text cached from expanded view.
-      await page.reload();
       await page.locator(".article-open-button").first().click();
       const player = page.locator(".article-media-player iframe");
       const frame = await (await player.elementHandle())?.contentFrame();
@@ -634,68 +551,40 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   }, 20_000);
 
-  it("keeps native and embedded players alive while scrolling away and back", async () => {
-    const page = await open("expanded");
+  it("stops a playing native video when moving to the next article", async () => {
+    const page = await open("magazine");
     try {
-      const video = page.locator(".article-content video").first();
+      await page.locator(".article-open-button").first().click();
+      const video = page.locator(".article-swipe-layer.is-active video").first();
       const handle = await video.elementHandle();
-      await video.evaluate(async (element: HTMLVideoElement) => {
+      if (!handle) throw new Error("Missing video");
+      await handle.evaluate(async (element: HTMLVideoElement) => {
         element.muted = true;
         await element.play();
       });
       await expect
-        .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+        .poll(() => handle.evaluate((element: HTMLVideoElement) => element.currentTime))
         .toBeGreaterThan(0);
-      const start = await video.evaluate((element: HTMLVideoElement) => element.currentTime);
-      await page.locator(".article-media-player iframe").click();
-      const frameElement = await page.locator(".article-media-player iframe").elementHandle();
-      const frame = await frameElement?.contentFrame();
-      if (!frame) throw new Error("Missing embedded player");
-      await frame.locator("video").evaluate(async (element: HTMLVideoElement) => {
-        element.muted = true;
-        await element.play();
-      });
+      await page.getByRole("button", { name: "Next article (J)" }).click();
+      await page.locator(".article-swipe-layer.is-active iframe").waitFor();
       await expect
-        .poll(() =>
-          frame.locator("video").evaluate((element: HTMLVideoElement) => element.currentTime),
-        )
-        .toBeGreaterThan(0);
-      await surface(page).evaluate((element) => {
-        element.scrollTop = 14000;
-      });
-      await settle(page);
-      expect(
-        await handle?.evaluate((element: HTMLVideoElement) => ({
-          connected: element.isConnected,
-          paused: element.paused,
-          playing: element.currentTime > 0,
-        })),
-      ).toEqual({ connected: true, paused: false, playing: true });
-      expect(await frameElement?.evaluate((element) => element.isConnected)).toBe(true);
-      const timeAway = await frame
-        .locator("video")
-        .evaluate((element: HTMLVideoElement) => element.currentTime);
-      await surface(page).evaluate((element) => {
-        element.scrollTop = 0;
-      });
-      await settle(page);
-      expect(
-        await video.evaluate((element: HTMLVideoElement) => element.currentTime),
-      ).toBeGreaterThan(start);
-      expect(
-        await frame.locator("video").evaluate((element: HTMLVideoElement) => element.currentTime),
-      ).toBeGreaterThan(timeAway);
-      expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
+        .poll(() => handle.evaluate((element: HTMLVideoElement) => element.paused))
+        .toBe(true);
     } finally {
       await page.close();
     }
   });
 
   it("holds the visible paragraph steady when a delayed image above it loads", async () => {
+    const url = seedArticle(
+      "Delayed illustration",
+      `<img src="/delayed-image.svg" alt="Landscape">${"<p>Continue reading.</p>".repeat(60)}`,
+    );
     delayedImage.held = true;
-    const page = await open("expanded");
+    const page = await open("magazine");
     try {
-      const paragraph = page.locator(".article-content p").first();
+      await page.goto(url);
+      const paragraph = page.locator(".article-content p").nth(5);
       await paragraph.evaluate((element) => element.scrollIntoView({ block: "start" }));
       await settle(page);
       const before = await paragraph.evaluate((element) => element.getBoundingClientRect().top);
@@ -715,36 +604,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     } finally {
       delayedImage.release();
       delayedImage.held = false;
-      await page.close();
-    }
-  });
-
-  it("keeps a text selection attached while its article leaves and reenters the rendered range", async () => {
-    const page = await open("expanded");
-    try {
-      const text = await page
-        .locator(".article-content p")
-        .first()
-        .evaluate((element) => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          window.getSelection()?.removeAllRanges();
-          window.getSelection()?.addRange(range);
-          return window.getSelection()?.toString();
-        });
-      await settle(page);
-      await surface(page).evaluate((element) => {
-        element.scrollTop = 9000;
-      });
-      await settle(page);
-      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(text);
-      expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
-      await surface(page).evaluate((element) => {
-        element.scrollTop = 0;
-      });
-      await settle(page);
-      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(text);
-    } finally {
       await page.close();
     }
   });

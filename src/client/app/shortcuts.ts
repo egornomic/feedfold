@@ -189,29 +189,17 @@ export function useAppShortcuts({
                 c: () => void articleActions.copyArticleUrl(activeArticle),
                 o: () => articleActions.openArticleSource(activeArticle),
                 w: () => {
-                    if (
-                        activeArticle &&
-                        (queue.readingMode === "expanded" ||
-                            route.routedArticleId)
-                    ) {
+                    if (activeArticle) {
                         void articleEnrichment.toggleFullContent(activeArticle);
                     }
                 },
                 m: () => {
-                    if (
-                        activeArticle &&
-                        (queue.readingMode === "expanded" ||
-                            route.routedArticleId)
-                    ) {
+                    if (activeArticle) {
                         articleEnrichment.toggleArticleSummary(activeArticle);
                     }
                 },
                 t: () => {
-                    if (
-                        activeArticle &&
-                        (queue.readingMode === "expanded" ||
-                            route.routedArticleId)
-                    ) {
+                    if (activeArticle) {
                         articleEnrichment.toggleArticleTranslation(
                             activeArticle,
                         );
@@ -244,7 +232,6 @@ export function useAppShortcuts({
         setArticleFontSize,
         queue.activeArticle,
         queue.loading,
-        queue.readingMode,
         refresh,
         route,
         scrollArticlePage,

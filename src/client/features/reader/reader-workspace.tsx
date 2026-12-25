@@ -24,14 +24,9 @@ import {
     readerScopeLabel,
     readerScopeUnreadCount,
 } from "./reader-state";
-import {
-    ArticleListSkeleton,
-    EmptyArticles,
-    InlineError,
-} from "./reader-states";
+import { EmptyArticles, InlineError, ReaderSkeleton } from "./reader-states";
 import { ReaderToolbar } from "./reader-toolbar";
 import { ArticleList } from "./views/article-list";
-import { ExpandedStream } from "./views/expanded-stream";
 import { ReaderPane } from "./views/reader-pane";
 
 interface ReaderWorkspaceProps {
@@ -76,21 +71,15 @@ export function ReaderWorkspace({
     filterSelectedText,
 }: ReaderWorkspaceProps) {
     const filters = useContentFilters(rules, bootstrap.folders);
-    // A Latin preview can hide a Cyrillic post. Prepare both faces before
-    // keyboard navigation unless the queue already has every body in full.
+    // A Latin preview can hide a Cyrillic post. Prepare both faces before navigation.
     useEffect(() => {
-        if (
-            !queue.articles.some((article) => article.feedContentHtml === null)
-        ) {
-            return;
-        }
         for (const style of ["normal", "italic"]) {
             void document.fonts?.load(
                 `${style} 1em "IBM Plex Sans Variable"`,
                 "Ж",
             );
         }
-    }, [queue.articles]);
+    }, []);
     const readingMode = useReaderPreferences((state) => state.readingMode);
     const setArticleFilter = useReaderPreferences(
         (state) => state.setArticleFilter,
@@ -144,12 +133,8 @@ export function ReaderWorkspace({
         appRoutePath(route.route) === keyboardFocus.path
             ? keyboardFocus
             : null;
-    // Wait for the queue to clear its article selection and apply the list filter.
     const waitingForQueue =
-        returningToQueue &&
-        (route.pending ||
-            queue.loading ||
-            (!queue.error && queue.activeArticleId !== null));
+        returningToQueue && (route.pending || queue.loading);
     const returnArticle =
         returningToQueue && !waitingForQueue
             ? (queue.articles.find(
@@ -212,7 +197,7 @@ export function ReaderWorkspace({
                 markReadPending={
                     articleActions.markReadPending || queue.loading
                 }
-                readingArticle={readerOpen && queue.readingMode !== "expanded"}
+                readingArticle={readerOpen}
                 manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
                 onArticleStateChange={(state) => {
                     setArticleFilter(state);
@@ -244,7 +229,6 @@ export function ReaderWorkspace({
                 ref={readingWorkspaceRef}
                 className={
                     `reading-workspace mode-${displayedMode}` +
-                    (displayedMode === "expanded" ? "" : " mode-list") +
                     `${readerOpen ? " is-reading-article" : ""}`
                 }
                 data-scope={displayedReaderRoute.scope}
@@ -252,7 +236,9 @@ export function ReaderWorkspace({
                 inert={queue.loading && !queue.showLoading}
             >
                 {queue.showLoading ? (
-                    <ArticleListSkeleton mode={displayedMode} />
+                    <ReaderSkeleton
+                        mode={readerOpen ? "article" : displayedMode}
+                    />
                 ) : waitingForQueue ||
                   (queue.loading &&
                       !queue.loadedReaderRoute) ? null : queue.error ? (
@@ -302,210 +288,124 @@ export function ReaderWorkspace({
                             );
                         }}
                     />
-                ) : queue.readingMode !== "expanded" ? (
-                    <>
-                        <ArticleList
-                            feeds={bootstrap.feeds}
-                            singleFeed={displayedFeedId !== null}
-                            key={
-                                displayedMode === "grouped"
-                                    ? readerPath
-                                    : `${readerPath}:${readerOpen}`
-                            }
-                            onOpenFeed={
-                                queue.readingMode === "grouped"
-                                    ? openFeed
-                                    : undefined
-                            }
-                            enabled={!queue.loading && !readerOpen}
-                            loadMoreError={queue.loadMoreError}
-                            articles={queue.articles}
-                            activeId={queue.activeArticleId}
-                            focusArticleId={returnArticle?.id}
-                            onFocusArticle={clearKeyboardFocus}
-                            markReadOnScroll={
-                                !queue.loading &&
-                                bootstrap.settings.markReadOnScroll
-                            }
-                            showYouTubeDescriptions={
-                                bootstrap.settings.showYouTubeDescriptions
-                            }
-                            hasMore={
-                                queue.nextCursor !== null &&
-                                queue.readingMode === readingMode
-                            }
-                            loadingMore={queue.loadingMore}
-                            onLoadMore={() => void queue.loadOlderArticles()}
-                            onOpen={articleActions.openArticle}
-                            onMarkPassedRead={
-                                articleActions.markPassedArticlesRead
-                            }
-                            onToggleRead={articleActions.toggleRead}
-                            onToggleSave={articleActions.toggleSave}
-                        />
-                        <ReaderPane
-                            readerOpen={readerOpen}
-                            article={queue.activeArticle}
-                            previousArticle={
-                                readerOpen
-                                    ? queue.articles[
-                                          queue.activeArticleIndex - 1
-                                      ]
-                                    : undefined
-                            }
-                            nextArticle={
-                                readerOpen
-                                    ? queue.articles[
-                                          queue.activeArticleIndex + 1
-                                      ]
-                                    : undefined
-                            }
-                            focusHeading={
-                                readerOpen &&
-                                !route.pending &&
-                                keyboardFocus?.kind === "article" &&
-                                keyboardFocus.articleId ===
-                                    route.routedArticleId
-                                    ? keyboardFocus.articleId
-                                    : undefined
-                            }
-                            onFocusHeading={clearKeyboardFocus}
-                            contentLoaded={contentLoaded}
-                            contentError={
-                                queue.activeArticle
-                                    ? (articleEnrichment.articleContentErrors.get(
-                                          queue.activeArticle.id,
-                                      ) ?? null)
-                                    : null
-                            }
-                            onRetryContent={
-                                articleEnrichment.retryArticleContent
-                            }
-                            canPrevious={queue.activeArticleIndex > 0}
-                            canNext={
-                                queue.activeArticleIndex >= 0 &&
-                                queue.queueReady &&
-                                !queue.loading &&
-                                !queue.loadingMore
-                            }
-                            fullContentVisible={
-                                queue.activeArticle
-                                    ? articleEnrichment.fullContentVisibleIds.has(
-                                          queue.activeArticle.id,
-                                      )
-                                    : false
-                            }
-                            summaryState={articleEnrichment.summaryFor(
-                                queue.activeArticle,
-                            )}
-                            translationState={articleEnrichment.translationFor(
-                                queue.activeArticle,
-                            )}
-                            translationLanguage={
-                                bootstrap.settings.translationLanguage
-                            }
-                            customPrompts={bootstrap.settings.customPrompts}
-                            showYouTubeDescriptions={
-                                bootstrap.settings.showYouTubeDescriptions
-                            }
-                            onBack={articleActions.returnToQueue}
-                            onPrevious={() => articleActions.moveArticle(-1)}
-                            onNext={() => articleActions.moveArticle(1)}
-                            onToggleRead={articleActions.toggleRead}
-                            onToggleSave={articleActions.toggleSave}
-                            onCopy={(article) =>
-                                void articleActions.copyArticleUrl(article)
-                            }
-                            onOpenSource={articleActions.openArticleSource}
-                            onFeedAction={openFeedManagementById}
-                            onToggleFullContent={(article) =>
-                                void articleEnrichment.toggleFullContent(
-                                    article,
-                                )
-                            }
-                            onRunSummaryPrompt={
-                                articleEnrichment.runArticleSummaryPrompt
-                            }
-                            onToggleTranslation={
-                                articleEnrichment.toggleArticleTranslation
-                            }
-                            onRegenerateSummary={
-                                articleEnrichment.regenerateArticleSummary
-                            }
-                            onOpenAiSettings={() =>
-                                route.navigate({
-                                    kind: "settings",
-                                    category: "ai",
-                                })
-                            }
-                            onFilterSelection={filterSelectedText}
-                        />
-                    </>
                 ) : (
-                    <ExpandedStream
-                        resumeReading={readerOpen && contentLoaded}
-                        enabled={!queue.loading}
-                        loadMoreError={queue.loadMoreError}
-                        key={`expanded:${route.routedArticleId ?? readerPath}`}
-                        articles={
-                            route.routedArticleId !== null &&
-                            queue.activeArticle
-                                ? [queue.activeArticle]
-                                : queue.articles
-                        }
-                        activeId={queue.activeArticleId}
-                        topAlignedId={queue.expandedKeyboardTargetId}
-                        fullContentVisibleIds={
-                            articleEnrichment.fullContentVisibleIds
-                        }
-                        summaryFor={articleEnrichment.summaryFor}
-                        translationFor={articleEnrichment.translationFor}
-                        translationLanguage={
-                            bootstrap.settings.translationLanguage
-                        }
-                        customPrompts={bootstrap.settings.customPrompts}
-                        showYouTubeDescriptions={
-                            bootstrap.settings.showYouTubeDescriptions
-                        }
-                        markReadOnScroll={
-                            !queue.loading &&
-                            bootstrap.settings.markReadOnScroll
-                        }
-                        hasMore={
-                            route.routedArticleId === null &&
-                            queue.nextCursor !== null &&
-                            queue.readingMode === readingMode
-                        }
-                        loadingMore={queue.loadingMore}
-                        onLoadMore={() => void queue.loadOlderArticles()}
-                        onActivate={(article) =>
-                            queue.selectArticle(article.id)
-                        }
-                        onMarkPassedRead={articleActions.markPassedArticlesRead}
-                        onToggleRead={articleActions.toggleRead}
-                        onToggleSave={articleActions.toggleSave}
-                        onCopy={(article) =>
-                            void articleActions.copyArticleUrl(article)
-                        }
-                        onOpenSource={articleActions.openArticleSource}
-                        onFeedAction={openFeedManagementById}
-                        onToggleFullContent={(article) =>
-                            void articleEnrichment.toggleFullContent(article)
-                        }
-                        onRunSummaryPrompt={
-                            articleEnrichment.runArticleSummaryPrompt
-                        }
-                        onToggleTranslation={
-                            articleEnrichment.toggleArticleTranslation
-                        }
-                        onRegenerateSummary={
-                            articleEnrichment.regenerateArticleSummary
-                        }
-                        onOpenAiSettings={() =>
-                            route.navigate({ kind: "settings", category: "ai" })
-                        }
-                        onFilterSelection={filterSelectedText}
-                    />
+                    <>
+                        {(!readerOpen || displayedMode === "grouped") && (
+                            <ArticleList
+                                feeds={bootstrap.feeds}
+                                singleFeed={displayedFeedId !== null}
+                                key={readerPath}
+                                onOpenFeed={
+                                    queue.readingMode === "grouped"
+                                        ? openFeed
+                                        : undefined
+                                }
+                                enabled={!queue.loading && !readerOpen}
+                                loadMoreError={queue.loadMoreError}
+                                articles={queue.articles}
+                                focusArticleId={returnArticle?.id}
+                                onFocusArticle={clearKeyboardFocus}
+                                markReadOnScroll={
+                                    bootstrap.settings.markReadOnScroll
+                                }
+                                showYouTubeDescriptions={
+                                    bootstrap.settings.showYouTubeDescriptions
+                                }
+                                hasMore={
+                                    queue.nextCursor !== null &&
+                                    queue.readingMode === readingMode
+                                }
+                                loadingMore={queue.loadingMore}
+                                onLoadMore={() =>
+                                    void queue.loadOlderArticles()
+                                }
+                                onOpen={articleActions.openArticle}
+                                onMarkPassedRead={
+                                    articleActions.markPassedArticlesRead
+                                }
+                                onToggleRead={articleActions.toggleRead}
+                                onToggleSave={articleActions.toggleSave}
+                            />
+                        )}
+                        {queue.activeArticle && (
+                            <ReaderPane
+                                article={queue.activeArticle}
+                                previousArticle={
+                                    queue.articles[queue.activeArticleIndex - 1]
+                                }
+                                nextArticle={
+                                    queue.articles[queue.activeArticleIndex + 1]
+                                }
+                                focusHeading={
+                                    !route.pending &&
+                                    keyboardFocus?.kind === "article" &&
+                                    keyboardFocus.articleId ===
+                                        route.routedArticleId
+                                        ? keyboardFocus.articleId
+                                        : undefined
+                                }
+                                onFocusHeading={clearKeyboardFocus}
+                                contentLoaded={contentLoaded}
+                                contentError={articleEnrichment.contentError}
+                                onRetryContent={
+                                    articleEnrichment.retryArticleContent
+                                }
+                                canPrevious={queue.activeArticleIndex > 0}
+                                canNext={
+                                    queue.queueReady &&
+                                    !queue.loading &&
+                                    !queue.loadingMore
+                                }
+                                fullContentVisible={
+                                    articleEnrichment.fullContentVisible
+                                }
+                                summaryState={articleEnrichment.summaryState}
+                                translationState={
+                                    articleEnrichment.translationState
+                                }
+                                translationLanguage={
+                                    bootstrap.settings.translationLanguage
+                                }
+                                customPrompts={bootstrap.settings.customPrompts}
+                                showYouTubeDescriptions={
+                                    bootstrap.settings.showYouTubeDescriptions
+                                }
+                                onBack={articleActions.returnToQueue}
+                                onPrevious={() =>
+                                    articleActions.moveArticle(-1)
+                                }
+                                onNext={() => articleActions.moveArticle(1)}
+                                onToggleRead={articleActions.toggleRead}
+                                onToggleSave={articleActions.toggleSave}
+                                onCopy={(article) =>
+                                    void articleActions.copyArticleUrl(article)
+                                }
+                                onOpenSource={articleActions.openArticleSource}
+                                onFeedAction={openFeedManagementById}
+                                onToggleFullContent={(article) =>
+                                    void articleEnrichment.toggleFullContent(
+                                        article,
+                                    )
+                                }
+                                onRunSummaryPrompt={
+                                    articleEnrichment.runArticleSummaryPrompt
+                                }
+                                onToggleTranslation={
+                                    articleEnrichment.toggleArticleTranslation
+                                }
+                                onRegenerateSummary={
+                                    articleEnrichment.regenerateArticleSummary
+                                }
+                                onOpenAiSettings={() =>
+                                    route.navigate({
+                                        kind: "settings",
+                                        category: "ai",
+                                    })
+                                }
+                                onFilterSelection={filterSelectedText}
+                            />
+                        )}
+                    </>
                 )}
             </div>
         </ContentFilters>

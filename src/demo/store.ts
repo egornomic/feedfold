@@ -235,9 +235,12 @@ export class DemoStore {
             throw new Error("This article page has expired. Reload the list.");
         }
         return clone({
-            articles: page.entries.map(({ article }) =>
-                this.withHiddenRules(article),
-            ),
+            articles: page.entries.map(({ article }) => ({
+                ...this.withHiddenRules(article),
+                feedContentHtml: null,
+                contentHtml: null,
+                aiSummary: null,
+            })),
             nextCursor: page.nextCursor,
             anchorIndex: page.anchorIndex,
         });

@@ -54,7 +54,6 @@ export function ArticleDocument({
     article,
     titleId,
     contentPlaceholder,
-    expanded = false,
     resumeReading,
     fullContentVisible,
     summaryState,
@@ -71,7 +70,6 @@ export function ArticleDocument({
     article: Article;
     titleId: string;
     contentPlaceholder?: React.ReactNode;
-    expanded?: boolean;
     resumeReading: boolean;
     fullContentVisible: boolean;
     summaryState: ArticleSummaryViewState;
@@ -234,10 +232,7 @@ export function ArticleDocument({
                                 onOpenSettings={onOpenAiSettings}
                             />
                             {article.media ? (
-                                <ArticleMediaPlayer
-                                    article={article}
-                                    expanded={expanded}
-                                />
+                                <ArticleMediaPlayer article={article} />
                             ) : null}
                             {placeholder ?? (
                                 <ArticleBody

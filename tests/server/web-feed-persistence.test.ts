@@ -369,7 +369,6 @@ describe("web feed persistence", () => {
 
       const initialArticles = database.articles.listArticlePage(TEST_USER_ID, {
         state: "all",
-        includeContent: true,
       }).articles;
       expect(initialArticles).toHaveLength(2);
       expect(initialArticles.map(({ url }) => url)).toEqual([

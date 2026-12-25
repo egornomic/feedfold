@@ -409,28 +409,26 @@ export function createDemoData(
         {
             id: 4,
             feedId: 1,
-            title: "One feed, three views",
+            title: "One feed, two views",
             hoursAgo: 15,
-            summary: "Press 1, 2 or 3 for Magazine, Grouped or Expanded view.",
+            summary: "Press 1 for Magazine or 2 for Grouped.",
             html: `${table(
                 ["Key", "View", "What you see"],
                 [
                     ["<kbd>1</kbd>", "Magazine", "Pictures and excerpts"],
                     ["<kbd>2</kbd>", "Grouped", "Headlines by feed"],
-                    ["<kbd>3</kbd>", "Expanded", "Full posts in one scroll"],
                 ],
-            )}<p>Open the feedfold release and press <kbd>W</kbd> to see the downloads. Press <kbd>?</kbd> for all shortcuts.</p>`,
+            )}<p>Open an article. Press <kbd>J</kbd> for the next article or <kbd>K</kbd> for the previous one.</p><p>Open the feedfold release and press <kbd>W</kbd> to see the downloads. Press <kbd>?</kbd> for all shortcuts.</p>`,
             french:
                 table(
                     ["Touche", "Vue", "Affichage"],
                     [
                         ["<kbd>1</kbd>", "Magazine", "Images et extraits"],
                         ["<kbd>2</kbd>", "Grouped", "Titres par flux"],
-                        ["<kbd>3</kbd>", "Expanded", "Articles à la suite"],
                     ],
                 ) +
-                "<p>Ouvrez les notes de version de feedfold et appuyez sur <kbd>W</kbd> pour voir les téléchargements. Appuyez sur <kbd>?</kbd> pour voir tous les raccourcis.</p>",
-            digest: "Press **1** for previews, **2** for headlines grouped by feed or **3** to read posts one after another.",
+                "<p>Ouvrez un article. Appuyez sur <kbd>J</kbd> pour lire le suivant ou sur <kbd>K</kbd> pour revenir au précédent.</p><p>Ouvrez les notes de version de feedfold et appuyez sur <kbd>W</kbd> pour voir les téléchargements. Appuyez sur <kbd>?</kbd> pour voir tous les raccourcis.</p>",
+            digest: "Press **1** for previews or **2** for headlines grouped by feed. Use **J** and **K** to move between articles.",
         },
         {
             id: 5,

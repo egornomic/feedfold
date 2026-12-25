@@ -92,7 +92,7 @@ describe("account reader preferences", () => {
     }
   });
 
-  it("restores every saved choice before the first render", () => {
+  it("moves Expanded to Magazine without changing appearance preferences", () => {
     const dom = new JSDOM("", { url: "https://feedfold.test" });
     try {
       const storage = dom.window.localStorage;
@@ -108,7 +108,7 @@ describe("account reader preferences", () => {
         storage.setItem(`feedfold-account-alice-${setting}`, value);
       }
       expect(createReaderPreferencesStore("alice", storage).getState()).toMatchObject({
-        readingMode: "expanded",
+        readingMode: "magazine",
         theme: "auto",
         colorPalettes: { light: "sand", dark: "slate" },
         articleFontSize: 22,
@@ -143,7 +143,7 @@ describe("account reader preferences", () => {
     try {
       const storage = dom.window.localStorage;
       const alice = createReaderPreferencesStore("alice", storage).getState();
-      alice.setReadingMode("expanded");
+      alice.setReadingMode("grouped");
       alice.setTheme("light");
       alice.setColorPalette("light", "sand");
       alice.setColorPalette("dark", "slate");
@@ -162,7 +162,7 @@ describe("account reader preferences", () => {
       bob.getState().setArticleFontSize(23);
 
       expect(createReaderPreferencesStore("alice", storage).getState()).toMatchObject({
-        readingMode: "expanded",
+        readingMode: "grouped",
         theme: "light",
         articleFontSize: 20,
         colorPalettes: { light: "sand", dark: "slate" },

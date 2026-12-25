@@ -42,7 +42,6 @@ export function clearReaderPreferences(userId: string): void {
         "reading-progress",
         "reading-mode",
         "article-filter-magazine",
-        "article-filter-expanded",
         "article-filter-grouped",
         "theme",
         "color-palette-light",
@@ -155,12 +154,19 @@ interface ReaderPreferencesState {
     toggleDesktopSidebar: () => void;
 }
 
-export function storedReadingMode(userId: string, storage: Storage) {
-    return storedValue<ReadingMode>(
-        storage,
-        accountStorageKey(userId, "reading-mode"),
-        "magazine",
-    );
+export function storedReadingMode(
+    userId: string,
+    storage: Storage,
+): ReadingMode {
+    const key = accountStorageKey(userId, "reading-mode");
+    const mode = storage.getItem(key);
+    if (mode === "grouped") {
+        return mode;
+    }
+    if (mode === "expanded") {
+        storage.setItem(key, "magazine");
+    }
+    return "magazine";
 }
 
 export function storedArticleFilter(
@@ -185,7 +191,6 @@ function storedPreferences(userId: string, storage: Storage) {
         readingMode: storedReadingMode(userId, storage),
         articleFilters: {
             magazine: storedArticleFilter(userId, storage, "magazine"),
-            expanded: storedArticleFilter(userId, storage, "expanded"),
             grouped: storedArticleFilter(userId, storage, "grouped"),
         },
         theme: storedValue<Theme>(
@@ -227,7 +232,6 @@ function preferenceValues(
     return {
         "reading-mode": state.readingMode,
         "article-filter-magazine": state.articleFilters.magazine,
-        "article-filter-expanded": state.articleFilters.expanded,
         "article-filter-grouped": state.articleFilters.grouped,
         theme: state.theme,
         "color-palette-light": state.colorPalettes.light,
@@ -243,6 +247,7 @@ export function createReaderPreferencesStore(
     userId: string,
     storage = window.localStorage,
 ) {
+    storage.removeItem(accountStorageKey(userId, "article-filter-expanded"));
     const store = createStore<ReaderPreferencesState>((set) => ({
         ...storedPreferences(userId, storage),
         progress: createReadingProgress(

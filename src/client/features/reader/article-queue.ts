@@ -77,18 +77,14 @@ export interface ArticleQueueController {
     loadingMore: boolean;
     error: string | null;
     nextCursor: string | null;
-    activeArticleId: number | null;
     activeArticle: Article | null;
     activeArticleIndex: number;
-    expandedKeyboardTargetId: number | null;
     queryRevision: number;
     fullContentLoadedIds: React.RefObject<Set<number>>;
     openingArticleIds: React.RefObject<Set<number>>;
     loadArticles: () => Promise<void>;
     refreshQueue: () => Promise<void>;
     loadOlderArticles: () => Promise<Article[]>;
-    selectArticle: (articleId: number, keyboardTarget?: boolean) => void;
-    clearKeyboardTarget: () => void;
     mergeArticle: (article: Article) => void;
     preserveContextArticle: (
         article: Article,
@@ -147,12 +143,6 @@ export function useArticleQueue({
         useState(readingMode);
     const [loadedReaderRoute, setLoadedReaderRoute] =
         useState<ReaderRoute | null>(null);
-    const [activeArticleId, setActiveArticleId] = useState<number | null>(
-        route.routedArticleId,
-    );
-    const [expandedKeyboardTargetId, setExpandedKeyboardTargetId] = useState<
-        number | null
-    >(route.routedArticleId);
     const [queryRevision, setQueryRevision] = useState(0);
     const fullContentLoadedIds = useRef(new Set<number>());
     const openingArticleIds = useRef(new Set<number>());
@@ -282,9 +272,6 @@ export function useArticleQueue({
     ]);
 
     useLayoutEffect(() => {
-        if (route.routedArticleId !== null) {
-            setActiveArticleId(route.routedArticleId);
-        }
         const returning =
             previousRouteKind.current === "article" &&
             route.route.kind === "reader";
@@ -293,8 +280,6 @@ export function useArticleQueue({
             return;
         }
         setListAnchor({ phase: "unanchored" });
-        setActiveArticleId(null);
-        setExpandedKeyboardTargetId(null);
         if (grouped) {
             // The open article may have been outside its feed's latest pair.
             applied.current = null;
@@ -307,13 +292,7 @@ export function useArticleQueue({
                     articleMatchesState(article, route.readerRoute.state),
             ),
         );
-    }, [
-        route.route.kind,
-        route.routedArticleId,
-        route.readerRoute.state,
-        grouped,
-        setArticles,
-    ]);
+    }, [route.route.kind, route.readerRoute.state, grouped, setArticles]);
 
     useLayoutEffect(() => {
         if (!pages.data || route.view !== "reader" || changingCounters) {
@@ -394,12 +373,13 @@ export function useArticleQueue({
                   if (delivered.has(article.id) || index > refreshedThrough) {
                       return true;
                   }
-                  if (route.readerRoute.state === "hidden") {
-                      return article.id === route.routedArticleId;
-                  }
                   return (
-                      article.id === activeArticleId ||
-                      !articleMatchesState(article, route.readerRoute.state)
+                      article.id === route.routedArticleId ||
+                      (route.readerRoute.state !== "hidden" &&
+                          !articleMatchesState(
+                              article,
+                              route.readerRoute.state,
+                          ))
                   );
               })
             : current;
@@ -442,7 +422,6 @@ export function useArticleQueue({
             next
                 .filter(
                     (article) =>
-                        readingMode === "expanded" ||
                         prepared.get(article.id)?.contentRevision ===
                             article.contentRevision ||
                         (article.id === detail.data?.id &&
@@ -460,22 +439,8 @@ export function useArticleQueue({
         setArticles(next);
         setLoadedReaderRoute(route.readerRoute);
         setDisplayedReadingMode(readingMode);
-        // A refresh can finish while the route still points to the previous article.
-        // Only navigation selects an article in the open reader.
-        if (route.routedArticleId === null) {
-            setActiveArticleId((id) =>
-                sameQueue && next.some((article) => article.id === id)
-                    ? id
-                    : null,
-            );
-        }
         if (!sameQueue) {
             setQueryRevision((revision) => revision + 1);
-            setExpandedKeyboardTargetId(
-                returnTarget && readingMode === "expanded"
-                    ? returnTarget.article.id
-                    : null,
-            );
         }
         if (returnTarget) {
             contextReturn.current = null;
@@ -487,7 +452,6 @@ export function useArticleQueue({
         pages.isStale,
         refetchPages,
         reconciliationRevision,
-        activeArticleId,
         anchor,
         grouped,
         requestKey,
@@ -654,17 +618,14 @@ export function useArticleQueue({
         },
         [acceptDetail, setArticles],
     );
-    const selectArticle = useCallback((id: number, keyboardTarget = false) => {
-        setActiveArticleId(id);
-        setExpandedKeyboardTargetId(keyboardTarget ? id : null);
-    }, []);
     const activeArticleIndex = useMemo(
-        () => articles.findIndex((article) => article.id === activeArticleId),
-        [articles, activeArticleId],
+        () =>
+            articles.findIndex(
+                (article) => article.id === route.routedArticleId,
+            ),
+        [articles, route.routedArticleId],
     );
-    const articleReady =
-        route.routedArticleId !== null &&
-        articles.some((article) => article.id === route.routedArticleId);
+    const articleReady = activeArticleIndex >= 0;
     const loading =
         route.routedArticleId !== null
             ? !articleReady && detail.isPending
@@ -697,18 +658,14 @@ export function useArticleQueue({
             pages.isFetchingNextPage || (articleReady && pages.isPending),
         error,
         nextCursor: pages.data?.pages.at(-1)?.nextCursor ?? null,
-        activeArticleId,
         activeArticle: articles[activeArticleIndex] ?? null,
         activeArticleIndex,
-        expandedKeyboardTargetId,
         queryRevision,
         fullContentLoadedIds,
         openingArticleIds,
         loadArticles,
         refreshQueue,
         loadOlderArticles,
-        selectArticle,
-        clearKeyboardTarget: () => setExpandedKeyboardTargetId(null),
         mergeArticle,
         preserveContextArticle: (article, index, returnRoute) => {
             contextReturn.current = { article, index, route: returnRoute };

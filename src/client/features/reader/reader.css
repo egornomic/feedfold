@@ -1,6 +1,5 @@
 /* Reading surfaces */
 .reading-workspace {
-    display: grid;
     min-width: 0;
     min-height: 0;
     flex: 1;
@@ -13,17 +12,8 @@
     );
 }
 
-.reading-workspace.mode-list {
-    display: block;
-}
-
-.reading-workspace.mode-expanded {
-    display: block;
-    background: var(--bg);
-    overflow: hidden;
-}
-
 .article-list {
+    container-type: size;
     width: 100%;
     height: 100%;
     min-width: 0;
@@ -34,21 +24,11 @@
     background: var(--bg);
 }
 
-:where(.mode-list) .reader-pane {
+:where(.reading-workspace.is-reading-article) .article-list {
     display: none;
 }
 
-:where(.mode-list.is-reading-article) .article-list {
-    display: none;
-}
-
-:where(.mode-list.is-reading-article) .reader-pane {
-    display: flex;
-    height: 100%;
-    flex-direction: column;
-}
-
-:where(.mode-list.is-reading-article) .reader-back-button {
+.reader-back-button {
     display: inline-flex;
     min-width: var(--control-size);
     min-height: var(--control-size);
@@ -87,12 +67,7 @@
     list-style: none;
 }
 
-.article-list,
-.expanded-stream {
-    container-type: size;
-}
-
-:is(.article-list, .expanded-stream):focus-visible {
+.article-list:focus-visible {
     /* biome-ignore lint/complexity/noImportantStyles: Virtuoso sets outline: none inline. */
     outline: 2px solid var(--accent) !important;
     outline-offset: -2px;
@@ -112,10 +87,6 @@
     height: var(--space-16);
 }
 
-.expanded-stream .virtual-article-header {
-    height: var(--space-24);
-}
-
 .virtual-article-row {
     display: flow-root;
     list-style: none;
@@ -131,10 +102,6 @@
     transition:
         background-color var(--duration-surface) ease,
         transform var(--duration-fast) var(--ease-out);
-}
-
-.article-list-item.is-active {
-    background: rgb(from var(--accent) r g b / 14%);
 }
 
 .article-open-button {
@@ -362,7 +329,6 @@ img.article-card-image[data-status="loaded"] {
 
     .article-list-item:hover .article-card-state-actions,
     .article-list-item:focus-within .article-card-state-actions,
-    .article-list-item.is-active .article-card-state-actions,
     .article-card-state-actions:has(.is-saved) {
         opacity: 1;
     }
@@ -388,15 +354,14 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .reader-pane {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
     background: var(--bg);
     touch-action: pan-y pinch-zoom;
-}
-
-.article-swipe-layer {
-    background: var(--bg);
 }
 
 .article-swipe-stage {
@@ -406,13 +371,13 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .article-swipe-layer {
+    background: var(--bg);
     width: 100%;
     height: 100%;
     min-height: 0;
     overflow-x: clip;
     overflow-y: auto;
-    overscroll-behavior-x: contain;
-    overscroll-behavior-y: contain;
+    overscroll-behavior: contain;
     touch-action: pan-y pinch-zoom;
 }
 
@@ -434,13 +399,11 @@ img.article-card-image[data-status="loaded"] {
 }
 
 .reader-toolbar,
-.reader-action-bar,
-.expanded-actions {
+.reader-action-bar {
     --control-size: max(36px, var(--control-target-min));
 }
 
-.reader-action-bar,
-.expanded-actions {
+.reader-action-bar {
     position: sticky;
     top: 0;
     z-index: 3;
@@ -468,12 +431,13 @@ img.article-card-image[data-status="loaded"] {
 
 .article-actions {
     display: flex;
+    min-width: 0;
+    min-height: 44px;
+    flex: 1;
     flex-wrap: wrap;
-    min-height: 48px;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-4) var(--space-12);
-    overflow: visible;
+    padding: var(--space-4) 0;
 }
 
 .article-actions button {
@@ -495,14 +459,6 @@ img.article-card-image[data-status="loaded"] {
 
 .article-actions .article-more-action {
     display: none;
-}
-
-:where(.reader-action-row) .article-actions {
-    min-width: 0;
-    min-height: 44px;
-    flex: 1;
-    padding: var(--space-4) 0;
-    overflow: visible;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -584,12 +540,11 @@ img.article-card-image[data-status="loaded"] {
     background: rgb(from var(--text) r g b / 14%);
 }
 
-:where(.reader-action-bar, .expanded-actions, .reader-toolbar) [data-tooltip] {
+:where(.reader-action-bar, .reader-toolbar) [data-tooltip] {
     position: relative;
 }
 
-:where(.reader-action-bar, .expanded-actions, .reader-toolbar)
-    [data-tooltip]::after {
+:where(.reader-action-bar, .reader-toolbar) [data-tooltip]::after {
     --tooltip-x: -50%;
 
     position: absolute;
@@ -618,7 +573,7 @@ img.article-card-image[data-status="loaded"] {
     text-wrap: balance;
 }
 
-:where(.reader-action-bar, .expanded-actions, .reader-toolbar)
+:where(.reader-action-bar, .reader-toolbar)
     [data-tooltip]:focus-visible::after {
     visibility: visible;
     opacity: 1;
@@ -627,8 +582,7 @@ img.article-card-image[data-status="loaded"] {
 }
 
 @media (hover: hover) and (pointer: fine) {
-    :where(.reader-action-bar, .expanded-actions, .reader-toolbar)
-        [data-tooltip]:hover::after {
+    :where(.reader-action-bar, .reader-toolbar) [data-tooltip]:hover::after {
         visibility: visible;
         opacity: 1;
         transform: translate(var(--tooltip-x), 0);
@@ -636,7 +590,7 @@ img.article-card-image[data-status="loaded"] {
     }
 }
 
-:where(.reader-action-bar, .expanded-actions, .reader-toolbar)
+:where(.reader-action-bar, .reader-toolbar)
     [data-tooltip][aria-expanded="true"]::after {
     visibility: hidden;
     opacity: 0;
@@ -670,16 +624,12 @@ img.article-card-image[data-status="loaded"] {
 .article-document {
     width: min(100%, var(--reader-width));
     margin-inline: auto;
-    padding: var(--space-48) var(--reader-gutter) var(--space-96);
+    padding: var(--space-32) var(--reader-gutter) var(--space-96);
 }
 
 .article-document-flow {
     position: relative;
     isolation: isolate;
-}
-
-.mode-list.is-reading-article .article-document {
-    padding-top: var(--space-32);
 }
 
 .article-selection-menu {
@@ -1279,23 +1229,6 @@ img.article-card-image[data-status="loaded"] {
 
 .article-media-swipe-surface {
     display: none;
-}
-
-.article-media-play {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    border: 0;
-    background: transparent;
-    color: white;
-    touch-action: pan-y pinch-zoom;
-}
-
-.article-media-play svg {
-    padding: var(--space-12);
-    border-radius: 50%;
-    background: rgb(0 0 0 / 75%);
 }
 
 .telegram-media-state {
@@ -2182,79 +2115,6 @@ img[data-image-lightbox-trigger],
 
 .extraction-failed .secondary-button {
     margin-top: var(--space-12);
-}
-
-.reader-placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: var(--space-8);
-    color: var(--muted);
-}
-
-.expanded-stream {
-    width: 100%;
-    height: 100%;
-    overscroll-behavior: contain;
-    overflow-anchor: none;
-    background: transparent;
-}
-
-.expanded-stream [data-viewport-type] {
-    padding: 0 var(--space-16);
-}
-
-.expanded-stream [data-testid="virtuoso-item-list"] {
-    max-width: var(--reader-width);
-    margin-inline: auto;
-}
-
-.expanded-stream .virtual-article-row {
-    padding-bottom: var(--space-24);
-}
-
-.skeleton-stream {
-    max-width: calc(var(--reader-width) + var(--space-32));
-    margin-inline: auto;
-    padding: var(--space-24) var(--space-16) var(--space-96);
-}
-
-.skeleton-stream .expanded-article + .expanded-article {
-    margin-top: var(--space-24);
-}
-
-.expanded-article {
-    border: var(--rule);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-}
-
-.expanded-article.is-read:not(.is-active) .article-header h2 {
-    color: var(--muted);
-}
-
-.expanded-actions {
-    top: 0;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background: var(--surface);
-}
-
-.expanded-actions .article-actions .action-divider {
-    display: none;
-}
-
-.expanded-actions .read-state-action {
-    margin-left: var(--space-4);
-}
-
-.expanded-article .article-document {
-    padding-top: var(--space-32);
-    padding-bottom: var(--space-40);
-}
-
-.expanded-article .article-header :is(h2, .skeleton-title) {
-    font-size: var(--story-title-size);
 }
 
 /* Grouped headlines share the magazine list's reading and scroll behavior. */

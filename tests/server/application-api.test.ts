@@ -314,16 +314,18 @@ describe("local application API", () => {
         search: "story",
         limit: 1,
       } as const;
-      const firstPage = await client.articles({ ...query, includeContent: true });
+      const firstPage = await client.articles(query);
       const article = firstPage.articles[0];
       assert.isDefined(article);
       expect(article).toMatchObject({ title: "Contract story", isRead: false, isSaved: false });
-      expect(article.feedContentHtml).toBe("<p>Contract story content.</p>");
+      expect(article.feedContentHtml).toBeNull();
+      expect((await client.article(article.id)).feedContentHtml).toBe(
+        "<p>Contract story content.</p>",
+      );
       assert.isNotNull(firstPage.nextCursor);
       const nextPage = await client.articles({
         ...query,
         cursor: firstPage.nextCursor,
-        includeContent: false,
       });
       expect(nextPage.articles.map(({ title }) => title)).toEqual(["Second story"]);
       expect(nextPage.articles[0]?.feedContentHtml).toBeNull();

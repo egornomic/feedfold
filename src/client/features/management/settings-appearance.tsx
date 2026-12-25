@@ -179,8 +179,7 @@ export function AppearanceSettingsSection() {
                         </button>
                     </div>
                     <p className="article-size-preview">
-                        This is how text looks when you open an article or read
-                        in Expanded view.
+                        This is how text looks when you open an article.
                     </p>
                 </div>
             </SettingsSection>

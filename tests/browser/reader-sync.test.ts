@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
+  backlog,
   browser,
   context,
   database,
@@ -259,13 +260,12 @@ describe("reader state across devices and tabs", () => {
       await device.request.delete(`/api/rules/${hide.id}`);
       await reason.waitFor({ state: "detached" });
       await post.waitFor();
-      await page.getByRole("button", { name: "Expanded view" }).click();
-      const expanded = page.locator(".expanded-article");
-      await expanded.locator("summary").click();
-      await expanded.getByText(/Title contains “0000” OR Title contains “0002”/).waitFor();
+      await post.click();
+      await active.locator("summary").click();
+      await active.getByText(/Title contains “0000” OR Title contains “0002”/).waitFor();
+      await page.getByRole("button", { name: "Back to articles" }).click();
       await device.request.delete(`/api/rules/${(await added.json()).id}`);
       await page.getByRole("heading", { name: "No hidden articles" }).waitFor();
-      await page.getByRole("button", { name: "Magazine view" }).click();
       await page.getByRole("button", { name: "Back to rules" }).click();
       await page.getByRole("button", { name: "Add rule", exact: true }).waitFor();
       await page.getByText(feed.title, { exact: true }).click();
@@ -748,7 +748,7 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
-  it.each(["expanded", "magazine"] as const)(
+  it.each(["grouped", "magazine"] as const)(
     "shows a corrected headline and body in place in %s",
     async (mode) => {
       const sample = seedReaderBacklog(database, `Corrections in ${mode}`, 4);
@@ -757,9 +757,7 @@ describe("reader state across devices and tabs", () => {
       const page = await open(mode);
       try {
         await page.goto(`${origin}feeds/${sample.feed.id}/all`);
-        const titles = page.locator(
-          mode === "magazine" ? ".article-list-title" : ".expanded-article h2",
-        );
+        const titles = page.locator(".article-list-title");
         await titles.nth(1).filter({ hasText: original.title }).waitFor();
         const title = "Correction from the publisher";
         database.feeds.updateFeed(1, sample.feed.id, { paused: false });
@@ -774,9 +772,7 @@ describe("reader state across devices and tabs", () => {
         database.feeds.updateFeed(1, sample.feed.id, { paused: true });
         await page.evaluate(() => window.dispatchEvent(new Event("online")));
         await titles.nth(1).filter({ hasText: title }).waitFor();
-        if (mode === "magazine") {
-          await page.getByRole("button", { name: `Open ${title}`, exact: true }).click();
-        }
+        await page.getByRole("button", { name: `Open ${title}`, exact: true }).click();
         await page.getByText("Updated story.", { exact: true }).first().waitFor();
       } finally {
         await page.close();
@@ -919,18 +915,53 @@ describe("reader state across devices and tabs", () => {
       await settings.getByRole("button", { name: chosen, exact: true }).click();
       await expect.poll(() => theme(reader)).toBe(chosen.toLowerCase());
 
-      await reader.getByRole("button", { name: "Expanded view", exact: true }).click();
+      await reader.getByRole("button", { name: "Grouped view", exact: true }).click();
       await expect.poll(() => theme(settings)).toBe(chosen.toLowerCase());
       const next = await openFeed(context, sample.feed.id);
       try {
         expect(await theme(next)).toBe(chosen.toLowerCase());
-        await next.locator(".reading-workspace.mode-expanded").waitFor();
+        await next.locator(".reading-workspace.mode-grouped").waitFor();
       } finally {
         await next.close();
       }
     } finally {
       await settings.close();
       await reader.close();
+    }
+  });
+
+  it("moves an existing Expanded account to Magazine and keeps its list filters", async () => {
+    const device = await otherDevice();
+    const page = await openFeed(device, backlog.feed.id);
+    try {
+      const prefix = await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((key) => key.endsWith("-show-unread-counts"));
+        if (!key) throw new Error("Missing account preferences");
+        const prefix = key.slice(0, -"show-unread-counts".length);
+        localStorage.setItem(`${prefix}reading-mode`, "expanded");
+        localStorage.setItem(`${prefix}article-filter-expanded`, "unread");
+        localStorage.setItem(`${prefix}article-filter-magazine`, "all");
+        localStorage.setItem(`${prefix}article-filter-grouped`, "unread");
+        return prefix;
+      });
+      await page.goto(origin);
+      await page.getByRole("button", { name: "Magazine view", pressed: true }).waitFor();
+      await page.getByRole("button", { name: "All articles", pressed: true }).waitFor();
+      expect(
+        await page.evaluate(
+          (prefix) => [
+            localStorage.getItem(`${prefix}reading-mode`),
+            localStorage.getItem(`${prefix}article-filter-expanded`),
+          ],
+          prefix,
+        ),
+      ).toEqual(["magazine", null]);
+      await page.keyboard.press("2");
+      await page.getByRole("button", { name: /Unread/, pressed: true }).waitFor();
+      await page.reload();
+      await page.getByRole("button", { name: "Grouped view", pressed: true }).waitFor();
+    } finally {
+      await device.close();
     }
   });
 

@@ -12,7 +12,6 @@ import type {
     Article,
     ArticleAiSummary,
     BootstrapData,
-    ReadingMode,
 } from "../../../shared/types";
 import { xVideoPostIds } from "../../../shared/x";
 import { ApiError, api, errorMessage } from "../../api/api";
@@ -51,7 +50,6 @@ interface ArticleEnrichmentOptions {
     queue: ArticleQueueController;
     route: AppRouteController;
     dataResource: ReaderData;
-    readingMode: ReadingMode;
     showToast: (message: string) => void;
 }
 
@@ -115,7 +113,6 @@ export function useArticleEnrichment({
     queue,
     route,
     dataResource,
-    readingMode,
     showToast,
 }: ArticleEnrichmentOptions) {
     const client = useQueryClient();
@@ -140,7 +137,20 @@ export function useArticleEnrichment({
     const [articleContentErrors, setArticleContentErrors] = useState<
         Map<number, string>
     >(() => new Map());
-    const fullContentVisibleIdsRef = useRef(new Set<number>());
+    const fullContentVisibleIdsRef = useRef(fullContentVisibleIds);
+    const setFullContentVisible = useCallback(
+        (id: number, visible: boolean) => {
+            const next = new Set(fullContentVisibleIdsRef.current);
+            if (visible) {
+                next.add(id);
+            } else {
+                next.delete(id);
+            }
+            fullContentVisibleIdsRef.current = next;
+            setFullContentVisibleIds(next);
+        },
+        [],
+    );
     const invalidate = useCallback(
         (
             ...scope: ["summary", (string | null)?] | ["translation", number?]
@@ -171,7 +181,7 @@ export function useArticleEnrichment({
         fullContentVisibleIdsRef.current = visible;
         setArticleContentErrors(new Map());
         invalidate("translation");
-        setFullContentVisibleIds(new Set(visible));
+        setFullContentVisibleIds(visible);
         setArticleTranslationStates(new Map());
     }, [
         invalidate,
@@ -285,7 +295,7 @@ export function useArticleEnrichment({
     );
 
     useEffect(() => {
-        if (readingMode === "expanded" || queue.loading) {
+        if (queue.loading) {
             return;
         }
         if (
@@ -308,7 +318,7 @@ export function useArticleEnrichment({
         )) {
             void loadFullArticle(article);
         }
-    }, [loadFullArticle, queue, readingMode]);
+    }, [loadFullArticle, queue]);
 
     const mergeExtractedArticle = useCallback(
         (extracted: Article) => {
@@ -338,15 +348,6 @@ export function useArticleEnrichment({
         }
     }, [extraction.data, fullContentVisibleIds, mergeExtractedArticle]);
 
-    useEffect(() => {
-        if (
-            route.routedArticleId !== null &&
-            queue.activeArticle?.id === route.routedArticleId
-        ) {
-            void loadFullArticle(queue.activeArticle);
-        }
-    }, [loadFullArticle, queue.activeArticle, route.routedArticleId]);
-
     const toggleFullContent = useCallback(
         async (article: Article) => {
             if (!article.url || article.media) {
@@ -361,20 +362,8 @@ export function useArticleEnrichment({
             }
             invalidate("translation", article.id);
             updateArticleTranslationState(article, showOriginal);
-            if (action === "hide") {
-                fullContentVisibleIdsRef.current.delete(article.id);
-                setFullContentVisibleIds((current) => {
-                    const next = new Set(current);
-                    next.delete(article.id);
-                    return next;
-                });
-                return;
-            }
-            fullContentVisibleIdsRef.current.add(article.id);
-            setFullContentVisibleIds((current) =>
-                new Set(current).add(article.id),
-            );
-            if (action === "show") {
+            setFullContentVisible(article.id, action !== "hide");
+            if (action !== "load") {
                 return;
             }
             try {
@@ -382,12 +371,7 @@ export function useArticleEnrichment({
                     await mutateRequest(() => api.loadFullContent(article.id)),
                 );
             } catch (caught) {
-                fullContentVisibleIdsRef.current.delete(article.id);
-                setFullContentVisibleIds((current) => {
-                    const next = new Set(current);
-                    next.delete(article.id);
-                    return next;
-                });
+                setFullContentVisible(article.id, false);
                 showToast(
                     `Could not load the full article: ${errorMessage(caught)}`,
                 );
@@ -398,6 +382,7 @@ export function useArticleEnrichment({
             invalidate,
             loadFullArticle,
             mergeExtractedArticle,
+            setFullContentVisible,
             mutateRequest,
             updateArticleTranslationState,
             showToast,
@@ -701,13 +686,17 @@ export function useArticleEnrichment({
     );
 
     return {
-        articleContentErrors,
+        contentError: queue.activeArticle
+            ? (articleContentErrors.get(queue.activeArticle.id) ?? null)
+            : null,
         loadFullArticle,
         retryArticleContent: (article: Article) =>
             void loadFullArticle(article, true),
-        fullContentVisibleIds,
-        summaryFor,
-        translationFor,
+        fullContentVisible:
+            queue.activeArticle !== null &&
+            fullContentVisibleIds.has(queue.activeArticle.id),
+        summaryState: summaryFor(queue.activeArticle),
+        translationState: translationFor(queue.activeArticle),
         toggleFullContent,
         toggleArticleSummary,
         runArticleSummaryPrompt,

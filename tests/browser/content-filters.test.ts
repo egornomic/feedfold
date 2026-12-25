@@ -3,7 +3,7 @@ import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { database, open, origin } from "./reader-browser-fixture.js";
 
 describe("reader content filters", () => {
-  it("previews and hides a repeated section from a selection in both reader views", async () => {
+  it("previews and hides a repeated section from a selection across consecutive articles", async () => {
     const { feed } = seedReaderBacklog(database, "Regional news", 2);
     const appeal =
       '<div><h3>Support our work</h3><div><img src="/delayed-image.svg" width="100" height="75" alt="Donate"><div>Readers fund our editorial team.</div></div></div>';
@@ -54,19 +54,23 @@ describe("reader content filters", () => {
       await page.getByText("Full report.").waitFor();
       expect(await paragraph.count()).toBe(0);
       await page.goto(`${origin}feeds/${feed.id}/all`);
-      await page.getByRole("button", { name: "Expanded view", exact: true }).click();
-      await expect.poll(() => original.count()).toBe(2);
-      expect(await paragraph.count()).toBe(0);
-      await original.first().click();
+      await page.locator(".article-open-button").first().click();
+      await original.click();
       await paragraph.waitFor();
-      expect(await original.count()).toBe(1);
+      await page.keyboard.press("j");
+      await original.waitFor();
+      expect(await paragraph.count()).toBe(0);
       await page.getByRole("button", { name: /^Rules/ }).click();
       await page.getByRole("switch", { name: /Enable Filter: our editorial team/ }).click();
       await expect
         .poll(() => database.rules.listRules(1).find((r) => r.feedId === feed.id)?.enabled)
         .toBe(false);
       await page.goto(`${origin}feeds/${feed.id}/all`);
-      await expect.poll(() => paragraph.count()).toBe(2);
+      await page.locator(".article-open-button").first().click();
+      await paragraph.waitFor();
+      await page.keyboard.press("j");
+      await page.locator(".article-header h2", { hasText: "0001" }).waitFor();
+      await paragraph.waitFor();
     } finally {
       await page.close();
     }
