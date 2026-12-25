@@ -202,12 +202,10 @@ it("switches to another action while the first one is still running", async () =
   }
 }, 30_000);
 
-it("shows the updated summary after switching away from it and back", async () => {
-  const id = 5;
-  const { revision } = database.connection
-    .prepare("SELECT content_revision AS revision FROM articles WHERE id = ?")
-    .get(id) as { revision: number };
-  database.ai.saveArticleAiSummary(1, id, revision, {
+function saveSummary(id: number) {
+  const article = database.articles.getArticle(1, id);
+  if (!article) throw new Error("Missing article");
+  database.ai.saveArticleAiSummary(1, id, article.contentRevision, {
     promptVersion: 1,
     promptId: null,
     sourceKind: "feed",
@@ -216,6 +214,11 @@ it("shows the updated summary after switching away from it and back", async () =
     text: "Saved summary",
     usage: { inputTokens: 1, outputTokens: 1 },
   });
+}
+
+it("shows the updated summary after switching away from it and back", async () => {
+  const id = 5;
+  saveSummary(id);
   const page = await openArticle(id - 1);
   try {
     await runAction(page, "Summarize");
@@ -301,3 +304,56 @@ it("keeps the result for the full article when the feed summary arrives last", a
     await page.close();
   }
 }, 30_000);
+
+it.each(["finished", "pending"])(
+  "uses the new prompt for the next story when its download was %s at the time of the edit",
+  async (download) => {
+    const id = download === "finished" ? 9 : 10;
+    const previous = database.settings.getSettings(1).summaryPrompt;
+    saveSummary(id);
+    const held = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const endpoint = `/api/articles/${id}`;
+    if (download === "pending") {
+      await context.route(
+        `**${endpoint}`,
+        async (route) => {
+          const response = await route.fetch();
+          held.resolve();
+          await release.promise;
+          await route.fulfill({ response });
+        },
+        { times: 1 },
+      );
+    }
+    const ready =
+      download === "pending"
+        ? held.promise
+        : context.waitForEvent("requestfinished", (request) => request.url().endsWith(endpoint));
+    const page = await openArticle(id - 2);
+    try {
+      await ready;
+      await page.keyboard.press("g");
+      await page.keyboard.press(",");
+      await page.getByRole("tab", { name: "AI", exact: true }).click();
+      await page.getByRole("button", { name: "Edit defaults" }).click();
+      await page.locator("#ai-summary-prompt").fill("Revised");
+      await page.getByRole("button", { name: "Save prompts" }).click();
+      await page.getByText("Default AI prompts saved").waitFor();
+      release.resolve();
+      await page.goBack();
+      if (!new URL(page.url()).pathname.includes("/articles/")) await page.goBack();
+      await page.locator(".article-swipe-layer.is-active h2").waitFor();
+      await page.keyboard.press("j");
+      await page.waitForURL(`**/articles/${id}`);
+      await runAction(page, "Summarize");
+      await panel(page).getByText("Revised result").waitFor();
+      expect(database.articles.getArticle(1, id)?.aiSummary?.text).toBe("Revised result");
+    } finally {
+      release.resolve();
+      await page.close();
+      database.settings.updateSettings(1, { summaryPrompt: previous });
+    }
+  },
+  30_000,
+);

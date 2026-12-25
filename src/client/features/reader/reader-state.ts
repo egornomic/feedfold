@@ -256,20 +256,6 @@ export function articleSettingsInvalidation(
     };
 }
 
-export function invalidateArticleSummaries(
-    articles: Article[],
-    promptIds: ReadonlySet<string | null>,
-): Article[] {
-    if (promptIds.size === 0) {
-        return articles;
-    }
-    return articles.map((article) =>
-        article.aiSummary && promptIds.has(article.aiSummary.promptId)
-            ? { ...article, aiSummary: null }
-            : article,
-    );
-}
-
 export interface ArticleCountChange {
     article: Pick<Article, "feedId" | "folderId">;
     unreadDelta: number;

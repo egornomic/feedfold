@@ -136,6 +136,49 @@ export function updateCachedArticleStates(
         }
         return { ...article, ...change };
     };
+    updateCachedArticles(client, update, changes.keys());
+}
+
+export function invalidateArticleSummaries(
+    client: QueryClient,
+    promptIds: ReadonlySet<string | null>,
+) {
+    if (!promptIds.size) {
+        return;
+    }
+    // A detail or list download started before the edit may still contain
+    // a saved summary that the server just discarded.
+    const downloads = client.getQueryCache().findAll({
+        queryKey: readerKeys.all,
+        predicate: ({ queryKey }) =>
+            queryKey[1] === "article" || queryKey[1] === "articles",
+    });
+    const pending = downloads.filter(
+        (query) => query.state.fetchStatus === "fetching",
+    );
+    for (const { queryKey } of pending) {
+        void client.cancelQueries({ queryKey, exact: true });
+    }
+    updateCachedArticles(
+        client,
+        (article) =>
+            article.aiSummary && promptIds.has(article.aiSummary.promptId)
+                ? { ...article, aiSummary: null }
+                : article,
+        downloads.flatMap(({ queryKey }) =>
+            queryKey[1] === "article" ? [queryKey[2] as number] : [],
+        ),
+    );
+    for (const { queryKey } of pending) {
+        void client.invalidateQueries({ queryKey, exact: true });
+    }
+}
+
+function updateCachedArticles(
+    client: QueryClient,
+    update: (article: Article) => Article,
+    detailIds: Iterable<number>,
+) {
     const updateArticles = (articles: Article[]) => {
         const next = articles.map(update);
         return next.some((article, index) => article !== articles[index])
@@ -163,7 +206,7 @@ export function updateCachedArticleStates(
             client.setQueryData(key, { ...data, pages });
         }
     }
-    for (const id of changes.keys()) {
+    for (const id of detailIds) {
         const article = client.getQueryData<Article>(readerKeys.article(id));
         if (!article) {
             continue;

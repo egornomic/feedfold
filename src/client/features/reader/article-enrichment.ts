@@ -19,6 +19,7 @@ import { ApiError, api, errorMessage } from "../../api/api";
 import {
     articleQuery,
     counterMutationKey,
+    invalidateArticleSummaries,
     readerKeys,
     telegramArticleMediaQuery,
     xArticleMediaQuery,
@@ -43,10 +44,7 @@ import {
 } from "./article/article-content";
 import type { ArticleQueueController } from "./article-queue";
 import type { ReaderData } from "./reader-data";
-import {
-    articleSettingsInvalidation,
-    invalidateArticleSummaries,
-} from "./reader-state";
+import { articleSettingsInvalidation } from "./reader-state";
 
 interface ArticleEnrichmentOptions {
     bootstrap: BootstrapData | null;
@@ -672,18 +670,13 @@ export function useArticleEnrichment({
                         ),
                     ),
             );
-            queue.setArticles((current) =>
-                invalidateArticleSummaries(
-                    current,
-                    invalidatedSummaryPromptIds,
-                ),
-            );
+            invalidateArticleSummaries(client, invalidatedSummaryPromptIds);
         }
     }, [
         bootstrap?.settings,
         invalidate,
         queue.loadArticles,
-        queue.setArticles,
+        client,
         setArticleSummaryStates,
         setArticleTranslationStates,
     ]);
