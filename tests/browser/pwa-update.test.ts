@@ -9,7 +9,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import { launchBrowser } from "./diagnostics.js";
+import { expectPageErrors, launchBrowser } from "./diagnostics.js";
 
 // Re-create the old client contract and its shared React root, without changing the live API.
 const legacyEntry = `
@@ -163,14 +163,14 @@ describe("release recovery against the current API", () => {
     await deploy("legacy");
     const context = await returningBrowser();
     const page = await context.newPage();
+    const crash = "Cannot read properties of undefined (reading 'toLocaleString')";
+    expectPageErrors(crash, crash, crash);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     try {
       await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
       await controlled(page);
-      await expect
-        .poll(() => errors)
-        .toContain("Cannot read properties of undefined (reading 'toLocaleString')");
+      await expect.poll(() => errors).toContain(crash);
       expect(await page.locator("#root").textContent()).toBe("");
       expect(await page.getByRole("button", { name: "Update" }).count()).toBe(0);
       const cachedScript = await page.locator('script[type="module"]').getAttribute("src");

@@ -77,7 +77,6 @@ async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
   const feed: Feed = await response.json();
   const page = await context.newPage();
   page.setDefaultTimeout(5_000);
-  page.on("pageerror", (error) => console.error(error.message));
   await page.goto(surface === "sidebar" ? "/articles/unread" : "/feeds");
   if (surface === "folders") {
     await page.getByRole("tab", { name: /^Folders/ }).click();
