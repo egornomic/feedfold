@@ -287,7 +287,7 @@ export class AuthService {
         );
     }
 
-    consumeAuthRequest(ip: string): number | null {
+    limitRequestsByIp(ip: string): number | null {
         return this.consumeLimit("auth-ip", ip, this.rateLimits.requestsPerIp);
     }
 

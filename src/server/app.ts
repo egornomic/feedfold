@@ -185,7 +185,7 @@ export async function createApp(
         if (path.startsWith("/api/auth/") && path !== "/api/auth/logout") {
             const blocked = limited(
                 reply,
-                services.authService.consumeAuthRequest(request.ip),
+                services.authService.limitRequestsByIp(request.ip),
             );
             if (blocked) {
                 return blocked;
