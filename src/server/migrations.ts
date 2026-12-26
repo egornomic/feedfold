@@ -2078,37 +2078,18 @@ const migrations: Migration[] = [
             // existing reader history where two mirrors delivered the same post.
             const sources = `SELECT id FROM feed_sources
                 WHERE source_kind = 'published' AND feed_url LIKE 'https://x.com/%'`;
-            const articles = database.prepare<[], { id: number; url: string }>(
-                `SELECT id, url FROM articles WHERE source_id IN (${sources})
-                 AND external_id LIKE '%/status/%'`,
+            database.function("x_post_id", xPostId);
+            database.function("x_mirror_post_id", (url: string) =>
+                xPostId(xContentUrl(url, url)),
             );
-            const update = database.prepare(
-                "UPDATE OR IGNORE articles SET external_id = ? WHERE id = ?",
-            );
-            for (const { id, url } of articles.all()) {
-                const postId = xPostId(url);
-                if (postId) {
-                    update.run(postId, id);
-                }
-            }
-            const ignored = database.prepare<
-                [],
-                { feedId: number; url: string }
-            >(
-                `SELECT feed_id AS feedId, external_id AS url FROM ignored_feed_articles
-                 WHERE feed_id IN (SELECT id FROM feeds WHERE source_id IN (${sources}))
-                   AND external_id LIKE '%/status/%'`,
-            );
-            const updateIgnored = database.prepare(
-                `UPDATE OR IGNORE ignored_feed_articles SET external_id = ?
-                 WHERE feed_id = ? AND external_id = ?`,
-            );
-            for (const { feedId, url } of ignored.all()) {
-                const postId = xPostId(xContentUrl(url, url));
-                if (postId) {
-                    updateIgnored.run(postId, feedId, url);
-                }
-            }
+            database.exec(`
+                UPDATE OR IGNORE articles SET external_id = x_post_id(url)
+                WHERE source_id IN (${sources}) AND external_id LIKE '%/status/%';
+
+                UPDATE OR IGNORE ignored_feed_articles SET external_id = x_mirror_post_id(external_id)
+                WHERE feed_id IN (SELECT id FROM feeds WHERE source_id IN (${sources}))
+                  AND external_id LIKE '%/status/%';
+            `);
         },
     },
 ];

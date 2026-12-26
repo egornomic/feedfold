@@ -47,7 +47,7 @@ export class FeedIngestionService {
     ): void {
         const { userId, feedId, initialized } = subscription;
         const limit = initialized ? undefined : INITIAL_ARTICLE_LIMIT;
-        const linked = this.content.linkExisting(subscription, sourceId, limit);
+        const linked = this.content.linkExisting(subscription, limit);
         let added: number[] = [];
         try {
             // Roll back only new ownership for the account that ran out of room.
