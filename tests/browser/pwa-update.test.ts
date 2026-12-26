@@ -2,13 +2,14 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import { build, type Plugin } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { launchBrowser } from "./diagnostics.js";
 
 // Re-create the old client contract and its shared React root, without changing the live API.
 const legacyEntry = `
@@ -90,7 +91,7 @@ beforeAll(async () => {
     deployed,
   );
   origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  browser = await chromium.launch({ headless: true });
+  browser = await launchBrowser();
   const account = await browser.newContext({ baseURL: origin });
   const response = await account.request.post("/api/auth/register", {
     data: { username: "release-reader", password: "release-reader-password" },

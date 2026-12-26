@@ -1,19 +1,14 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type Browser,
-  type BrowserContext,
-  chromium,
-  type Locator,
-  type Page,
-} from "playwright-core";
+import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
 import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { BootstrapData, Feed, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
+import { launchBrowser } from "./diagnostics.js";
 import { startBrowserServer } from "./vite-server.js";
 
 type Input = "mouse" | "touch" | "keyboard";
@@ -39,7 +34,7 @@ beforeAll(async () => {
   );
   const apiOrigin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   ({ vite, origin } = await startBrowserServer(directory, apiOrigin));
-  browser = await chromium.launch({ headless: true });
+  browser = await launchBrowser();
 }, 30_000);
 
 afterAll(async () => {

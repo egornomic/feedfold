@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,17 +7,17 @@ import {
   type APIRequestContext,
   type Browser,
   type BrowserContext,
-  chromium,
   type ElectronApplication,
   type Page,
 } from "playwright-core";
 import type { ViteDevServer } from "vite";
-import { afterAll, beforeAll, expect } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { registerFiles } from "../../src/server/static-files.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { launchBrowser } from "./diagnostics.js";
 import { startBrowserServer } from "./vite-server.js";
 
 export const desktopAppPath = process.env.FEEDFOLD_DESKTOP_TEST_APP;
@@ -34,9 +34,12 @@ export let backlog: ReturnType<typeof seedReaderBacklog>;
 export let other: ReturnType<typeof seedReaderBacklog>;
 export const delayedImage = { held: false, release: () => {} };
 
-// Vitest isolates each importing file, giving every group its own API, database, and browser.
-beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "feedfold-virtual-"));
+const viewport = { width: 1280, height: 900 };
+let initialDatabase: Buffer;
+let initialBrowserState: Awaited<ReturnType<BrowserContext["storageState"]>>;
+let apiPort: number;
+
+async function startApi(port: number) {
   database = new AppDatabase(join(directory, "feedfold.db"));
   server = await createTestApp(
     database,
@@ -89,12 +92,18 @@ beforeAll(async () => {
     }
     return payload;
   });
-  const apiOrigin = await server.app.listen({ host: "127.0.0.1", port: 0 });
+  return server.app.listen({ host: "127.0.0.1", port });
+}
+
+beforeAll(async () => {
+  directory = await mkdtemp(join(tmpdir(), "feedfold-virtual-"));
+  const apiOrigin = await startApi(0);
+  apiPort = Number(new URL(apiOrigin).port);
   ({ vite, origin } = await startBrowserServer(directory, apiOrigin, {
     extraRoutes: ["/player", "/tone.wav", "/test-media", "/delayed-image.svg"],
   }));
-  browser = await chromium.launch({ headless: true });
-  context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });
+  browser = await launchBrowser();
+  context = await browser.newContext({ baseURL: origin, viewport });
   // Electron reads the same SQLite database through IPC. Keep the signed-in
   // HTTP client for checking the account's state in both hosts.
   readerApi = context.request;
@@ -131,6 +140,29 @@ beforeAll(async () => {
     await page.close();
   }
   await enableUnreadCounts(context, await desktop?.firstWindow());
+  if (!desktopAppPath) {
+    // Capture the signed-in reader once. Each test can then change feeds and preferences freely.
+    initialDatabase = database.connection.serialize();
+    initialBrowserState = await context.storageState();
+  }
+}, 30_000);
+
+beforeEach(async () => {
+  if (desktopAppPath) return;
+  delayedImage.release();
+  delayedImage.held = false;
+  await context.close();
+  await server.close();
+  database.close();
+  // Keep the Vite proxy and media URLs pointing to the same API.
+  await writeFile(join(directory, "feedfold.db"), initialDatabase);
+  await startApi(apiPort);
+  context = await browser.newContext({
+    baseURL: origin,
+    viewport,
+    storageState: initialBrowserState,
+  });
+  readerApi = context.request;
 }, 30_000);
 
 export async function enableUnreadCounts(device: BrowserContext, window?: Page) {
