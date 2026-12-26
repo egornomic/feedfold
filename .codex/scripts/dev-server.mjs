@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -20,11 +21,9 @@ import { serverIsReady } from "../../scripts/wait-for-server.mjs";
 const devCommand = ["npm", "run", "dev"];
 const startupTimeoutMs = 60_000;
 
-const worktreePath = realpathSync(
-    process.env.CODEX_WORKTREE_PATH ?? process.cwd(),
-);
+const worktreePath = realpathSync(process.cwd());
 const runtimePath = join(worktreePath, ".codex", "runtime");
-const worktreeDatabasePath = join(runtimePath, "feedfold.db");
+const worktreeDatabasePath = join(runtimePath, "codex-demo.db");
 const statePath = join(runtimePath, "dev-server.json");
 const logPath = join(runtimePath, "dev-server.log");
 const operation = process.argv[2] ?? "start";
@@ -250,6 +249,47 @@ async function waitUntilReady(state) {
     throw new Error(`Dev server did not become ready.\n${logTail()}`);
 }
 
+async function verifyReader(readyUrl, fresh) {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage({ baseURL: readyUrl });
+        page.setDefaultTimeout(15_000);
+        await page.goto(readyUrl, { waitUntil: "domcontentloaded" });
+        await page
+            .getByRole("button", { name: "All articles", exact: true })
+            .waitFor();
+        const { user } = await (
+            await page.request.get("/api/auth/session")
+        ).json();
+        assert.equal(user.username, "demo");
+        if (fresh) {
+            await page
+                .getByRole("button", { name: /^Open / })
+                .first()
+                .waitFor();
+            const { counts, feeds, folders } = await (
+                await page.request.get("/api/bootstrap")
+            ).json();
+            const { rules } = await (
+                await page.request.get("/api/rules")
+            ).json();
+            assert(
+                counts.all > counts.unread &&
+                    counts.unread > 0 &&
+                    counts.saved > 0,
+            );
+            assert(feeds.some((feed) => feed.sourceKind === "web"));
+            assert(folders.some((folder) => folder.parentId !== null));
+            assert(rules.some((rule) => rule.matchedCount > 0));
+            console.log("Verified the signed-in demo reader", counts);
+        }
+        await page.request.post("/api/auth/logout");
+    } finally {
+        await browser.close();
+    }
+}
+
 function availablePort() {
     return new Promise((resolve, reject) => {
         const server = createServer();
@@ -291,6 +331,7 @@ async function start() {
             console.log(
                 `Dev server is already running at ${existingState.readyUrl}`,
             );
+            console.log("Temporary examples", existingState.dataUrls);
             return;
         }
         console.log(
@@ -302,22 +343,24 @@ async function start() {
         removeState();
     }
 
-    const envPath = join(worktreePath, ".env");
-    if (existsSync(envPath)) {
-        process.loadEnvFile(envPath);
-    }
     const [apiPort, webPort] = await Promise.all([
         availablePort(),
         availablePort(),
     ]);
     const apiOrigin = `http://127.0.0.1:${apiPort}`;
-    const readyUrl = `http://localhost:${webPort}/`;
+    const readyUrl = `http://localhost:${webPort}/?start`;
     const healthUrl = `${apiOrigin}/health`;
     mkdirSync(runtimePath, { recursive: true });
-    if (!existsSync(worktreeDatabasePath)) {
+    const fresh = !existsSync(worktreeDatabasePath);
+    if (fresh) {
         const seed = spawnSync(
             process.execPath,
-            ["--import", "tsx", ".codex/scripts/seed-database.ts"],
+            [
+                "--import",
+                "tsx",
+                ".codex/scripts/seed-database.ts",
+                worktreeDatabasePath,
+            ],
             {
                 cwd: worktreePath,
                 stdio: "inherit",
@@ -333,6 +376,14 @@ async function start() {
         detached: true,
         env: {
             ...process.env,
+            VITE_FEEDFOLD_CODEX: "true",
+            VITE_FEEDFOLD_DEMO: "false",
+            FEEDFOLD_REGISTRATION_MODE: "invite",
+            FEEDFOLD_MAX_ACCOUNTS: "10",
+            FEEDFOLD_YOUTUBE_SECRETS_FILE: "",
+            FEEDFOLD_YOUTUBE_CLIENT_ID: "",
+            FEEDFOLD_YOUTUBE_CLIENT_SECRET: "",
+            FEEDFOLD_YOUTUBE_TOKEN_KEY: "",
             FEEDFOLD_DEV_API_ORIGIN: apiOrigin,
             FEEDFOLD_PUBLIC_ORIGIN: new URL(readyUrl).origin,
             FEEDFOLD_DEV_PORT: String(webPort),
@@ -354,6 +405,12 @@ async function start() {
         worktreePath,
         command: devCommand,
         readyUrl,
+        dataUrls: Object.fromEntries(
+            ["demo", "empty", "one", "worst", "huge"].map((mode) => [
+                mode,
+                new URL(`/?data=${mode}`, readyUrl).href,
+            ]),
+        ),
         healthUrl,
         databasePath: worktreeDatabasePath,
         status: "starting",
@@ -365,6 +422,7 @@ async function start() {
         state.processStartedAt = processIdentity(child.pid).startedAt;
         writeState(state);
         await waitUntilReady(state);
+        await verifyReader(readyUrl, fresh);
         state.status = "ready";
         writeState(state);
     } catch (error) {
@@ -378,6 +436,7 @@ async function start() {
         throw error;
     }
     console.log(`Dev server is ready at ${readyUrl}`);
+    console.log("Temporary examples", state.dataUrls);
 }
 
 switch (operation) {

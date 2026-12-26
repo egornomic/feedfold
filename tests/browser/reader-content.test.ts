@@ -3,8 +3,8 @@ import { cleanArticleHtml } from "../../src/server/article-html.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
   database,
-  delayedImage,
   desktopAppPath,
+  holdResponse,
   open,
   origin,
   settle,
@@ -19,26 +19,31 @@ function seedArticle(title: string, html: string, url = origin) {
 }
 
 describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
-  it("previews a footnote and follows both links inside the open article", async () => {
+  it("keeps a footnote steady as its image loads and follows both links in the open article", async () => {
     const url = seedArticle(
       "Notes",
       `<p>Before<br>First claim<sup><a href="#fn:1">1</a></sup>.<br>After</p>
       ${"<p>More text.</p>".repeat(50)}
-      <ol><li><p>A <em>useful</em> detail.<img src="/delayed-image.svg" alt=""> <a href="#fnref:1">↩</a></p></li></ol>`,
+      <ol><li><p>A <em>useful</em> detail.<img src="/delayed-image.svg?note" alt=""> <a href="#fnref:1">↩</a></p></li></ol>`,
     );
     const page = await open("magazine");
     try {
+      const photo = holdResponse("/delayed-image.svg?note");
       await page.goto(url);
       const reference = page.getByRole("link", { name: "1", exact: true });
       const preview = page.getByRole("dialog", { name: "Footnote 1" });
       await reference.hover();
       await preview.waitFor();
       expect((await preview.innerText()).trim()).toBe("A useful detail.");
+      expect(await photo.ready).toBe(200);
+      const before = await preview.boundingBox();
+      photo.release();
       await expect
         .poll(() =>
           preview.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth),
         )
         .toBeGreaterThan(0);
+      expect(await preview.boundingBox()).toEqual(before);
       await page.mouse.move(0, 0);
       await preview.waitFor({ state: "hidden" });
       await reference.click();
@@ -578,18 +583,18 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   it("holds the visible paragraph steady when a delayed image above it loads", async () => {
     const url = seedArticle(
       "Delayed illustration",
-      `<img src="/delayed-image.svg" alt="Landscape">${"<p>Continue reading.</p>".repeat(60)}`,
+      `<img src="/delayed-image.svg?illustration" alt="Landscape">${"<p>Continue reading.</p>".repeat(60)}`,
     );
-    delayedImage.held = true;
     const page = await open("magazine");
     try {
+      const photo = holdResponse("/delayed-image.svg?illustration");
       await page.goto(url);
       const paragraph = page.locator(".article-content p").nth(5);
       await paragraph.evaluate((element) => element.scrollIntoView({ block: "start" }));
       await settle(page);
       const before = await paragraph.evaluate((element) => element.getBoundingClientRect().top);
-      delayedImage.release();
-      delayedImage.held = false;
+      expect(await photo.ready).toBe(200);
+      photo.release();
       await expect
         .poll(() =>
           page
@@ -602,8 +607,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       const after = await paragraph.evaluate((element) => element.getBoundingClientRect().top);
       expect(Math.abs(after - before)).toBeLessThan(2);
     } finally {
-      delayedImage.release();
-      delayedImage.held = false;
       await page.close();
     }
   });

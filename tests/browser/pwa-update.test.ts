@@ -2,13 +2,14 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import { build, type Plugin } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { expectPageErrors, launchBrowser } from "./diagnostics.js";
 
 // Re-create the old client contract and its shared React root, without changing the live API.
 const legacyEntry = `
@@ -90,7 +91,7 @@ beforeAll(async () => {
     deployed,
   );
   origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  browser = await chromium.launch({ headless: true });
+  browser = await launchBrowser();
   const account = await browser.newContext({ baseURL: origin });
   const response = await account.request.post("/api/auth/register", {
     data: { username: "release-reader", password: "release-reader-password" },
@@ -162,14 +163,14 @@ describe("release recovery against the current API", () => {
     await deploy("legacy");
     const context = await returningBrowser();
     const page = await context.newPage();
+    const crash = "Cannot read properties of undefined (reading 'toLocaleString')";
+    expectPageErrors(crash, crash, crash);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     try {
       await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
       await controlled(page);
-      await expect
-        .poll(() => errors)
-        .toContain("Cannot read properties of undefined (reading 'toLocaleString')");
+      await expect.poll(() => errors).toContain(crash);
       expect(await page.locator("#root").textContent()).toBe("");
       expect(await page.getByRole("button", { name: "Update" }).count()).toBe(0);
       const cachedScript = await page.locator('script[type="module"]').getAttribute("src");

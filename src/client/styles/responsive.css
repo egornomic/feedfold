@@ -662,6 +662,10 @@
         font-size: var(--story-title-size);
         line-height: var(--leading-heading);
     }
+    #root:has(.reader-action-bar)
+        [data-sonner-toaster][data-y-position="bottom"] {
+        bottom: calc(var(--space-64) + env(safe-area-inset-bottom));
+    }
     .reader-action-bar {
         position: fixed;
         inset: auto 0 0;

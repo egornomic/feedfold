@@ -1556,6 +1556,21 @@ img.article-card-image[data-status="loaded"] {
     }
 }
 
+/* Reserve a thumbnail before the preview chooses a side. */
+.footnote-preview:has(img:not([width])) {
+    width: 100vw;
+}
+
+.footnote-preview button:has(img:not([width])),
+.footnote-preview img:not([width]) {
+    width: 100%;
+}
+
+.footnote-preview img:not([width][height]) {
+    aspect-ratio: 4 / 3;
+    object-fit: scale-down;
+}
+
 .footnote-preview > div:last-child {
     max-height: min(50dvh, var(--available-height));
     overflow: auto;

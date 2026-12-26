@@ -1,0 +1,14 @@
+# Preserve the production sandbox, storage and health check in a private project.
+services:
+  feedfold:
+    restart: "no"
+    network_mode: none
+    ports: !reset []
+    secrets: !reset []
+    environment:
+      FEEDFOLD_PUBLIC_ORIGIN: http://127.0.0.1:3000
+      FEEDFOLD_MAX_ACCOUNTS: "1"
+      FEEDFOLD_YOUTUBE_SECRETS_FILE: ""
+      NITTER_BASE_URLS: ""
+    healthcheck:
+      interval: 1s

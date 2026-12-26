@@ -1,0 +1,256 @@
+import { cpSync, existsSync, readFileSync, symlinkSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { run } from "../run-command.mjs";
+import { changedLines, exportTree } from "./source.mjs";
+
+const vitest = "node_modules/vitest/vitest.mjs";
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+
+// These run without a browser on the short Linux merge check.
+export const critical = [
+    "tests/server/auth.test.ts",
+    "tests/server/migrations.test.ts",
+    "tests/server/saved-articles.test.ts",
+    "tests/server/static-hosting.test.ts",
+    "tests/client/reader-state.test.ts",
+    "tests/shared/x.test.ts",
+];
+
+export async function fastTests(source, directory) {
+    const list = join(directory, "affected.json");
+    await run(process.execPath, [
+        vitest,
+        "list",
+        "--filesOnly",
+        `--changed=${source.base}`,
+        `--json=${list}`,
+    ]);
+    // Global configuration changes make Vitest select the entire suite.
+    // Keep fast checks focused. The full run always covers every suite.
+    const global = source.changed.some((path) =>
+        /^(package(-lock)?\.json|vite(st)?\.config\.ts|tsconfig.*\.json)$/.test(
+            path,
+        ),
+    );
+    // A shared server import reaches every browser suite. For test helpers
+    // the import graph tells us which real browser flows use the helper.
+    const helperChanged = source.changed.some(
+        (file) =>
+            /^tests\/(browser|helpers)\//.test(file) &&
+            !file.endsWith(".test.ts"),
+    );
+    const files = new Set(global ? critical : []);
+    for (const test of read(list)) {
+        const file = relative(process.cwd(), test.file);
+        if (
+            source.changed.includes(file) ||
+            (!global && (helperChanged || !file.startsWith("tests/browser/")))
+        ) {
+            files.add(file);
+        }
+    }
+    // Vitest cannot trace imports across the Vite server and browser boundary.
+    const areas = [
+        [
+            /reader|client\/(api|app)|server\/features\/articles/,
+            ["reader-state"],
+        ],
+        [
+            /reader\/article\/|reader\.css|overlays\.css|shared\/x\.ts/,
+            ["reader-content"],
+        ],
+        [
+            /reader-preferences|reader\.css|client\/styles\//,
+            ["reader-appearance"],
+        ],
+        [
+            /reader\/views\/|reading-position|article-queue/,
+            ["reader-virtualization"],
+        ],
+        [/sync|delivery|reader-events|refresh/, ["reader-sync"]],
+        [/gesture|motion|transition|swipe/, ["reader-motion"]],
+        [/auth|session|onboarding/, ["sign-in"]],
+        [/navigation|sidebar/, ["reader-navigation"]],
+        [/settings|management/, ["settings"]],
+        [
+            /feeds|folders|feed-drag|dropdown|overlays\.css/,
+            ["feed-drag-sidebar", "feed-drag-folders"],
+        ],
+        [/web-feed/, ["web-feed-repair"]],
+        [/youtube/, ["youtube-settings"]],
+        [/content-filter|rules/, ["content-filters"]],
+        [/\/ai[/-]/, ["reader-ai-actions"]],
+        [/worker|static-files|vite\.config/, ["pwa-update"]],
+    ];
+    const inputs = source.changed.filter(
+        (file) =>
+            file.startsWith("src/") ||
+            file === "vite.config.ts" ||
+            file.endsWith("-scenarios.ts"),
+    );
+    for (const [pattern, suites] of areas) {
+        if (inputs.some((file) => pattern.test(file))) {
+            for (const name of suites) {
+                files.add(`tests/browser/${name}.test.ts`);
+            }
+        }
+    }
+    return files.size ? [...files] : critical;
+}
+
+export async function regressionTests(source, files, pattern, directory) {
+    const selected = files.length
+        ? files
+        : source.changed.filter(
+              (file) => file.endsWith(".test.ts") && existsSync(file),
+          );
+    if (!selected.length) {
+        throw new Error(
+            "Specify a regression test with npm run verify:fix -- tests/path.test.ts -t 'case name'.",
+        );
+    }
+    if (pattern) {
+        return [...selected, "-t", pattern];
+    }
+    if (files.length) {
+        return files;
+    }
+    const list = join(directory, "cases.json");
+    await run(process.execPath, [
+        vitest,
+        "list",
+        ...selected,
+        "--includeTaskLocation",
+        `--json=${list}`,
+    ]);
+    const added = new Map(
+        selected.map((file) => [file, changedLines(source, file)]),
+    );
+    const locations = new Set();
+    for (const test of read(list)) {
+        const file = relative(process.cwd(), test.file);
+        if (added.get(file)?.has(test.location?.line)) {
+            locations.add(`${file}:${test.location.line}`);
+        }
+    }
+    // A fix can also strengthen an existing expectation without adding a test.
+    return locations.size ? [...locations] : selected;
+}
+
+export async function runTests({
+    directory,
+    name,
+    args,
+    seed,
+    before,
+    step,
+    work,
+}) {
+    let cwd = process.cwd();
+    if (before) {
+        cwd = join(work, "previous");
+        exportTree(before, cwd);
+        // Keep the cases, fixtures, runner and installed libraries identical on both sides.
+        cpSync("tests", join(cwd, "tests"), { recursive: true });
+        cpSync("vitest.config.ts", join(cwd, "vitest.config.ts"));
+        symlinkSync(resolve("node_modules"), join(cwd, "node_modules"));
+    }
+    const output = join(directory, `${name}.json`);
+    step.results = output;
+    const command = [
+        vitest,
+        "run",
+        ...args,
+        "--sequence.shuffle.tests",
+        `--sequence.seed=${seed}`,
+    ];
+    step.command = ["node", ...command];
+    let failure;
+    try {
+        await run(
+            process.execPath,
+            [
+                ...command,
+                ...(before ? [] : ["--reporter=default"]),
+                "--reporter=json",
+                `--outputFile.json=${output}`,
+            ],
+            {
+                cwd,
+                env: {
+                    ...process.env,
+                    FEEDFOLD_TEST_ARTIFACTS: join(directory, name),
+                },
+            },
+        );
+    } catch (error) {
+        if (!existsSync(output)) {
+            throw error;
+        }
+        failure = error;
+    }
+    const result = read(output);
+    const passed = new Set();
+    const failures = [];
+    let assertionsOnly = true;
+    for (const suite of result.testResults) {
+        const file = relative(cwd, suite.name);
+        let failed = false;
+        for (const test of suite.assertionResults) {
+            const id = `${file} > ${test.fullName}`;
+            if (test.status === "passed") {
+                passed.add(id);
+            }
+            if (test.status !== "failed") {
+                continue;
+            }
+            failed = true;
+            const browser = test.meta.browser;
+            failures.push({
+                id,
+                message: (browser?.message ?? test.failureMessages[0])?.split(
+                    "\n",
+                )[0],
+                diagnostics: browser?.diagnostics,
+                screenshot: browser?.screenshot,
+            });
+            assertionsOnly &&=
+                test.failureMessages.length > 0 &&
+                test.failureMessages.every(
+                    (message) =>
+                        message.startsWith("AssertionError:") ||
+                        // Vitest wraps mismatches from expect.poll in a plain Error.
+                        (message.startsWith("Error: expected ") &&
+                            message.includes("__VITEST_POLL_CHAIN__")),
+                );
+        }
+        if (!failed && suite.status === "failed") {
+            failures.push({ id: file, message: suite.message?.split("\n")[0] });
+            assertionsOnly = false;
+        }
+    }
+    step.tests = {
+        passed: result.numPassedTests,
+        failed: result.numFailedTests,
+        skipped: result.numPendingTests,
+        failures,
+    };
+    if (before) {
+        if (!failure || !failures.length || !assertionsOnly) {
+            throw new Error(
+                "The previous version must fail a behavior assertion. Passing, missing tests, setup errors and timeouts do not prove a fix.",
+            );
+        }
+        for (const { id, message } of failures) {
+            console.log(`Reproduced ${id}\n${message}`);
+        }
+        return failures.map((f) => f.id);
+    }
+    if (failure) {
+        throw failure;
+    }
+    if (!passed.size) {
+        throw new Error("No tests ran.");
+    }
+    return passed;
+}

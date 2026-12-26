@@ -353,6 +353,7 @@ function worstData(data: DemoData, now: Date): DemoData {
                 ],
                 conditionOperator: "or",
                 action: "hide",
+                enabled: false,
                 matchedCount: 1_284,
             },
             {
@@ -368,6 +369,7 @@ function worstData(data: DemoData, now: Date): DemoData {
                 ],
                 conditionOperator: "and",
                 action: "keep",
+                enabled: false,
                 matchedCount: 1,
             },
             {

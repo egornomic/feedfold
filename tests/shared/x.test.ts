@@ -44,6 +44,11 @@ describe("X video helpers", () => {
     expect(xPostId(`https://example.com/marclou/status/${VIDEO_POST_ID}`)).toBeNull();
   });
 
+  it("keeps a status link in a fragment from becoming a video when a publisher escapes it twice", () => {
+    const html = `<a href="https://x.com/person&amp;#39;/status/${VIDEO_POST_ID}"><br>Video<br><img src="poster.jpg"></a>`;
+    expect(xVideoPostIds(null, html)).toEqual([]);
+  });
+
   it("uses the linked video post ID when an outer post quotes native video", () => {
     expect(xVideoPostIds(`https://x.com/marclou/status/${OUTER_POST_ID}#m`, CONTENT)).toEqual([
       VIDEO_POST_ID,

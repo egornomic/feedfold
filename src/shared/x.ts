@@ -53,12 +53,7 @@ export function xPostId(value: string | null | undefined): string | null {
     }
     let url: URL;
     try {
-        url = new URL(
-            value
-                .replace(/&amp;/gi, "&")
-                .replace(/&#0*39;/gi, "'")
-                .replace(/&quot;/gi, '"'),
-        );
+        url = new URL(value);
     } catch {
         return null;
     }

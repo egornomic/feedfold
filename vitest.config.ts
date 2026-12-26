@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
@@ -16,6 +17,8 @@ class BrowserFirstSequencer extends BaseSequencer {
 
 export default defineConfig({
     test: {
+        // Each browser suite starts Vite, Chromium and a local API at the same time.
+        maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
         sequence: { sequencer: BrowserFirstSequencer },
         environment: "node",
         include: ["tests/**/*.test.ts"],
@@ -41,10 +44,10 @@ export default defineConfig({
             reporter: ["text-summary", "html", "json-summary", "lcov"],
             reportOnFailure: true,
             thresholds: {
-                statements: 69,
-                branches: 60,
-                functions: 70,
-                lines: 72,
+                statements: 76,
+                branches: 68,
+                functions: 73,
+                lines: 76,
             },
         },
     },
