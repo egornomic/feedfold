@@ -56,6 +56,7 @@ export interface WebAuthnContext {
 }
 
 export interface AuthRateLimitOptions {
+    requestsPerIp: { attempts: number; windowMs: number };
     registrationPerIp: { attempts: number; windowMs: number };
     registrationGlobal: { attempts: number; windowMs: number };
     loginPerIp: { attempts: number; windowMs: number };
@@ -71,6 +72,7 @@ export interface AuthOptions {
 }
 
 const DEFAULT_RATE_LIMITS: AuthRateLimitOptions = {
+    requestsPerIp: { attempts: 120, windowMs: 60_000 },
     registrationPerIp: { attempts: 5, windowMs: 60 * 60_000 },
     registrationGlobal: { attempts: 20, windowMs: 60 * 60_000 },
     loginPerIp: { attempts: 50, windowMs: 15 * 60_000 },
@@ -283,6 +285,10 @@ export class AuthService {
             setting.windowMs,
             Date.now(),
         );
+    }
+
+    consumeAuthRequest(ip: string): number | null {
+        return this.consumeLimit("auth-ip", ip, this.rateLimits.requestsPerIp);
     }
 
     consumeRegistrationAttempt(ip: string): number | null {

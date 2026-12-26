@@ -62,7 +62,7 @@ export function secureRequest(
     return publicOrigin(request, configuredOrigin).protocol === "https:";
 }
 
-function limited(
+export function limited(
     reply: FastifyReply,
     retryAfter: number | null,
 ): FastifyReply | null {

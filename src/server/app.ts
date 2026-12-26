@@ -24,7 +24,7 @@ import {
 import { compressResponse } from "./compression.js";
 import { aiRoutes } from "./features/ai/routes.js";
 import { articleRoutes } from "./features/articles/routes.js";
-import { authRoutes } from "./features/auth/routes.js";
+import { authRoutes, limited } from "./features/auth/routes.js";
 import { type AuthService, sessionToken } from "./features/auth/service.js";
 import { bootstrapRoutes } from "./features/bootstrap/routes.js";
 import { feedRoutes } from "./features/feeds/routes.js";
@@ -179,6 +179,16 @@ export async function createApp(
                 return reply
                     .code(403)
                     .send({ error: "This request is not allowed." });
+            }
+        }
+        // Apply the shared budget before session or passkey work. A user can always sign out.
+        if (path.startsWith("/api/auth/") && path !== "/api/auth/logout") {
+            const blocked = limited(
+                reply,
+                services.authService.consumeAuthRequest(request.ip),
+            );
+            if (blocked) {
+                return blocked;
             }
         }
         const access = request.routeOptions.config.access ?? "account";
