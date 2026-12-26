@@ -40,6 +40,8 @@ if [[ $request == "verify $revision" ]]; then
         https://feedfold.com/api/auth/config \
         | jq --exit-status --arg expected "$expected_registration_mode" \
             '.registrationMode == $expected'
+    docker exec --interactive "$container" node --input-type=module - https://feedfold.com \
+        < /srv/feedfold/app/scripts/verify-public.mjs
     exit 0
 fi
 cd /srv/feedfold/app
