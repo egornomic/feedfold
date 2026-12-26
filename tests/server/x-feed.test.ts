@@ -473,4 +473,37 @@ describe("X RSS instances", () => {
     expect(exported).toContain(`${replacement}/banteg/rss`);
     expect(database.opml.import(1, exported)).toMatchObject({ imported: 0, duplicates: 1 });
   });
+
+  it("keeps skipped X posts out of Unread when mirrors use their own links as IDs", async () => {
+    const ids = Array.from({ length: 11 }, (_, i) => String(BigInt(POST_ID) - BigInt(i)));
+    const mirror = async () => {
+      const origin: string = await serve((_request, reply) =>
+        reply.end(rss(origin, ids).replaceAll(/<guid[^>]*>\d+<\/guid>/g, "")),
+      );
+      return origin;
+    };
+    const first = await mirror();
+    const second = await mirror();
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
+    const refresh = async (origin: string) => {
+      const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+      database.feeds.completeSourceRefresh(database.feeds.sourceIdForFeed(feed.id), {
+        httpStatus: 200,
+        etag: null,
+        parsed,
+      });
+    };
+    await refresh(first);
+    const initial = database.articles.listArticlePage(1, { state: "all" }).articles;
+    expect(initial).toHaveLength(10);
+    database.articles.markArticlesRead(1, { articleIds: initial.map(({ id }) => id) });
+    const newId = String(BigInt(POST_ID) + 1n);
+    ids.unshift(newId);
+    await refresh(second);
+    expect(database.articles.listArticlePage(1, { state: "unread" }).articles).toMatchObject([
+      { url: `https://x.com/banteg/status/${newId}#m` },
+    ]);
+  });
 });

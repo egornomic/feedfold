@@ -9,22 +9,16 @@ import { createApplicationServices } from "../../src/server/runtime/application-
 import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/operations.js";
 import type { DesktopResponse, FeedfoldDesktopBridge } from "../../src/shared/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { createReaderFeed } from "../helpers/reader-backlog.js";
 import { exposeBrowserGlobals } from "./react-harness.js";
 
 export function readerFixture(path = "/articles/unread", count = 10) {
   const database = new AppDatabase(":memory:");
   for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
-  const feed = database.feeds.createFeed(1, {
-    title: "Reading queue",
-    feedUrl: "https://example.test/reading.xml",
-  });
-  const refresh = { httpStatus: 200, etag: null };
+  const feed = createReaderFeed(database, "Reading queue", "https://example.test/reading.xml");
   completeFeedRefresh(database.feeds, feed.id, {
-    ...refresh,
-    parsed: { title: feed.title, siteUrl: null, articles: [] },
-  });
-  completeFeedRefresh(database.feeds, feed.id, {
-    ...refresh,
+    httpStatus: 200,
+    etag: null,
     parsed: {
       title: feed.title,
       siteUrl: null,

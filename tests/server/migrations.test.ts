@@ -57,6 +57,85 @@ afterEach(async () => {
 });
 
 describe("database migrations", () => {
+  it("remembers duplicates skipped before upgrade without dropping paused or quota-blocked deliveries", async () => {
+    const database = await upgradeFrom(70, (previous) => {
+      previous.exec(`
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
+          VALUES (1,'https://example.test/news','published','News','2026-01-01','2026-01-01'),
+                 (2,'https://example.test/paused','published','Paused','2026-01-01','2026-01-01'),
+                 (3,'https://example.test/full','published','Full','2026-01-01','2026-01-01');
+        INSERT INTO feeds (id,user_id,source_id,title,created_at,updated_at,initialized_at,paused,delivery_error)
+          SELECT id,1,id,title,created_at,updated_at,created_at,id=2,CASE WHEN id=3 THEN 'full' END
+          FROM feed_sources;
+        INSERT INTO source_snapshots (source_id) SELECT id FROM feed_sources;
+        INSERT INTO articles (id,source_id,external_id,title,discovered_at)
+          VALUES (1,1,'original','News','2026-01-01'),(2,1,'duplicate','News','2026-01-01'),
+                 (3,2,'paused','Paused','2026-01-01'),(4,3,'full','Full','2026-01-01');
+        INSERT INTO source_entries (article_id,source_id,position)
+          VALUES (1,1,0),(2,1,1),(3,2,0),(4,3,0);
+        INSERT INTO library_articles (user_id,article_id) VALUES (1,1);
+        INSERT INTO feed_articles (user_id,feed_id,article_id,delivered_at)
+          VALUES (1,1,1,'2026-01-01');
+      `);
+    });
+    try {
+      database.feeds.updateFeed(1, 2, { paused: false });
+      for (const id of [1, 3]) {
+        completeFeedRefresh(database.feeds, id, { httpStatus: 304, etag: null });
+      }
+      expect(database.feeds.listFeeds(1).map(({ totalCount }) => totalCount)).toEqual([1, 1, 1]);
+    } finally {
+      database.close();
+    }
+  });
+
+  it("keeps X saves, read state and skipped posts when another mirror supplies the timeline", async () => {
+    const saved = "2095678312773554533";
+    const skipped = "2095678312773554532";
+    const database = await upgradeFrom(70, (previous) => {
+      previous.exec(`
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
+          VALUES (1,'https://x.com/updates/rss','published','Updates','2026-01-01','2026-01-01');
+        INSERT INTO feeds (id,user_id,source_id,title,created_at,updated_at,initialized_at)
+          VALUES (1,1,1,'Updates','2026-01-01','2026-01-01','2026-01-01');
+        INSERT INTO articles (id,source_id,external_id,url,title,discovered_at)
+          VALUES (1,1,'http://mirror.test/updates/status/${saved}#m',
+                  'https://x.com/updates/status/${saved}#m','','2026-01-01');
+        INSERT INTO library_articles (user_id,article_id,is_read,saved_at,saved_feed_title)
+          VALUES (1,1,1,'2026-01-01','Updates');
+        INSERT INTO feed_articles (user_id,feed_id,article_id,delivered_at)
+          VALUES (1,1,1,'2026-01-01');
+        INSERT INTO ignored_feed_articles (feed_id,external_id)
+          VALUES (1,'https://mirror.test/updates/status/${skipped}#m');
+      `);
+    });
+    try {
+      completeFeedRefresh(database.feeds, 1, {
+        httpStatus: 200,
+        etag: null,
+        parsed: {
+          title: "Updates",
+          siteUrl: null,
+          articles: [saved, skipped].map((externalId) => ({
+            externalId,
+            url: `https://x.com/updates/status/${externalId}#m`,
+            title: "",
+            author: null,
+            publishedAt: null,
+            summary: "Updated post",
+            imageUrl: null,
+            feedContentHtml: null,
+          })),
+        },
+      });
+      expect(database.articles.listArticlePage(1, { state: "all" }).articles).toMatchObject([
+        { id: 1, isRead: true, isSaved: true, summary: "Updated post" },
+      ]);
+    } finally {
+      database.close();
+    }
+  });
+
   it("opens a reader's existing library once per article and preserves saved text, rules and read choices", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-library-"));
     directories.push(directory);

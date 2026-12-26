@@ -320,7 +320,7 @@ describe("live article delivery", () => {
               <item>
                 <guid>delivered</guid>
                 <title>Delivered while reading</title>
-                <pubDate>Tue, 11 Aug 2026 12:00:00 GMT</pubDate>
+                <pubDate>${new Date().toUTCString()}</pubDate>
                 <description>Delivered while reading summary</description>
               </item>
             </channel>

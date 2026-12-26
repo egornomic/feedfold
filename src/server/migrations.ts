@@ -12,7 +12,7 @@ import {
     type FeedPollIntervalMinutes,
     normalizeFeedPollInterval,
 } from "../shared/types.js";
-import { xFeedUrl } from "../shared/x.js";
+import { xFeedUrl, xPostId } from "../shared/x.js";
 import {
     cleanArticleHtml,
     removeGeneratedArticleQuoteMarkers,
@@ -2061,6 +2061,55 @@ const migrations: Migration[] = [
         sql: `DELETE FROM feed_sources
               WHERE NOT EXISTS (SELECT 1 FROM feeds WHERE source_id = feed_sources.id)
                 AND NOT EXISTS (SELECT 1 FROM articles WHERE source_id = feed_sources.id)`,
+    },
+    {
+        // A successful delivery considered every entry in this snapshot.
+        // Preserve the skips when duplicate windows expire. Paused and
+        // quota-blocked subscriptions still need to try their deliveries.
+        sql: `INSERT OR IGNORE INTO ignored_feed_articles (feed_id, external_id)
+              SELECT feeds.id, articles.external_id
+              FROM feeds JOIN source_entries entry ON entry.source_id = feeds.source_id
+              JOIN articles ON articles.id = entry.article_id
+              WHERE feeds.initialized_at IS NOT NULL AND feeds.paused = 0 AND feeds.delivery_error IS NULL
+                AND NOT EXISTS (SELECT 1 FROM feed_articles
+                                WHERE feed_id = feeds.id AND article_id = entry.article_id)`,
+        after(database) {
+            // Mirrors used their own URLs as IDs for some posts. Keep all
+            // existing reader history where two mirrors delivered the same post.
+            const sources = `SELECT id FROM feed_sources
+                WHERE source_kind = 'published' AND feed_url LIKE 'https://x.com/%'`;
+            const articles = database.prepare<[], { id: number; url: string }>(
+                `SELECT id, url FROM articles WHERE source_id IN (${sources})
+                 AND external_id LIKE '%/status/%'`,
+            );
+            const update = database.prepare(
+                "UPDATE OR IGNORE articles SET external_id = ? WHERE id = ?",
+            );
+            for (const { id, url } of articles.all()) {
+                const postId = xPostId(url);
+                if (postId) {
+                    update.run(postId, id);
+                }
+            }
+            const ignored = database.prepare<
+                [],
+                { feedId: number; url: string }
+            >(
+                `SELECT feed_id AS feedId, external_id AS url FROM ignored_feed_articles
+                 WHERE feed_id IN (SELECT id FROM feeds WHERE source_id IN (${sources}))
+                   AND external_id LIKE '%/status/%'`,
+            );
+            const updateIgnored = database.prepare(
+                `UPDATE OR IGNORE ignored_feed_articles SET external_id = ?
+                 WHERE feed_id = ? AND external_id = ?`,
+            );
+            for (const { feedId, url } of ignored.all()) {
+                const postId = xPostId(xContentUrl(url, url));
+                if (postId) {
+                    updateIgnored.run(postId, feedId, url);
+                }
+            }
+        },
     },
 ];
 
