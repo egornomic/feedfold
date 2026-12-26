@@ -338,6 +338,34 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     20_000,
   );
 
+  it("keeps the phone menu reachable while an unread confirmation is visible", async () => {
+    const page = await open("magazine");
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator(".article-open-button").first().click();
+      const more = page.getByRole("button", { name: "More article actions" });
+      await more.waitFor();
+      await page.keyboard.press("u");
+      const confirmation = page.getByText("Article marked as unread", { exact: true });
+      await confirmation.waitFor();
+      const button = await more.boundingBox();
+      if (!button) throw new Error("Missing menu button");
+      await expect
+        .poll(
+          async () => {
+            const bounds = await confirmation.boundingBox();
+            return bounds ? bounds.y + bounds.height : Infinity;
+          },
+          { timeout: 1500 },
+        )
+        .toBeLessThanOrEqual(button.y);
+      await more.click();
+      await page.getByRole("menuitem", { name: /Mark as read/ }).waitFor();
+    } finally {
+      await page.close();
+    }
+  });
+
   it.each([1280, 390])(
     "crosses a page once and keeps shortcuts while the previous read is pending at %i px",
     async (width) => {
