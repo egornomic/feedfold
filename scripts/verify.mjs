@@ -390,6 +390,21 @@ async function verify() {
         });
     }
     if (full) {
+        if (isolated) {
+            const devServer = ".codex/scripts/dev-server.mjs";
+            await command(
+                "Sign in to the local demo reader",
+                "node",
+                devServer,
+                "start",
+            );
+            await command(
+                "Stop the local demo reader",
+                "node",
+                devServer,
+                "stop",
+            );
+        }
         await step("Changed code coverage", () => {
             report.coverageSummary = read(
                 "coverage/coverage-summary.json",

@@ -1,8 +1,17 @@
 import { useEffect, useState } from "react";
 import { App } from "../client/app/app";
-import { selectDataMode, selectedDataMode } from "./stress-api";
+import { api, selectDataMode, selectedDataMode } from "./stress-api";
 import type { DataMode } from "./worst-case";
 import "./stress-app.css";
+
+// Only the Codex Start link signs in. Reloading after sign-out stays signed out.
+if (
+    import.meta.env.VITE_FEEDFOLD_CODEX === "true" &&
+    location.search === "?start"
+) {
+    await api.login("demo", "demo");
+    history.replaceState(history.state, "", "/");
+}
 
 const OPTIONS: Array<{ value: DataMode; label: string }> = [
     { value: "demo", label: "Demo data" },

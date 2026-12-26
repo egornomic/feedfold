@@ -14,6 +14,7 @@ fi
 npm run install:profile -- main
 node scripts/prepare-browser.mjs
 npm run hooks:install
+node .codex/scripts/dev-server.mjs start
 """
 
 [cleanup]

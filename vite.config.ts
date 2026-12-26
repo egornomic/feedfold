@@ -16,6 +16,7 @@ import { socialUrlMetadata } from "./src/shared/social-metadata";
 const apiOrigin =
     process.env.FEEDFOLD_DEV_API_ORIGIN ?? "http://127.0.0.1:43001";
 const devPort = Number(process.env.FEEDFOLD_DEV_PORT ?? 45173);
+const codex = process.env.VITE_FEEDFOLD_CODEX === "true";
 const demoMode = process.env.VITE_FEEDFOLD_DEMO === "true";
 const demoDescription =
     "Try feedfold without an account. Flip through photos, watch a YouTube video and see how a rule hides a single paragraph.";
@@ -289,13 +290,35 @@ export default defineConfig(({ command, mode }) => ({
         },
     },
     server: {
-        host: "0.0.0.0",
+        host: codex ? "127.0.0.1" : "0.0.0.0",
+        fs: { allow: ["index.html", "src", "public", "node_modules"] },
         port: devPort,
         strictPort: true,
         proxy: {
             [appUrl("/api")]: {
                 target: apiOrigin,
                 rewrite: stripBasePath,
+                configure(proxy) {
+                    if (!codex) {
+                        return;
+                    }
+                    // Cookies share a host across ports. Keep concurrent worktrees independent.
+                    const prefix = `codex_${devPort}_`;
+                    proxy.on("proxyReq", (request, incoming) => {
+                        const cookies = incoming.headers.cookie
+                            ?.split(/;\s*/)
+                            .filter((cookie) => cookie.startsWith(prefix))
+                            .map((cookie) => cookie.slice(prefix.length));
+                        request.setHeader("cookie", cookies?.join("; ") ?? "");
+                    });
+                    proxy.on("proxyRes", ({ headers }) => {
+                        if (headers["set-cookie"]) {
+                            headers["set-cookie"] = headers["set-cookie"].map(
+                                (cookie) => prefix + cookie,
+                            );
+                        }
+                    });
+                },
             },
             [appUrl("/health")]: {
                 target: apiOrigin,
