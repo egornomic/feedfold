@@ -401,7 +401,7 @@ describe("live API, OPML, and filtering rules", () => {
             title: "Stale update",
             url: null,
             author: null,
-            publishedAt: "2000-01-01T00:00:00.000Z",
+            publishedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
             summary: "Old enough to clear",
             imageUrl: null,
             feedContentHtml: null,

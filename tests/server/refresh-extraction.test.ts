@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { JSDOM } from "jsdom";
 import katex from "katex";
-import { afterEach, assert, describe, expect, it } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
 import { AppDatabase } from "../../src/server/database.js";
@@ -145,6 +145,11 @@ describe("feed refresh and full-text extraction", () => {
   });
 
   it("limits initial subscriptions to 10 articles and delivers newly qualifying older entries", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-12T12:00:00Z"));
+    cleanups.push(() => {
+      vi.useRealTimers();
+    });
     let latestArticle = 12;
     let includeOlderArticle = false;
     const lastModified = "Sun, 12 Jul 2026 00:00:00 GMT";
@@ -771,6 +776,37 @@ describe("feed refresh and full-text extraction", () => {
     expect(database.articles.listArticlePage(partner.id, { state: "all" }).articles).toMatchObject([
       { title: "Exact shared title", url: "https://example.test/shared-url" },
     ]);
+  });
+
+  it("does not deliver skipped duplicates when the window expires, even on an unchanged feed", async () => {
+    const database = await temporaryDatabase();
+    cleanups.push(() => database.close());
+    const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/news" });
+    const story = (externalId: string) => ({
+      externalId,
+      url: `https://example.test/${externalId}`,
+      title: "Weekly report",
+      author: null,
+      publishedAt: null,
+      summary: "",
+      imageUrl: null,
+      feedContentHtml: null,
+    });
+    const publish = (...ids: string[]) =>
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        parsed: { title: "News", siteUrl: null, articles: ids.map(story) },
+      });
+    const urls = () =>
+      database.articles.listArticlePage(1, { state: "all" }).articles.map(({ url }) => url);
+    publish("original", "duplicate");
+    expect(urls()).toEqual(["https://example.test/original"]);
+    database.connection.prepare("UPDATE feed_articles SET delivered_at = '2020-01-01'").run();
+    completeFeedRefresh(database.feeds, feed.id, { httpStatus: 304, etag: null });
+    expect(urls()).toEqual(["https://example.test/original"]);
+    publish("duplicate", "next-issue");
+    expect(urls()).toEqual(["https://example.test/next-issue", "https://example.test/original"]);
   });
 
   it("preserves an extracted thumbnail when feed metadata changes", async () => {

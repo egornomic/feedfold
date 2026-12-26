@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
@@ -9,6 +9,7 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 const cleanups: Array<() => Promise<void> | void> = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -58,6 +59,53 @@ function manuallyUnreadSharedArticle(
 }
 
 describe("shared feed sources", () => {
+  it("allows 14 days of late posts per subscription and keeps every update after a long outage", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-01T12:00:00Z"));
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const first = await auth.register("first-reader", "reader-password");
+    const second = await auth.register("later-reader", "reader-password");
+    if (!first || !second) throw new Error("Missing readers");
+    const feedUrl = "https://t.me/Example_Channel";
+    const feed = database.feeds.createFeed(first.user.id, { feedUrl });
+    const post = (externalId: string, publishedAt: string | null) => ({
+      externalId,
+      publishedAt,
+      title: "",
+      url: `${feedUrl}/${externalId}`,
+      author: null,
+      summary: externalId,
+      imageUrl: null,
+      feedContentHtml: null,
+    });
+    const publish = (...articles: ReturnType<typeof post>[]) =>
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        parsed: { title: "Channel", siteUrl: feedUrl, articles },
+      });
+    const received = (userId: number) =>
+      database.articles.listArticlePage(userId, { state: "all" }).articles.map((a) => a.summary);
+    publish(post("initial", "2020-06-01T00:00:00.000Z"));
+    vi.setSystemTime(new Date("2026-10-01T12:00:00Z"));
+    database.feeds.createFeed(second.user.id, { feedUrl });
+
+    vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+    publish(
+      post("archive", "2016-01-01T00:00:00.000Z"),
+      post("too-early", "2026-08-18T11:59:59.999Z"),
+      post("boundary", "2026-08-18T12:00:00.000Z"),
+      post("between", "2026-09-02T00:00:00.000Z"),
+      post("both", "2026-10-02T00:00:00.000Z"),
+      post("undated", null),
+    );
+    completeFeedRefresh(database.feeds, feed.id, { httpStatus: 304, etag: null });
+    expect(received(first.user.id)).toEqual(["undated", "both", "between", "boundary", "initial"]);
+    expect(received(second.user.id)).toEqual(["undated", "both", "initial"]);
+  });
+
   it("keeps personal website links out of other subscriptions and their OPML exports", async () => {
     const database = new AppDatabase(":memory:");
     cleanups.push(() => database.close());

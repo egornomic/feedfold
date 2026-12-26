@@ -247,10 +247,18 @@ export async function fetchXFeed(
                     ? baseUrl
                     : response.url || baseUrl;
             const mirrors = youtubeMirrors(parsedFeed);
-            const parsed = {
+            return {
                 ...parsedFeed,
                 siteUrl: xContentUrl(parsedFeed.siteUrl, instanceUrl),
                 articles: parsedFeed.articles.map((article) => {
+                    // Some mirrors omit the GUID, leaving an instance-specific link.
+                    const url = xContentUrl(article.url, instanceUrl);
+                    const externalId = xPostId(url);
+                    if (!externalId) {
+                        throw new Error(
+                            "RSS contains a notice instead of X posts",
+                        );
+                    }
                     const feedContentHtml = xContentHtml(
                         article.feedContentHtml,
                         instanceUrl,
@@ -258,8 +266,9 @@ export async function fetchXFeed(
                     );
                     return {
                         ...article,
+                        externalId,
                         title: "",
-                        url: xContentUrl(article.url, instanceUrl),
+                        url,
                         imageUrl: xContentUrl(article.imageUrl, instanceUrl),
                         summary: feedContentHtml
                             ? feedSummary(feedContentHtml)
@@ -268,10 +277,6 @@ export async function fetchXFeed(
                     };
                 }),
             };
-            if (parsed.articles.some((article) => !xPostId(article.url))) {
-                throw new Error("RSS contains a notice instead of X posts");
-            }
-            return parsed;
         } catch (error) {
             if (error instanceof QuotaExceededError) {
                 throw error;

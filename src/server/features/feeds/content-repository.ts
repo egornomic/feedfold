@@ -6,7 +6,13 @@ import type { SourceSubscription } from "./repository.js";
 
 const currentEntries = `FROM source_entries entry
     JOIN articles ON articles.id = entry.article_id
-    WHERE entry.source_id = ?`;
+    JOIN feeds ON feeds.source_id = entry.source_id AND feeds.id = @feedId`;
+
+// Allow late arrivals. A fixed cutoff keeps posts published during an outage.
+const eligibleEntries = `WHERE (feeds.initialized_at IS NULL OR articles.published_at IS NULL
+        OR articles.published_at >= strftime('%Y-%m-%dT%H:%M:%fZ', feeds.initialized_at, '-14 days'))
+    AND NOT EXISTS (SELECT 1 FROM ignored_feed_articles
+                    WHERE feed_id = feeds.id AND external_id = articles.external_id)`;
 
 export class FeedContentRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
@@ -196,20 +202,17 @@ export class FeedContentRepository {
     // extra storage and stay available even when delivery of new items fails.
     linkExisting(
         { userId, feedId }: SourceSubscription,
-        sourceId: number,
         initialArticleLimit?: number,
     ): number[] {
         return this.sqlite
             .prepare(
                 `INSERT INTO feed_articles (user_id,feed_id,article_id,delivered_at)
              SELECT @userId, @feedId, entry.article_id, @deliveredAt
-             FROM source_entries entry
+             ${currentEntries}
              JOIN feed_sources ON feed_sources.id = entry.source_id
-             JOIN articles ON articles.id = entry.article_id
              JOIN library_articles library ON library.article_id = entry.article_id AND library.user_id = @userId
-             WHERE entry.source_id = @sourceId AND (@limit IS NULL OR entry.position < @limit)
-               AND NOT EXISTS (SELECT 1 FROM ignored_feed_articles
-                   WHERE feed_id = @feedId AND external_id = articles.external_id)
+             ${eligibleEntries}
+               AND (@limit IS NULL OR entry.position < @limit)
                -- A repaired selection can revisit a saved link already delivered
                -- under a different article ID. Keep the existing delivery.
                AND (feed_sources.source_kind <> 'web' OR NOT EXISTS (
@@ -223,7 +226,6 @@ export class FeedContentRepository {
             .all({
                 userId,
                 feedId,
-                sourceId,
                 limit: initialArticleLimit ?? null,
                 deliveredAt: now(),
             }) as number[];
@@ -239,23 +241,23 @@ export class FeedContentRepository {
             this.sqlite
                 .prepare(
                     `INSERT OR IGNORE INTO ignored_feed_articles (feed_id, external_id)
-                 SELECT ?, articles.external_id
-                 ${currentEntries} AND entry.position >= ?`,
+                 SELECT @feedId, articles.external_id
+                 ${currentEntries} WHERE entry.position >= @limit`,
                 )
-                .run(feedId, sourceId, initialArticleLimit);
+                .run({ feedId, limit: initialArticleLimit });
         }
         const candidates = this.sqlite
             .prepare(
-                `SELECT articles.id, articles.url, articles.title
+                `SELECT articles.id, articles.external_id AS externalId, articles.url, articles.title
              ${currentEntries}
-               AND NOT EXISTS (SELECT 1 FROM ignored_feed_articles
-                   WHERE feed_id = ? AND external_id = articles.external_id)
+             ${eligibleEntries}
                AND NOT EXISTS (SELECT 1 FROM feed_articles
-                   WHERE feed_id = ? AND article_id = articles.id)
+                   WHERE feed_id = @feedId AND article_id = articles.id)
              ORDER BY entry.position`,
             )
-            .all(sourceId, feedId, feedId) as Array<{
+            .all({ feedId }) as Array<{
             id: number;
+            externalId: string;
             url: string | null;
             title: string;
         }>;
@@ -295,6 +297,9 @@ export class FeedContentRepository {
         const addArticle = this.sqlite.prepare(
             "INSERT INTO library_articles (user_id, article_id) VALUES (?, ?)",
         );
+        const ignore = this.sqlite.prepare(
+            "INSERT INTO ignored_feed_articles (feed_id, external_id) VALUES (?, ?)",
+        );
         const link = this.sqlite.prepare(
             "INSERT INTO feed_articles (user_id, feed_id, article_id, delivered_at) VALUES (?, ?, ?, ?)",
         );
@@ -309,6 +314,9 @@ export class FeedContentRepository {
                     title: row.title,
                 })
             ) {
+                // The window applies to new entries. Its expiry must not
+                // release a duplicate we already skipped for this reader.
+                ignore.run(feedId, row.externalId);
                 continue;
             }
             addArticle.run(userId, row.id);

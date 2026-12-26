@@ -1,21 +1,27 @@
 import type { AppDatabase } from "../../src/server/database.js";
 
+export function createReaderFeed(database: AppDatabase, title: string, feedUrl: string) {
+  const feed = database.feeds.createFeed(1, { title, feedUrl });
+  // This reader subscribed before the September 2026 stories arrived.
+  database.connection
+    .prepare("UPDATE feeds SET initialized_at = '2026-09-01T00:00:00.000Z' WHERE id = ?")
+    .run(feed.id);
+  return feed;
+}
+
 export function seedReaderBacklog(
   database: AppDatabase,
   title = "Virtualization backlog",
   count = 1200,
   assetOrigin = "https://example.test",
 ) {
-  const feed = database.feeds.createFeed(1, {
+  const feed = createReaderFeed(
+    database,
     title,
-    feedUrl: `https://example.test/${encodeURIComponent(title)}.xml`,
-  });
+    `https://example.test/${encodeURIComponent(title)}.xml`,
+  );
   const refresh = { httpStatus: 200, etag: null };
   const sourceId = database.feeds.sourceIdForFeed(feed.id);
-  database.feeds.completeSourceRefresh(sourceId, {
-    ...refresh,
-    parsed: { title, siteUrl: null, articles: [] },
-  });
   const articles = Array.from({ length: count }, (_, index) => ({
     externalId: `article-${index}`,
     title: `${title} ${String(index).padStart(4, "0")}`,

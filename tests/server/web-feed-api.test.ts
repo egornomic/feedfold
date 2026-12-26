@@ -64,7 +64,7 @@ function fixtureItems(mode: Exclude<FixtureMode, "http_error">): string {
     return `<section aria-label="Latest updates">
       ${updateCard("gamma", "Gamma release", "Lin", "Gamma remains available.", "2026-07-22T12:00:00Z")}
       ${updateCard("alpha", "Alpha release revised", "Ada", "Alpha metadata was updated.", "2026-07-20T10:00:00Z")}
-      ${updateCard("delta", "Delta release", "Margaret", "Delta is newly available.", "2026-07-23T13:00:00Z")}
+      ${updateCard("delta", "Delta release", "Margaret", "Delta is newly available.", new Date().toISOString())}
       <article class="update-card duplicate">
         <h2><a href="/updates/alpha#details">Alpha release details</a></h2>
         <p class="summary">The same release is linked twice.</p>

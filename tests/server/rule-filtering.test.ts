@@ -94,7 +94,7 @@ describe("article filtering rules", () => {
   it("previews a plain summary as one paragraph only when the feed has no body", () => {
     const { database, scopedFeedId } = seededDatabase();
     const item = {
-      ...article("summary", "Brief", "Editor", "2026-07-17T00:00:00.000Z"),
+      ...article("summary", "Brief", "Editor", new Date().toISOString()),
       summary: "Support   our\nwork",
     };
     completeFeedRefresh(database.feeds, scopedFeedId, {
