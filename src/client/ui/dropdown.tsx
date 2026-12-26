@@ -1,7 +1,6 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Select } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
-import { useState } from "react";
 
 const { GroupLabel } = Select;
 const POPUP_CLASS = "overlay-menu dropdown-select-menu dropdown-menu-surface";
@@ -52,7 +51,6 @@ export function DropdownSelect({
     ariaDescribedBy,
     initialFocus = false,
 }: DropdownSelectProps) {
-    const [open, setOpen] = useState(false);
     const groups: { label?: string; options: DropdownOption[] }[] = [];
     for (const option of options) {
         const previous = groups.at(-1);
@@ -69,7 +67,6 @@ export function DropdownSelect({
     return (
         <div className={`dropdown-select${className ? ` ${className}` : ""}`}>
             <Select.Root
-                onOpenChange={setOpen}
                 value={value}
                 items={options}
                 onValueChange={(next) => {
@@ -99,8 +96,6 @@ export function DropdownSelect({
                 </Select.Trigger>
                 <Select.Portal>
                     <Select.Positioner
-                        // The dialog scales on close. A fading menu must keep its last width.
-                        disableAnchorTracking={!open}
                         className="overlay-positioner"
                         align="start"
                         sideOffset={6}

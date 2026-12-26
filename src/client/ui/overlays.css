@@ -125,8 +125,13 @@ body {
     }
 }
 
+/* A menu can open mid-transition. Keep its anchor at the final width. */
+.dialog-popup:has(.dropdown-select),
 .dialog-popup.image-lightbox {
     --dialog-start-transform: none;
+}
+
+.dialog-popup.image-lightbox {
     height: 100dvh;
     margin: 0;
     transform: none;

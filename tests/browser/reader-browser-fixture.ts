@@ -34,7 +34,6 @@ export let holdResponse: ReturnType<typeof installResponseDelay>;
 export let origin: string;
 export let backlog: ReturnType<typeof seedReaderBacklog>;
 export let other: ReturnType<typeof seedReaderBacklog>;
-export const delayedImage = { held: false, release: () => {} };
 
 const viewport = { width: 1280, height: 900 };
 let initialDatabase: Buffer;
@@ -49,10 +48,6 @@ async function startApi(port: number) {
   );
   holdResponse = installResponseDelay(server.app);
   server.app.get("/delayed-image.svg", async (_request, reply) => {
-    if (delayedImage.held)
-      await new Promise<void>((resolve) => {
-        delayedImage.release = resolve;
-      });
     return reply
       .type("image/svg+xml")
       .send(
@@ -152,8 +147,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   if (desktopAppPath) return;
-  delayedImage.release();
-  delayedImage.held = false;
   await context.close();
   await server.close();
   database.close();
@@ -179,7 +172,6 @@ export async function enableUnreadCounts(device: BrowserContext, window?: Page) 
 }
 
 afterAll(async () => {
-  delayedImage.release();
   await desktop?.close();
   await browser?.close();
   await vite?.close();
