@@ -196,11 +196,8 @@ describe("hosted account authentication", () => {
     const { app } = await authApp(undefined, {
       rateLimits: { requestsPerIp: { attempts: 3, windowMs: 60_000 } },
     });
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
+    const payload = { username: "reader", password: "reader-password" };
+    const registration = await app.inject({ method: "POST", url: "/api/auth/register", payload });
     const headers = { cookie: cookieFrom(registration.headers["set-cookie"]) };
     for (const url of ["/api/auth/session", "/api/auth/passkeys"]) {
       expect((await app.inject({ url, headers })).statusCode).toBe(200);
@@ -213,6 +210,13 @@ describe("hosted account authentication", () => {
     expect(limited.statusCode).toBe(429);
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
     expect((await app.inject({ url: "/api/auth/session", headers })).statusCode).toBe(429);
+    const otherLogin = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload,
+      remoteAddress: "192.0.2.3",
+    });
+    expect(otherLogin.statusCode).toBe(200);
     expect(
       (await app.inject({ url: "/api/auth/session", headers, remoteAddress: "192.0.2.3" }))
         .statusCode,
