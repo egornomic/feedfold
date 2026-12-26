@@ -32,12 +32,19 @@ export async function fastTests(source, directory) {
             path,
         ),
     );
+    // A shared server import reaches every browser suite. For test helpers
+    // the import graph tells us which real browser flows use the helper.
+    const helperChanged = source.changed.some(
+        (file) =>
+            /^tests\/(browser|helpers)\//.test(file) &&
+            !file.endsWith(".test.ts"),
+    );
     const files = new Set(global ? critical : []);
     for (const test of read(list)) {
         const file = relative(process.cwd(), test.file);
         if (
             source.changed.includes(file) ||
-            (!global && !file.startsWith("tests/browser/"))
+            (!global && (helperChanged || !file.startsWith("tests/browser/")))
         ) {
             files.add(file);
         }
@@ -48,13 +55,25 @@ export async function fastTests(source, directory) {
             /reader|client\/(api|app)|server\/features\/articles/,
             ["reader-state"],
         ],
+        [
+            /reader\/article\/|reader\.css|overlays\.css|shared\/x\.ts/,
+            ["reader-content"],
+        ],
+        [
+            /reader-preferences|reader\.css|client\/styles\//,
+            ["reader-appearance"],
+        ],
+        [
+            /reader\/views\/|reading-position|article-queue/,
+            ["reader-virtualization"],
+        ],
         [/sync|delivery|reader-events|refresh/, ["reader-sync"]],
         [/gesture|motion|transition|swipe/, ["reader-motion"]],
         [/auth|session|onboarding/, ["sign-in"]],
         [/navigation|sidebar/, ["reader-navigation"]],
         [/settings|management/, ["settings"]],
         [
-            /feeds|folders|feed-drag|dropdown/,
+            /feeds|folders|feed-drag|dropdown|overlays\.css/,
             ["feed-drag-sidebar", "feed-drag-folders"],
         ],
         [/web-feed/, ["web-feed-repair"]],
