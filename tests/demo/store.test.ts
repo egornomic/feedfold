@@ -3,11 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api as demoApi } from "../../src/demo/api.js";
 import { DEMO_RELEASE_ARTICLE_ID } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
+import { createStressData } from "../../src/demo/worst-case.js";
 
 const DEMO_NOW = new Date("2026-08-12T12:00:00.000Z");
 
 describe("static demo data", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("shows long and right-to-left headlines in the worst-case unread feed", () => {
+    const store = new DemoStore(DEMO_NOW, createStressData("worst", DEMO_NOW));
+    const { articles } = store.articles({ state: "unread" });
+    expect(articles.some(({ title }) => title.length > 200)).toBe(true);
+    expect(articles.some(({ title }) => /\p{Script=Arabic}/u.test(title))).toBe(true);
+    expect(store.bootstrap().counts.unread).toBe(articles.length);
+  });
 
   it("exports subscriptions as valid OPML with their exact titles and URLs", () => {
     const store = new DemoStore(DEMO_NOW);
