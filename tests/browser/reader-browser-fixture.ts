@@ -18,6 +18,7 @@ import { registerFiles } from "../../src/server/static-files.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { launchBrowser } from "./diagnostics.js";
+import { installResponseDelay } from "./response-delay.js";
 import { startBrowserServer } from "./vite-server.js";
 
 export const desktopAppPath = process.env.FEEDFOLD_DESKTOP_TEST_APP;
@@ -29,6 +30,7 @@ let vite: ViteDevServer;
 export let browser: Browser;
 export let context: BrowserContext;
 export let readerApi: APIRequestContext;
+export let holdResponse: ReturnType<typeof installResponseDelay>;
 export let origin: string;
 export let backlog: ReturnType<typeof seedReaderBacklog>;
 export let other: ReturnType<typeof seedReaderBacklog>;
@@ -45,6 +47,7 @@ async function startApi(port: number) {
     database,
     new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 4 }),
   );
+  holdResponse = installResponseDelay(server.app);
   server.app.get("/delayed-image.svg", async (_request, reply) => {
     if (delayedImage.held)
       await new Promise<void>((resolve) => {

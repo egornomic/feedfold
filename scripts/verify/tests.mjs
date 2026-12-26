@@ -186,9 +186,14 @@ export async function runTests({
                 continue;
             }
             failed = true;
+            const browser = test.meta.browser;
             failures.push({
                 id,
-                message: test.failureMessages[0]?.split("\n")[0],
+                message: (browser?.message ?? test.failureMessages[0])?.split(
+                    "\n",
+                )[0],
+                diagnostics: browser?.diagnostics,
+                screenshot: browser?.screenshot,
             });
             assertionsOnly &&=
                 test.failureMessages.length > 0 &&

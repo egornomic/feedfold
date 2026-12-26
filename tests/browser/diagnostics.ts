@@ -23,12 +23,18 @@ beforeEach(({ task, onTestFailed }) => {
     const directory = process.env.FEEDFOLD_TEST_ARTIFACTS ?? "test-results/browser";
     await mkdir(directory, { recursive: true });
     const path = join(directory, task.id);
+    // The Vitest JSON reporter can replace a timeout message with its stack marker.
+    const message = task.result?.errors?.[0]?.message;
+    const diagnostics = `${path}.json`;
+    const screenshot = capture.lastFrame ? `${path}.jpg` : undefined;
+    Object.assign(task.meta, { browser: { message, diagnostics, screenshot } });
     await writeFile(
-      `${path}.json`,
+      diagnostics,
       JSON.stringify(
         {
           file: task.file.name,
           test: task.name,
+          message,
           errors: capture.errors,
           uncaught: capture.uncaught,
         },
@@ -36,8 +42,8 @@ beforeEach(({ task, onTestFailed }) => {
         2,
       ),
     );
-    if (capture.lastFrame) await writeFile(`${path}.jpg`, capture.lastFrame);
-    console.error(`Browser diagnostics saved at ${path}.json`);
+    if (screenshot && capture.lastFrame) await writeFile(screenshot, capture.lastFrame);
+    console.error(`Browser diagnostics saved at ${diagnostics}`);
   });
   return () => {
     current = undefined;

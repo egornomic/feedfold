@@ -10,6 +10,7 @@ import {
   context,
   database,
   enableUnreadCounts,
+  holdResponse,
   open,
   origin,
 } from "./reader-browser-fixture.js";
@@ -442,30 +443,19 @@ describe("reader state across devices and tabs", () => {
     if (!article) throw new Error("Missing article to save");
     database.articles.updateArticleState(1, article.id, { isRead: true });
     const page = await openFeed(context, feed.id);
-    const held = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const delivered = Promise.withResolvers<void>();
+    const endpoint = `/api/articles/${article.id}`;
+    const pending = holdResponse(endpoint);
     try {
-      await page.route(
-        `**/api/articles/${article.id}`,
-        async (route) => {
-          const response = await route.fetch();
-          held.resolve();
-          await release.promise;
-          await route.fulfill({ response });
-          delivered.resolve();
-        },
-        { times: 1 },
-      );
       const open = page.getByRole("button", { name: `Open ${article.title}`, exact: true });
       await open.hover();
-      await held.promise;
+      expect(await pending.ready).toBe(200);
       const saved = page.waitForResponse(`**/api/articles/${article.id}/state`);
       await page.getByRole("button", { name: `Save ${article.title}`, exact: true }).click();
       await (await saved).finished();
       expect(database.articles.getArticle(1, article.id)?.isSaved).toBe(true);
-      release.resolve();
-      await delivered.promise;
+      const delivered = page.waitForResponse(endpoint);
+      pending.release();
+      await (await delivered).finished();
       await open.click();
       await page
         .locator(".article-swipe-layer.is-active .article-content")
@@ -476,7 +466,6 @@ describe("reader state across devices and tabs", () => {
         .getByRole("button", { name: `Remove ${article.title} from Saved`, exact: true })
         .waitFor();
     } finally {
-      release.resolve();
       await page.close();
     }
   });
@@ -484,7 +473,12 @@ describe("reader state across devices and tabs", () => {
   it.each(["save", "refresh"])(
     "keeps newly extracted text when an earlier %s finishes late",
     async (operation) => {
-      const { feed } = seedReaderBacklog(database, `Delayed ${operation}`, 1);
+      const { feed } = seedReaderBacklog(
+        database,
+        `Delayed ${operation}`,
+        1,
+        new URL(origin).origin,
+      );
       const [article] = database.articles.listArticlePage(1, {
         feedId: feed.id,
         state: "all",
@@ -493,19 +487,12 @@ describe("reader state across devices and tabs", () => {
       const { id } = article;
       database.articles.updateArticleState(1, id, { isRead: true });
       const page = await openFeed(context, feed.id);
-      const held = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<void>();
       try {
         await page.locator(".article-open-button").first().click();
         const body = page.locator(".article-swipe-layer.is-active .article-content");
         await body.getByText("Introduction 0.").waitFor();
-        const endpoint = `**/api/articles/${id}${operation === "save" ? "/state" : ""}`;
-        await page.route(endpoint, async (route) => {
-          const response = await route.fetch();
-          held.resolve();
-          await release.promise;
-          await route.fulfill({ response });
-        });
+        const endpoint = `/api/articles/${id}${operation === "save" ? "/state" : ""}`;
+        const pending = holdResponse(endpoint);
         if (operation === "save") {
           await page.keyboard.press("s");
         } else {
@@ -514,7 +501,7 @@ describe("reader state across devices and tabs", () => {
           });
           expect(result.ok()).toBe(true);
         }
-        await held.promise;
+        expect(await pending.ready).toBe(200);
         database.extractions.requestExtraction(1, id);
         const job = database.extractions.claimExtraction(id);
         if (!job) throw new Error("Missing extraction job");
@@ -528,7 +515,7 @@ describe("reader state across devices and tabs", () => {
         await page.keyboard.press("w");
         await body.getByText("Newly extracted text.").waitFor();
         const delayed = page.waitForResponse(endpoint);
-        release.resolve();
+        pending.release();
         await (await delayed).finished();
         await page.keyboard.press("Escape");
         await page.locator(".article-open-button").first().click();
@@ -536,7 +523,6 @@ describe("reader state across devices and tabs", () => {
         expect(await body.textContent()).toContain("Newly extracted text.");
         expect(database.articles.getArticle(1, id)?.isSaved).toBe(operation === "save");
       } finally {
-        release.resolve();
         await page.close();
       }
     },
@@ -965,7 +951,6 @@ describe("reader state across devices and tabs", () => {
 
   it("keeps loaded unread articles when newer ones arrive in another delivery", async () => {
     const sample = seedReaderBacklog(database, "Pushed past the first page", 150);
-    const release = Promise.withResolvers<void>();
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     try {
@@ -1020,15 +1005,9 @@ describe("reader state across devices and tabs", () => {
       // Both rows are still on screen and now also on the next server page.
       // One save preceded the request. A read and another save happen in flight.
       database.articles.updateArticleState(1, neighbor.id, { isSaved: true });
-      const delayed = Promise.withResolvers<void>();
-      await page.route(/\/api\/articles\?cursor=/, async (route) => {
-        const response = await route.fetch();
-        delayed.resolve();
-        await release.promise;
-        await route.fulfill({ response });
-      });
+      const delayed = holdResponse(/\/api\/articles\?cursor=/);
       await bottom(page);
-      await delayed.promise;
+      expect(await delayed.ready).toBe(200);
       const read = page.waitForResponse(`/api/articles/${neighbor.id}/state`);
       await page
         .getByRole("button", { name: `Mark ${neighbor.title} as read`, exact: true })
@@ -1039,7 +1018,7 @@ describe("reader state across devices and tabs", () => {
       const saved = page.waitForResponse(/\/api\/articles\/\d+\/state$/);
       await save.click();
       expect((await saved).ok()).toBe(true);
-      release.resolve();
+      delayed.release();
       await expectLoadedCount(page, 152);
       await page
         .getByRole("button", { name: `Mark ${neighbor.title} as unread`, exact: true })
@@ -1050,7 +1029,6 @@ describe("reader state across devices and tabs", () => {
           .waitFor();
       }
     } finally {
-      release.resolve();
       await page.close();
     }
   });

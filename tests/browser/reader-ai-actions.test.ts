@@ -15,12 +15,14 @@ import { createApplicationServices } from "../../src/server/runtime/application-
 import { replacePrompts, saveSummary } from "../helpers/prompts.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { launchBrowser } from "./diagnostics.js";
+import { installResponseDelay } from "./response-delay.js";
 import { startBrowserServer } from "./vite-server.js";
 
 let directory: string;
 let database: AppDatabase;
 let provider: Server;
 let app: Awaited<ReturnType<typeof createApp>>;
+let holdResponse: ReturnType<typeof installResponseDelay>;
 let vite: ViteDevServer;
 let browser: Browser;
 let context: BrowserContext;
@@ -71,6 +73,7 @@ beforeAll(async () => {
     }),
     authService: new AuthService(database.auth, 20, { registrationMode: "open" }),
   });
+  holdResponse = installResponseDelay(app);
   const apiOrigin = await app.listen({ host: "127.0.0.1", port: 0 });
   ({ vite, origin } = await startBrowserServer(directory, apiOrigin));
   browser = await launchBrowser();
@@ -247,30 +250,14 @@ it("uses the current prompt after an edit in another tab without losing other re
   }
 }, 30_000);
 
-async function holdResponse(target: Page | BrowserContext, endpoint: string) {
-  const held = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  await target.route(
-    endpoint,
-    async (route) => {
-      const response = await route.fetch();
-      held.resolve();
-      await release.promise;
-      await route.fulfill({ response });
-    },
-    { times: 1 },
-  );
-  return { ready: held.promise, release: release.resolve };
-}
-
 it("keeps the result for the full article when the feed summary arrives last", async () => {
   const id = 7;
   const page = await openArticle(id - 1);
-  const endpoint = `**/api/articles/${id}/summary`;
-  const pending = await holdResponse(page, endpoint);
+  const endpoint = `/api/articles/${id}/summary`;
+  const pending = holdResponse(endpoint);
   try {
     await runAction(page, "Summarize");
-    await pending.ready;
+    expect(await pending.ready).toBe(200);
     expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("feed");
     database.extractions.requestExtraction(1, id);
     const job = database.extractions.claimExtraction(id);
@@ -293,7 +280,6 @@ it("keeps the result for the full article when the feed summary arrives last", a
     expect((await shownResult(page)).text).toBe("Corrected result");
     expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("full");
   } finally {
-    pending.release();
     await page.close();
   }
 }, 30_000);
@@ -319,11 +305,11 @@ it("keeps the new prompt when a delayed save returns the old summary", async () 
   const previous = database.settings.getSettings(1).summaryPrompt;
   saveSummary(database, 1, id);
   const page = await openArticle(id - 1);
-  const endpoint = `**/api/articles/${id}/state`;
-  const pending = await holdResponse(page, endpoint);
+  const endpoint = `/api/articles/${id}/state`;
+  const pending = holdResponse(endpoint);
   try {
     await page.keyboard.press("s");
-    await pending.ready;
+    expect(await pending.ready).toBe(200);
     await editSummaryPrompt(page);
     const saved = page.waitForResponse(endpoint);
     pending.release();
@@ -337,7 +323,6 @@ it("keeps the new prompt when a delayed save returns the old summary", async () 
     await panel(page).locator(".article-summary-text p").waitFor();
     expect((await shownResult(page)).text).toBe("Revised result");
   } finally {
-    pending.release();
     await page.close();
     database.settings.updateSettings(1, { summaryPrompt: previous });
   }
@@ -350,7 +335,7 @@ it.each(["finished", "pending"])(
     const previous = database.settings.getSettings(1).summaryPrompt;
     saveSummary(database, 1, id);
     const endpoint = `/api/articles/${id}`;
-    const pending = download === "pending" ? await holdResponse(context, `**${endpoint}`) : null;
+    const pending = download === "pending" ? holdResponse(endpoint) : null;
     const ready =
       pending?.ready ??
       context.waitForEvent("requestfinished", (request) => request.url().endsWith(endpoint));
@@ -366,7 +351,6 @@ it.each(["finished", "pending"])(
       await panel(page).getByText("Revised result").waitFor();
       expect(database.articles.getArticle(1, id)?.aiSummary?.text).toBe("Revised result");
     } finally {
-      pending?.release();
       await page.close();
       database.settings.updateSettings(1, { summaryPrompt: previous });
     }
