@@ -1,0 +1,414 @@
+import { execFileSync } from "node:child_process";
+import { hash } from "node:crypto";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { release, tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { run } from "./run-command.mjs";
+import { coverage } from "./verify/coverage.mjs";
+import { exportTree, git, root, source } from "./verify/source.mjs";
+import {
+    critical,
+    fastTests,
+    regressionTests,
+    runTests,
+} from "./verify/tests.mjs";
+
+const [mode, ...args] = process.argv.slice(2);
+const isolated = mode === "ci" || mode === "push";
+const full = isolated || mode === "check";
+const results = join(root, "test-results");
+mkdirSync(results, { recursive: true });
+const directory = mkdtempSync(join(results, `${mode}-`));
+const work = mkdtempSync(join(realpathSync(tmpdir()), "feedfold-check-"));
+const output = join(results, `${mode}.json`);
+const started = Date.now();
+const report = {
+    mode,
+    directory,
+    status: "running",
+    startedAt: new Date().toISOString(),
+    environment: {
+        platform: process.platform,
+        arch: process.arch,
+        os: release(),
+        node: process.versions.node,
+    },
+    steps: [],
+    skipped: [],
+};
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+const save = (file) =>
+    writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+
+async function step(name, perform) {
+    const item = { name, status: "running" };
+    report.steps.push(item);
+    const start = Date.now();
+    console.log(`\n== ${name} ==`);
+    save(output);
+    try {
+        const value = await perform(item);
+        item.status = "passed";
+        return value;
+    } catch (error) {
+        item.status = "failed";
+        item.error = error.message;
+        throw error;
+    } finally {
+        item.durationMs = Date.now() - start;
+    }
+}
+
+function command(name, ...argv) {
+    return step(name, (item) => {
+        item.command = argv;
+        return run(argv[0], argv.slice(1));
+    });
+}
+const npm = (script, ...args) => command(script, "npm", "run", script, ...args);
+
+async function desktopChecks() {
+    await npm("install:profile", "--", "desktop");
+    await npm("typecheck:desktop");
+    await npm("build:desktop");
+    await command(
+        "Development app",
+        "node",
+        "scripts/smoke-packaged-desktop.mjs",
+        "--development",
+    );
+    await npm("install:profile", "--", "packaging");
+    await npm("desktop:package:dir");
+    await npm("desktop:smoke:packaged");
+}
+
+async function verify() {
+    const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: {
+            base: { type: "string" },
+            seed: { type: "string", default: "197" },
+            desktop: { type: "boolean" },
+            testNamePattern: { type: "string", short: "t" },
+        },
+    });
+    const seed = Number(values.seed);
+    if (!Number.isSafeInteger(seed) || seed < 1) {
+        throw new Error("Use a positive integer for --seed.");
+    }
+    const ref = mode === "push" ? positionals.shift() : "HEAD";
+    if (
+        !["fast", "fix", "merge", "ci", "push", "check"].includes(mode) ||
+        (!["fast", "fix"].includes(mode) &&
+            (positionals.length || values.testNamePattern)) ||
+        (isolated && values.base) ||
+        (!isolated && values.desktop)
+    ) {
+        throw new Error("Invalid verification options.");
+    }
+    report.seed = seed;
+    report.rerun = [
+        "npm",
+        "run",
+        {
+            fast: "verify:fast",
+            fix: "verify:fix",
+            merge: "verify:merge",
+            check: "check",
+            ci: "ci",
+            push: "ci",
+        }[mode],
+        "--",
+        ...(mode === "push" ? [] : args),
+    ];
+    const revision = await step("Resolve source", () => {
+        const revision = source(mode, ref, values.base ?? "origin/master");
+        Object.assign(report, revision);
+        if (mode === "ci" && revision.dirty) {
+            throw new Error(
+                "Uncommitted files would be omitted. Use npm run check for working files or commit before npm run ci.",
+            );
+        }
+        return revision;
+    });
+    const { commit, base, tree, changed } = revision;
+    if (isolated) {
+        const path = join(work, "candidate");
+        exportTree(tree, path);
+        process.chdir(path);
+        process.env.PLAYWRIGHT_BROWSERS_PATH = join(work, "chromium");
+    }
+    process.env.CI = "true";
+    const manifest = read("package.json");
+    await step("Toolchain", () => {
+        const npm = execFileSync("npm", ["--version"], {
+            encoding: "utf8",
+        }).trim();
+        Object.assign(report.environment, {
+            npm,
+            vitest: manifest.devDependencies.vitest,
+            playwright: manifest.dependencies["playwright-core"],
+        });
+        if (
+            process.versions.node !== manifest.engines.node ||
+            npm !== manifest.engines.npm
+        ) {
+            throw new Error(
+                `Use Node ${manifest.engines.node} and npm ${manifest.engines.npm}. Run the worktree setup first.`,
+            );
+        }
+    });
+    if (values.desktop && process.platform !== "darwin") {
+        throw new Error("Run --desktop on a local Mac.");
+    }
+    const desktop =
+        isolated &&
+        process.platform === "darwin" &&
+        (values.desktop ||
+            changed.some((file) =>
+                /^(src\/(client|desktop|server|shared)\/|public\/|build-resources\/|environments\/(desktop|packaging)\/|scripts\/[^/]+\.mjs$|package(-lock)?\.json$|\.npmrc$|\.node-version$|index\.html$|tsconfig.*\.json$|vite\.config\.ts$)/.test(
+                    file,
+                ),
+            ));
+    const replay =
+        mode === "fix" ||
+        (isolated &&
+            Boolean(
+                git(
+                    "log",
+                    "-1",
+                    "--format=%H",
+                    "--no-merges",
+                    "--extended-regexp",
+                    "--grep=^fix(\\([^)]*\\))?!?:",
+                    `${base}..${commit}`,
+                    "--",
+                    "src",
+                ),
+            ));
+    const previous = full
+        ? git("describe", "--tags", "--match", "v[0-9]*", "--abbrev=0", base)
+        : undefined;
+    report.plan = { desktop, replay, previous, coverage: full };
+    if (!desktop) {
+        report.skipped.push(
+            "macOS packaging and app checks require a local Mac and a desktop change or --desktop.",
+        );
+    }
+    if (!replay) {
+        report.skipped.push(
+            "Regression replay runs for application fixes and verify:fix.",
+        );
+    }
+    if (!full) {
+        report.skipped.push(
+            "Full coverage, builds, browser smoke and recovery run in check and ci.",
+        );
+    }
+
+    let cache;
+    if (isolated) {
+        // Advisory data can change even when the code does not.
+        for (const profile of [
+            ".",
+            "environments/web",
+            "environments/server",
+            "environments/desktop",
+            "environments/packaging",
+        ]) {
+            await command(
+                `Audit ${profile}`,
+                "npm",
+                "audit",
+                "--package-lock-only",
+                "--audit-level=high",
+                "--prefix",
+                profile,
+            );
+        }
+        const cacheDir = join(
+            git("rev-parse", "--path-format=absolute", "--git-common-dir"),
+            "feedfold-ci",
+            "verified",
+        );
+        mkdirSync(cacheDir, { recursive: true });
+        const key = hash(
+            "sha256",
+            JSON.stringify({
+                commit,
+                base,
+                tree,
+                changed,
+                seed,
+                plan: report.plan,
+                environment: report.environment,
+            }),
+        );
+        report.fingerprint = key;
+        cache = join(cacheDir, `${key}.json`);
+        if (mode === "push" && existsSync(cache)) {
+            const saved = read(cache);
+            if (
+                saved.fingerprint === key &&
+                saved.status === "passed" &&
+                saved.upgrade?.restored &&
+                saved.steps.every((s) => s.status === "passed")
+            ) {
+                report.cached = {
+                    verifiedAt: saved.startedAt,
+                    steps: saved.steps.map((s) => s.name),
+                    report: cache,
+                };
+                console.log(
+                    `Already verified ${tree} against ${base}. Audits passed again.`,
+                );
+                return;
+            }
+        }
+        rmSync(cache, { force: true });
+        await npm("install:profile", "--", "main");
+        await command(
+            "Prepare Chromium",
+            "node",
+            "scripts/prepare-browser.mjs",
+        );
+    } else {
+        report.skipped.push(
+            "Isolated profile installs and fresh dependency audits run in ci.",
+        );
+        await command(
+            "Main profile",
+            "node",
+            "scripts/verify-dependencies.mjs",
+            "main",
+        );
+    }
+    report.chromium = read(
+        "node_modules/playwright-core/browsers.json",
+    ).browsers.find(
+        (browser) => browser.name === "chromium-headless-shell",
+    ).browserVersion;
+    await npm("typecheck");
+    await npm("lint");
+    await command(
+        "ShellCheck and actionlint",
+        "node",
+        "scripts/verify/lint.mjs",
+    );
+
+    let target = [];
+    let regressions = [];
+    if (replay) {
+        target = await step("Select regression cases", () =>
+            regressionTests(
+                revision,
+                positionals,
+                values.testNamePattern,
+                directory,
+            ),
+        );
+        regressions = await step("Reproduce on base", (item) =>
+            runTests({
+                step: item,
+                directory,
+                name: "base",
+                seed,
+                args: target,
+                before: base,
+                work,
+            }),
+        );
+    } else if (mode === "fast") {
+        target = positionals.length
+            ? positionals
+            : await step("Select affected tests", () =>
+                  fastTests(revision, directory),
+              );
+        if (values.testNamePattern) {
+            target.push("-t", values.testNamePattern);
+        }
+    } else if (mode === "merge") {
+        target = critical;
+    }
+    const passed = await step("Candidate tests", (item) =>
+        runTests({
+            step: item,
+            directory,
+            name: "candidate",
+            seed,
+            args: full ? ["--coverage"] : target,
+        }),
+    );
+    if (replay) {
+        await step("Confirm regressions", () => {
+            report.regressions = regressions.map((id) => ({
+                id,
+                before: "failed",
+                after: passed.has(id) ? "passed" : "missing",
+            }));
+            if (regressions.some((id) => !passed.has(id))) {
+                throw new Error(
+                    "The candidate did not pass every reproduced case.",
+                );
+            }
+            console.log(
+                `Verified ${regressions.length} regression cases against ${base} and the candidate.`,
+            );
+        });
+    }
+    if (full) {
+        await step("Changed code coverage", () => {
+            report.coverageSummary = read(
+                "coverage/coverage-summary.json",
+            ).total;
+            report.coverage = coverage(revision);
+        });
+        await npm("build");
+        await npm("build:demo");
+        const old = join(work, "release");
+        exportTree(previous, old);
+        await command(
+            "Production smoke, upgrade and recovery",
+            "node",
+            "scripts/verify/upgrade.mjs",
+            old,
+            directory,
+        );
+        report.upgrade = read(join(directory, "upgrade.json"));
+    }
+    if (desktop) {
+        await desktopChecks();
+    }
+    return cache;
+}
+
+try {
+    const cache = await verify();
+    report.status = "passed";
+    report.durationMs = Date.now() - started;
+    if (cache) {
+        save(cache);
+    }
+} catch (error) {
+    report.status = "failed";
+    report.error = error.message;
+    console.error(error.message);
+    process.exitCode = 1;
+} finally {
+    process.chdir(root);
+    report.durationMs = Date.now() - started;
+    save(output);
+    save(join(directory, "report.json"));
+    rmSync(work, { recursive: true, force: true });
+    console.log(`Verification ${report.status}. Report at ${output}`);
+}

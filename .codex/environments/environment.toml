@@ -4,6 +4,7 @@ name = "Feedfold"
 
 [setup]
 script = """
+set -e
 eval "$(fnm env --shell bash)"
 fnm install "$(cat .node-version)"
 fnm use "$(cat .node-version)"
@@ -12,6 +13,7 @@ if [ "$(npm --version)" != "12.1.0" ]; then
 fi
 npm run install:profile -- main
 node scripts/prepare-browser.mjs
+npm run hooks:install
 """
 
 [cleanup]
@@ -28,6 +30,21 @@ icon = "tool"
 command = "node .codex/scripts/dev-server.mjs stop"
 
 [[actions]]
+name = "Fast check"
+icon = "test"
+command = "npm run verify:fast"
+
+[[actions]]
+name = "Verify fix"
+icon = "test"
+command = "npm run verify:fix"
+
+[[actions]]
 name = "Check"
 icon = "test"
 command = "npm run check"
+
+[[actions]]
+name = "Local CI"
+icon = "test"
+command = "npm run ci"
