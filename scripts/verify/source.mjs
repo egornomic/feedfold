@@ -23,11 +23,13 @@ export function exportTree(tree, destination) {
 }
 
 export function source(mode, ref, baseRef) {
-    const snapshot = mode === "ci" || mode === "push";
     const hosted =
         mode === "merge" && process.env.GITHUB_EVENT_NAME === "pull_request";
     const commit = git("rev-parse", "--verify", `${ref}^{commit}`);
     const dirty = Boolean(git("status", "--porcelain"));
+    const snapshot = mode === "push" || (mode === "ci" && !dirty);
+    let base;
+    let tree;
     if (snapshot) {
         git(
             "fetch",
@@ -36,10 +38,6 @@ export function source(mode, ref, baseRef) {
             "origin",
             "+refs/heads/master:refs/remotes/origin/master",
         );
-    }
-    let base;
-    let tree;
-    if (snapshot) {
         base = git("rev-parse", "origin/master");
         tree = git("merge-tree", "--write-tree", base, commit);
     } else {

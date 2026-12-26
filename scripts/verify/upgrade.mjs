@@ -90,13 +90,19 @@ async function snapshot(request) {
         assert.equal(response.status(), 200, path);
         return response.json();
     };
+    const { user } = await get("/api/auth/session");
     const { counts } = await get("/api/bootstrap");
-    const result = { counts };
+    const result = { user, counts };
     for (const state of ["all", "saved", "unread"]) {
         const { articles } = await get(`/api/articles?state=${state}`);
         result[state] = articles
-            .map((a) => [a.id, a.isRead, a.isSaved])
-            .sort((a, b) => a[0] - b[0]);
+            .map(({ id, isRead, isSaved, title }) => ({
+                id,
+                isRead,
+                isSaved,
+                title,
+            }))
+            .sort((a, b) => a.id - b.id);
     }
     return result;
 }
@@ -138,10 +144,15 @@ try {
             before.counts.all > before.counts.unread,
     );
     await page.goto("/articles/saved");
-    const reader = page.locator(".reader-toolbar");
-    await reader.waitFor();
+    const savedArticle = page
+        .getByRole("button", {
+            name: `Open ${before.saved[0].title}`,
+            exact: true,
+        })
+        .first();
+    await savedArticle.waitFor();
     await page.waitForFunction(
-        () => navigator.serviceWorker.controller !== null,
+        () => navigator.serviceWorker.controller?.state === "activated",
     );
     await stop();
     const db = new Sqlite(previous, { readonly: true });
@@ -158,19 +169,26 @@ try {
     assert.deepEqual(await snapshot(context.request), before);
     const html = await readFile("dist/client/index.html", "utf8");
     const script = html.match(/<script [^>]*src="([^"]+)"/)[1];
-    await page.evaluate(async () =>
-        (await navigator.serviceWorker.getRegistration())
-            ?.update()
-            .then(() => true),
-    );
-    await page.waitForFunction(
-        (expected) =>
-            document
-                .querySelector('script[type="module"]')
-                ?.getAttribute("src") === expected,
+    const worker = await readFile("dist/client/sw.js");
+    const previousWorker = await readFile(join(old, "dist/client/sw.js"));
+    const workerChanged = !worker.equals(previousWorker);
+    if (workerChanged) {
+        // Observe navigation from outside the document that the update replaces.
+        await Promise.all([
+            page.waitForEvent("load"),
+            page.evaluate(async () => {
+                await (await navigator.serviceWorker.ready).update();
+            }),
+        ]);
+    } else {
+        // A server-only change leaves the cached client in place.
+        await page.reload();
+    }
+    assert.equal(
+        await page.locator('script[type="module"]').getAttribute("src"),
         script,
     );
-    await reader.waitFor();
+    await savedArticle.waitFor();
     assert.equal(new URL(page.url()).pathname, "/articles/saved");
 
     await page.goto("/articles/all");
@@ -209,6 +227,7 @@ try {
         originalSchema,
         upgradedSchema,
         counts: before.counts,
+        workerChanged,
         readerReloaded: true,
         savePersisted: true,
         restored: true,

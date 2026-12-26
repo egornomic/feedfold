@@ -1,11 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { hash } from "node:crypto";
 import {
+    closeSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
+    openSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
@@ -46,8 +49,11 @@ const report = {
     skipped: [],
 };
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
-const save = (file) =>
-    writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+function save(file) {
+    const temporary = `${file}.${process.pid}.tmp`;
+    writeFileSync(temporary, `${JSON.stringify(report, null, 2)}\n`);
+    renameSync(temporary, file);
+}
 
 async function step(name, perform) {
     const item = { name, status: "running" };
@@ -69,9 +75,16 @@ async function step(name, perform) {
 }
 
 function command(name, ...argv) {
-    return step(name, (item) => {
+    return step(name, async (item) => {
         item.command = argv;
-        return run(argv[0], argv.slice(1));
+        item.log = join(directory, `step-${report.steps.length}.log`);
+        const log = openSync(item.log, "w");
+        try {
+            await run(argv[0], argv.slice(1), { stdio: ["ignore", log, log] });
+        } finally {
+            closeSync(log);
+            process.stdout.write(readFileSync(item.log));
+        }
     });
 }
 const npm = (script, ...args) => command(script, "npm", "run", script, ...args);
@@ -91,7 +104,7 @@ async function desktopChecks() {
     await npm("desktop:smoke:packaged");
 }
 
-async function verify() {
+function options() {
     const { values, positionals } = parseArgs({
         args,
         allowPositionals: true,
@@ -116,69 +129,43 @@ async function verify() {
     ) {
         throw new Error("Invalid verification options.");
     }
-    report.seed = seed;
-    report.rerun = [
-        "npm",
-        "run",
-        {
-            fast: "verify:fast",
-            fix: "verify:fix",
-            merge: "verify:merge",
-            check: "check",
-            ci: "ci",
-            push: "ci",
-        }[mode],
-        "--",
-        ...(mode === "push" ? [] : args),
-    ];
-    const revision = await step("Resolve source", () => {
-        const revision = source(mode, ref, values.base ?? "origin/master");
-        Object.assign(report, revision);
-        if (mode === "ci" && revision.dirty) {
-            throw new Error(
-                "Uncommitted files would be omitted. Use npm run check for working files or commit before npm run ci.",
-            );
-        }
-        return revision;
-    });
-    const { commit, base, tree, changed } = revision;
-    if (isolated) {
-        const path = join(work, "candidate");
-        exportTree(tree, path);
-        process.chdir(path);
-        process.env.PLAYWRIGHT_BROWSERS_PATH = join(work, "chromium");
-    }
-    process.env.CI = "true";
+    return { values, positionals, ref, seed };
+}
+
+function toolchain() {
     const manifest = read("package.json");
-    await step("Toolchain", () => {
-        const npm = execFileSync("npm", ["--version"], {
-            encoding: "utf8",
-        }).trim();
-        Object.assign(report.environment, {
-            npm,
-            vitest: manifest.devDependencies.vitest,
-            playwright: manifest.dependencies["playwright-core"],
-        });
-        if (
-            process.versions.node !== manifest.engines.node ||
-            npm !== manifest.engines.npm
-        ) {
-            throw new Error(
-                `Use Node ${manifest.engines.node} and npm ${manifest.engines.npm}. Run the worktree setup first.`,
-            );
-        }
+    const npm = execFileSync("npm", ["--version"], { encoding: "utf8" }).trim();
+    Object.assign(report.environment, {
+        npm,
+        vitest: manifest.devDependencies.vitest,
+        playwright: manifest.dependencies["playwright-core"],
     });
+    if (
+        process.versions.node !== manifest.engines.node ||
+        npm !== manifest.engines.npm
+    ) {
+        throw new Error(
+            `Use Node ${manifest.engines.node} and npm ${manifest.engines.npm}. Run the worktree setup first.`,
+        );
+    }
+}
+
+function plan({ commit, base, changed }, values) {
     if (values.desktop && process.platform !== "darwin") {
         throw new Error("Run --desktop on a local Mac.");
     }
+    const desktopInputs = [
+        /^src\/(client|desktop|server|shared)\//,
+        /^(public|build-resources|environments\/(desktop|packaging))\//,
+        /^scripts\/[^/]+\.mjs$/,
+        /^(package(-lock)?\.json|\.npmrc|\.node-version|index\.html|tsconfig.*\.json|vite\.config\.ts)$/,
+    ];
     const desktop =
         isolated &&
         process.platform === "darwin" &&
         (values.desktop ||
             changed.some((file) =>
-                /^(src\/(client|desktop|server|shared)\/|public\/|build-resources\/|environments\/(desktop|packaging)\/|scripts\/[^/]+\.mjs$|package(-lock)?\.json$|\.npmrc$|\.node-version$|index\.html$|tsconfig.*\.json$|vite\.config\.ts$)/.test(
-                    file,
-                ),
+                desktopInputs.some((pattern) => pattern.test(file)),
             ));
     const replay =
         mode === "fix" ||
@@ -215,65 +202,101 @@ async function verify() {
             "Full coverage, builds, browser smoke and recovery run in check and ci.",
         );
     }
+    return report.plan;
+}
+
+async function auditProfiles() {
+    // Advisory data can change even when the code does not.
+    for (const profile of ["main", "web", "server", "desktop", "packaging"]) {
+        const path = profile === "main" ? "." : `environments/${profile}`;
+        await command(
+            `Audit ${profile}`,
+            "npm",
+            "audit",
+            "--package-lock-only",
+            "--audit-level=high",
+            "--prefix",
+            path,
+        );
+    }
+}
+
+function verificationCache({ commit, base, tree }) {
+    const directory = join(
+        git("rev-parse", "--path-format=absolute", "--git-common-dir"),
+        "feedfold-ci",
+        "verified",
+    );
+    mkdirSync(directory, { recursive: true });
+    const { seed, plan, environment } = report;
+    report.fingerprint = hash(
+        "sha256",
+        JSON.stringify({ commit, base, tree, seed, plan, environment }),
+    );
+    return join(directory, `${report.fingerprint}.json`);
+}
+
+function reuseVerification(cache) {
+    if (mode !== "push" || !existsSync(cache)) {
+        return false;
+    }
+    const saved = read(cache);
+    if (
+        saved.fingerprint !== report.fingerprint ||
+        saved.status !== "passed" ||
+        !saved.upgrade?.restored ||
+        !saved.steps.every((s) => s.status === "passed")
+    ) {
+        return false;
+    }
+    report.cached = {
+        verifiedAt: saved.startedAt,
+        steps: saved.steps.map((s) => s.name),
+        report: cache,
+    };
+    console.log(
+        `Already verified ${report.tree} against ${report.base}. Audits passed again.`,
+    );
+    return true;
+}
+
+async function verify() {
+    const { values, positionals, ref, seed } = options();
+    report.seed = seed;
+    const script = ["check", "ci"].includes(mode) ? mode : `verify:${mode}`;
+    report.rerun =
+        mode === "push"
+            ? ["bash", "scripts/verify.sh", mode, ref]
+            : ["npm", "run", script, "--", ...args];
+    const revision = await step("Resolve source", () => {
+        const revision = source(mode, ref, values.base ?? "origin/master");
+        Object.assign(report, revision);
+        if (mode === "ci" && revision.dirty) {
+            throw new Error(
+                "Uncommitted files would be omitted. Use npm run check for working files or commit before npm run ci.",
+            );
+        }
+        return revision;
+    });
+    const { base, tree } = revision;
+    if (isolated) {
+        const path = join(work, "candidate");
+        exportTree(tree, path);
+        process.chdir(path);
+        process.env.PLAYWRIGHT_BROWSERS_PATH = join(work, "chromium");
+    }
+    process.env.CI = "true";
+    await step("Toolchain", toolchain);
+    const { desktop, replay, previous } = await step("Plan checks", () =>
+        plan(revision, values),
+    );
 
     let cache;
     if (isolated) {
-        // Advisory data can change even when the code does not.
-        for (const profile of [
-            ".",
-            "environments/web",
-            "environments/server",
-            "environments/desktop",
-            "environments/packaging",
-        ]) {
-            await command(
-                `Audit ${profile}`,
-                "npm",
-                "audit",
-                "--package-lock-only",
-                "--audit-level=high",
-                "--prefix",
-                profile,
-            );
-        }
-        const cacheDir = join(
-            git("rev-parse", "--path-format=absolute", "--git-common-dir"),
-            "feedfold-ci",
-            "verified",
-        );
-        mkdirSync(cacheDir, { recursive: true });
-        const key = hash(
-            "sha256",
-            JSON.stringify({
-                commit,
-                base,
-                tree,
-                changed,
-                seed,
-                plan: report.plan,
-                environment: report.environment,
-            }),
-        );
-        report.fingerprint = key;
-        cache = join(cacheDir, `${key}.json`);
-        if (mode === "push" && existsSync(cache)) {
-            const saved = read(cache);
-            if (
-                saved.fingerprint === key &&
-                saved.status === "passed" &&
-                saved.upgrade?.restored &&
-                saved.steps.every((s) => s.status === "passed")
-            ) {
-                report.cached = {
-                    verifiedAt: saved.startedAt,
-                    steps: saved.steps.map((s) => s.name),
-                    report: cache,
-                };
-                console.log(
-                    `Already verified ${tree} against ${base}. Audits passed again.`,
-                );
-                return;
-            }
+        await auditProfiles();
+        cache = verificationCache(revision);
+        if (reuseVerification(cache)) {
+            return;
         }
         rmSync(cache, { force: true });
         await npm("install:profile", "--", "main");

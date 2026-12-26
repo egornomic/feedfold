@@ -61,14 +61,16 @@ export async function fastTests(source, directory) {
         [/youtube/, ["youtube-settings"]],
         [/content-filter|rules/, ["content-filters"]],
         [/\/ai[/-]/, ["reader-ai-actions"]],
-        [/worker|static-files|vite.config/, ["pwa-update"]],
+        [/worker|static-files|vite\.config/, ["pwa-update"]],
     ];
+    const inputs = source.changed.filter(
+        (file) =>
+            file.startsWith("src/") ||
+            file === "vite.config.ts" ||
+            file.endsWith("-scenarios.ts"),
+    );
     for (const [pattern, suites] of areas) {
-        if (
-            source.changed.some(
-                (file) => file.startsWith("src/") && pattern.test(file),
-            )
-        ) {
+        if (inputs.some((file) => pattern.test(file))) {
             for (const name of suites) {
                 files.add(`tests/browser/${name}.test.ts`);
             }
@@ -135,6 +137,7 @@ export async function runTests({
         symlinkSync(resolve("node_modules"), join(cwd, "node_modules"));
     }
     const output = join(directory, `${name}.json`);
+    step.results = output;
     const command = [
         vitest,
         "run",
@@ -149,7 +152,7 @@ export async function runTests({
             process.execPath,
             [
                 ...command,
-                "--reporter=default",
+                ...(before ? [] : ["--reporter=default"]),
                 "--reporter=json",
                 `--outputFile.json=${output}`,
             ],
@@ -213,6 +216,9 @@ export async function runTests({
             throw new Error(
                 "The previous version must fail a behavior assertion. Passing, missing tests, setup errors and timeouts do not prove a fix.",
             );
+        }
+        for (const { id, message } of failures) {
+            console.log(`Reproduced ${id}\n${message}`);
         }
         return failures.map((f) => f.id);
     }
