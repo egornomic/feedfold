@@ -203,26 +203,32 @@ export function daySky(c: Drawing, g: Geometry) {
     return cloud;
 }
 
+// Keep the join between rain and shelter inside the cloth, even as the
+// top dips and the scalloped hem follows it. Both layers use this cut.
+export function shelter({ x, R, rim, depth, floor }: Geometry) {
+    const path = new Path2D();
+    const shoulder = R * 0.7;
+    const rise = rim - depth * 0.62;
+    path.moveTo(x - R, floor);
+    path.lineTo(x - R, rim);
+    path.bezierCurveTo(x - shoulder, rise, x + shoulder, rise, x + R, rim);
+    path.lineTo(x + R, floor);
+    return path;
+}
+
 // Drawing, spawning and catching a headline share the same upper boundary.
 export function rainMask(g: Geometry, cloud: Float32Array | null) {
     const { w } = g;
-    const mask = new Path2D();
+    const mask = shelter(g);
+    mask.lineTo(w, g.floor);
     if (cloud) {
-        mask.moveTo(0, (cloud[0] ?? 0) - 1);
-        for (const [i, y] of cloud.entries()) {
-            mask.lineTo(i, y - 1);
+        for (let i = w; i >= 0; i--) {
+            mask.lineTo(i, (cloud[i] ?? 0) - 1);
         }
     } else {
-        mask.moveTo(0, 0);
         mask.lineTo(w, 0);
+        mask.lineTo(0, 0);
     }
-    mask.lineTo(w, g.floor);
-    mask.lineTo(g.x + g.R, g.floor);
-    for (let i = 0; i <= 200; i++) {
-        const at = g.x + g.R * (1 - (2 * i) / 200);
-        mask.lineTo(at, Math.min(g.rim, g.heightAt(at) + 7 * g.s));
-    }
-    mask.lineTo(g.x - g.R, g.floor);
     mask.lineTo(0, g.floor);
     mask.closePath();
     return mask;

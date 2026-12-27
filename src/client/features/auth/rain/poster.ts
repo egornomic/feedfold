@@ -9,7 +9,7 @@ import {
     randomStream,
     tau,
 } from "./drawing";
-import { daySky, morningSky, nightSky, rainMask } from "./sky";
+import { daySky, morningSky, nightSky, rainMask, shelter } from "./sky";
 
 type Waterline = {
     canvas: HTMLCanvasElement;
@@ -40,26 +40,21 @@ export class Poster {
         private readonly root: HTMLElement,
         private readonly copy: HTMLElement,
     ) {
-        const { x, R, rim, floor, top, s, h } = g;
+        const { x, R, rim, floor, s, h } = g;
         this.horizon = floor;
         root.style.setProperty("--horizon", `${floor}px`);
         copy.style.clipPath = "";
         copy.style.visibility = "";
-        const opening = new Path2D();
+        const opening = shelter(g);
         const rand = randomStream(761);
         const fringe = (i: number) => s * (rand() - 0.48) * Math.min(85, i * 3);
         const depth = Math.ceil(h - floor);
-        opening.moveTo(x - R, rim);
-        opening.lineTo(x, top + 3);
-        opening.lineTo(x + R, rim);
-        opening.lineTo(x + R, floor);
         for (let i = 1; i <= depth; i++) {
             opening.lineTo(x + R + fringe(i), floor + i);
         }
         for (let i = depth; i > 0; i--) {
             opening.lineTo(x - R + fringe(i), floor + i);
         }
-        opening.lineTo(x - R, floor);
         opening.closePath();
         this.opening = opening;
         const beam = sky.createLinearGradient(0, rim, 0, h);

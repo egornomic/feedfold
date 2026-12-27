@@ -19,7 +19,7 @@ interface Surface {
     time: number;
 }
 
-function hit({ g, umbrella, birds, poster }: Surface, x: number, y: number) {
+function hit({ g, c, umbrella, birds, poster }: Surface, x: number, y: number) {
     if (Math.hypot(x - birds.x, y - birds.y + 7 * g.s) < 24) {
         return "bird";
     }
@@ -30,13 +30,11 @@ function hit({ g, umbrella, birds, poster }: Surface, x: number, y: number) {
     if (inside && poster.active && y >= poster.horizon) {
         return "sea";
     }
-    if (inside && y >= umbrella.surface(x) - 3 && y <= g.rim) {
-        return "dome";
-    }
-    if (!inside || y <= g.heightAt(x)) {
+    const top = umbrella.surface(x);
+    if (!inside || y < top - 3) {
         return "sky";
     }
-    return "dry";
+    return y <= top || umbrella.covers(c, x, y) ? "dome" : "dry";
 }
 
 type Gesture = {

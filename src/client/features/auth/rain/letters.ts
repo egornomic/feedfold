@@ -6,7 +6,6 @@ import {
     ink,
     lerp,
     type Point,
-    physicsHz,
     randomStream,
 } from "./drawing";
 import { type Glyph, inkDepth, stamp } from "./typecase";
@@ -173,7 +172,7 @@ export class Letters {
         }
     }
 
-    private move(dt: number, roof: Umbrella) {
+    move(dt: number, roof: Umbrella) {
         const { x, R, w } = this.g;
         const row = this.rolling;
         row.length = 0;
@@ -199,13 +198,6 @@ export class Letters {
                 a.drag =
                     Math.abs(a.vx) / (space * (0.18 + this.random() * 0.78));
             }
-        }
-    }
-
-    tick(dt: number, roof: Umbrella) {
-        const steps = Math.ceil(dt * physicsHz);
-        for (let i = 0; i < steps; i++) {
-            this.move(dt / steps, roof);
         }
     }
 

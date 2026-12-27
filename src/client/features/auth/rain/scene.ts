@@ -11,6 +11,7 @@ import {
     geometry,
     layer,
     type Point,
+    physicsHz,
     place,
     tau,
 } from "./drawing";
@@ -142,10 +143,20 @@ export function mountScene(
         c.clearRect(0, 0, g.w, g.h);
         umbrella.tick(dt);
         const reading = state.edition.page !== null;
-        const rainTime = dt * (reading ? 0.46 : 1);
+        // The cloth and the type exchange momentum on the same clock.
+        // The night scene and the reading view slow both by the same amount.
+        const elapsed = dt * (reading ? 0.46 : 1) * (state.night ? 0.67 : 1);
+        const steps = Math.ceil(elapsed * physicsHz);
+        for (let i = 0; i < steps; i++) {
+            const step = elapsed / steps;
+            umbrella.flex(step);
+            if (!state.edition.finished) {
+                rain.tick(step, time, umbrella);
+            }
+        }
         const opacity = birds.rainOpacity;
         if (!state.edition.finished) {
-            rain.paint(rainTime, time, umbrella, opacity);
+            rain.paint(opacity);
         }
         poster.draw(c, dt, time, state.paused);
         water.surface(c, dt, time);

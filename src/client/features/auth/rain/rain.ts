@@ -31,6 +31,7 @@ type Strip = Point & {
     speed: number;
     fall: number;
     curl: number;
+    compression: number;
     tilt: number;
     end: number;
     opacity: number;
@@ -187,8 +188,9 @@ export class Rain {
                 opacity: 0.66 + this.random() * 0.32,
                 fall: 0,
                 curl: 0,
+                compression: 0,
                 reverse: i % 8 === 1,
-                tilt: 0,
+                tilt: edge ? 0 : stillTilt,
                 end: edge ? g.floor : g.heightAt(home),
                 text: "",
                 length: 0,
@@ -296,7 +298,7 @@ export class Rain {
         if (first && a.edge && n < 2) {
             a.y = n ? this.g.floor * 0.69 : start + a.length + 18;
         }
-        a.cut = a.curl = 0;
+        a.cut = a.curl = a.compression = 0;
         a.fall = a.speed;
     }
 
@@ -382,6 +384,18 @@ export class Rain {
     private step(a: Strip, dt: number, lean: number, roof: Umbrella) {
         const { x, R, s, floor } = this.g;
         const pad = a.size * 0.62;
+        const attached = !a.edge && (a.cut > 0 || a.compression > 0);
+        if (attached) {
+            // Even a strip held for a preview still weighs on the cloth.
+            // Transfer its remaining weight to the foot of the curl.
+            const end = roof.surface(a.x);
+            a.y += end - a.end;
+            a.end = end;
+            roof.press(a.x + a.curl, 8.5 * (a.length - a.cut - padding) * dt);
+        }
+        if (a === this.hover) {
+            return;
+        }
         if (a.edge) {
             // The head and tail must stay in the same lane during gusts.
             const drift = this.sideSpan / 2 - pad;
@@ -394,36 +408,37 @@ export class Rain {
                 (a.x - low) / floor,
             );
         } else {
-            // Once it hits, the foot stays planted and only the tail catches wind.
-            if (!a.cut) {
-                a.x = clamp(
-                    a.home + this.wind * s * 48,
-                    x - R + pad,
-                    x + R - pad,
-                );
-            }
+            // The foot stays planted while the tail still catches wind.
             a.tilt = clamp(lean, -0.23, 0.22);
-            a.end = roof.surface(a.x);
-            if (a.cut) {
+            if (attached) {
                 const slope = roof.slope(a.x, a.size);
                 const outward = a.x < x ? -1 : 1;
                 const reach = (outward * 0.86 * a.size) / (1 + Math.abs(slope));
                 a.curl += (reach - a.curl) * (1 - Math.exp(-dt * 13));
                 // The paper crumples, so it presents less area to the air.
-                a.fall += (a.speed * 3.25 - a.fall) * (1 - Math.exp(-dt * 4.8));
+                if (a.cut) {
+                    a.fall +=
+                        (a.speed * 3.25 - a.fall) * (1 - Math.exp(-dt * 4.8));
+                }
             } else {
+                a.x = clamp(
+                    a.home + this.wind * s * 48,
+                    x - R + pad,
+                    x + R - pad,
+                );
+                a.end = roof.surface(a.x);
                 const near = clamp(1 - (a.end - a.y) / (a.size * 4));
                 a.fall = a.speed * (1 + 1.26 * near ** 2);
             }
         }
         a.y += a.fall * dt;
-        this.split(a, roof);
+        this.split(a, roof, dt);
         if (!a.line.length) {
             this.reset(a, false);
         }
     }
 
-    private split(a: Strip, roof: Umbrella) {
+    private split(a: Strip, roof: Umbrella, dt: number) {
         if (a.y < a.end - a.size) {
             return;
         }
@@ -442,16 +457,33 @@ export class Rain {
             const bottom = space
                 ? (a.size * glyph.advance) / 2
                 : inkDepth(glyph, a.size, slope, angle, a.tilt);
-            if (y + bottom < surface) {
+            const overlap = y + bottom - surface;
+            if (overlap < 0 && !a.compression) {
                 break;
             }
             const first = !a.cut;
+            if (first && !a.edge) {
+                // Spread the incoming momentum over the time it takes the
+                // strip to buckle. The leading letter stays on the cloth
+                // until it is pushed sideways by the rest of the line.
+                const ems = (a.length - padding * 2) / a.size;
+                if (!a.compression) {
+                    a.compression = 0.055 + 0.003 * ems;
+                }
+                const step = Math.min(dt, a.compression);
+                const force = a.fall * (3 + 2.65 * ems);
+                roof.press(x, (force * step) / (1 + slope * slope));
+                a.compression -= step;
+                if (a.compression) {
+                    a.y -= overlap;
+                    return;
+                }
+            }
             a.line.pop();
             a.cut = offset + (glyph.advance * a.size) / 2;
             if (!space) {
                 // Detach precisely on contact, carrying the direction of the
-                // curved paper into the loose letter. The first takes the
-                // weight of the still-attached line and briefly slows it.
+                // curved paper into the loose letter.
                 this.letters.release(
                     {
                         glyph,
@@ -467,7 +499,7 @@ export class Rain {
                         reverse: a.reverse,
                         vx: (a.tilt * p.dx - p.dy) * a.fall,
                         vy: p.dx * a.fall,
-                        load: first ? 0.89 : 0.15,
+                        load: 0.15,
                     },
                 );
                 if (first && !a.edge) {
@@ -520,39 +552,52 @@ export class Rain {
         c.restore();
     }
 
-    paint(dt: number, t: number, roof: Umbrella, opacity: number) {
-        const { c, sky } = this;
+    private get dustCount() {
+        return Math.round(
+            (this.unread.length / stories.length) * this.dust.length,
+        );
+    }
+
+    private dustOpacity(size: number) {
+        return ((this.sky.night ? 0.31 : 0.43) * size) / (16 * this.g.s);
+    }
+
+    tick(dt: number, t: number, roof: Umbrella) {
         const { w, x, R, floor, s } = this.g;
-        const pace = dt * (sky.night ? 0.67 : 1);
-        // Advance the loose type first. New contacts stay in their exact
-        // position on the printed strip for their first frame.
-        this.letters.tick(pace, roof);
+        this.letters.move(dt, roof);
         this.wind += (this.gustSpeed - this.wind) * (1 - Math.exp(-dt * 8));
         this.gustSpeed *= Math.exp(-dt * 3);
         const lean = this.wind + stillTilt + 0.036 * Math.sin(t * 0.81);
-        c.save();
-        c.clip(sky.wetArea);
-        const count = Math.round(
-            (this.unread.length / stories.length) * this.dust.length,
-        );
+        for (let i = 0; i < this.count; i++) {
+            const a = this.strips[i];
+            if (a) {
+                this.step(a, dt, lean, roof);
+            }
+        }
+        const count = this.dustCount;
         for (let i = 0; i < count; i++) {
             const a = this.dust[i];
             if (!a) {
                 continue;
             }
-            const step = pace * a.speed;
+            const step = dt * a.speed;
             a.y += step;
             a.x += lean * step * 0.5;
             const under = Math.abs(a.x - x) < R;
             const end = under ? roof.surface(a.x) : floor;
             const size = a.size * 0.75;
-            const alpha = ((sky.night ? 0.31 : 0.43) * a.size) / (16 * s);
             const slope = under ? roof.slope(a.x, size) : 0;
             const contact = end - inkDepth(a.glyph, size, slope, 0, 0);
             if (a.y >= contact || a.x < 0 || a.x > w) {
                 if (a.x >= 0 && a.x <= w && a.y - end < 18 * s) {
                     this.letters.release(
-                        { glyph: a.glyph, x: a.x, y: contact, size, alpha },
+                        {
+                            glyph: a.glyph,
+                            x: a.x,
+                            y: contact,
+                            size,
+                            alpha: this.dustOpacity(a.size),
+                        },
                         {
                             atPool: !under,
                             vx: a.speed * lean * 0.5,
@@ -563,19 +608,25 @@ export class Rain {
                 a.x = this.random() * w;
                 a.y = this.cloud(a.x) - this.random() * 120 * s;
             }
-            if (a.y < this.cloud(a.x)) {
-                continue;
+        }
+    }
+
+    paint(opacity: number) {
+        const { c, sky } = this;
+        c.save();
+        c.clip(sky.wetArea);
+        const count = this.dustCount;
+        for (let i = 0; i < count; i++) {
+            const a = this.dust[i];
+            if (a && a.y >= this.cloud(a.x)) {
+                c.globalAlpha = opacity * this.dustOpacity(a.size);
+                stamp(c, a.glyph, sky.night ? 2 : 0, a.size * 0.75, a.x, a.y);
             }
-            c.globalAlpha = opacity * alpha;
-            stamp(c, a.glyph, sky.night ? 2 : 0, size, a.x, a.y);
         }
         for (let i = 0; i < this.count; i++) {
             const a = this.strips[i];
             if (!a) {
                 continue;
-            }
-            if (a !== this.hover) {
-                this.step(a, pace, lean, roof);
             }
             this.drawStrip(a, a === this.hover, opacity);
         }
