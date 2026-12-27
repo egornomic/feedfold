@@ -192,7 +192,10 @@ export class Letters {
                 a.phase = "falling";
                 // Keep the velocity at the hem. Air resistance gradually
                 // turns the tumbling paper down over the open water.
-                const space = Math.max(1, Math.min(a.x, w - a.x) - a.size / 2);
+                const space = Math.max(
+                    1,
+                    Math.min(a.x, w - a.x) - this.g.sideWidth - a.size * 0.28,
+                );
                 a.drag =
                     Math.abs(a.vx) / (space * (0.18 + this.random() * 0.78));
             }

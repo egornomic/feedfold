@@ -130,6 +130,7 @@ function backing(
 export class Rain {
     private readonly random = randomStream(6238);
     private readonly strips: Strip[] = [];
+    private readonly sideSpan: number;
     private readonly dust: (Point & {
         size: number;
         speed: number;
@@ -158,9 +159,11 @@ export class Rain {
         this.unread = unread;
         const { w, x, R, s, portrait } = g;
         const margin = x - R;
-        const sides = portrait
-            ? Math.max(1, Math.floor(margin / 22))
-            : Math.max(2, Math.floor(margin / (36 * s)));
+        const sides = Math.max(
+            1,
+            Math.floor(g.sideWidth / (portrait ? 16 : 21 * s)),
+        );
+        this.sideSpan = g.sideWidth / sides;
         const main = portrait
             ? Math.ceil(R / 50) * 2
             : Math.round(R / (94 * s)) * 2;
@@ -197,7 +200,7 @@ export class Rain {
             this.strips.push(strip);
         };
         for (let i = 0; i < sides; i++) {
-            const home = ((i + 0.5) * margin) / sides;
+            const home = (i + 0.5) * this.sideSpan;
             lane(home, true);
             lane(w - home, true);
         }
@@ -377,11 +380,13 @@ export class Rain {
     }
 
     private step(a: Strip, dt: number, lean: number, roof: Umbrella) {
-        const { x, R, w, s, floor } = this.g;
+        const { x, R, s, floor } = this.g;
         const pad = a.size * 0.62;
         if (a.edge) {
-            const low = a.home < x ? pad : x + R + pad;
-            const high = a.home < x ? x - R - pad : w - pad;
+            // The head and tail must stay in the same lane during gusts.
+            const drift = this.sideSpan / 2 - pad;
+            const low = a.home - drift,
+                high = a.home + drift;
             a.x = clamp(a.home + this.wind * s * 18, low, high);
             a.tilt = clamp(
                 lean * 0.41,

@@ -44,6 +44,9 @@ export function geometry(
             ? w * 0.426
             : Math.min(w * (w / h < 1.38 ? 0.415 : 0.374), h * 0.72);
     const floor = h * (portrait ? 0.911 : 0.876);
+    // Keep the side headlines out of the stream of letters from each tip.
+    // Even on a small phone, leave room for one strip of bold type.
+    const sideWidth = Math.max(15, (x - R) * 0.58);
     const rim =
         h *
         (portrait
@@ -80,6 +83,7 @@ export function geometry(
         h,
         x,
         R,
+        sideWidth,
         rim,
         top,
         depth,
