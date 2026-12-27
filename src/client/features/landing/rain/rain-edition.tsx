@@ -15,10 +15,10 @@ import {
     useRef,
     useState,
 } from "react";
-import { appUrl } from "../../../api/api";
+import { appUrl } from "../../../api/api-contract";
 import { BrandIdentity } from "../../../ui/brand";
+import { LegalLinks } from "../../../ui/legal-links";
 import { interactionMotionIsInstant } from "../../../ui/motion";
-import { AuthLegalLinks } from "../auth";
 import { cover, type Edition, openStory, stories, turnPage } from "./edition";
 import { PocketEdition } from "./pocket";
 import readerArt from "./reader.webp";
@@ -505,7 +505,7 @@ export default function RainEdition({
                             </button>
                         )}
                     </div>
-                    <AuthLegalLinks />
+                    <LegalLinks />
                 </div>
                 <div className="rain-ribbon" aria-hidden="true" hidden />
                 <div aria-hidden="true">

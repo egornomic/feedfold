@@ -15,7 +15,7 @@ import { assert, expect, it } from "vitest";
 import { api } from "../../src/client/api/api.js";
 import { httpRequest } from "../../src/client/api/http-request.js";
 import { createQueryClient } from "../../src/client/api/query.js";
-import { LoginDialog } from "../../src/client/features/auth/auth.js";
+import AccountDialog from "../../src/client/app/account-dialog.js";
 import { createApp } from "../../src/server/app.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationRuntime } from "../../src/server/runtime/application-runtime.js";
@@ -91,7 +91,7 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
           createElement(
             QueryClientProvider,
             { client },
-            createElement(LoginDialog, {
+            createElement(AccountDialog, {
               initialOnboardingUser: user,
               onAuthenticated: () => {
                 authenticated = true;

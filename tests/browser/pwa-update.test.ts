@@ -10,6 +10,7 @@ import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { expectPageErrors, launchBrowser } from "./diagnostics.js";
+import { installResponseDelay } from "./response-delay.js";
 
 // Re-create the old client contract and its shared React root, without changing the live API.
 const legacyEntry = `
@@ -42,8 +43,11 @@ let directory: string;
 let deployed: string;
 let database: AppDatabase;
 let server: Awaited<ReturnType<typeof createTestApp>>;
+let delayResponse: ReturnType<typeof installResponseDelay>;
 let browser: Browser;
 let origin: string;
+let inviteCode: string;
+const accountDetails = { username: "release-reader", password: "release-reader-password" };
 
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "feedfold-release-"));
@@ -85,21 +89,19 @@ beforeAll(async () => {
   for (const release of ["current", "crashed", "prompt", "legacy"])
     await cp(join(directory, release), deployed, { recursive: true });
   database = new AppDatabase(join(directory, "feedfold.db"));
-  server = await createTestApp(
-    database,
-    new AuthService(database.auth, 20, { registrationMode: "open" }),
-    deployed,
+  const owner = await new AuthService(database.auth).register(
+    accountDetails.username,
+    accountDetails.password,
   );
+  if (!owner) throw new Error("Missing reader account");
+  const auth = new AuthService(database.auth, 20, { registrationMode: "invite", maxAccounts: 2 });
+  inviteCode = auth.createInvitation(owner.user.id).code;
+  server = await createTestApp(database, auth, deployed);
+  delayResponse = installResponseDelay(server.app);
   origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   browser = await launchBrowser();
-  const account = await browser.newContext({ baseURL: origin });
-  const response = await account.request.post("/api/auth/register", {
-    data: { username: "release-reader", password: "release-reader-password" },
-  });
-  expect(response.status()).toBe(201);
   seedReaderBacklog(database, "Release backlog", 3);
   database.articles.updateArticleState(1, 1, { isSaved: true });
-  await account.close();
 }, 60_000);
 
 afterAll(async () => {
@@ -116,9 +118,7 @@ async function deploy(release: "legacy" | "prompt" | "crashed" | "current") {
 async function returningBrowser() {
   const context = await browser.newContext({ baseURL: origin });
   context.setDefaultTimeout(5000);
-  const response = await context.request.post("/api/auth/login", {
-    data: { username: "release-reader", password: "release-reader-password" },
-  });
+  const response = await context.request.post("/api/auth/login", { data: accountDetails });
   expect(response.status()).toBe(200);
   const bootstrap = await context.request.get("/api/bootstrap");
   const { counts } = await bootstrap.json();
@@ -129,6 +129,28 @@ async function returningBrowser() {
 
 async function controlled(page: Page) {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+}
+
+async function cachedPaths(page: Page) {
+  return page.evaluate(async () => {
+    const paths = [];
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) paths.push(new URL(request.url).pathname);
+    }
+    return paths;
+  });
+}
+
+const readerAsset = /\/assets\/reader-[\w-]{8}\.(js|css)$/;
+
+async function expectCachedReader(page: Page) {
+  await expect
+    .poll(async () => (await cachedPaths(page)).filter((path) => readerAsset.test(path)))
+    .toEqual(
+      expect.arrayContaining([expect.stringMatching(/\.js$/), expect.stringMatching(/\.css$/)]),
+    );
+  expect((await cachedPaths(page)).filter((path) => path.startsWith("/api/"))).toEqual([]);
 }
 
 async function expectReader(page: Page, route = "/articles/unread") {
@@ -220,19 +242,21 @@ describe("release recovery against the current API", () => {
     }
   }, 20_000);
 
-  it("serves the cached reader shell offline without caching account data", async () => {
+  it("caches the reader on the first signed-in visit and restores the requested page after reconnecting", async () => {
     await deploy("current");
     const context = await returningBrowser();
     try {
       const page = await context.newPage();
       await page.goto("/articles/unread");
       await controlled(page);
-      await page.reload();
       await expectReader(page);
+      await expectCachedReader(page);
       await context.setOffline(true);
       const shell = await page.goto("/articles/saved", { waitUntil: "domcontentloaded" });
       expect(shell?.fromServiceWorker()).toBe(true);
       expect(shell?.ok()).toBe(true);
+      await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
+      expect(await page.locator(".sidebar-account").count()).toBe(0);
       expect(
         await page.evaluate(async () => {
           try {
@@ -243,6 +267,88 @@ describe("release recovery against the current API", () => {
           }
         }),
       ).toBe(false);
+      await context.setOffline(false);
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expectReader(page, "/articles/saved");
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("loads the cached reader and requested articles while confirming a returning session", async () => {
+    await deploy("current");
+    const context = await returningBrowser();
+    try {
+      const page = await context.newPage();
+      await page.goto("/");
+      await controlled(page);
+      await expectReader(page);
+      await expectCachedReader(page);
+      const session = delayResponse("/api/auth/session");
+      const reader = page.waitForResponse(
+        (response) => readerAsset.test(response.url()) && response.url().endsWith(".js"),
+      );
+      const articles = page.waitForResponse("**/api/articles?*");
+      await page.goto("/articles/saved", { waitUntil: "domcontentloaded" });
+      expect(await session.ready).toBe(200);
+      expect((await reader).fromServiceWorker()).toBe(true);
+      expect((await (await articles).json()).articles).toHaveLength(1);
+      expect(await page.locator(".sidebar-account, .article-open-button").count()).toBe(0);
+      session.release();
+      await expectReader(page, "/articles/saved");
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("downloads and caches the reader only after the visitor signs in", async () => {
+    await deploy("current");
+    const context = await browser.newContext({ baseURL: origin });
+    const downloads = new Set<string>();
+    context.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (readerAsset.test(path)) downloads.add(path);
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto("/");
+      await controlled(page);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Sign in" });
+      await dialog.getByLabel("Username").fill(accountDetails.username);
+      await dialog.getByLabel("Password").fill(accountDetails.password);
+      expect(downloads.size).toBe(0);
+      expect((await cachedPaths(page)).filter((path) => readerAsset.test(path))).toEqual([]);
+      await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expectReader(page);
+      expect(downloads.size).toBeGreaterThan(0);
+      await expectCachedReader(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("keeps the invitation when a visitor opens it offline and retries after reconnecting", async () => {
+    await deploy("current");
+    const context = await browser.newContext({ baseURL: origin });
+    context.setDefaultTimeout(5000);
+    try {
+      const page = await context.newPage();
+      await page.goto("/");
+      await controlled(page);
+      await context.setOffline(true);
+      const shell = await page.goto(`/join#${inviteCode}`, { waitUntil: "domcontentloaded" });
+      expect(shell?.fromServiceWorker()).toBe(true);
+      const retry = page.getByRole("button", { name: "Try again" });
+      await retry.waitFor();
+      await context.setOffline(false);
+      await retry.click();
+      await page.getByLabel("Username").fill("invited-reader");
+      await page.getByLabel("Password").fill("invite-reader-password");
+      await page.getByRole("button", { name: "Create account", exact: true }).click();
+      await page.getByRole("button", { name: "Skip for now" }).waitFor();
+      expect(new URL(page.url()).hash).toBe("");
+      expect((await cachedPaths(page)).filter((path) => readerAsset.test(path))).toEqual([]);
     } finally {
       await context.close();
     }

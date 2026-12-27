@@ -15,7 +15,8 @@ registerRoute(
     ({ request, sameOrigin, url }) =>
         sameOrigin &&
         request.mode === "navigate" &&
-        !!matchAppRoute(url.pathname, url.search, scope),
+        (url.pathname === "/join" ||
+            !!matchAppRoute(url.pathname, url.search, scope)),
     createHandlerBoundToURL(`${scope}index.html`),
 );
 registerRoute(

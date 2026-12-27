@@ -1,4 +1,45 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: Overrides follow breakpoint order. */
+.skip-link {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: calc(var(--z-toast) + 1);
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: var(--weight-bold);
+    transform: translateY(-160%);
+}
+
+.skip-link:focus {
+    transform: translateY(0);
+}
+
+.app-shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    height: 100dvh;
+    background: var(--bg);
+}
+
+.main-column:focus-visible {
+    outline-offset: -3px;
+}
+
+.main-column {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.menu-button,
+.close-nav {
+    display: none;
+}
+
 /* Shared states */
 .error-message {
     display: flex;
@@ -15,23 +56,10 @@
 .management-dialog-error > svg,
 .feed-discovery-error > svg,
 .web-feed-repair-notice > svg,
-.feed-preview-article-title > svg,
-.onboarding-feedback p > svg {
+.feed-preview-article-title > svg {
     flex-shrink: 0;
     align-self: start;
     height: 1lh;
-}
-
-.inline-state,
-.startup-state {
-    display: flex;
-    min-height: 100%;
-    flex: 1;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    padding: var(--space-32);
-    text-align: center;
 }
 
 .reading-workspace > .inline-state {
@@ -45,28 +73,6 @@
     height: 40px;
     margin-bottom: var(--space-16);
     color: var(--accent);
-}
-
-.startup-logo {
-    width: 48px;
-    height: 48px;
-    margin-bottom: var(--space-16);
-    border-radius: 10px;
-}
-
-.inline-state h2,
-.startup-state h1 {
-    margin-bottom: var(--space-8);
-    font-size: var(--type-heading);
-    line-height: var(--leading-heading);
-    letter-spacing: var(--tracking-heading);
-}
-
-.inline-state p,
-.startup-state p {
-    max-width: 46ch;
-    margin-bottom: var(--space-16);
-    color: var(--muted);
 }
 
 .inline-state.empty-state {
@@ -115,11 +121,6 @@
     border-radius: 10px;
     background: var(--surface);
     color: var(--text);
-}
-
-.startup-state {
-    min-height: 100dvh;
-    background: var(--bg);
 }
 
 .skeleton-line,
@@ -905,7 +906,6 @@
         opacity: 1;
     }
 
-    .spin,
     .skeleton-line,
     .skeleton-block {
         animation: none;
@@ -913,10 +913,6 @@
 
     .nav-item kbd {
         transition: opacity var(--duration-reduced) ease;
-    }
-
-    .switch span {
-        transition: background-color var(--duration-reduced) ease;
     }
 
     .rule-action-option {
@@ -988,14 +984,8 @@
         transition: none;
     }
 
-    .primary-button:active:not(:disabled, :focus-visible),
-    .danger-button:active:not(:disabled, :focus-visible),
-    .secondary-button:active:not(:disabled, :focus-visible),
-    .quiet-button:active:not(:disabled, :focus-visible),
-    .icon-button:active:not(:disabled, :focus-visible),
     .tree-toggle:active:not(:disabled, :focus-visible),
     .sidebar-section-heading button:active:not(:focus-visible),
-    .auth-switch button:active:not(:disabled, :focus-visible),
     .search-form button:active:not(:focus-visible),
     .segmented-control button:active:not(:focus-visible),
     .view-switcher button:active:not(:focus-visible),
@@ -1058,10 +1048,6 @@
 }
 
 @media (forced-colors: active) {
-    .brand-logo {
-        color: CanvasText;
-    }
-
     .unread-dot {
         background: CanvasText;
     }

@@ -1,22 +1,34 @@
-import { type CSSProperties, lazy, StrictMode, Suspense } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { Toaster } from "sonner";
 import "./fonts/plex.css";
 import { assert } from "../shared/assert";
-import { App } from "./app/app";
+import { App, startSession } from "./app/app";
 import { ApplicationBoundary } from "./app/application-boundary";
 import { isDesktopApp } from "./platform/desktop";
-import "./features/management/common.css";
 import "./styles/base.css";
-import "./features/navigation/sidebar.css";
-import "./features/auth/authentication.css";
-import "./features/reader/reader-toolbar.css";
-import "./features/reader/reader.css";
-import "./styles/responsive.css";
 import "./ui/overlays.css";
 
 if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
     // Registration must not depend on the reader mounting successfully.
+    // The first page may have loaded a lazy screen before the worker took control.
+    // Ask Workbox to cache just the scripts and styles already requested by Vite.
+    if (!navigator.serviceWorker.controller) {
+        navigator.serviceWorker.addEventListener(
+            "controllerchange",
+            () => {
+                const links = document.querySelectorAll<HTMLLinkElement>(
+                    'link[rel="modulepreload"], link[rel="stylesheet"]',
+                );
+                navigator.serviceWorker.controller?.postMessage({
+                    type: "CACHE_URLS",
+                    payload: {
+                        urlsToCache: Array.from(links, (link) => link.href),
+                    },
+                });
+            },
+            { once: true },
+        );
+    }
     void navigator.serviceWorker
         .register(`${import.meta.env.BASE_URL}sw.js`, {
             updateViaCache: "none",
@@ -28,40 +40,20 @@ if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
 
 const root = document.getElementById("root");
 assert(root, "The feedfold root element is missing.");
-const Application = import.meta.env.DEV
+const StressApp = import.meta.env.DEV
     ? lazy(() =>
           import("../demo/stress-app").then(({ StressApp }) => ({
               default: StressApp,
           })),
       )
-    : App;
+    : null;
+const application = StressApp ? (
+    <StressApp />
+) : (
+    <App initialClient={startSession()} />
+);
 
 const POINTER_MOVE_THRESHOLD = 4;
-const TOASTER_OFFSET = {
-    top: "max(var(--space-16), env(safe-area-inset-top, 0px))",
-    right: "max(var(--space-16), env(safe-area-inset-right, 0px))",
-    bottom: "max(var(--space-16), env(safe-area-inset-bottom, 0px))",
-    left: "max(var(--space-16), env(safe-area-inset-left, 0px))",
-};
-const TOASTER_STYLE = {
-    "--width": "min(430px, calc(100vw - 32px))",
-    "--border-radius": "var(--radius-md)",
-    zIndex: "var(--z-toast)",
-    fontFamily: "var(--font-ui)",
-} as CSSProperties;
-const TOAST_STYLE: CSSProperties = {
-    minHeight: 0,
-    gap: "var(--space-8)",
-    padding: "var(--space-8) var(--space-12)",
-    border: "var(--control-border)",
-    borderRadius: "var(--radius-md)",
-    background: "var(--surface)",
-    color: "var(--text)",
-    boxShadow: "0 4px 8px rgb(from var(--bg) r g b / 28%)",
-    fontFamily: "var(--font-ui)",
-    fontSize: "var(--type-body)",
-    fontWeight: "var(--weight-semibold)",
-};
 let lastMousePosition: { x: number; y: number } | null = null;
 
 window.addEventListener(
@@ -105,22 +97,7 @@ window.addEventListener(
 createRoot(root).render(
     <StrictMode>
         <ApplicationBoundary>
-            <Suspense fallback={null}>
-                <Application />
-            </Suspense>
+            <Suspense fallback={null}>{application}</Suspense>
         </ApplicationBoundary>
-        <Toaster
-            theme="system"
-            position="bottom-right"
-            offset={TOASTER_OFFSET}
-            mobileOffset={TOASTER_OFFSET}
-            duration={2800}
-            gap={8}
-            style={TOASTER_STYLE}
-            toastOptions={{
-                classNames: { title: "sonner-toast-title" },
-                style: TOAST_STYLE,
-            }}
-        />
     </StrictMode>,
 );

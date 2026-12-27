@@ -445,51 +445,6 @@
     margin: 0;
 }
 
-.switch {
-    position: relative;
-    width: var(--control-size);
-    height: var(--control-size);
-    flex: 0 0 auto;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-}
-
-.switch::before {
-    position: absolute;
-    top: calc(50% - 10px);
-    left: calc(50% - 18px);
-    width: 36px;
-    height: 20px;
-    border: var(--control-border);
-    border-radius: 999px;
-    background: rgb(from var(--text) r g b / 7%);
-    content: "";
-}
-
-.switch span {
-    position: absolute;
-    top: calc(50% - 6px);
-    left: calc(50% - 14px);
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--muted);
-    transition:
-        transform var(--duration-fast) var(--ease-in-out),
-        background-color var(--duration-fast) ease;
-}
-
-.switch.is-on::before {
-    border-color: var(--accent);
-    background: rgb(from var(--accent) r g b / 14%);
-}
-.switch.is-on span {
-    background: var(--accent);
-    transform: translateX(16px);
-}
-
 @media (max-width: 1020px) {
     .management-page {
         --gutter: var(--space-24);

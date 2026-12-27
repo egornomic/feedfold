@@ -11,27 +11,6 @@ import {
 } from "lucide-react";
 import type { ReaderRoute } from "../../../shared/app-routes";
 import type { ArticleState, ReadingMode } from "../../../shared/types";
-import { BrandLogo } from "../../ui/brand";
-
-export function StartupError({
-    message,
-    retry,
-}: {
-    message: string;
-    retry: () => void;
-}) {
-    return (
-        <main className="startup-state">
-            <BrandLogo className="startup-logo" />
-            <h1>feedfold is unavailable</h1>
-            <p>{message}</p>
-            <button className="primary-button" type="button" onClick={retry}>
-                <RefreshCw aria-hidden="true" size={16} />
-                Try again
-            </button>
-        </main>
-    );
-}
 
 export function ArticleContentSkeleton() {
     return (

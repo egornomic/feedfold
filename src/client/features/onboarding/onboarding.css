@@ -1,8 +1,4 @@
-body:has(.onboarding-dialog) .homepage {
-    visibility: hidden;
-}
-
-.login-dialog.onboarding-dialog {
+.account-dialog.onboarding-dialog {
     --edge: var(--space-16);
     --inset: var(--space-32);
     --top: max(var(--edge), env(safe-area-inset-top, 0px));
@@ -21,7 +17,7 @@ body:has(.onboarding-dialog) .homepage {
     transition-duration: 200ms;
 }
 
-.onboarding-dialog .login-panel,
+.onboarding-dialog .account-panel,
 .onboarding {
     display: flex;
     flex-direction: column;
@@ -29,7 +25,7 @@ body:has(.onboarding-dialog) .homepage {
     padding: 0;
 }
 
-.onboarding .login-topbar {
+.onboarding .account-topbar {
     flex: none;
     height: 70px;
     padding: var(--space-12) var(--inset) 0;
@@ -121,7 +117,7 @@ body:has(.onboarding-dialog) .homepage {
     left: var(--space-12);
 }
 
-.onboarding-address .login-field input {
+.onboarding-address .form-field input {
     border: 1px solid rgb(from var(--text) r g b / 25%);
     border-radius: var(--radius-md);
     padding-left: var(--space-40);
@@ -278,7 +274,7 @@ body:has(.onboarding-dialog) .homepage {
 
 .onboarding-failures,
 .onboarding-feedback,
-.onboarding-context .login-error {
+.onboarding-context .form-error {
     overflow-wrap: anywhere;
 }
 
@@ -287,10 +283,16 @@ body:has(.onboarding-dialog) .homepage {
     margin-bottom: var(--space-16);
 }
 
-.onboarding-context .login-error {
+.onboarding-context .form-error {
     padding: 0;
     background: transparent;
     line-height: var(--leading-compact);
+}
+
+.onboarding-feedback p > svg {
+    flex-shrink: 0;
+    align-self: start;
+    height: 1lh;
 }
 
 .onboarding-feedback:empty {
@@ -380,11 +382,11 @@ body:has(.onboarding-dialog) .homepage {
 }
 
 @media (max-width: 520px), (max-height: 690px) {
-    .login-dialog.onboarding-dialog {
+    .account-dialog.onboarding-dialog {
         --inset: var(--space-20);
     }
 
-    .onboarding .login-topbar {
+    .onboarding .account-topbar {
         height: 60px;
         padding-top: var(--space-8);
     }
@@ -403,7 +405,7 @@ body:has(.onboarding-dialog) .homepage {
 }
 
 @media (max-width: 480px) {
-    .login-dialog.onboarding-dialog {
+    .account-dialog.onboarding-dialog {
         --edge: var(--space-8);
         --inset: var(--space-16);
     }
@@ -517,7 +519,7 @@ body:has(.onboarding-dialog) .homepage {
 }
 
 @media (max-width: 370px) {
-    .onboarding-context .login-error,
+    .onboarding-context .form-error,
     .onboarding-feedback {
         font-size: var(--type-meta);
     }
@@ -532,7 +534,7 @@ body:has(.onboarding-dialog) .homepage {
         display: none;
     }
 
-    .onboarding-address .login-field input {
+    .onboarding-address .form-field input {
         padding-left: var(--space-8);
     }
 }

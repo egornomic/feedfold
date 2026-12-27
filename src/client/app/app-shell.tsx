@@ -26,7 +26,6 @@ import type {
 } from "../../shared/types";
 import { errorMessage } from "../api/api";
 import { articlePagesQuery } from "../api/query";
-import { SessionLoading } from "../features/auth/auth";
 import type { FeedActionHandler } from "../features/feeds/feed-management";
 import { folderPathLabel } from "../features/feeds/folder-hierarchy";
 import { JumpDialog } from "../features/navigation/jump-dialog";
@@ -44,12 +43,13 @@ import {
     readerRouteForSelection,
     refreshFeedIds,
 } from "../features/reader/reader-state";
-import { StartupError } from "../features/reader/reader-states";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-form-types";
 import { isDesktopApp } from "../platform/desktop";
 import { useDelayedPending, usePreloadOnIntent } from "../ui/loading";
 import { type AnimationOrigin, interactionMotionIsInstant } from "../ui/motion";
+import { SessionLoading, StartupError } from "../ui/startup";
+import { ReaderToaster } from "./reader-toaster";
 import { useAppRoute } from "./route";
 import {
     SessionStateProvider,
@@ -57,6 +57,12 @@ import {
     useReaderPreferences,
 } from "./session-state";
 import { useAppShortcuts } from "./shortcuts";
+
+import "../features/management/common.css";
+import "../features/navigation/sidebar.css";
+import "../features/reader/reader-toolbar.css";
+import "../features/reader/reader.css";
+import "../styles/responsive.css";
 
 const APP_BASE_PATH = import.meta.env.BASE_URL;
 const DEMO_SOURCE_URL =
@@ -83,6 +89,7 @@ export default function AppShell(props: AppShellProps) {
     return (
         <SessionStateProvider userId={props.user.id}>
             <AppShellContent {...props} />
+            <ReaderToaster />
         </SessionStateProvider>
     );
 }

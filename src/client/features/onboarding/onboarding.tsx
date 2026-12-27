@@ -120,7 +120,7 @@ function SuggestionButton({
     );
 }
 
-export function Onboarding({
+export default function Onboarding({
     user,
     onFinish,
 }: {
@@ -317,8 +317,8 @@ export function Onboarding({
 
     return (
         <div className="onboarding" data-saving={!!busy}>
-            <div className="login-topbar">
-                <BrandIdentity className="login-brand" />
+            <div className="account-topbar">
+                <BrandIdentity />
                 <div aria-live="polite">
                     {feeds.length > 0 && (
                         <button
@@ -388,7 +388,7 @@ export function Onboarding({
                         perform("address", addAddress);
                     }}
                 >
-                    <label className="login-field">
+                    <label className="form-field">
                         <SourceIcon size={18} aria-hidden="true" />
                         <input
                             ref={inputRef}
@@ -501,7 +501,7 @@ export function Onboarding({
                         {heading}
                     </h3>
                     {error && (
-                        <div className="login-error" role="alert">
+                        <div className="form-error" role="alert">
                             {typeof error === "string"
                                 ? error
                                 : errorMessage(error)}

@@ -6,7 +6,7 @@ import {
   stories,
   turnPage,
   unreadPages,
-} from "../../src/client/features/auth/rain/edition.js";
+} from "../../src/client/features/landing/rain/edition.js";
 import { createDemoData } from "../../src/demo/fixtures.js";
 import { matchAppRoute } from "../../src/shared/app-routes.js";
 

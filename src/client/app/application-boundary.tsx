@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { StartupError } from "../features/reader/reader-states";
+import { StartupError } from "../ui/startup";
 
 export class ApplicationBoundary extends Component<
     { children: ReactNode },

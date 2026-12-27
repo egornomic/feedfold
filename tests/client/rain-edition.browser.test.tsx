@@ -1,8 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { assert, beforeEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { stories } from "../../src/client/features/auth/rain/edition";
-import RainEdition from "../../src/client/features/auth/rain/rain-edition";
+import { stories } from "../../src/client/features/landing/rain/edition";
+import RainEdition from "../../src/client/features/landing/rain/rain-edition";
 import "../../src/client/fonts/plex.css";
 import "../../src/client/styles/base.css";
 

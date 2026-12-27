@@ -92,6 +92,10 @@ export const readerKeys = {
 };
 export const counterMutationKey = ["article-state"];
 
+export const authConfigQuery = queryOptions({
+    queryKey: ["auth-config"],
+    queryFn: () => api.authConfig(),
+});
 export const bootstrapQuery = (reader: Pick<typeof api, "bootstrap"> = api) =>
     queryOptions({
         queryKey: readerKeys.bootstrap,

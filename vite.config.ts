@@ -190,7 +190,7 @@ function readerPwa(): Plugin {
                 },
             ];
         },
-        async writeBundle({ dir }) {
+        async writeBundle({ dir }, bundle) {
             if (!dir) {
                 throw new Error("Missing browser build directory.");
             }
@@ -198,21 +198,42 @@ function readerPwa(): Plugin {
                 join(dir, "manifest.webmanifest"),
                 JSON.stringify(manifest),
             );
-            const entries = [];
-            const lazy =
-                /\/(rain-edition|feeds|add-feed|rules|settings|shortcut-help|context-dialog|web-feed-setup|folder-form|rule-form|ai-markdown|auto-render|katex)-[^/]+\.(js|css)$/;
-            for await (const path of glob(
-                ["index.html", "icons/*.png", "assets/*.{js,css}"],
-                { cwd: dir },
-            )) {
-                if (!lazy.test(path)) {
-                    const revision = path.startsWith("assets/")
-                        ? null
-                        : createHash("sha256")
-                              .update(await readFile(join(dir, path)))
-                              .digest("hex");
-                    entries.push({ url: appBaseUrl + path, revision });
+            // Only install the initial screen. The worker caches lazy screens
+            // as they are opened, including their shared scripts and styles.
+            const assets = new Set<string>();
+            function include(path: string) {
+                const chunk = bundle[path];
+                if (assets.has(path) || chunk?.type !== "chunk") {
+                    return;
                 }
+                assets.add(path);
+                for (const css of chunk.viteMetadata?.importedCss ?? []) {
+                    assets.add(css);
+                }
+                for (const dependency of chunk.imports) {
+                    include(dependency);
+                }
+            }
+            for (const chunk of Object.values(bundle)) {
+                if (chunk.type === "chunk" && chunk.isEntry) {
+                    include(chunk.fileName);
+                }
+            }
+            const entries: { url: string; revision: string | null }[] =
+                Array.from(assets, (path) => ({
+                    url: appBaseUrl + path,
+                    revision: null,
+                }));
+            for await (const path of glob(
+                ["index.html", "icons/*.png", "legal/*-core.woff2"],
+                {
+                    cwd: dir,
+                },
+            )) {
+                const revision = createHash("sha256")
+                    .update(await readFile(join(dir, path)))
+                    .digest("hex");
+                entries.push({ url: appBaseUrl + path, revision });
             }
             entries.sort((a, b) => a.url.localeCompare(b.url));
             await build({
@@ -282,7 +303,32 @@ export default defineConfig(({ command, mode }) => ({
                     groups: [
                         {
                             name: "framework",
-                            test: /node_modules\/(react|react-dom|scheduler|@tanstack|motion|framer-motion|motion-dom|motion-utils)\//,
+                            test: /node_modules\/(react|react-dom|scheduler|@tanstack)\//,
+                        },
+                        { name: "startup", tags: ["$initial"] },
+                        {
+                            name: "motion",
+                            test: /node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//,
+                        },
+                        { name: "drag", test: "node_modules/@dnd-kit/" },
+                        // Keep shared dependencies out of the reader bundle so
+                        // the cover, login and setup can each load independently.
+                        {
+                            name: "icons",
+                            test: "node_modules/lucide-react/",
+                            minShareCount: 2,
+                        },
+                        {
+                            name: "forms",
+                            test: /src\/client\/(ui\/dialog|api\/use-request-mutation)\./,
+                        },
+                        {
+                            name: "reader-data",
+                            test: /features\/(reader\/reader-data|feeds\/(feed-favicon|feed-source-options|folder-hierarchy|feed-format))\./,
+                        },
+                        {
+                            name: "reader",
+                            test: "src/client/app/app-shell.tsx",
                         },
                     ],
                 },

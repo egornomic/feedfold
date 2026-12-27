@@ -66,3 +66,9 @@
     letter-spacing: var(--tracking-wordmark);
     line-height: 1;
 }
+
+@media (forced-colors: active) {
+    .brand-logo {
+        color: CanvasText;
+    }
+}

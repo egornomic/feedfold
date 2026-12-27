@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import { expect, it } from "vitest";
-import { onboardingSources } from "../../src/client/features/auth/onboarding-sources.js";
+import { onboardingSources } from "../../src/client/features/onboarding/onboarding-sources.js";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { browser, database, origin } from "./reader-browser-fixture.js";

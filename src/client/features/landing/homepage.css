@@ -272,7 +272,7 @@
     opacity: 0;
     pointer-events: none;
 }
-.rain-foot .auth-legal {
+.rain-foot .legal-links {
     margin: 0;
     gap: var(--space-8);
     font-size: var(--type-meta);
@@ -470,7 +470,7 @@
         align-items: flex-start;
         gap: 0;
     }
-    .rain-foot .auth-legal {
+    .rain-foot .legal-links {
         margin-left: 10px;
     }
 }
