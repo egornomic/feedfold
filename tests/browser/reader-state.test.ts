@@ -485,6 +485,66 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("keeps every video's complete title in the queue and when jumping within a group", async () => {
+    const sample = seedReaderBacklog(database, "Squash", 3);
+    const titles = ["Court 1", "Court 2", "Court 3"].map(
+      (court) => `${court} | Open | Polish Squash Tour Open - Legionowo`,
+    );
+    database.feeds.completeSourceRefresh(sample.sourceId, {
+      ...sample.refresh,
+      parsed: {
+        title: sample.feed.title,
+        siteUrl: null,
+        articles: sample.articles.map((article, index) => ({
+          ...article,
+          title: titles[index] ?? article.title,
+          media: {
+            type: "video" as const,
+            provider: "youtube" as const,
+            embedUrl: `${origin}player`,
+            thumbnailUrl: `${origin}delayed-image.svg`,
+            viewCount: null,
+          },
+        })),
+      },
+    });
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      await page.getByRole("heading", { name: /3 videos/ }).waitFor();
+      expect(await page.locator(".article-list-title").allInnerTexts()).toEqual(titles);
+      await page.getByRole("button", { name: `Open ${titles[1]}` }).click();
+      const group = page.getByRole("navigation", { name: "In this group" });
+      await group.getByText("2 of 3 videos").waitFor();
+      await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(2);
+      await page.reload();
+      await group.getByText("2 of 3 videos").waitFor();
+      expect(await group.getByRole("listitem").allInnerTexts()).toEqual(titles);
+      await group.getByRole("button", { name: /Court 3/ }).press("Enter");
+      await group.getByText("3 of 3 videos").waitFor();
+      expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[2]);
+      await expect
+        .poll(() =>
+          page
+            .getByRole("heading", { name: /Court 3/ })
+            .evaluate((node) => document.activeElement === node),
+        )
+        .toBe(true);
+      await expect
+        .poll(() =>
+          database.articles
+            .listArticlePage(1, { state: "unread", feedId: sample.feed.id })
+            .articles.map((article) => article.title),
+        )
+        .toEqual([titles[0]]);
+      await page.keyboard.press("k");
+      await group.getByText("2 of 3 videos").waitFor();
+      expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[1]);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("reads every commit in both directions and leaves skipped commits unread", async () => {
     const sample = seedReaderBacklog(database, "Project updates", 8);
     const titles = [
@@ -542,6 +602,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await active.filter({ hasText: "Improve scrolling" }).waitFor();
       await page.getByRole("button", { name: "Next article (J)" }).click();
       await active.filter({ hasText: "Update the icons" }).waitFor();
+      const group = page.getByRole("navigation", { name: "In this group" });
+      await group.getByText("2 of 7 commits").waitFor();
+      expect(await group.getByRole("listitem").allInnerTexts()).toEqual(titles);
+      expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[1]);
+      await group.getByRole("button", { name: "Skip 5 commits" }).waitFor();
       await page.keyboard.press("Shift+j");
       await active.filter({ hasText: "Release notes" }).waitFor();
       await expect.poll(remaining).toEqual(titles.slice(2));
@@ -559,7 +624,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         )
         .toBe(true);
       await page.getByRole("button", { name: "Open Add keyboard help" }).click();
-      await page.getByRole("button", { name: "Skip group" }).click();
+      await group.getByRole("button", { name: "Skip 2 commits" }).click();
       await page.waitForURL(`${origin}feeds/${sample.feed.id}/unread`);
       await expect.poll(remaining).toEqual(["Fix a crash", "Refine menus"]);
       await page.getByRole("button", { name: "Mark group as read" }).click();

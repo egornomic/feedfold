@@ -97,7 +97,13 @@ export function reconcileArticles(
             ? new Set(current.map((row) => row.id))
             : null;
     for (const row of delivered.values()) {
-        if (visible?.has(row.id) || articleMatchesState(row, state)) {
+        // On reload the open article may already be read. Keep its place
+        // among the titles returned by the server, even in Unread.
+        if (
+            row.id === query.anchorId ||
+            visible?.has(row.id) ||
+            articleMatchesState(row, state)
+        ) {
             articles.push(row);
         }
     }

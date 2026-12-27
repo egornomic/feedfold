@@ -227,12 +227,10 @@ export function useArticleActions({
                     articleId: article.id,
                     index,
                 };
-                setKeyboardFocus(
-                    keyboard
-                        ? { kind: "article", articleId: article.id }
-                        : null,
-                );
             }
+            setKeyboardFocus(
+                keyboard ? { kind: "article", articleId: article.id } : null,
+            );
             openedArticleId.current = article.id;
             if (!article.isRead) {
                 markOpenedArticleRead(article);

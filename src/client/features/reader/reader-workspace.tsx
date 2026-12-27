@@ -368,6 +368,10 @@ export function ReaderWorkspace({
                                     bootstrap.settings.showYouTubeDescriptions
                                 }
                                 onBack={articleActions.returnToQueue}
+                                singleKeyShortcuts={
+                                    bootstrap.settings.singleKeyShortcuts
+                                }
+                                onOpen={articleActions.openArticle}
                                 onSkipGroup={articleActions.skipGroup}
                                 onPrevious={() =>
                                     articleActions.moveArticle(-1)

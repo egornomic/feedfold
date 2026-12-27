@@ -31,9 +31,12 @@ export function articleLabel(article: Article): string {
 
 export interface StoryGroup {
     articles: Article[];
-    label: string;
     source: string | null;
-    suffix: string;
+    kind: "video" | "commit" | "article";
+}
+
+export function storyLabel({ articles, source, kind }: StoryGroup) {
+    return `${articles.length} ${source ? "" : "related "}${kind}s`;
 }
 
 // Only adjacent articles share a heading. New deliveries are appended after
@@ -56,31 +59,14 @@ export function storyGroups(articles: Article[], hasMore: boolean) {
         const source = rows.every((row) => row.feedId === first.feedId)
             ? first.feedTitle
             : null;
-        const videos = rows.every((row) => row.media);
-        const kind = videos
-            ? "videos"
-            : rows.every((row) => row.url?.includes("/commit/"))
-              ? "commits"
-              : "articles";
-        // A series can put the event after the court or episode name.
-        // Show that exact text once, keeping the complete title on each link.
-        const suffix =
-            videos && source && first.title.match(/ \| [^|]+$/u)?.[0];
-        const group = {
+        const group: StoryGroup = {
             articles: rows,
-            label: source
-                ? `${rows.length} ${kind}`
-                : `${rows.length} related ${kind}`,
             source,
-            suffix:
-                suffix &&
-                rows.every(
-                    (row) =>
-                        row.title.endsWith(suffix) &&
-                        row.title.length > suffix.length,
-                )
-                    ? suffix
-                    : "",
+            kind: rows.every((row) => row.media)
+                ? "video"
+                : rows.every((row) => row.url?.includes("/commit/"))
+                  ? "commit"
+                  : "article",
         };
         for (const row of rows) {
             groups.set(row.id, group);

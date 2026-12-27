@@ -18,6 +18,7 @@ import {
     mediaTypeLabel,
     type StoryGroup,
     sharedListHeading,
+    storyLabel,
 } from "../article/article-format";
 import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
@@ -183,41 +184,26 @@ function StoryHeading({
 }) {
     const read = story.articles.every((article) => article.isRead);
     const action = read ? "All read" : "Mark group as read";
-    const first = story.articles[0];
     return (
-        <div className="story-heading">
-            <div className="story-bar">
-                <h2>
-                    <Layers aria-hidden="true" size={16} />
-                    <span className="article-list-meta">
-                        {story.source && <bdi>{story.source}</bdi>}
-                        <span>{story.label}</span>
-                    </span>
-                </h2>
-                <button
-                    type="button"
-                    aria-label={action}
-                    title={action}
-                    aria-describedby={`story-title-${first?.id}`}
-                    disabled={read}
-                    onClick={() => onMarkRead(story.articles)}
-                >
-                    <CheckCheck aria-hidden="true" size={16} />
-                    <span>{action}</span>
-                </button>
-            </div>
-            {story.suffix && (
-                <div className="story-series">
-                    {first?.imageUrl && (
-                        <ArticleListThumbnail
-                            key={first.imageUrl}
-                            imageUrl={first.imageUrl}
-                            first
-                        />
-                    )}
-                    <bdi>{story.suffix.slice(" | ".length)}</bdi>
-                </div>
-            )}
+        <div className="story-heading story-bar">
+            <h2>
+                <Layers aria-hidden="true" size={16} />
+                <span className="article-list-meta">
+                    {story.source && <bdi>{story.source}</bdi>}
+                    <span>{storyLabel(story)}</span>
+                </span>
+            </h2>
+            <button
+                type="button"
+                aria-label={action}
+                title={action}
+                aria-describedby={`story-title-${story.articles[0]?.id}`}
+                disabled={read}
+                onClick={() => onMarkRead(story.articles)}
+            >
+                <CheckCheck aria-hidden="true" size={16} />
+                <span>{action}</span>
+            </button>
         </div>
     );
 }
@@ -332,7 +318,6 @@ export function ArticleList({
                         "article-list-item" +
                         `${story ? " is-related" : ""}` +
                         `${story?.source ? " same-source" : ""}` +
-                        `${story?.suffix ? " in-series" : ""}` +
                         `${story?.articles.at(-1) === article ? " story-end" : ""}` +
                         `${article.isRead ? " is-read" : ""}`
                     }
@@ -340,9 +325,7 @@ export function ArticleList({
                     <button
                         className="article-open-button"
                         title={
-                            (grouped && singleFeed) || story?.suffix
-                                ? article.title
-                                : undefined
+                            grouped && singleFeed ? article.title : undefined
                         }
                         ref={
                             article.id === focusArticleId ? focusRow : undefined
@@ -370,14 +353,13 @@ export function ArticleList({
                         <span className="sr-only">Open {label}</span>
                     </button>
                     <div className="article-card-content">
-                        {!grouped &&
-                            (!story || (article.imageUrl && !story.suffix)) && (
-                                <ArticleListThumbnail
-                                    key={article.imageUrl}
-                                    imageUrl={article.imageUrl}
-                                    first={index === 0}
-                                />
-                            )}
+                        {!grouped && (!story || article.imageUrl) && (
+                            <ArticleListThumbnail
+                                key={article.imageUrl}
+                                imageUrl={article.imageUrl}
+                                first={index === 0}
+                            />
+                        )}
                         <span className="article-list-copy" dir="auto">
                             <span
                                 className="article-list-title"
@@ -390,12 +372,7 @@ export function ArticleList({
                                     !article.title.trim() || undefined
                                 }
                             >
-                                {story?.suffix
-                                    ? article.title.slice(
-                                          0,
-                                          -story.suffix.length,
-                                      )
-                                    : label}
+                                {label}
                             </span>
                             <span className="article-list-meta">
                                 {!grouped && !story?.source && (

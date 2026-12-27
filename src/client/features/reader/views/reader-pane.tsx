@@ -5,6 +5,7 @@ import type { Article } from "../../../../shared/types";
 import { useDelayedPending } from "../../../ui/loading";
 import { ArticleActions } from "../article/article-action-bar";
 import { ArticleDocument, type ArticleView } from "../article/article-document";
+import { ArticleGroup } from "../article/article-group";
 import { useArticleGestures } from "../interaction/article-gestures";
 import {
     type ArticleNavigation,
@@ -23,8 +24,11 @@ type ReaderProps = ArticleNavigation &
         | "onFeedAction"
         | "onRegenerateSummary"
         | "onOpenAiSettings"
-        | "onSkipGroup"
         | "onFilterSelection"
+    > &
+    Pick<
+        ComponentProps<typeof ArticleGroup>,
+        "onOpen" | "onSkipGroup" | "singleKeyShortcuts"
     > & {
         view: ArticleView;
         previousArticle: Article | undefined;
@@ -163,6 +167,15 @@ export function ReaderPane(props: ReaderProps) {
                                 article={article}
                                 view={page}
                                 active={selected}
+                                groupNavigation={
+                                    page?.story && (
+                                        <ArticleGroup
+                                            {...props}
+                                            story={page.story}
+                                            article={article}
+                                        />
+                                    )
+                                }
                                 contentPlaceholder={
                                     page?.contentLoaded ? undefined : page?.contentError ? (
                                         <InlineError

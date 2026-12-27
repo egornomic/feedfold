@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { ArrowRightToLine, Layers, ListFilter } from "lucide-react";
+import { ListFilter } from "lucide-react";
 import {
     AnimatePresence,
     LayoutGroup,
@@ -73,7 +73,7 @@ export function ArticleDocument({
     onToggleFullContent,
     onRegenerateSummary,
     onOpenAiSettings,
-    onSkipGroup,
+    groupNavigation,
     onFilterSelection,
 }: {
     article: Article;
@@ -87,14 +87,13 @@ export function ArticleDocument({
     onToggleFullContent: (article: Article) => void;
     onRegenerateSummary: (article: Article) => void;
     onOpenAiSettings: () => void;
-    onSkipGroup: () => void;
+    groupNavigation: React.ReactNode;
     onFilterSelection: (
         article: Article,
         text: string,
         origin: AnimationOrigin,
     ) => void;
 }) {
-    const story = view?.story;
     const fullContentVisible = view?.fullContentVisible ?? false;
     const documentRef = useRef<HTMLDivElement>(null);
     const setManagementRequest = useInterfaceState(
@@ -217,26 +216,6 @@ export function ArticleDocument({
     return (
         <>
             <div ref={documentRef} className="article-document">
-                {story && (
-                    <div className="story-bar">
-                        <span>
-                            <Layers aria-hidden="true" size={16} />
-                            {story.articles.findIndex(
-                                (row) => row.id === article.id,
-                            ) + 1}{" "}
-                            of {story.label}
-                        </span>
-                        {story.articles.at(-1)?.id !== article.id && (
-                            <button type="button" onClick={onSkipGroup}>
-                                Skip group
-                                <ArrowRightToLine
-                                    aria-hidden="true"
-                                    size={16}
-                                />
-                            </button>
-                        )}
-                    </div>
-                )}
                 {view && (
                     <ArticleHeader
                         article={article}
@@ -244,6 +223,7 @@ export function ArticleDocument({
                         onFeedAction={onFeedAction}
                     />
                 )}
+                {groupNavigation}
                 <div className="article-document-flow">
                     <LayoutGroup>
                         <AnimatePresence initial={false} custom={{ reduced }}>
