@@ -26,60 +26,6 @@ export interface QueuePosition {
     index: number;
 }
 
-export interface StoryGroup {
-    articles: Article[];
-    expanded: boolean;
-}
-
-// Keep every row in the cache. Navigation, scroll tracking and bulk actions
-// must all see the same list, even if a lead disappears between pages.
-export function visibleStories(
-    rows: Article[],
-    expanded: ReadonlySet<number>,
-    activeId: number | null,
-) {
-    const stories = new Map<number, StoryGroup>();
-    for (const article of rows) {
-        const id = article.storyId;
-        if (!id) {
-            continue;
-        }
-        const story = stories.get(id);
-        if (!story) {
-            stories.set(id, {
-                articles: [article],
-                expanded: expanded.has(article.id),
-            });
-        } else {
-            story.articles.push(article);
-            if (article.id === activeId || expanded.has(article.id)) {
-                story.expanded = true;
-            }
-        }
-    }
-    if (!stories.size) {
-        return { articles: rows, stories, collapsed: undefined };
-    }
-    let collapsed: Article | undefined;
-    const articles: Article[] = [];
-    for (const row of rows) {
-        const story = row.storyId && stories.get(row.storyId);
-        if (!story) {
-            articles.push(row);
-        } else if (story.articles[0] === row) {
-            if (story.expanded) {
-                articles.push(...story.articles);
-            } else {
-                articles.push(row);
-                collapsed ??= story.articles.find(
-                    (item, index) => index > 0 && !item.isRead,
-                );
-            }
-        }
-    }
-    return { articles, stories, collapsed };
-}
-
 // Refresh keeps the reading sequence. A new list or changed sort uses server
 // order. Switching to a full feed from an open story extends the old sequence.
 export function reconcileArticles(
@@ -101,9 +47,19 @@ export function reconcileArticles(
     const { state } = query;
     function latest(row: Article) {
         const fresh = delivered.get(row.id);
-        return fresh && fresh.contentRevision >= row.contentRevision
-            ? fresh
-            : withState(row);
+        if (!fresh || fresh.contentRevision < row.contentRevision) {
+            return withState(row);
+        }
+        // The server only sees unread rows. Keep the original grouping while
+        // a locally read row still occupies its place in this queue.
+        if (
+            mode === "refresh" &&
+            row.storyId &&
+            row.storyId !== fresh.storyId
+        ) {
+            return { ...fresh, storyId: row.storyId };
+        }
+        return fresh;
     }
     const articles: Article[] = [];
     if (!grouped && mode !== "replace") {

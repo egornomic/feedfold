@@ -23,6 +23,7 @@ type ReaderProps = ArticleNavigation &
         | "onFeedAction"
         | "onRegenerateSummary"
         | "onOpenAiSettings"
+        | "onSkipGroup"
         | "onFilterSelection"
     > & {
         view: ArticleView;

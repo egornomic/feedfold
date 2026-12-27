@@ -194,7 +194,6 @@ export function ReaderWorkspace({
                 markReadPending={
                     articleActions.markReadPending || queue.loading
                 }
-                hasCollapsedUnread={!!queue.collapsed}
                 readingArticle={readerOpen}
                 manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
                 onArticleStateChange={(state) => {
@@ -301,16 +300,7 @@ export function ReaderWorkspace({
                                 enabled={!queue.loading && !readerOpen}
                                 loadMoreError={queue.loadMoreError}
                                 articles={queue.articles}
-                                compactRuns={
-                                    displayedMode === "magazine" &&
-                                    displayedReaderRoute.scope === "all" &&
-                                    displayedReaderRoute.state === "unread" &&
-                                    !displayedReaderRoute.search &&
-                                    bootstrap.settings.ordering === "balanced"
-                                }
                                 stories={queue.stories}
-                                collapsed={queue.collapsed}
-                                onToggleStory={queue.toggleStory}
                                 onMarkStoryRead={articleActions.markVisibleRead}
                                 focusArticleId={returnArticle?.id}
                                 onFocusArticle={clearKeyboardFocus}
@@ -338,6 +328,7 @@ export function ReaderWorkspace({
                             <ReaderPane
                                 view={{
                                     article: queue.activeArticle,
+                                    story: queue.activeStory,
                                     contentLoaded: queue.contentLoaded,
                                     contentError: queue.contentError,
                                     fullContentVisible:
@@ -377,6 +368,7 @@ export function ReaderWorkspace({
                                     bootstrap.settings.showYouTubeDescriptions
                                 }
                                 onBack={articleActions.returnToQueue}
+                                onSkipGroup={articleActions.skipGroup}
                                 onPrevious={() =>
                                     articleActions.moveArticle(-1)
                                 }

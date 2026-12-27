@@ -10,6 +10,7 @@ import "./shortcut-help.css";
 const shortcuts = [
     ["J / →", "Next article"],
     ["K / ←", "Previous article"],
+    ["Shift J", "Skip the rest of a group"],
     ["Space", "Scroll one article page"],
     ["U", "Toggle read state"],
     ["S", "Save or remove from Saved"],

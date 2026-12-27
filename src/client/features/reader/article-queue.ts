@@ -33,6 +33,7 @@ import {
 } from "../../api/query";
 import type { AppRouteController } from "../../app/route";
 import { useDelayedPending } from "../../ui/loading";
+import { storyGroups } from "./article/article-format";
 import { useArticlePreload } from "./article-preload";
 import { counterMutationsForFeed } from "./reader-data";
 import {
@@ -40,7 +41,6 @@ import {
     type QueuePosition,
     readerPageQuery,
     reconcileArticles,
-    visibleStories,
 } from "./reader-state";
 
 // A detail request has no feed filter. Keep the menu and rule explanation
@@ -104,7 +104,7 @@ export function useArticleQueue({
     const client = useQueryClient();
     const [reloadRevision, setReloadRevision] = useState(0);
     const reconciliationRevision = mutationRevision + reloadRevision;
-    const { data: rows = [] } = useQuery<Article[]>({
+    const { data: articles = [] } = useQuery<Article[]>({
         queryKey: readerKeys.queue,
         initialData: [] as Article[],
         queryFn: skipToken,
@@ -115,17 +115,6 @@ export function useArticleQueue({
     const getArticles = useCallback(
         () => client.getQueryData<Article[]>(readerKeys.queue) ?? [],
         [client],
-    );
-    const [expanded, setExpanded] = useState(() => new Set<number>());
-    const { articles, stories, collapsed } = useMemo(
-        () => visibleStories(rows, expanded, route.routedArticleId),
-        [rows, expanded, route.routedArticleId],
-    );
-    const getVisibleArticles = useCallback(
-        () =>
-            visibleStories(getArticles(), expanded, route.routedArticleId)
-                .articles,
-        [getArticles, expanded, route.routedArticleId],
     );
     const setArticles = useCallback(
         (rows: Article[]) => {
@@ -184,6 +173,10 @@ export function useArticleQueue({
             !changingCounters,
     });
 
+    const stories = useMemo(
+        () => storyGroups(articles, pages.hasNextPage),
+        [articles, pages.hasNextPage],
+    );
     const activeArticleIndex = useMemo(
         () => articles.findIndex(({ id }) => id === route.routedArticleId),
         [articles, route.routedArticleId],
@@ -382,12 +375,27 @@ export function useArticleQueue({
         showToast,
     ]);
 
-    const nextCursor = pages.data?.pages.at(-1)?.nextCursor ?? null;
+    const lastPage = pages.data?.pages.at(-1);
+    const nextCursor = lastPage?.nextCursor ?? null;
+    // Load through the end of a story before offering group actions.
+    const { fetchNextPage } = pages;
+    const continueStory =
+        pages.isEnabled &&
+        !pages.isFetching &&
+        !pages.isError &&
+        nextCursor &&
+        lastPage?.articles.at(-1)?.storyId;
+    useEffect(() => {
+        if (continueStory) {
+            void fetchNextPage({ cancelRefetch: false });
+        }
+    }, [continueStory, fetchNextPage]);
+
     async function loadMoreArticles() {
         const options = { cancelRefetch: false };
         try {
-            // Next checks for new deliveries. A collapsed member can become
-            // the lead on refresh, but it was already in this queue.
+            // The final Next checks for missed deliveries. A reclaimed snapshot
+            // also requires reopening the list before following another cursor.
             const page = await firstUnseenArticlePage(
                 getArticles(),
                 nextCursor,
@@ -409,7 +417,7 @@ export function useArticleQueue({
                     }
                     latest.current.applyPages(result);
                     return {
-                        articles: getVisibleArticles(),
+                        articles: getArticles(),
                         nextCursor:
                             result.data?.pages.at(-1)?.nextCursor ?? null,
                     };
@@ -454,26 +462,9 @@ export function useArticleQueue({
             pages.data !== undefined && applied.current?.key === requestKey,
         readingMode: displayedReadingMode,
         articles,
-        getArticles: getVisibleArticles,
         stories,
-        collapsed,
-        toggleStory: (id: number) => {
-            const story = stories.get(id);
-            if (!story) {
-                return;
-            }
-            setExpanded((current) => {
-                const next = new Set(current);
-                for (const article of story.articles) {
-                    if (story.expanded) {
-                        next.delete(article.id);
-                    } else {
-                        next.add(article.id);
-                    }
-                }
-                return next;
-            });
-        },
+        activeStory: listed && stories.get(listed.id),
+        getArticles,
         loading,
         showLoading: loading && (route.route.kind !== "reader" || showLoading),
         loadedReaderRoute,

@@ -278,6 +278,19 @@ export function useArticleActions({
         route.returnToArticleList();
     }
 
+    function skipGroup() {
+        const last = queue.activeStory?.articles.at(-1);
+        if (!last || last.id === queue.activeArticle?.id) {
+            return;
+        }
+        const next = queue.articles[queue.articles.indexOf(last) + 1];
+        if (next) {
+            openArticle(next);
+        } else {
+            returnToQueue(true);
+        }
+    }
+
     // Returning from settings or the rule editor resumes the same article.
     // Only the list or a different article ends this visit.
     useEffect(() => {
@@ -459,6 +472,7 @@ export function useArticleActions({
         keyboardFocus,
         clearKeyboardFocus,
         moveArticle,
+        skipGroup,
         copyArticleUrl,
         openArticleSource,
         markPassedArticlesRead: markArticlesRead,
