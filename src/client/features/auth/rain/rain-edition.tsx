@@ -27,10 +27,9 @@ import { mountScene, type SceneState } from "./scene";
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-function demoLink(article?: number) {
-    const path = article ? `articles/${article}` : "";
+function demoLink(path = "") {
     if (import.meta.env.DEV) {
-        return appUrl(`/${path}?data=demo`);
+        return appUrl(`/${path}${path.includes("?") ? "&" : "?"}data=demo`);
     }
     const demo = document.querySelector<HTMLMetaElement>(
         'meta[name="feedfold-demo"]',
@@ -61,7 +60,7 @@ function Newspaper({
     const index = edition.page ?? 0;
     const story = stories[index];
     const last = edition.read.length === stories.length;
-    const href = demoLink(story?.id);
+    const href = demoLink(story?.demoPath);
     useLayoutEffect(() => {
         if (interactionMotionIsInstant()) {
             issue.current?.focus({ preventScroll: true });
@@ -108,7 +107,7 @@ function Newspaper({
             <div className="rain-marks" aria-hidden="true">
                 {stories.map((item, i) => (
                     <span
-                        key={item.id}
+                        key={item.feature}
                         className={
                             edition.read.includes(i) ? "read" : undefined
                         }
@@ -116,17 +115,17 @@ function Newspaper({
                 ))}
             </div>
             <div className="rain-sheet" aria-live="polite" aria-atomic="true">
-                <div key={story.id}>
-                    <small>{story.source}</small>
-                    <h2>{story.title}</h2>
+                <div key={story.feature}>
+                    <small>{story.section}</small>
+                    <h2>{story.feature}</h2>
                     <p>{story.text}</p>
                 </div>
             </div>
             <footer>
                 {href ? (
-                    <a href={href}>Read in demo ↗</a>
+                    <a href={href}>Open demo ↗</a>
                 ) : (
-                    <span>{story.source}</span>
+                    <span>{story.section}</span>
                 )}
                 <div className="rain-pages">
                     <button
@@ -390,7 +389,7 @@ export default function RainEdition({
                             </h1>
                             {finished ? (
                                 <p>
-                                    You read all {stories.length} stories. The
+                                    You read all {stories.length} guides. The
                                     rest of the day is yours.
                                 </p>
                             ) : (

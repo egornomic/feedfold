@@ -8,12 +8,18 @@ import {
   unreadPages,
 } from "../../src/client/features/auth/rain/edition.js";
 import { createDemoData } from "../../src/demo/fixtures.js";
+import { matchAppRoute } from "../../src/shared/app-routes.js";
 
 describe("The Rain Edition", () => {
-  it("can open each short read in the demo", () => {
+  it("links every guide to a working demo destination", () => {
     const articles = createDemoData().articles;
     for (const story of stories) {
-      expect(articles.find((article) => article.id === story.id)?.title).toBe(story.title);
+      const url = new URL(story.demoPath, "https://feedfold.com/demo/");
+      const route = matchAppRoute(url.pathname, url.search, "/demo/");
+      expect(route).not.toBeNull();
+      if (route?.kind === "article") {
+        expect(articles.some((article) => article.id === route.articleId)).toBe(true);
+      }
     }
   });
 

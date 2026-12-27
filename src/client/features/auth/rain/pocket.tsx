@@ -57,7 +57,7 @@ export function PocketEdition({
                                     />
                                 </div>
                                 <div className="series">
-                                    Six short reads &nbsp; / &nbsp; Nº 01
+                                    Six quick guides &nbsp; / &nbsp; Nº 01
                                 </div>
                             </section>
                         );
@@ -86,11 +86,11 @@ export function PocketEdition({
                         story && (
                             <section key={n} className="leaf">
                                 <div className="running">
-                                    <span>{story.source}</span>
+                                    <span>{story.section}</span>
                                     <span>0{n}</span>
                                 </div>
-                                <Etching name={story.id} />
-                                <strong>{story.title}</strong>
+                                <Etching name={story.etching} />
+                                <strong>{story.feature}</strong>
                                 <p>{story.text}</p>
                                 <div className="tail">The Rain Edition</div>
                             </section>

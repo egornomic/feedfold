@@ -49,15 +49,17 @@ it.each(["moving", "paused"])(
     const caught = await catchStory();
     await expect
       .element(article.getByRole("heading"), { timeout: 4000 })
-      .toHaveTextContent(caught.title);
+      .toHaveTextContent(caught.feature);
     expect(article.getByRole("link").element().getAttribute("href")).toContain(
-      `/articles/${caught.id}`,
+      `/${caught.demoPath}`,
     );
+    await expect.element(article).toHaveTextContent(caught.text);
     await userEvent.keyboard("jz");
     const print = page.getByRole("dialog", { name: "Your pocket edition" });
     await expect.element(print).toBeVisible();
     const first = print.getByText("02", { exact: true }).element().closest("section");
-    expect(first?.textContent).toContain(caught.title);
+    expect(first?.textContent).toContain(caught.feature);
+    expect(first?.textContent).toContain(caught.text);
     await button("← Back to the rain").click();
     await expect.element(article).toBeVisible();
   },
@@ -66,7 +68,7 @@ it.each(["moving", "paused"])(
 it("preserves reading progress through the poster and finishes after every story", async () => {
   await button("Pull the cord for the night edition").click();
   await button("Open the reader’s blue newspaper").click();
-  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[0].title);
+  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[0].feature);
   await userEvent.keyboard("p");
   await expect.element(button("Show the landing page")).toBeVisible();
   await expect
@@ -75,17 +77,17 @@ it("preserves reading progress through the poster and finishes after every story
     })
     .toBe(false);
   await userEvent.keyboard("{Escape}");
-  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[0].title);
+  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[0].feature);
   await button("Close paper").click();
   await userEvent.keyboard("j");
   for (const story of stories.slice(1)) {
-    await expect.element(article.getByRole("heading")).toHaveTextContent(story.title);
+    await expect.element(article.getByRole("heading")).toHaveTextContent(story.feature);
     await userEvent.keyboard("j");
   }
   await expect.element(button("Read again")).toBeVisible();
   await button("Read again").click();
   await button("Open the reader’s blue newspaper").click();
-  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[0].title);
+  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[0].feature);
 });
 
 it("keeps sound and motion choices and the active story when printing on a phone", async () => {
