@@ -211,7 +211,7 @@ function StoryHeading({
 const storyDate = new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
-    hour: "numeric",
+    hour: "2-digit",
     minute: "2-digit",
 });
 
@@ -301,6 +301,45 @@ export function ArticleList({
             (article.feedId === null &&
                 previous?.feedTitle !== article.feedTitle);
         const date = article.publishedAt ?? article.discoveredAt;
+        const actions = (
+            <span className="article-card-state-actions">
+                <button
+                    className="list-read-button"
+                    type="button"
+                    aria-label={
+                        article.isRead
+                            ? `Mark ${label} as unread`
+                            : `Mark ${label} as read`
+                    }
+                    title={article.isRead ? "Mark as unread" : "Mark as read"}
+                    onClick={() => onToggleRead(article)}
+                >
+                    {article.isRead ? (
+                        <CheckCircle2 aria-hidden="true" size={15} />
+                    ) : (
+                        <Circle aria-hidden="true" size={15} />
+                    )}
+                </button>
+                <button
+                    className={`list-save-button${article.isSaved ? " is-saved" : ""}`}
+                    type="button"
+                    aria-label={
+                        article.isSaved
+                            ? `Remove ${label} from Saved`
+                            : `Save ${label}`
+                    }
+                    title={article.isSaved ? "Remove from Saved" : "Save"}
+                    aria-pressed={article.isSaved}
+                    onClick={() => onToggleSave(article)}
+                >
+                    <Star
+                        aria-hidden="true"
+                        size={15}
+                        fill={article.isSaved ? "currentColor" : "none"}
+                    />
+                </button>
+            </span>
+        );
         return (
             <>
                 {onOpenFeed && startsFeed && (
@@ -360,9 +399,13 @@ export function ArticleList({
                                 first={index === 0}
                             />
                         )}
-                        <span className="article-list-copy" dir="auto">
+                        <span
+                            className="article-list-copy"
+                            dir={story?.source ? undefined : "auto"}
+                        >
                             <span
                                 className="article-list-title"
+                                dir={story?.source ? "auto" : undefined}
                                 id={
                                     startsStory
                                         ? `story-title-${article.id}`
@@ -394,6 +437,7 @@ export function ArticleList({
                                         )}
                                     </>
                                 )}
+                                {story?.source && actions}
                                 <time
                                     dateTime={date}
                                     title={
@@ -432,49 +476,7 @@ export function ArticleList({
                             ) : null}
                         </span>
                     </div>
-                    <div className="article-card-state-actions">
-                        <button
-                            className="list-read-button"
-                            type="button"
-                            aria-label={
-                                article.isRead
-                                    ? `Mark ${label} as unread`
-                                    : `Mark ${label} as read`
-                            }
-                            title={
-                                article.isRead
-                                    ? "Mark as unread"
-                                    : "Mark as read"
-                            }
-                            onClick={() => onToggleRead(article)}
-                        >
-                            {article.isRead ? (
-                                <CheckCircle2 aria-hidden="true" size={15} />
-                            ) : (
-                                <Circle aria-hidden="true" size={15} />
-                            )}
-                        </button>
-                        <button
-                            className={`list-save-button${article.isSaved ? " is-saved" : ""}`}
-                            type="button"
-                            aria-label={
-                                article.isSaved
-                                    ? `Remove ${label} from Saved`
-                                    : `Save ${label}`
-                            }
-                            title={
-                                article.isSaved ? "Remove from Saved" : "Save"
-                            }
-                            aria-pressed={article.isSaved}
-                            onClick={() => onToggleSave(article)}
-                        >
-                            <Star
-                                aria-hidden="true"
-                                size={15}
-                                fill={article.isSaved ? "currentColor" : "none"}
-                            />
-                        </button>
-                    </div>
+                    {!story?.source && actions}
                 </div>
             </>
         );
