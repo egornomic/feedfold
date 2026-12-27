@@ -392,7 +392,7 @@ export function ArticleList({
                         <span className="sr-only">Open {label}</span>
                     </button>
                     <div className="article-card-content">
-                        {!grouped && (!story || article.imageUrl) && (
+                        {!grouped && (!story || story.hasThumbnails) && (
                             <ArticleListThumbnail
                                 key={article.imageUrl}
                                 imageUrl={article.imageUrl}

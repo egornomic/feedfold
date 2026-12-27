@@ -31,6 +31,7 @@ export function articleLabel(article: Article): string {
 
 export interface StoryGroup {
     articles: Article[];
+    hasThumbnails: boolean;
     source: string | null;
     kind: "video" | "commit" | "article";
 }
@@ -61,6 +62,7 @@ export function storyGroups(articles: Article[], hasMore: boolean) {
             : null;
         const group: StoryGroup = {
             articles: rows,
+            hasThumbnails: rows.some((row) => row.imageUrl),
             source,
             kind: rows.every((row) => row.media)
                 ? "video"
