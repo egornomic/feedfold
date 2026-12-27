@@ -45,7 +45,6 @@ type Strip = Point & {
 type Plane = Point & {
     age: number;
     story: number;
-    title: string;
     length: number;
 };
 
@@ -376,8 +375,7 @@ export class Rain {
             return;
         }
         this.hover = null;
-        const title = stories[a.story]?.title ?? "";
-        this.plane = { x, y, story: a.story, title, length: a.length, age: 0 };
+        this.plane = { x, y, story: a.story, length: a.length, age: 0 };
         this.reset(a, false);
     }
 
@@ -664,7 +662,7 @@ export class Rain {
             c.font = "14px Georgia";
             c.textBaseline = "middle";
             c.textAlign = "center";
-            c.fillText(f.title, 0, 0, l);
+            c.fillText(stories[f.story]?.feature ?? "", 0, 0, l);
             c.restore();
         }
         c.scale(book.x > f.x ? 1 : -1, 1);

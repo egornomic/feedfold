@@ -88,18 +88,16 @@ export function listenToGestures(
             ribbon.classList.toggle("from-right", !left);
             if (changed) {
                 ribbon.hidden = false;
-                ribbon.textContent = stories[strip.story]?.title ?? "";
+                ribbon.textContent = stories[strip.story]?.feature ?? "";
             }
             const width = ribbon.offsetWidth;
+            const height = ribbon.offsetHeight;
+            const angle = Math.PI / 90;
+            // The free end tilts up on both sides of the page.
+            const rise = width * Math.sin(angle);
             const pos = clamp(x - (left ? 6 : width - 6), 6, g.w - width - 6);
-            ribbon.style.transform =
-                "translate(" +
-                pos +
-                "px," +
-                clamp(y - 14, 4, g.h - 32) +
-                "px) rotate(" +
-                (left ? -2 : 2) +
-                "deg)";
+            const top = clamp(y - height / 2, 4 + rise, g.h - height - 4);
+            ribbon.style.transform = `translate(${pos}px,${top}px) rotate(${left ? -angle : angle}rad)`;
             if (changed && !drag && !state.paused) {
                 const start = left ? "inset(0 100% 0 0)" : "inset(0 0 0 100%)";
                 ribbon.animate(

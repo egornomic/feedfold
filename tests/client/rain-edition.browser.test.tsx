@@ -24,8 +24,8 @@ beforeEach(async () => {
 
 async function catchStory() {
   const rain = document.querySelector("canvas.rain-art");
-  const title = document.querySelector(".rain-ribbon");
-  if (!(rain instanceof HTMLCanvasElement) || !(title instanceof HTMLElement)) {
+  const ribbon = document.querySelector(".rain-ribbon");
+  if (!(rain instanceof HTMLCanvasElement) || !(ribbon instanceof HTMLElement)) {
     throw new Error("Missing rain");
   }
   // Look for a catchable phrase at the left of the print. Its position depends on
@@ -33,9 +33,9 @@ async function catchStory() {
   const y = Math.round(rain.clientHeight * 0.27);
   for (let x = 4; x < rain.clientWidth / 4; x += 10) {
     await userEvent.hover(rain, { position: { x, y } });
-    if (title.hidden) continue;
-    const caught = stories.find((story) => story.title === title.textContent);
-    assert(caught, "The preview should identify a story in the edition");
+    if (ribbon.hidden) continue;
+    const caught = stories.find((story) => story.feature === ribbon.textContent);
+    assert(caught, "The feature on the ribbon should identify a story in the edition");
     await userEvent.click(rain, { position: { x, y } });
     return caught;
   }

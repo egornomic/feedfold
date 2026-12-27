@@ -390,6 +390,8 @@
     background: var(--blue);
     color: #fff7e2;
     font: normal clamp(15px, 1.32vw, 23px) / 1.16 var(--type);
+    text-align: center;
+    text-wrap: balance;
     padding: 0.32em 0.74em 0.32em 0.9em;
     max-width: calc(100% - 18px);
     clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%);
