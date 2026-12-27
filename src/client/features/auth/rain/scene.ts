@@ -165,10 +165,8 @@ export function mountScene(
     function draw(dt = 0) {
         c.clearRect(0, 0, g.w, g.h);
         umbrella.tick(dt);
-        const reading = state.edition.page !== null;
         // The cloth and the type exchange momentum on the same clock.
-        // The night scene and the reading view slow both by the same amount.
-        const elapsed = dt * (reading ? 0.46 : 1) * (state.night ? 0.67 : 1);
+        const elapsed = dt * (state.night ? 0.67 : 1);
         const steps = Math.ceil(elapsed * physicsHz);
         for (let i = 0; i < steps; i++) {
             const step = elapsed / steps;
@@ -206,7 +204,7 @@ export function mountScene(
                 g,
                 umbrella.cordTip,
                 notesAlpha,
-                reading,
+                state.edition.page !== null,
                 state.edition.finished,
                 state.night,
             );
