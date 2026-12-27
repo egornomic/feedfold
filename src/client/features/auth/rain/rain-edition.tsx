@@ -116,17 +116,12 @@ function Newspaper({
             </div>
             <div className="rain-sheet" aria-live="polite" aria-atomic="true">
                 <div key={story.feature}>
-                    <small>{story.section}</small>
                     <h2>{story.feature}</h2>
                     <p>{story.text}</p>
                 </div>
             </div>
             <footer>
-                {href ? (
-                    <a href={href}>Open demo ↗</a>
-                ) : (
-                    <span>{story.section}</span>
-                )}
+                {href ? <a href={href}>Open demo ↗</a> : <span>feedfold</span>}
                 <div className="rain-pages">
                     <button
                         type="button"
@@ -275,6 +270,9 @@ export default function RainEdition({
             return;
         }
         const k = e.key.toLowerCase();
+        if (k === "escape" && scene.current?.cancelFlight()) {
+            return;
+        }
         if (k.length === 1) {
             letters.current = (letters.current + k).slice(-4);
         }
@@ -389,8 +387,8 @@ export default function RainEdition({
                             </h1>
                             {finished ? (
                                 <p>
-                                    You read all {stories.length} guides. The
-                                    rest of the day is yours.
+                                    You explored all {stories.length} features.
+                                    The rest of the day is yours.
                                 </p>
                             ) : (
                                 <ul aria-label="What feedfold does">

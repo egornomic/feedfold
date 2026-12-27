@@ -151,7 +151,7 @@
     --body: clamp(16px, min(1.36cqw, 2.1cqh), 23px);
     left: var(--copy-x, 25%);
     top: var(--copy-y, 50%);
-    width: var(--copy-width, 50%);
+    width: min(var(--copy-width, 50%), 45ch);
     transform: translateY(-50%);
     font-size: var(--body);
 }
@@ -305,7 +305,6 @@
 }
 
 .rain-issue {
-    max-width: 45ch;
     touch-action: pan-y pinch-zoom;
 }
 .rain-issue :is(header, footer) {
@@ -341,17 +340,11 @@
 .rain-sheet {
     padding: 0.88em 0 1.1em;
 }
-.rain-sheet small {
-    color: var(--blue);
-    font-size: max(12px, 0.72em);
-    font-weight: 580;
-    text-transform: uppercase;
-    letter-spacing: 0.085em;
-}
 .rain-sheet h2 {
     font: normal min(calc(var(--size) * 0.52), 2.25em) / 1.01 var(--type);
     letter-spacing: -0.045em;
-    margin: 0.19em 0 0.32em;
+    text-wrap: balance;
+    margin: 0 0 0.32em;
 }
 .rain-sheet p {
     margin: 0;
@@ -466,11 +459,7 @@
         font-size: 1.035em;
         line-height: 1.26;
     }
-    .rain-sheet small {
-        display: none;
-    }
     .rain-sheet h2 {
-        margin-top: 0;
         font-size: min(calc(var(--size) * 0.58), 1.85em);
     }
     .rain-sheet {
@@ -551,9 +540,6 @@
     }
     .rain-sheet h2 {
         font-size: 1.74em;
-    }
-    .rain-sheet small {
-        display: none;
     }
 }
 @media (max-height: 609px) {

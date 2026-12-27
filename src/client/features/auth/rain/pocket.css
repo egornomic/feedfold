@@ -72,6 +72,7 @@
 }
 .pocket-book .leaf .running {
     display: flex;
+    color: var(--ink);
     justify-content: space-between;
     border-bottom: 0.26cqw double currentColor;
     padding-bottom: 0.54cqw;

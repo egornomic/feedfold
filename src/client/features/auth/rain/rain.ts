@@ -8,9 +8,7 @@ import {
     lerp,
     type Point,
     paper,
-    polygon,
     randomStream,
-    tau,
 } from "./drawing";
 import { interruptions, stories } from "./edition";
 import { Letters } from "./letters";
@@ -21,8 +19,9 @@ import type { Water } from "./water";
 const padding = 4;
 const bendLength = 3.2;
 const stillTilt = -0.108;
+const highlightedPaper = (night: boolean) => (night ? "#ffd36a" : blue);
 
-type Strip = Point & {
+export type Strip = Point & {
     home: number;
     edge: boolean;
     face: Map<string, Glyph>;
@@ -41,11 +40,6 @@ type Strip = Point & {
     line: { glyph: Glyph; offset: number; space: boolean }[];
     cut: number;
     story: number;
-};
-type Plane = Point & {
-    age: number;
-    story: number;
-    length: number;
 };
 
 // Start with an interruption that fits between the type clouds and the
@@ -143,7 +137,6 @@ export class Rain {
     private outside = 0;
     private unread: readonly number[];
     private count = 0;
-    private plane: Plane | null = null;
     readonly letters: Letters;
     hover: Strip | null = null;
 
@@ -321,7 +314,6 @@ export class Rain {
             this.strips.length * (unread.length / stories.length),
         );
         this.hover = null;
-        this.plane = null;
         if (!unread.length) {
             this.letters.clear();
             return;
@@ -335,9 +327,6 @@ export class Rain {
         }
     }
 
-    get pendingStory() {
-        return this.plane?.story;
-    }
     get flock() {
         return this.strips.map((a) => ({
             x: a.x,
@@ -370,13 +359,29 @@ export class Rain {
         this.gustSpeed = clamp(this.gustSpeed + dx * 0.004, -0.5, 0.5);
     }
 
-    catchStrip(a: Strip, x: number, y: number) {
-        if (this.plane) {
-            return;
-        }
+    // Lift just the part that's still in the rain. Keep the original type,
+    // including the spacing and the cut left by letters already shed.
+    lift(a: Strip) {
+        const bottom = a.y - a.cut;
+        const tail = a.y - a.length;
+        const top = Math.max(tail, this.cloud(a.x + a.tilt * (tail - a.end)));
+        const y = (top + bottom) / 2;
+        const clipping = {
+            story: a.story,
+            x: a.x + a.tilt * (y - a.end),
+            y,
+            tilt: a.tilt,
+            length: Math.max(1, bottom - top),
+            size: a.size,
+            color: highlightedPaper(this.sky.night),
+            night: this.sky.night,
+            type: a.line
+                .filter((p) => !p.space && a.y - p.offset > top - a.size)
+                .map((p) => ({ glyph: p.glyph, x: a.y - p.offset - y })),
+        };
         this.hover = null;
-        this.plane = { x, y, story: a.story, length: a.length, age: 0 };
         this.reset(a, false);
+        return clipping;
     }
 
     private step(a: Strip, dt: number, lean: number, roof: Umbrella) {
@@ -521,9 +526,7 @@ export class Rain {
         const height = a.size * 1.14;
         if (active || !night) {
             c.fillStyle = active
-                ? night
-                    ? "#ffd36a"
-                    : blue
+                ? highlightedPaper(night)
                 : a.reverse
                   ? ink
                   : paper;
@@ -629,63 +632,5 @@ export class Rain {
             this.drawStrip(a, a === this.hover, opacity);
         }
         c.restore();
-    }
-
-    carry(c: Drawing, dt: number, paused: boolean) {
-        if (!this.plane) {
-            return;
-        }
-        const f = this.plane;
-        f.age += paused ? 1 : dt;
-        const p = clamp(f.age / 0.61);
-        const a = 1 - (1 - p) ** 2.1;
-        const { book, s } = this.g;
-        const x = lerp(f.x, book.x, a);
-        const y =
-            lerp(f.y, book.y, a) -
-            Math.sin(Math.PI * a) * Math.min(135 * s, Math.max(0, f.y * 0.58));
-        c.save();
-        c.translate(x, y);
-        const fold = clamp(p * 3.4);
-        c.rotate(lerp(Math.PI * 0.5, 0, fold) + Math.sin(a * 6.28) * 0.2);
-        const l = lerp(f.length, 44 * s, fold);
-        const w = lerp(17, 30 * s, fold);
-        c.globalAlpha = clamp((1 - p) * 4);
-        if (fold < 1) {
-            c.save();
-            c.beginPath();
-            c.rect(-l * 0.5, -w * 0.46, l, w * 0.92);
-            c.clip();
-            c.fillStyle = blue;
-            c.fillRect(-l * 0.5, -w * 0.46, l, w);
-            c.fillStyle = paper;
-            c.font = "14px Georgia";
-            c.textBaseline = "middle";
-            c.textAlign = "center";
-            c.fillText(stories[f.story]?.feature ?? "", 0, 0, l);
-            c.restore();
-        }
-        c.scale(book.x > f.x ? 1 : -1, 1);
-        const flutter = 1 - Math.sin(p * tau * 2.7) * 0.32;
-        const tip: [number, number] = [l * 0.56, 0];
-        const spine: [number, number] = [-l * 0.26, 0];
-        const wing: [number, number] = [-l * 0.5, -w * 0.5 * fold * flutter];
-        polygon(c, [wing, tip, spine], blue);
-        polygon(c, [tip, spine, [-l * 0.26, w * 0.27 * fold]], "#0c2476");
-        polygon(
-            c,
-            [
-                [-l * 0.48, w * 0.35 * fold * flutter],
-                [-l * 0.07, -w * 0.06],
-                tip,
-            ],
-            "#4265d7",
-        );
-        c.restore();
-        if (p === 1) {
-            this.plane = null;
-            return f.story;
-        }
-        return;
     }
 }

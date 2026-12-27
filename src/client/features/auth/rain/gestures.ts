@@ -3,7 +3,7 @@ import type { Umbrella } from "./canopy";
 import { clamp, type Drawing, type Geometry, type Point } from "./drawing";
 import { stories } from "./edition";
 import type { Poster } from "./poster";
-import type { Rain } from "./rain";
+import type { Rain, Strip } from "./rain";
 import type { SceneState } from "./scene";
 import type { Water } from "./water";
 
@@ -53,7 +53,7 @@ interface Interaction {
     night(): void;
     uncover(): void;
     flock(): void;
-    read(page: number): void;
+    deliver(strip: Strip, y: number): void;
     strike(index: number, x: number): void;
     sail(x: number, y: number): void;
 }
@@ -294,11 +294,7 @@ export function listenToGestures(
             actions.flock();
         }
         if (commit && which === "sky" && strip && strip === rain.hover) {
-            if (state.paused) {
-                actions.read(strip.story);
-            } else {
-                rain.catchStrip(strip, x, y);
-            }
+            actions.deliver(strip, start.y);
         }
         preview(null);
     }

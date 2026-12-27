@@ -3,6 +3,7 @@ import { Birds } from "./birds";
 import wideSky from "./blue.webp";
 import tallSky from "./blue-tall.webp";
 import { Umbrella } from "./canopy";
+import { Delivery } from "./delivery";
 import {
     clamp,
     context,
@@ -19,7 +20,7 @@ import { type Edition, stories, unreadPages } from "./edition";
 import { listenToGestures } from "./gestures";
 import { annotations } from "./notes";
 import { Poster } from "./poster";
-import { Rain } from "./rain";
+import { Rain, type Strip } from "./rain";
 import { Score } from "./score";
 import { grain } from "./sky";
 import { Typecase } from "./typecase";
@@ -95,6 +96,31 @@ export function mountScene(
         notesAlpha = 0,
         keys = 0;
     let change: Reveal | null = null;
+    let delivery: Delivery | null = null;
+
+    function stopDelivery() {
+        delivery?.dispose();
+        delivery = null;
+    }
+
+    function finishDelivery() {
+        if (delivery && !delivery.landed) {
+            actions.read(delivery.page);
+        }
+        stopDelivery();
+    }
+
+    function deliver(strip: Strip, y: number) {
+        if (state.paused) {
+            actions.read(strip.story);
+            return;
+        }
+        if (state.poster) {
+            actions.uncover();
+        }
+        stopDelivery();
+        delivery = new Delivery(root, copy, g, rain.lift(strip), y);
+    }
 
     function resize() {
         const { clientWidth: w, clientHeight: h } = root;
@@ -104,7 +130,7 @@ export function mountScene(
         if (g && w === g.w && h === g.h && portrait.matches === g.portrait) {
             return;
         }
-        const pending = rain?.pendingStory;
+        finishDelivery();
         g = geometry(w, h, portrait.matches, devicePixelRatio);
         place(root, g);
         c = context(art, w, h, g.dpr);
@@ -123,9 +149,6 @@ export function mountScene(
         change = null;
         ribbon.hidden = true;
         draw();
-        if (pending !== undefined) {
-            actions.read(pending);
-        }
     }
 
     function showPoster(instant: boolean) {
@@ -167,9 +190,8 @@ export function mountScene(
         }
         water.paint(c, dt, time);
         birds.draw(c, dt, time, state.night);
-        const arrived = rain.carry(c, dt, state.paused);
-        if (arrived !== undefined) {
-            actions.read(arrived);
+        if (delivery?.draw(dt, actions.read)) {
+            stopDelivery();
         }
         if (change && reveal(c, g, change, dt)) {
             change = null;
@@ -256,6 +278,18 @@ export function mountScene(
         state = value;
         const finished = state.edition.finished;
         if (prev.edition !== state.edition) {
+            if (delivery) {
+                const sheet = copy.querySelector("article");
+                if (
+                    delivery.landed &&
+                    state.edition.page === delivery.page &&
+                    sheet
+                ) {
+                    delivery.receive(sheet);
+                } else {
+                    stopDelivery();
+                }
+            }
             rain.setUnread(unreadPages(state.edition));
             ribbon.hidden = true;
         }
@@ -290,11 +324,17 @@ export function mountScene(
             }
         }
         if (prev.poster !== state.poster) {
+            if (state.poster) {
+                stopDelivery();
+            }
             showPoster(state.paused);
             score.note(state.poster ? 5 : 3, 0.38);
             if (!state.paused) {
                 score.note(state.poster ? 6 : 1, 0.26, 0.115);
             }
+        }
+        if (state.blocked || state.paused) {
+            finishDelivery();
         }
         if (state.paused && !prev.paused) {
             change = null;
@@ -324,15 +364,23 @@ export function mountScene(
         ribbon,
         signal,
         () => ({ g, c, umbrella, birds, rain, water, poster, state, time }),
-        { ...actions, still, flock, strike, sail },
+        { ...actions, deliver, still, flock, strike, sail },
     );
     playback();
     return {
         update,
+        cancelFlight() {
+            if (!delivery || delivery.landed) {
+                return false;
+            }
+            stopDelivery();
+            return true;
+        },
         strike,
         flock,
         sail,
         dispose() {
+            stopDelivery();
             lifecycle.abort();
             observer.disconnect();
             cancelAnimationFrame(frame);

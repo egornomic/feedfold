@@ -65,6 +65,18 @@ it.each(["moving", "paused"])(
   },
 );
 
+it("keeps the current feature open when a second catch is canceled", async () => {
+  await userEvent.keyboard("j");
+  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[0].feature);
+  await catchStory();
+  await userEvent.keyboard("{Escape}");
+  await button("Pause motion").click();
+  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[0].feature);
+  await button("Close paper").click();
+  await userEvent.keyboard("j");
+  await expect.element(article.getByRole("heading")).toHaveTextContent(stories[1].feature);
+});
+
 it("preserves reading progress through the poster and finishes after every story", async () => {
   await button("Pull the cord for the night edition").click();
   await button("Open the reader’s blue newspaper").click();

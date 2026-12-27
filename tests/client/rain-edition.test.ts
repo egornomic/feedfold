@@ -11,7 +11,7 @@ import { createDemoData } from "../../src/demo/fixtures.js";
 import { matchAppRoute } from "../../src/shared/app-routes.js";
 
 describe("The Rain Edition", () => {
-  it("links every guide to a working demo destination", () => {
+  it("links every feature to a working demo destination", () => {
     const articles = createDemoData().articles;
     for (const story of stories) {
       const url = new URL(story.demoPath, "https://feedfold.com/demo/");

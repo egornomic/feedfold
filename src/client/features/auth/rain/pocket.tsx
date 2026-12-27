@@ -5,7 +5,13 @@ import etchings from "./press.svg";
 import reader from "./reader.webp";
 import "./pocket.css";
 
-function Etching({ name }: { name: number | "cover" | "cut" | "fold" }) {
+type EtchingName =
+    | (typeof stories)[number]["etching"]
+    | "cover"
+    | "cut"
+    | "fold";
+
+function Etching({ name }: { name: EtchingName }) {
     return (
         <svg aria-hidden="true">
             <use href={`${etchings}#print-${name}`} />
@@ -57,7 +63,7 @@ export function PocketEdition({
                                     />
                                 </div>
                                 <div className="series">
-                                    Six quick guides &nbsp; / &nbsp; Nº 01
+                                    Six features &nbsp; / &nbsp; Nº 01
                                 </div>
                             </section>
                         );
@@ -86,13 +92,13 @@ export function PocketEdition({
                         story && (
                             <section key={n} className="leaf">
                                 <div className="running">
-                                    <span>{story.section}</span>
+                                    <span>The Rain Edition</span>
                                     <span>0{n}</span>
                                 </div>
                                 <Etching name={story.etching} />
                                 <strong>{story.feature}</strong>
                                 <p>{story.text}</p>
-                                <div className="tail">The Rain Edition</div>
+                                <div className="tail">feedfold.com</div>
                             </section>
                         )
                     );
