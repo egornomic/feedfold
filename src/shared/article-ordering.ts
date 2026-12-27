@@ -8,6 +8,7 @@ import {
     groupsByFeed,
     type SortDirection,
 } from "./types.js";
+import { balanceUnread, type LoadHeadlines } from "./unread-stories.js";
 
 type Preferences = Pick<AppSettings, "ordering" | "sortDirection">;
 export type FolderOrder = Pick<Folder, "id" | "parentId" | keyof Preferences>;
@@ -15,6 +16,7 @@ type FeedOrder = Pick<Feed, "id" | "folderId" | "sortDirection">;
 
 // Streams take turns inside a folder, then folders take turns across the queue.
 export interface ArticleStream {
+    balanced?: true;
     group: number;
     stream: number;
     direction: SortDirection;
@@ -105,22 +107,34 @@ export function folderPreferences(
 export function articleOrdering(
     defaults: Preferences,
     folders: readonly FolderOrder[],
+    query: ArticleQuery,
 ) {
     const preferences = folderPreferences(defaults, folders);
+    const scope = preferences(query.folderId ?? null);
+    // A folder can opt into Balanced without changing a chronological inbox.
+    // A single subscription always uses its own folder's preference.
+    const balancedScope =
+        query.feedId !== undefined || scope.ordering === "balanced";
     const streams = new Map<number, ArticleStream>();
-    return (feed: FeedOrder, postingGap: () => number) => {
+    function orderFeed(feed: FeedOrder, postingGap: () => number) {
         const cached = streams.get(feed.id);
         if (cached) {
             return cached;
         }
         const { ordering, sortDirection } = preferences(feed.folderId);
         const order = strategies[ordering](feed, sortDirection, postingGap);
+        if (balancedScope && ordering === "balanced") {
+            order.balanced = true;
+        }
         streams.set(feed.id, order);
         return order;
-    };
+    }
+    const direction: SortDirection =
+        query.state === "saved" ? "newest" : scope.sortDirection;
+    return { orderFeed, direction };
 }
 
-interface QueueEntry {
+export interface QueueEntry {
     id: number;
     feedId: number | null;
     sortAt: number;
@@ -211,16 +225,21 @@ function headlines(entries: QueueEntry[], anchorId?: number) {
 export interface ReadingOrder {
     entries: QueueEntry[];
     direction: SortDirection;
+    loadHeadlines: LoadHeadlines;
 }
 
 export function orderedArticleIds(
-    { entries, direction }: ReadingOrder,
+    { entries, direction, loadHeadlines }: ReadingOrder,
     query: ArticleQuery,
     matches: (filter: ArticleQuery, id: number) => boolean,
 ) {
     const { anchorId, ...filters } = query;
     const grouped = groupsByFeed(query);
     const ordered = readingOrder(entries, direction);
+    const storyIds =
+        query.state === "unread" && !query.search && !query.groupBy
+            ? balanceUnread(ordered, loadHeadlines, direction)
+            : undefined;
     let rows = grouped ? headlines(ordered, anchorId) : ordered;
     const anchor =
         anchorId === undefined
@@ -250,5 +269,10 @@ export function orderedArticleIds(
     }
     // Keep only IDs. SQLite article IDs can exceed 32 bits.
     const ids = Float64Array.from(rows, (entry) => entry.id);
-    return { start, ids, anchorIndex: anchor < 0 ? null : anchor - start };
+    return {
+        start,
+        ids,
+        storyIds,
+        anchorIndex: anchor < 0 ? null : anchor - start,
+    };
 }

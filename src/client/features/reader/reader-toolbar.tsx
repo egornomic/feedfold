@@ -52,6 +52,7 @@ interface ReaderToolbarProps {
     mode: ReadingMode;
     refreshing: boolean;
     markReadPending: boolean;
+    hasCollapsedUnread: boolean;
     readingArticle: boolean;
     manualRefreshEnabled: boolean;
     onArticleStateChange: (state: "unread" | "all") => void;
@@ -68,9 +69,8 @@ interface ReaderToolbarProps {
 type MarkReadActionProps = Pick<
     ReaderToolbarProps,
     "onMarkRead" | "onMarkReadByAge"
-> & { disabled: boolean };
+> & { disabled: boolean; markReadLabel: string };
 
-const MARK_LOADED_READ_LABEL = "Mark loaded articles as read";
 const MARK_OLDER_READ_LABEL = "Mark older articles as read";
 
 export function ReaderToolbar({
@@ -83,6 +83,7 @@ export function ReaderToolbar({
     mode,
     refreshing,
     markReadPending,
+    hasCollapsedUnread,
     readingArticle,
     manualRefreshEnabled,
     onArticleStateChange,
@@ -95,6 +96,9 @@ export function ReaderToolbar({
     onMarkRead,
     onMarkReadByAge,
 }: ReaderToolbarProps) {
+    const markReadLabel = hasCollapsedUnread
+        ? "Mark as read except collapsed articles"
+        : "Mark loaded articles as read";
     const navOpen = useInterfaceState((state) => state.navOpen);
     const setNavOpen = useInterfaceState((state) => state.setNavOpen);
     const setShortcutHelpOpen = useInterfaceState(
@@ -340,6 +344,7 @@ export function ReaderToolbar({
                 </fieldset>
                 {!readingArticle ? (
                     <ReaderOptionsMenu
+                        markReadLabel={markReadLabel}
                         articleState={articleState}
                         unreadCount={unreadCount}
                         showArticleFilters={showArticleStateSwitcher}
@@ -378,6 +383,7 @@ export function ReaderToolbar({
                         </>
                     ) : null}
                     <MarkReadSplitButton
+                        markReadLabel={markReadLabel}
                         disabled={markReadPending}
                         onMarkRead={onMarkRead}
                         onMarkReadByAge={onMarkReadByAge}
@@ -405,6 +411,7 @@ export function ReaderToolbar({
 const READER_OPTIONS_MENU_ID = "reader-options-menu";
 
 function ReaderOptionsMenu({
+    markReadLabel,
     articleState,
     unreadCount,
     showArticleFilters,
@@ -508,7 +515,7 @@ function ReaderOptionsMenu({
                     disabled={disabled}
                     onClick={onMarkRead}
                 >
-                    <span>{MARK_LOADED_READ_LABEL}</span>
+                    <span>{markReadLabel}</span>
                 </MenuItem>
                 <Menu.SubmenuRoot disabled={disabled}>
                     <Menu.SubmenuTrigger
@@ -555,6 +562,7 @@ function MarkReadAgeItems({
 }
 
 function MarkReadSplitButton({
+    markReadLabel,
     disabled,
     onMarkRead,
     onMarkReadByAge,
@@ -562,7 +570,7 @@ function MarkReadSplitButton({
     return (
         <div className="mark-read-split-button">
             <IconButton
-                label={MARK_LOADED_READ_LABEL}
+                label={markReadLabel}
                 onClick={onMarkRead}
                 disabled={disabled}
                 className="mark-read-primary"

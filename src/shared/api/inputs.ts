@@ -178,6 +178,7 @@ export const inputs = {
         z
             .object({
                 articleIds: z.array(resourceId).max(MARK_READ_BATCH_SIZE),
+                opened: z.literal(true).exactOptional(),
             })
             .strict(),
         olderArticles,

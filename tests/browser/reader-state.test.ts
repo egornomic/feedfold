@@ -485,6 +485,91 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("navigates only the displayed stories and keeps collapsed commits unread", async () => {
+    const sample = seedReaderBacklog(database, "Project updates", 8);
+    const titles = [
+      "Improve scrolling",
+      "Update the icons",
+      "Add keyboard help",
+      "Fix a crash",
+      "Refine menus",
+      "Add a shortcut",
+      "Review the release",
+    ];
+    database.feeds.completeSourceRefresh(sample.sourceId, {
+      ...sample.refresh,
+      parsed: {
+        title: sample.feed.title,
+        siteUrl: null,
+        articles: sample.articles.map((article, index) => ({
+          ...article,
+          title: titles[index] ?? "Release notes",
+          url: titles[index]
+            ? `https://github.com/example/project/commit/abc${index}`
+            : article.url,
+        })),
+      },
+    });
+    const remaining = () =>
+      database.articles
+        .listArticlePage(1, {
+          state: "unread",
+          feedId: sample.feed.id,
+        })
+        .articles.map((article) => article.title);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      const toggle = page.getByRole("button", { name: /6 more commits/ });
+      await toggle.waitFor();
+      const child = page.getByRole("button", { name: "Open Update the icons" });
+      expect(await child.count()).toBe(0);
+      await toggle.press("Enter");
+      await child.waitFor();
+      await page.getByRole("button", { name: "Save Update the icons" }).click();
+      await expect
+        .poll(() =>
+          database.articles
+            .listArticlePage(1, {
+              state: "saved",
+              feedId: sample.feed.id,
+            })
+            .articles.map((article) => article.title),
+        )
+        .toEqual(["Update the icons"]);
+      await toggle.press("Space");
+      await child.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Open Improve scrolling" }).click();
+      await page.keyboard.press("j");
+      await expect.poll(remaining).toEqual(titles.slice(1));
+      await page.keyboard.press("j");
+      await page.waitForURL(`${origin}feeds/${sample.feed.id}/unread`);
+      expect(remaining()).toEqual(titles.slice(1));
+      await page.getByRole("button", { name: /5 more commits/ }).click();
+      await page.getByRole("button", { name: "Open Add keyboard help" }).click();
+      await page.keyboard.press("j");
+      await expect.poll(remaining).toEqual(["Update the icons", ...titles.slice(4)]);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Mark Refine menus as read" }).click();
+      await expect.poll(remaining).toEqual(["Update the icons", ...titles.slice(5)]);
+      await page.getByRole("button", { name: /3 more commits/ }).click();
+      await page.getByRole("button", { name: /Mark as read except collapsed articles/ }).click();
+      await expect.poll(remaining).toEqual(titles.slice(5));
+      await page.getByRole("button", { name: "Show next unread group" }).click();
+      await expect
+        .poll(() =>
+          page
+            .getByRole("button", { name: "Open Add a shortcut" })
+            .evaluate((button) => document.activeElement === button),
+        )
+        .toBe(true);
+      await page.getByRole("button", { name: "Mark group as read" }).click();
+      await expect.poll(remaining).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("marks only the loaded articles as read after scrolling past a thousand", async () => {
     const sample = seedReaderBacklog(database, "Long reading session", 1101);
     const page = await open("magazine");

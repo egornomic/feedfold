@@ -325,6 +325,8 @@ export interface WebFeedAnalysis {
 
 export interface Article {
     id: number;
+    // Shared by related rows for the lifetime of an unread queue.
+    storyId?: number;
     contentRevision: number;
     // Included when the reader has more than one subscription for this article.
     memberships?: { feedId: number; visible: boolean }[] | undefined;

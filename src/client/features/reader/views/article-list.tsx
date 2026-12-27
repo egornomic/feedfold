@@ -1,11 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Circle, Star } from "lucide-react";
-import { useCallback, useState } from "react";
+import {
+    CheckCircle2,
+    ChevronDown,
+    ChevronUp,
+    Circle,
+    Star,
+} from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
     type ContextProp,
     type ItemProps,
     type ListProps,
     Virtuoso,
+    type VirtuosoHandle,
 } from "react-virtuoso";
 import type { Article, Feed } from "../../../../shared/types";
 import { articleQuery } from "../../../api/query";
@@ -24,6 +31,7 @@ import { HiddenRules } from "../article/hidden-rules";
 import { LinkifiedText } from "../article/linkified-text";
 import { useMarkReadOnScroll } from "../interaction/reading-position";
 import { counterMutationsForFeed } from "../reader-data";
+import type { StoryGroup } from "../reader-state";
 
 interface ListContext {
     count: number;
@@ -31,6 +39,7 @@ interface ListContext {
     loadingMore: boolean;
     loadMoreError: boolean;
     loadMore: () => void;
+    reviewGroup: (() => void) | undefined;
 }
 
 function ArticleRow({
@@ -75,6 +84,14 @@ function ArticleFooter({ context }: ContextProp<ListContext>) {
                         : context.loadMoreError
                           ? "Try loading more articles again"
                           : "Load more articles"}
+                </button>
+            ) : context.reviewGroup ? (
+                <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={context.reviewGroup}
+                >
+                    Show next unread group
                 </button>
             ) : (
                 <span>No more articles here</span>
@@ -173,10 +190,72 @@ function FeedHeading({
     );
 }
 
+function StoryDisclosure({
+    story: { articles, expanded },
+    titleId,
+    onToggle,
+    onMarkRead,
+}: {
+    story: StoryGroup;
+    titleId: string;
+    onToggle: () => void;
+    onMarkRead: (articles: Article[]) => void;
+}) {
+    const count = articles.length - 1;
+    const kind = articles.every((article) => article.media)
+        ? "related video"
+        : articles.every((article) => article.url?.includes("/commit/"))
+          ? "more commit"
+          : "related article";
+    const sources = [
+        ...new Set(articles.map((article) => article.feedTitle)),
+    ].slice(1);
+    const Chevron = expanded ? ChevronUp : ChevronDown;
+    return (
+        <span className="story-actions" dir="ltr">
+            <button
+                type="button"
+                aria-expanded={expanded}
+                aria-describedby={titleId}
+                onClick={onToggle}
+            >
+                <Chevron aria-hidden="true" size={16} />
+                <span>
+                    <span className="sr-only">
+                        {expanded ? "Hide" : "Show"}{" "}
+                    </span>
+                    {count} {kind}
+                    {count === 1 ? "" : "s"}
+                </span>
+                {!expanded && sources.length > 0 && (
+                    <span className="story-sources truncate">
+                        {sources.slice(0, 2).join(", ")}
+                        {sources.length > 2 ? "…" : ""}
+                    </span>
+                )}
+            </button>
+            {expanded && articles.some((article) => !article.isRead) && (
+                <button
+                    type="button"
+                    aria-describedby={titleId}
+                    onClick={() => onMarkRead(articles)}
+                >
+                    Mark group as read
+                </button>
+            )}
+        </span>
+    );
+}
+
 export function ArticleList({
     enabled,
     loadMoreError,
     articles,
+    compactRuns,
+    stories,
+    collapsed,
+    onToggleStory,
+    onMarkStoryRead,
     singleFeed,
     feeds,
     focusArticleId,
@@ -195,6 +274,11 @@ export function ArticleList({
     enabled: boolean;
     loadMoreError: boolean;
     articles: Article[];
+    compactRuns: boolean;
+    stories: ReadonlyMap<number, StoryGroup>;
+    collapsed: Article | undefined;
+    onToggleStory: (id: number) => void;
+    onMarkStoryRead: (articles: Article[]) => void;
     singleFeed: boolean;
     feeds: Feed[];
     focusArticleId: number | undefined;
@@ -212,6 +296,16 @@ export function ArticleList({
 }) {
     const client = useQueryClient();
     const onIntent = usePreloadOnIntent();
+    const listRef = useRef<VirtuosoHandle>(null);
+    const [reviewId, setReviewId] = useState<number>();
+    // Wait for expansion. The first unread article can be several screens
+    // below its group heading when the reader has already read part of it.
+    useLayoutEffect(() => {
+        if (reviewId !== undefined) {
+            const index = articles.findIndex((row) => row.id === reviewId);
+            listRef.current?.scrollToIndex({ index, align: "center" });
+        }
+    }, [articles, reviewId]);
     const focusRow = useCallback(
         (button: HTMLButtonElement | null) => {
             const list = button?.closest<HTMLElement>('[role="list"]');
@@ -224,6 +318,7 @@ export function ArticleList({
                 frame = requestAnimationFrame(() => {
                     list.style.removeProperty("visibility");
                     button.focus({ preventScroll: true });
+                    setReviewId(undefined);
                     onFocusArticle();
                 });
             });
@@ -245,9 +340,31 @@ export function ArticleList({
         }
     }
 
+    function reviewGroup() {
+        if (!collapsed?.storyId) {
+            return;
+        }
+        onToggleStory(collapsed.storyId);
+        setReviewId(collapsed.id);
+    }
+
     function renderArticle(index: number, article: Article) {
         const label = articleLabel(article).slice(heading.length);
+        const titleId = `list-title-${article.id}`;
+        const { storyId } = article;
+        const story = storyId && stories.get(storyId);
+        const related = story && story.articles[0] !== article;
         const previous = articles[index - 1];
+        // When other sources run out, keep each remaining headline in the
+        // queue without repeating full magazine cards for the same feed.
+        const compact =
+            related ||
+            (compactRuns &&
+                !story &&
+                article.title &&
+                !article.media &&
+                previous?.feedId === article.feedId &&
+                articles[index - 2]?.feedId === article.feedId);
         const startsFeed =
             previous?.feedId !== article.feedId ||
             (article.feedId === null &&
@@ -265,6 +382,8 @@ export function ArticleList({
                 <div
                     className={
                         "article-list-item" +
+                        `${compact ? " is-compact" : ""}` +
+                        `${related ? " is-related" : ""}` +
                         `${article.isRead ? " is-read" : ""}`
                     }
                 >
@@ -274,7 +393,9 @@ export function ArticleList({
                             grouped && singleFeed ? article.title : undefined
                         }
                         ref={
-                            article.id === focusArticleId ? focusRow : undefined
+                            article.id === (reviewId ?? focusArticleId)
+                                ? focusRow
+                                : undefined
                         }
                         type="button"
                         aria-describedby={
@@ -299,7 +420,7 @@ export function ArticleList({
                         <span className="sr-only">Open {label}</span>
                     </button>
                     <div className="article-card-content">
-                        {!grouped && (
+                        {!grouped && !compact && (
                             <ArticleListThumbnail
                                 key={article.imageUrl}
                                 imageUrl={article.imageUrl}
@@ -308,6 +429,7 @@ export function ArticleList({
                         )}
                         <span className="article-list-copy" dir="auto">
                             <span
+                                id={titleId}
                                 className="article-list-title"
                                 data-untitled={
                                     !article.title.trim() || undefined
@@ -353,6 +475,7 @@ export function ArticleList({
                                 />
                             ) : null}
                             {!grouped &&
+                            !compact &&
                             article.title &&
                             article.summary &&
                             shouldShowArticleDescription(
@@ -366,6 +489,14 @@ export function ArticleList({
                                     <LinkifiedText text={article.summary} />
                                 </span>
                             ) : null}
+                            {story && !related && story.articles.length > 1 && (
+                                <StoryDisclosure
+                                    story={story}
+                                    titleId={titleId}
+                                    onToggle={() => onToggleStory(storyId)}
+                                    onMarkRead={onMarkStoryRead}
+                                />
+                            )}
                         </span>
                     </div>
                     <div className="article-card-state-actions">
@@ -416,20 +547,22 @@ export function ArticleList({
         );
     }
 
+    const focusIndex = articles.findIndex(
+        (article) => article.id === focusArticleId,
+    );
+    // Keep the disclosure in reach when returning to the first related rows.
+    const initialIndex = articles[focusIndex]?.storyId
+        ? { index: focusIndex, align: "center" as const }
+        : focusIndex;
     return (
         <Virtuoso
+            ref={listRef}
             className="article-list"
             aria-label="Articles"
             data={articles}
             defaultItemHeight={125}
             itemContent={renderArticle}
-            initialTopMostItemIndex={
-                focusArticleId === undefined
-                    ? undefined
-                    : articles.findIndex(
-                          (article) => article.id === focusArticleId,
-                      )
-            }
+            initialTopMostItemIndex={focusIndex < 0 ? undefined : initialIndex}
             computeItemKey={articleKey}
             components={components}
             context={{
@@ -438,6 +571,7 @@ export function ArticleList({
                 loadingMore,
                 loadMoreError,
                 loadMore,
+                reviewGroup: collapsed ? reviewGroup : undefined,
             }}
             scrollerRef={scrollerRef}
             increaseViewportBy={{ top: 300, bottom: 400 }}

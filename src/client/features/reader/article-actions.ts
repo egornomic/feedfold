@@ -172,8 +172,10 @@ export function useArticleActions({
                 detail?.fetchStatus === "fetching" ||
                 pending.size > 0
             ) {
-                void markArticlesRead(
+                void changeArticlesState(
                     [article],
+                    { isRead: true },
+                    (articleIds) => api.markRead({ articleIds, opened: true }),
                     "Could not update the article",
                 );
                 // A queued write must not hold up the next story.
@@ -184,7 +186,7 @@ export function useArticleActions({
                 void changeArticleState(article, { isRead: true });
             }
         },
-        [changeArticleState, markArticlesRead, client],
+        [changeArticleState, changeArticlesState, client],
     );
 
     // A second shortcut can arrive before an earlier change reaches the
@@ -379,18 +381,21 @@ export function useArticleActions({
         [showToast],
     );
 
-    const markVisibleRead = useCallback(async () => {
-        const unreadArticles = queue.articles.filter(
-            (article) => !article.isRead,
-        );
-        if (unreadArticles.length === 0) {
-            showToast("This view has no unread articles.");
-            return;
-        }
-        if (await markArticlesRead(unreadArticles)) {
-            showToast(markedReadMessage(unreadArticles.length, showCounts));
-        }
-    }, [markArticlesRead, queue.articles, showCounts, showToast]);
+    const markVisibleRead = useCallback(
+        async (articles = queue.articles) => {
+            const unreadArticles = articles.filter(
+                (article) => !article.isRead,
+            );
+            if (unreadArticles.length === 0) {
+                showToast("This view has no unread articles.");
+                return;
+            }
+            if (await markArticlesRead(unreadArticles)) {
+                showToast(markedReadMessage(unreadArticles.length, showCounts));
+            }
+        },
+        [markArticlesRead, queue.articles, showCounts, showToast],
+    );
 
     const markOlderArticlesRead = useCallback(
         async (days: MarkReadAgeDays) => {

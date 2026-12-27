@@ -40,6 +40,7 @@ import {
     type QueuePosition,
     readerPageQuery,
     reconcileArticles,
+    visibleStories,
 } from "./reader-state";
 
 // A detail request has no feed filter. Keep the menu and rule explanation
@@ -103,7 +104,7 @@ export function useArticleQueue({
     const client = useQueryClient();
     const [reloadRevision, setReloadRevision] = useState(0);
     const reconciliationRevision = mutationRevision + reloadRevision;
-    const { data: articles = [] } = useQuery<Article[]>({
+    const { data: rows = [] } = useQuery<Article[]>({
         queryKey: readerKeys.queue,
         initialData: [] as Article[],
         queryFn: skipToken,
@@ -114,6 +115,17 @@ export function useArticleQueue({
     const getArticles = useCallback(
         () => client.getQueryData<Article[]>(readerKeys.queue) ?? [],
         [client],
+    );
+    const [expanded, setExpanded] = useState(() => new Set<number>());
+    const { articles, stories, collapsed } = useMemo(
+        () => visibleStories(rows, expanded, route.routedArticleId),
+        [rows, expanded, route.routedArticleId],
+    );
+    const getVisibleArticles = useCallback(
+        () =>
+            visibleStories(getArticles(), expanded, route.routedArticleId)
+                .articles,
+        [getArticles, expanded, route.routedArticleId],
     );
     const setArticles = useCallback(
         (rows: Article[]) => {
@@ -374,8 +386,8 @@ export function useArticleQueue({
     async function loadMoreArticles() {
         const options = { cancelRefetch: false };
         try {
-            // The final Next checks for missed deliveries. A reclaimed snapshot
-            // also requires reopening the list before following another cursor.
+            // Next checks for new deliveries. A collapsed member can become
+            // the lead on refresh, but it was already in this queue.
             const page = await firstUnseenArticlePage(
                 getArticles(),
                 nextCursor,
@@ -397,7 +409,7 @@ export function useArticleQueue({
                     }
                     latest.current.applyPages(result);
                     return {
-                        articles: getArticles(),
+                        articles: getVisibleArticles(),
                         nextCursor:
                             result.data?.pages.at(-1)?.nextCursor ?? null,
                     };
@@ -442,7 +454,26 @@ export function useArticleQueue({
             pages.data !== undefined && applied.current?.key === requestKey,
         readingMode: displayedReadingMode,
         articles,
-        getArticles,
+        getArticles: getVisibleArticles,
+        stories,
+        collapsed,
+        toggleStory: (id: number) => {
+            const story = stories.get(id);
+            if (!story) {
+                return;
+            }
+            setExpanded((current) => {
+                const next = new Set(current);
+                for (const article of story.articles) {
+                    if (story.expanded) {
+                        next.delete(article.id);
+                    } else {
+                        next.add(article.id);
+                    }
+                }
+                return next;
+            });
+        },
         loading,
         showLoading: loading && (route.route.kind !== "reader" || showLoading),
         loadedReaderRoute,

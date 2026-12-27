@@ -14,10 +14,18 @@ const MAX_PER_ACCOUNT = 16;
 const MAX_SNAPSHOTS = 512;
 const MAX_BYTES = 64 * 1024 * 1024;
 
-interface Snapshot {
+interface Positions {
+    ids: Float64Array;
+    storyIds: Float64Array | undefined;
+}
+
+function bytes({ ids, storyIds }: Positions) {
+    return ids.byteLength + (storyIds?.byteLength ?? 0);
+}
+
+interface Snapshot extends Positions {
     userId: number;
     query: ArticleQuery;
-    ids: Float64Array;
     lastUsed: number;
 }
 
@@ -31,12 +39,13 @@ export class SnapshotExpired extends Error {
 
 interface PageEntry {
     id: number;
+    storyId?: number;
 }
 
 type Select<T> = (query: ArticleQuery, ids: number[]) => T[];
 
 function readPage<T extends PageEntry>(
-    ids: Float64Array,
+    { ids, storyIds }: Positions,
     start: number,
     query: ArticleQuery,
     select: Select<T>,
@@ -58,7 +67,8 @@ function readPage<T extends PageEntry>(
             if (!entry) {
                 continue;
             }
-            entries.push(entry);
+            const storyId = storyIds?.[end - 1];
+            entries.push(storyId ? { ...entry, storyId } : entry);
             if (entries.length >= limit) {
                 return { entries, end };
             }
@@ -73,7 +83,7 @@ export class ArticleSnapshots {
 
     private remove(key: string, snapshot: Snapshot) {
         this.snapshots.delete(key);
-        this.bytes -= snapshot.ids.byteLength;
+        this.bytes -= bytes(snapshot);
     }
 
     prune() {
@@ -86,7 +96,7 @@ export class ArticleSnapshots {
         }
     }
 
-    private store(userId: number, query: ArticleQuery, ids: Float64Array) {
+    private store(userId: number, query: ArticleQuery, positions: Positions) {
         const owned = [...this.snapshots].filter(
             ([, item]) => item.userId === userId,
         );
@@ -95,7 +105,7 @@ export class ArticleSnapshots {
         }
         for (const [key, snapshot] of this.snapshots) {
             if (
-                this.bytes + ids.byteLength <= MAX_BYTES &&
+                this.bytes + bytes(positions) <= MAX_BYTES &&
                 this.snapshots.size < MAX_SNAPSHOTS
             ) {
                 break;
@@ -103,8 +113,13 @@ export class ArticleSnapshots {
             this.remove(key, snapshot);
         }
         const key = crypto.randomUUID();
-        this.snapshots.set(key, { userId, query, ids, lastUsed: Date.now() });
-        this.bytes += ids.byteLength;
+        this.snapshots.set(key, {
+            userId,
+            query,
+            ...positions,
+            lastUsed: Date.now(),
+        });
+        this.bytes += bytes(positions);
         return key;
     }
 
@@ -148,6 +163,7 @@ export class ArticleSnapshots {
             anchorIndex: null,
             query: snapshot.query,
             ids: snapshot.ids,
+            storyIds: snapshot.storyIds,
         };
     }
 
@@ -158,14 +174,15 @@ export class ArticleSnapshots {
         select: Select<T>,
     ) {
         this.prune();
-        const { key, start, anchorIndex, query, ids, previous } =
+        const { key, start, anchorIndex, query, ids, storyIds, previous } =
             "cursor" in request
                 ? this.resume(userId, request)
                 : this.open(request, order, select);
-        const { entries, end } = readPage(ids, start, query, select);
+        const positions = { ids, storyIds };
+        const { entries, end } = readPage(positions, start, query, select);
         const { anchorId, ...filters } = query;
         const reference =
-            key ?? (ids.length ? this.store(userId, filters, ids) : null);
+            key ?? (ids.length ? this.store(userId, filters, positions) : null);
         const more = end < ids.length;
         // A Balanced delivery can push stories from the middle of the loaded
         // list onto a later page. Only the complete orders tell us what left.

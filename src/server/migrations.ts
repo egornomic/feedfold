@@ -2092,6 +2092,11 @@ const migrations: Migration[] = [
             `);
         },
     },
+    {
+        sql: `ALTER TABLE library_articles ADD COLUMN read_at TEXT;
+              CREATE INDEX library_recent_reads_idx ON library_articles(user_id, read_at DESC)
+              WHERE read_at IS NOT NULL;`,
+    },
 ];
 
 export function migrateDatabase(

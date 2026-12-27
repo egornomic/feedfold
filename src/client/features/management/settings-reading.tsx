@@ -26,8 +26,10 @@ export function ReadingSettingsSection({
                         <strong>Ordering</strong>
                         <p>
                             Chronological sorts articles by date within each
-                            folder. Balanced gives each feed a turn and favors
-                            feeds that publish less often.
+                            folder. Balanced gives each feed a turn. In the
+                            unread Magazine view, it groups related articles and
+                            puts fresh stories ahead of coverage you’ve already
+                            read.
                         </p>
                     </label>
                     <DropdownSelect
