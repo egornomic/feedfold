@@ -58,7 +58,7 @@ export function ArticleGroup({
                     aria-keyshortcuts={
                         singleKeyShortcuts ? shortcut : undefined
                     }
-                    title={remaining ? "Unopened items stay unread" : undefined}
+                    title={remaining ? "Mark skipped items as read" : undefined}
                     onClick={remaining ? onSkipGroup : onNext}
                 >
                     <Icon aria-hidden="true" size={16} />

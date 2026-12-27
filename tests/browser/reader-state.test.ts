@@ -545,14 +545,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  it("reads every commit in both directions and leaves skipped commits unread", async () => {
-    const sample = seedReaderBacklog(database, "Project updates", 8);
+  it("marks only the rest of the group as read when skipping and still allows going back", async () => {
+    const sample = seedReaderBacklog(database, "Project updates", 9);
     const titles = [
       "Improve scrolling",
       "Update the icons",
       "Add keyboard help",
       "Fix a crash",
       "Refine menus",
+      "Update translations",
       "Add a shortcut",
       "Review the release",
     ];
@@ -603,13 +604,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.getByRole("button", { name: "Next article (J)" }).click();
       await active.filter({ hasText: "Update the icons" }).waitFor();
       const group = page.getByRole("navigation", { name: "In this group" });
-      await group.getByText("2 of 7 commits").waitFor();
+      await group.getByText("2 of 8 commits").waitFor();
       expect(await group.getByRole("listitem").allInnerTexts()).toEqual(titles);
       expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[1]);
-      await group.getByRole("button", { name: "Skip 5 commits" }).waitFor();
+      await group.getByRole("button", { name: "Skip 6 commits" }).waitFor();
+      await group.getByRole("button", { name: "Update translations" }).click();
+      await group.getByText("6 of 8 commits").waitFor();
       await page.keyboard.press("Shift+j");
       await active.filter({ hasText: "Release notes" }).waitFor();
-      await expect.poll(remaining).toEqual(titles.slice(2));
+      await expect.poll(remaining).toEqual(titles.slice(2, 5));
       await page.keyboard.press("k");
       await active.filter({ hasText: "Review the release" }).waitFor();
       await page.keyboard.press("ArrowLeft");
@@ -623,11 +626,10 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
             .evaluate((button) => document.activeElement === button),
         )
         .toBe(true);
+      await page.reload();
       await page.getByRole("button", { name: "Open Add keyboard help" }).click();
       await group.getByRole("button", { name: "Skip 2 commits" }).click();
       await page.waitForURL(`${origin}feeds/${sample.feed.id}/unread`);
-      await expect.poll(remaining).toEqual(["Fix a crash", "Refine menus"]);
-      await page.getByRole("button", { name: "Mark group as read" }).click();
       await expect.poll(remaining).toEqual([]);
     } finally {
       await page.close();

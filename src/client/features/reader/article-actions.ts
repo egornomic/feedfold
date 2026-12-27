@@ -281,7 +281,15 @@ export function useArticleActions({
         if (!last || last.id === queue.activeArticle?.id) {
             return;
         }
-        const next = queue.articles[queue.articles.indexOf(last) + 1];
+        const nextIndex = queue.articles.indexOf(last) + 1;
+        const skipped = queue.articles
+            .slice(queue.activeArticleIndex + 1, nextIndex)
+            .filter((article) => !article.isRead);
+        void markArticlesRead(
+            skipped,
+            "Could not mark skipped articles as read",
+        );
+        const next = queue.articles[nextIndex];
         if (next) {
             openArticle(next);
         } else {
