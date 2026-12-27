@@ -1,4 +1,5 @@
 import { availableParallelism } from "node:os";
+import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
@@ -21,7 +22,23 @@ export default defineConfig({
         maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
         sequence: { sequencer: BrowserFirstSequencer },
         environment: "node",
-        include: ["tests/**/*.test.ts"],
+        attachmentsDir: "test-results/attachments",
+        projects: [
+            { extends: true, test: { include: ["tests/**/*.test.ts"] } },
+            {
+                extends: true,
+                test: {
+                    include: ["tests/client/*.browser.test.tsx"],
+                    browser: {
+                        enabled: true,
+                        screenshotDirectory: "test-results/browser",
+                        provider: playwright(),
+                        headless: true,
+                        instances: [{ browser: "chromium" }],
+                    },
+                },
+            },
+        ],
         restoreMocks: true,
         testTimeout: 10_000,
         coverage: {

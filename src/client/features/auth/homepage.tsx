@@ -1,11 +1,6 @@
-import {
-    ArrowRight,
-    ListFilter,
-    LoaderCircle,
-    Rss,
-    SquarePlay,
-} from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, LoaderCircle } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { SessionUser } from "../../../shared/types";
 import { appUrl } from "../../api/api";
 import { BrandIdentity } from "../../ui/brand";
@@ -14,8 +9,20 @@ import {
     interactionMotionIsInstant,
     triggerCenter,
 } from "../../ui/motion";
-import { AuthLegalLinks, LoginDialog } from "./auth";
-import "./homepage.css";
+import { AuthLegalLinks, LoginDialog, SessionLoading } from "./auth";
+
+// Sign-in still works if the illustration fails to download.
+function SignInOnly({ children }: { children: ReactNode }) {
+    return (
+        <main className="auth-page">
+            <div className="login-form">
+                <BrandIdentity />
+                {children}
+                <AuthLegalLinks />
+            </div>
+        </main>
+    );
+}
 
 export function Homepage({
     onAuthenticated,
@@ -33,36 +40,36 @@ export function Homepage({
     const [loginPending, setLoginPending] = useState(loginOpen);
     const [loginOrigin, setLoginOrigin] = useState<AnimationOrigin>();
 
+    // Keep the session loader on screen until the cover is ready. A direct
+    // sign-in or onboarding link skips the illustration entirely.
+    const showCover = !loginOpen || !!loginOrigin;
+    const edition = useQuery({
+        queryKey: ["rain-edition"],
+        queryFn: () => import("./rain/rain-edition"),
+        enabled: showCover,
+        staleTime: Infinity,
+        retry: false,
+    });
+    const Cover = edition.isError ? SignInOnly : edition.data?.default;
+
     const signInRef = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => {
-        if (!loginOpen && interactionMotionIsInstant()) {
+        if (Cover && !loginOpen && interactionMotionIsInstant()) {
             signInRef.current?.focus();
         }
-    }, [loginOpen]);
+    }, [loginOpen, Cover]);
 
     return (
         <>
-            <div className="homepage">
-                <main className="homepage-content">
-                    <BrandIdentity />
-                    <h1>A feed you can finish.</h1>
-                    <ul aria-label="What feedfold does">
-                        <li>
-                            <Rss size={18} aria-hidden="true" />
-                            Follow websites, RSS feeds, and X posts.
-                        </li>
-                        <li>
-                            <SquarePlay size={18} aria-hidden="true" />
-                            Sync your YouTube subscriptions.
-                        </li>
-                        <li>
-                            <ListFilter size={18} aria-hidden="true" />
-                            Filter out Shorts and topics you skip.
-                        </li>
-                    </ul>
+            {showCover && Cover ? (
+                <Cover blocked={loginOpen}>
                     <button
                         ref={signInRef}
-                        className="primary-button homepage-sign-in"
+                        className={
+                            edition.isError
+                                ? "primary-button homepage-sign-in"
+                                : "homepage-sign-in"
+                        }
                         type="button"
                         aria-haspopup="dialog"
                         aria-busy={loginPending}
@@ -84,14 +91,13 @@ export function Homepage({
                                 aria-hidden="true"
                             />
                         ) : (
-                            <ArrowRight size={18} aria-hidden="true" />
+                            <ArrowRight size={20} aria-hidden="true" />
                         )}
                     </button>
-                </main>
-                <footer className="homepage-footer">
-                    <AuthLegalLinks />
-                </footer>
-            </div>
+                </Cover>
+            ) : showCover || loginPending ? (
+                <SessionLoading />
+            ) : null}
             {loginOpen ? (
                 <LoginDialog
                     origin={loginOrigin}

@@ -1,0 +1,398 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<title>Illustrations and fold marks for the Rain Edition</title>
+<symbol id="print-cover" viewBox="0 0 180 154" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 39Q27 4 90 5Q153 4 173 39Q155 31 137 39Q114 31 90 39Q66 31 43 39Q25 31 7 39Z" stroke="none" fill="#101e1c"/>
+    <g stroke="white" stroke-width=".58">
+    <path d="M43 39Q52 10 90 5Q128 10 137 39M90 5V38"/>
+    </g>
+    <path d="M90 2V6M151 36V143M18 144H165M59 147H155M73 151H118M33 151H48"/>
+    <g fill="#101e1c" stroke="none" text-anchor="middle" font-family="Georgia, serif" font-size="9">
+        <text x="12 9 14 10 13 9 12 10" y="51 63 75 87 99 111 123 135" rotate="14 -21 16 -12 32 -17 22 -6">BREAKING</text>
+        <text x="164 169 165 170 164 167 162" y="51 63 76 90 107 120 133" rotate="25 -15 10 -24 20 -13 15">NEWS404</text>
+    </g>
+</symbol>
+<symbol id="print-fold" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 10H76V60H6ZM24 35H58M101 30L123 41L168 17L145 6ZM101 30V53L123 65V41M123 65L168 41V17"/>
+    <g stroke-dasharray="2 2">
+    <path d="M24 10V60M41 10V60M58 10V60M6 35H76"/>
+    </g>
+    <g stroke="#1543af" stroke-width="2.4">
+    <path d="M24 35H58"/>
+    </g>
+    <path d="M82 34H94L90 30M94 34L90 38M106 36L120 43M106 40L120 47M106 44L115 49"/>
+    <path d="M129 43L162 25V35L129 53Z" stroke="none" fill="#1543af"/>
+    </symbol>
+<symbol id="print-cut" preserveAspectRatio="none" viewBox="0 0 400 280" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#888" stroke-width=".19" stroke-dasharray=".8 1.1">
+    <path d="M100 3V277M200 3V277M300 3V277M4 140H396"/>
+    </g>
+    <g stroke="#1543af" stroke-width=".62">
+    <path d="M100 140H300"/>
+    <circle cx="100" cy="140" r="0.9" fill="#1543af"/>
+    <circle cx="300" cy="140" r="0.9" fill="#1543af"/>
+    </g>
+    </symbol>
+<symbol id="print-1" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(-16 90 36)">
+    <ellipse cx="90" cy="36" rx="30" ry="12"/>
+    <ellipse cx="90" cy="36" rx="35" ry="14.35"/>
+    <ellipse cx="90" cy="36" rx="40" ry="16.7"/>
+    <ellipse cx="90" cy="36" rx="45" ry="19.05"/>
+    <ellipse cx="90" cy="36" rx="50" ry="21.4"/>
+    <ellipse cx="90" cy="36" rx="55" ry="23.75"/>
+    <ellipse cx="90" cy="36" rx="60" ry="26.1"/>
+    </g>
+    <g transform="translate(83 37) scale(1.45)">
+    <path d="M0 -10Q0 0 8 0Q0 0 0 10Q0 0 -8 0Q0 0 0 -10Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="translate(103 31) scale(0.74)">
+    <path d="M0 -10Q0 0 8 0Q0 0 0 10Q0 0 -8 0Q0 0 0 -10Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="translate(26 21) scale(0.58)">
+    <path d="M0 -10Q0 0 8 0Q0 0 0 10Q0 0 -8 0Q0 0 0 -10Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="translate(146 51) scale(0.88)">
+    <path d="M0 -10Q0 0 8 0Q0 0 0 10Q0 0 -8 0Q0 0 0 -10Z" stroke="none" fill="#1543af"/>
+    </g>
+    </symbol>
+<symbol id="print-9" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M48 6H132V66H48ZM90 6V66M90 36H132M111 36V66M111 51H132M121 51V66"/>
+    <path d="M48 6H90L48 48Z" stroke="none" fill="#1543af"/>
+    <path d="M48 48H90V6M39 6V66m-3-60h6m-6 60h6"/>
+    <text x="147" y="40" font-size="15" text-anchor="middle" fill="#1543af" stroke="none" font-family="Georgia,serif" font-style="italic">√2</text>
+    </symbol>
+<symbol id="print-3" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17 56H163M35 64H61M42 67H55"/>
+    <text x="43" y="49" font-size="56" text-anchor="middle" fill="#1543af" stroke="none" font-family="Georgia,serif" font-style="italic">Q</text>
+    <text x="80" y="49" font-size="30" text-anchor="middle" fill="#101e1c" stroke="none" font-family="Georgia,serif" font-style="normal">u</text>
+    <text x="102" y="49" font-size="30" text-anchor="middle" fill="#101e1c" stroke="none" font-family="Georgia,serif" font-style="normal">e</text>
+    <text x="124" y="49" font-size="30" text-anchor="middle" fill="#101e1c" stroke="none" font-family="Georgia,serif" font-style="normal">u</text>
+    <text x="146" y="49" font-size="30" text-anchor="middle" fill="#101e1c" stroke="none" font-family="Georgia,serif" font-style="normal">e</text>
+    </symbol>
+<symbol id="print-8" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="104" cy="35" r="27" fill="white"/>
+    <circle cx="104" cy="35" r="25" fill="none"/>
+    <g transform="rotate(0 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(40 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(80 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(120 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(160 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(200 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(240 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(280 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(320 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <circle cx="104" cy="35" r="1.3" fill="#101e1c"/>
+    <circle cx="76" cy="44" r="21" fill="white"/>
+    <circle cx="76" cy="44" r="19" fill="none"/>
+    <g transform="rotate(0 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(40 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(80 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(120 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(160 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(200 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(240 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(280 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(320 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <circle cx="76" cy="44" r="1.3" fill="#101e1c"/>
+    <path d="M84 21Q69 -2 48 10Q64 25 84 21M117 21Q128 3 143 7Q132 24 117 21" stroke="none" fill="#1543af"/>
+    <path d="M19 62H48M43 65H131M128 62H156"/>
+    </symbol>
+<symbol id="print-5" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M25 10V59H158M61 43h16v16H61ZM91 16h43v43H91ZM151 27h-12m20 6h-20m9 6h-9M54 50H34l5-4m-5 4 5 4"/>
+    <path d="M95 20H130V55H95Z" stroke="none" fill="#1543af"/>
+    <path d="M20 12l5 -4"/>
+    <path d="M20 19l5 -4"/>
+    <path d="M20 26l5 -4"/>
+    <path d="M20 33l5 -4"/>
+    <path d="M20 40l5 -4"/>
+    <path d="M20 47l5 -4"/>
+    <path d="M20 54l5 -4"/>
+    <text x="113" y="44" font-size="22" text-anchor="middle" fill="white" stroke="none" font-family="Georgia,serif" font-style="normal">π</text>
+    </symbol>
+<symbol id="print-14" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 57C47 6 55 18 42 39C26 63 17 42 57 41S44 66 73 58Q88 54 98 57"/>
+    <path d="M98 57L104 29L120 17L138 35L125 51Z" stroke="none" fill="#1543af"/>
+    <g stroke="white">
+    <path d="M98 57L116 40"/>
+    <circle cx="116" cy="40" r="2" fill="white"/>
+    </g>
+    <path d="M119 14L141 36L145 32L123 10ZM127 12L138 2M143 28L164 7"/>
+    </symbol>
+<symbol id="print-10" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(0 43 30)">
+    <path d="M43 14v-8"/>
+    </g>
+    <g transform="rotate(15 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(30 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(45 43 30)">
+    <path d="M43 14v-8"/>
+    </g>
+    <g transform="rotate(60 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(75 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(90 43 30)">
+    <path d="M43 14v-8"/>
+    </g>
+    <g transform="rotate(105 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(120 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(135 43 30)">
+    <path d="M43 14v-8"/>
+    </g>
+    <g transform="rotate(150 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(165 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(180 43 30)">
+    <path d="M43 14v-8"/>
+    </g>
+    <g transform="rotate(195 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(210 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(225 43 30)">
+    <path d="M43 14v-8"/>
+    </g>
+    <g transform="rotate(240 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(255 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(270 43 30)">
+    <path d="M43 14v-8"/>
+    </g>
+    <g transform="rotate(285 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(300 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(315 43 30)">
+    <path d="M43 14v-8"/>
+    </g>
+    <g transform="rotate(330 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <g transform="rotate(345 43 30)">
+    <path d="M43 14v-4"/>
+    </g>
+    <circle cx="43" cy="30" r="13" fill="#1543af"/>
+    <path d="M65 53L76 15H149L138 53ZM71 34H143M94 15L83 53M113 15L102 53M131 15L120 53M101 53V63M108 53V63M48 63H156"/>
+    <path d="M115 18L127 18L123 31L111 31ZM87 37L100 37L96 50L83 50Z" stroke="none" fill="#1543af"/>
+    </symbol>
+<symbol id="print-12" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <text x="50" y="54" font-size="49" text-anchor="middle" fill="#101e1c" stroke="none" font-family="Georgia,serif" font-style="normal">A</text>
+    <circle cx="98" cy="30" r="24" fill="none"/>
+    <circle cx="98" cy="30" r="21" fill="none"/>
+    <text x="98" y="40" font-size="37" text-anchor="middle" fill="#1543af" stroke="none" font-family="Georgia,serif" font-style="italic">a</text>
+    <path d="M113 49L118 44L148 63L142 69Z" stroke="none" fill="#1543af"/>
+    <path d="M24 59H75M29 63H50"/>
+    </symbol>
+<symbol id="print-16" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="58" cy="36" r="25" fill="white"/>
+    <circle cx="58" cy="36" r="23" fill="none"/>
+    <g transform="rotate(0 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(30 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(60 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(90 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(120 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(150 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(180 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(210 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(240 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(270 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(300 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <g transform="rotate(330 58 36)">
+    <path d="M58 15V18"/>
+    </g>
+    <circle cx="58" cy="36" r="1.3" fill="#101e1c"/>
+    <circle cx="122" cy="36" r="25" fill="white"/>
+    <circle cx="122" cy="36" r="23" fill="none"/>
+    <g transform="rotate(0 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(30 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(60 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(90 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(120 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(150 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(180 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(210 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(240 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(270 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(300 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <g transform="rotate(330 122 36)">
+    <path d="M122 15V18"/>
+    </g>
+    <circle cx="122" cy="36" r="1.3" fill="#101e1c"/>
+    <path d="M58 19V36L70 43M122 19V36H134"/>
+    <path d="M96 37H89V41L83 35L89 29V33H96Z" stroke="none" fill="#1543af"/>
+    </symbol>
+<symbol id="print-15" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(-15 51 36)">
+    <circle cx="51" cy="36" r="22" fill="white"/>
+    <circle cx="51" cy="36" r="19" fill="none"/>
+    <g transform="rotate(0 51 36)">
+    <path d="M51 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="rotate(120 51 36)">
+    <path d="M51 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="rotate(240 51 36)">
+    <path d="M51 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    </g>
+    <g transform="rotate(-15 75 36)">
+    <circle cx="75" cy="36" r="22" fill="white"/>
+    <circle cx="75" cy="36" r="19" fill="none"/>
+    <g transform="rotate(0 75 36)">
+    <path d="M75 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="rotate(120 75 36)">
+    <path d="M75 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="rotate(240 75 36)">
+    <path d="M75 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    </g>
+    <g transform="rotate(-15 99 36)">
+    <circle cx="99" cy="36" r="22" fill="white"/>
+    <circle cx="99" cy="36" r="19" fill="none"/>
+    <g transform="rotate(0 99 36)">
+    <path d="M99 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="rotate(120 99 36)">
+    <path d="M99 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="rotate(240 99 36)">
+    <path d="M99 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    </g>
+    <g transform="rotate(-15 123 36)">
+    <circle cx="123" cy="36" r="22" fill="white"/>
+    <circle cx="123" cy="36" r="19" fill="none"/>
+    <g transform="rotate(0 123 36)">
+    <path d="M123 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="rotate(120 123 36)">
+    <path d="M123 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    <g transform="rotate(240 123 36)">
+    <path d="M123 21q-6 9 0 12q6 -3 0 -12Z" stroke="none" fill="#1543af"/>
+    </g>
+    </g>
+    </symbol>
+<symbol id="print-7" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M25 11H83V63H25ZM25 20H83M30 15h1m4 0h1m4 0h1M33 28H75M33 35H70M33 42H67M33 49H75M33 56H55"/>
+    <circle cx="103" cy="56" r="4" fill="#1543af"/>
+    <g stroke="#1543af" stroke-width="5">
+    <path d="M103 39A17 17 0 0 1 120 56M103 26A30 30 0 0 1 133 56M103 13A43 43 0 0 1 146 56"/>
+    </g>
+    </symbol>
+<symbol id="print-6" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 14h99"/>
+    <path d="M32 21h113"/>
+    <path d="M32 28h113"/>
+    <path d="M32 35h99"/>
+    <path d="M32 42h113"/>
+    <path d="M32 49h113"/>
+    <path d="M32 56h55"/>
+    <g transform="rotate(-4 90 37)">
+    <path d="M25 27H154V45H25Z" stroke="none" fill="#1543af"/>
+    </g>
+    <path d="M111 57H145M119 61H144"/>
+    </symbol>
+</svg>

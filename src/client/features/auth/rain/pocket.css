@@ -1,0 +1,207 @@
+/* A one-sheet edition with fold marks and one central cut. */
+.pocket-proof {
+    position: fixed;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    margin: auto;
+    background: transparent;
+    width: min(94vw, calc((100dvh - 76px) * 1.414), 1200px);
+    max-width: none;
+    max-height: 100dvh;
+    color: var(--ink);
+    overflow: auto;
+}
+.pocket-proof::backdrop {
+    background: #091311db;
+}
+.pocket-book {
+    container-type: size;
+    width: 100%;
+    aspect-ratio: 1.4142;
+    background: var(--stock);
+    position: relative;
+    display: grid;
+    grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
+}
+.pocket-proof .binding {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--stock);
+    font-size: 14px;
+    gap: 14px;
+}
+.pocket-proof .binding button {
+    min-height: 48px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.pocket-proof .binding button:focus-visible {
+    outline-offset: -2px;
+    outline-color: var(--stock);
+}
+.pocket-proof .binding span {
+    opacity: 0.79;
+    font-size: 13px;
+    text-align: center;
+}
+@media (max-width: 850px), (max-height: 550px) {
+    .pocket-proof .binding span {
+        display: none;
+    }
+}
+.pocket-book .leaf {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    padding: 2.48cqw 2.45cqw 2.15cqw;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+.pocket-book .leaf:nth-child(-n + 4) {
+    transform: rotate(180deg);
+}
+.pocket-book .leaf .running,
+.pocket-book .leaf .series {
+    font: 600 0.94cqw / 1.2 var(--font-ui);
+    letter-spacing: 0.085em;
+    text-transform: uppercase;
+    color: var(--blue);
+}
+.pocket-book .leaf .running {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 0.26cqw double currentColor;
+    padding-bottom: 0.54cqw;
+}
+.pocket-book .leaf > svg {
+    margin: 1cqw auto 1.07cqw;
+    height: 8.6cqh;
+    width: 100%;
+    display: block;
+}
+.pocket-book .leaf strong {
+    display: block;
+    font: normal 2.19cqw / 0.99 var(--type);
+    letter-spacing: -0.043em;
+    text-wrap: balance;
+}
+.pocket-book .leaf p {
+    font: normal 1.475cqw / 1.25 var(--type);
+    margin: 0.91cqw 0 0;
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
+}
+.pocket-book .leaf .tail {
+    font: italic 1.24cqw / 1 var(--type);
+    letter-spacing: -0.02em;
+    color: var(--blue);
+    margin-top: auto;
+}
+.pocket-book .leaf.last p {
+    font-size: 1.28cqw;
+    line-height: 1.28;
+}
+.pocket-book .leaf.last .tail {
+    font: 590 1.12cqw / 1 var(--font-ui);
+}
+.pocket-book .leaf.first {
+    align-items: center;
+    justify-content: space-between;
+}
+.pocket-book .mast {
+    display: flex;
+    align-items: center;
+    gap: 0.24em;
+    font: 660 1.63cqw / 1 var(--font-ui);
+    letter-spacing: -0.045em;
+}
+.pocket-book .mast svg {
+    width: 1em;
+    fill: currentColor;
+}
+.pocket-book .front {
+    position: relative;
+    width: 24cqw;
+    height: 20.534cqw;
+}
+.pocket-book .front svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.pocket-book .front strong {
+    position: absolute;
+    top: 31%;
+    left: 13%;
+    font: normal 3.38cqw / 0.88 var(--type);
+    letter-spacing: -0.065em;
+}
+.pocket-book .front strong i {
+    color: var(--blue);
+}
+.pocket-book .front img {
+    position: absolute;
+    right: 11.5%;
+    bottom: 6.5%;
+    width: 30%;
+    height: auto;
+}
+.pocket-book .cuts {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.pocket-book .cuts svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.pocket-book .brand-logo {
+    width: 1em;
+    height: 1em;
+    color: inherit;
+}
+.pocket-proof button {
+    background: none;
+    color: inherit;
+    border: 0;
+    padding: 0;
+}
+@page pocket {
+    size: landscape;
+    margin: 0;
+}
+@media print {
+    body:has(.pocket-proof) {
+        page: pocket;
+        background: white;
+        print-color-adjust: exact;
+    }
+    .homepage:has(.pocket-proof) {
+        height: 100vh;
+        overflow: hidden;
+    }
+    .homepage .rain-scene,
+    .pocket-proof .binding,
+    .pocket-proof::backdrop {
+        display: none;
+    }
+    .pocket-proof {
+        display: block;
+        position: static;
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        overflow: hidden;
+    }
+    .pocket-book {
+        height: 100%;
+        width: 100%;
+        background: white;
+        aspect-ratio: auto;
+    }
+}

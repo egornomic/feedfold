@@ -114,15 +114,23 @@ it("forgets the deleted account's appearance on the next startup", async () => {
   try {
     const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
     await auth.register("appearance-deletion", "appearance-password");
+    const page = await account.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto("/");
+    await page.locator(".homepage").waitFor();
+    const defaults = await appearance(page);
     const login = await account.request.post("/api/auth/login", {
       data: { username: "appearance-deletion", password: "appearance-password" },
     });
     expect(login.status()).toBe(200);
-    const page = await account.newPage();
-    page.setDefaultTimeout(5000);
     await page.goto("/settings");
     await page.locator(".settings-page").waitFor();
-    const defaults = await appearance(page);
+    expect(await appearance(page)).toMatchObject({
+      theme: defaults.theme,
+      palette: defaults.palette,
+      background: defaults.background,
+      browserColor: defaults.browserColor,
+    });
     await page.getByRole("button", { name: "Light", exact: true }).click();
     await page
       .getByRole("radiogroup", { name: "Light theme", exact: true })

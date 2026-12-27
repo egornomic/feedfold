@@ -313,14 +313,21 @@ export async function createApp(
     const { staticDir } = services;
     if (staticDir && existsSync(join(staticDir, "index.html"))) {
         const homepagePath = join(staticDir, "index.html");
+        const demoDir =
+            services.demoDir && existsSync(join(services.demoDir, "index.html"))
+                ? services.demoDir
+                : undefined;
+        const metadata = [
+            services.publicOrigin &&
+                socialUrlMetadata(`${services.publicOrigin}/`),
+            demoDir && '<meta name="feedfold-demo" content="/demo/">',
+        ]
+            .filter(Boolean)
+            .join("\n");
         const sendHomepage = async (reply: FastifyReply) => {
             const homepageHtml = await readFile(homepagePath, "utf8");
-            const homepage = services.publicOrigin
-                ? homepageHtml.replace(
-                      "</head>",
-                      socialUrlMetadata(`${services.publicOrigin}/`) +
-                          "\n</head>",
-                  )
+            const homepage = metadata
+                ? homepageHtml.replace("</head>", `${metadata}\n</head>`)
                 : homepageHtml;
             return reply
                 .type("text/html; charset=utf-8")
@@ -362,10 +369,6 @@ export async function createApp(
                 reply.redirect(`/${page}`, 308),
             );
         }
-        const demoDir =
-            services.demoDir && existsSync(join(services.demoDir, "index.html"))
-                ? services.demoDir
-                : undefined;
         if (demoDir) {
             indexablePages.add("/demo/");
             indexablePages.add("/demo/index.html");

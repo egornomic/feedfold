@@ -200,7 +200,7 @@ function readerPwa(): Plugin {
             );
             const entries = [];
             const lazy =
-                /\/(feeds|add-feed|rules|settings|shortcut-help|context-dialog|web-feed-setup|folder-form|rule-form|ai-markdown|auto-render|katex)-[^/]+\.(js|css)$/;
+                /\/(rain-edition|feeds|add-feed|rules|settings|shortcut-help|context-dialog|web-feed-setup|folder-form|rule-form|ai-markdown|auto-render|katex)-[^/]+\.(js|css)$/;
             for await (const path of glob(
                 ["index.html", "icons/*.png", "assets/*.{js,css}"],
                 { cwd: dir },
