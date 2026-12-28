@@ -137,3 +137,120 @@ it.each(["Skip for now", "Escape"])(
   },
   30_000,
 );
+
+it("keeps a visitor's manual pause when the system motion preference changes", async () => {
+  const visitor = await browser.newContext({ baseURL: origin, reducedMotion: "no-preference" });
+  try {
+    const page = await visitor.newPage();
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    async function preference(value: "reduce" | "no-preference") {
+      await page.emulateMedia({ reducedMotion: value });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+    }
+    await page.goto("/");
+    await button("Pause motion").click();
+    await preference("reduce");
+    await preference("no-preference");
+    expect(await button("Resume motion").isVisible()).toBe(true);
+    await button("Resume motion").click();
+    await preference("reduce");
+    await button("Resume motion").waitFor();
+    await preference("no-preference");
+    await button("Pause motion").waitFor();
+
+    await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+    await page.keyboard.press("Space");
+    await button("Resume motion").waitFor();
+    await preference("reduce");
+    await preference("no-preference");
+    expect(await button("Resume motion").isVisible()).toBe(true);
+
+    await preference("reduce");
+    await page.reload();
+    await button("Resume motion").click();
+    expect(await button("Pause motion").isVisible()).toBe(true);
+    await preference("no-preference");
+    await preference("reduce");
+    await button("Resume motion").waitFor();
+  } finally {
+    await visitor.close();
+  }
+});
+
+it("follows a phone swipe while keeping paper controls steady and cancels an unfinished turn", async () => {
+  const visitor = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: "no-preference",
+  });
+  try {
+    const page = await visitor.newPage();
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open the reader’s blue newspaper" }).click();
+    const title = page.getByRole("article").getByRole("heading");
+    const sheet = page.locator(".rain-sheet");
+    const next = page.getByRole("button", { name: "Next article", exact: true });
+    const initialTitle = await title.textContent();
+    const control = await next.boundingBox();
+    const bounds = await sheet.boundingBox();
+    if (!bounds || !control) throw new Error("The newspaper should be visible");
+    const y = bounds.y + bounds.height / 2;
+    const session = await visitor.newCDPSession(page);
+    async function touch(type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", x = 0) {
+      await session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y, id: 1 }],
+      });
+    }
+    async function offset() {
+      return sheet.evaluate(
+        (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41,
+      );
+    }
+    await touch("touchStart", 260);
+    await touch("touchMove", 230);
+    await touch("touchMove", 155);
+    expect(await offset()).toBeLessThan(-5);
+    expect(await title.textContent()).toBe(initialTitle);
+    expect(await next.boundingBox()).toEqual(control);
+    await touch("touchCancel");
+    await expect.poll(offset).toBe(0);
+    expect(await title.textContent()).toBe(initialTitle);
+
+    await touch("touchStart", 260);
+    await touch("touchMove", 220);
+    await touch("touchMove", 145);
+    await touch("touchEnd");
+    await expect.poll(() => title.textContent()).not.toBe(initialTitle);
+    await expect.poll(offset).toBe(0);
+    expect(await next.boundingBox()).toEqual(control);
+    const afterTurn = await title.textContent();
+
+    await touch("touchStart", 260);
+    await touch("touchMove", 215);
+    expect(await offset()).toBeLessThan(-5);
+    await page.keyboard.press("j");
+    const afterKeyboard = await title.textContent();
+    expect(afterKeyboard).not.toBe(afterTurn);
+    expect(await offset()).toBe(0);
+    await touch("touchEnd");
+    expect(await title.textContent()).toBe(afterKeyboard);
+    await page.getByRole("button", { name: "Pause motion", exact: true }).click();
+    await touch("touchStart", 260);
+    await touch("touchMove", 215);
+    await touch("touchMove", 145);
+    expect(await offset()).toBe(0);
+    await touch("touchEnd");
+    await expect.poll(() => title.textContent()).not.toBe(afterKeyboard);
+    expect(await next.boundingBox()).toEqual(control);
+  } finally {
+    await visitor.close();
+  }
+});

@@ -650,7 +650,17 @@
                 transform: translateX(3px);
             }
         }
-        .rain-scene:not(:has(> .rain-flight)) .rain-sheet > div:not([inert]) {
+        .rain-sheet {
+            transition: transform var(--duration-surface) var(--ease-out);
+            &[data-dragging] {
+                transition: none;
+            }
+        }
+        .rain-scene:not(:has(> .rain-flight))
+            :is(
+                .rain-sheet > div:not([inert]),
+                .rain-cover[data-returning="true"]
+            ) {
             transition: opacity var(--duration-fast) var(--ease-out);
             @starting-style {
                 opacity: 0;

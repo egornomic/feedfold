@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import {
     type ReactNode,
+    useCallback,
     useEffectEvent,
     useLayoutEffect,
     useRef,
@@ -18,7 +19,12 @@ import { appUrl } from "../../../api/api-contract";
 import { BrandIdentity } from "../../../ui/brand";
 import { LegalLinks } from "../../../ui/legal-links";
 import { interactionMotionIsInstant } from "../../../ui/motion";
-import { articleSwipeDirection } from "../../reader/interaction/article-swipe";
+import {
+    type ArticleSwipeIntent,
+    articleSwipeDirection,
+    articleSwipeIntent,
+    articleSwipeOffset,
+} from "../../reader/interaction/article-swipe";
 import {
     cover,
     type Edition,
@@ -55,13 +61,27 @@ function focusOnKeyboard(element: HTMLElement | null) {
 
 function Newspaper({
     edition,
+    paused,
     turn,
 }: {
     edition: Edition;
+    paused: boolean;
     turn: (action: PageAction) => void;
 }) {
-    const start = useRef<PointerEvent | null>(null);
+    const sheet = useRef<HTMLDivElement>(null);
+    const start = useRef<{
+        event: PointerEvent;
+        intent: ArticleSwipeIntent;
+        offset: number;
+    } | null>(null);
     const index = edition.page ?? 0;
+    const resetSwipe = useCallback(() => {
+        start.current = null;
+        sheet.current?.removeAttribute("data-dragging");
+        sheet.current?.style.removeProperty("transform");
+    }, []);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new story or motion setting cancels the previous gesture.
+    useLayoutEffect(resetSwipe, [index, paused, resetSwipe]);
     const story = stories[index];
     const last = !edition.unread.length;
     if (!story) {
@@ -78,20 +98,69 @@ function Newspaper({
                 if (
                     !e.isPrimary ||
                     e.button !== 0 ||
+                    start.current ||
+                    !window.getSelection()?.isCollapsed ||
                     (e.target instanceof Element &&
                         e.target.closest("button,a"))
                 ) {
                     return;
                 }
-                start.current = e.nativeEvent;
+                start.current = {
+                    event: e.nativeEvent,
+                    intent: "pending",
+                    offset: 0,
+                };
                 e.currentTarget.setPointerCapture(e.pointerId);
             }}
-            onPointerUp={(e) => {
-                const down = start.current;
+            onPointerMove={(e) => {
+                const drag = start.current;
+                const body = sheet.current;
+                if (drag?.event.pointerId !== e.pointerId || !body) {
+                    return;
+                }
+                if (!window.getSelection()?.isCollapsed) {
+                    resetSwipe();
+                    return;
+                }
+                const x = e.clientX - drag.event.clientX;
+                if (drag.intent === "pending") {
+                    drag.intent = articleSwipeIntent(
+                        x,
+                        e.clientY - drag.event.clientY,
+                    );
+                }
                 if (
-                    down?.pointerId !== e.pointerId ||
+                    drag.intent !== "horizontal" ||
+                    paused ||
+                    reducedMotion.matches ||
+                    interactionMotionIsInstant()
+                ) {
+                    return;
+                }
+                if (!body.hasAttribute("data-dragging")) {
+                    drag.offset = new DOMMatrixReadOnly(
+                        getComputedStyle(body).transform,
+                    ).m41;
+                    body.setAttribute("data-dragging", "");
+                }
+                const offset = articleSwipeOffset(
+                    x,
+                    body.clientWidth * 0.08,
+                    false,
+                );
+                body.style.transform = `translateX(${drag.offset + offset}px)`;
+            }}
+            onPointerUp={(e) => {
+                const drag = start.current;
+                const down = drag?.event;
+                if (down?.pointerId !== e.pointerId) {
+                    return;
+                }
+                if (
+                    drag?.intent === "vertical" ||
                     !window.getSelection()?.isCollapsed
                 ) {
+                    resetSwipe();
                     return;
                 }
                 const direction = articleSwipeDirection({
@@ -103,13 +172,14 @@ function Newspaper({
                         (e.clientX - down.clientX) /
                         Math.max(1, e.timeStamp - down.timeStamp),
                 });
+                resetSwipe();
                 if (direction) {
                     turn(direction);
                 }
             }}
             onLostPointerCapture={(e) => {
-                if (start.current?.pointerId === e.pointerId) {
-                    start.current = null;
+                if (start.current?.event.pointerId === e.pointerId) {
+                    resetSwipe();
                 }
             }}
         >
@@ -133,7 +203,12 @@ function Newspaper({
                     />
                 ))}
             </div>
-            <div className="rain-sheet" aria-live="polite" aria-atomic="true">
+            <div
+                ref={sheet}
+                className="rain-sheet"
+                aria-live="polite"
+                aria-atomic="true"
+            >
                 {/* All pages share one grid cell so the controls stay put as the text wraps. */}
                 {stories.map((item, i) => (
                     <div key={item.feature} inert={i !== index}>
@@ -189,7 +264,10 @@ export default function RainEdition({
     const returnTo = useRef<HTMLElement | null>(null);
     const dialog = useRef<HTMLDialogElement>(null);
     const [proofOpen, setProofOpen] = useState(false);
-    const [paused, setPaused] = useState(reducedMotion.matches);
+    const [motion, setMotion] = useState<"playing" | "system" | "paused">(
+        reducedMotion.matches ? "system" : "playing",
+    );
+    const paused = motion !== "playing";
     const [night, setNight] = useState(false);
     const [sound, setSound] = useState(false);
     const [notes, setNotes] = useState(false);
@@ -238,6 +316,9 @@ export default function RainEdition({
     }
     function showProof() {
         dialog.current?.showModal();
+    }
+    function toggleMotion() {
+        setMotion((current) => (current === "playing" ? "paused" : "playing"));
     }
 
     const letters = useRef("");
@@ -291,7 +372,7 @@ export default function RainEdition({
             !(e.target instanceof Element && e.target.closest("button,a"))
         ) {
             e.preventDefault();
-            setPaused((on) => !on);
+            toggleMotion();
         }
     });
 
@@ -312,7 +393,14 @@ export default function RainEdition({
         document.addEventListener("keydown", keydown, options);
         reducedMotion.addEventListener(
             "change",
-            (e) => setPaused(e.matches),
+            (e) =>
+                setMotion((current) =>
+                    current === "paused"
+                        ? current
+                        : e.matches
+                          ? "system"
+                          : "playing",
+                ),
             options,
         );
         window.addEventListener(
@@ -364,7 +452,10 @@ export default function RainEdition({
                 />
                 <div className="rain-copy" inert={poster}>
                     {page === null ? (
-                        <section className="rain-cover">
+                        <section
+                            className="rain-cover"
+                            data-returning={edition.read.length > 0}
+                        >
                             <button
                                 ref={brand}
                                 className="rain-brand"
@@ -414,7 +505,11 @@ export default function RainEdition({
                             </div>
                         </section>
                     ) : (
-                        <Newspaper edition={edition} turn={turn} />
+                        <Newspaper
+                            edition={edition}
+                            paused={paused}
+                            turn={turn}
+                        />
                     )}
                 </div>
                 <button
@@ -461,7 +556,7 @@ export default function RainEdition({
                             type="button"
                             data-tooltip={motionLabel}
                             aria-label={motionLabel}
-                            onClick={() => setPaused(!paused)}
+                            onClick={toggleMotion}
                         >
                             <MotionIcon aria-hidden="true" />
                         </button>

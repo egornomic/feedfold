@@ -33,3 +33,10 @@
 :root[data-input-modality="keyboard"] .account-dialog {
     transition: none;
 }
+
+:root:not([data-input-modality="keyboard"]):has(.homepage[data-paused="true"])
+    .account-dialog {
+    --dialog-start-transform: none;
+    transform: none;
+    transition: opacity var(--duration-reduced) ease;
+}
