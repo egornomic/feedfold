@@ -10,7 +10,6 @@ const cell = 44;
 const columns = 16;
 const band = Math.ceil(alphabet.length / columns) * cell;
 const colors = [ink, paper, "#ffdd97"] as const;
-export type Pigment = 0 | 1 | 2;
 
 export interface Glyph {
     sheet: HTMLCanvasElement;
@@ -92,7 +91,7 @@ export function inkDepth(
 export function stamp(
     c: Drawing,
     glyph: Glyph,
-    color: Pigment,
+    color: 0 | 1 | 2,
     size: number,
     x = 0,
     y = 0,

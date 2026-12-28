@@ -1,7 +1,7 @@
 import { assert } from "../../../../shared/assert";
 import { Birds } from "./birds";
 import { Umbrella } from "./canopy";
-import { Delivery } from "./delivery";
+import { launchPlane } from "./delivery";
 import {
     context,
     type Drawing,
@@ -83,7 +83,7 @@ export function mountScene(
         notesAlpha = 0;
     const played = new Set<number>();
     let change: ReturnType<typeof reveal> | null = null;
-    let delivery: Delivery | null = null;
+    let delivery: ReturnType<typeof launchPlane> | null = null;
 
     function stopDelivery() {
         delivery?.dispose();
@@ -91,8 +91,9 @@ export function mountScene(
     }
 
     function finishDelivery() {
-        if (delivery && !delivery.opening) {
-            actions.read(delivery.page);
+        const page = delivery?.pendingPage;
+        if (page !== undefined) {
+            actions.read(page);
         }
         stopDelivery();
     }
@@ -105,7 +106,14 @@ export function mountScene(
             actions.read(strip.story);
             return;
         }
-        delivery = new Delivery(root, copy, g, rain.lift(strip), y, delivery);
+        delivery = launchPlane(
+            root,
+            copy,
+            g,
+            rain.lift(strip),
+            y,
+            delivery?.handOff(),
+        );
     }
 
     function resize() {
@@ -316,7 +324,7 @@ export function mountScene(
         signal,
         update,
         cancelFlight() {
-            if (!delivery || delivery.opening) {
+            if (delivery?.pendingPage === undefined) {
                 return false;
             }
             stopDelivery();
