@@ -48,11 +48,14 @@
 .rain-ribbon {
     position: absolute;
 }
-.rain-scene canvas {
+.rain-scene canvas,
+.rain-print {
     pointer-events: none;
+    inset: 0;
+}
+.rain-scene canvas {
     width: 100%;
     height: 100%;
-    inset: 0;
 }
 .rain-scene .rain-art {
     pointer-events: auto;
@@ -151,11 +154,13 @@
 .rain-print {
     --size: min(7.5cqw, 9.3cqh);
     --body: clamp(16px, min(1.36cqw, 2.1cqh), 23px);
+    width: min(var(--copy-width, 50%), 45ch);
+    font-size: var(--body);
+}
+.rain-copy {
     left: var(--copy-x, 25%);
     top: var(--copy-y, 50%);
-    width: min(var(--copy-width, 50%), 45ch);
     transform: translateY(-50%);
-    font-size: var(--body);
 }
 .rain-print .rain-issue {
     position: absolute;

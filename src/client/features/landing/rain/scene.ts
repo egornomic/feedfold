@@ -104,7 +104,7 @@ export function mountScene(
     }
 
     function finishDelivery() {
-        if (delivery && !delivery.landed) {
+        if (delivery && !delivery.opening) {
             actions.read(delivery.page);
         }
         stopDelivery();
@@ -278,7 +278,7 @@ export function mountScene(
             if (delivery) {
                 const sheet = copy.querySelector("article");
                 if (
-                    delivery.landed &&
+                    delivery.opening &&
                     state.edition.page === delivery.page &&
                     sheet
                 ) {
@@ -372,7 +372,7 @@ export function mountScene(
     return {
         update,
         cancelFlight() {
-            if (!delivery || delivery.landed) {
+            if (!delivery || delivery.opening) {
                 return false;
             }
             stopDelivery();

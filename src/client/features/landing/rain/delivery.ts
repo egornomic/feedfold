@@ -18,6 +18,8 @@ type Vertex = [number, number];
 const launchDelay = 0.1;
 const gatherTime = 0.16;
 const foldTime = 0.24;
+const fadeAt = 0.32;
+const unfoldAt = 0.64;
 const unfoldTime = 0.7;
 const settleTime = 0.16;
 const wingsFlat = 0.54;
@@ -153,7 +155,7 @@ export class Delivery {
     private print: ReturnType<typeof printSheet> | null = null;
     private readonly width: number;
     private height = 0;
-    landed = false;
+    opening = false;
 
     constructor(
         root: HTMLElement,
@@ -230,10 +232,8 @@ export class Delivery {
         return this.strip.story;
     }
 
-    // The story only counts as read when its plane reaches the page.
     receive(sheet: HTMLElement) {
         this.print = printSheet(sheet, this.width, this.side);
-        this.copy.before(this.canvas);
     }
 
     private clearOutgoing() {
@@ -263,30 +263,29 @@ export class Delivery {
         }
         const flight = this.age - launchDelay;
         const travel = flight / this.duration;
-        const arrival = flight - this.duration;
-        if (arrival >= unfoldTime && this.height) {
+        const unfolding = flight - this.duration * unfoldAt;
+        if (unfolding >= unfoldTime && this.height) {
             // Only the shadows lift away from the printed page.
-            const settle = (arrival - unfoldTime) / settleTime;
+            const settle = (unfolding - unfoldTime) / settleTime;
             this.canvas.style.opacity = String(1 - turn(settle));
             return settle >= 1;
         }
-        if (!this.landed) {
-            this.copy.style.opacity = String(
-                this.initialOpacity * (1 - turn((travel - 0.32) / 0.46)),
-            );
-            if (travel >= 1) {
-                this.landed = true;
+        if (!this.opening) {
+            const fade = turn((travel - fadeAt) / (unfoldAt - fadeAt));
+            this.copy.style.opacity = String(this.initialOpacity * (1 - fade));
+            if (unfolding >= 0) {
+                this.opening = true;
                 read(this.page);
             }
         }
         const { c, print } = this;
-        const open = print || this.height ? clamp(arrival / unfoldTime) : 0;
+        const open = print || this.height ? clamp(unfolding / unfoldTime) : 0;
         if (open > 0 && print && !this.height) {
             // Resize only on the frame that paints the new surface. Resizing
             // when React commits would clear the plane for a frame.
             this.height = print.height;
             this.resize(this.width * 2, this.height * 2);
-            this.copy.before(print.ink);
+            this.canvas.after(print.ink);
         }
         const { width, height } = this.canvas;
         c.clearRect(0, 0, width, height);
@@ -320,15 +319,10 @@ export class Delivery {
             2 * dy * t * u - rise * u * (1 - 3 * t),
             2 * dx * t * u + reach * (1 - 6 * t * u),
         );
-        this.canvas.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
-        c.transform(1, 0, strip.tilt * (1 - gather), 1, 0, 0);
-        c.scale(side, 1);
-        c.rotate(
-            lerp(
-                this.launchAngle,
-                heading,
-                turn((this.age - 0.05) / (foldTime - 0.05)),
-            ),
+        const angle = lerp(
+            this.launchAngle,
+            heading,
+            turn((this.age - 0.05) / (foldTime - 0.05)),
         );
 
         // Bank into the bend. Project the arc's acceleration across the
@@ -337,7 +331,15 @@ export class Delivery {
         const ay = dy * (1 - 2 * t) + rise * (2 - 3 * t);
         const across = ay * Math.cos(heading) - ax * Math.sin(heading);
         const roll = Math.atan2(2 * t * u * across, reach);
-        c.scale(1, Math.cos(roll));
+
+        // The sheet starts opening in flight. Move its ink and paper together.
+        const skew = Math.atan(strip.tilt * (1 - gather));
+        const pose = `translate(${x}px,${y}px) translate(-50%,-50%) skewX(${skew}rad) rotate(${side * angle}rad) scaleY(${Math.cos(roll)})`;
+        this.canvas.style.transform = pose;
+        if (this.print) {
+            this.print.ink.style.transform = pose;
+        }
+        c.scale(side, 1);
         return Math.sin(roll);
     }
 
@@ -381,6 +383,7 @@ export class Delivery {
             c.globalAlpha = 1;
             if (print && near.corner === 1) {
                 // Both corners now match the live article, pixel for pixel.
+                this.copy.before(this.canvas);
                 print.ink.remove();
                 this.print = null;
                 this.copy.style.opacity = "";
