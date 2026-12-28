@@ -249,7 +249,7 @@ export class Papers {
             (w < 450 ? 0.31 : 0.19) + 0.17 * depth + this.sky() * 0.43;
         const width = Math.round(spacing * scale);
         const speed =
-            -Math.max(26 * s, w / 38) * (0.26 + 0.47 * depth + 0.42 * scale);
+            -Math.max(36 * s, w / 27) * (0.26 + 0.47 * depth + 0.42 * scale);
         const limit = top - 44 * s;
         const reach = Math.min(
             limit,
@@ -498,7 +498,7 @@ export class Papers {
                 this.direction = randomDirection();
                 this.previous = origin.x;
                 this.next =
-                    (0.45 + this.rand() * 0.63) * Math.min(1.7, this.interval);
+                    (0.3 + this.rand() * 0.38) * Math.min(1.7, this.interval);
                 return {
                     sheet,
                     x: p.x - radius,
@@ -518,7 +518,7 @@ export class Papers {
             return null;
         }
         const { w } = this.g;
-        this.nextLetter = (0.068 + this.rand() * 0.048) * this.interval;
+        this.nextLetter = (0.042 + this.rand() * 0.028) * this.interval;
         const start = Math.floor(this.rand() * this.sheets.length);
         for (let i = 0; i < this.sheets.length; i++) {
             const sheet = this.sheets[(i + start) % this.sheets.length];
