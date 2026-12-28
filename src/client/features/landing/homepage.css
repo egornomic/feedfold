@@ -1,6 +1,4 @@
 .homepage {
-    height: 100dvh;
-    overflow: auto;
     font-weight: 450;
     line-height: 1.45;
 }
@@ -8,7 +6,7 @@
 .rain-scene {
     position: relative;
     isolation: isolate;
-    height: 100%;
+    height: 100dvh;
     min-height: 610px;
     overflow: hidden;
     container-type: size;
@@ -596,6 +594,9 @@
         transition-property: color, background-color, transform;
         transition-duration: var(--duration-fast);
         transition-timing-function: var(--ease-out);
+    }
+    .rain-reader {
+        transition-property: opacity, transform;
     }
     .rain-reader::after {
         transition: opacity var(--duration-fast) var(--ease-out);

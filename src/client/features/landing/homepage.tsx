@@ -3,7 +3,7 @@ import { ArrowRight, LoaderCircle } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { BrandIdentity } from "../../ui/brand";
 import { LegalLinks } from "../../ui/legal-links";
-import { screenQuery } from "../../ui/loading";
+import { screenQuery, useDelayedPending } from "../../ui/loading";
 import { interactionMotionIsInstant } from "../../ui/motion";
 import { SessionLoading } from "../../ui/startup";
 import "./entry.css";
@@ -23,13 +23,14 @@ export function Homepage({
         screenQuery("rain-edition", () => import("./rain/rain-edition")),
     );
     const Cover = edition.data?.default;
-    const Icon = pending ? LoaderCircle : ArrowRight;
+    const showProgress = useDelayedPending(pending, "login");
+    const Icon = showProgress ? LoaderCircle : ArrowRight;
     const signInRef = useRef<HTMLButtonElement>(null);
-    const page = useRef<HTMLElement>(null);
+    const account = useRef<HTMLElement>(null);
     const showCover = stage === "cover";
     useLayoutEffect(() => {
-        if (page.current) {
-            page.current.scrollTop = 0;
+        if (account.current) {
+            account.current.scrollTop = 0;
         }
         if (stage === "cover" && interactionMotionIsInstant()) {
             signInRef.current?.focus();
@@ -54,14 +55,14 @@ export function Homepage({
         >
             Sign in
             <Icon
-                className={pending ? "spin" : undefined}
-                size={pending ? 18 : 20}
+                className={showProgress ? "spin" : undefined}
+                size={showProgress ? 18 : 20}
                 aria-hidden="true"
             />
         </button>
     );
     return (
-        <main className="entry" ref={page}>
+        <main className="entry">
             <div className="entry-page" data-stage={stage}>
                 {Cover ? (
                     <Cover blocked={!showCover} pending={pending}>
@@ -78,6 +79,7 @@ export function Homepage({
                 ) : null}
                 {!showCover && (
                     <section
+                        ref={account}
                         className="entry-account"
                         aria-labelledby="auth-heading"
                     >

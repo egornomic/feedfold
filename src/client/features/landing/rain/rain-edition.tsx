@@ -362,7 +362,6 @@ export default function RainEdition({
         notes: notes && !blocked,
         paused,
         poster: poster && !blocked,
-        account: blocked,
         blocked: blocked || pending || proofOpen,
     };
     const demoUrl = demoLink();

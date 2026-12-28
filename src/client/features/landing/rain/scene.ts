@@ -33,7 +33,6 @@ export interface SceneState {
     sound: boolean;
     paused: boolean;
     blocked: boolean;
-    account: boolean;
 }
 
 interface Actions {
@@ -74,7 +73,6 @@ export function mountScene(
     const printing = matchMedia("print");
     const portrait = matchMedia("(max-aspect-ratio:1/1),(max-width:700px)");
     let state = initial;
-    let form: HTMLElement | null;
     let g: Geometry,
         c: Drawing,
         umbrella: Umbrella,
@@ -135,27 +133,14 @@ export function mountScene(
         if (!w || !h) {
             return;
         }
-        const layout = form
-            ? {
-                  top: form.offsetTop,
-                  bottom: h - form.offsetTop - form.offsetHeight,
-                  right: form.offsetLeft + form.offsetWidth,
-              }
-            : undefined;
-        if (
-            g &&
-            w === g.w &&
-            h === g.h &&
-            portrait.matches === g.portrait &&
-            layout?.top === g.layout?.top &&
-            layout?.bottom === g.layout?.bottom &&
-            layout?.right === g.layout?.right
-        ) {
+        if (g && w === g.w && h === g.h && portrait.matches === g.portrait) {
             return;
         }
         finishDelivery();
-        g = geometry(w, h, portrait.matches, devicePixelRatio, layout);
-        place(root, g);
+        g = geometry(w, h, portrait.matches, devicePixelRatio);
+        // The cover and forms share the same shelter. Only the viewport
+        // can resize the scene and start a new simulation.
+        place(root.closest<HTMLElement>(".entry-page") ?? root, g);
         c = context(art, w, h, g.dpr);
         grain(stock, g);
         poster = new Poster(g, context(sky, w, h, g.dpr), sea, root);
@@ -193,7 +178,7 @@ export function mountScene(
             art.style.cursor = "default";
         }
         if (!edition.finished) {
-            rain.paint(state.account && g.portrait ? 0 : opacity);
+            rain.paint(opacity);
         }
         poster.draw(c, dt, time, paused);
         water.surface(c, dt, time);
@@ -229,13 +214,13 @@ export function mountScene(
         draw(dt);
     }
     function playback() {
-        const blocked = document.hidden || printing.matches || state.blocked;
+        const visible = !document.hidden && !printing.matches;
         score.update(
-            state.sound && !blocked,
+            state.sound && visible && !state.blocked,
             state.night,
             state.edition.unread.length / stories.length,
         );
-        if (state.paused || blocked) {
+        if (state.paused || !visible) {
             cancelAnimationFrame(frame);
             frame = 0;
         } else if (!frame) {
@@ -244,7 +229,7 @@ export function mountScene(
         }
     }
     function still() {
-        if (state.paused || state.account) {
+        if (state.paused) {
             draw();
         }
     }
@@ -280,12 +265,8 @@ export function mountScene(
     function update(value: SceneState) {
         const prev = state;
         state = value;
-        if (state.account !== prev.account) {
-            observeForm();
-            resize();
-        }
         const instant =
-            state.account || state.paused || interactionMotionIsInstant();
+            state.blocked || state.paused || interactionMotionIsInstant();
         const finished = state.edition.finished;
         if (prev.edition !== state.edition) {
             if (delivery && !delivery.receive(state.edition.page)) {
@@ -331,33 +312,16 @@ export function mountScene(
         if (instant) {
             notesAlpha = notesTarget;
         }
-        if (state.blocked || state.paused) {
-            finishDelivery();
-        }
-        // Don't freeze a half-open poster behind the account screen.
-        if (state.blocked && !prev.blocked) {
-            finishUncover();
-        }
         if (state.paused && !prev.paused) {
+            finishDelivery();
             change = null;
         }
         still();
     }
 
     const observer = new ResizeObserver(resize);
-    function observeForm() {
-        observer.disconnect();
-        observer.observe(root);
-        form =
-            root
-                .closest(".entry-page")
-                ?.querySelector<HTMLElement>(".entry-account") ?? null;
-        if (form) {
-            observer.observe(form);
-        }
-    }
-    observeForm();
     resize();
+    observer.observe(root);
     for (const area of [copy, element(".rain-foot")]) {
         area.addEventListener(
             "pointerdown",

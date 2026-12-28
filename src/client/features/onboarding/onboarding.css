@@ -1,3 +1,21 @@
+.onboarding {
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+}
+
+.onboarding-content {
+    overflow: auto;
+    /* Leave room for focus rings on both sides of the scroll area. */
+    margin-inline: -6px;
+    padding: 4px 6px;
+    scroll-padding-block: 4px;
+}
+
+.onboarding .account-topbar {
+    flex-wrap: wrap;
+}
+
 .onboarding[data-saving="true"]
     button:disabled:not(.onboarding-address button) {
     opacity: 1;
@@ -20,6 +38,8 @@
 }
 
 .entry-account .onboarding h1 {
+    order: 1;
+    width: 100%;
     font-size: clamp(2rem, 8.2cqw, 2.85rem);
     margin-bottom: var(--space-20);
 }
@@ -59,6 +79,7 @@
 }
 
 .onboarding-sources button {
+    min-width: var(--control-size-touch);
     padding-inline: var(--space-8);
     gap: 6px;
     font-weight: var(--weight-medium);
@@ -369,17 +390,63 @@
 }
 
 @container (max-width: 460px) {
-    .onboarding-suggestions li {
-        min-height: calc(
-            var(--leading-compact) *
-            var(--type-body) +
-            2lh +
-            var(--space-16) +
-            var(--space-2)
-        );
+    .onboarding-sources button:last-child span {
+        display: none;
+    }
+}
+
+@container (height < 525px) or (width < 460px) {
+    .entry-account .onboarding h1 {
+        font-size: clamp(1.75rem, 7cqw, 2.25rem);
+        margin-block: 0 var(--space-8);
     }
 
-    .onboarding-sources button:last-child span {
+    .onboarding-sources {
+        margin: 0;
+    }
+
+    .onboarding-suggestions li {
+        padding-block: var(--space-2);
+    }
+
+    .onboarding-footer {
+        padding-block: var(--space-4) 0;
+    }
+}
+
+@container (height < 525px) and (width >= 420px) {
+    .onboarding .brand-identity {
+        display: none;
+    }
+
+    .entry-account .onboarding h1 {
+        order: 0;
+        width: auto;
+        margin-block: 0;
+        font-size: 6cqw;
+    }
+}
+
+@container (width < 280px) {
+    .onboarding-context h2,
+    .onboarding-shorts {
+        font-size: var(--type-meta);
+    }
+
+    .onboarding-youtube {
+        gap: 0;
+    }
+
+    .onboarding-sources button {
+        padding-inline: 0;
+    }
+
+    .onboarding-footer button {
+        padding-inline: 0;
+        gap: var(--space-4);
+    }
+
+    .onboarding-import svg {
         display: none;
     }
 }
@@ -398,7 +465,7 @@
             var(--leading-compact) *
             var(--type-body) +
             1lh +
-            var(--space-16) +
+            var(--space-4) +
             var(--space-2)
         );
     }

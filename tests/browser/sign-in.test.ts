@@ -11,6 +11,12 @@ async function clickCoverButton(page: Page, name: string) {
   await control.click();
 }
 
+function rainFrame(page: Page) {
+  return page
+    .locator("canvas.rain-art")
+    .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+}
+
 it.each(["pointer", "keyboard"])(
   "opens sign-in by %s while the poster is rolling down",
   async (input) => {
@@ -103,6 +109,7 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
     viewport: { width: 375, height: 667 },
     hasTouch: true,
     isMobile: true,
+    reducedMotion: "no-preference",
   });
   try {
     const page = await visitor.newPage();
@@ -110,17 +117,27 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
     await enableVirtualPasskeys(page);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await page.goto("/");
+    const reader = page.locator(".rain-reader");
+    const position = await reader.boundingBox();
+    async function expectContinuousScene() {
+      expect(await reader.boundingBox()).toEqual(position);
+      const before = await rainFrame(page);
+      await expect.poll(async () => (await rainFrame(page)) !== before).toBe(true);
+    }
     await button("Sign in").tap();
     await button("Create account").waitFor();
     expect(new URL(page.url()).pathname).toBe("/login");
+    await expectContinuousScene();
     await page.goBack();
     await page.getByRole("link", { name: "Try the demo" }).waitFor();
     await page.goForward();
     await button("Create account").tap();
     await page.getByLabel("Username").pressSequentially("paper-reader");
+    await expectContinuousScene();
     await button("Create account with a passkey").tap();
     await button("YouTube channel").tap();
     expect(new URL(page.url()).pathname).toBe("/onboarding");
+    await expectContinuousScene();
     await visitor.clearCookies();
     await page.reload();
     await button("Sign in with a passkey").tap();
@@ -293,6 +310,10 @@ it("keeps a visitor's manual pause when the system motion preference changes", a
     await preference("no-preference");
     await preference("reduce");
     await button("Resume motion").waitFor();
+    const paused = await rainFrame(page);
+    await button("Sign in").click();
+    await button("Create account").waitFor();
+    expect((await rainFrame(page)) === paused).toBe(true);
   } finally {
     await visitor.close();
   }

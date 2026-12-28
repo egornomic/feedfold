@@ -12,25 +12,7 @@
 
 .entry-page {
     position: relative;
-}
-
-.entry-page:not([data-stage="cover"]) {
-    display: grid;
-    /* Share the extra space between the umbrella and the water. On a
-       short screen the whole page scrolls, including its illustration. */
-    grid-template-rows: minmax(110px, 2.5fr) auto minmax(44px, 1fr);
     min-height: 100dvh;
-}
-
-.entry-page .homepage[inert] {
-    position: absolute;
-    inset: 0;
-    height: auto;
-    overflow: hidden;
-}
-
-.homepage[inert] .rain-scene {
-    min-height: 0;
 }
 
 .homepage[inert] :is(.rain-copy, .rain-foot, .rain-ribbon) {
@@ -47,16 +29,26 @@
     --surface: transparent;
     --rule: 1px solid rgb(from var(--text) r g b / 22%);
     --control-border: 1px solid rgb(from var(--text) r g b / 60%);
-    position: relative;
-    grid-row: 2;
-    width: min(24rem, 44vw);
-    margin-left: max(23vw, 50% - 328px);
-    container-type: inline-size;
+    --form-width: 24rem;
+    position: absolute;
+    top: var(--rim, 0px);
+    bottom: calc(100% - var(--floor, 100%));
+    left: calc(var(--copy-x, 25%) - 6px);
+    width: calc(min(var(--form-width), var(--copy-width, 50%)) + 12px);
+    padding: 6px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    container-type: size;
+}
+
+.entry-account > div {
+    margin-block: auto;
+    flex: none;
 }
 
 [data-stage="onboarding"] .entry-account {
-    width: min(33rem, 50vw);
-    margin-left: max(20vw, 50% - 374px);
+    --form-width: 33rem;
 }
 
 .account-topbar {
@@ -67,6 +59,7 @@
 }
 
 .account-topbar .brand-identity {
+    min-height: var(--control-size);
     gap: 0.32em;
 }
 
@@ -104,18 +97,14 @@
 }
 
 @media (max-aspect-ratio: 1 / 1), (max-width: 700px) {
-    .entry-page:not([data-stage="cover"]) {
-        grid-template-rows: minmax(98px, 1fr) auto minmax(104px, 1.15fr);
+    .entry-account {
+        inset-inline: 0;
+        margin-inline: auto;
+        width: calc(min(var(--form-width), 72vw) + 12px);
     }
 
-    .entry-page .entry-account,
-    .entry-page[data-stage="onboarding"] .entry-account {
-        margin: 0 auto;
-        width: min(84vw, 24rem);
-    }
-
-    .entry-page[data-stage="onboarding"] .entry-account {
-        width: min(84vw, 33rem);
+    .homepage[inert] .rain-reader {
+        opacity: 0.08;
     }
 }
 
@@ -161,10 +150,16 @@
 }
 
 :root:not([data-input-modality="keyboard"])
-    .homepage:not([inert])
+    .homepage
     :is(.rain-copy, .rain-foot),
 :root:not([data-input-modality="keyboard"]) .entry-account > div {
     transition: opacity var(--duration-surface) var(--ease-out);
+}
+
+:root:not([data-input-modality="keyboard"])
+    .homepage[inert]
+    :is(.rain-copy, .rain-foot) {
+    transition-duration: var(--duration-fast);
 }
 
 :root:not([data-input-modality="keyboard"]) .entry-account > div {
@@ -176,12 +171,6 @@
 @media (prefers-reduced-motion: no-preference) {
     :root:not([data-input-modality="keyboard"])
         .entry-page:not(:has([data-paused="true"])) {
-        .entry-account > div {
-            transition-property: opacity, transform;
-            @starting-style {
-                transform: translateY(5px);
-            }
-        }
         .entry-account button:active:not(:disabled, [aria-disabled="true"]) {
             opacity: 1;
             transform: scale(0.97);

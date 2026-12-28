@@ -137,7 +137,7 @@ export function LoginForm({
     );
 
     return (
-        <div key={actionLabel}>
+        <div className="auth-panel">
             <div className="account-topbar">
                 <BrandIdentity />
                 <button

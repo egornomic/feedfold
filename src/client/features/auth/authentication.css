@@ -1,3 +1,15 @@
+.auth-panel {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-12);
+}
+
+.auth-panel :where(.account-topbar, .form-stack, h1) {
+    width: 100%;
+}
+
 .auth-back,
 .auth-switch button {
     display: inline-flex;
@@ -85,8 +97,8 @@
     text-decoration: none;
 }
 
-@media (max-height: 790px) {
-    .account-topbar + h1 {
+@container (height < 490px) {
+    .auth-panel h1 {
         margin-bottom: 0.24em;
     }
 
@@ -97,6 +109,55 @@
     .form-stack .login-button[type="submit"],
     .auth-switch {
         margin-top: 0;
+    }
+}
+
+@container (height < 465px) {
+    .auth-panel .account-topbar {
+        width: auto;
+        margin-bottom: var(--space-8);
+    }
+
+    .auth-panel .brand-identity {
+        display: none;
+    }
+
+    .auth-panel h1 {
+        order: -1;
+        width: auto;
+        margin-block: 0 var(--space-8);
+        font-size: clamp(1.75rem, 11.5cqw, 2.75rem);
+    }
+}
+
+@container (height < 375px) and (width >= 300px) {
+    .auth-panel .form-field {
+        display: grid;
+        grid-template-columns: 9.5rem 1fr;
+        align-items: center;
+    }
+
+    .auth-panel .form-field small {
+        display: block;
+        float: none;
+    }
+}
+
+@container (height < 510px) and (width < 340px) {
+    .auth-switch > span {
+        display: none;
+    }
+}
+
+@container (width < 340px) {
+    .login-button {
+        padding-inline: var(--space-4);
+    }
+}
+
+@container (width < 250px) {
+    .login-button svg:not(.spin) {
+        display: none;
     }
 }
 

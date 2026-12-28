@@ -307,27 +307,30 @@ export default function Onboarding({
 
     return (
         <div className="onboarding" data-saving={!!busy}>
-            <div className="account-topbar">
-                <BrandIdentity />
-                <div aria-live="polite">
-                    {feeds.length > 0 && (
-                        <button
-                            ref={countRef}
-                            className="quiet-button onboarding-count"
-                            type="button"
-                            aria-expanded={expanded}
-                            onClick={() => {
-                                setExpanded(!expanded);
-                            }}
-                        >
-                            {feeds.length}{" "}
-                            {feeds.length === 1 ? "feed" : "feeds"} added
-                            <ChevronDown size={16} aria-hidden="true" />
-                        </button>
-                    )}
-                </div>
-            </div>
             <div className="onboarding-content">
+                <div className="account-topbar">
+                    <BrandIdentity />
+                    <h1 id="auth-heading" ref={headingRef} tabIndex={-1}>
+                        What would you like to <em>read?</em>
+                    </h1>
+                    <div aria-live="polite">
+                        {feeds.length > 0 && (
+                            <button
+                                ref={countRef}
+                                className="quiet-button onboarding-count"
+                                type="button"
+                                aria-expanded={expanded}
+                                onClick={() => {
+                                    setExpanded(!expanded);
+                                }}
+                            >
+                                {feeds.length}{" "}
+                                {feeds.length === 1 ? "feed" : "feeds"} added
+                                <ChevronDown size={16} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                </div>
                 {expanded && feeds.length > 0 && (
                     <ul className="onboarding-chosen" aria-label="Added feeds">
                         {feeds.map((feed) => {
@@ -360,9 +363,6 @@ export default function Onboarding({
                         })}
                     </ul>
                 )}
-                <h1 id="auth-heading" ref={headingRef} tabIndex={-1}>
-                    What would you like to <em>read?</em>
-                </h1>
                 <form
                     className="onboarding-address"
                     onSubmit={(event) => {
