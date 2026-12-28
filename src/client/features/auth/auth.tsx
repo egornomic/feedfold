@@ -3,8 +3,9 @@ import {
     startAuthentication,
     startRegistration,
 } from "@simplewebauthn/browser";
+import { useMutation } from "@tanstack/react-query";
 import { KeyRound, LoaderCircle, LogIn, UserPlus, X } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { ApiOutput } from "../../../shared/api/operations.js";
 import {
     INVITE_CODE_INPUT_MAX_LENGTH,
@@ -17,7 +18,6 @@ import {
 } from "../../../shared/auth.js";
 import type { SessionUser } from "../../../shared/types.js";
 import { api, appUrl, errorMessage } from "../../api/api.js";
-import { useRequestMutation } from "../../api/use-request-mutation.js";
 import { BrandIdentity } from "../../ui/brand.js";
 import { LegalLinks } from "../../ui/legal-links.js";
 import "./authentication.css";
@@ -35,7 +35,6 @@ export function LoginForm({
     onRegistered: (user: SessionUser) => void;
     close: () => void;
 }) {
-    const { run: mutateRequest } = useRequestMutation();
     const form = useRef<HTMLFormElement>(null);
     const joining = window.location.pathname
         .replace(/\/$/, "")
@@ -54,46 +53,92 @@ export function LoginForm({
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState(initialError);
-    const [pending, setPending] = useState<"password" | "passkey" | null>(null);
-    const submitting = pending === "password";
-    const usingPasskey = pending === "passkey";
-
-    function authenticated(user: SessionUser, created = false) {
-        if (joining) {
-            window.history.replaceState(null, "", appUrl("/"));
-        }
-        if (created) {
-            onRegistered(user);
-        } else {
-            onAuthenticated(user);
-        }
-    }
-
-    async function attempt(
-        method: "password" | "passkey",
-        action: () => Promise<void>,
-        cancelledMessage?: string,
-    ) {
-        setPending(method);
-        setError(null);
-        try {
-            await action();
-        } catch (caught) {
-            setError(
-                cancelledMessage &&
-                    caught instanceof DOMException &&
-                    caught.name === "NotAllowedError"
-                    ? cancelledMessage
-                    : errorMessage(caught),
-            );
-        } finally {
-            setPending(null);
-        }
-    }
-
+    const { mutate, isPending, variables } = useMutation({
+        async mutationFn(method: "password" | "passkey") {
+            if (method === "password") {
+                return registering
+                    ? api.register(username, password, inviteCode)
+                    : api.login(username, password);
+            }
+            if (registering) {
+                const { registrationId, options } =
+                    await api.passkeySignupOptions(username, inviteCode);
+                const response = await startRegistration({
+                    optionsJSON: options,
+                });
+                return api.completePasskeySignup(registrationId, response);
+            }
+            const { ceremonyId, options } =
+                await api.passkeyAuthenticationOptions();
+            const response = await startAuthentication({
+                optionsJSON: options,
+            });
+            return api.passkeyLogin(ceremonyId, response);
+        },
+        onMutate: () => setError(null),
+        onSuccess(user) {
+            if (joining) {
+                window.history.replaceState(null, "", appUrl("/"));
+            }
+            if (registering) {
+                onRegistered(user);
+            } else {
+                onAuthenticated(user);
+            }
+        },
+        onError(caught, method) {
+            if (
+                method === "passkey" &&
+                caught instanceof DOMException &&
+                caught.name === "NotAllowedError"
+            ) {
+                setError(
+                    registering
+                        ? "Passkey creation was cancelled or timed out."
+                        : "Passkey sign-in was cancelled or timed out.",
+                );
+            } else {
+                setError(errorMessage(caught));
+            }
+        },
+    });
+    const usingPasskey = isPending && variables === "passkey";
+    const submitting = isPending && variables === "password";
+    const needsDetails =
+        registering &&
+        (username.trim().length < USERNAME_MIN_LENGTH ||
+            (registrationMode === "invite" &&
+                inviteCode.length !== INVITE_CODE_LENGTH));
     const actionLabel = registering ? "Create account" : "Sign in";
     const progressLabel = registering ? "Creating account" : "Signing in";
     const ActionIcon = registering ? UserPlus : LogIn;
+    const spinner = (
+        <LoaderCircle className="spin" aria-hidden="true" size={16} />
+    );
+    const passkey = passkeysAvailable && (
+        <>
+            <button
+                className="primary-button login-button"
+                type="button"
+                disabled={isPending || needsDetails}
+                onClick={() => mutate("passkey")}
+            >
+                {usingPasskey ? (
+                    spinner
+                ) : (
+                    <KeyRound aria-hidden="true" size={16} />
+                )}
+                {usingPasskey
+                    ? registering
+                        ? "Creating passkey"
+                        : "Waiting for passkey"
+                    : `${actionLabel} with a passkey`}
+            </button>
+            <div className="auth-divider">
+                <span>or</span>
+            </div>
+        </>
+    );
 
     return (
         <>
@@ -121,24 +166,9 @@ export function LoginForm({
             <form
                 ref={form}
                 className="form-stack"
-                onSubmit={(event: FormEvent) => {
+                onSubmit={(event) => {
                     event.preventDefault();
-                    void attempt("password", async () =>
-                        authenticated(
-                            !registering
-                                ? await mutateRequest(() =>
-                                      api.login(username, password),
-                                  )
-                                : await mutateRequest(() =>
-                                      api.register(
-                                          username,
-                                          password,
-                                          inviteCode,
-                                      ),
-                                  ),
-                            registering,
-                        ),
-                    );
+                    mutate("password");
                 }}
             >
                 {registering && registrationMode === "invite" ? (
@@ -164,54 +194,7 @@ export function LoginForm({
                         />
                     </label>
                 ) : null}
-                {!registering && passkeysAvailable ? (
-                    <button
-                        className="primary-button login-button"
-                        type="button"
-                        disabled={submitting || usingPasskey}
-                        onClick={() =>
-                            void attempt(
-                                "passkey",
-                                async () => {
-                                    const { ceremonyId, options } =
-                                        await mutateRequest(() =>
-                                            api.passkeyAuthenticationOptions(),
-                                        );
-                                    const response = await startAuthentication({
-                                        optionsJSON: options,
-                                    });
-                                    authenticated(
-                                        await mutateRequest(() =>
-                                            api.passkeyLogin(
-                                                ceremonyId,
-                                                response,
-                                            ),
-                                        ),
-                                    );
-                                },
-                                "Passkey sign-in was cancelled or timed out.",
-                            )
-                        }
-                    >
-                        {usingPasskey ? (
-                            <LoaderCircle
-                                className="spin"
-                                aria-hidden="true"
-                                size={16}
-                            />
-                        ) : (
-                            <KeyRound aria-hidden="true" size={16} />
-                        )}
-                        {usingPasskey
-                            ? "Waiting for passkey"
-                            : "Sign in with a passkey"}
-                    </button>
-                ) : null}
-                {!registering && passkeysAvailable ? (
-                    <div className="auth-divider">
-                        <span>or</span>
-                    </div>
-                ) : null}
+                {!registering && passkey}
                 <label className="form-field" htmlFor="auth-username">
                     <span>Username</span>
                     <input
@@ -233,64 +216,7 @@ export function LoginForm({
                         onChange={(event) => setUsername(event.target.value)}
                     />
                 </label>
-                {registering && passkeysAvailable ? (
-                    <button
-                        className="primary-button login-button"
-                        type="button"
-                        disabled={
-                            submitting ||
-                            usingPasskey ||
-                            username.trim().length < USERNAME_MIN_LENGTH ||
-                            (registrationMode === "invite" &&
-                                inviteCode.length !== INVITE_CODE_LENGTH)
-                        }
-                        onClick={() =>
-                            void attempt(
-                                "passkey",
-                                async () => {
-                                    const { registrationId, options } =
-                                        await mutateRequest(() =>
-                                            api.passkeySignupOptions(
-                                                username,
-                                                inviteCode,
-                                            ),
-                                        );
-                                    const response = await startRegistration({
-                                        optionsJSON: options,
-                                    });
-                                    authenticated(
-                                        await mutateRequest(() =>
-                                            api.completePasskeySignup(
-                                                registrationId,
-                                                response,
-                                            ),
-                                        ),
-                                        true,
-                                    );
-                                },
-                                "Passkey creation was cancelled or timed out.",
-                            )
-                        }
-                    >
-                        {usingPasskey ? (
-                            <LoaderCircle
-                                className="spin"
-                                aria-hidden="true"
-                                size={16}
-                            />
-                        ) : (
-                            <KeyRound aria-hidden="true" size={16} />
-                        )}
-                        {usingPasskey
-                            ? "Creating passkey"
-                            : "Create account with a passkey"}
-                    </button>
-                ) : null}
-                {registering && passkeysAvailable ? (
-                    <div className="auth-divider">
-                        <span>or</span>
-                    </div>
-                ) : null}
+                {registering && passkey}
                 <label className="form-field" htmlFor="auth-password">
                     <span>Password</span>
                     <input
@@ -319,14 +245,10 @@ export function LoginForm({
                             : "primary-button login-button"
                     }
                     type="submit"
-                    disabled={submitting || usingPasskey}
+                    disabled={isPending}
                 >
                     {submitting ? (
-                        <LoaderCircle
-                            className="spin"
-                            aria-hidden="true"
-                            size={16}
-                        />
+                        spinner
                     ) : (
                         <ActionIcon aria-hidden="true" size={16} />
                     )}
@@ -352,7 +274,7 @@ export function LoginForm({
                                     ?.focus(),
                             );
                         }}
-                        disabled={submitting || usingPasskey}
+                        disabled={isPending}
                     >
                         {registering
                             ? "Sign in"
