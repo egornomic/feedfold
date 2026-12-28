@@ -110,3 +110,28 @@ export function stamp(
         side,
     );
 }
+
+export const padding = 4;
+
+export function typeset(text: string, face: Map<string, Glyph>, size: number) {
+    const line = [];
+    let length = padding;
+    // The last letter leads the descent. Offsets stay fixed as the
+    // umbrella takes letters from that end of the line.
+    for (let i = text.length - 1; i >= 0; i--) {
+        const character = text.charAt(i);
+        const glyph = face.get(character);
+        if (glyph) {
+            const width = glyph.advance * size;
+            line.push({
+                glyph,
+                offset: length + width / 2,
+                space: character === " ",
+            });
+            length += width;
+        }
+    }
+    return { text, size, line: line.reverse(), length: length + padding };
+}
+
+export type Headline = ReturnType<typeof typeset>;

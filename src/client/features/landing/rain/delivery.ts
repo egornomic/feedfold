@@ -163,7 +163,7 @@ export class Delivery {
         c.scale(side, 1);
         c.rotate(
             lerp(
-                Math.PI / 2,
+                side > 0 ? strip.angle : Math.PI - strip.angle,
                 heading,
                 turn((this.age - 0.05) / (foldTime - 0.05)),
             ),

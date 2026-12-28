@@ -312,6 +312,9 @@ export function mountScene(
             poster.night = state.night;
             poster.finished = finished;
             poster.background();
+            if (prev.night && !state.night) {
+                rain.uncoverPapers();
+            }
             rain.hover = null;
             ribbon.hidden = true;
             water.engrave();

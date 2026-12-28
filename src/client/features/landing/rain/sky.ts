@@ -1,6 +1,5 @@
 import {
     circle,
-    clamp,
     context,
     type Drawing,
     type Geometry,
@@ -15,7 +14,6 @@ import {
     star,
     tau,
 } from "./drawing";
-import { interruptions } from "./edition";
 export function grain(canvas: HTMLCanvasElement, g: Geometry) {
     const { w, h } = g;
     const c = context(canvas, w, h);
@@ -51,105 +49,9 @@ export function grain(canvas: HTMLCanvasElement, g: Geometry) {
         );
     }
 }
-// Compose the cloud banks from concentric lines of movable type.
-function spool(
-    c: Drawing,
-    cx: number,
-    cy: number,
-    r: number,
-    variant: number,
-    scale: number,
-    random: () => number,
-) {
-    c.save();
-    c.translate(cx, cy);
-    c.rotate(random() * 0.12 - 0.06);
-    const colors = [
-        "#c9ceba",
-        "#e4dfc6",
-        "#a3ac9d",
-        "#c5c6ae",
-        "#828e80",
-        "#555f53",
-        "#394941",
-    ];
-    c.beginPath();
-    c.arc(0, 0, r, 0, tau);
-    c.fillStyle = ink;
-    c.fill();
-    c.clip();
-    const lines = interruptions;
-    const type = lines
-        .slice(variant)
-        .concat(lines.slice(0, variant))
-        .join("  ·  ");
-    let letter = 0;
-    let dist = r;
-    let i = 0;
-    while (dist > Math.max(3, -cy * 0.65 - r * 0.1) && i < 160) {
-        const size =
-            (i % 5 === 3 ? 15 + random() * 5 : 7 + random() * 4) * scale;
-        const broad = i % 5 === 3;
-        const height = size * 1.23;
-        const inverse = i % 7 === 4 || i % 11 === 6;
-        const value = clamp(
-            Math.round(i / 3 + random() * 2),
-            0,
-            colors.length - 1,
-        );
-        c.beginPath();
-        c.arc(0, 0, dist, 0, tau);
-        c.fillStyle = inverse ? ink : (colors[value] ?? ink);
-        c.fill();
-        c.strokeStyle = "#132a2355";
-        c.lineWidth = 0.48 * scale;
-        c.stroke();
-        if (dist + cy + r * 0.09 > 0 && dist > height) {
-            const base = dist - size * 0.87;
-            const span = Math.acos(clamp((-cy - size * 2) / dist, 0, 1)) + 0.12;
-            c.font =
-                (broad ? "650 " : "") +
-                size +
-                "px " +
-                (i % 3 === 0
-                    ? "'IBM Plex Sans Variable', sans-serif"
-                    : "Georgia, serif");
-            c.fillStyle = inverse
-                ? "#dbddc7"
-                : value > 4
-                  ? "#bbc5ac"
-                  : "#28342fe3";
-            c.textBaseline = "alphabetic";
-            c.save();
-            c.rotate(-span);
-            const advances = new Map<string, number>();
-            let angle = span;
-            while (angle > -span) {
-                const glyph = type.charAt(letter++ % type.length);
-                c.save();
-                c.translate(0, base);
-                c.rotate(Math.PI);
-                c.fillText(glyph, 0, 0);
-                c.restore();
-                let width = advances.get(glyph);
-                if (width === undefined) {
-                    width = (c.measureText(glyph).width + size * 0.03) / base;
-                    advances.set(glyph, width);
-                }
-                c.rotate(width);
-                angle -= width;
-            }
-            c.restore();
-        }
-        dist -= height;
-        i++;
-    }
-    c.restore();
-}
 export function daySky(c: Drawing, g: Geometry) {
-    const { w, h, portrait } = g;
+    const { w, h } = g;
 
-    const rand = randomStream(1555);
     c.fillStyle = paper;
     c.fillRect(0, 0, w, h);
     const wash = c.createLinearGradient(0, 0, 0, g.floor);
@@ -159,48 +61,11 @@ export function daySky(c: Drawing, g: Geometry) {
     wash.addColorStop(1, "#faf1d680");
     c.fillStyle = wash;
     c.fillRect(0, 0, w, h);
-    const scale = clamp(Math.min(g.h / 835, w / 1190), 0.67, 1.85);
-    const banks: [number, number, number][] = portrait
-        ? [
-              [0.49, 0.22, 0.042],
-              [0.76, 0.262, 0.064],
-              [1, 0.25, 0.104],
-              [0.27, 0.241, 0.077],
-              [0.04, 0.217, 0.112],
-          ]
-        : [
-              [0.47, 0.208, 0.064],
-              [0.61, 0.14, 0.088],
-              [0.28, 0.157, 0.082],
-              [0.785, 0.17, 0.138],
-              [0.055, 0.16, 0.19],
-              [0.179, 0.129, 0.143],
-              [0.98, 0.165, 0.22],
-              [0.872, 0.102, 0.164],
-          ];
-    const cloud = new Float32Array(w + 1);
-    for (const [j, [x, r, b]] of banks.entries()) {
-        const radius = Math.max(w * r, h * b * 1.22);
-        const cx = x * w,
-            cy = h * b * (portrait ? 0.92 : 0.83) - radius;
-        spool(c, cx, cy, radius, j, scale, rand);
-        for (
-            let i = Math.max(0, Math.floor(cx - radius));
-            i <= Math.min(w, cx + radius);
-            i++
-        ) {
-            cloud[i] = Math.max(
-                cloud[i] ?? 0,
-                cy + Math.sqrt(Math.max(0, radius ** 2 - (i - cx) ** 2)),
-            );
-        }
-    }
     const shade = c.createLinearGradient(0, 0, 0, h * 0.22);
     shade.addColorStop(0, "#1325202b");
     shade.addColorStop(1, "#13252000");
     c.fillStyle = shade;
     c.fillRect(0, 0, w, h * 0.22);
-    return cloud;
 }
 
 // Keep the join between rain and shelter inside the cloth, even as the
@@ -216,19 +81,12 @@ export function shelter({ x, R, rim, depth, floor }: Geometry) {
     return path;
 }
 
-// Drawing, spawning and catching a headline share the same upper boundary.
-export function rainMask(g: Geometry, cloud: Float32Array | null) {
+export function rainMask(g: Geometry) {
     const { w } = g;
     const mask = shelter(g);
     mask.lineTo(w, g.floor);
-    if (cloud) {
-        for (let i = w; i >= 0; i--) {
-            mask.lineTo(i, (cloud[i] ?? 0) - 1);
-        }
-    } else {
-        mask.lineTo(w, 0);
-        mask.lineTo(0, 0);
-    }
+    mask.lineTo(w, 0);
+    mask.lineTo(0, 0);
     mask.lineTo(0, g.floor);
     mask.closePath();
     return mask;

@@ -29,7 +29,6 @@ export class Poster {
     position = 0;
     edge = 0;
     horizon: number;
-    cloud: Float32Array | null = null;
     wetArea = new Path2D();
     night = false;
     finished = false;
@@ -67,7 +66,6 @@ export class Poster {
 
     background() {
         const { sky: base, g } = this;
-        this.cloud = null;
         if (this.night) {
             nightSky(base, g);
             base.fillStyle = this.beam;
@@ -75,9 +73,9 @@ export class Poster {
         } else if (this.finished) {
             morningSky(base, g);
         } else {
-            this.cloud = daySky(base, g);
+            daySky(base, g);
         }
-        this.wetArea = rainMask(g, this.cloud);
+        this.wetArea = rainMask(g);
         if (this.position === 1 && this.plate) {
             base.drawImage(this.plate, 0, 0, g.w, g.h);
         }

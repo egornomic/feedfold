@@ -3,7 +3,6 @@ import {
     clamp,
     type Drawing,
     type Geometry,
-    ink,
     lerp,
     type Point,
     randomStream,
@@ -24,14 +23,12 @@ interface Launch {
     vy?: number;
     angle?: number;
     tilt?: number;
-    reverse?: boolean;
     atPool?: boolean;
     load?: number;
 }
 
 interface Letter extends Imprint {
     tilt: number;
-    reverse: boolean;
     spin: number;
     angle: number;
     vx: number;
@@ -106,7 +103,6 @@ export class Letters {
         this.loose.push({
             radius: size * clamp(diameter, 0.44, 0.92) * 0.53,
             ...imprint,
-            reverse: launch.reverse ?? false,
             tilt: launch.tilt ?? 0,
             age: 0,
             angle: launch.angle ?? 0,
@@ -235,21 +231,6 @@ export class Letters {
                 c.scale(1 + depth * 0.3, 1 - depth * 0.77);
             }
             stamp(c, a.glyph, night ? 2 : 0, size, 0, 0);
-            if (a.reverse && !night && peel < 1) {
-                // Peel the black backing off the reversed type from one side.
-                const width = size * a.glyph.advance;
-                c.beginPath();
-                c.rect(
-                    -width / 2,
-                    -size * 0.57,
-                    width * (1 - peel),
-                    size * 1.14,
-                );
-                c.fillStyle = ink;
-                c.fill();
-                c.clip();
-                stamp(c, a.glyph, 1, size, 0, 0);
-            }
             c.restore();
         }
         this.loose.length = live;

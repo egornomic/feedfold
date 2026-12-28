@@ -4,43 +4,48 @@ import {
     clamp,
     type Drawing,
     type Geometry,
-    ink,
     lerp,
     type Point,
-    paper,
     randomStream,
 } from "./drawing";
 import { interruptions, stories } from "./edition";
 import { Letters } from "./letters";
+import { Papers, printOpacity } from "./papers";
+import { Peel } from "./peel";
 import type { Poster } from "./poster";
-import { type Glyph, inkDepth, stamp, type Typecase } from "./typecase";
+import {
+    type Glyph,
+    type Headline,
+    inkDepth,
+    padding,
+    stamp,
+    type Typecase,
+    typeset,
+} from "./typecase";
 import type { Water } from "./water";
 
-const padding = 4;
 const bendLength = 3.2;
 const stillTilt = -0.108;
 const highlightedPaper = (night: boolean) => (night ? "#ffd36a" : blue);
 
-export type Strip = Point & {
-    home: number;
-    edge: boolean;
-    face: Map<string, Glyph>;
-    size: number;
-    reverse: boolean;
-    speed: number;
-    fall: number;
-    curl: number;
-    compression: number;
-    tilt: number;
-    end: number;
-    opacity: number;
-    text: string;
-    length: number;
-    // Each offset measures the centre of a glyph from the leading end.
-    line: { glyph: Glyph; offset: number; space: boolean }[];
-    cut: number;
-    story: number;
-};
+export type Strip = Point &
+    Headline & {
+        home: number;
+        edge: boolean;
+        face: Map<string, Glyph>;
+        peel: Peel | null;
+        initialSize: number;
+        speed: number;
+        fall: number;
+        curl: number;
+        compression: number;
+        breeze: number;
+        tilt: number;
+        end: number;
+        opacity: number;
+        cut: number;
+        story: number;
+    };
 
 // Start with an interruption that fits between the type clouds and the
 // cloth. Later ones can be longer and feed through a word at a time.
@@ -125,10 +130,14 @@ export class Rain {
     private readonly random = randomStream(6238);
     private readonly strips: Strip[] = [];
     private readonly sideSpan: number;
+    private readonly papers: Papers;
     private readonly dust: (Point & {
         size: number;
         speed: number;
         glyph: Glyph;
+        age: number;
+        angle: number;
+        vx: number;
     })[] = [];
     private wind = 0;
     private gustSpeed = 0;
@@ -148,6 +157,7 @@ export class Rain {
         unread: readonly number[],
         private readonly type: Typecase,
     ) {
+        this.papers = new Papers(g, type);
         this.letters = new Letters(g, water);
         this.unread = unread;
         const { w, x, R, s, portrait } = g;
@@ -181,7 +191,9 @@ export class Rain {
                 fall: 0,
                 curl: 0,
                 compression: 0,
-                reverse: i % 8 === 1,
+                peel: null,
+                initialSize: size,
+                breeze: stillTilt,
                 tilt: edge ? 0 : stillTilt,
                 end: edge ? g.floor : g.heightAt(home),
                 text: "",
@@ -234,17 +246,44 @@ export class Rain {
                 x: px,
                 y: lerp(this.cloud(px), end, this.random()),
                 glyph,
-                size: (9 + depth * 7) * s,
+                size: (9 + depth * 7) * s * 0.75,
+                age: 1,
+                angle: 0,
+                vx: 0,
                 speed: (64 + depth * 92) * s,
             });
         }
     }
 
     private cloud(x: number) {
-        return this.sky.cloud?.[Math.round(x)] ?? 0;
+        return this.sky.night ? 0 : this.papers.bottom(x);
+    }
+
+    // Night rain starts above the viewport. Keep only the drops that
+    // have already passed the sheets when daylight returns.
+    uncoverPapers() {
+        for (const a of this.strips) {
+            const tail = this.pose(a, a.y - a.length);
+            if (!a.peel && tail.y < this.cloud(tail.x)) {
+                this.reset(a, false);
+            }
+        }
+        for (const a of this.dust) {
+            if (a.y < this.cloud(a.x)) {
+                a.y = -1;
+            }
+        }
     }
 
     private reset(a: Strip, first: boolean) {
+        a.peel = null;
+        a.cut = a.curl = a.compression = 0;
+        a.fall = a.speed;
+        if (!first && !this.sky.night) {
+            a.line = [];
+            return;
+        }
+        a.size = a.initialSize;
         // Give the canopy and the open water separate, full cycles. Both
         // strides are coprime with the number of interruptions.
         const n = a.edge ? this.outside++ : this.sequence++;
@@ -256,27 +295,17 @@ export class Rain {
             this.opening = openingIndex(a, clearance - lead);
         }
         const index = a.edge ? 1 + n * 17 : this.opening + n * 13;
-        a.text = interruptions[index % interruptions.length] ?? "";
+        Object.assign(
+            a,
+            typeset(
+                interruptions[index % interruptions.length] ?? "",
+                a.face,
+                a.size,
+            ),
+        );
         a.story = this.unread.length
             ? (this.unread[n % this.unread.length] ?? 0)
             : 0;
-        a.line.length = 0;
-        let offset = padding;
-        for (let i = a.text.length - 1; i >= 0; i--) {
-            const character = a.text.charAt(i);
-            const glyph = a.face.get(character);
-            if (glyph) {
-                const width = glyph.advance * a.size;
-                a.line.push({
-                    glyph,
-                    offset: offset + width / 2,
-                    space: character === " ",
-                });
-                offset += width;
-            }
-        }
-        a.line.reverse();
-        a.length = offset + padding;
         a.y = first
             ? lerp(start + 10, a.end, this.random())
             : start - (0.52 + 1.8 * this.random()) * a.speed;
@@ -284,14 +313,20 @@ export class Rain {
             a.y = a.end - clamp(clearance - a.length, 2, lead);
             a.opacity = 0.98;
         }
-        if (first && !a.edge && n === 1) {
+        if (first && this.sky.night && !a.edge && n === 1) {
             a.y = start - 0.48 * a.speed;
         }
         if (first && a.edge && n < 2) {
             a.y = n ? this.g.floor * 0.69 : start + a.length + 18;
         }
-        a.cut = a.curl = a.compression = 0;
-        a.fall = a.speed;
+        // Open with a few complete lines already in the air. Leave the
+        // other lanes free for ink that is still printed on the sheets.
+        if (first && !this.sky.night) {
+            a.y = Math.max(a.y, start + a.length + 5);
+            if (!a.edge && (n % 2 === 1 || a.y > a.end)) {
+                a.line = [];
+            }
+        }
     }
 
     note(x: number, y: number) {
@@ -336,14 +371,28 @@ export class Rain {
     }
 
     find(x: number, y: number) {
-        if (y < this.cloud(x) - 2) {
-            return null;
-        }
         let best: Strip | null = null;
         let distance = this.g.portrait ? 19 : 15;
         for (let i = 0; i < this.count; i++) {
             const a = this.strips[i];
-            if (!a || y < a.y - a.length - 5 || y > a.y - a.cut + 5) {
+            if (!a?.line.length) {
+                continue;
+            }
+            if (a.peel) {
+                const p = this.pose(a);
+                const dy = y - p.y;
+                const dx = x - p.x - p.tilt * dy;
+                const cos = Math.cos(p.angle),
+                    sin = Math.sin(p.angle);
+                const along = Math.abs(dx * cos + dy * sin);
+                const d = Math.abs(dy * cos - dx * sin);
+                if (p.lift > 0.1 && along < a.length / 2 + 5 && d < distance) {
+                    best = a;
+                    distance = d;
+                }
+                continue;
+            }
+            if (y < a.y - a.length - 5 || y > a.y - a.cut + 5) {
                 continue;
             }
             const d = Math.abs(x - a.x - a.tilt * (y - a.end));
@@ -364,13 +413,15 @@ export class Rain {
     lift(a: Strip) {
         const bottom = a.y - a.cut;
         const tail = a.y - a.length;
-        const top = Math.max(tail, this.cloud(a.x + a.tilt * (tail - a.end)));
+        const top = a.peel ? tail : Math.max(tail, 0);
         const y = (top + bottom) / 2;
+        const center = this.pose(a, y);
         const clipping = {
             story: a.story,
-            x: a.x + a.tilt * (y - a.end),
-            y,
-            tilt: a.tilt,
+            x: center.x,
+            y: center.y,
+            tilt: center.tilt,
+            angle: center.angle,
             length: Math.max(1, bottom - top),
             size: a.size,
             color: highlightedPaper(this.sky.night),
@@ -384,7 +435,23 @@ export class Rain {
         return clipping;
     }
 
-    private step(a: Strip, dt: number, lean: number, roof: Umbrella) {
+    private step(a: Strip, dt: number, breeze: number, roof: Umbrella) {
+        if (!a.line.length) {
+            if (this.sky.night) {
+                this.reset(a, false);
+                return;
+            }
+            const source = this.papers.take(a.home, a.end);
+            if (!source) {
+                return;
+            }
+            Object.assign(a, source.headline);
+            a.story = this.unread[this.sequence++ % this.unread.length] ?? 0;
+            // Hold the breeze at release so it can't reverse the last
+            // few degrees of rotation as the line meets the cloth.
+            a.breeze = breeze;
+            a.peel = new Peel(source);
+        }
         const { x, R, s, floor } = this.g;
         const pad = a.size * 0.62;
         const attached = !a.edge && (a.cut > 0 || a.compression > 0);
@@ -399,6 +466,7 @@ export class Rain {
         if (a === this.hover) {
             return;
         }
+        const lean = this.wind + (this.sky.night ? breeze : a.breeze);
         if (a.edge) {
             // The head and tail must stay in the same lane during gusts.
             const drift = this.sideSpan / 2 - pad;
@@ -434,7 +502,29 @@ export class Rain {
                 a.fall = a.speed * (1 + 1.26 * near ** 2);
             }
         }
-        a.y += a.fall * dt;
+        const tip = a.line.at(-1);
+        if (a.peel && tip) {
+            // End the turn when the leading ink meets the sloped cloth.
+            // The empty space after the last letter has no weight.
+            const slope = a.edge ? 0 : roof.slope(a.x, a.size);
+            const depth = inkDepth(
+                tip.glyph,
+                a.size,
+                slope,
+                Math.PI / 2,
+                a.tilt,
+            );
+            const contact = a.end + tip.offset - depth / (1 - slope * a.tilt);
+            const landed = a.peel.advance(dt, contact, a.speed);
+            a.y = a.peel.y + a.length / 2;
+            if (!landed) {
+                return;
+            }
+            a.fall = a.peel.vy;
+            a.peel = null;
+        } else {
+            a.y += a.fall * dt;
+        }
         this.split(a, roof, dt);
         if (!a.line.length) {
             this.reset(a, false);
@@ -499,7 +589,6 @@ export class Rain {
                         atPool: a.edge,
                         angle,
                         tilt: a.tilt,
-                        reverse: a.reverse,
                         vx: (a.tilt * p.dx - p.dy) * a.fall,
                         vy: p.dx * a.fall,
                         load: 0.15,
@@ -512,31 +601,42 @@ export class Rain {
         }
     }
 
+    private pose(a: Strip, y = a.y - a.length / 2) {
+        const x = a.x + a.tilt * (y - a.end);
+        return (
+            a.peel?.pose(x, a.tilt, this.g.w) ?? {
+                x,
+                y,
+                angle: Math.PI / 2,
+                tilt: a.tilt,
+                lift: 1,
+            }
+        );
+    }
+
     private drawStrip(a: Strip, active: boolean, opacity: number) {
-        if (a.y - a.cut <= 0) {
+        if (!a.line.length || a.y - a.cut <= 0) {
             return;
         }
         const { c } = this;
         const { night } = this.sky;
+        const pigment = night ? (active ? 0 : 2) : active ? 1 : 0;
+        const lead = a.peel ? a.length / 2 : a.y - a.end;
+        const pose = this.pose(a, a.y - lead);
         c.save();
-        c.translate(a.x, a.end);
-        c.transform(1, 0, a.tilt, 1, 0, 0);
-        c.rotate(Math.PI * 0.5);
-        const lead = a.y - a.end;
+        c.translate(pose.x, pose.y);
+        c.transform(1, 0, pose.tilt, 1, 0, 0);
+        c.rotate(pose.angle);
         const height = a.size * 1.14;
-        if (active || !night) {
-            c.fillStyle = active
-                ? highlightedPaper(night)
-                : a.reverse
-                  ? ink
-                  : paper;
-            c.globalAlpha = opacity * (active ? 1 : a.reverse ? 0.88 : 0.94);
+        if (active) {
+            c.fillStyle = highlightedPaper(night);
+            c.globalAlpha = opacity;
             backing(c, a, lead - a.length, lead - a.cut, height);
         }
-        const pigment = night ? (active ? 0 : 2) : active || a.reverse ? 1 : 0;
-        c.globalAlpha = opacity * (active ? 1 : a.opacity * (night ? 0.81 : 1));
+        const alpha = lerp(printOpacity, a.opacity, pose.lift);
+        c.globalAlpha = opacity * (active ? 1 : alpha * (night ? 0.81 : 1));
         for (const piece of a.line) {
-            if (!piece.space && a.y - piece.offset > -a.size) {
+            if (!piece.space && (a.peel || a.y - piece.offset > -a.size)) {
                 const along = lead - piece.offset;
                 if (!a.curl || along < -a.size * bendLength) {
                     stamp(c, piece.glyph, pigment, a.size, along, 0);
@@ -560,33 +660,48 @@ export class Rain {
     }
 
     private dustOpacity(size: number) {
-        return ((this.sky.night ? 0.31 : 0.43) * size) / (16 * this.g.s);
+        return ((this.sky.night ? 0.31 : 0.43) * size) / (12 * this.g.s);
     }
 
     tick(dt: number, t: number, roof: Umbrella) {
         const { w, x, R, floor, s } = this.g;
         this.letters.move(dt, roof);
+        if (!this.sky.night) {
+            this.papers.move(dt, this.hover?.peel?.pinned);
+        }
         this.wind += (this.gustSpeed - this.wind) * (1 - Math.exp(-dt * 8));
         this.gustSpeed *= Math.exp(-dt * 3);
-        const lean = this.wind + stillTilt + 0.036 * Math.sin(t * 0.81);
+        const breeze = stillTilt + 0.036 * Math.sin(t * 0.81);
+        // Vary which part of the sky gets first choice of the fresh print.
+        const first = Math.floor(t * 13);
         for (let i = 0; i < this.count; i++) {
-            const a = this.strips[i];
+            const a = this.strips[(i + first) % this.count];
             if (a) {
-                this.step(a, dt, lean, roof);
+                this.step(a, dt, breeze, roof);
             }
         }
+        const lean = this.wind + breeze;
         const count = this.dustCount;
         for (let i = 0; i < count; i++) {
             const a = this.dust[i];
             if (!a) {
                 continue;
             }
+            if (a.y < 0 && !this.sky.night) {
+                const letter = this.papers.pluck();
+                if (!letter) {
+                    continue;
+                }
+                Object.assign(a, letter);
+                a.age = 0;
+            }
+            a.age = clamp(a.age + dt / 0.55);
             const step = dt * a.speed;
-            a.y += step;
-            a.x += lean * step * 0.5;
+            a.y += step * clamp(a.age * 1.65);
+            a.x += lerp(a.vx, lean * a.speed * 0.5, a.age) * dt;
             const under = Math.abs(a.x - x) < R;
             const end = under ? roof.surface(a.x) : floor;
-            const size = a.size * 0.75;
+            const size = a.size;
             const slope = under ? roof.slope(a.x, size) : 0;
             const contact = end - inkDepth(a.glyph, size, slope, 0, 0);
             if (a.y >= contact || a.x < 0 || a.x > w) {
@@ -607,7 +722,7 @@ export class Rain {
                     );
                 }
                 a.x = this.random() * w;
-                a.y = this.cloud(a.x) - this.random() * 120 * s;
+                a.y = -this.random() * 120 * s;
             }
         }
     }
@@ -616,20 +731,35 @@ export class Rain {
         const { c, sky } = this;
         c.save();
         c.clip(sky.wetArea);
+        if (!sky.night) {
+            this.papers.draw(c);
+        }
         const count = this.dustCount;
         for (let i = 0; i < count; i++) {
             const a = this.dust[i];
-            if (a && a.y >= this.cloud(a.x)) {
-                c.globalAlpha = opacity * this.dustOpacity(a.size);
-                stamp(c, a.glyph, sky.night ? 2 : 0, a.size * 0.75, a.x, a.y);
+            if (!a || a.y < 0) {
+                continue;
+            }
+            c.globalAlpha =
+                opacity * lerp(printOpacity, this.dustOpacity(a.size), a.age);
+            if (a.age < 1) {
+                c.save();
+                c.translate(a.x, a.y);
+                c.rotate(
+                    a.angle * (1 - a.age) +
+                        Math.sign(a.vx) * 0.68 * Math.sin(a.age * Math.PI),
+                );
+                stamp(c, a.glyph, sky.night ? 2 : 0, a.size, 0, 0);
+                c.restore();
+            } else {
+                stamp(c, a.glyph, sky.night ? 2 : 0, a.size, a.x, a.y);
             }
         }
         for (let i = 0; i < this.count; i++) {
             const a = this.strips[i];
-            if (!a) {
-                continue;
+            if (a) {
+                this.drawStrip(a, a === this.hover, opacity);
             }
-            this.drawStrip(a, a === this.hover, opacity);
         }
         c.restore();
     }
