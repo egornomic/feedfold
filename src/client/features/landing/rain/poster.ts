@@ -193,8 +193,9 @@ export class Poster {
             sh = img.height;
         const focus = portrait ? 0.265 : 0.5;
         const fit = Math.max(tw / sw, th / sh);
-        const sourceWidth = tw / fit,
-            sourceHeight = th / fit;
+        // Safari rejects an ImageBitmap crop with fractional overflow.
+        const sourceWidth = Math.min(sw, tw / fit),
+            sourceHeight = Math.min(sh, th / fit);
         const sx = (sw - sourceWidth) * focus,
             sy = sh - sourceHeight;
         // The sea starts 78 rows from the foot of the wide print and 104 on the tall one.
