@@ -61,6 +61,9 @@ export class Delivery {
     private readonly target: Point;
     private readonly canvas = document.createElement("canvas");
     private readonly c: Drawing;
+    private readonly initialOpacity: number;
+    private outgoing: { canvas: HTMLCanvasElement; opacity: number } | null =
+        null;
     private sheet: HTMLElement | null = null;
     private readonly width: number;
     private height = 0;
@@ -72,7 +75,18 @@ export class Delivery {
         private readonly g: Geometry,
         private readonly strip: Clipping,
         grabY: number,
+        previous: Delivery | null,
     ) {
+        // A second catch takes over from the frame on screen. Keep the
+        // old paper just long enough to fade as the new strip gathers.
+        this.initialOpacity = Number(copy.style.opacity || 1);
+        if (previous) {
+            previous.outgoing?.canvas.remove();
+            this.outgoing = {
+                canvas: previous.canvas,
+                opacity: Number(previous.canvas.style.opacity || 1),
+            };
+        }
         const box = copy.getBoundingClientRect();
         const scene = root.getBoundingClientRect();
         this.width = box.width / 2 + (g.portrait ? 10 : 16);
@@ -130,30 +144,42 @@ export class Delivery {
     }
 
     dispose() {
+        this.outgoing?.canvas.remove();
         this.canvas.remove();
         this.copy.style.opacity = "";
         this.copy.style.pointerEvents = "";
-        if (this.sheet) {
-            this.sheet.style.clipPath = "";
-            this.sheet.style.transform = "";
-        }
     }
 
     draw(dt: number, read: (page: number) => void) {
         this.age += dt;
+        if (this.outgoing) {
+            const { canvas, opacity } = this.outgoing;
+            canvas.style.opacity = String(
+                opacity * (1 - turn(this.age / gatherTime)),
+            );
+            if (this.age >= gatherTime) {
+                canvas.remove();
+                this.outgoing = null;
+            }
+        }
         const flight = this.age - launchDelay;
         const travel = flight / this.duration;
         const arrival = flight - this.duration;
         if (arrival >= unfoldTime && this.sheet) {
-            // The ink is in place. Let the reader use the page while
-            // the last shadows of the folds soften into the background.
-            this.copy.style.pointerEvents = "";
+            // Print the whole article once both corners are down. Keep
+            // the ink still as the crease shadows soften underneath it.
             const settle = (arrival - unfoldTime) / settleTime;
-            this.canvas.style.opacity = String(1 - turn(settle));
-            return settle >= 1;
+            this.copy.style.opacity = String(turn(settle));
+            this.canvas.style.opacity = String(1 - turn(settle - 0.5));
+            if (settle >= 0.5) {
+                this.copy.style.pointerEvents = "";
+            }
+            return settle >= 1.5;
         }
         if (!this.landed) {
-            this.copy.style.opacity = String(1 - turn((travel - 0.32) / 0.46));
+            this.copy.style.opacity = String(
+                this.initialOpacity * (1 - turn((travel - 0.32) / 0.46)),
+            );
             if (travel >= 1) {
                 this.landed = true;
                 read(this.page);
@@ -244,29 +270,9 @@ export class Delivery {
 
         if (sheet && open > 0) {
             const outline = [back, ...far.edge, nose, ...near.edge.reverse()];
+            c.globalAlpha = flat;
             this.paper(outline, top, bottom);
-            // Follow the free edges of the flaps, even while they cover
-            // the sheet. Mirror the cut, never the printed text.
-            const scale = w / this.width;
-            const visible = [
-                back,
-                far.tail,
-                far.tip,
-                far.point,
-                nose,
-                near.point,
-                near.tip,
-                near.tail,
-            ];
-            const mask = visible.map(
-                ([x, y]) =>
-                    `calc(50% + ${(this.side * x) / scale}px) calc(50% + ${y / scale}px)`,
-            );
-            sheet.style.transform = `scale(${scale})`;
-            sheet.style.clipPath = `polygon(${mask.join(",")})`;
-            this.copy.style.opacity = String(
-                turn((open - 0.32) / (wingsFlat - 0.32)),
-            );
+            c.globalAlpha = 1;
         }
 
         // The narrow underside of the spine tucks under the nearer wing.

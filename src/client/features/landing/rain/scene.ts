@@ -118,8 +118,7 @@ export function mountScene(
         if (state.poster) {
             actions.uncover();
         }
-        stopDelivery();
-        delivery = new Delivery(root, copy, g, rain.lift(strip), y);
+        delivery = new Delivery(root, copy, g, rain.lift(strip), y, delivery);
     }
 
     function resize() {
@@ -346,6 +345,8 @@ export function mountScene(
     const observer = new ResizeObserver(resize);
     resize();
     observer.observe(root);
+    // Reveal the page immediately if keyboard focus reaches its controls.
+    copy.addEventListener("focusin", finishDelivery, { signal });
     portrait.addEventListener("change", resize, { signal });
     reader.addEventListener(
         "load",
