@@ -27,6 +27,7 @@ export class Delivery {
     private age = 0;
     private readonly duration: number;
     private readonly side: number;
+    private readonly launchAngle: number;
     private readonly span: number;
     private readonly launch: Point;
     private readonly target: Point;
@@ -53,6 +54,12 @@ export class Delivery {
         };
         this.span = clamp(82 * g.s, 58, 120);
         this.side = strip.x < this.target.x ? 1 : -1;
+        // Reflect the heading into the flight frame without adding a full
+        // turn when a left-first strip points up the page.
+        this.launchAngle = Math.atan2(
+            Math.sin(strip.angle),
+            this.side * Math.cos(strip.angle),
+        );
         // Gather at the point that was pressed. Leave room to turn inwards
         // before rotating a long strip at the very edge of the screen.
         const margin = this.span * 0.9;
@@ -163,7 +170,7 @@ export class Delivery {
         c.scale(side, 1);
         c.rotate(
             lerp(
-                side > 0 ? strip.angle : Math.PI - strip.angle,
+                this.launchAngle,
                 heading,
                 turn((this.age - 0.05) / (foldTime - 0.05)),
             ),

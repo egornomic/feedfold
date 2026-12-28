@@ -34,6 +34,7 @@ export type Strip = Point &
         edge: boolean;
         face: Map<string, Glyph>;
         peel: Peel | null;
+        direction: number;
         initialSize: number;
         speed: number;
         fall: number;
@@ -192,6 +193,7 @@ export class Rain {
                 curl: 0,
                 compression: 0,
                 peel: null,
+                direction: 1,
                 initialSize: size,
                 breeze: stillTilt,
                 tilt: edge ? 0 : stillTilt,
@@ -277,6 +279,7 @@ export class Rain {
 
     private reset(a: Strip, first: boolean) {
         a.peel = null;
+        a.direction = 1;
         a.cut = a.curl = a.compression = 0;
         a.fall = a.speed;
         if (!first && !this.sky.night) {
@@ -428,7 +431,10 @@ export class Rain {
             night: this.sky.night,
             type: a.line
                 .filter((p) => !p.space && a.y - p.offset > top - a.size)
-                .map((p) => ({ glyph: p.glyph, x: a.y - p.offset - y })),
+                .map((p) => ({
+                    glyph: p.glyph,
+                    x: a.direction * (a.y - p.offset - y),
+                })),
         };
         this.hover = null;
         this.reset(a, false);
@@ -449,7 +455,8 @@ export class Rain {
             a.story = this.unread[this.sequence++ % this.unread.length] ?? 0;
             // Hold the breeze at release so it can't reverse the last
             // few degrees of rotation as the line meets the cloth.
-            a.breeze = breeze;
+            a.direction = source.direction;
+            a.breeze = breeze * a.direction;
             a.peel = new Peel(source);
         }
         const { x, R, s, floor } = this.g;
@@ -511,7 +518,7 @@ export class Rain {
                 tip.glyph,
                 a.size,
                 slope,
-                Math.PI / 2,
+                (a.direction * Math.PI) / 2,
                 a.tilt,
             );
             const contact = a.end + tip.offset - depth / (1 - slope * a.tilt);
@@ -544,7 +551,7 @@ export class Rain {
             const p = bend(a, a.y - a.end - offset);
             const x = a.x + a.tilt * p.x - p.y;
             const y = a.end + p.x;
-            const angle = Math.PI / 2 + p.angle;
+            const angle = (a.direction * Math.PI) / 2 + p.angle;
             const slope = a.edge ? 0 : roof.slope(x, a.size);
             const surface = a.edge ? a.end : roof.surface(x);
             const bottom = space
@@ -607,7 +614,7 @@ export class Rain {
             a.peel?.pose(x, a.tilt, this.g.w) ?? {
                 x,
                 y,
-                angle: Math.PI / 2,
+                angle: (a.direction * Math.PI) / 2,
                 tilt: a.tilt,
                 lift: 1,
             }
@@ -629,9 +636,12 @@ export class Rain {
         c.rotate(pose.angle);
         const height = a.size * 1.14;
         if (active) {
+            c.save();
+            c.scale(a.direction, a.direction);
             c.fillStyle = highlightedPaper(night);
             c.globalAlpha = opacity;
             backing(c, a, lead - a.length, lead - a.cut, height);
+            c.restore();
         }
         const alpha = lerp(printOpacity, a.opacity, pose.lift);
         c.globalAlpha = opacity * (active ? 1 : alpha * (night ? 0.81 : 1));
@@ -639,11 +649,18 @@ export class Rain {
             if (!piece.space && (a.peel || a.y - piece.offset > -a.size)) {
                 const along = lead - piece.offset;
                 if (!a.curl || along < -a.size * bendLength) {
-                    stamp(c, piece.glyph, pigment, a.size, along, 0);
+                    stamp(
+                        c,
+                        piece.glyph,
+                        pigment,
+                        a.size,
+                        a.direction * along,
+                        0,
+                    );
                 } else {
                     const p = bend(a, along);
                     c.save();
-                    c.translate(p.x, p.y);
+                    c.translate(a.direction * p.x, a.direction * p.y);
                     c.rotate(p.angle);
                     stamp(c, piece.glyph, pigment, a.size, 0, 0);
                     c.restore();

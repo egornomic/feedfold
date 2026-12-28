@@ -26,12 +26,14 @@ export class Peel {
     }
 
     advance(dt: number, end: number, speed: number) {
-        const { sheet, x, y, radius, release, headline } = this.source;
+        const { sheet, x, y, radius, direction, release, headline } =
+            this.source;
         const { length, size } = headline;
         if (!this.flight) {
-            // Gravity turns the rigid line about its first letter. A longer
+            // Gravity turns the rigid line about its pinned letter. A longer
             // line has more inertia. The torque fades as it turns upright.
-            this.spin += (24 * size * Math.cos(this.angle) * dt) / length;
+            this.spin +=
+                (direction * 24 * size * Math.cos(this.angle) * dt) / length;
             this.angle += this.spin * dt;
             const pin = position(sheet, x, y);
             const cx = pin.x + radius * Math.cos(this.angle);
@@ -40,7 +42,7 @@ export class Peel {
             this.vy = (cy - this.y) / dt;
             this.x = cx;
             this.y = cy;
-            if (this.angle - sheet.angle >= release) {
+            if (direction * (this.angle - sheet.angle) >= release) {
                 this.flight = { y: cy, angle: this.angle, time: 0 };
             }
             return false;
@@ -59,7 +61,7 @@ export class Peel {
 
         // Start at the angular speed of the falling end. Spread the
         // remaining turn over the descent, right up to contact.
-        const turn = Math.PI / 2 - flight.angle;
+        const turn = (direction * Math.PI) / 2 - flight.angle;
         const rotation = this.spin * flight.time;
         const fraction = rotation / (rotation + turn * (1 - this.travel));
         this.angle = flight.angle + turn * fraction;
@@ -67,7 +69,7 @@ export class Peel {
     }
 
     pose(target: number, tilt: number, width: number) {
-        const { sheet, release, headline } = this.source;
+        const { sheet, direction, release, headline } = this.source;
         const angle = this.angle;
         const lean = tilt * ease(this.travel);
         const across = Math.cos(angle) + lean * Math.sin(angle);
@@ -81,7 +83,7 @@ export class Peel {
             y: this.y,
             angle,
             tilt: lean,
-            lift: clamp((angle - sheet.angle) / release),
+            lift: clamp((direction * (angle - sheet.angle)) / release),
         };
     }
 }

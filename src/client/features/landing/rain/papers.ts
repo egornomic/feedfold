@@ -10,6 +10,7 @@ import { interruptions } from "./edition";
 import { type Headline, stamp, type Typecase, typeset } from "./typecase";
 
 export const printOpacity = 0.86;
+const randomDirection = () => (Math.random() < 0.5 ? -1 : 1);
 type Print = Point & { headline: Headline; whole: boolean };
 type Sheet = Point & {
     angle: number;
@@ -86,6 +87,7 @@ export class Papers {
     private readonly unprinted: string[] = [];
     private readonly groups: string[] = [];
     private next = 0.24;
+    private direction = randomDirection();
     private nextLetter = 0;
     private previous = -Infinity;
 
@@ -277,6 +279,7 @@ export class Papers {
             return null;
         }
         const { s } = this.g;
+        const { direction } = this;
         for (const sheet of this.sheets) {
             if (Math.abs(sheet.x - home) > sheet.width) {
                 continue;
@@ -287,7 +290,11 @@ export class Papers {
                 }
                 const { length, size, line } = p.headline;
                 const origin = position(sheet, p.x, p.y);
-                const radius = (line[0]?.offset ?? length) - length / 2;
+                const anchor = direction > 0 ? line[0] : line.at(-1);
+                if (!anchor) {
+                    continue;
+                }
+                const radius = anchor.offset - length / 2;
                 const pin = position(sheet, p.x - radius, p.y);
                 const drop = pin.x + sheet.speed;
                 const edge = origin.x + sheet.speed;
@@ -310,6 +317,15 @@ export class Papers {
                 }
                 this.erase(sheet, p.x, p.y, length, size);
                 sheet.phrases.splice(i, 1);
+                // Measure offsets from the falling end so the first letter
+                // to touch the cloth is always the last one in the array.
+                if (direction < 0) {
+                    line.reverse();
+                    for (const piece of line) {
+                        piece.offset = length - piece.offset;
+                    }
+                }
+                this.direction = randomDirection();
                 this.previous = origin.x;
                 this.next =
                     (0.45 + this.rand() * 0.63) * Math.min(1.7, this.interval);
@@ -318,6 +334,7 @@ export class Papers {
                     x: p.x - radius,
                     y: p.y,
                     radius,
+                    direction,
                     headline: p.headline,
                     release: 0.32 + this.rand() * 0.56,
                 };
