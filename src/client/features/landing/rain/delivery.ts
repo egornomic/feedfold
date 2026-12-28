@@ -20,6 +20,7 @@ const gatherTime = 0.16;
 const foldTime = 0.24;
 const unfoldTime = 0.7;
 const settleTime = 0.16;
+const spineFlat = 0.32;
 const wingsFlat = 0.54;
 const turn = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(t));
 
@@ -143,6 +144,7 @@ export class Delivery {
     private readonly side: number;
     private readonly launchAngle: number;
     private readonly span: number;
+    private readonly arrivalSpan: number;
     private readonly launch: Point;
     private readonly target: Point;
     private readonly canvas = document.createElement("canvas");
@@ -183,6 +185,7 @@ export class Delivery {
             y: box.top - scene.top + box.height / 2,
         };
         this.span = clamp(82 * g.s, 58, 120);
+        this.arrivalSpan = Math.min(this.width * 1.4, this.span * 4);
         this.side = strip.x < this.target.x ? 1 : -1;
         // Reflect the heading into the flight frame without adding a full
         // turn when a left-first strip points up the page.
@@ -205,16 +208,20 @@ export class Delivery {
             this.launch.x - this.target.x,
             this.launch.y - this.target.y,
         );
-        this.duration = 0.55 + clamp(distance / g.s / 3800, 0, 0.26);
+        this.duration = 0.75 + clamp(distance / g.s / 3800, 0, 0.26);
         // Only this piece of paper needs to fly over the reader and the cover.
-        const side = Math.ceil(Math.max(strip.length + 36, this.span * 1.6));
-        this.c = this.resize(side, side);
+        this.c = this.resize(strip.length, strip.length);
         this.canvas.ariaHidden = "true";
         copy.style.pointerEvents = "none";
         root.append(this.canvas);
     }
 
-    private resize(w: number, h: number) {
+    private resize(width: number, height: number) {
+        // A banking wing can reach past the edges of the flat article.
+        // Keep room for it and the shadow on both drawing surfaces.
+        const extent = this.arrivalSpan * 1.1;
+        const w = Math.max(width, extent) + 48;
+        const h = Math.max(height, extent) + 48;
         this.canvas.style.width = `${w}px`;
         this.canvas.style.height = `${h}px`;
         return context(this.canvas, w, h, this.g.dpr);
@@ -257,6 +264,7 @@ export class Delivery {
         }
         const flight = this.age - launchDelay;
         const travel = flight / this.duration;
+        const approach = turn((travel - 0.32) / 0.4);
         const arrival = flight - this.duration;
         if (arrival >= unfoldTime && this.height) {
             // Only the shadows lift away from the printed page.
@@ -266,7 +274,7 @@ export class Delivery {
         }
         if (!this.landed) {
             this.copy.style.opacity = String(
-                this.initialOpacity * (1 - turn((travel - 0.32) / 0.46)),
+                this.initialOpacity * (1 - approach),
             );
             if (travel >= 1) {
                 this.landed = true;
@@ -279,7 +287,7 @@ export class Delivery {
             // Resize only on the frame that paints the new surface. Resizing
             // when React commits would clear the plane for a frame.
             this.height = print.height;
-            this.resize(this.width * 2 + 48, this.height * 2 + 48);
+            this.resize(this.width * 2, this.height * 2);
             this.copy.before(print.ink);
         }
         const { width, height } = this.canvas;
@@ -287,15 +295,18 @@ export class Delivery {
         c.save();
         c.translate(width / this.g.dpr / 2, height / this.g.dpr / 2);
         const progress = turn(travel);
-        this.fly(progress);
-        this.fold(open, Math.sin(progress * Math.PI * 2));
+        const level = turn(
+            (arrival + settleTime) / (settleTime + unfoldTime * spineFlat),
+        );
+        const tilt = approach * (1 - level);
+        this.fly(progress, approach, tilt);
+        this.fold(open, progress, tilt);
         c.restore();
         return false;
     }
 
-    // A cubic arc lifts the nose clear of the type and flattens out at
-    // the page. Steer along the tangent, including on right-to-left trips.
-    private fly(t: number) {
+    // Let sideways travel slow to a stop as the nose turns toward us.
+    private fly(t: number, approach: number, tilt: number) {
         const { strip, launch, target, side, span, c } = this;
         const u = 1 - t;
         const dx = (target.x - launch.x) * side;
@@ -305,37 +316,48 @@ export class Delivery {
         const gather = turn(this.age / gatherTime);
         const x =
             lerp(strip.x, launch.x, gather) +
-            side * (dx * t * t * (3 - 2 * t) + 3 * reach * u * t * (u - t));
+            side * (dx * t * t * (3 - 2 * t) + 3 * reach * u * u * t);
         const y =
             lerp(strip.y, launch.y, gather) +
             dy * t * t * (3 - 2 * t) -
             3 * rise * t * u * u;
         const heading = Math.atan2(
             2 * dy * t * u - rise * u * (1 - 3 * t),
-            2 * dx * t * u + reach * (1 - 6 * t * u),
+            2 * dx * t * u + reach * u * (1 - 3 * t),
         );
-        this.canvas.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+        // Turn nose-first toward the reader, then level the whole sheet
+        // (including its printed faces) as the wings begin to open.
+        const pitch = dy < 0 ? -tilt : tilt;
+        const pose = `perspective(${this.arrivalSpan * 2.5}px) rotateX(${67.5 * pitch}deg) rotateZ(${90 * side * pitch}deg)`;
+        this.canvas.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) ${pose}`;
+        if (this.print) {
+            this.print.ink.style.transform = `translateY(-50%) ${pose}`;
+        }
         c.transform(1, 0, strip.tilt * (1 - gather), 1, 0, 0);
         c.scale(side, 1);
-        c.rotate(
-            lerp(
-                this.launchAngle,
-                heading,
-                turn((this.age - 0.05) / (foldTime - 0.05)),
-            ),
+        const angle = lerp(
+            this.launchAngle,
+            heading,
+            turn((this.age - 0.05) / (foldTime - 0.05)),
         );
+        c.rotate(angle * (1 - approach));
     }
 
-    private fold(open: number, bank: number) {
-        const { c, strip, span, print } = this;
+    private fold(open: number, progress: number, tilt: number) {
+        const { c, strip, print } = this;
+        // Project the plane at its current distance. Draw at that size so
+        // the creases and type stay sharp all the way to the reader.
+        const scale = 1 / lerp(1, this.span / this.arrivalSpan, progress);
+        const span = this.span * scale;
+        const bank = Math.sin(progress * Math.PI * 2);
         const narrow = lerp(strip.length, span, turn(this.age / gatherTime));
         const spread = turn(open / wingsFlat);
-        const flat = turn(open / 0.32);
+        const flat = turn(open / spineFlat);
         const w = lerp(narrow / 2, this.width, spread);
         const depth = turn(this.age / foldTime);
-        const h = lerp(strip.size * 0.57, span * 0.34, depth);
+        const h = lerp(strip.size * 0.57, span * lerp(0.34, 0.46, tilt), depth);
         const ridge = w * (-1 + 0.52 * depth);
-        const keel = h * 0.7 * depth * (1 - flat);
+        const keel = h * lerp(0.7, 0.1, tilt) * depth * (1 - flat);
         const top = lerp(
             h * (1 + depth * (0.18 + bank * 0.22)),
             this.height,
@@ -352,7 +374,7 @@ export class Delivery {
         const near = wing(
             w,
             bottom,
-            [ridge + w * 0.33 * depth, keel * 0.33],
+            [ridge + w * 0.33 * depth * (1 - tilt), keel * 0.33],
             flat,
             open - 0.08,
         );
@@ -403,7 +425,8 @@ export class Delivery {
         if (flat < 1) {
             // Keep the original ink, even where an end is still in the cloud.
             const slope = Math.atan2(top * depth, 2 * w);
-            const size = strip.size * (1 - 0.52 * depth);
+            const typeScale = (1 - 0.52 * depth) * scale;
+            const size = strip.size * typeScale;
             c.save();
             c.beginPath();
             c.moveTo(-w, -top);
@@ -422,7 +445,7 @@ export class Delivery {
                     glyph,
                     strip.night ? 0 : 1,
                     size,
-                    w + x * (1 - 0.52 * depth),
+                    w + x * typeScale,
                     0,
                 );
             }
