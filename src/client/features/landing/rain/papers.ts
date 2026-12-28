@@ -15,6 +15,8 @@ import {
 } from "./typecase";
 
 export const printOpacity = 0.86;
+// Loose print keeps part of the sheet's sideways speed as it falls.
+export const windCarry = 0.18;
 const margin = 20; // Room for the torn fibres and shadow.
 const randomDirection = () => (Math.random() < 0.5 ? -1 : 1);
 type Print = Point & { headline: Headline; whole: boolean };
@@ -487,12 +489,15 @@ export class Papers {
                 }
                 const radius = anchor.offset - length / 2;
                 const pin = position(sheet, p.x - radius, p.y);
-                const drop = pin.x + sheet.speed;
-                const edge = origin.x + sheet.speed;
+                // Allow for the swing around a left-hand pin as well as
+                // the wind, so the line needn't double back to land.
+                const downwind =
+                    origin.x + sheet.speed * 0.8 - Math.max(0, radius) * 0.6;
                 if (
-                    Math.abs(drop - home) > 32 * s ||
-                    edge < length / 2 ||
-                    edge > this.g.w - length / 2 ||
+                    home > downwind ||
+                    home < downwind - 28 * s ||
+                    downwind < length / 2 ||
+                    downwind > this.g.w - length / 2 ||
                     (Math.abs(this.previous - origin.x) <
                         length * 0.5 + 43 * s &&
                         this.next > -0.34) ||

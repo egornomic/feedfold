@@ -16,6 +16,7 @@ import {
     Papers,
     type PrintLayer,
     printOpacity,
+    windCarry,
 } from "./papers";
 import { Peel } from "./peel";
 import type { Poster } from "./poster";
@@ -474,7 +475,7 @@ export class Rain {
             // Hold the breeze at release so it can't reverse the last
             // few degrees of rotation as the line meets the cloth.
             a.direction = source.direction;
-            a.breeze = breeze * a.direction;
+            a.breeze = breeze;
             a.peel = new Peel(source);
         }
         const { x, R, s, floor } = this.g;
@@ -739,7 +740,8 @@ export class Rain {
             // spin as the letter pulls away and carry it into the landing.
             const free = clamp(a.age * 1.65);
             const spin = a.spin * free;
-            const vx = lerp(a.vx, lean * a.speed * 0.5, a.age);
+            const carry = a.layer ? a.vx * windCarry : 0;
+            const vx = lerp(a.vx, carry + lean * a.speed * 0.5, a.age);
             const vy = a.speed * free;
             a.angle += spin * dt;
             a.y += vy * dt;

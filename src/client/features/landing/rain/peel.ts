@@ -1,5 +1,5 @@
 import { clamp, lerp } from "./drawing";
-import { position, type Source } from "./papers";
+import { position, type Source, windCarry } from "./papers";
 
 const ease = (t: number) => t * t * (3 - 2 * t);
 
@@ -52,7 +52,7 @@ export class Peel {
         // while gravity brings the line towards its terminal speed.
         const flight = this.flight;
         flight.time += dt;
-        this.vx *= Math.exp(-3.5 * dt);
+        this.vx = lerp(sheet.speed * windCarry, this.vx, Math.exp(-3.5 * dt));
         this.vy += (speed * 1.65 - this.vy) * (1 - Math.exp(-2.8 * dt));
         this.x += this.vx * dt;
         this.y += this.vy * dt;
