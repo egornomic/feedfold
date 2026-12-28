@@ -123,6 +123,25 @@ function katexFonts(): Plugin {
     };
 }
 
+const coreFont = "ibm-plex-sans-latin-wght-normal-core.woff2";
+
+// Give Vite the source file so the preload, stylesheet and offline cache
+// share one fingerprinted URL. Static legal pages keep the public URL.
+function bundleCoreFont(): Plugin {
+    const resolveFont = (source: string) =>
+        source.replace(`/legal/${coreFont}`, `/public/legal/${coreFont}`);
+    return {
+        name: "feedfold-core-font",
+        apply: "build",
+        enforce: "pre",
+        transformIndexHtml: { order: "pre", handler: resolveFont },
+        transform: {
+            filter: { id: /\/fonts\/plex\.css$/ },
+            handler: resolveFont,
+        },
+    };
+}
+
 function readerPwa(): Plugin {
     const manifest = {
         id: appBaseUrl,
@@ -201,35 +220,57 @@ function readerPwa(): Plugin {
             // Only install the initial screen. The worker caches lazy screens
             // as they are opened, including their shared scripts and styles.
             const assets = new Set<string>();
-            function include(path: string) {
+            const cover = new Set<string>();
+            function include(path: string, files: Set<string>) {
                 const chunk = bundle[path];
-                if (assets.has(path) || chunk?.type !== "chunk") {
+                if (files.has(path) || chunk?.type !== "chunk") {
                     return;
                 }
-                assets.add(path);
+                files.add(path);
                 for (const css of chunk.viteMetadata?.importedCss ?? []) {
-                    assets.add(css);
+                    files.add(css);
                 }
                 for (const dependency of chunk.imports) {
-                    include(dependency);
+                    include(dependency, files);
                 }
             }
             for (const chunk of Object.values(bundle)) {
-                if (chunk.type === "chunk" && chunk.isEntry) {
-                    include(chunk.fileName);
+                if (chunk.type === "chunk") {
+                    if (chunk.isEntry) {
+                        include(chunk.fileName, assets);
+                    } else if (chunk.name === "rain-edition") {
+                        include(chunk.fileName, cover);
+                    }
+                } else if (chunk.names.includes(coreFont)) {
+                    assets.add(chunk.fileName);
                 }
+            }
+            // Only the signed-out homepage needs these hints. Keep the cover
+            // out of the reader's initial download and offline installation.
+            if (!demoMode) {
+                const links = [];
+                for (const path of cover) {
+                    if (assets.has(path)) {
+                        continue;
+                    }
+                    const rel = path.endsWith(".css")
+                        ? 'rel="preload" as="style"'
+                        : 'rel="modulepreload"';
+                    links.push(`<link ${rel} crossorigin href="/${path}">`);
+                }
+                await writeFile(
+                    join(dir, ".landing-preloads"),
+                    links.join("\n"),
+                );
             }
             const entries: { url: string; revision: string | null }[] =
                 Array.from(assets, (path) => ({
                     url: appBaseUrl + path,
                     revision: null,
                 }));
-            for await (const path of glob(
-                ["index.html", "icons/*.png", "legal/*-core.woff2"],
-                {
-                    cwd: dir,
-                },
-            )) {
+            for await (const path of glob(["index.html", "icons/*.png"], {
+                cwd: dir,
+            })) {
                 const revision = createHash("sha256")
                     .update(await readFile(join(dir, path)))
                     .digest("hex");
@@ -288,6 +329,7 @@ export default defineConfig(({ command, mode }) => ({
         },
         katexFonts(),
         react(),
+        mode !== "desktop" && bundleCoreFont(),
         mode !== "desktop" && readerPwa(),
         socialMetadataPlugin(),
     ],

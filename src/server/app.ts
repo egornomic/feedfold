@@ -324,18 +324,33 @@ export async function createApp(
         ]
             .filter(Boolean)
             .join("\n");
+        const preloadsPath = join(staticDir, ".landing-preloads");
+        const coverHead = [
+            '<meta name="feedfold-signed-out" content="true">',
+            existsSync(preloadsPath) && (await readFile(preloadsPath, "utf8")),
+        ]
+            .filter(Boolean)
+            .join("\n");
+        const sessionPreload =
+            '<link rel="preload" href="/api/auth/session" as="fetch" crossorigin>';
         const sendHomepage = async (reply: FastifyReply) => {
+            // The worker saves /index.html for all routes and accounts. Only
+            // a direct visit to / can start on the cover without a session check.
+            let head = sessionPreload;
+            if (reply.request.routeOptions.url === "/") {
+                reply.header("Vary", "Cookie");
+                if (!sessionToken(reply.request.headers.cookie)) {
+                    head = coverHead;
+                }
+            }
             const homepageHtml = await readFile(homepagePath, "utf8");
-            const homepage = metadata
-                ? homepageHtml.replace("</head>", `${metadata}\n</head>`)
-                : homepageHtml;
+            const homepage = homepageHtml.replace(
+                "</head>",
+                `${head}\n${metadata}\n</head>`,
+            );
             return reply
                 .type("text/html; charset=utf-8")
                 .header("Cache-Control", "no-cache")
-                .header(
-                    "Link",
-                    "</api/auth/session>; rel=preload; as=fetch; crossorigin=anonymous",
-                )
                 .header("Content-Length", Buffer.byteLength(homepage))
                 .send(reply.request.method === "HEAD" ? undefined : homepage);
         };

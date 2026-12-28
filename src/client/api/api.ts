@@ -11,7 +11,12 @@ import {
     readerApi,
 } from "./api-client.js";
 import { ApiError, appUrl } from "./api-contract.js";
-import { createBrowserRequest, readerTabId } from "./browser-api.js";
+import {
+    createBrowserRequest,
+    forgetStartupAccount,
+    readerTabId,
+    STARTUP_ACCOUNT,
+} from "./browser-api.js";
 import { httpRequest } from "./http-request.js";
 
 export type {
@@ -27,7 +32,6 @@ export {
     errorMessage,
 } from "./api-contract.js";
 
-const STARTUP_ACCOUNT = "feedfold-startup-account";
 const browserRequest = createBrowserRequest(httpRequest);
 
 let sessionVersion: string | undefined;
@@ -61,7 +65,7 @@ export const api = createApiClient({
     ): Promise<ApiOutput<K>> {
         if (!isDesktopApp()) {
             if (operation === "logout" || operation === "deleteAccount") {
-                localStorage.removeItem(STARTUP_ACCOUNT);
+                forgetStartupAccount();
             }
             try {
                 const result = await browserRequest<K>(
@@ -84,7 +88,7 @@ export const api = createApiClient({
                     error instanceof ApiError &&
                     error.status === 401
                 ) {
-                    localStorage.removeItem(STARTUP_ACCOUNT);
+                    forgetStartupAccount();
                 }
                 throw error;
             }

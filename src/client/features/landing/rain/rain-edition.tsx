@@ -38,7 +38,7 @@ import {
     turnPage,
 } from "./edition";
 import { PocketEdition } from "./pocket";
-import readerArt from "./reader.webp";
+import { ReaderArt } from "./reader-art";
 import "../homepage.css";
 import { mountScene, type SceneState } from "./scene";
 
@@ -620,14 +620,7 @@ export default function RainEdition({
                     aria-expanded={reading}
                     onClick={() => turn(reading ? "close" : "next")}
                 >
-                    <img
-                        alt=""
-                        src={readerArt}
-                        width="1024"
-                        height="1536"
-                        draggable={false}
-                        fetchPriority="high"
-                    />
+                    <ReaderArt />
                 </button>
                 <button
                     type="button"

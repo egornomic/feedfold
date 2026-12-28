@@ -24,6 +24,16 @@ type HttpRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 export const READER_TAB_HEADER = "X-Feedfold-Reader";
 export const readerTabId = Math.random().toString(36).slice(2);
 
+export const STARTUP_ACCOUNT = "feedfold-startup-account";
+
+export function forgetStartupAccount() {
+    try {
+        localStorage.removeItem(STARTUP_ACCOUNT);
+    } catch {
+        // Browsers that block cookies can also deny access to local storage.
+    }
+}
+
 export function createBrowserRequest(
     httpRequest: HttpRequest,
     accountId: string | null = null,

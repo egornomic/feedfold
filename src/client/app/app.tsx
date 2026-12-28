@@ -16,6 +16,7 @@ import {
     errorMessage,
 } from "../api/api";
 import type { readerApi } from "../api/api-client";
+import { forgetStartupAccount } from "../api/browser-api";
 import {
     articlePagesQuery,
     articleQuery,
@@ -112,7 +113,12 @@ const sessionQuery = queryOptions({
 // Start the session and reader requests before React mounts.
 export function startSession() {
     const client = createQueryClient();
-    void client.prefetchQuery(sessionQuery);
+    if (document.head.querySelector('meta[name="feedfold-signed-out"]')) {
+        forgetStartupAccount();
+        client.setQueryData(sessionQuery.queryKey, null);
+    } else {
+        void client.prefetchQuery(sessionQuery);
+    }
     return client;
 }
 

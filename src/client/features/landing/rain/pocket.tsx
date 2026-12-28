@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import { BrandLogo } from "../../../ui/brand";
 import { type Edition, pocketPages, stories } from "./edition";
 import etchings from "./press.svg";
-import reader from "./reader.webp";
+import { ReaderArt } from "./reader-art";
 import "./pocket.css";
 
 type EtchingName =
@@ -84,7 +84,7 @@ export function PocketEdition({
                             <br />
                             Edition
                         </strong>
-                        <img alt="" src={reader} width="1024" height="1536" />
+                        <ReaderArt />
                     </div>
                     <div className="series">
                         Six features &nbsp; / &nbsp; Nº 01

@@ -117,9 +117,13 @@ async function deploy(release: Release) {
   await cp(join(directory, release), deployed, { recursive: true });
 }
 
-async function openPage(user: "reader" | "visitor", release: Release = "current") {
+async function openPage(
+  user: "reader" | "visitor",
+  release: Release = "current",
+  serviceWorkers: "allow" | "block" = "allow",
+) {
   await deploy(release);
-  const context = await browser.newContext({ baseURL: origin });
+  const context = await browser.newContext({ baseURL: origin, serviceWorkers });
   onTestFinished(() => context.close());
   context.setDefaultTimeout(5000);
   if (user === "reader") {
@@ -290,14 +294,17 @@ describe("release recovery against the current API", () => {
   it("downloads and caches the reader only after the visitor signs in", async () => {
     const { context, page } = await openPage("visitor");
     const downloads = new Set<string>();
+    let sessionChecks = 0;
     context.on("request", (request) => {
       const path = new URL(request.url()).pathname;
+      if (path === "/api/auth/session") sessionChecks++;
       if (readerAsset.test(path)) downloads.add(path);
     });
     await page.goto("/");
     await controlled(page);
     await page.getByRole("list", { name: "What feedfold does" }).waitFor();
     await noFurtherReloads(page);
+    expect(sessionChecks).toBe(0);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Sign in" });
     await dialog.getByLabel("Username").fill(accountDetails.username);
@@ -308,6 +315,26 @@ describe("release recovery against the current API", () => {
     await expectReader(page);
     expect(downloads.size).toBeGreaterThan(0);
     await expectCachedReader(page);
+    await page.goto("/");
+    await expectReader(page);
+    expect(sessionChecks).toBeGreaterThan(0);
+  });
+
+  it("stops requesting reader data after a visit without the session cookie", async () => {
+    const { context, page } = await openPage("reader", "current", "block");
+    await page.goto("/");
+    await expectReader(page);
+    await context.clearCookies();
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/articles" || path === "/api/rules") requests.push(path);
+    });
+    await page.goto("/");
+    await page.getByRole("list", { name: "What feedfold does" }).waitFor();
+    await page.goto("/articles/saved");
+    await page.getByLabel("Username").waitFor();
+    expect(requests).toEqual([]);
   });
 
   it("keeps the invitation when a visitor opens it offline and retries after reconnecting", async () => {
