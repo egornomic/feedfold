@@ -37,6 +37,7 @@ export function Homepage({
         screenQuery("rain-edition", () => import("./rain/rain-edition")),
     );
     const Cover = edition.isError ? SignInOnly : edition.data?.default;
+    const Icon = pending ? LoaderCircle : ArrowRight;
     const signInRef = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => {
         if (Cover && !blocked && interactionMotionIsInstant()) {
@@ -66,15 +67,11 @@ export function Homepage({
                 }}
             >
                 Sign in
-                {pending ? (
-                    <LoaderCircle
-                        className="spin"
-                        size={18}
-                        aria-hidden="true"
-                    />
-                ) : (
-                    <ArrowRight size={20} aria-hidden="true" />
-                )}
+                <Icon
+                    className={pending ? "spin" : undefined}
+                    size={pending ? 18 : 20}
+                    aria-hidden="true"
+                />
             </button>
         </Cover>
     );

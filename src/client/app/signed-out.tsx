@@ -16,15 +16,14 @@ export function SignedOut({
     onboardingUser?: SessionUser | undefined;
 }) {
     // Direct links and resumed setup open the dialog without downloading the cover.
-    const [open, setOpen] = useState(
+    const [request, setRequest] = useState<"direct" | AnimationOrigin | null>(
         () =>
-            !!onboardingUser ||
-            window.location.pathname.replace(/\/$/, "") !==
-                appUrl("/").replace(/\/$/, ""),
+            onboardingUser ||
+            location.pathname.replace(/\/$/, "") !== appUrl("")
+                ? "direct"
+                : null,
     );
-    const [pending, setPending] = useState(open);
-    const [origin, setOrigin] = useState<AnimationOrigin>();
-
+    const [pending, setPending] = useState(!!request);
     const client = useQueryClient();
     const dialog = useQuery({
         ...screenQuery("account", () => {
@@ -33,43 +32,39 @@ export function SignedOut({
             }
             return import("./account-dialog");
         }),
-        enabled: open,
+        enabled: !!request,
         throwOnError: true,
     });
     const AccountDialog = dialog.data?.default;
     const onReady = useCallback((stage: "login" | "onboarding") => {
         setPending(false);
         if (stage === "onboarding") {
-            setOrigin(undefined);
+            setRequest("direct");
         }
     }, []);
     return (
         <>
-            {!open || origin ? (
+            {request !== "direct" ? (
                 <Homepage
-                    blocked={open}
+                    blocked={!!request}
                     pending={pending}
-                    onSignIn={(center) => {
-                        setOrigin(center);
-                        setPending(!open);
-                        setOpen(true);
+                    onSignIn={(origin) => {
+                        setPending(!request);
+                        setRequest(origin);
                     }}
                 />
             ) : pending ? (
                 <SessionLoading />
             ) : null}
-            {open && AccountDialog ? (
+            {request && AccountDialog && (
                 <AccountDialog
-                    origin={origin}
+                    origin={request === "direct" ? undefined : request}
                     onAuthenticated={onAuthenticated}
                     initialOnboardingUser={onboardingUser}
-                    onDismiss={() => {
-                        setOpen(false);
-                        setPending(false);
-                    }}
+                    onDismiss={() => setRequest(null)}
                     onReady={onReady}
                 />
-            ) : null}
+            )}
         </>
     );
 }
