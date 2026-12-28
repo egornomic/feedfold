@@ -1,5 +1,4 @@
 import {
-    clamp,
     type Drawing,
     type Geometry,
     layer,
@@ -7,15 +6,25 @@ import {
     randomStream,
 } from "./drawing";
 import { interruptions } from "./edition";
-import { type Headline, stamp, type Typecase, typeset } from "./typecase";
+import {
+    type Headline,
+    padding,
+    stamp,
+    type Typecase,
+    typeset,
+} from "./typecase";
 
 export const printOpacity = 0.86;
+const margin = 20; // Room for the torn fibres and shadow.
 const randomDirection = () => (Math.random() < 0.5 ? -1 : 1);
 type Print = Point & { headline: Headline; whole: boolean };
+type Edge = { top: number; bottom: number };
+type Wind = { depth: number; spacing: number };
 type Sheet = Point & {
     angle: number;
     speed: number;
-    dip: number;
+    wind: Wind;
+    cut: Edge[];
     width: number;
     height: number;
     paper: HTMLCanvasElement;
@@ -23,66 +32,145 @@ type Sheet = Point & {
     phrases: Print[];
 };
 
-// The lower edge is the origin for the paper and its print.
+// The print can run at a slight angle across the cut paper.
 export function position(sheet: Sheet, x: number, y: number) {
     const cos = Math.cos(sheet.angle),
         sin = Math.sin(sheet.angle);
     return { x: sheet.x + x * cos - y * sin, y: sheet.y + x * sin + y * cos };
 }
 
-// Cut the fibres and shade the sheet once, before it enters the sky.
+// Tear a skewed clipping along the grain. A corner can lose a sliver or
+// a whole wedge. Subdivide each tear down to individual paper fibres.
+function clipping(
+    width: number,
+    height: number,
+    angle: number,
+    rand: () => number,
+) {
+    const cut: Edge[] = [];
+    const path = new Path2D();
+    const tilt = Math.tan(angle) * width;
+    function corner(x: number, y: number) {
+        return {
+            x: x * width,
+            y: y * (height - Math.abs(tilt)) + x * tilt - Math.min(0, tilt),
+        };
+    }
+    const inset = () => rand() ** 3 * 0.24;
+    const start = corner(0, 0.28 + rand() * 0.44);
+    let from = start;
+    let lowest = start.y;
+    path.moveTo(start.x, start.y);
+    function tear(to: Point) {
+        const dx = to.x - from.x,
+            dy = to.y - from.y;
+        const length = Math.hypot(dx, dy);
+        if (length > 1) {
+            const across = 0.37 + rand() * 0.26;
+            const offset =
+                (rand() - 0.5) *
+                Math.min(
+                    0.52,
+                    1.05 / Math.sqrt(length),
+                    (height * 0.12) / length,
+                );
+            tear({
+                x: from.x + dx * across - dy * offset,
+                y: from.y + dy * across + dx * offset,
+            });
+            tear(to);
+            return;
+        }
+        // Keep the edge by column for both loose letters and whole phrases.
+        const x = Math.round(to.x);
+        cut[x] ??= { top: to.y, bottom: to.y };
+        const edge = cut[x];
+        edge.top = Math.min(edge.top, to.y);
+        edge.bottom = Math.max(edge.bottom, to.y);
+        const fibreX = to.x + rand() - 0.5;
+        const fibreY = to.y + rand() * 1.6 - 0.8;
+        path.lineTo(fibreX, fibreY);
+        lowest = Math.max(lowest, fibreY);
+        from = to;
+    }
+    tear(corner(inset(), rand() ** 2 * 0.16));
+    tear(corner(1 - inset(), rand() ** 2 * 0.16));
+    tear(corner(1, 0.28 + rand() * 0.44));
+    tear(corner(1 - inset(), 1 - rand() ** 3 * 0.32));
+    const split = 0.3 + rand() * 0.4;
+    tear(corner(split + 0.02, 1 - rand() ** 3 * 0.35));
+    tear(corner(split - 0.02, 1 - rand() ** 3 * 0.35));
+    tear(corner(inset(), 1 - rand() ** 3 * 0.32));
+    tear(start);
+    path.closePath();
+    return { cut, path, lowest };
+}
+
 function stock(
     width: number,
     height: number,
     scale: number,
-    rand: () => number,
+    depth: number,
+    path: Path2D,
 ) {
-    const c = layer(width + 40, height + 40, scale);
-    c.translate(20, 20);
-    const path = new Path2D();
-    path.moveTo(0, 0);
-    path.lineTo(width, 0);
-    const edge = (
-        at: (t: number, roughness: number) => void,
-        steps: number,
-    ) => {
-        let grain = 0;
-        for (let i = 0; i <= steps; i++) {
-            grain = grain * 0.94 + rand() * 1.4 - 0.7;
-            at(i / steps, grain + rand() * 1.3);
-        }
+    const surface = () => {
+        const c = layer(width + margin * 2, height + margin * 2, scale);
+        c.translate(margin, margin);
+        return c;
     };
-    edge((t, d) => path.lineTo(width + d, t * height), Math.ceil(height * 2));
-    edge(
-        (t, d) => path.lineTo((1 - t) * width, height + d),
-        Math.ceil(width * 2),
-    );
-    edge((t, d) => path.lineTo(d, (1 - t) * height), Math.ceil(height * 2));
-    path.closePath();
+    const c = surface();
     c.save();
-    c.shadowColor = "#1c160ecc";
+    c.shadowColor = depth === 1 ? "#1c160e99" : "#1c160e59";
     c.shadowBlur = 7 * scale;
     c.shadowOffsetY = 3 * scale;
     c.fillStyle = "#fff9e6";
     c.fill(path);
     c.restore();
-    c.clip(path);
-    const wash = c.createLinearGradient(0, 0, width, height);
-    wash.addColorStop(0, "#dbd4bd");
-    wash.addColorStop(0.55, rand() < 0.5 ? "#eee6ce" : "#d6ceba");
-    wash.addColorStop(1, "#f5eedb");
+    const wash = c.createLinearGradient(0, 0, 0, height);
+    wash.addColorStop(0, "#fff9e6");
+    wash.addColorStop(0.55, depth === 1 ? "#f5eedb" : "#dddccc");
+    wash.addColorStop(1, depth === 0 ? "#c4c6b7" : "#ddd4bd");
     c.fillStyle = wash;
-    c.fillRect(-6, 0, width + 12, height + 6);
-    c.lineWidth = 2.3;
+    c.fill(path);
+    c.lineJoin = "round";
+    c.lineWidth = 1.2;
     c.strokeStyle = "#fff9e7ce";
     c.stroke(path);
-    return c.canvas;
+    return { paper: c.canvas, ink: surface() };
+}
+
+// The full run of type must lie inside its own torn edges and outside
+// the edges of every sheet in front of it.
+function clearOfEdge(
+    sheet: Sheet,
+    origin: Point,
+    width: number,
+    size: number,
+    paper = sheet,
+) {
+    const start = origin.x - paper.x + paper.width / 2;
+    const center = origin.y - paper.y + paper.height;
+    const slope = Math.tan(sheet.angle);
+    const half = size / 2 + 0.6;
+    for (let dx = -width / 2; dx <= width / 2; dx++) {
+        const edge = paper.cut[Math.round(start + dx)];
+        const at = center + slope * dx;
+        if (paper === sheet) {
+            if (!edge || at - half < edge.top || at + half > edge.bottom) {
+                return false;
+            }
+        } else if (edge && at + half > edge.top && at - half < edge.bottom) {
+            return false;
+        }
+    }
+    return true;
 }
 
 export class Papers {
     private readonly rand = randomStream(1545);
+    private readonly sky = randomStream(4990);
+    private readonly grain = randomStream(1219);
     private readonly sheets: Sheet[] = [];
-    private readonly spacing: number;
     private readonly interval: number;
     private readonly unprinted: string[] = [];
     private readonly groups: string[] = [];
@@ -95,18 +183,17 @@ export class Papers {
         private readonly g: Geometry,
         private readonly type: Typecase,
     ) {
-        this.spacing = Math.min(g.w * 0.45, Math.max(156, 205 * g.s));
+        const unit = Math.min(g.w * 0.26, Math.max(156, 205 * g.s));
         this.interval = Math.max(0.9, (1280 * g.s) / g.w);
-        for (const side of [-1, 1]) {
-            for (
-                let d = this.spacing * 0.25;
-                d < g.x + this.spacing * 1.6;
-                d += this.spacing
-            ) {
-                this.add(side, d);
+        // Distant scraps cross the sky more slowly than the ones in front.
+        for (const depth of [0, 0.5, 1]) {
+            const spacing = unit * (2.12 + depth * 1.1);
+            const start = spacing * (depth === 1 ? 0.28 : -0.32);
+            const wind = { depth, spacing };
+            for (let x = start; x < g.w + spacing / 2 + margin; x += spacing) {
+                this.sheets.push(this.make(x, wind));
             }
         }
-        this.move(0);
     }
 
     // Deal a new order every time we exhaust the copy. Keep a long
@@ -131,19 +218,66 @@ export class Papers {
         return this.groups.shift() ?? "";
     }
 
-    private add(side: number, distance: number) {
-        const { s, dpr, top, x } = this.g;
+    private make(x: number, wind: Wind): Sheet {
+        const { w, s, dpr, top } = this.g;
+        const { depth, spacing } = wind;
         const rand = this.rand;
-        const width = this.spacing * (1.12 + rand() * 0.22);
-        const height = top + this.spacing * 0.22;
-        const ink = layer(width, height, dpr);
+        const scale =
+            (w < 450 ? 0.31 : 0.19) + 0.17 * depth + this.sky() * 0.43;
+        const width = Math.round(spacing * scale);
+        const speed =
+            -Math.max(26 * s, w / 38) * (0.26 + 0.47 * depth + 0.42 * scale);
+        const limit = top - 44 * s;
+        const reach = Math.min(
+            limit,
+            top * (0.27 + depth * 0.32 + this.sky() * 0.2),
+        );
+        const height = Math.min(
+            width * 0.86,
+            reach * (0.86 + this.sky() * 1.12),
+        );
+        const angle =
+            (this.sky() - 0.5) * Math.min(0.42, (height * 0.82) / width);
+        const { cut, path, lowest } = clipping(
+            width,
+            height,
+            angle,
+            this.grain,
+        );
+        // Keep even the longest torn tip clear of the perched bird.
+        const y = Math.min(reach, limit + height - lowest);
+        const { paper, ink } = stock(width, height, dpr, depth, path);
         const phrases: Print[] = [];
-        const size = Math.max(8.5, (9.5 + rand() * 3.2) * s);
-        const group = Math.floor((top * 1.25) / size);
-        ink.globalAlpha = printOpacity;
-        for (let y = height - 6 - size / 2; y > 0; y -= size * 1.09) {
-            let left = 6;
-            while (left < width - 6) {
+        const sheet = {
+            x,
+            y,
+            angle,
+            wind,
+            speed,
+            width,
+            height,
+            ink,
+            phrases,
+            paper,
+            cut,
+        };
+        const size = Math.max(
+            6 + depth * 0.75,
+            (8 + depth * 2 + rand() * 1.5) * Math.min(s, top / 100),
+        );
+        const group = Math.floor(Math.min(top - y, height * 0.9) / size);
+        const trim = ink.getTransform();
+        ink.translate(width / 2, height);
+        ink.rotate(angle);
+        ink.globalAlpha = printOpacity * (0.56 + depth * 0.44);
+        const overhang = (Math.abs(Math.tan(angle)) * width) / 2;
+        for (
+            let y = size / 2 - overhang;
+            y > -height - overhang;
+            y -= size * 1.09
+        ) {
+            let left = -width / 2;
+            while (left < width / 2) {
                 const face = this.type.face(rand() < 0.35, rand() < 0.82);
                 const headline = typeset(this.nextText(group), face, size);
                 const origin = left + headline.length / 2;
@@ -163,66 +297,72 @@ export class Papers {
                 // A whole line can leave from the lower rows without
                 // crossing too much print. Elsewhere, let single letters go.
                 phrases.push({
-                    x: origin - width / 2,
-                    y: y - height,
+                    x: origin,
+                    y,
                     headline,
                     whole:
-                        left + headline.length < width - 4 &&
                         rand() > 0.2 &&
                         headline.line.length > 1 &&
-                        height - y <= size * 4,
+                        -y <= size * 4 + overhang &&
+                        clearOfEdge(
+                            sheet,
+                            position(sheet, origin, y),
+                            headline.length - 2 * padding,
+                            size,
+                        ),
                 });
                 left += headline.length;
             }
         }
-        this.sheets.push({
-            x: x + side * distance,
-            y: -height,
-            speed: side * Math.max(18 * s, this.g.w / 50),
-            angle: side * (rand() * 0.36 - 0.09),
-            dip: (rand() - 0.52) * 0.18 * top,
-            width,
-            height,
-            ink,
-            phrases,
-            paper: stock(width, height, dpr, rand),
-        });
+        ink.save();
+        ink.setTransform(trim);
+        ink.globalAlpha = 1;
+        // Trim the printed layer once, instead of clipping each glyph.
+        ink.globalCompositeOperation = "destination-in";
+        ink.fill(path);
+        ink.globalCompositeOperation = "destination-out";
+        ink.lineJoin = "round";
+        ink.lineWidth = Math.min(4, 4 * s);
+        ink.stroke(path);
+        ink.restore();
+        return sheet;
     }
 
     bottom(x: number) {
         let bottom = 0;
         for (const sheet of this.sheets) {
-            const dx = x - sheet.x;
-            if (Math.abs(dx) < sheet.width / 2) {
-                bottom = Math.max(bottom, sheet.y + Math.tan(sheet.angle) * dx);
+            const edge = sheet.cut[Math.round(x - sheet.x + sheet.width / 2)];
+            if (edge) {
+                bottom = Math.max(bottom, sheet.y - sheet.height + edge.bottom);
             }
         }
         return bottom + 4;
     }
 
-    private edge(distance: number) {
-        const { w, top } = this.g;
-        const wave = Math.sin((Math.PI * Math.max(0, distance)) / w);
-        const rise = clamp(0.65 - distance / this.spacing);
-        return top * (0.255 + 0.415 * wave ** 2 - 0.8 * rise);
-    }
-
     move(dt: number, held?: Source) {
         this.next -= dt;
         this.nextLetter -= dt;
-        const { x: middle } = this.g;
         for (let i = this.sheets.length - 1; i >= 0; i--) {
             const sheet = this.sheets[i];
             // Keep the preview under the pointer while one end is pinned.
-            if (!sheet || sheet.speed === held?.sheet.speed) {
+            if (!sheet || sheet === held?.sheet) {
                 continue;
             }
             sheet.x += sheet.speed * dt;
-            const side = Math.sign(sheet.speed);
-            const d = (sheet.x - middle) * side;
-            sheet.y = this.edge(d) + sheet.dip;
-            if (d > middle + this.spacing * 0.85) {
-                this.add(side, d - (this.spacing * this.sheets.length) / 2);
+            const { wind } = sheet;
+            // The trailing sheet sets the next gap. New paper is already in
+            // its layer, shadow and all, before it crosses the right edge.
+            if (
+                wind !== this.sheets[i + 1]?.wind &&
+                sheet.x + wind.spacing / 2 < this.g.w + margin
+            ) {
+                this.sheets.splice(
+                    i + 1,
+                    0,
+                    this.make(sheet.x + wind.spacing, wind),
+                );
+            }
+            if (sheet.x + sheet.width / 2 < -margin) {
                 this.sheets.splice(i, 1);
             }
         }
@@ -243,14 +383,9 @@ export class Papers {
             if (!other || other === sheet) {
                 break;
             }
-            const dx = origin.x - other.x,
-                dy = origin.y - other.y;
-            const cos = Math.cos(other.angle),
-                sin = Math.sin(other.angle);
             if (
-                Math.abs(dx * cos + dy * sin) < other.width / 2 + half &&
-                dy * cos - dx * sin <
-                    size / 2 + Math.abs(sheet.angle - other.angle) * half
+                Math.abs(origin.x - other.x) <= other.width / 2 + half &&
+                !clearOfEdge(sheet, origin, width, size, other)
             ) {
                 return false;
             }
@@ -266,12 +401,7 @@ export class Papers {
         width: number,
         size: number,
     ) {
-        sheet.ink.clearRect(
-            x + (sheet.width - width) / 2,
-            y + sheet.height - size * 0.54,
-            width,
-            size * 1.08,
-        );
+        sheet.ink.clearRect(x - width / 2, y - size * 0.54, width, size * 1.08);
     }
 
     take(home: number, end: number) {
@@ -379,7 +509,7 @@ export class Papers {
                 const width = size * piece.glyph.advance;
                 const origin = position(sheet, x, p.y);
                 if (
-                    Math.abs(x) + width / 2 > sheet.width / 2 - 2 ||
+                    !clearOfEdge(sheet, origin, width, size) ||
                     !this.visible(sheet, origin, width, size)
                 ) {
                     continue;
@@ -401,14 +531,12 @@ export class Papers {
     draw(c: Drawing) {
         c.globalAlpha = 1;
         for (const p of this.sheets) {
-            const { width, height } = p;
-            c.save();
-            c.translate(p.x, p.y);
-            c.rotate(p.angle);
-            c.translate(-width / 2, -height);
-            c.drawImage(p.paper, -20, -20, width + 40, height + 40);
-            c.drawImage(p.ink.canvas, 0, 0, width, height);
-            c.restore();
+            const x = p.x - p.width / 2 - margin,
+                y = p.y - p.height - margin;
+            const w = p.width + margin * 2,
+                h = p.height + margin * 2;
+            c.drawImage(p.paper, x, y, w, h);
+            c.drawImage(p.ink.canvas, x, y, w, h);
         }
     }
 }
