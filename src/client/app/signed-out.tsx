@@ -19,7 +19,7 @@ export function SignedOut({
     const [request, setRequest] = useState<"direct" | AnimationOrigin | null>(
         () =>
             onboardingUser ||
-            location.pathname.replace(/\/$/, "") !== appUrl("")
+            window.location.pathname.replace(/\/$/, "") !== appUrl("")
                 ? "direct"
                 : null,
     );
