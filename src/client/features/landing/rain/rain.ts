@@ -11,7 +11,12 @@ import {
 } from "./drawing";
 import { interruptions, stories } from "./edition";
 import { Letters } from "./letters";
-import { Papers, printOpacity } from "./papers";
+import {
+    type InkFilter,
+    Papers,
+    type PrintLayer,
+    printOpacity,
+} from "./papers";
 import { Peel } from "./peel";
 import type { Poster } from "./poster";
 import {
@@ -30,12 +35,14 @@ const stillTilt = -0.108;
 const randomSpin = () =>
     (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 2.2);
 const highlightedPaper = (night: boolean) => (night ? "#ffd36a" : blue);
+const allInk = () => true;
 
 export type Strip = Point &
     Headline & {
         home: number;
         edge: boolean;
         face: Map<string, Glyph>;
+        layer: PrintLayer | null;
         peel: Peel | null;
         direction: number;
         initialSize: number;
@@ -136,6 +143,7 @@ export class Rain {
     private readonly sideSpan: number;
     private readonly papers: Papers;
     private readonly dust: (Point & {
+        layer: PrintLayer | null;
         size: number;
         speed: number;
         glyph: Glyph;
@@ -196,6 +204,7 @@ export class Rain {
                 fall: 0,
                 curl: 0,
                 compression: 0,
+                layer: null,
                 peel: null,
                 direction: 1,
                 initialSize: size,
@@ -249,6 +258,7 @@ export class Rain {
                 continue;
             }
             this.dust.push({
+                layer: null,
                 x: px,
                 y: lerp(this.cloud(px), end, this.random()),
                 glyph,
@@ -283,6 +293,7 @@ export class Rain {
     }
 
     private reset(a: Strip, first: boolean) {
+        a.layer = null;
         a.peel = null;
         a.direction = 1;
         a.cut = a.curl = a.compression = 0;
@@ -379,11 +390,12 @@ export class Rain {
     }
 
     find(x: number, y: number) {
+        const visible = this.sky.night ? allInk : this.papers.visibleAt(x, y);
         let best: Strip | null = null;
         let distance = this.g.portrait ? 19 : 15;
         for (let i = 0; i < this.count; i++) {
             const a = this.strips[i];
-            if (!a?.line.length) {
+            if (!a?.line.length || !visible(a.layer)) {
                 continue;
             }
             if (a.peel) {
@@ -457,6 +469,7 @@ export class Rain {
                 return;
             }
             Object.assign(a, source.headline);
+            a.layer = source.sheet.layer;
             a.story = this.unread[this.sequence++ % this.unread.length] ?? 0;
             // Hold the breeze at release so it can't reverse the last
             // few degrees of rotation as the line meets the cloth.
@@ -648,7 +661,11 @@ export class Rain {
             backing(c, a, lead - a.length, lead - a.cut, height);
             c.restore();
         }
-        const alpha = lerp(printOpacity, a.opacity, pose.lift);
+        const alpha = lerp(
+            a.layer?.opacity ?? printOpacity,
+            a.opacity,
+            pose.lift,
+        );
         c.globalAlpha = opacity * (active ? 1 : alpha * (night ? 0.81 : 1));
         for (const piece of a.line) {
             if (!piece.space && (a.peel || a.y - piece.offset > -a.size)) {
@@ -753,26 +770,27 @@ export class Rain {
                 }
                 a.x = this.random() * w;
                 a.y = -this.random() * 120 * s;
+                a.layer = null;
                 a.spin = randomSpin();
             }
         }
     }
 
-    paint(opacity: number) {
+    private drawInk(opacity: number, includes: InkFilter) {
         const { c, sky } = this;
-        c.save();
-        c.clip(sky.wetArea);
-        if (!sky.night) {
-            this.papers.draw(c);
-        }
         const count = this.dustCount;
         for (let i = 0; i < count; i++) {
             const a = this.dust[i];
-            if (!a || a.y < 0) {
+            if (!a || a.y < 0 || !includes(a.layer)) {
                 continue;
             }
             c.globalAlpha =
-                opacity * lerp(printOpacity, this.dustOpacity(a.size), a.age);
+                opacity *
+                lerp(
+                    a.layer?.opacity ?? printOpacity,
+                    this.dustOpacity(a.size),
+                    a.age,
+                );
             c.save();
             c.translate(a.x, a.y);
             c.rotate(a.angle);
@@ -781,9 +799,20 @@ export class Rain {
         }
         for (let i = 0; i < this.count; i++) {
             const a = this.strips[i];
-            if (a) {
+            if (a && includes(a.layer)) {
                 this.drawStrip(a, a === this.hover, opacity);
             }
+        }
+    }
+
+    paint(opacity: number) {
+        const { c, sky } = this;
+        c.save();
+        c.clip(sky.wetArea);
+        if (sky.night) {
+            this.drawInk(opacity, allInk);
+        } else {
+            this.papers.draw(c, (includes) => this.drawInk(opacity, includes));
         }
         c.restore();
     }

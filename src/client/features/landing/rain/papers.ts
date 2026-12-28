@@ -20,10 +20,14 @@ const randomDirection = () => (Math.random() < 0.5 ? -1 : 1);
 type Print = Point & { headline: Headline; whole: boolean };
 type Edge = { top: number; bottom: number };
 type Wind = { depth: number; spacing: number };
+// Falling type keeps its place in the stack even after the sheet leaves.
+export type PrintLayer = { depth: number; order: number; opacity: number };
+export type InkFilter = (layer: PrintLayer | null) => boolean;
 type Sheet = Point & {
     angle: number;
     speed: number;
     wind: Wind;
+    layer: PrintLayer;
     cut: Edge[];
     width: number;
     height: number;
@@ -31,6 +35,22 @@ type Sheet = Point & {
     ink: Drawing;
     phrases: Print[];
 };
+
+function behind(a: PrintLayer | null, b: PrintLayer) {
+    return (
+        !a || a.depth < b.depth || (a.depth === b.depth && a.order < b.order)
+    );
+}
+
+// Released ink is in front of its own paper and behind every nearer one.
+function between(back?: PrintLayer, front?: PrintLayer): InkFilter {
+    return (layer) =>
+        (!back || !behind(layer, back)) && (!front || behind(layer, front));
+}
+
+function edgeAt(sheet: Sheet, x: number) {
+    return sheet.cut[Math.round(x - sheet.x + sheet.width / 2)];
+}
 
 // The print can run at a slight angle across the cut paper.
 export function position(sheet: Sheet, x: number, y: number) {
@@ -174,6 +194,7 @@ export class Papers {
     private readonly interval: number;
     private readonly unprinted: string[] = [];
     private readonly groups: string[] = [];
+    private order = 0;
     private next = 0.24;
     private direction = randomDirection();
     private nextLetter = 0;
@@ -248,11 +269,17 @@ export class Papers {
         const y = Math.min(reach, limit + height - lowest);
         const { paper, ink } = stock(width, height, dpr, depth, path);
         const phrases: Print[] = [];
+        const layer = {
+            depth,
+            order: this.order++,
+            opacity: printOpacity * (0.56 + depth * 0.44),
+        };
         const sheet = {
             x,
             y,
             angle,
             wind,
+            layer,
             speed,
             width,
             height,
@@ -269,7 +296,7 @@ export class Papers {
         const trim = ink.getTransform();
         ink.translate(width / 2, height);
         ink.rotate(angle);
-        ink.globalAlpha = printOpacity * (0.56 + depth * 0.44);
+        ink.globalAlpha = layer.opacity;
         const overhang = (Math.abs(Math.tan(angle)) * width) / 2;
         for (
             let y = size / 2 - overhang;
@@ -331,12 +358,21 @@ export class Papers {
     bottom(x: number) {
         let bottom = 0;
         for (const sheet of this.sheets) {
-            const edge = sheet.cut[Math.round(x - sheet.x + sheet.width / 2)];
+            const edge = edgeAt(sheet, x);
             if (edge) {
                 bottom = Math.max(bottom, sheet.y - sheet.height + edge.bottom);
             }
         }
         return bottom + 4;
+    }
+
+    visibleAt(x: number, y: number) {
+        const front = this.sheets.findLast((sheet) => {
+            const edge = edgeAt(sheet, x);
+            const at = y - sheet.y + sheet.height;
+            return edge && at >= edge.top && at <= edge.bottom;
+        });
+        return between(front?.layer);
     }
 
     move(dt: number, held?: Source) {
@@ -522,22 +558,27 @@ export class Papers {
                     size,
                     angle: sheet.angle,
                     vx: sheet.speed,
+                    layer: sheet.layer,
                 };
             }
         }
         return null;
     }
 
-    draw(c: Drawing) {
-        c.globalAlpha = 1;
+    draw(c: Drawing, drawInk: (includes: InkFilter) => void) {
+        let back: PrintLayer | undefined;
         for (const p of this.sheets) {
+            drawInk(between(back, p.layer));
+            c.globalAlpha = 1;
             const x = p.x - p.width / 2 - margin,
                 y = p.y - p.height - margin;
             const w = p.width + margin * 2,
                 h = p.height + margin * 2;
             c.drawImage(p.paper, x, y, w, h);
             c.drawImage(p.ink.canvas, x, y, w, h);
+            back = p.layer;
         }
+        drawInk(between(back));
     }
 }
 
