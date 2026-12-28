@@ -54,11 +54,24 @@ it("opens the caught story and keeps it first in print", async () => {
   const caught = await catchStory();
   await expect.element(heading, { timeout: 4000 }).toHaveTextContent(caught.feature);
   expect(demoLink.element().getAttribute("href")).toContain(`/${caught.demoPath}`);
-  await expect.element(article).toHaveTextContent(caught.text);
+  await expect.element(article.getByText(caught.text, { exact: true })).toBeVisible();
   await userEvent.keyboard("jz");
   await expect.element(print).toBeVisible();
   expect(printedPage(2)).toContain(caught.feature);
   expect(printedPage(2)).toContain(caught.text);
+});
+
+it("lets a phone reader finish the edition by tapping the same spot", async () => {
+  await page.viewport(390, 844);
+  await reader.click();
+  const next = button("Next article").element().getBoundingClientRect();
+  const x = next.left + next.width / 2;
+  const y = next.top + next.height / 2;
+  for (const story of stories) {
+    expect(heading.element().textContent).toBe(story.feature);
+    await userEvent.click(document.body, { position: { x, y } });
+  }
+  await expect.element(button("Read again")).toBeVisible();
 });
 
 it("keeps the current feature open when a second catch is canceled", async () => {
@@ -136,6 +149,8 @@ it("keeps sound and motion choices and the active story when printing on a phone
   await expect.element(button("Mute sound")).toBeVisible();
   await expect.element(button("Resume motion")).toBeVisible();
   await expect.element(heading).toHaveTextContent(caught.feature);
+  await userEvent.keyboard("{Escape}");
+  expect(document.activeElement).toBe(button("Show the printer’s notes").element());
   await button("Mute sound").click();
   await expect.element(button("Listen to the rain")).toBeVisible();
 });

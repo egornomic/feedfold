@@ -91,9 +91,15 @@ export function listenToGestures(
         const { g, rain, state } = current();
         const changed = rain.hover !== strip;
         rain.hover = strip;
+        if (changed) {
+            for (const animation of ribbon.getAnimations()) {
+                animation.cancel();
+            }
+        }
         if (!strip) {
             ribbon.hidden = true;
         } else {
+            const entering = ribbon.hidden;
             const left = x < g.x;
             ribbon.classList.toggle("from-right", !left);
             if (changed) {
@@ -108,7 +114,7 @@ export function listenToGestures(
             const pos = clamp(x - (left ? 6 : width - 6), 6, g.w - width - 6);
             const top = clamp(y - height / 2, 4 + rise, g.h - height - 4);
             ribbon.style.transform = `translate(${pos}px,${top}px) rotate(${left ? -angle : angle}rad)`;
-            if (changed && !drag && !state.paused) {
+            if (entering && !drag && !state.paused) {
                 const start = left ? "inset(0 100% 0 0)" : "inset(0 0 0 100%)";
                 ribbon.animate(
                     [{ clipPath: start }, { clipPath: "inset(0)" }],

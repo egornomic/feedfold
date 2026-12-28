@@ -15,6 +15,42 @@
 .pocket-proof::backdrop {
     background: #091311db;
 }
+@media screen {
+    :root:not([data-input-modality="keyboard"]) .pocket-proof {
+        &,
+        &::backdrop {
+            transition-property: opacity, transform, display, overlay;
+            transition-duration: var(--duration-fast);
+            transition-timing-function: var(--ease-out);
+            transition-behavior: allow-discrete;
+        }
+        &[open],
+        &[open]::backdrop {
+            transition-duration: 220ms;
+            @starting-style {
+                opacity: 0;
+            }
+        }
+        &:not([open]),
+        &:not([open])::backdrop {
+            pointer-events: none;
+            opacity: 0;
+        }
+        &:not([open]) {
+            transform: var(--proof-start, none);
+        }
+        @starting-style {
+            &[open] {
+                transform: var(--proof-start, none);
+            }
+        }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .homepage[data-paused="false"] .pocket-proof {
+            --proof-start: scale(0.98);
+        }
+    }
+}
 .pocket-book {
     container-type: size;
     width: 100%;
@@ -40,6 +76,12 @@
 .pocket-proof .binding button:focus-visible {
     outline-offset: -2px;
     outline-color: var(--bg);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pocket-proof .binding button:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.25em;
+    }
 }
 .pocket-proof .binding span {
     opacity: 0.79;
@@ -93,7 +135,8 @@
     font: normal 1.475cqw / 1.25 var(--font-reading);
     margin: 0.91cqw 0 0;
     letter-spacing: -0.01em;
-    text-wrap: pretty;
+    /* At preview size Safari's pretty wrapping crowds out the etching. */
+    text-wrap: wrap;
 }
 .pocket-book .leaf .tail {
     font: italic 1.24cqw / 1 var(--font-reading);

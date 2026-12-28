@@ -29,7 +29,6 @@ export function annotations(
     q: Point,
     alpha: number,
     { page, finished }: Edition,
-    night: boolean,
 ) {
     const { w, x, R, rim, top, book, floor, portrait, s } = g;
     const scale = portrait ? 0.83 : clamp(s, 0.84, 1.35);
@@ -99,11 +98,13 @@ export function annotations(
             true,
         );
         if (page === null) {
-            note("open", w * 0.42, book.y, book.x - 26, book.y, -0.11);
+            note("open", w * 0.45, book.y, book.x - 26, book.y, -0.11);
         }
-        note("pull", q.x - 22, q.y + 54, q.x - 2, q.y + 23, -1.24, night);
+        note("pull", q.x + 1, q.y + 58, q.x - 2, q.y + 23, -1.4);
         if (!finished) {
-            note("catch", w * 0.27, book.y + 38, w * 0.065, book.y + 16, -0.05);
+            // Leave room for both rows of controls on short phones.
+            const y = Math.min(book.y + 38, floor - 108);
+            note("catch", w * 0.27, y, w * 0.065, y - 22, -0.05);
         }
     } else {
         note(

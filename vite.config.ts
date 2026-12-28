@@ -327,6 +327,10 @@ export default defineConfig(({ command, mode }) => ({
                             test: /features\/(reader\/reader-data|feeds\/(feed-favicon|feed-source-options|folder-hierarchy|feed-format))\./,
                         },
                         {
+                            name: "swipe",
+                            test: "src/client/features/reader/interaction/article-swipe.ts",
+                        },
+                        {
                             name: "reader",
                             test: "src/client/app/app-shell.tsx",
                         },

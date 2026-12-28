@@ -1,4 +1,5 @@
 import { assert } from "../../../../shared/assert";
+import { interactionMotionIsInstant } from "../../../ui/motion";
 import { Birds } from "./birds";
 import { Umbrella } from "./canopy";
 import { launchPlane } from "./delivery";
@@ -80,6 +81,7 @@ export function mountScene(
         last = 0,
         next = 0,
         time = 0,
+        notesTarget = 0,
         notesAlpha = 0;
     const played = new Set<number>();
     let change: ReturnType<typeof reveal> | null = null;
@@ -176,12 +178,10 @@ export function mountScene(
         if (change?.(c, dt)) {
             change = null;
         }
-        const target = Number(state.notes && !state.poster);
-        notesAlpha = paused
-            ? target
-            : target + (notesAlpha - target) * Math.exp(-dt * 20);
+        notesAlpha =
+            notesTarget + (notesAlpha - notesTarget) * Math.exp(-dt * 20);
         if (notesAlpha > 0.01) {
-            annotations(c, g, umbrella.cordTip, notesAlpha, edition, night);
+            annotations(c, g, umbrella.cordTip, notesAlpha, edition);
         }
     }
 
@@ -248,6 +248,7 @@ export function mountScene(
     function update(value: SceneState) {
         const prev = state;
         state = value;
+        const instant = state.paused || interactionMotionIsInstant();
         const finished = state.edition.finished;
         if (prev.edition !== state.edition) {
             if (delivery && !delivery.receive(state.edition.page)) {
@@ -258,9 +259,7 @@ export function mountScene(
         }
         playback();
         if (prev.night !== state.night || finished !== prev.edition.finished) {
-            if (!state.paused) {
-                change = reveal(g, umbrella.cordTip, sky, art);
-            }
+            change = instant ? null : reveal(g, umbrella.cordTip, sky, art);
             poster.background(state.night, finished);
             if (prev.night && !state.night) {
                 rain.uncoverPapers();
@@ -278,11 +277,15 @@ export function mountScene(
             if (state.poster) {
                 stopDelivery();
             }
-            poster.set(state.poster, state.paused);
+            poster.set(state.poster, instant);
             score.note(state.poster ? 5 : 3, 0.38);
             if (!state.paused) {
                 score.note(state.poster ? 6 : 1, 0.26, 0.115);
             }
+        }
+        notesTarget = Number(state.notes && !state.poster);
+        if (instant) {
+            notesAlpha = notesTarget;
         }
         if (state.blocked || state.paused) {
             finishDelivery();

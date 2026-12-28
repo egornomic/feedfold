@@ -106,6 +106,7 @@
     top: var(--reader-y);
     width: var(--reader-width);
     aspect-ratio: 2 / 3;
+    transform-origin: 88% 100%;
 }
 .rain-reader img {
     display: block;
@@ -132,15 +133,11 @@
         0 48%,
         41% 39%
     );
-    transform: scale(0.92) rotate(-35deg);
+    transform: rotate(12deg);
     opacity: 0;
-    transition:
-        transform 240ms var(--ease-out),
-        opacity var(--duration-surface) ease;
 }
 .rain-reader:focus-visible::after {
     opacity: 1;
-    transform: rotate(12deg);
 }
 .rain-reader:focus-visible::before {
     content: "";
@@ -168,12 +165,20 @@
 .rain-print .rain-issue {
     position: absolute;
     inset: 0;
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
 }
 .rain-brand {
+    position: relative;
     display: flex;
     align-items: center;
     cursor: zoom-in;
     line-height: 1;
+}
+.rain-brand::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 22px) 0;
 }
 .rain-brand .brand-identity {
     color: inherit;
@@ -220,6 +225,7 @@
     font-weight: 580;
 }
 .rain-actions :is(a, button) {
+    position: relative;
     display: inline-flex;
     align-items: center;
     min-height: max(44px, 2.7em);
@@ -228,13 +234,8 @@
     text-underline-offset: 0.25em;
     text-decoration-thickness: 1px;
     white-space: nowrap;
-    transition:
-        color var(--duration-surface) ease,
-        background-color var(--duration-surface) ease,
-        transform var(--duration-fast) var(--ease-out);
 }
 .rain-actions > :first-child {
-    position: relative;
     overflow: hidden;
     padding-inline: 1.12em;
     background: var(--text);
@@ -251,7 +252,6 @@
     border-left: 0.9em solid #96aff1;
     border-bottom: 0.9em solid var(--bg);
     transform: translate(100%, 100%);
-    transition: transform 225ms var(--ease-out);
 }
 .rain-actions > :first-child:focus-visible::after {
     transform: none;
@@ -260,13 +260,13 @@
     width: 1.6em;
     height: 1.35em;
     stroke-width: 1.5;
-    transition: transform 240ms var(--ease-out);
-}
-.rain-actions > :first-child:active {
-    transform: scale(0.97);
 }
 .rain-actions a + button svg:not(.spin) {
     display: none;
+}
+.rain-actions a + button .spin {
+    position: absolute;
+    left: calc(100% + var(--space-4));
 }
 .homepage-sign-in[aria-busy="true"] {
     cursor: progress;
@@ -279,8 +279,7 @@
     left: var(--tools-x);
     display: flex;
     align-items: center;
-    gap: var(--space-24);
-    transition: opacity var(--duration-surface) var(--ease-out);
+    gap: var(--space-12);
 }
 .rain-foot[inert] {
     opacity: 0;
@@ -301,6 +300,9 @@
     display: flex;
     align-items: center;
 }
+.rain-controls {
+    min-width: calc(4 * 44px);
+}
 .rain-controls button,
 .rain-issue button {
     width: 44px;
@@ -318,6 +320,29 @@
 }
 .rain-controls button[aria-pressed="true"] {
     color: var(--accent);
+}
+.rain-controls button {
+    position: relative;
+}
+.rain-controls button::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: 100%;
+    width: max-content;
+    padding: var(--space-4) var(--space-8);
+    background: var(--text);
+    color: var(--bg);
+    border-radius: 2px;
+    font: 540 var(--type-meta) / 1.4 var(--font-ui);
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+}
+:root[data-input-modality="keyboard"]
+    .rain-controls
+    button:focus-visible::after {
+    visibility: visible;
+    opacity: 1;
 }
 
 .rain-issue {
@@ -352,7 +377,16 @@
     background: var(--accent);
 }
 .rain-sheet {
+    display: grid;
+    align-items: center;
     padding: 0.88em 0 1.1em;
+}
+.rain-sheet > div {
+    grid-area: 1 / 1;
+}
+.rain-sheet > [inert] {
+    visibility: hidden;
+    opacity: 0;
 }
 .rain-sheet h2 {
     font:
@@ -372,8 +406,16 @@
     font-size: max(14px, 0.82em);
     font-weight: 540;
 }
+.rain-issue footer a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+}
 .rain-pages {
     font-variant-numeric: tabular-nums;
+}
+.rain-pages button:last-child {
+    width: max(44px, 3em);
 }
 .rain-pages span {
     font-size: 0.92em;
@@ -381,9 +423,6 @@
     letter-spacing: -0.02em;
 }
 .rain-pages button:not(:has(svg)) {
-    width: auto;
-    min-width: 44px;
-    padding-inline: 5px;
     font-weight: 600;
     color: var(--accent);
 }
@@ -411,27 +450,26 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+    /* Share the initial delay so moving to an adjacent control is instant. */
+    :root:not([data-input-modality="keyboard"])
+    .rain-controls:has(button:hover) {
+        button::after {
+            opacity: 1;
+            transition: opacity var(--duration-tooltip) var(--ease-out) 350ms;
+        }
+        button:hover::after {
+            visibility: visible;
+        }
+    }
     .rain-reader:hover::after {
         opacity: 1;
-        transform: rotate(12deg);
     }
-    .rain-scene
-        :is(
-            .rain-brand,
-            .rain-controls button,
-            .rain-actions button,
-            .rain-issue button,
-            .rain-issue a,
-            .rain-foot a
-        ):hover {
+    :is(.rain-copy, .rain-foot) :is(a, button):hover {
         color: var(--accent);
     }
     .rain-actions > :first-child:hover {
         background: var(--accent);
         color: var(--bg);
-    }
-    .rain-actions > :first-child:hover svg {
-        transform: translateX(3px);
     }
     .rain-actions > :first-child:hover::after {
         transform: none;
@@ -483,6 +521,13 @@
     }
     .rain-foot .legal-links {
         margin-left: 10px;
+    }
+    .rain-controls button::after {
+        /* The second row holds the legal links. Keep the handwritten clues clear. */
+        top: 200%;
+    }
+    .rain-controls button:first-child::after {
+        left: 0;
     }
 }
 @media (max-width: 450px) and (max-height: 730px),
@@ -560,24 +605,57 @@
         touch-action: pan-y pinch-zoom;
     }
 }
-@media (prefers-reduced-motion: no-preference) {
-    :root:not([data-input-modality="keyboard"])
-        .rain-scene[data-paused="false"]
-        .rain-sheet
-        > div:not([data-printed]) {
-        animation: unfold-sheet 200ms var(--ease-out);
+:root .homepage {
+    :is(a, button) {
+        transition:
+            color var(--duration-fast) ease,
+            background-color var(--duration-fast) ease,
+            transform var(--duration-fast) var(--ease-out);
+    }
+    .rain-reader::after,
+    .rain-foot {
+        transition: opacity var(--duration-surface) var(--ease-out);
     }
 }
-@keyframes unfold-sheet {
-    from {
-        opacity: 0;
-        transform: translateX(10px);
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .rain-scene *,
-    .rain-scene ::after {
+:root[data-input-modality="keyboard"] .homepage {
+    *,
+    ::after {
         transition: none;
+    }
+}
+:root[data-input-modality="keyboard"] .homepage .spin,
+.homepage[data-paused="true"] .spin {
+    animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+    :root:not([data-input-modality="keyboard"]) .homepage[data-paused="false"] {
+        :is(a, button):active:not(:disabled, .rain-cord, .rain-back) {
+            opacity: 1;
+            transform: scale(0.97);
+        }
+        .rain-actions > :first-child::after,
+        .rain-actions > :first-child svg:not(.spin) {
+            transition: transform var(--duration-surface) var(--ease-out);
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .rain-reader::after {
+                transition:
+                    transform 220ms var(--ease-out),
+                    opacity var(--duration-fast) ease;
+            }
+            .rain-reader:not(:hover, :focus-visible)::after {
+                transform: scale(0.92) rotate(-35deg);
+            }
+            .rain-actions > :first-child:hover svg:not(.spin) {
+                transform: translateX(3px);
+            }
+        }
+        .rain-scene:not(:has(> .rain-flight)) .rain-sheet > div:not([inert]) {
+            transition: opacity var(--duration-fast) var(--ease-out);
+            @starting-style {
+                opacity: 0;
+            }
+        }
     }
 }
 @media (forced-colors: active) {

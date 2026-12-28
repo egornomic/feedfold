@@ -22,11 +22,11 @@ function Etching({ name }: { name: EtchingName }) {
 export function PocketEdition({
     dialog,
     edition,
-    onClose,
+    onOpenChange,
 }: {
     dialog: RefObject<HTMLDialogElement | null>;
     edition: Edition;
-    onClose: () => void;
+    onOpenChange: (open: boolean) => void;
 }) {
     const pages = pocketPages(edition);
     return (
@@ -34,7 +34,8 @@ export function PocketEdition({
             ref={dialog}
             className="pocket-proof"
             aria-label="Your pocket edition"
-            onClose={onClose}
+            closedby="any"
+            onBeforeToggle={(event) => onOpenChange(event.newState === "open")}
         >
             <div className="pocket-book">
                 {/* Imposition for one cut and three folds. Turn the top row upside down. */}

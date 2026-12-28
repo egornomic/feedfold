@@ -18,6 +18,7 @@ import { appUrl } from "../../../api/api-contract";
 import { BrandIdentity } from "../../../ui/brand";
 import { LegalLinks } from "../../../ui/legal-links";
 import { interactionMotionIsInstant } from "../../../ui/motion";
+import { articleSwipeDirection } from "../../reader/interaction/article-swipe";
 import {
     cover,
     type Edition,
@@ -59,7 +60,7 @@ function Newspaper({
     edition: Edition;
     turn: (action: PageAction) => void;
 }) {
-    const start = useRef<number | null>(null);
+    const start = useRef<PointerEvent | null>(null);
     const index = edition.page ?? 0;
     const story = stories[index];
     const last = !edition.unread.length;
@@ -74,22 +75,42 @@ function Newspaper({
             tabIndex={-1}
             className="rain-issue"
             onPointerDown={(e) => {
-                start.current =
-                    e.target instanceof Element && e.target.closest("button,a")
-                        ? null
-                        : e.clientX;
+                if (
+                    !e.isPrimary ||
+                    e.button !== 0 ||
+                    (e.target instanceof Element &&
+                        e.target.closest("button,a"))
+                ) {
+                    return;
+                }
+                start.current = e.nativeEvent;
+                e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerUp={(e) => {
+                const down = start.current;
                 if (
-                    start.current !== null &&
-                    Math.abs(start.current - e.clientX) > 45
+                    down?.pointerId !== e.pointerId ||
+                    !window.getSelection()?.isCollapsed
                 ) {
-                    turn(start.current > e.clientX ? "next" : "previous");
+                    return;
                 }
-                start.current = null;
+                const direction = articleSwipeDirection({
+                    startX: down.clientX,
+                    startY: down.clientY,
+                    endX: e.clientX,
+                    endY: e.clientY,
+                    horizontalVelocity:
+                        (e.clientX - down.clientX) /
+                        Math.max(1, e.timeStamp - down.timeStamp),
+                });
+                if (direction) {
+                    turn(direction);
+                }
             }}
-            onPointerCancel={() => {
-                start.current = null;
+            onLostPointerCapture={(e) => {
+                if (start.current?.pointerId === e.pointerId) {
+                    start.current = null;
+                }
             }}
         >
             <header>
@@ -113,10 +134,13 @@ function Newspaper({
                 ))}
             </div>
             <div className="rain-sheet" aria-live="polite" aria-atomic="true">
-                <div key={story.feature}>
-                    <h2>{story.feature}</h2>
-                    <p>{story.text}</p>
-                </div>
+                {/* All pages share one grid cell so the controls stay put as the text wraps. */}
+                {stories.map((item, i) => (
+                    <div key={item.feature} inert={i !== index}>
+                        <h2>{item.feature}</h2>
+                        <p>{item.text}</p>
+                    </div>
+                ))}
             </div>
             <footer>
                 {href ? <a href={href}>Open demo ↗</a> : <span>feedfold</span>}
@@ -129,12 +153,9 @@ function Newspaper({
                     >
                         <ArrowLeft aria-hidden="true" />
                     </button>
-                    {!last && (
-                        <span>
-                            {String(index + 1).padStart(2, "0")} /{" "}
-                            {stories.length}
-                        </span>
-                    )}
+                    <span>
+                        {String(index + 1).padStart(2, "0")} / {stories.length}
+                    </span>
                     <button
                         type="button"
                         aria-label={
@@ -163,9 +184,11 @@ export default function RainEdition({
     const reader = useRef<HTMLButtonElement>(null);
     const back = useRef<HTMLButtonElement>(null);
     const brand = useRef<HTMLButtonElement>(null);
+    const clues = useRef<HTMLButtonElement>(null);
+    const pocket = useRef<HTMLButtonElement>(null);
     const returnTo = useRef<HTMLElement | null>(null);
     const dialog = useRef<HTMLDialogElement>(null);
-    const [proof, setProof] = useState(false);
+    const [proofOpen, setProofOpen] = useState(false);
     const [paused, setPaused] = useState(reducedMotion.matches);
     const [night, setNight] = useState(false);
     const [sound, setSound] = useState(false);
@@ -180,7 +203,7 @@ export default function RainEdition({
         notes,
         paused,
         poster,
-        blocked: blocked || proof,
+        blocked: blocked || proofOpen,
     };
     const demoUrl = demoLink();
 
@@ -213,9 +236,8 @@ export default function RainEdition({
         }
         setEdition(next);
     }
-    function press() {
+    function showProof() {
         dialog.current?.showModal();
-        setProof(true);
     }
 
     const letters = useRef("");
@@ -249,9 +271,12 @@ export default function RainEdition({
             if (poster) {
                 illustration(false);
             }
+            if (document.activeElement === pocket.current) {
+                clues.current?.focus({ preventScroll: true });
+            }
             setNotes(!notes);
         } else if (k === "z") {
-            press();
+            showProof();
         } else if (k === "b") {
             scene.current?.sail();
         } else if (k === "escape" && page !== null) {
@@ -322,13 +347,8 @@ export default function RainEdition({
           ? "Close the blue newspaper"
           : "Open the reader’s blue newspaper";
     return (
-        <div className="homepage">
-            <main
-                className="rain-scene"
-                ref={root}
-                data-night={night}
-                data-paused={paused}
-            >
+        <div className="homepage" data-paused={paused}>
+            <main className="rain-scene" ref={root} data-night={night}>
                 <div aria-hidden="true">
                     <canvas className="rain-sky" />
                     <canvas className="rain-art" />
@@ -429,7 +449,7 @@ export default function RainEdition({
                     <div className="rain-controls">
                         <button
                             type="button"
-                            title={musicLabel}
+                            data-tooltip={`${musicLabel} (M)`}
                             aria-label={musicLabel}
                             aria-pressed={sound}
                             aria-keyshortcuts="m"
@@ -439,16 +459,17 @@ export default function RainEdition({
                         </button>
                         <button
                             type="button"
-                            title={motionLabel}
+                            data-tooltip={motionLabel}
                             aria-label={motionLabel}
                             onClick={() => setPaused(!paused)}
                         >
                             <MotionIcon aria-hidden="true" />
                         </button>
                         <button
+                            ref={clues}
                             className="rain-clues"
                             type="button"
-                            title="Printer’s notes (?)"
+                            data-tooltip="Printer’s notes (?)"
                             aria-label={`${notes ? "Hide" : "Show"} the printer’s notes`}
                             aria-pressed={notes}
                             aria-keyshortcuts="?"
@@ -458,11 +479,12 @@ export default function RainEdition({
                         </button>
                         {notes && (
                             <button
+                                ref={pocket}
                                 type="button"
-                                title="Fold a pocket edition (Z)"
+                                data-tooltip="Fold a pocket edition (Z)"
                                 aria-label="Fold a pocket edition"
                                 aria-keyshortcuts="z"
-                                onClick={press}
+                                onClick={showProof}
                             >
                                 <BookOpen aria-hidden="true" />
                             </button>
@@ -490,7 +512,7 @@ export default function RainEdition({
             <PocketEdition
                 dialog={dialog}
                 edition={edition}
-                onClose={() => setProof(false)}
+                onOpenChange={setProofOpen}
             />
         </div>
     );

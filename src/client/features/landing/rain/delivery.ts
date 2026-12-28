@@ -55,9 +55,12 @@ type Wing = ReturnType<typeof wing>;
 
 // Keep the browser's line breaks and glyphs on each face of the paper.
 function printSheet(sheet: HTMLElement, w: number, side: number) {
-    // Skip the normal page-turn animation, including on an interrupted fold.
-    sheet.querySelector(".rain-sheet > div")?.setAttribute("data-printed", "");
     const box = sheet.getBoundingClientRect();
+    // Keep the full paper height, but only print the visible story on the six folds.
+    const page = sheet.cloneNode(true) as HTMLElement;
+    for (const hidden of page.querySelectorAll("[inert]")) {
+        hidden.remove();
+    }
     const height = box.height / 2 + 14;
     const ink = document.createElement("div");
     ink.className = "rain-print";
@@ -83,11 +86,7 @@ function printSheet(sheet: HTMLElement, w: number, side: number) {
     }
 
     function panel(a: Vertex, b: Vertex) {
-        const face = document.createElement("div");
-        face.className = sheet.className;
-        for (const child of sheet.children) {
-            face.append(child.cloneNode(true));
-        }
+        const face = page.cloneNode(true) as HTMLElement;
         face.style.clipPath = clip([[w, 0], a, b]);
         const from = triangle(w, a, b).inverse();
         ink.append(face);
