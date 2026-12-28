@@ -220,6 +220,9 @@ export function listenToGestures(
                 wake(surface, p);
             }
         } else if (a.which === "sky") {
+            if (a.strip !== rain.hover) {
+                a.strip = null;
+            }
             if (a.strip) {
                 preview(a.strip, x, y);
             } else {

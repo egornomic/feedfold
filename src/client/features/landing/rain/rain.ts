@@ -153,6 +153,7 @@ export class Rain {
     private opening = 0;
     private sequence = 0;
     private outside = 0;
+    private visible = true;
     private unread: readonly number[];
     readonly letters: Letters;
     hover: Strip | null = null;
@@ -395,6 +396,9 @@ export class Rain {
     }
 
     find(x: number, y: number) {
+        if (!this.visible) {
+            return null;
+        }
         const visible = this.sky.night ? allInk : this.papers.visibleAt(x, y);
         let best: Strip | null = null;
         let distance = this.g.portrait ? 19 : 15;
@@ -787,6 +791,7 @@ export class Rain {
     }
 
     paint(opacity: number) {
+        this.visible = opacity > 0;
         const { c, sky } = this;
         c.save();
         c.clip(sky.wetArea);

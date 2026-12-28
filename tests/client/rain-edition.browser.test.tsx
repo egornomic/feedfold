@@ -25,10 +25,12 @@ beforeEach(async () => {
   return () => {
     root.unmount();
     host.remove();
+    delete document.documentElement.dataset.inputModality;
+    history.replaceState(history.state, "", location.pathname + location.search);
   };
 });
 
-async function catchStory() {
+async function previewStory() {
   const rain = document.querySelector<HTMLCanvasElement>(".rain-art");
   const ribbon = document.querySelector<HTMLElement>(".rain-ribbon");
   assert(rain && ribbon);
@@ -40,10 +42,15 @@ async function catchStory() {
     if (ribbon.hidden) continue;
     const caught = stories.find((story) => story.feature === ribbon.textContent);
     assert(caught, "The feature on the ribbon should identify a story in the edition");
-    await userEvent.click(rain, { position: { x, y } });
-    return caught;
+    return { rain, ribbon, position: { x, y }, caught };
   }
   throw new Error("No article could be caught");
+}
+
+async function catchStory() {
+  const { rain, position, caught } = await previewStory();
+  await userEvent.click(rain, { position });
+  return caught;
 }
 
 function printedPage(number: number) {
@@ -59,6 +66,54 @@ it("opens the caught story and keeps it first in print", async () => {
   await expect.element(print).toBeVisible();
   expect(printedPage(2)).toContain(caught.feature);
   expect(printedPage(2)).toContain(caught.text);
+});
+
+it("lets a visible cover control cancel a catch and perform its action", async () => {
+  const brand = document.querySelector<HTMLElement>(".rain-brand");
+  assert(brand);
+  const box = brand.getBoundingClientRect();
+  await catchStory();
+  // Click coordinates so the browser uses the visible target immediately.
+  await userEvent.click(document.body, {
+    position: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+  });
+  await expect.element(button("Show the landing page")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(reader).toBeVisible();
+  expect(document.querySelector("article")).toBeNull();
+});
+
+it("shows the focused control immediately when Tab interrupts the closing poster", async () => {
+  await reader.click();
+  await userEvent.keyboard("p");
+  await expect
+    .poll(() => document.querySelector("article")?.checkVisibility({ visibilityProperty: true }), {
+      timeout: 4000,
+    })
+    .toBe(false);
+  await button("Show the landing page").click();
+  // The full app records this on keydown. This component test mounts only the landing page.
+  document.documentElement.dataset.inputModality = "keyboard";
+  await userEvent.tab();
+  const close = button("Close paper").element();
+  expect(document.activeElement).toBe(close);
+  const box = close.getBoundingClientRect();
+  const target = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  expect(target?.closest("button")).toBe(close);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(reader).toBeVisible();
+});
+
+it("does not preview or catch rain while the flock leaves blank sky", async () => {
+  const { rain, ribbon, position } = await previewStory();
+  await userEvent.keyboard("fold");
+  await expect.poll(() => ribbon.hidden, { timeout: 4000 }).toBe(true);
+  await button("Pause motion").click();
+  await userEvent.hover(rain, { position });
+  expect(ribbon.hidden).toBe(true);
+  await userEvent.click(rain, { position });
+  await expect.element(reader).toBeVisible();
+  expect(document.querySelector("article")).toBeNull();
 });
 
 it("lets a phone reader finish the edition by tapping the same spot", async () => {

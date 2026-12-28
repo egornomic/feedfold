@@ -181,7 +181,6 @@ export function launchPlane(
     plane.className = "rain-flight";
     plane.inert = true;
     plane.append(canvas);
-    copy.style.pointerEvents = "none";
     root.append(plane);
 
     let age = 0;
@@ -238,6 +237,7 @@ export function launchPlane(
             copy.style.opacity = String(initialOpacity * (1 - fade));
             if (unfolding >= 0) {
                 opening = true;
+                copy.style.pointerEvents = "none";
                 read(strip.story);
             }
         }

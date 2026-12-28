@@ -160,6 +160,11 @@ export function mountScene(
             }
         }
         const opacity = birds.rainOpacity;
+        if (opacity === 0 && rain.hover) {
+            rain.hover = null;
+            ribbon.hidden = true;
+            art.style.cursor = "default";
+        }
         if (!edition.finished) {
             rain.paint(opacity);
         }
@@ -299,8 +304,36 @@ export function mountScene(
     const observer = new ResizeObserver(resize);
     resize();
     observer.observe(root);
+    copy.addEventListener(
+        "pointerdown",
+        (e) => {
+            if (
+                e.isPrimary &&
+                e.button === 0 &&
+                e.target instanceof Element &&
+                e.target.closest("button,a")
+            ) {
+                stopDelivery();
+            }
+        },
+        { signal },
+    );
     // Reveal the page immediately if keyboard focus reaches its controls.
-    copy.addEventListener("focusin", finishDelivery, { signal });
+    copy.addEventListener(
+        "focusin",
+        () => {
+            finishDelivery();
+            if (
+                !poster.active &&
+                poster.position > 0 &&
+                interactionMotionIsInstant()
+            ) {
+                poster.set(false, true);
+                draw();
+            }
+        },
+        { signal },
+    );
     portrait.addEventListener("change", resize, { signal });
     reader.addEventListener(
         "load",
