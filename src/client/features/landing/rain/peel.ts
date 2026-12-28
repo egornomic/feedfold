@@ -1,7 +1,5 @@
-import { clamp, lerp } from "./drawing";
+import { clamp, lerp, smoothstep } from "./drawing";
 import { position, type Source, windCarry } from "./papers";
-
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 export class Peel {
     private x: number;
@@ -71,7 +69,7 @@ export class Peel {
     pose(target: number, tilt: number, width: number) {
         const { sheet, direction, release, headline } = this.source;
         const angle = this.angle;
-        const lean = tilt * ease(this.travel);
+        const lean = tilt * smoothstep(this.travel);
         const across = Math.cos(angle) + lean * Math.sin(angle);
         const extent = (Math.abs(across) * headline.length) / 2;
         const drift = Math.max(
@@ -79,7 +77,11 @@ export class Peel {
             clamp((this.flight?.time ?? 0) / 1.5),
         );
         return {
-            x: clamp(lerp(this.x, target, ease(drift)), extent, width - extent),
+            x: clamp(
+                lerp(this.x, target, smoothstep(drift)),
+                extent,
+                width - extent,
+            ),
             y: this.y,
             angle,
             tilt: lean,

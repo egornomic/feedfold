@@ -164,51 +164,11 @@ export class Water {
         const light = night ? "#ffd781" : paper;
         const spot = night ? "#f68f33" : blue;
         oval(c, 0, 1.3, 25, 0.75, dark);
-        polygon(
-            c,
-            [
-                [-21, -3],
-                [0, -23],
-                [20, -3],
-            ],
-            dark,
-        );
-        polygon(
-            c,
-            [
-                [-18, -3],
-                [0, -22],
-                [0, -3],
-            ],
-            light,
-        );
-        polygon(
-            c,
-            [
-                [0, -22],
-                [18, -3],
-                [0, -3],
-            ],
-            spot,
-        );
-        polygon(
-            c,
-            [
-                [-31, -14],
-                [17, -2],
-                [-16, 0],
-            ],
-            dark,
-        );
-        polygon(
-            c,
-            [
-                [30, -15],
-                [16, 0],
-                [-16, 0],
-            ],
-            spot,
-        );
+        polygon(c, dark, [-21, -3], [0, -23], [20, -3]);
+        polygon(c, light, [-18, -3], [0, -22], [0, -3]);
+        polygon(c, spot, [0, -22], [18, -3], [0, -3]);
+        polygon(c, dark, [-31, -14], [17, -2], [-16, 0]);
+        polygon(c, spot, [30, -15], [16, 0], [-16, 0]);
         line(c, -13, -0.7, 30, -15, 0.82, light);
         for (let j = 1; j < 5; j++) {
             line(c, -16 + j * 1.8, -6 - j * 2.4, -3, -6 - j * 2.4, 0.75, dark);

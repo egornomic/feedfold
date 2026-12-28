@@ -1,6 +1,9 @@
+import wideSky from "./blue.webp";
+import tallSky from "./blue-tall.webp";
 import {
     clamp,
     type Drawing,
+    easeInOut,
     type Geometry,
     layer,
     lerp,
@@ -29,9 +32,9 @@ export class Poster {
     position = 0;
     edge = 0;
     horizon: number;
-    wetArea = new Path2D();
+    readonly wetArea: Path2D;
     night = false;
-    finished = false;
+    private finished = false;
     constructor(
         private readonly g: Geometry,
         private readonly sky: Drawing,
@@ -41,6 +44,7 @@ export class Poster {
     ) {
         const { x, R, rim, floor, s, h } = g;
         this.horizon = floor;
+        this.wetArea = rainMask(g);
         root.style.setProperty("--horizon", `${floor}px`);
         copy.style.clipPath = "";
         copy.style.visibility = "";
@@ -64,7 +68,9 @@ export class Poster {
         this.beam = beam;
     }
 
-    background() {
+    background(night = this.night, finished = this.finished) {
+        this.night = night;
+        this.finished = finished;
         const { sky: base, g } = this;
         if (this.night) {
             nightSky(base, g);
@@ -75,30 +81,46 @@ export class Poster {
         } else {
             daySky(base, g);
         }
-        this.wetArea = rainMask(g);
         if (this.position === 1 && this.plate) {
             base.drawImage(this.plate, 0, 0, g.w, g.h);
         }
     }
     set(active: boolean, instant: boolean) {
         this.active = active;
+        if (active) {
+            const src = this.g.w / this.g.h <= 2 / 3 ? tallSky : wideSky;
+            const failed = this.sea.complete && !this.sea.naturalWidth;
+            if (failed || this.sea.getAttribute("src") !== src) {
+                this.sea.src = src;
+            }
+        }
         this.offset =
             this.copy.getBoundingClientRect().top -
             this.root.getBoundingClientRect().top;
         if (instant || (!active && !this.plate)) {
-            const wasFull = this.position === 1;
-            this.position = Number(active);
-            this.copy.style.visibility = active ? "hidden" : "";
-            this.copy.style.clipPath = "";
-            if (wasFull && !active && this.plate) {
-                this.background();
-            } else if (active && this.plate) {
-                this.sky.drawImage(this.plate, 0, 0, this.g.w, this.g.h);
-            }
+            this.move(Number(active));
         } else if (!active && this.position === 1) {
             // Make keyboard focus available as soon as the paper starts to unroll.
             this.copy.style.clipPath = "inset(100% 0 0)";
             this.copy.style.visibility = "";
+        }
+    }
+
+    private move(position: number) {
+        const { g, copy, plate } = this;
+        const wasFull = this.position === 1;
+        this.position = position;
+        this.edge = lerp(g.rim - g.depth * 0.24, g.h, easeInOut(position));
+        copy.style.visibility = position === 1 ? "hidden" : "";
+        copy.style.clipPath =
+            position > 0 && position < 1
+                ? `inset(${Math.max(-10, this.edge - this.offset + 5)}px -12px -12px -12px)`
+                : "";
+        // Keep the fully opened print on the static background layer.
+        if (wasFull && position < 1) {
+            this.background();
+        } else if (position === 1 && plate) {
+            this.sky.drawImage(plate, 0, 0, g.w, g.h);
         }
     }
 
@@ -202,8 +224,6 @@ export class Poster {
             }
         }
         plate.restore();
-        this.plate = plate.canvas;
-        this.surface = null;
         return plate.canvas;
     }
     // Combine the water and reflected ink once. Both then follow the same waves.
@@ -236,56 +256,29 @@ export class Poster {
         if (!this.sea.complete || !this.sea.naturalWidth) {
             return;
         }
+        const { w, h, x, R, rim, floor, s, portrait } = g;
         if (!this.plate) {
-            const plate = this.expose();
+            this.plate = this.expose();
             if (this.position === 1) {
-                this.sky.drawImage(plate, 0, 0, g.w, g.h);
-            }
-        }
-        const { w, h, x, R, rim, depth, floor, s, portrait } = g;
-        if (this.position !== target) {
-            const wasFull = this.position === 1;
-            this.position = paused
-                ? target
-                : clamp(this.position + dt * (target ? 1.18 : -1.64));
-            if (wasFull) {
-                this.background();
-            } else if (this.position === 1 && this.plate) {
                 this.sky.drawImage(this.plate, 0, 0, w, h);
             }
         }
-        const p = this.position;
-        const y = lerp(
-            rim - depth * 0.24,
-            h,
-            0.5 - 0.5 * Math.cos(p * Math.PI),
-        );
-        this.edge = y;
-        if (p === 0 || p === 1) {
-            if (this.copy.style.clipPath) {
-                this.copy.style.clipPath = "";
-            }
-            if (p && !this.copy.style.visibility) {
-                this.copy.style.visibility = "hidden";
-            }
-        } else {
-            this.copy.style.visibility = "";
-            this.copy.style.clipPath =
-                "inset(" +
-                Math.max(-10, y - this.offset + 5) +
-                "px -12px -12px -12px)";
+        if (this.position !== target) {
+            this.move(
+                paused
+                    ? target
+                    : clamp(this.position + dt * (this.active ? 1.18 : -1.64)),
+            );
         }
-        if (!p) {
+        if (!this.position) {
             return;
         }
         c.save();
-        if (p < 1) {
+        if (this.position < 1) {
             c.beginPath();
-            c.rect(0, 0, w, y);
+            c.rect(0, 0, w, this.edge);
             c.clip();
-            if (this.plate) {
-                c.drawImage(this.plate, 0, 0, w, h);
-            }
+            c.drawImage(this.plate, 0, 0, w, h);
         }
         // A small group of ink gulls moves independently of the printed clouds.
         for (let i = 0; i < 4; i++) {

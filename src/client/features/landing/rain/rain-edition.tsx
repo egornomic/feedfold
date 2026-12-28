@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import {
     type ReactNode,
-    useEffect,
     useEffectEvent,
     useLayoutEffect,
     useRef,
@@ -19,7 +18,14 @@ import { appUrl } from "../../../api/api-contract";
 import { BrandIdentity } from "../../../ui/brand";
 import { LegalLinks } from "../../../ui/legal-links";
 import { interactionMotionIsInstant } from "../../../ui/motion";
-import { cover, type Edition, openStory, stories, turnPage } from "./edition";
+import {
+    cover,
+    type Edition,
+    openStory,
+    type PageAction,
+    stories,
+    turnPage,
+} from "./edition";
 import { PocketEdition } from "./pocket";
 import readerArt from "./reader.webp";
 import "../homepage.css";
@@ -27,26 +33,24 @@ import { mountScene, type SceneState } from "./scene";
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
+const demo = document.querySelector<HTMLMetaElement>(
+    'meta[name="feedfold-demo"]',
+)?.content;
+const isPoster = () =>
+    location.hash === "#poster" && location.pathname === appUrl("/");
+
 function demoLink(path = "") {
     if (import.meta.env.DEV) {
         return appUrl(`/${path}${path.includes("?") ? "&" : "?"}data=demo`);
     }
-    const demo = document.querySelector<HTMLMetaElement>(
-        'meta[name="feedfold-demo"]',
-    );
-    return demo ? appUrl(demo.content + path) : undefined;
+    return demo ? appUrl(demo + path) : undefined;
 }
 
-function changePoster(active: boolean) {
-    if (window.location.pathname !== appUrl("/")) {
-        return;
+function focusOnKeyboard(element: HTMLElement | null) {
+    if (interactionMotionIsInstant()) {
+        element?.focus({ preventScroll: true });
     }
-    const url = new URL(location.href);
-    url.hash = active ? "poster" : "";
-    history.replaceState(history.state, "", url);
 }
-
-type PageAction = Parameters<typeof turnPage>[1];
 
 function Newspaper({
     edition,
@@ -56,23 +60,17 @@ function Newspaper({
     turn: (action: PageAction) => void;
 }) {
     const start = useRef<number | null>(null);
-    const issue = useRef<HTMLElement>(null);
     const index = edition.page ?? 0;
     const story = stories[index];
-    const last = edition.read.length === stories.length;
-    const href = demoLink(story?.demoPath);
-    useLayoutEffect(() => {
-        if (interactionMotionIsInstant()) {
-            issue.current?.focus({ preventScroll: true });
-        }
-    }, []);
+    const last = !edition.unread.length;
     if (!story) {
         return null;
     }
+    const href = demoLink(story.demoPath);
     return (
         <article
             aria-label="The Rain Edition"
-            ref={issue}
+            ref={focusOnKeyboard}
             tabIndex={-1}
             className="rain-issue"
             onPointerDown={(e) => {
@@ -172,9 +170,7 @@ export default function RainEdition({
     const [night, setNight] = useState(false);
     const [sound, setSound] = useState(false);
     const [notes, setNotes] = useState(false);
-    const [poster, setPoster] = useState(
-        () => location.hash === "#poster" && location.pathname === appUrl("/"),
-    );
+    const [poster, setPoster] = useState(isPoster);
     const [edition, setEdition] = useState(cover);
     const { finished, page } = edition;
     const state: SceneState = {
@@ -186,7 +182,7 @@ export default function RainEdition({
         poster,
         blocked: blocked || proof,
     };
-    const demo = demoLink();
+    const demoUrl = demoLink();
 
     function illustration(active: boolean) {
         if (active) {
@@ -198,11 +194,11 @@ export default function RainEdition({
             setNotes(false);
         }
         setPoster(active);
-        changePoster(active);
-    }
-    function read(index: number) {
-        illustration(false);
-        setEdition((current) => openStory(current, index));
+        if (location.pathname === appUrl("/")) {
+            const url = new URL(location.href);
+            url.hash = active ? "poster" : "";
+            history.replaceState(history.state, "", url);
+        }
     }
     function turn(action: PageAction) {
         if (poster) {
@@ -212,8 +208,8 @@ export default function RainEdition({
         if (next.finished !== finished) {
             setNight(false);
         }
-        if (next.page === null && interactionMotionIsInstant()) {
-            reader.current?.focus({ preventScroll: true });
+        if (next.page === null) {
+            focusOnKeyboard(reader.current);
         }
         setEdition(next);
     }
@@ -221,40 +217,6 @@ export default function RainEdition({
         dialog.current?.showModal();
         setProof(true);
     }
-
-    const create = useEffectEvent((element: HTMLElement) =>
-        mountScene(element, state, {
-            read,
-            night: () => setNight((on) => !on),
-            uncover: () => illustration(false),
-        }),
-    );
-    useLayoutEffect(() => {
-        if (!root.current) {
-            return;
-        }
-        const instance = create(root.current);
-        scene.current = instance;
-        return () => {
-            instance.dispose();
-            scene.current = null;
-        };
-    }, []);
-    useLayoutEffect(() => {
-        scene.current?.update(state);
-    });
-    useLayoutEffect(() => {
-        if (!interactionMotionIsInstant()) {
-            return;
-        }
-        const previous = returnTo.current;
-        const target = poster
-            ? back.current
-            : previous?.isConnected
-              ? previous
-              : (root.current?.querySelector("article") ?? brand.current);
-        target?.focus({ preventScroll: true });
-    }, [poster]);
 
     const letters = useRef("");
     const keydown = useEffectEvent((e: KeyboardEvent) => {
@@ -307,26 +269,49 @@ export default function RainEdition({
             setPaused((on) => !on);
         }
     });
-    useEffect(() => {
-        const controller = new AbortController();
-        const options = { signal: controller.signal };
+
+    const create = useEffectEvent((element: HTMLElement) =>
+        mountScene(element, state, {
+            read: (index) => setEdition((current) => openStory(current, index)),
+            night: () => setNight((on) => !on),
+            uncover: () => illustration(false),
+        }),
+    );
+    useLayoutEffect(() => {
+        if (!root.current) {
+            return;
+        }
+        const instance = create(root.current);
+        scene.current = instance;
+        const options = { signal: instance.signal };
         document.addEventListener("keydown", keydown, options);
         reducedMotion.addEventListener(
             "change",
-            () => setPaused(reducedMotion.matches),
+            (e) => setPaused(e.matches),
             options,
         );
         window.addEventListener(
             "hashchange",
-            () =>
-                setPoster(
-                    location.hash === "#poster" &&
-                        location.pathname === appUrl("/"),
-                ),
+            () => setPoster(isPoster()),
             options,
         );
-        return () => controller.abort();
+        return () => {
+            instance.dispose();
+            scene.current = null;
+        };
     }, []);
+    useLayoutEffect(() => {
+        scene.current?.update(state);
+    });
+    useLayoutEffect(() => {
+        const previous = returnTo.current;
+        const target = poster
+            ? back.current
+            : previous?.isConnected
+              ? previous
+              : (root.current?.querySelector("article") ?? brand.current);
+        focusOnKeyboard(target);
+    }, [poster]);
 
     const musicLabel = sound ? "Mute sound" : "Listen to the rain";
     const motionLabel = paused ? "Resume motion" : "Pause motion";
@@ -341,7 +326,6 @@ export default function RainEdition({
                 className="rain-scene"
                 ref={root}
                 data-night={night}
-                data-poster={poster}
                 data-paused={paused}
             >
                 <div aria-hidden="true">
@@ -371,19 +355,10 @@ export default function RainEdition({
                                 <BrandIdentity />
                             </button>
                             <h1>
-                                {finished ? (
-                                    <>
-                                        That’s all
-                                        <br />
-                                        for <em>now.</em>
-                                    </>
-                                ) : (
-                                    <>
-                                        A feed you
-                                        <br />
-                                        can <em>finish.</em>
-                                    </>
-                                )}
+                                {finished ? "That’s all" : "A feed you"}
+                                <br />
+                                {finished ? "for" : "can"}{" "}
+                                <em>{finished ? "now." : "finish."}</em>
                             </h1>
                             {finished ? (
                                 <p>
@@ -400,8 +375,8 @@ export default function RainEdition({
                                 </ul>
                             )}
                             <div className="rain-actions">
-                                {demo && !finished && (
-                                    <a className="rain-demo" href={demo}>
+                                {demoUrl && !finished && (
+                                    <a className="rain-demo" href={demoUrl}>
                                         Try the demo
                                         <ArrowRight aria-hidden="true" />
                                     </a>

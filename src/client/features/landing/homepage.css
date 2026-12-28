@@ -39,7 +39,7 @@
 }
 
 .rain-scene canvas,
-.rain-print,
+.rain-flight,
 .rain-copy,
 .rain-cord,
 .rain-reader,
@@ -49,9 +49,15 @@
     position: absolute;
 }
 .rain-scene canvas,
-.rain-print {
+.rain-flight {
     pointer-events: none;
-    inset: 0;
+    top: 0;
+    left: 0;
+}
+.rain-flight canvas {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
 }
 .rain-scene canvas {
     width: 100%;
@@ -151,7 +157,7 @@
 }
 
 .rain-copy,
-.rain-print {
+.rain-flight {
     --size: min(7.5cqw, 9.3cqh);
     --body: clamp(16px, min(1.36cqw, 2.1cqh), 23px);
     width: min(var(--copy-width, 50%), 45ch);
@@ -161,6 +167,9 @@
     left: var(--copy-x, 25%);
     top: var(--copy-y, 50%);
     transform: translateY(-50%);
+}
+.rain-print {
+    position: relative;
 }
 .rain-print .rain-issue {
     position: absolute;
@@ -447,7 +456,7 @@
         min-height: 568px;
     }
     .rain-copy,
-    .rain-print {
+    .rain-flight {
         --size: min(12.45cqw, 7.35cqh);
         --body: clamp(15px, min(4.1cqw, 2.05cqh), 21px);
     }
@@ -506,7 +515,7 @@
         margin-bottom: 0.75em;
     }
     .rain-copy,
-    .rain-print {
+    .rain-flight {
         --body: 15px;
         --size: min(12cqw, 6.7cqh);
     }
@@ -538,7 +547,7 @@
 }
 @media (min-width: 701px) and (min-aspect-ratio: 1 / 1) and (max-height: 710px) {
     .rain-copy,
-    .rain-print {
+    .rain-flight {
         --size: min(7.5cqw, 8.6cqh);
     }
     .rain-cover :is(ul, p) {

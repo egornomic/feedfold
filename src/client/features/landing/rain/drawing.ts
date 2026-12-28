@@ -7,6 +7,9 @@ export const physicsHz = 120;
 export const clamp = (x: number, lo = 0, hi = 1) =>
     Math.max(lo, Math.min(x, hi));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const easeInOut = (t: number) =>
+    0.5 - 0.5 * Math.cos(Math.PI * clamp(t));
+export const smoothstep = (t: number) => t * t * (3 - 2 * t);
 export const ink = "#101e1c",
     paper = "#f8f2df",
     blue = "#1748bf";
@@ -73,7 +76,7 @@ export function geometry(
           )
         : Math.min(h * 0.462, R * 0.865);
     const rw = (rh * 2) / 3;
-    const rx = portrait ? post - rw * 0.88 : post - rw * 0.878;
+    const rx = post - rw * (portrait ? 0.88 : 0.878);
     const ry = floor - rh * 0.996;
     const book = { x: rx + rw * 0.272, y: ry + rh * 0.243 };
     const cordX = x - R * (portrait ? 0.917 : 0.84);
@@ -122,12 +125,12 @@ export function place(scene: HTMLElement, g: Geometry) {
         "copy-y": center,
         "copy-width": width,
         "tools-x": portrait ? margin - 12 : x - R * 0.855,
-        floor: floor,
+        floor,
         "cord-x": cordX,
         "cord-y": cordY,
         "canopy-left": x - R,
         "canopy-width": 2 * R,
-        rim: rim,
+        rim,
     };
     for (const [name, n] of Object.entries(values)) {
         scene.style.setProperty(`--${name}`, `${n}px`);
@@ -174,7 +177,11 @@ export function line(
     c.lineTo(x, y);
     c.stroke();
 }
-export function polygon(c: Drawing, points: [number, number][], color: string) {
+export function polygon(
+    c: Drawing,
+    color: string,
+    ...points: [number, number][]
+) {
     c.beginPath();
     for (const [x, y] of points) {
         c.lineTo(x, y);

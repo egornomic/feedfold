@@ -19,24 +19,17 @@ interface Imprint extends Point {
 }
 
 interface Launch {
-    vx?: number;
-    vy?: number;
-    angle?: number;
-    spin?: number;
-    tilt?: number;
-    atPool?: boolean;
-    load?: number;
-}
-
-interface Letter extends Imprint {
-    tilt: number;
-    spin: number;
-    angle: number;
     vx: number;
     vy: number;
+    angle: number;
+    spin: number;
+    tilt: number;
+    load: number;
+}
+
+interface Letter extends Imprint, Launch {
     drag: number;
     radius: number;
-    load: number;
     age: number;
     waterY: number;
     phase: "rolling" | "falling" | "sinking";
@@ -46,11 +39,7 @@ interface Letter extends Imprint {
 // on the umbrella, so each piece checks its immediate neighbours.
 function separate(row: Letter[], largest: number) {
     row.sort((a, b) => a.x - b.x);
-    for (let i = 0; i < row.length; i++) {
-        const a = row[i];
-        if (!a) {
-            continue;
-        }
+    for (const [i, a] of row.entries()) {
         for (let j = i + 1; j < row.length; j++) {
             const b = row[j];
             if (!b || b.x - a.x > a.radius + largest) {
@@ -96,24 +85,24 @@ export class Letters {
         this.loose.length = this.rolling.length = 0;
     }
 
-    release(imprint: Imprint, launch: Launch = {}) {
+    release(imprint: Imprint & Partial<Launch>, atPool = false) {
         const { s } = this.g;
         const { glyph, size } = imprint;
         const diameter =
             (glyph.left + glyph.right + glyph.above + glyph.below) * 0.5;
         this.loose.push({
             radius: size * clamp(diameter, 0.44, 0.92) * 0.53,
+            tilt: 0,
+            angle: 0,
+            spin: 0,
+            vx: 0,
+            vy: 82 * s,
+            load: 0.1,
             ...imprint,
-            tilt: launch.tilt ?? 0,
             age: 0,
-            angle: launch.angle ?? 0,
-            spin: launch.spin ?? 0,
-            vx: launch.vx ?? 0,
-            vy: launch.vy ?? 82 * s,
             drag: 0,
-            load: launch.load ?? 0.1,
             waterY: this.g.floor + (6 + this.random() * 14) * s,
-            phase: launch.atPool ? "falling" : "rolling",
+            phase: atPool ? "falling" : "rolling",
         });
     }
 
@@ -218,7 +207,7 @@ export class Letters {
                 c.scale(1, -0.52);
                 c.rotate(a.angle);
                 c.globalAlpha = alpha * 0.36 * (1 - distance / (42 * s));
-                stamp(c, a.glyph, night ? 2 : 0, size, 0, 0);
+                stamp(c, a.glyph, night ? 2 : 0, size);
                 c.restore();
             }
             c.save();
@@ -231,7 +220,7 @@ export class Letters {
             if (sinking) {
                 c.scale(1 + depth * 0.3, 1 - depth * 0.77);
             }
-            stamp(c, a.glyph, night ? 2 : 0, size, 0, 0);
+            stamp(c, a.glyph, night ? 2 : 0, size);
             c.restore();
         }
         this.loose.length = live;

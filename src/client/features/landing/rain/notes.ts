@@ -5,6 +5,7 @@ import {
     type Geometry,
     type Point,
 } from "./drawing";
+import type { Edition } from "./edition";
 
 // A tiny hand-lettered set of marginalia, drawn from pen strokes.
 const hand: Record<string, [number, Path2D]> = {
@@ -27,8 +28,7 @@ export function annotations(
     g: Geometry,
     q: Point,
     alpha: number,
-    reading: boolean,
-    finished: boolean,
+    { page, finished }: Edition,
     night: boolean,
 ) {
     const { w, x, R, rim, top, book, floor, portrait, s } = g;
@@ -98,7 +98,7 @@ export function annotations(
             -0.13,
             true,
         );
-        if (!reading) {
+        if (page === null) {
             note("open", w * 0.42, book.y, book.x - 26, book.y, -0.11);
         }
         note("pull", q.x - 22, q.y + 54, q.x - 2, q.y + 23, -1.24, night);
@@ -116,7 +116,7 @@ export function annotations(
             true,
         );
         note("pull", q.x - 7 * s, q.y + 79 * s, q.x, q.y + 25 * s, -0.16);
-        if (!reading) {
+        if (page === null) {
             note(
                 "open",
                 book.x - 132 * s,

@@ -124,53 +124,35 @@ export const interruptions = [
     "Agree and proceed",
 ];
 
-export type Edition = {
-    page: number | null;
-    read: readonly number[];
-    finished: boolean;
-};
+const pages = stories.map((_, index) => index);
+export type PageAction = "close" | "previous" | "next";
 
-export const cover: Edition = { page: null, read: [], finished: false };
-
-export function unreadPages(edition: Edition) {
-    return stories
-        .map((_, index) => index)
-        .filter((index) => !edition.read.includes(index));
+function edition(page: number | null, read: readonly number[]) {
+    const unread = pages.filter((index) => !read.includes(index));
+    return { page, read, unread, finished: page === null && !unread.length };
 }
 
-export function openStory(edition: Edition, page: number): Edition {
-    const read = edition.read.includes(page)
-        ? edition.read
-        : [...edition.read, page];
-    return { read, page, finished: false };
+export const cover = edition(null, []);
+export type Edition = typeof cover;
+
+export function openStory({ read }: Edition, page: number) {
+    return edition(page, read.includes(page) ? read : [...read, page]);
 }
 
-export function turnPage(
-    edition: Edition,
-    action: "close" | "previous" | "next",
-): Edition {
-    const { page, read, finished } = edition;
-    if (finished) {
-        return cover;
-    }
+export function turnPage(current: Edition, action: PageAction) {
+    const { page, read, unread } = current;
     if (page === null) {
-        return openStory(edition, unreadPages(edition)[0] ?? 0);
+        return unread[0] === undefined ? cover : openStory(current, unread[0]);
     }
-    if (action !== "previous" && read.length === stories.length) {
-        return { page: null, read, finished: true };
-    }
-    if (action === "close") {
-        return { ...edition, page: null };
+    if (action === "close" || (action === "next" && !unread.length)) {
+        return edition(null, read);
     }
     const offset = action === "previous" ? -1 : 1;
-    return openStory(
-        edition,
-        (page + offset + stories.length) % stories.length,
-    );
+    return openStory(current, (page + offset + pages.length) % pages.length);
 }
 
 // The two outer leaves are the covers. The other six follow the reader's
 // discovery order, then any unread pages needed to fill one sheet.
-export function pocketPages(edition: Edition) {
-    return [...edition.read, ...unreadPages(edition)].slice(0, 6);
+export function pocketPages({ read, unread }: Edition) {
+    return [...read, ...unread].slice(0, 6);
 }

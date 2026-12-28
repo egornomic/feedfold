@@ -38,55 +38,7 @@ export function PocketEdition({
         >
             <div className="pocket-book">
                 {/* Imposition for one cut and three folds. Turn the top row upside down. */}
-                {[5, 4, 3, 2, 6, 7, 8, 1].map((n) => {
-                    if (n === 1) {
-                        return (
-                            <section key={n} className="leaf first">
-                                <div className="mast">
-                                    <BrandLogo />
-                                    feedfold
-                                </div>
-                                <div className="front">
-                                    <Etching name="cover" />
-                                    <strong>
-                                        The
-                                        <br />
-                                        <i>Rain</i>
-                                        <br />
-                                        Edition
-                                    </strong>
-                                    <img
-                                        alt=""
-                                        src={reader}
-                                        width="1024"
-                                        height="1536"
-                                    />
-                                </div>
-                                <div className="series">
-                                    Six features &nbsp; / &nbsp; Nº 01
-                                </div>
-                            </section>
-                        );
-                    }
-                    if (n === 8) {
-                        return (
-                            <section key={n} className="leaf last">
-                                <div className="running">
-                                    Bindery <span>08</span>
-                                </div>
-                                <Etching name="fold" />
-                                <strong>One last fold.</strong>
-                                <p>
-                                    Crease the dotted lines. Cut only the solid
-                                    blue line. Fold lengthwise, ink out. Push
-                                    the short ends together until the slit opens
-                                    into a diamond. Close the pages with the
-                                    cover in front.
-                                </p>
-                                <div className="tail">feedfold.com</div>
-                            </section>
-                        );
-                    }
+                {[5, 4, 3, 2, 6, 7].map((n) => {
                     const story = stories[pages[n - 2] ?? 0];
                     return (
                         story && (
@@ -103,6 +55,40 @@ export function PocketEdition({
                         )
                     );
                 })}
+                <section className="leaf last">
+                    <div className="running">
+                        Bindery <span>08</span>
+                    </div>
+                    <Etching name="fold" />
+                    <strong>One last fold.</strong>
+                    <p>
+                        Crease the dotted lines. Cut only the solid blue line.
+                        Fold lengthwise, ink out. Push the short ends together
+                        until the slit opens into a diamond. Close the pages
+                        with the cover in front.
+                    </p>
+                    <div className="tail">feedfold.com</div>
+                </section>
+                <section className="leaf first">
+                    <div className="mast">
+                        <BrandLogo />
+                        feedfold
+                    </div>
+                    <div className="front">
+                        <Etching name="cover" />
+                        <strong>
+                            The
+                            <br />
+                            <i>Rain</i>
+                            <br />
+                            Edition
+                        </strong>
+                        <img alt="" src={reader} width="1024" height="1536" />
+                    </div>
+                    <div className="series">
+                        Six features &nbsp; / &nbsp; Nº 01
+                    </div>
+                </section>
                 <div className="cuts">
                     <Etching name="cut" />
                 </div>

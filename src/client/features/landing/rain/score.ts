@@ -81,27 +81,24 @@ function synthesize() {
     bus.gain.value = 0;
     bus.connect(a.destination);
     const send = a.createConvolver();
-    const length = Math.floor(a.sampleRate * 1.65);
-    const impulse = a.createBuffer(2, length, a.sampleRate);
-    for (let k = 0; k < 2; k++) {
-        const channel = impulse.getChannelData(k);
-        for (let j = 0; j < length; j++) {
-            channel[j] = (Math.random() * 2 - 1) * (1 - j / length) ** 3 * 0.5;
+    function noise(seconds: number, fade = false) {
+        const length = Math.floor(a.sampleRate * seconds);
+        const buffer = a.createBuffer(2, length, a.sampleRate);
+        for (let k = 0; k < buffer.numberOfChannels; k++) {
+            const channel = buffer.getChannelData(k);
+            for (let i = 0; i < length; i++) {
+                const gain = fade ? 0.5 * (1 - i / length) ** 3 : 1;
+                channel[i] = (Math.random() * 2 - 1) * gain;
+            }
         }
+        return buffer;
     }
-    send.buffer = impulse;
+    send.buffer = noise(1.65, true);
     const wet = a.createGain();
     wet.gain.value = 0.29;
     send.connect(wet).connect(bus);
-    const noise = a.createBuffer(2, a.sampleRate * 5, a.sampleRate);
-    for (let k = 0; k < 2; k++) {
-        const channel = noise.getChannelData(k);
-        for (let i = 0; i < channel.length; i++) {
-            channel[i] = Math.random() * 2 - 1;
-        }
-    }
     const rain = a.createBufferSource();
-    rain.buffer = noise;
+    rain.buffer = noise(5);
     rain.loop = true;
     const filter = a.createBiquadFilter();
     filter.type = "lowpass";

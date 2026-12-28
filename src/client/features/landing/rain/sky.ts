@@ -169,12 +169,10 @@ export function nightSky(c: Drawing, g: Geometry) {
             if (rand() < 0.74) {
                 polygon(
                     c,
-                    [
-                        [bx, y + 1],
-                        [bx + bw * 0.48, y - roof],
-                        [bx + bw, y + 1],
-                    ],
                     silhouette,
+                    [bx, y + 1],
+                    [bx + bw * 0.48, y - roof],
+                    [bx + bw, y + 1],
                 );
             }
             c.fillRect(bx + bw * 0.18, y - roof, 4 * s, roof);

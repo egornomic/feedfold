@@ -454,19 +454,12 @@ export class Papers {
         ) {
             return false;
         }
-        for (let i = this.sheets.length - 1; i >= 0; i--) {
-            const other = this.sheets[i];
-            if (!other || other === sheet) {
-                break;
-            }
-            if (
+        return !this.sheets.some(
+            (other) =>
+                behind(sheet.layer, other.layer) &&
                 Math.abs(origin.x - other.x) <= other.width / 2 + half &&
-                !clearOfEdge(sheet, origin, width, size, other)
-            ) {
-                return false;
-            }
-        }
-        return true;
+                !clearOfEdge(sheet, origin, width, size, other),
+        );
     }
 
     // Only the ink layer changes. Nothing fills the hole as the page drifts.
@@ -521,10 +514,8 @@ export class Papers {
                 ) {
                     continue;
                 }
-                const top =
-                    Math.max(this.bottom(pin.x), this.bottom(home)) + size;
-                const room = end - top - length - size;
-                if (room < size * 0.5) {
+                const top = Math.max(this.bottom(pin.x), this.bottom(home));
+                if (end - top < length + 2.5 * size) {
                     continue;
                 }
                 this.erase(sheet, p.x, p.y, length, size);
@@ -577,14 +568,11 @@ export class Papers {
             const row = Math.floor(this.rand() * sheet.phrases.length);
             for (let k = 0; k < sheet.phrases.length; k++) {
                 const p = sheet.phrases[(row + k) % sheet.phrases.length];
-                if (!p) {
+                // Reserve complete phrases for the long drops.
+                if (!p || p.whole) {
                     continue;
                 }
                 const { size, line, length } = p.headline;
-                // Reserve complete phrases for the long drops.
-                if (p.whole) {
-                    continue;
-                }
                 const j = Math.floor(this.rand() * line.length);
                 const piece = line[j];
                 if (!piece || piece.space) {

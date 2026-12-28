@@ -2,12 +2,14 @@ import {
     clamp,
     context,
     type Drawing,
+    easeInOut,
     type Geometry,
     lerp,
     line,
     type Point,
     paper,
     polygon,
+    smoothstep,
 } from "./drawing";
 import type { Rain } from "./rain";
 import { stamp } from "./typecase";
@@ -23,14 +25,13 @@ const unfoldAt = 0.64;
 const unfoldTime = 0.7;
 const settleTime = 0.16;
 const wingsFlat = 0.54;
-const turn = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(t));
 
 // A dart folds the corners at 45°, then bisects those folds at 22.5°.
 const crease = Math.tan(Math.PI / 8);
 
 function wing(w: number, h: number, root: Vertex, flat: number, open: number) {
-    const lift = turn((open - 0.13) / (wingsFlat - 0.13));
-    const corner = turn((open - wingsFlat) / 0.32);
+    const lift = easeInOut((open - 0.13) / (wingsFlat - 0.13));
+    const corner = easeInOut((open - wingsFlat) / 0.32);
     const x = w * (1 - 2 * crease);
     const tail: Vertex = [-w, h];
     // The wing swings about the tail-to-nose diagonal. Its tip then
@@ -61,7 +62,6 @@ function printSheet(sheet: HTMLElement, w: number, side: number) {
     const height = box.height / 2 + 14;
     const ink = document.createElement("div");
     ink.className = "rain-print";
-    ink.inert = true;
     ink.style.height = `${box.height}px`;
     function clip(points: Vertex[]) {
         const coords = points.map(
@@ -148,10 +148,11 @@ export class Delivery {
     private readonly arrivalSpan: number;
     private readonly launch: Point;
     private readonly target: Point;
+    private readonly plane = document.createElement("div");
     private readonly canvas = document.createElement("canvas");
     private readonly c: Drawing;
     private readonly initialOpacity: number;
-    private outgoing: { element: HTMLElement; opacity: number }[] = [];
+    private outgoing: HTMLElement | undefined;
     private print: ReturnType<typeof printSheet> | null = null;
     private readonly width: number;
     private height = 0;
@@ -168,16 +169,8 @@ export class Delivery {
         // A second catch takes over from the frame on screen. Keep the
         // old paper just long enough to fade as the new strip gathers.
         this.initialOpacity = Number(copy.style.opacity || 1);
-        if (previous) {
-            previous.clearOutgoing();
-            this.outgoing.push({
-                element: previous.canvas,
-                opacity: Number(previous.canvas.style.opacity || 1),
-            });
-            if (previous.print) {
-                this.outgoing.push({ element: previous.print.ink, opacity: 1 });
-            }
-        }
+        previous?.outgoing?.remove();
+        this.outgoing = previous?.plane;
         const box = copy.getBoundingClientRect();
         const scene = root.getBoundingClientRect();
         this.width = box.width / 2 + (g.portrait ? 10 : 16);
@@ -212,9 +205,11 @@ export class Delivery {
         this.duration = 0.55 + clamp(distance / g.s / 3800, 0, 0.26);
         // Only this piece of paper needs to fly over the reader and the cover.
         this.c = this.resize(strip.length, strip.length);
-        this.canvas.ariaHidden = "true";
+        this.plane.className = "rain-flight";
+        this.plane.inert = true;
+        this.plane.append(this.canvas);
         copy.style.pointerEvents = "none";
-        root.append(this.canvas);
+        root.append(this.plane);
     }
 
     private resize(width: number, height: number) {
@@ -232,34 +227,31 @@ export class Delivery {
         return this.strip.story;
     }
 
-    receive(sheet: HTMLElement) {
-        this.print = printSheet(sheet, this.width, this.side);
-    }
-
-    private clearOutgoing() {
-        for (const { element } of this.outgoing) {
-            element.remove();
+    receive(page: number | null) {
+        const sheet = this.copy.querySelector("article");
+        if (!this.opening || page !== this.page || !sheet) {
+            return false;
         }
-        this.outgoing = [];
+        this.print = printSheet(sheet, this.width, this.side);
+        return true;
     }
 
     dispose() {
-        this.clearOutgoing();
-        this.print?.ink.remove();
-        this.canvas.remove();
+        this.outgoing?.remove();
+        this.plane.remove();
         this.copy.style.opacity = "";
         this.copy.style.pointerEvents = "";
     }
 
     draw(dt: number, read: (page: number) => void) {
         this.age += dt;
-        for (const { element, opacity } of this.outgoing) {
-            element.style.opacity = String(
-                opacity * (1 - turn(this.age / gatherTime)),
-            );
-        }
-        if (this.outgoing.length && this.age >= gatherTime) {
-            this.clearOutgoing();
+        const gather = easeInOut(this.age / gatherTime);
+        if (this.outgoing) {
+            this.outgoing.style.opacity = String(1 - gather);
+            if (gather === 1) {
+                this.outgoing.remove();
+                this.outgoing = undefined;
+            }
         }
         const flight = this.age - launchDelay;
         const travel = flight / this.duration;
@@ -267,11 +259,11 @@ export class Delivery {
         if (unfolding >= unfoldTime && this.height) {
             // Only the shadows lift away from the printed page.
             const settle = (unfolding - unfoldTime) / settleTime;
-            this.canvas.style.opacity = String(1 - turn(settle));
+            this.canvas.style.opacity = String(1 - easeInOut(settle));
             return settle >= 1;
         }
         if (!this.opening) {
-            const fade = turn((travel - fadeAt) / (unfoldAt - fadeAt));
+            const fade = easeInOut((travel - fadeAt) / (unfoldAt - fadeAt));
             this.copy.style.opacity = String(this.initialOpacity * (1 - fade));
             if (unfolding >= 0) {
                 this.opening = true;
@@ -291,29 +283,28 @@ export class Delivery {
         c.clearRect(0, 0, width, height);
         c.save();
         c.translate(width / this.g.dpr / 2, height / this.g.dpr / 2);
-        const progress = turn(travel);
-        const bank = this.fly(progress);
-        this.fold(open, progress, bank);
+        const progress = easeInOut(travel);
+        const bank = this.fly(progress, gather);
+        this.fold(open, progress, bank, gather);
         c.restore();
         return false;
     }
 
     // A cubic arc lifts the nose clear of the type and flattens out at
     // the page. Steer along the tangent, including on right-to-left trips.
-    private fly(t: number) {
+    private fly(t: number, gather: number) {
         const { strip, launch, target, side, span, c } = this;
         const u = 1 - t;
         const dx = (target.x - launch.x) * side;
         const dy = target.y - launch.y;
         const reach = Math.max(span * 1.2, dx * 0.32);
         const rise = Math.min(launch.y - span * 0.7, dx * 0.36);
-        const gather = turn(this.age / gatherTime);
         const x =
             lerp(strip.x, launch.x, gather) +
-            side * (dx * t * t * (3 - 2 * t) + 3 * reach * u * t * (u - t));
+            side * (dx * smoothstep(t) + 3 * reach * u * t * (u - t));
         const y =
             lerp(strip.y, launch.y, gather) +
-            dy * t * t * (3 - 2 * t) -
+            dy * smoothstep(t) -
             3 * rise * t * u * u;
         const heading = Math.atan2(
             2 * dy * t * u - rise * u * (1 - 3 * t),
@@ -322,7 +313,7 @@ export class Delivery {
         const angle = lerp(
             this.launchAngle,
             heading,
-            turn((this.age - 0.05) / (foldTime - 0.05)),
+            easeInOut((this.age - 0.05) / (foldTime - 0.05)),
         );
 
         // Bank into the bend. Project the arc's acceleration across the
@@ -334,24 +325,20 @@ export class Delivery {
 
         // The sheet starts opening in flight. Move its ink and paper together.
         const skew = Math.atan(strip.tilt * (1 - gather));
-        const pose = `translate(${x}px,${y}px) translate(-50%,-50%) skewX(${skew}rad) rotate(${side * angle}rad) scaleY(${Math.cos(roll)})`;
-        this.canvas.style.transform = pose;
-        if (this.print) {
-            this.print.ink.style.transform = pose;
-        }
+        this.plane.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) skewX(${skew}rad) rotate(${side * angle}rad) scaleY(${Math.cos(roll)})`;
         c.scale(side, 1);
         return Math.sin(roll);
     }
 
-    private fold(open: number, progress: number, bank: number) {
+    private fold(open: number, progress: number, bank: number, gather: number) {
         const { c, strip, print } = this;
         // Grow the paper and its print together along the flight path.
         const span = lerp(this.span, this.arrivalSpan, progress);
-        const narrow = lerp(strip.length, span, turn(this.age / gatherTime));
-        const spread = turn(open / wingsFlat);
-        const flat = turn(open / 0.32);
+        const narrow = lerp(strip.length, span, gather);
+        const spread = easeInOut(open / wingsFlat);
+        const flat = easeInOut(open / 0.32);
         const w = lerp(narrow / 2, this.width, spread);
-        const depth = turn(this.age / foldTime);
+        const depth = easeInOut(this.age / foldTime);
         const h = lerp(strip.size * 0.57, span * 0.3, depth);
         const ridge = w * (-1 + 0.32 * depth);
         const keel = h * 0.38 * depth * (1 - flat);
@@ -383,7 +370,7 @@ export class Delivery {
             c.globalAlpha = 1;
             if (print && near.corner === 1) {
                 // Both corners now match the live article, pixel for pixel.
-                this.copy.before(this.canvas);
+                this.copy.before(this.plane);
                 print.ink.remove();
                 this.print = null;
                 this.copy.style.opacity = "";
@@ -394,7 +381,7 @@ export class Delivery {
         }
 
         // The narrow underside of the spine tucks under the nearer wing.
-        polygon(c, [back, nose, spine], strip.night ? "#ae6424" : "#0a246a");
+        polygon(c, strip.night ? "#ae6424" : "#0a246a", back, nose, spine);
         for (const { tail, lift, tip, corner, point } of [far, near]) {
             const edge: Vertex = [w, tail[1] * (1 - depth)];
             this.face([tip, tail, edge, nose], tail[1], depth, lift);
@@ -450,7 +437,7 @@ export class Delivery {
             // The reverse is already part of the sheet. Only its shade
             // changes as the paper lowers onto the page.
             c.globalAlpha = 1 - lift;
-            polygon(c, points, h < 0 ? "#fffef5" : "#55401e");
+            polygon(c, h < 0 ? "#fffef5" : "#55401e", ...points);
             return;
         }
         c.save();
@@ -459,7 +446,7 @@ export class Delivery {
             c.shadowBlur = 12 * lift;
             c.shadowOffsetY = 8 * lift;
         }
-        polygon(c, points, strip.color);
+        polygon(c, strip.color, ...points);
         c.restore();
         const shade = c.createLinearGradient(0, 0, 0, h);
         shade.addColorStop(0, h > 0 ? "#fff9e854" : "#111c3f54");
@@ -475,7 +462,7 @@ export class Delivery {
         c.shadowColor = "#34230655";
         c.shadowOffsetY = 4;
         c.shadowBlur = 12;
-        polygon(c, outline, paper);
+        polygon(c, paper, ...outline);
         c.restore();
         const shade = c.createLinearGradient(0, -top, 0, bottom);
         const spine = top / (top + bottom);

@@ -167,12 +167,9 @@ export class Umbrella {
         }
         this.moving = true;
     }
-    note(i: number, weight: number) {
-        const p = this.panels[i];
-        if (p) {
-            this.press(p.m, weight * 95 * this.g.s);
-            p.glint = weight;
-        }
+    note(panel: Panel) {
+        this.press(panel.m, 95 * this.g.s);
+        panel.glint = 1;
     }
 
     flex(dt: number) {
@@ -446,13 +443,11 @@ export class Umbrella {
         }
         polygon(
             c,
-            [
-                [x - 4 * s, top + 1],
-                [x - 1.5 * s, top - 12 * s],
-                [x + 1.5 * s, top - 12 * s],
-                [x + 4 * s, top + 1],
-            ],
             black,
+            [x - 4 * s, top + 1],
+            [x - 1.5 * s, top - 12 * s],
+            [x + 1.5 * s, top - 12 * s],
+            [x + 4 * s, top + 1],
         );
         circle(c, x, top - 12 * s, 2.5 * s, black);
         line(

@@ -94,8 +94,8 @@ export function stamp(
     glyph: Glyph,
     color: Pigment,
     size: number,
-    x: number,
-    y: number,
+    x = 0,
+    y = 0,
 ) {
     const side = size * (cell / em);
     c.drawImage(
