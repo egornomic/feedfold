@@ -209,7 +209,9 @@ export class Papers {
         // Distant scraps cross the sky more slowly than the ones in front.
         for (const depth of [0, 0.5, 1]) {
             const spacing = unit * (2.12 + depth * 1.1);
-            const start = spacing * (depth === 1 ? 0.28 : -0.32);
+            const offset = depth === 1 ? 0.28 : -0.32;
+            const narrowOffset = depth === 1 ? 0.86 : depth * 0.88 - 0.42;
+            const start = spacing * (g.w < 450 ? narrowOffset : offset);
             const wind = { depth, spacing };
             for (let x = start; x < g.w + spacing / 2 + margin; x += spacing) {
                 this.sheets.push(this.make(x, wind));
@@ -253,9 +255,11 @@ export class Papers {
             limit,
             top * (0.27 + depth * 0.32 + this.sky() * 0.2),
         );
+        const small = scale < (w < 450 ? 0.51 : 0.42);
+        const aspect = this.sky();
         const height = Math.min(
             width * 0.86,
-            reach * (0.86 + this.sky() * 1.12),
+            reach * (small ? 0.56 + aspect * 0.2 : 0.86 + aspect * 1.12),
         );
         const angle =
             (this.sky() - 0.5) * Math.min(0.42, (height * 0.82) / width);
