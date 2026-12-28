@@ -6,6 +6,7 @@ import {
     randomStream,
 } from "./drawing";
 import { interruptions } from "./edition";
+import { Newsprint } from "./newsprint";
 import {
     type Headline,
     padding,
@@ -74,6 +75,7 @@ function clipping(
 ) {
     const cut: Edge[] = [];
     const path = new Path2D();
+    const fibres = new Path2D();
     const tilt = Math.tan(angle) * width;
     function corner(x: number, y: number) {
         return {
@@ -112,10 +114,16 @@ function clipping(
         const edge = cut[x];
         edge.top = Math.min(edge.top, to.y);
         edge.bottom = Math.max(edge.bottom, to.y);
-        const fibreX = to.x + rand() - 0.5;
+        const fray = rand();
+        const fibreX = to.x + fray - 0.5;
         const fibreY = to.y + rand() * 1.6 - 0.8;
         path.lineTo(fibreX, fibreY);
-        lowest = Math.max(lowest, fibreY);
+        // The contour runs clockwise. Leave wisps of exposed pulp
+        // projecting along the outward normal of the tear.
+        const tuft = fray ** 6 * 2.8;
+        fibres.moveTo(fibreX - dy, fibreY + dx);
+        fibres.lineTo(fibreX + dy * tuft, fibreY - dx * tuft);
+        lowest = Math.max(lowest, fibreY, fibreY - dx * tuft);
         from = to;
     }
     tear(corner(inset(), rand() ** 2 * 0.16));
@@ -128,7 +136,7 @@ function clipping(
     tear(corner(inset(), 1 - rand() ** 3 * 0.32));
     tear(start);
     path.closePath();
-    return { cut, path, lowest };
+    return { cut, path, lowest, fibres };
 }
 
 function stock(
@@ -136,7 +144,8 @@ function stock(
     height: number,
     scale: number,
     depth: number,
-    path: Path2D,
+    { path, fibres }: ReturnType<typeof clipping>,
+    newsprint: Newsprint,
 ) {
     const surface = () => {
         const c = layer(width + margin * 2, height + margin * 2, scale);
@@ -157,10 +166,13 @@ function stock(
     wash.addColorStop(1, depth === 0 ? "#c4c6b7" : "#ddd4bd");
     c.fillStyle = wash;
     c.fill(path);
+    newsprint.draw(c, width, height, path);
     c.lineJoin = "round";
-    c.lineWidth = 1.2;
-    c.strokeStyle = "#fff9e7ce";
+    c.lineWidth = 0.85;
+    c.strokeStyle = "#fffdf1b8";
     c.stroke(path);
+    c.lineWidth = 0.55;
+    c.stroke(fibres);
     return { paper: c.canvas, ink: surface() };
 }
 
@@ -195,6 +207,7 @@ export class Papers {
     private readonly rand = randomStream(1545);
     private readonly sky = randomStream(4990);
     private readonly grain = randomStream(1219);
+    private readonly newsprint = new Newsprint();
     private readonly sheets: Sheet[] = [];
     private readonly interval: number;
     private readonly unprinted: string[] = [];
@@ -268,12 +281,8 @@ export class Papers {
         );
         const angle =
             (this.sky() - 0.5) * Math.min(0.42, (height * 0.82) / width);
-        const { cut, path, lowest } = clipping(
-            width,
-            height,
-            angle,
-            this.grain,
-        );
+        const tear = clipping(width, height, angle, this.grain);
+        const { cut, path, lowest } = tear;
         // Keep even the longest torn tip clear of the perched bird.
         const y = Math.min(reach, limit + height - lowest);
         // Count only paper below the top of the screen. A narrow or deeply
@@ -283,7 +292,14 @@ export class Papers {
                 sum + Math.max(0, edge.bottom - Math.max(edge.top, height - y)),
             0,
         );
-        const { paper, ink } = stock(width, height, dpr, depth, path);
+        const { paper, ink } = stock(
+            width,
+            height,
+            dpr,
+            depth,
+            tear,
+            this.newsprint,
+        );
         const phrases: Print[] = [];
         const layer = {
             depth,
