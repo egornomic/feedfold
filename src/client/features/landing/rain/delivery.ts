@@ -20,7 +20,6 @@ const gatherTime = 0.16;
 const foldTime = 0.24;
 const unfoldTime = 0.7;
 const settleTime = 0.16;
-const spineFlat = 0.32;
 const wingsFlat = 0.54;
 const turn = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(t));
 
@@ -208,7 +207,7 @@ export class Delivery {
             this.launch.x - this.target.x,
             this.launch.y - this.target.y,
         );
-        this.duration = 0.75 + clamp(distance / g.s / 3800, 0, 0.26);
+        this.duration = 0.55 + clamp(distance / g.s / 3800, 0, 0.26);
         // Only this piece of paper needs to fly over the reader and the cover.
         this.c = this.resize(strip.length, strip.length);
         this.canvas.ariaHidden = "true";
@@ -264,7 +263,6 @@ export class Delivery {
         }
         const flight = this.age - launchDelay;
         const travel = flight / this.duration;
-        const approach = turn((travel - 0.32) / 0.4);
         const arrival = flight - this.duration;
         if (arrival >= unfoldTime && this.height) {
             // Only the shadows lift away from the printed page.
@@ -274,7 +272,7 @@ export class Delivery {
         }
         if (!this.landed) {
             this.copy.style.opacity = String(
-                this.initialOpacity * (1 - approach),
+                this.initialOpacity * (1 - turn((travel - 0.32) / 0.46)),
             );
             if (travel >= 1) {
                 this.landed = true;
@@ -295,18 +293,15 @@ export class Delivery {
         c.save();
         c.translate(width / this.g.dpr / 2, height / this.g.dpr / 2);
         const progress = turn(travel);
-        const level = turn(
-            (arrival + settleTime) / (settleTime + unfoldTime * spineFlat),
-        );
-        const tilt = approach * (1 - level);
-        this.fly(progress, approach, tilt);
-        this.fold(open, progress, tilt);
+        const bank = this.fly(progress);
+        this.fold(open, progress, bank);
         c.restore();
         return false;
     }
 
-    // Let sideways travel slow to a stop as the nose turns toward us.
-    private fly(t: number, approach: number, tilt: number) {
+    // A cubic arc lifts the nose clear of the type and flattens out at
+    // the page. Steer along the tangent, including on right-to-left trips.
+    private fly(t: number) {
         const { strip, launch, target, side, span, c } = this;
         const u = 1 - t;
         const dx = (target.x - launch.x) * side;
@@ -316,65 +311,58 @@ export class Delivery {
         const gather = turn(this.age / gatherTime);
         const x =
             lerp(strip.x, launch.x, gather) +
-            side * (dx * t * t * (3 - 2 * t) + 3 * reach * u * u * t);
+            side * (dx * t * t * (3 - 2 * t) + 3 * reach * u * t * (u - t));
         const y =
             lerp(strip.y, launch.y, gather) +
             dy * t * t * (3 - 2 * t) -
             3 * rise * t * u * u;
         const heading = Math.atan2(
             2 * dy * t * u - rise * u * (1 - 3 * t),
-            2 * dx * t * u + reach * u * (1 - 3 * t),
+            2 * dx * t * u + reach * (1 - 6 * t * u),
         );
-        // Turn nose-first toward the reader, then level the whole sheet
-        // (including its printed faces) as the wings begin to open.
-        const pitch = dy < 0 ? -tilt : tilt;
-        const pose = `perspective(${this.arrivalSpan * 2.5}px) rotateX(${67.5 * pitch}deg) rotateZ(${90 * side * pitch}deg)`;
-        this.canvas.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) ${pose}`;
-        if (this.print) {
-            this.print.ink.style.transform = `translateY(-50%) ${pose}`;
-        }
+        this.canvas.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
         c.transform(1, 0, strip.tilt * (1 - gather), 1, 0, 0);
         c.scale(side, 1);
-        const angle = lerp(
-            this.launchAngle,
-            heading,
-            turn((this.age - 0.05) / (foldTime - 0.05)),
+        c.rotate(
+            lerp(
+                this.launchAngle,
+                heading,
+                turn((this.age - 0.05) / (foldTime - 0.05)),
+            ),
         );
-        c.rotate(angle * (1 - approach));
+
+        // Bank into the bend. Project the arc's acceleration across the
+        // wings, then let the paper level out as the flight slows.
+        const ax = (dx - 3 * reach) * (1 - 2 * t);
+        const ay = dy * (1 - 2 * t) + rise * (2 - 3 * t);
+        const across = ay * Math.cos(heading) - ax * Math.sin(heading);
+        const roll = Math.atan2(2 * t * u * across, reach);
+        c.scale(1, Math.cos(roll));
+        return Math.sin(roll);
     }
 
-    private fold(open: number, progress: number, tilt: number) {
+    private fold(open: number, progress: number, bank: number) {
         const { c, strip, print } = this;
-        // Project the plane at its current distance. Draw at that size so
-        // the creases and type stay sharp all the way to the reader.
-        const scale = 1 / lerp(1, this.span / this.arrivalSpan, progress);
-        const span = this.span * scale;
-        const bank = Math.sin(progress * Math.PI * 2);
+        // Grow the paper and its print together along the flight path.
+        const span = lerp(this.span, this.arrivalSpan, progress);
         const narrow = lerp(strip.length, span, turn(this.age / gatherTime));
         const spread = turn(open / wingsFlat);
-        const flat = turn(open / spineFlat);
+        const flat = turn(open / 0.32);
         const w = lerp(narrow / 2, this.width, spread);
         const depth = turn(this.age / foldTime);
-        const h = lerp(strip.size * 0.57, span * lerp(0.34, 0.46, tilt), depth);
-        const ridge = w * (-1 + 0.52 * depth);
-        const keel = h * lerp(0.7, 0.1, tilt) * depth * (1 - flat);
-        const top = lerp(
-            h * (1 + depth * (0.18 + bank * 0.22)),
-            this.height,
-            spread,
-        );
-        const bottom = lerp(
-            h * (1 - depth * (0.04 + bank * 0.22)),
-            this.height,
-            spread,
-        );
+        const h = lerp(strip.size * 0.57, span * 0.3, depth);
+        const ridge = w * (-1 + 0.32 * depth);
+        const keel = h * 0.38 * depth * (1 - flat);
+        const lean = depth * (0.08 + bank * 0.32);
+        const top = lerp(h * (1 + lean), this.height, spread);
+        const bottom = lerp(h * (1 - lean), this.height, spread);
         const nose: Vertex = [w, 0];
         const back: Vertex = [lerp(ridge, -w, flat), 0];
         const far = wing(w, -top, [ridge, 0], flat, open);
         const near = wing(
             w,
             bottom,
-            [ridge + w * 0.33 * depth * (1 - tilt), keel * 0.33],
+            [ridge + w * 0.12 * depth, keel * 0.66],
             flat,
             open - 0.08,
         );
@@ -425,7 +413,7 @@ export class Delivery {
         if (flat < 1) {
             // Keep the original ink, even where an end is still in the cloud.
             const slope = Math.atan2(top * depth, 2 * w);
-            const typeScale = (1 - 0.52 * depth) * scale;
+            const typeScale = (1 - 0.52 * depth) * (span / this.span);
             const size = strip.size * typeScale;
             c.save();
             c.beginPath();
