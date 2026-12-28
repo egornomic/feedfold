@@ -226,6 +226,17 @@ it("follows a phone swipe while keeping paper controls steady and cancels an unf
 
     await touch("touchStart", 260);
     await touch("touchMove", 220);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: 220, y, id: 1 },
+        { x: 280, y: y + 30, id: 2 },
+      ],
+    });
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [{ x: 280, y: y + 30, id: 2 }],
+    });
     await touch("touchMove", 145);
     await touch("touchEnd");
     await expect.poll(() => title.textContent()).not.toBe(initialTitle);

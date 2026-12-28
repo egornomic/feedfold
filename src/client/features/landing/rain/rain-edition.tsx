@@ -152,17 +152,17 @@ function Newspaper({
             }}
             onPointerUp={(e) => {
                 const drag = start.current;
-                const down = drag?.event;
-                if (down?.pointerId !== e.pointerId) {
+                if (drag?.event.pointerId !== e.pointerId) {
                     return;
                 }
+                resetSwipe();
                 if (
-                    drag?.intent === "vertical" ||
+                    drag.intent === "vertical" ||
                     !window.getSelection()?.isCollapsed
                 ) {
-                    resetSwipe();
                     return;
                 }
+                const down = drag.event;
                 const direction = articleSwipeDirection({
                     startX: down.clientX,
                     startY: down.clientY,
@@ -172,7 +172,6 @@ function Newspaper({
                         (e.clientX - down.clientX) /
                         Math.max(1, e.timeStamp - down.timeStamp),
                 });
-                resetSwipe();
                 if (direction) {
                     turn(direction);
                 }
