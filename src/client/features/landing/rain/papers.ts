@@ -31,6 +31,9 @@ type Sheet = Point & {
     cut: Edge[];
     width: number;
     height: number;
+    pauseScale: number;
+    phraseWait: number;
+    letterWait: number;
     paper: HTMLCanvasElement;
     ink: Drawing;
     phrases: Print[];
@@ -271,6 +274,13 @@ export class Papers {
         );
         // Keep even the longest torn tip clear of the perched bird.
         const y = Math.min(reach, limit + height - lowest);
+        // Count only paper below the top of the screen. A narrow or deeply
+        // torn scrap needs more time between drops to keep its print.
+        const area = cut.reduce(
+            (sum, edge) =>
+                sum + Math.max(0, edge.bottom - Math.max(edge.top, height - y)),
+            0,
+        );
         const { paper, ink } = stock(width, height, dpr, depth, path);
         const phrases: Print[] = [];
         const layer = {
@@ -287,6 +297,9 @@ export class Papers {
             speed,
             width,
             height,
+            pauseScale: (140 * s * top) / area,
+            phraseWait: 0,
+            letterWait: 0,
             ink,
             phrases,
             paper,
@@ -384,8 +397,13 @@ export class Papers {
         this.nextLetter -= dt;
         for (let i = this.sheets.length - 1; i >= 0; i--) {
             const sheet = this.sheets[i];
+            if (!sheet) {
+                continue;
+            }
+            sheet.phraseWait -= dt;
+            sheet.letterWait -= dt;
             // Keep the preview under the pointer while one end is pinned.
-            if (!sheet || sheet === held?.sheet) {
+            if (sheet === held?.sheet) {
                 continue;
             }
             sheet.x += sheet.speed * dt;
@@ -451,7 +469,10 @@ export class Papers {
         const { s } = this.g;
         const { direction } = this;
         for (const sheet of this.sheets) {
-            if (Math.abs(sheet.x - home) > sheet.width) {
+            if (
+                sheet.phraseWait > 0 ||
+                Math.abs(sheet.x - home) > sheet.width
+            ) {
                 continue;
             }
             for (const [i, p] of sheet.phrases.entries()) {
@@ -497,6 +518,8 @@ export class Papers {
                 }
                 this.direction = randomDirection();
                 this.previous = origin.x;
+                sheet.phraseWait =
+                    (0.45 + this.rand() * 0.6) * sheet.pauseScale;
                 this.next =
                     (0.3 + this.rand() * 0.38) * Math.min(1.7, this.interval);
                 return {
@@ -524,6 +547,7 @@ export class Papers {
             const sheet = this.sheets[(i + start) % this.sheets.length];
             if (
                 !sheet ||
+                sheet.letterWait > 0 ||
                 sheet.x < -sheet.width / 2 ||
                 sheet.x > w + sheet.width / 2
             ) {
@@ -555,6 +579,8 @@ export class Papers {
                     continue;
                 }
                 this.erase(sheet, x, p.y, width, size);
+                sheet.letterWait =
+                    (0.06 + this.rand() * 0.09) * sheet.pauseScale;
                 line.splice(j, 1);
                 return {
                     ...origin,
