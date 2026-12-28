@@ -636,37 +636,95 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  it("keeps a group together across pages and marks only its members as read", async () => {
-    const sample = seedReaderBacklog(database, "Project history", 105);
+  it("expands related headlines without reading them and opens the complete grouped feed", async () => {
+    const folder = database.folders.createFolder(1, { name: "Development" });
+    const sample = seedReaderBacklog(database, "Project previews", 5);
+    database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
     database.feeds.completeSourceRefresh(sample.sourceId, {
       ...sample.refresh,
       parsed: {
         title: sample.feed.title,
         siteUrl: null,
-        articles: sample.articles.map((article, i) =>
-          i >= 98 && i < 104
-            ? { ...article, url: `https://github.com/example/project/commit/abc${i}` }
+        articles: sample.articles.map((article, index) =>
+          index < 3
+            ? { ...article, url: `https://github.com/example/project/commit/change${index}` }
             : article,
         ),
       },
     });
+    const [lead, member, last, next, extra] = sample.articles.map((item) => item.title);
+    const page = await open("grouped");
+    const titles = () => page.locator(".article-list-title").allTextContents();
     const remaining = () => database.feeds.getFeed(1, sample.feed.id)?.unreadCount;
-    const page = await open("magazine");
     try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await page.getByRole("button", { name: "Open Project history 0000" }).waitFor();
-      await bottom(page);
-      const markGroup = page.getByRole("button", { name: "Mark group as read" });
-      await page.getByRole("heading", { name: /6 commits/ }).waitFor();
-      await markGroup.click();
-      await expect.poll(remaining).toBe(99);
-      await page.getByRole("button", { name: "Mark Project history 0104 as read" }).waitFor();
-      await page.getByRole("button", { name: "Mark loaded articles as read", exact: true }).click();
-      await expect.poll(remaining).toBe(0);
+      await page.goto(`${origin}folders/${folder.id}/unread`);
+      await expect.poll(titles).toEqual([lead, next]);
+      const toggle = page.getByRole("button", { name: /2 related commits/ });
+      await toggle.press("Enter");
+      await expect.poll(titles).toEqual([lead, member, last, next]);
+      expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+      await toggle.click();
+      await expect.poll(titles).toEqual([lead, next]);
+      expect(remaining()).toBe(5);
+      await page.getByRole("heading", { name: sample.feed.title }).getByRole("button").click();
+      await expect.poll(titles).toEqual([lead, member, last, next, extra]);
+      await page.getByRole("heading", { name: "3 commits" }).waitFor();
+      await page.goBack();
+      await expect.poll(titles).toEqual([lead, next]);
+      await toggle.click();
+      await page.getByRole("button", { name: `Open ${member}` }).press("Enter");
+      const group = page.getByRole("navigation", { name: "In this group" });
+      await group.getByText("2 of 3 commits").waitFor();
+      await expect.poll(remaining).toBe(4);
+      await page.keyboard.press("Shift+j");
+      await expect
+        .poll(() => page.locator(".article-swipe-layer.is-active h2").textContent())
+        .toContain(next);
+      await expect.poll(remaining).toBe(2);
+      await page.keyboard.press("Escape");
+      await expect.poll(titles).toEqual([lead, extra]);
     } finally {
       await page.close();
     }
   });
+
+  it.each(["magazine", "grouped"] as const)(
+    "keeps a group together across pages and marks only its members as read in %s",
+    async (mode) => {
+      const name = `Project history in ${mode}`;
+      const sample = seedReaderBacklog(database, name, 105);
+      database.feeds.completeSourceRefresh(sample.sourceId, {
+        ...sample.refresh,
+        parsed: {
+          title: sample.feed.title,
+          siteUrl: null,
+          articles: sample.articles.map((article, i) =>
+            i >= 98 && i < 104
+              ? { ...article, url: `https://github.com/example/project/commit/abc${i}` }
+              : article,
+          ),
+        },
+      });
+      const remaining = () => database.feeds.getFeed(1, sample.feed.id)?.unreadCount;
+      const page = await open(mode);
+      try {
+        await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+        await page.getByRole("button", { name: `Open ${name} 0000` }).waitFor();
+        await bottom(page);
+        const markGroup = page.getByRole("button", { name: "Mark group as read" });
+        await page.getByRole("heading", { name: /6 commits/ }).waitFor();
+        await markGroup.click();
+        await expect.poll(remaining).toBe(99);
+        await page.getByRole("button", { name: `Mark ${name} 0104 as read` }).waitFor();
+        await page
+          .getByRole("button", { name: "Mark loaded articles as read", exact: true })
+          .click();
+        await expect.poll(remaining).toBe(0);
+      } finally {
+        await page.close();
+      }
+    },
+  );
 
   it("marks only the loaded articles as read after scrolling past a thousand", async () => {
     const sample = seedReaderBacklog(database, "Long reading session", 1101);

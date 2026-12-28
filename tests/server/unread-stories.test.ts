@@ -71,7 +71,7 @@ describe("balanced unread stories", () => {
     expect(unread()).toEqual([other, related]);
   });
 
-  it("leaves chronological, search, grouped and all-article lists uncollapsed", () => {
+  it("keeps reports from different feeds separate in Grouped and leaves other filters uncollapsed", () => {
     const [first] = deliver("one", [{ title: "Mistral 5 Nano and Flash" }]);
     const [second] = deliver("two", [{ title: "Mistral 5 Flash and Nano", hours: 2 }]);
     const [other] = deliver("three", [{ title: "A weekend on the river", hours: 1 }]);
@@ -95,6 +95,108 @@ describe("balanced unread stories", () => {
     expect(unread()).toEqual([second, other, first]);
   });
 
+  it("previews two stories per feed and keeps every related article in reading order", () => {
+    const [lead, update, second, third, followUp] = deliver("news", [
+      { title: "Tesla and SpaceX end merger talks" },
+      { title: "Tesla, SpaceX call off merger talks", hours: 2 },
+      { title: "City council approves rail extension", hours: 3 },
+      { title: "Weekend weather forecast", hours: 4 },
+      { title: "City council votes for rail extension", hours: 5 },
+    ]);
+    const [other, last] = deliver("analysis", [
+      { title: "Tesla and SpaceX halt merger talks", hours: 1 },
+      { title: "Volcano erupts in Iceland", hours: 6 },
+    ]);
+    if (!lead?.feedId || !update || !second || !third || !followUp) throw new Error("Missing feed");
+    const query = { state: "unread", groupBy: "feed" } as const;
+    const preview = [
+      { ...lead, storyId: lead.id },
+      { ...update, storyId: lead.id },
+      { ...second, storyId: second.id },
+      { ...followUp, storyId: second.id },
+    ];
+    expect(db.articles.listArticlePage(1, query).articles).toEqual([...preview, other, last]);
+    expect(db.articles.listArticlePage(1, { ...query, feedId: lead.feedId }).articles).toEqual([
+      ...preview,
+      third,
+    ]);
+    const first = db.articles.listArticlePage(1, { ...query, limit: 3 });
+    expect(first.articles).toEqual(preview.slice(0, 3));
+    if (!first.nextCursor) throw new Error("Missing continuation");
+    db.articles.updateArticleState(1, second.id, { isRead: true });
+    expect(db.articles.listArticlePage(1, { cursor: first.nextCursor }).articles).toEqual([
+      preview[3],
+      other,
+      last,
+    ]);
+    expect(db.articles.listArticlePage(1, query).articles).toEqual([
+      ...preview.slice(0, 2),
+      third,
+      other,
+      last,
+    ]);
+  });
+
+  it("keeps a better match for a third story out of the preview", () => {
+    const [first, second, third, update] = deliver("space", [
+      { title: "Mars mission Orion lands" },
+      { title: "Stock markets close higher", hours: 1 },
+      { title: "Mars mission Apollo visits Europa", hours: 2 },
+      { title: "Mars mission Apollo lands on Europa", hours: 3 },
+      { title: "Other headlines for local communities", hours: 4 },
+    ]);
+    if (!first?.feedId || !third) throw new Error("Missing feed");
+    const query = { state: "unread", groupBy: "feed" } as const;
+    expect(db.articles.listArticlePage(1, query).articles).toEqual([first, second]);
+    const feed = db.articles.listArticlePage(1, { ...query, feedId: first.feedId });
+    expect(feed.articles.slice(2, 4)).toEqual([
+      { ...third, storyId: third.id },
+      { ...update, storyId: third.id },
+    ]);
+  });
+
+  it("keeps a linked story together and limits only Balanced Unread previews by story", () => {
+    const [first, second, lead, member, earlier] = deliver("project", [
+      { title: "Project preview" },
+      { title: "Project roadmap", hours: 1 },
+      { title: "Project layout", url: "https://github.com/example/project/commit/a", hours: 2 },
+      { title: "Project styles", url: "https://github.com/example/project/commit/b", hours: 3 },
+      { title: "Project announcement", hours: 4 },
+    ]);
+    if (!first?.feedId || !lead || !member) throw new Error("Missing project");
+    const query = { state: "unread", groupBy: "feed" } as const;
+    const linked = db.articles.listArticlePage(1, { ...query, anchorId: member.id });
+    expect(linked.articles).toEqual([
+      first,
+      { ...lead, storyId: lead.id },
+      { ...member, storyId: lead.id },
+    ]);
+    expect(linked.anchorIndex).toBe(2);
+    db.feeds.updateFeed(1, first.feedId, { sortDirection: "oldest" });
+    expect(db.articles.listArticlePage(1, query).articles).toEqual([
+      earlier,
+      { ...member, storyId: member.id },
+      { ...lead, storyId: member.id },
+    ]);
+    expect(db.articles.listArticlePage(1, { ...query, search: "Project" }).articles).toEqual([
+      earlier,
+      member,
+    ]);
+    expect(db.articles.listArticlePage(1, { ...query, state: "all" }).articles).toEqual([
+      earlier,
+      member,
+    ]);
+    db.settings.updateSettings(1, { ordering: "chronological" });
+    expect(db.articles.listArticlePage(1, query).articles).toEqual([earlier, member]);
+    expect(db.articles.listArticlePage(1, { ...query, feedId: first.feedId }).articles).toEqual([
+      earlier,
+      member,
+      lead,
+      second,
+      first,
+    ]);
+  });
+
   it("uses a folder's Balanced setting only inside that folder when the inbox is chronological", () => {
     const folder = db.folders.createFolder(1, { name: "Updates" });
     const rows = deliver(
@@ -111,10 +213,13 @@ describe("balanced unread stories", () => {
     }
     db.folders.updateFolder(1, folder.id, { ordering: "balanced" });
     db.settings.updateSettings(1, { ordering: "chronological" });
-    expect(unread().map((row) => row.storyId)).toEqual([undefined, undefined]);
-    for (const scope of [{ folderId: folder.id }, { feedId }]) {
-      const page = db.articles.listArticlePage(1, { state: "unread", ...scope });
-      expect(page.articles.map((row) => row.storyId)).toEqual([rows[0]?.id, rows[0]?.id]);
+    for (const view of [{}, { groupBy: "feed" as const }]) {
+      const query = { state: "unread" as const, ...view };
+      expect(db.articles.listArticlePage(1, query).articles).toEqual(rows);
+      for (const scope of [{ folderId: folder.id }, { feedId }]) {
+        const page = db.articles.listArticlePage(1, { ...query, ...scope });
+        expect(page.articles.map((row) => row.storyId)).toEqual([rows[0]?.id, rows[0]?.id]);
+      }
     }
   });
 

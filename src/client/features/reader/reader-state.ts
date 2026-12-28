@@ -62,7 +62,11 @@ export function reconcileArticles(
         return fresh;
     }
     const articles: Article[] = [];
-    if (!grouped && mode !== "replace") {
+    // Keep an open story in reading order even if a delivery displaces it
+    // from the two-story preview. Back restores the latest preview.
+    const openStory =
+        grouped && mode === "refresh" && position?.article.storyId;
+    if ((!grouped || openStory) && mode !== "replace") {
         // With an expired snapshot, we only know what disappeared up to
         // the last article in the refreshed window.
         const more = pages.at(-1)?.nextCursor;
@@ -81,7 +85,8 @@ export function reconcileArticles(
                 !delivered.has(row.id) &&
                 missing &&
                 !localEdit &&
-                row.id !== position?.article.id
+                row.id !== position?.article.id &&
+                !(openStory && row.storyId === openStory)
             ) {
                 continue;
             }

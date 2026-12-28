@@ -8,7 +8,11 @@ import {
     groupsByFeed,
     type SortDirection,
 } from "./types.js";
-import { balanceUnread, type LoadHeadlines } from "./unread-stories.js";
+import {
+    balanceUnread,
+    type LoadHeadlines,
+    unreadFeedStories,
+} from "./unread-stories.js";
 
 type Preferences = Pick<AppSettings, "ordering" | "sortDirection">;
 export type FolderOrder = Pick<Folder, "id" | "parentId" | keyof Preferences>;
@@ -136,6 +140,7 @@ export function articleOrdering(
 
 export interface QueueEntry {
     id: number;
+    storyId?: number;
     feedId: number | null;
     sortAt: number;
     order: ArticleStream;
@@ -208,18 +213,33 @@ function feedKey(entry: QueueEntry) {
     return entry.feedId ?? -entry.id;
 }
 
-function headlines(entries: QueueEntry[], anchorId?: number) {
-    const pairs = new Map<number, QueueEntry[]>();
-    for (const entry of entries) {
-        const key = feedKey(entry);
-        const pair = pairs.get(key);
-        if (!pair) {
-            pairs.set(key, [entry]);
-        } else if (pair.length < 2 || entry.id === anchorId) {
-            pair[1] = entry;
+function feedHeadlines(
+    entries: QueueEntry[],
+    query: ArticleQuery,
+    load: LoadHeadlines | undefined,
+) {
+    const feeds = Map.groupBy(entries, feedKey);
+    const preview = groupsByFeed(query);
+    const { anchorId } = query;
+    const stories = load && unreadFeedStories(feeds, load, preview, anchorId);
+    return [...feeds].flatMap(([key, articles]) => {
+        const groups = stories?.get(key);
+        if (!preview) {
+            return groups?.flat() ?? articles;
         }
-    }
-    return [...pairs.values()].flat();
+        const headlines = groups ?? articles.map((article) => [article]);
+        const pair = headlines.slice(0, 2);
+        // A direct link occupies one slot with its entire story.
+        if (anchorId !== undefined) {
+            const linked = headlines.find((story) =>
+                story.some((row) => row.id === anchorId),
+            );
+            if (linked && !pair.includes(linked)) {
+                pair[1] = linked;
+            }
+        }
+        return pair.flat();
+    });
 }
 
 export interface ReadingOrder {
@@ -235,12 +255,14 @@ export function orderedArticleIds(
 ) {
     const { anchorId, ...filters } = query;
     const grouped = groupsByFeed(query);
-    const ordered = readingOrder(entries, direction);
-    const storyIds =
-        query.state === "unread" && !query.search && !query.groupBy
-            ? balanceUnread(ordered, loadHeadlines, direction)
-            : undefined;
-    let rows = grouped ? headlines(ordered, anchorId) : ordered;
+    const load =
+        query.state === "unread" && !query.search ? loadHeadlines : undefined;
+    let rows = readingOrder(entries, direction);
+    if (query.groupBy) {
+        rows = feedHeadlines(rows, query, load);
+    } else if (load) {
+        balanceUnread(rows, load, direction);
+    }
     const anchor =
         anchorId === undefined
             ? -1
@@ -262,13 +284,20 @@ export function orderedArticleIds(
             entries.filter((entry) => entry.id !== anchorId),
             direction,
         );
-        rows = [
-            ...rows.filter((entry) => shown.has(feedKey(entry))),
-            ...headlines(regular).filter((entry) => !shown.has(feedKey(entry))),
-        ];
+        const feeds = Map.groupBy(rows, feedKey);
+        const order = new Set([...shown, ...regular.map(feedKey)]);
+        rows = [...order].flatMap((key) => feeds.get(key) ?? []);
     }
     // Keep only IDs. SQLite article IDs can exceed 32 bits.
     const ids = Float64Array.from(rows, (entry) => entry.id);
+    const lastStory = load ? rows.findLastIndex((row) => row.storyId) : -1;
+    const storyIds =
+        lastStory < 0
+            ? undefined
+            : Float64Array.from(
+                  rows.slice(0, lastStory + 1),
+                  (row) => row.storyId ?? 0,
+              );
     return {
         start,
         ids,

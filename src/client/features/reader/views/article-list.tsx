@@ -1,6 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, CheckCircle2, Circle, Layers, Star } from "lucide-react";
-import { useCallback, useState } from "react";
+import {
+    CheckCheck,
+    CheckCircle2,
+    ChevronDown,
+    ChevronUp,
+    Circle,
+    Layers,
+    Star,
+} from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import {
     type ContextProp,
     type ItemProps,
@@ -177,22 +185,25 @@ function FeedHeading({
 
 function StoryHeading({
     story,
+    showSource,
     onMarkRead,
 }: {
     story: StoryGroup;
+    showSource: boolean;
     onMarkRead: (articles: Article[]) => void;
 }) {
     const read = story.articles.every((article) => article.isRead);
     const action = read ? "All read" : "Mark group as read";
+    const Heading = showSource ? "h2" : "h3";
     return (
         <div className="story-heading story-bar">
-            <h2>
+            <Heading>
                 <Layers aria-hidden="true" size={16} />
                 <span className="article-list-meta">
-                    {story.source && <bdi>{story.source}</bdi>}
+                    {showSource && story.source && <bdi>{story.source}</bdi>}
                     <span>{storyLabel(story)}</span>
                 </span>
-            </h2>
+            </Heading>
             <button
                 type="button"
                 aria-label={action}
@@ -208,6 +219,32 @@ function StoryHeading({
     );
 }
 
+function RelatedHeadlines({
+    story,
+    expanded,
+    onToggle,
+}: {
+    story: StoryGroup;
+    expanded: boolean;
+    onToggle: () => void;
+}) {
+    const count = story.articles.length - 1;
+    const Icon = expanded ? ChevronUp : ChevronDown;
+    return (
+        <button
+            type="button"
+            className="related-headlines"
+            aria-expanded={expanded}
+            aria-describedby={`story-title-${story.articles[0]?.id}`}
+            aria-label={`${expanded ? "Hide" : "Show"} ${count} related ${story.kind}${count === 1 ? "" : "s"}`}
+            onClick={onToggle}
+        >
+            +{count} related
+            <Icon aria-hidden="true" size={14} />
+        </button>
+    );
+}
+
 const storyDate = new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
@@ -218,7 +255,7 @@ const storyDate = new Intl.DateTimeFormat(undefined, {
 export function ArticleList({
     enabled,
     loadMoreError,
-    articles,
+    articles: queue,
     stories,
     onMarkStoryRead,
     singleFeed,
@@ -279,6 +316,36 @@ export function ArticleList({
     );
 
     const grouped = onOpenFeed !== undefined;
+    const preview = grouped && !singleFeed;
+    const [expanded, setExpanded] = useState(() => new Set<number>());
+    function toggleStory(id: number) {
+        setExpanded((current) => {
+            const next = new Set(current);
+            if (!next.delete(id)) {
+                next.add(id);
+            }
+            return next;
+        });
+    }
+    // Keep every article in the reader queue. Only the overview folds rows.
+    const articles = useMemo(() => {
+        if (!preview) {
+            return queue;
+        }
+        return queue.filter(
+            (article, index) =>
+                !article.storyId ||
+                article.storyId !== queue[index - 1]?.storyId ||
+                expanded.has(article.storyId),
+        );
+    }, [queue, preview, expanded]);
+    const focusLead = focusArticleId
+        ? stories.get(focusArticleId)?.articles[0]
+        : undefined;
+    const focusId =
+        preview && focusLead?.storyId && !expanded.has(focusLead.storyId)
+            ? focusLead.id
+            : focusArticleId;
     const heading = grouped && singleFeed ? sharedListHeading(articles) : "";
     const scrollerRef = useMarkReadOnScroll(
         articles,
@@ -295,6 +362,8 @@ export function ArticleList({
         const label = articleLabel(article).slice(heading.length);
         const story = stories.get(article.id);
         const startsStory = story?.articles[0] === article;
+        const disclosure = preview && startsStory && article.storyId;
+        const sameSource = !grouped && story?.source;
         const previous = articles[index - 1];
         const startsFeed =
             previous?.feedId !== article.feedId ||
@@ -349,14 +418,18 @@ export function ArticleList({
                         onOpenFeed={onOpenFeed}
                     />
                 )}
-                {startsStory && (
-                    <StoryHeading story={story} onMarkRead={onMarkStoryRead} />
+                {startsStory && !preview && (
+                    <StoryHeading
+                        story={story}
+                        showSource={!grouped}
+                        onMarkRead={onMarkStoryRead}
+                    />
                 )}
                 <div
                     className={
                         "article-list-item" +
-                        `${story ? " is-related" : ""}` +
-                        `${story?.source ? " same-source" : ""}` +
+                        `${story && !disclosure ? " is-related" : ""}` +
+                        `${sameSource ? " same-source" : ""}` +
                         `${story?.articles.at(-1) === article ? " story-end" : ""}` +
                         `${article.isRead ? " is-read" : ""}`
                     }
@@ -366,9 +439,7 @@ export function ArticleList({
                         title={
                             grouped && singleFeed ? article.title : undefined
                         }
-                        ref={
-                            article.id === focusArticleId ? focusRow : undefined
-                        }
+                        ref={article.id === focusId ? focusRow : undefined}
                         type="button"
                         aria-describedby={
                             article.hiddenByRuleIds
@@ -437,7 +508,14 @@ export function ArticleList({
                                         )}
                                     </>
                                 )}
-                                {story?.source && actions}
+                                {disclosure && (
+                                    <RelatedHeadlines
+                                        story={story}
+                                        expanded={expanded.has(disclosure)}
+                                        onToggle={() => toggleStory(disclosure)}
+                                    />
+                                )}
+                                {sameSource && actions}
                                 <time
                                     dateTime={date}
                                     title={
@@ -447,7 +525,7 @@ export function ArticleList({
                                     }
                                 >
                                     <bdi>
-                                        {story?.source
+                                        {sameSource
                                             ? storyDate.format(new Date(date))
                                             : articleDate(article)}
                                     </bdi>
@@ -476,15 +554,13 @@ export function ArticleList({
                             ) : null}
                         </span>
                     </div>
-                    {!story?.source && actions}
+                    {!sameSource && actions}
                 </div>
             </>
         );
     }
 
-    const focusIndex = articles.findIndex(
-        (article) => article.id === focusArticleId,
-    );
+    const focusIndex = articles.findIndex((article) => article.id === focusId);
     return (
         <Virtuoso
             className="article-list"

@@ -897,6 +897,48 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it("keeps the open story together when a new delivery replaces the grouped preview", async () => {
+    const folder = database.folders.createFolder(1, { name: "Reports" });
+    const sample = seedReaderBacklog(database, "Updates", 3);
+    database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
+    const titles = [
+      "Tesla and SpaceX end merger talks",
+      "Tesla, SpaceX call off merger talks",
+      "Weekly roundup",
+    ];
+    database.feeds.completeSourceRefresh(sample.sourceId, {
+      ...sample.refresh,
+      parsed: {
+        title: sample.feed.title,
+        siteUrl: null,
+        articles: sample.articles.map((row, i) => ({ ...row, title: titles[i] ?? row.title })),
+      },
+    });
+    const page = await open("grouped");
+    try {
+      const connected = page.waitForResponse(/\/api\/refresh\/events/);
+      await page.goto(`${origin}folders/${folder.id}/unread`);
+      await connected;
+      await page.getByRole("button", { name: `Open ${titles[0]}` }).click();
+      const group = page.getByRole("navigation", { name: "In this group" });
+      await group.getByText("1 of 2 articles").waitFor();
+      await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(2);
+      await deliverArticle(sample, "Morning edition");
+      await page
+        .locator(".article-list-title")
+        .filter({ hasText: "Morning edition" })
+        .waitFor({ state: "attached" });
+      await page.keyboard.press("j");
+      await group.getByText("2 of 2 articles").waitFor();
+      await page.keyboard.press("Escape");
+      await expect
+        .poll(() => page.locator(".article-list-title").allTextContents())
+        .toEqual(["Morning edition", titles[2]]);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps every loaded article through repeated deliveries in a single grouped feed", async () => {
     const sample = seedReaderBacklog(database, "Daily editions", 105);
     const device = await otherDevice();

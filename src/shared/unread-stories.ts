@@ -78,10 +78,20 @@ function prepare(article: StoryHeadline) {
 type Headline = ReturnType<typeof prepare>;
 type Index = Map<string, Headline[]>;
 
-function add(index: Index, headline: Headline) {
+function add(index: Index, headline: Headline, sorted = false) {
     for (const word of headline.words) {
         const bucket = index.get(word);
         if (bucket) {
+            // Within one feed dates move in one direction. An expired lead
+            // can never match again, even in oldest-first order.
+            if (sorted) {
+                while (
+                    bucket[0] &&
+                    Math.abs(headline.time - bucket[0].time) > STORY_WINDOW
+                ) {
+                    bucket.shift();
+                }
+            }
             bucket.push(headline);
         } else {
             index.set(word, [headline]);
@@ -225,18 +235,29 @@ interface Story {
     priority: number;
 }
 
+function storyRows({ lead, members }: Story) {
+    if (!members.length) {
+        return [lead];
+    }
+    return [lead, ...members].map((row) => ({ ...row, storyId: lead.id }));
+}
+
 function group(
     entries: QueueEntry[],
-    { unread, read, now }: ReturnType<LoadHeadlines>,
-    direction: SortDirection,
+    unread: StoryHeadline[],
+    options:
+        | { preview: boolean }
+        | { read: StoryHeadline[]; now: number; direction: SortDirection },
 ) {
-    const recent = read.map(prepare);
+    const byFeed = "preview" in options;
+    const recent = byFeed ? [] : options.read.map(prepare);
     const incoming = new Map(unread.map((item) => [item.id, prepare(item)]));
     const match = storyMatcher([...incoming.values(), ...recent]);
     const history: Index = new Map();
     const leads: Index = new Map();
     const commits = new Map<string, Headline>();
     const stories = new Map<number, Story>();
+    let skippedLead = false;
     for (const headline of recent) {
         add(history, headline);
     }
@@ -254,7 +275,18 @@ function group(
                 (!repo ||
                     Math.abs(lead.sortAt - story.lead.sortAt) <= 24 * HOUR)
             ) {
+                // A later report may match an omitted lead more closely.
+                // Resolve that feed in full before assigning the report.
+                if (skippedLead) {
+                    return group(entries, unread, { preview: false });
+                }
                 story.members.push(lead);
+                continue;
+            }
+            // Once the preview is full, only collect further coverage of
+            // its two leads. The full feed has no limit.
+            if (byFeed && options.preview && stories.size === 2) {
+                skippedLead = true;
                 continue;
             }
             // Only leads can accept members. A chain of weak matches cannot
@@ -262,15 +294,18 @@ function group(
             if (repo) {
                 commits.set(repo, headline);
             }
-            add(leads, headline);
-            covered = !!match(history, headline, true);
+            add(leads, headline, byFeed);
+            covered = history.size > 0 && !!match(history, headline, true);
         }
         // Keep a morning's arrivals on equal footing. After that, yield one
         // place per six hours, retaining the bonus for infrequent publishers.
         const age =
-            direction === "oldest"
+            byFeed || options.direction === "oldest"
                 ? 0
-                : Math.max(0, now - lead.sortAt - lead.order.bonus - 8 * HOUR);
+                : Math.max(
+                      0,
+                      options.now - lead.sortAt - lead.order.bonus - 8 * HOUR,
+                  );
         const priority =
             stories.size +
             Math.min(48, Math.floor(age / (6 * HOUR))) +
@@ -278,6 +313,36 @@ function group(
         stories.set(lead.id, { lead, members: [], priority });
     }
     return [...stories.values()];
+}
+
+// Each feed has its own leads, including for commits to the same repository.
+// Load their titles in one batch and leave the feed order to the caller.
+export function unreadFeedStories(
+    feeds: Map<number, QueueEntry[]>,
+    load: LoadHeadlines,
+    preview: boolean,
+    anchorId?: number,
+) {
+    const candidates = [...feeds].filter(
+        ([, rows]) => rows.length > 1 && rows[0]?.order.balanced,
+    );
+    const stories = new Map<number, QueueEntry[][]>();
+    if (!candidates.length) {
+        return stories;
+    }
+    const ids = candidates.flatMap(([, rows]) => rows.map((row) => row.id));
+    const { unread } = load(ids);
+    const titles = new Map(unread.map((item) => [item.id, item]));
+    for (const [feed, rows] of candidates) {
+        const headlines = rows
+            .map((row) => titles.get(row.id))
+            .filter((item) => item !== undefined);
+        const linked =
+            anchorId !== undefined && rows.some((row) => row.id === anchorId);
+        const groups = group(rows, headlines, { preview: preview && !linked });
+        stories.set(feed, groups.map(storyRows));
+    }
+    return stories;
 }
 
 // Work in positions relative to the existing folder rotation. A busy source
@@ -343,20 +408,12 @@ export function balanceUnread(
     if (!ids.length || head.length < 2) {
         return;
     }
-    const stories = rank(group(head, load(ids), direction));
-    const storyIds =
-        stories.length < head.length
-            ? new Float64Array(head.length)
-            : undefined;
+    const { unread, read, now } = load(ids);
+    const stories = rank(group(head, unread, { read, now, direction }));
     let position = 0;
-    for (const { lead, members } of stories) {
-        for (const row of [lead, ...members]) {
-            rows[position] = row;
-            if (storyIds && members.length) {
-                storyIds[position] = lead.id;
-            }
-            position++;
+    for (const story of stories) {
+        for (const row of storyRows(story)) {
+            rows[position++] = row;
         }
     }
-    return storyIds;
 }

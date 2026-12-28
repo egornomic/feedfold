@@ -2534,6 +2534,37 @@ img[data-image-lightbox-trigger],
     align-content: center;
 }
 
+.mode-grouped .story-heading {
+    margin-inline-start: calc(var(--space-20) + var(--space-8));
+    padding-inline: 0;
+}
+
+.mode-grouped .is-related {
+    --rail: var(--space-8);
+}
+
+.mode-grouped .is-related .article-card-content {
+    padding-inline-start: var(--space-24);
+}
+
+.related-headlines {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: var(--control-size-compact);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--accent);
+    font-weight: var(--weight-semibold);
+    pointer-events: auto;
+}
+
+.related-headlines:focus-visible {
+    outline-offset: -2px;
+}
+
 .mode-grouped .article-list-copy {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2577,6 +2608,10 @@ img[data-image-lightbox-trigger],
 }
 
 @media (hover: hover) and (pointer: fine) {
+    .related-headlines:hover {
+        background: var(--surface);
+    }
+
     .group-heading button:hover span:last-child,
     .mode-grouped
         .article-open-button:hover
@@ -2594,6 +2629,9 @@ img[data-image-lightbox-trigger],
     }
     .mode-grouped .article-list-item {
         gap: var(--space-4);
+        margin-inline-start: 0;
+    }
+    .mode-grouped .story-heading {
         margin-inline-start: 0;
     }
     .mode-grouped .article-card-content {
