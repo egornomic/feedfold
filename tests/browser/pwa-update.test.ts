@@ -2,9 +2,9 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { build, type Plugin } from "vite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
@@ -111,28 +111,36 @@ afterAll(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 }, 30_000);
 
-async function deploy(release: "legacy" | "prompt" | "crashed" | "current") {
+type Release = "legacy" | "prompt" | "crashed" | "current";
+
+async function deploy(release: Release) {
   await cp(join(directory, release), deployed, { recursive: true });
 }
 
-async function returningBrowser() {
+async function openPage(user: "reader" | "visitor", release: Release = "current") {
+  await deploy(release);
   const context = await browser.newContext({ baseURL: origin });
+  onTestFinished(() => context.close());
   context.setDefaultTimeout(5000);
-  const response = await context.request.post("/api/auth/login", { data: accountDetails });
-  expect(response.status()).toBe(200);
-  const bootstrap = await context.request.get("/api/bootstrap");
-  const { counts } = await bootstrap.json();
-  expect(counts).toMatchObject({ unread: 3, saved: 1 });
-  expect(counts).not.toHaveProperty("starred");
-  return context;
+  if (user === "reader") {
+    const response = await context.request.post("/api/auth/login", { data: accountDetails });
+    expect(response.status()).toBe(200);
+    const bootstrap = await context.request.get("/api/bootstrap");
+    const { counts } = await bootstrap.json();
+    expect(counts).toMatchObject({ unread: 3, saved: 1 });
+    expect(counts).not.toHaveProperty("starred");
+  }
+  return { context, page: await context.newPage() };
 }
 
 async function controlled(page: Page) {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
 
-async function cachedPaths(page: Page) {
-  return page.evaluate(async () => {
+const readerAsset = /\/assets\/reader-[\w-]{8}\.(js|css)$/;
+
+async function cachedPaths(page: Page, pattern = readerAsset) {
+  const paths = await page.evaluate(async () => {
     const paths = [];
     for (const name of await caches.keys()) {
       const cache = await caches.open(name);
@@ -140,17 +148,16 @@ async function cachedPaths(page: Page) {
     }
     return paths;
   });
+  return paths.filter((path) => pattern.test(path));
 }
-
-const readerAsset = /\/assets\/reader-[\w-]{8}\.(js|css)$/;
 
 async function expectCachedReader(page: Page) {
   await expect
-    .poll(async () => (await cachedPaths(page)).filter((path) => readerAsset.test(path)))
+    .poll(() => cachedPaths(page))
     .toEqual(
       expect.arrayContaining([expect.stringMatching(/\.js$/), expect.stringMatching(/\.css$/)]),
     );
-  expect((await cachedPaths(page)).filter((path) => path.startsWith("/api/"))).toEqual([]);
+  expect(await cachedPaths(page, /^\/api\//)).toEqual([]);
 }
 
 async function expectReader(page: Page, route = "/articles/unread") {
@@ -160,6 +167,15 @@ async function expectReader(page: Page, route = "/articles/unread") {
   expect(await page.locator(".sidebar-account").textContent()).toContain("release-reader");
 }
 
+async function loadReader(path: string) {
+  const { context, page } = await openPage("reader");
+  await page.goto(path);
+  await controlled(page);
+  await expectReader(page);
+  await expectCachedReader(page);
+  return { context, page };
+}
+
 async function detectRelease(page: Page) {
   // Trigger the same check browsers make when a controlled page is opened again.
   await page.evaluate(async () => {
@@ -167,214 +183,140 @@ async function detectRelease(page: Page) {
   });
 }
 
-async function noFurtherReloads(context: BrowserContext, pages: Page[]) {
+async function noFurtherReloads(first: Page, ...others: Page[]) {
+  const pages = [first, ...others];
   const navigations: string[] = [];
   for (const page of pages)
     page.on("framenavigated", (frame) => {
       if (frame === page.mainFrame()) navigations.push(page.url());
     });
   await Promise.all(pages.map(detectRelease));
-  await context.request.get("/api/bootstrap");
+  await first.context().request.get("/api/bootstrap");
   // Worker events are asynchronous; allow another activation/reload to become observable.
-  await pages[0]?.waitForTimeout(500);
+  await first.waitForTimeout(500);
   expect(navigations).toEqual([]);
 }
 
 describe("release recovery against the current API", () => {
   it("replaces an old cached app after its crash has removed the update button", async () => {
-    await deploy("legacy");
-    const context = await returningBrowser();
-    const page = await context.newPage();
+    const { context, page } = await openPage("reader", "legacy");
     const crash = "Cannot read properties of undefined (reading 'toLocaleString')";
     expectPageErrors(crash, crash, crash);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    try {
-      await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
-      await controlled(page);
-      await expect.poll(() => errors).toContain(crash);
-      expect(await page.locator("#root").textContent()).toBe("");
-      expect(await page.getByRole("button", { name: "Update" }).count()).toBe(0);
-      const cachedScript = await page.locator('script[type="module"]').getAttribute("src");
-      // The former release path installs a usable version but leaves it waiting for a lost button.
-      await deploy("prompt");
-      await detectRelease(page);
-      await page.waitForFunction(
-        async () => !!(await navigator.serviceWorker.getRegistration())?.waiting,
-      );
-      await page.reload();
-      await expect.poll(() => errors.length).toBe(2);
-      expect(await page.locator("#root").textContent()).toBe("");
+    await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
+    await controlled(page);
+    await expect.poll(() => errors).toContain(crash);
+    expect(await page.locator("#root").textContent()).toBe("");
+    expect(await page.getByRole("button", { name: "Update" }).count()).toBe(0);
+    const cachedScript = await page.locator('script[type="module"]').getAttribute("src");
+    // The former release path installs a usable version but leaves it waiting for a lost button.
+    await deploy("prompt");
+    await detectRelease(page);
+    await page.waitForFunction(
+      async () => !!(await navigator.serviceWorker.getRegistration())?.waiting,
+    );
+    await page.reload();
+    await expect.poll(() => errors.length).toBe(2);
+    expect(await page.locator("#root").textContent()).toBe("");
 
-      // Keep the crashed app in one tab and another reader route in a second tab.
-      const other = await context.newPage();
-      await other.goto("/articles/saved", { waitUntil: "domcontentloaded" });
-      await controlled(other);
-      await deploy("current");
-      await detectRelease(page);
-      await expectReader(page);
-      await expectReader(other, "/articles/saved");
-      expect(await page.locator('script[type="module"]').getAttribute("src")).not.toBe(
-        cachedScript,
-      );
-      await noFurtherReloads(context, [page, other]);
-    } finally {
-      await context.close();
-    }
+    // Keep the crashed app in one tab and another reader route in a second tab.
+    const other = await context.newPage();
+    await other.goto("/articles/saved", { waitUntil: "domcontentloaded" });
+    await controlled(other);
+    await deploy("current");
+    await detectRelease(page);
+    await expectReader(page);
+    await expectReader(other, "/articles/saved");
+    expect(await page.locator('script[type="module"]').getAttribute("src")).not.toBe(cachedScript);
+    await noFurtherReloads(page, other);
   }, 20_000);
 
   it("keeps a recovery screen available after a render crash and loads the next release", async () => {
-    await deploy("crashed");
-    const context = await returningBrowser();
-    const page = await context.newPage();
-    try {
-      await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
-      await controlled(page);
-      await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
-      await page.getByRole("button", { name: "Try again" }).click();
-      await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
-      await deploy("current");
-      await detectRelease(page);
-      await expectReader(page);
-      await noFurtherReloads(context, [page]);
-    } finally {
-      await context.close();
-    }
+    const { page } = await openPage("reader", "crashed");
+    await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
+    await controlled(page);
+    await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
+    await deploy("current");
+    await detectRelease(page);
+    await expectReader(page);
+    await noFurtherReloads(page);
   }, 20_000);
 
   it("caches the reader on the first signed-in visit and restores the requested page after reconnecting", async () => {
-    await deploy("current");
-    const context = await returningBrowser();
-    try {
-      const page = await context.newPage();
-      await page.goto("/articles/unread");
-      await controlled(page);
-      await expectReader(page);
-      await expectCachedReader(page);
-      await context.setOffline(true);
-      const shell = await page.goto("/articles/saved", { waitUntil: "domcontentloaded" });
-      expect(shell?.fromServiceWorker()).toBe(true);
-      expect(shell?.ok()).toBe(true);
-      await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
-      expect(await page.locator(".sidebar-account").count()).toBe(0);
-      expect(
-        await page.evaluate(async () => {
-          try {
-            await fetch("/api/bootstrap");
-            return true;
-          } catch {
-            return false;
-          }
-        }),
-      ).toBe(false);
-      await context.setOffline(false);
-      await page.getByRole("button", { name: "Try again" }).click();
-      await expectReader(page, "/articles/saved");
-    } finally {
-      await context.close();
-    }
+    const { context, page } = await loadReader("/articles/unread");
+    await context.setOffline(true);
+    const shell = await page.goto("/articles/saved", { waitUntil: "domcontentloaded" });
+    expect(shell?.fromServiceWorker()).toBe(true);
+    expect(shell?.ok()).toBe(true);
+    await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
+    expect(await page.locator(".sidebar-account").count()).toBe(0);
+    await expect(page.evaluate(() => fetch("/api/bootstrap"))).rejects.toThrow("Failed to fetch");
+    await context.setOffline(false);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expectReader(page, "/articles/saved");
   });
 
   it("loads the cached reader and requested articles while confirming a returning session", async () => {
-    await deploy("current");
-    const context = await returningBrowser();
-    try {
-      const page = await context.newPage();
-      await page.goto("/");
-      await controlled(page);
-      await expectReader(page);
-      await expectCachedReader(page);
-      const session = delayResponse("/api/auth/session");
-      const reader = page.waitForResponse(
-        (response) => readerAsset.test(response.url()) && response.url().endsWith(".js"),
-      );
-      const articles = page.waitForResponse("**/api/articles?*");
-      await page.goto("/articles/saved", { waitUntil: "domcontentloaded" });
-      expect(await session.ready).toBe(200);
-      expect((await reader).fromServiceWorker()).toBe(true);
-      expect((await (await articles).json()).articles).toHaveLength(1);
-      expect(await page.locator(".sidebar-account, .article-open-button").count()).toBe(0);
-      session.release();
-      await expectReader(page, "/articles/saved");
-    } finally {
-      await context.close();
-    }
+    const { page } = await loadReader("/");
+    await page.reload();
+    await expectReader(page);
+    await noFurtherReloads(page);
+    const session = delayResponse("/api/auth/session");
+    const reader = page.waitForResponse(
+      (response) => readerAsset.test(response.url()) && response.url().endsWith(".js"),
+    );
+    const articles = page.waitForResponse("**/api/articles?*");
+    await page.goto("/articles/saved", { waitUntil: "domcontentloaded" });
+    expect(await session.ready).toBe(200);
+    expect((await reader).fromServiceWorker()).toBe(true);
+    expect((await (await articles).json()).articles).toHaveLength(1);
+    expect(await page.locator(".sidebar-account, .article-open-button").count()).toBe(0);
+    session.release();
+    await expectReader(page, "/articles/saved");
   });
 
   it("downloads and caches the reader only after the visitor signs in", async () => {
-    await deploy("current");
-    const context = await browser.newContext({ baseURL: origin });
+    const { context, page } = await openPage("visitor");
     const downloads = new Set<string>();
     context.on("request", (request) => {
       const path = new URL(request.url()).pathname;
       if (readerAsset.test(path)) downloads.add(path);
     });
-    try {
-      const page = await context.newPage();
-      await page.goto("/");
-      await controlled(page);
-      await page.getByRole("button", { name: "Sign in", exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: "Sign in" });
-      await dialog.getByLabel("Username").fill(accountDetails.username);
-      await dialog.getByLabel("Password").fill(accountDetails.password);
-      expect(downloads.size).toBe(0);
-      expect((await cachedPaths(page)).filter((path) => readerAsset.test(path))).toEqual([]);
-      await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
-      await expectReader(page);
-      expect(downloads.size).toBeGreaterThan(0);
-      await expectCachedReader(page);
-    } finally {
-      await context.close();
-    }
+    await page.goto("/");
+    await controlled(page);
+    await page.getByRole("list", { name: "What feedfold does" }).waitFor();
+    await noFurtherReloads(page);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Sign in" });
+    await dialog.getByLabel("Username").fill(accountDetails.username);
+    await dialog.getByLabel("Password").fill(accountDetails.password);
+    expect(downloads.size).toBe(0);
+    expect(await cachedPaths(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expectReader(page);
+    expect(downloads.size).toBeGreaterThan(0);
+    await expectCachedReader(page);
   });
 
   it("keeps the invitation when a visitor opens it offline and retries after reconnecting", async () => {
-    await deploy("current");
-    const context = await browser.newContext({ baseURL: origin });
-    context.setDefaultTimeout(5000);
-    try {
-      const page = await context.newPage();
-      await page.goto("/");
-      await controlled(page);
-      await context.setOffline(true);
-      const shell = await page.goto(`/join#${inviteCode}`, { waitUntil: "domcontentloaded" });
-      expect(shell?.fromServiceWorker()).toBe(true);
-      const retry = page.getByRole("button", { name: "Try again" });
-      await retry.waitFor();
-      await context.setOffline(false);
-      await retry.click();
-      await page.getByLabel("Username").fill("invited-reader");
-      await page.getByLabel("Password").fill("invite-reader-password");
-      await page.getByRole("button", { name: "Create account", exact: true }).click();
-      await page.getByRole("button", { name: "Skip for now" }).waitFor();
-      expect(new URL(page.url()).hash).toBe("");
-      expect((await cachedPaths(page)).filter((path) => readerAsset.test(path))).toEqual([]);
-    } finally {
-      await context.close();
-    }
+    const { context, page } = await openPage("visitor");
+    await page.goto("/");
+    await controlled(page);
+    await context.setOffline(true);
+    const shell = await page.goto(`/join#${inviteCode}`, { waitUntil: "domcontentloaded" });
+    expect(shell?.fromServiceWorker()).toBe(true);
+    const retry = page.getByRole("button", { name: "Try again" });
+    await retry.waitFor();
+    await context.setOffline(false);
+    await retry.click();
+    await page.getByLabel("Username").fill("invited-reader");
+    await page.getByLabel("Password").fill("invite-reader-password");
+    await page.getByRole("button", { name: "Create account", exact: true }).click();
+    await page.getByRole("button", { name: "Skip for now" }).waitFor();
+    expect(new URL(page.url()).hash).toBe("");
+    expect(await cachedPaths(page)).toEqual([]);
   });
-
-  it("opens the current homepage and reader in fresh browsers without a reload loop", async () => {
-    await deploy("current");
-    const anonymous = await browser.newContext({ baseURL: origin });
-    anonymous.setDefaultTimeout(5000);
-    const signedIn = await returningBrowser();
-    try {
-      const homepage = await anonymous.newPage();
-      await homepage.goto("/", { waitUntil: "domcontentloaded" });
-      await controlled(homepage);
-      await homepage.getByRole("list", { name: "What feedfold does" }).waitFor();
-      const page = await signedIn.newPage();
-      await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
-      await controlled(page);
-      await expectReader(page);
-      await page.reload();
-      await expectReader(page);
-      await noFurtherReloads(signedIn, [page]);
-      await noFurtherReloads(anonymous, [homepage]);
-    } finally {
-      await anonymous.close();
-      await signedIn.close();
-    }
-  }, 20_000);
 });
