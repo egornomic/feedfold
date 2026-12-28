@@ -3,7 +3,6 @@ import {
     context,
     type Drawing,
     type Geometry,
-    ink,
     lerp,
     line,
     type Point,
@@ -14,12 +13,41 @@ import type { Rain } from "./rain";
 import { stamp } from "./typecase";
 
 type Clipping = ReturnType<Rain["lift"]>;
+type Vertex = [number, number];
 
 const launchDelay = 0.1;
 const gatherTime = 0.16;
 const foldTime = 0.24;
-const unfoldTime = 0.46;
+const unfoldTime = 0.7;
+const settleTime = 0.16;
+const wingsFlat = 0.54;
 const turn = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(t));
+
+// A dart folds the corners at 45°, then bisects those folds at 22.5°.
+const crease = Math.tan(Math.PI / 8);
+
+function wing(w: number, h: number, root: Vertex, flat: number, open: number) {
+    const lift = turn((open - 0.13) / (wingsFlat - 0.13));
+    const corner = turn((open - wingsFlat) / 0.32);
+    const x = w * (1 - 2 * crease);
+    const tail: Vertex = [-w, h];
+    // The wing swings about the tail-to-nose diagonal. Its tip then
+    // becomes the hinge for the last folded corner.
+    const tip: Vertex = [
+        lerp(root[0], lerp(-x, x, lift), flat),
+        root[1] + h * lift,
+    ];
+    const point: Vertex = [lerp(x, w, corner), h * corner];
+    // A flap adds to the silhouette only after it passes edge-on.
+    const edge = [tail];
+    if (lift > 0.5) {
+        edge.push(tip);
+    }
+    if (corner > 0.5) {
+        edge.push(point);
+    }
+    return { tail, tip, point, lift, corner, edge };
+}
 
 // The clipping, dart and open page share a spine. The two outside corners
 // meet at the nose, then separate as the printed side turns towards us.
@@ -47,7 +75,7 @@ export class Delivery {
     ) {
         const box = copy.getBoundingClientRect();
         const scene = root.getBoundingClientRect();
-        this.width = box.width / 2 + 8;
+        this.width = box.width / 2 + (g.portrait ? 10 : 16);
         this.target = {
             x: box.left - scene.left + box.width / 2,
             y: box.top - scene.top + box.height / 2,
@@ -97,8 +125,8 @@ export class Delivery {
     // The story only counts as read when its plane reaches the page.
     receive(sheet: HTMLElement) {
         this.sheet = sheet;
-        sheet.style.clipPath = "inset(50% 0)";
-        this.copy.style.opacity = "";
+        // The plane flew above the cover. Put the paper under the live ink.
+        this.copy.before(this.canvas);
     }
 
     dispose() {
@@ -115,9 +143,14 @@ export class Delivery {
         this.age += dt;
         const flight = this.age - launchDelay;
         const travel = flight / this.duration;
-        const open = (flight - this.duration) / unfoldTime;
-        if (open >= 1 && this.sheet) {
-            return true;
+        const arrival = flight - this.duration;
+        if (arrival >= unfoldTime && this.sheet) {
+            // The ink is in place. Let the reader use the page while
+            // the last shadows of the folds soften into the background.
+            this.copy.style.pointerEvents = "";
+            const settle = (arrival - unfoldTime) / settleTime;
+            this.canvas.style.opacity = String(1 - turn(settle));
+            return settle >= 1;
         }
         if (!this.landed) {
             this.copy.style.opacity = String(1 - turn((travel - 0.32) / 0.46));
@@ -127,11 +160,12 @@ export class Delivery {
             }
         }
         const { c, sheet } = this;
+        const open = sheet ? clamp(arrival / unfoldTime) : 0;
         if (open > 0 && sheet && !this.height) {
             // Resize only on the frame that paints the new surface. Resizing
             // when React commits would clear the plane for a frame.
-            this.height = sheet.getBoundingClientRect().height / 2 + 5;
-            this.resize(this.width * 2 + 6, this.height * 2 + 6);
+            this.height = sheet.getBoundingClientRect().height / 2 + 14;
+            this.resize(this.width * 2 + 48, this.height * 2 + 48);
         }
         const { width, height } = this.canvas;
         c.clearRect(0, 0, width, height);
@@ -139,7 +173,7 @@ export class Delivery {
         c.translate(width / this.g.dpr / 2, height / this.g.dpr / 2);
         const progress = turn(travel);
         this.fly(progress);
-        this.fold(sheet ? clamp(open) : 0, Math.sin(progress * Math.PI * 2));
+        this.fold(open, Math.sin(progress * Math.PI * 2));
         c.restore();
         return false;
     }
@@ -180,66 +214,99 @@ export class Delivery {
     private fold(open: number, bank: number) {
         const { c, strip, span, sheet } = this;
         const narrow = lerp(strip.length, span, turn(this.age / gatherTime));
-        const w = lerp(narrow / 2, this.width, turn(open / 0.67));
+        const spread = turn(open / wingsFlat);
+        const flat = turn(open / 0.32);
+        const w = lerp(narrow / 2, this.width, spread);
         const depth = turn(this.age / foldTime);
-        const fold = depth * (1 - turn(open / 0.54));
         const h = lerp(strip.size * 0.57, span * 0.34, depth);
-        const ridge = w * (-1 + 0.52 * fold);
-        const keel = h * 0.7 * fold;
-        const up = turn((open - 0.13) / 0.78);
-        const down = turn((open - 0.22) / 0.78);
-        const scale = w / this.width;
-        const top = up * this.height * scale;
-        const bottom = down * this.height * scale;
-        if (sheet && up) {
+        const ridge = w * (-1 + 0.52 * depth);
+        const keel = h * 0.7 * depth * (1 - flat);
+        const top = lerp(
+            h * (1 + depth * (0.18 + bank * 0.22)),
+            this.height,
+            spread,
+        );
+        const bottom = lerp(
+            h * (1 - depth * (0.04 + bank * 0.22)),
+            this.height,
+            spread,
+        );
+        const nose: Vertex = [w, 0];
+        const back: Vertex = [lerp(ridge, -w, flat), 0];
+        const far = wing(w, -top, [ridge, 0], flat, open);
+        const near = wing(
+            w,
+            bottom,
+            [ridge + w * 0.33 * depth, keel * 0.33],
+            flat,
+            open - 0.08,
+        );
+
+        if (sheet && open > 0) {
+            const outline = [back, ...far.edge, nose, ...near.edge.reverse()];
+            this.paper(outline, top, bottom);
+            // Follow the free edges of the flaps, even while they cover
+            // the sheet. Mirror the cut, never the printed text.
+            const scale = w / this.width;
+            const visible = [
+                back,
+                far.tail,
+                far.tip,
+                far.point,
+                nose,
+                near.point,
+                near.tip,
+                near.tail,
+            ];
+            const mask = visible.map(
+                ([x, y]) =>
+                    `calc(50% + ${(this.side * x) / scale}px) calc(50% + ${y / scale}px)`,
+            );
             sheet.style.transform = `scale(${scale})`;
-            sheet.style.clipPath = `inset(${(1 - up) * this.height - 5}px -8px ${(1 - down) * this.height - 5}px)`;
+            sheet.style.clipPath = `polygon(${mask.join(",")})`;
+            this.copy.style.opacity = String(
+                turn((open - 0.32) / (wingsFlat - 0.32)),
+            );
         }
 
         // The narrow underside of the spine tucks under the nearer wing.
         polygon(
             c,
-            [
-                [ridge, bottom],
-                [w, bottom],
-                [ridge, bottom + keel],
-            ],
-            "#0a246a",
+            [back, nose, [back[0], keel]],
+            strip.night ? "#ae6424" : "#0a246a",
         );
-        const far = h * (1 + fold * (0.18 + bank * 0.22)) * (1 - up);
-        const near = h * (1 - fold * (0.04 + bank * 0.22)) * (1 - down);
-        c.save();
-        c.translate(0, -top);
-        c.scale(1, -1);
-        this.wing(w, far, fold, ridge, 0, open);
-        c.restore();
-        c.save();
-        c.translate(0, bottom);
-        this.wing(
-            w,
-            near,
-            fold,
-            ridge + w * 0.33 * fold,
-            keel * 0.33,
-            open,
-            depth,
-        );
-        c.restore();
+        for (const { tail, lift, tip, corner, point } of [far, near]) {
+            const edge: Vertex = [w, tail[1] * (1 - depth)];
+            this.face([tip, tail, edge, nose], tail[1], depth, lift);
+            if (lift < 0.5) {
+                c.globalAlpha = depth;
+                line(c, ...tip, ...nose, 1.4, paper);
+                line(c, ...tail, ...edge, 1, paper);
+            }
+            if (open > 0) {
+                c.globalAlpha = flat;
+                line(c, ...tail, ...nose, 1, "#7a634e55");
+                this.face([point, nose, tip], tail[1], flat, corner);
+                c.globalAlpha = lift;
+                line(c, ...tip, ...nose, 1, "#7a634e66");
+            }
+            c.globalAlpha = 1;
+        }
 
-        if (open < 0.24) {
+        if (flat < 1) {
             // Keep the original ink, even where an end is still in the cloud.
-            const slope = Math.atan2(far * fold, 2 * w);
+            const slope = Math.atan2(top * depth, 2 * w);
             const size = strip.size * (1 - 0.52 * depth);
             c.save();
             c.beginPath();
-            c.moveTo(-w, -top - far);
-            c.lineTo(w, -top - far * (1 - fold));
-            c.lineTo(w, near * (1 - fold));
-            c.lineTo(ridge, near * (1 - fold));
+            c.moveTo(-w, -top);
+            c.lineTo(w, -top * (1 - depth));
+            c.lineTo(w, bottom * (1 - depth));
+            c.lineTo(ridge, bottom * (1 - depth));
             c.closePath();
             c.clip();
-            c.globalAlpha = 1 - turn(open / 0.24);
-            c.translate(-w, -far * 0.82 * fold);
+            c.globalAlpha = 1 - flat;
+            c.translate(-w, -top * 0.82 * depth);
             c.rotate(slope);
             c.scale(1, this.side);
             for (const { glyph, x } of strip.type) {
@@ -256,65 +323,49 @@ export class Delivery {
         }
     }
 
-    private wing(
-        w: number,
-        h: number,
-        fold: number,
-        root: number,
-        inset: number,
-        open: number,
-        shade = 0,
-    ) {
-        const { c } = this;
-        const tip = h * (1 - fold);
-        c.beginPath();
-        c.moveTo(root, inset);
-        c.lineTo(-w, h);
-        c.lineTo(w, tip);
-        c.lineTo(w, 0);
-        c.closePath();
-        c.fillStyle = this.strip.color;
-        c.fill();
-        if (shade) {
-            c.globalAlpha = shade;
-            c.fillStyle = "#4877e6";
-            c.fill();
-            c.globalAlpha = 1;
+    private face(points: Vertex[], h: number, fold: number, lift: number) {
+        const { c, strip } = this;
+        if (lift >= 0.5) {
+            // The reverse is already part of the sheet. Only its shade
+            // changes as the paper lowers onto the page.
+            c.globalAlpha = 1 - lift;
+            polygon(c, points, h < 0 ? "#fffef5" : "#55401e");
+            return;
         }
-        c.clip();
-        // The reverse of each wing is newsprint. A diagonal crease sweeps
-        // towards the outside edge, exposing the actual article between them.
-        if (open > 0) {
-            const peel = turn(open / 0.46);
-            const a = h * (1.7 * peel - 0.7);
-            const b = h * (1.7 * peel);
-            c.beginPath();
-            c.moveTo(-w, a);
-            c.lineTo(w, b);
-            c.lineTo(w, 0);
-            c.lineTo(-w, 0);
-            c.closePath();
-            const crease = c.createLinearGradient(0, 0, 0, h);
-            crease.addColorStop(0, "#8f8c7c");
-            crease.addColorStop(0.25, "#dedac5");
-            crease.addColorStop(0.87, paper);
-            crease.addColorStop(1, "#fffdf2");
-            c.fillStyle = crease;
-            c.fill();
-            c.clip();
-            line(c, -w, a, w, b, 1, paper);
-            c.globalAlpha = 0.33 * (1 - turn((open - 0.44) / 0.48));
-            c.fillStyle = ink;
-            for (let i = 0; i < 5; i++) {
-                const x = w * (i * 0.4 - 0.98);
-                for (let j = 0; j < 5; j++) {
-                    const y = h * (0.25 + 0.12 * j);
-                    c.fillRect(x, y, (j === 4 ? 0.21 : 0.36) * w, h * 0.045);
-                }
-            }
+        c.save();
+        if (lift > 0) {
+            c.shadowColor = "#30211480";
+            c.shadowBlur = 12 * lift;
+            c.shadowOffsetY = 8 * lift;
         }
+        polygon(c, points, strip.color);
+        c.restore();
+        const shade = c.createLinearGradient(0, 0, 0, h);
+        shade.addColorStop(0, h > 0 ? "#fff9e854" : "#111c3f54");
+        shade.addColorStop(1, h > 0 ? "#111c3f22" : "#fff9e833");
         c.globalAlpha = fold;
-        line(c, root, inset, w, 0, 1.65, paper);
-        line(c, -w, h, w, tip, 1.4, paper);
+        c.fillStyle = shade;
+        c.fill();
+    }
+
+    private paper(outline: Vertex[], top: number, bottom: number) {
+        const { c } = this;
+        c.save();
+        c.shadowColor = "#34230655";
+        c.shadowOffsetY = 4;
+        c.shadowBlur = 12;
+        polygon(c, outline, paper);
+        c.restore();
+        const shade = c.createLinearGradient(0, -top, 0, bottom);
+        const spine = top / (top + bottom);
+        shade.addColorStop(0, "#fffeef66");
+        shade.addColorStop(spine - 0.03, "#62462512");
+        shade.addColorStop(spine, "#4e36162a");
+        shade.addColorStop(spine + 0.005, "#fffef099");
+        shade.addColorStop(1, "#9a733216");
+        c.fillStyle = shade;
+        c.fill();
+        c.strokeStyle = "#705c3944";
+        c.stroke();
     }
 }
