@@ -1,9 +1,48 @@
 import type { Page } from "playwright-core";
 import { expect, it } from "vitest";
-import { onboardingSources } from "../../src/client/features/onboarding/onboarding-sources.js";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { browser, database, origin } from "./reader-browser-fixture.js";
+
+async function clickCoverButton(page: Page, name: string) {
+  const control = page.getByRole("button", { name, exact: true });
+  await expect.poll(() => control.isVisible(), { timeout: 3000 }).toBe(true);
+  await control.click();
+}
+
+it.each(["pointer", "keyboard"])(
+  "opens sign-in by %s while the poster is rolling down",
+  async (input) => {
+    const visitor = await browser.newContext({ baseURL: origin, reducedMotion: "no-preference" });
+    try {
+      const page = await visitor.newPage();
+      page.setDefaultTimeout(3000);
+      await page.goto("/");
+      const signIn = page.getByRole("main").getByRole("button", { name: "Sign in", exact: true });
+      const button = await signIn.boundingBox();
+      if (!button) expect.fail("The cover should offer sign-in");
+      await clickCoverButton(page, "feedfold");
+      if (input === "pointer") {
+        // Use the visible button's position before the poster reaches it.
+        await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+      } else {
+        await page.keyboard.press("Tab");
+        const demo = page.getByRole("link", { name: "Try the demo" });
+        expect(await demo.and(page.locator(":focus")).isVisible()).toBe(true);
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Enter");
+      }
+      const dialog = page.getByRole("dialog", { name: "Sign in", exact: true });
+      await expect.poll(() => dialog.isVisible()).toBe(true);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await signIn.waitFor();
+      expect(new URL(page.url()).hash).toBe("");
+    } finally {
+      await visitor.close();
+    }
+  },
+);
 
 it("shows a failed sign-in and signs in after a retry", async () => {
   const visitor = await browser.newContext({ baseURL: origin });
@@ -39,6 +78,9 @@ async function register(page: Page, username: string) {
 }
 
 it("saves suggestions from each selected source and resumes setup after a reload", async () => {
+  const { onboardingSources } = await import(
+    "../../src/client/features/onboarding/onboarding-sources.js"
+  );
   const visitor = await browser.newContext({ baseURL: origin });
   try {
     const page = await visitor.newPage();
@@ -153,7 +195,7 @@ it("keeps a visitor's manual pause when the system motion preference changes", a
       );
     }
     await page.goto("/");
-    await button("Pause motion").click();
+    await clickCoverButton(page, "Pause motion");
     await preference("reduce");
     await preference("no-preference");
     expect(await button("Resume motion").isVisible()).toBe(true);
@@ -193,7 +235,7 @@ it("follows a phone swipe while keeping paper controls steady and cancels an unf
   try {
     const page = await visitor.newPage();
     await page.goto("/");
-    await page.getByRole("button", { name: "Open the reader’s blue newspaper" }).click();
+    await clickCoverButton(page, "Open the reader’s blue newspaper");
     const title = page.getByRole("article").getByRole("heading");
     const sheet = page.locator(".rain-sheet");
     const next = page.getByRole("button", { name: "Next article", exact: true });

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import {
     type ReactNode,
+    type Ref,
     useCallback,
     useEffectEvent,
     useLayoutEffect,
@@ -18,7 +19,10 @@ import {
 import { appUrl } from "../../../api/api-contract";
 import { BrandIdentity } from "../../../ui/brand";
 import { LegalLinks } from "../../../ui/legal-links";
-import { interactionMotionIsInstant } from "../../../ui/motion";
+import {
+    interactionMotionIsInstant,
+    useMotionPresence,
+} from "../../../ui/motion";
 import {
     type ArticleSwipeIntent,
     articleSwipeDirection,
@@ -59,13 +63,75 @@ function focusOnKeyboard(element: HTMLElement | null) {
     }
 }
 
+function stopSheetMotion(sheet: HTMLElement) {
+    // Keep the release point when a swipe or a new drag takes over.
+    const x = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m41;
+    const animations = sheet.getAnimations({ subtree: true });
+    for (const animation of animations) {
+        animation.cancel();
+    }
+    // Only the sheet's return to center uses a CSS transition.
+    const turning = animations.some(
+        (animation) => !(animation instanceof CSSTransition),
+    );
+    return { x, turning };
+}
+
+function changeStory(
+    sheet: HTMLElement,
+    from: number,
+    to: number,
+    paused: boolean,
+) {
+    const { x, turning } = stopSheetMotion(sheet);
+    const outgoing = sheet.children[from];
+    const incoming = sheet.children[to];
+    // A second turn goes straight to the requested story. The opening paper
+    // and the unfolding plane already carry their own text.
+    if (
+        from === to ||
+        turning ||
+        !outgoing ||
+        !incoming ||
+        interactionMotionIsInstant() ||
+        sheet
+            .closest(".rain-scene")
+            ?.querySelector(".rain-flight, .rain-copy > [inert]")
+    ) {
+        return;
+    }
+
+    const forward = (from + 1) % stories.length === to;
+    const distance = paused || reducedMotion.matches ? 0 : forward ? 8 : -8;
+    const styles = getComputedStyle(sheet);
+    const timing = (token: string) => ({
+        duration: Number.parseFloat(styles.getPropertyValue(token)),
+        easing: styles.getPropertyValue("--ease-out"),
+    });
+    const shift = (px: number) => `translateX(${px}px)`;
+    incoming.animate(
+        [{ opacity: 0, transform: shift(distance) }, {}],
+        timing("--duration-surface"),
+    );
+    outgoing.animate(
+        {
+            visibility: ["visible", "visible"],
+            opacity: [1, 0],
+            transform: [shift(x), shift(x - distance)],
+        },
+        timing("--duration-fast"),
+    );
+}
+
 function Newspaper({
     edition,
     paused,
+    ref,
     turn,
 }: {
     edition: Edition;
     paused: boolean;
+    ref: Ref<HTMLElement>;
     turn: (action: PageAction) => void;
 }) {
     const sheet = useRef<HTMLDivElement>(null);
@@ -80,8 +146,16 @@ function Newspaper({
         sheet.current?.removeAttribute("data-dragging");
         sheet.current?.style.removeProperty("transform");
     }, []);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a new story or motion setting cancels the previous gesture.
-    useLayoutEffect(resetSwipe, [index, paused, resetSwipe]);
+    const previous = useRef(index);
+    useLayoutEffect(() => {
+        const from = previous.current;
+        previous.current = index;
+        const body = sheet.current;
+        resetSwipe();
+        if (body) {
+            changeStory(body, from, index, paused);
+        }
+    }, [index, paused, resetSwipe]);
     const story = stories[index];
     const last = !edition.unread.length;
     if (!story) {
@@ -91,7 +165,7 @@ function Newspaper({
     return (
         <article
             aria-label="The Rain Edition"
-            ref={focusOnKeyboard}
+            ref={ref}
             tabIndex={-1}
             className="rain-issue"
             onPointerDown={(e) => {
@@ -138,9 +212,7 @@ function Newspaper({
                     return;
                 }
                 if (!body.hasAttribute("data-dragging")) {
-                    drag.offset = new DOMMatrixReadOnly(
-                        getComputedStyle(body).transform,
-                    ).m41;
+                    drag.offset = stopSheetMotion(body).x;
                     body.setAttribute("data-dragging", "");
                 }
                 const offset = articleSwipeOffset(
@@ -210,7 +282,11 @@ function Newspaper({
             >
                 {/* All pages share one grid cell so the controls stay put as the text wraps. */}
                 {stories.map((item, i) => (
-                    <div key={item.feature} inert={i !== index}>
+                    <div
+                        key={item.feature}
+                        inert={i !== index}
+                        aria-hidden={i !== index}
+                    >
                         <h2>{item.feature}</h2>
                         <p>{item.text}</p>
                     </div>
@@ -272,7 +348,11 @@ export default function RainEdition({
     const [notes, setNotes] = useState(false);
     const [poster, setPoster] = useState(isPoster);
     const [edition, setEdition] = useState(cover);
-    const { finished, page } = edition;
+    const { finished } = edition;
+    const reading = edition.page !== null;
+    const front = useMotionPresence(!reading);
+    const inside = useMotionPresence(reading);
+    const [closing, setClosing] = useState(edition);
     const state: SceneState = {
         edition,
         night,
@@ -309,6 +389,9 @@ export default function RainEdition({
             setNight(false);
         }
         if (next.page === null) {
+            if (reading) {
+                setClosing(edition);
+            }
             focusOnKeyboard(reader.current);
         }
         setEdition(next);
@@ -359,7 +442,7 @@ export default function RainEdition({
             showProof();
         } else if (k === "b") {
             scene.current?.sail();
-        } else if (k === "escape" && page !== null) {
+        } else if (k === "escape" && reading) {
             turn("close");
         } else if (["j", "k", "arrowleft", "arrowright"].includes(k)) {
             e.preventDefault();
@@ -416,6 +499,14 @@ export default function RainEdition({
         scene.current?.update(state);
     });
     useLayoutEffect(() => {
+        // Tab can uncover a control while the poster is still rolling down.
+        // Keep focus on the control the reader just reached.
+        if (
+            !poster &&
+            document.activeElement?.closest(".rain-copy, .rain-foot")
+        ) {
+            return;
+        }
         const previous = returnTo.current;
         const target = poster
             ? back.current
@@ -430,7 +521,7 @@ export default function RainEdition({
     const MotionIcon = paused ? Play : Pause;
     const readerLabel = finished
         ? "Read this edition again"
-        : page !== null
+        : reading
           ? "Close the blue newspaper"
           : "Open the reader’s blue newspaper";
     return (
@@ -449,11 +540,13 @@ export default function RainEdition({
                     aria-keyshortcuts="Escape p"
                     onClick={() => illustration(false)}
                 />
-                <div className="rain-copy" inert={poster}>
-                    {page === null ? (
+                <div className="rain-copy">
+                    {front.present && (
                         <section
                             className="rain-cover"
-                            data-returning={edition.read.length > 0}
+                            ref={front.ref}
+                            inert={reading}
+                            aria-hidden={reading}
                         >
                             <button
                                 ref={brand}
@@ -461,7 +554,7 @@ export default function RainEdition({
                                 type="button"
                                 title="See the illustration (P)"
                                 aria-keyshortcuts="p"
-                                onClick={() => illustration(true)}
+                                onClick={() => illustration(!poster)}
                             >
                                 <BrandIdentity />
                             </button>
@@ -503,12 +596,20 @@ export default function RainEdition({
                                 )}
                             </div>
                         </section>
-                    ) : (
-                        <Newspaper
-                            edition={edition}
-                            paused={paused}
-                            turn={turn}
-                        />
+                    )}
+                    {inside.present && (
+                        <div
+                            ref={inside.ref}
+                            inert={!reading}
+                            aria-hidden={!reading}
+                        >
+                            <Newspaper
+                                edition={reading ? edition : closing}
+                                paused={paused || !reading}
+                                ref={reading ? focusOnKeyboard : null}
+                                turn={turn}
+                            />
+                        </div>
                     )}
                 </div>
                 <button
@@ -516,8 +617,8 @@ export default function RainEdition({
                     className="rain-reader"
                     type="button"
                     aria-label={readerLabel}
-                    aria-expanded={page !== null}
-                    onClick={() => turn(page === null ? "next" : "close")}
+                    aria-expanded={reading}
+                    onClick={() => turn(reading ? "close" : "next")}
                 >
                     <img
                         alt=""
@@ -539,7 +640,7 @@ export default function RainEdition({
                         }
                     }}
                 />
-                <div className="rain-foot" inert={poster}>
+                <div className="rain-foot">
                     <div className="rain-controls">
                         <button
                             type="button"

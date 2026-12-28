@@ -36,15 +36,17 @@ async function previewStory() {
   assert(rain && ribbon);
   // Look for a catchable phrase at the left of the print. Its position depends on
   // the typeface and on the frame where the reader stopped the rain.
-  const y = Math.round(rain.clientHeight * 0.27);
-  for (let x = 4; x < rain.clientWidth / 4; x += 10) {
-    await userEvent.hover(rain, { position: { x, y } });
-    if (ribbon.hidden) continue;
-    const caught = stories.find((story) => story.feature === ribbon.textContent);
-    assert(caught, "The feature on the ribbon should identify a story in the edition");
-    return { rain, ribbon, position: { x, y }, caught };
+  for (const fraction of [0.27, 0.4, 0.7]) {
+    const y = Math.round(rain.clientHeight * fraction);
+    for (let x = 4; x < rain.clientWidth * 0.07; x += 10) {
+      await userEvent.hover(rain, { position: { x, y } });
+      if (ribbon.hidden) continue;
+      const caught = stories.find((story) => story.feature === ribbon.textContent);
+      assert(caught, "The feature on the ribbon should identify a story in the edition");
+      return { rain, ribbon, position: { x, y }, caught };
+    }
   }
-  throw new Error("No article could be caught");
+  assert.fail("A reader should be able to catch a headline in the rain");
 }
 
 async function catchStory() {
@@ -104,7 +106,7 @@ it("shows the focused control immediately when Tab interrupts the closing poster
   await expect.element(reader).toBeVisible();
 });
 
-it("does not preview or catch rain while the flock leaves blank sky", async () => {
+it("stops catches while the sky is blank and restores them when the reader starts over", async () => {
   const { rain, ribbon, position } = await previewStory();
   await userEvent.keyboard("fold");
   await expect.poll(() => ribbon.hidden, { timeout: 4000 }).toBe(true);
@@ -114,6 +116,12 @@ it("does not preview or catch rain while the flock leaves blank sky", async () =
   await userEvent.click(rain, { position });
   await expect.element(reader).toBeVisible();
   expect(document.querySelector("article")).toBeNull();
+
+  await userEvent.keyboard("j".repeat(stories.length + 1));
+  await button("Read again").click();
+  const caught = await catchStory();
+  await expect.element(heading).toHaveTextContent(caught.feature);
+  await expect.element(button("Resume motion")).toBeVisible();
 });
 
 it("lets a phone reader finish the edition by tapping the same spot", async () => {

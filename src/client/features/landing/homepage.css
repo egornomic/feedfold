@@ -158,6 +158,16 @@
     left: var(--copy-x, 25%);
     top: var(--copy-y, 50%);
     transform: translateY(-50%);
+    clip-path: inset(
+        calc(var(--poster-edge) - var(--copy-y) + 50%) -12px -12px
+    );
+}
+/* The new view sets the height. The old one fades at its original center. */
+.rain-copy > [inert] {
+    position: absolute;
+    inset: 50% 0 auto;
+    transform: translateY(-50%);
+    opacity: 0;
 }
 .rain-print {
     position: relative;
@@ -167,6 +177,10 @@
     inset: 0;
     display: grid;
     grid-template-rows: auto auto 1fr auto;
+}
+/* The folds carry the ink. Only the live paper shows clickable controls. */
+.rain-print :is(a, button) {
+    visibility: hidden;
 }
 .rain-brand {
     position: relative;
@@ -251,10 +265,10 @@
     right: 0;
     border-left: 0.9em solid #96aff1;
     border-bottom: 0.9em solid var(--bg);
-    transform: translate(100%, 100%);
+    opacity: 0;
 }
 .rain-actions > :first-child:focus-visible::after {
-    transform: none;
+    opacity: 1;
 }
 .rain-actions > :first-child svg {
     width: 1.6em;
@@ -280,10 +294,12 @@
     display: flex;
     align-items: center;
     gap: var(--space-12);
+    clip-path: inset(
+        calc(var(--poster-edge) - var(--floor) + 100%) -100% -100%
+    );
 }
-.rain-foot[inert] {
-    opacity: 0;
-    pointer-events: none;
+.rain-scene[data-covered] :is(.rain-copy, .rain-foot) {
+    visibility: hidden;
 }
 .rain-foot .legal-links {
     margin: 0;
@@ -472,7 +488,7 @@
         color: var(--bg);
     }
     .rain-actions > :first-child:hover::after {
-        transform: none;
+        opacity: 1;
     }
     .rain-foot a:hover {
         text-decoration: underline;
@@ -607,14 +623,13 @@
 }
 :root .homepage {
     :is(a, button) {
-        transition:
-            color var(--duration-fast) ease,
-            background-color var(--duration-fast) ease,
-            transform var(--duration-fast) var(--ease-out);
+        transition-property: color, background-color, transform;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: var(--ease-out);
     }
     .rain-reader::after,
-    .rain-foot {
-        transition: opacity var(--duration-surface) var(--ease-out);
+    :where(.rain-actions > :first-child)::after {
+        transition: opacity var(--duration-fast) var(--ease-out);
     }
 }
 :root[data-input-modality="keyboard"] .homepage {
@@ -633,19 +648,10 @@
             opacity: 1;
             transform: scale(0.97);
         }
-        .rain-actions > :first-child::after,
         .rain-actions > :first-child svg:not(.spin) {
-            transition: transform var(--duration-surface) var(--ease-out);
+            transition: transform var(--duration-fast) var(--ease-out);
         }
         @media (hover: hover) and (pointer: fine) {
-            .rain-reader::after {
-                transition:
-                    transform 220ms var(--ease-out),
-                    opacity var(--duration-fast) ease;
-            }
-            .rain-reader:not(:hover, :focus-visible)::after {
-                transform: scale(0.92) rotate(-35deg);
-            }
             .rain-actions > :first-child:hover svg:not(.spin) {
                 transform: translateX(3px);
             }
@@ -656,15 +662,22 @@
                 transition: none;
             }
         }
-        .rain-scene:not(:has(> .rain-flight))
-            :is(
-                .rain-sheet > div:not([inert]),
-                .rain-cover[data-returning="true"]
-            ) {
-            transition: opacity var(--duration-fast) var(--ease-out);
-            @starting-style {
-                opacity: 0;
-            }
+    }
+}
+:root:not([data-input-modality="keyboard"])
+    .homepage
+    .rain-scene:not(:has(> .rain-flight))
+    .rain-copy {
+    > * {
+        transition: opacity var(--duration-surface) var(--ease-out);
+    }
+    > [inert] {
+        transition-duration: var(--duration-fast);
+    }
+    /* No entrance on first load. The plane carries its own print. */
+    @starting-style {
+        &:has(> [inert]) > :not([inert]) {
+            opacity: 0;
         }
     }
 }

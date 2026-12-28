@@ -76,7 +76,6 @@ export class Poster {
     private surface: Waterline | null = null;
     private readonly opening: Path2D;
     private readonly beam: CanvasGradient;
-    private offset = 0;
     active = false;
     position = 0;
     edge = 0;
@@ -89,14 +88,12 @@ export class Poster {
         private readonly sky: Drawing,
         private readonly sea: PosterImage,
         private readonly root: HTMLElement,
-        private readonly copy: HTMLElement,
     ) {
         const { x, R, rim, floor, s, h } = g;
         this.horizon = floor;
         this.wetArea = rainMask(g);
         root.style.setProperty("--horizon", `${floor}px`);
-        copy.style.clipPath = "";
-        copy.style.visibility = "";
+        this.move(0);
         const opening = shelter(g);
         const rand = randomStream(761);
         const fringe = (i: number) => s * (rand() - 0.48) * Math.min(85, i * 3);
@@ -141,15 +138,11 @@ export class Poster {
             void this.sea.load(src);
             this.prepare();
         }
-        this.offset =
-            this.copy.getBoundingClientRect().top -
-            this.root.getBoundingClientRect().top;
         if (instant || (!active && !this.plate)) {
             this.move(Number(active));
         } else if (!active && this.position === 1) {
             // Make keyboard focus available as soon as the paper starts to unroll.
-            this.copy.style.clipPath = "inset(100% 0 0)";
-            this.copy.style.visibility = "";
+            this.root.removeAttribute("data-covered");
         }
     }
 
@@ -163,15 +156,16 @@ export class Poster {
     }
 
     private move(position: number) {
-        const { g, copy, plate } = this;
+        const { g, root, plate } = this;
         const wasFull = this.position === 1;
         this.position = position;
         this.edge = lerp(g.rim - g.depth * 0.24, g.h, easeInOut(position));
-        copy.style.visibility = position === 1 ? "hidden" : "";
-        copy.style.clipPath =
-            position > 0 && position < 1
-                ? `inset(${Math.max(-10, this.edge - this.offset + 5)}px -12px -12px -12px)`
-                : "";
+        // The same edge clips the print and its hit targets until the poster covers both.
+        root.style.setProperty(
+            "--poster-edge",
+            position ? `${this.edge + 5}px` : "",
+        );
+        root.toggleAttribute("data-covered", position === 1);
         // Keep the fully opened print on the static background layer.
         if (wasFull && position < 1) {
             this.background();

@@ -103,6 +103,13 @@ export function mountScene(
         stopDelivery();
     }
 
+    function finishUncover() {
+        if (!poster.active && poster.position > 0) {
+            poster.set(false, true);
+            draw();
+        }
+    }
+
     function deliver(strip: Strip, y: number) {
         if (state.poster) {
             actions.uncover();
@@ -134,7 +141,7 @@ export function mountScene(
         place(root, g);
         c = context(art, w, h, g.dpr);
         grain(stock, g);
-        poster = new Poster(g, context(sky, w, h, g.dpr), sea, root, copy);
+        poster = new Poster(g, context(sky, w, h, g.dpr), sea, root);
         poster.background(state.night, state.edition.finished);
         if (state.poster) {
             poster.set(true, true);
@@ -267,7 +274,14 @@ export function mountScene(
         }
         playback();
         if (prev.night !== state.night || finished !== prev.edition.finished) {
-            change = instant ? null : reveal(g, umbrella.cordTip, sky, art);
+            const restart = prev.edition.finished && !finished;
+            if (restart) {
+                birds = new Birds(g);
+            }
+            change =
+                instant || restart
+                    ? null
+                    : reveal(g, umbrella.cordTip, sky, art);
             poster.background(state.night, finished);
             if (prev.night && !state.night) {
                 rain.uncoverPapers();
@@ -298,6 +312,10 @@ export function mountScene(
         if (state.blocked || state.paused) {
             finishDelivery();
         }
+        // A dialog stops the scene clock. Don't leave half a poster behind it.
+        if (state.blocked && !prev.blocked) {
+            finishUncover();
+        }
         if (state.paused && !prev.paused) {
             change = null;
         }
@@ -307,36 +325,42 @@ export function mountScene(
     const observer = new ResizeObserver(resize);
     resize();
     observer.observe(root);
-    copy.addEventListener(
-        "pointerdown",
-        (e) => {
-            if (
-                e.isPrimary &&
-                e.button === 0 &&
-                e.target instanceof Element &&
-                e.target.closest("button,a")
-            ) {
-                stopDelivery();
-            }
-        },
-        { signal },
-    );
-    // Reveal the page immediately if keyboard focus reaches its controls.
-    copy.addEventListener(
-        "focusin",
-        () => {
-            finishDelivery();
-            if (
-                !poster.active &&
-                poster.position > 0 &&
-                interactionMotionIsInstant()
-            ) {
-                poster.set(false, true);
-                draw();
-            }
-        },
-        { signal },
-    );
+    for (const area of [copy, element(".rain-foot")]) {
+        area.addEventListener(
+            "pointerdown",
+            (e) => {
+                const button =
+                    e.target instanceof Element && e.target.closest("button,a");
+                if (!e.isPrimary || e.button !== 0 || !button) {
+                    return;
+                }
+                if (area === copy) {
+                    stopDelivery();
+                }
+                if (poster.active && !button.matches(".rain-brand")) {
+                    actions.uncover();
+                }
+            },
+            { signal },
+        );
+        // Reveal the page immediately if keyboard focus reaches its controls.
+        area.addEventListener(
+            "focusin",
+            () => {
+                if (area === copy) {
+                    finishDelivery();
+                }
+                if (interactionMotionIsInstant()) {
+                    if (poster.active) {
+                        actions.uncover();
+                    } else {
+                        finishUncover();
+                    }
+                }
+            },
+            { signal },
+        );
+    }
     portrait.addEventListener("change", resize, { signal });
     reader.addEventListener(
         "load",

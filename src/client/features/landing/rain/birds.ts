@@ -43,7 +43,8 @@ export class Birds {
             return;
         }
         this.flight = duration;
-        this.flock = strips.map(({ x, y, text }, i) => {
+        const reach = Math.hypot(this.x, this.g.floor - this.y);
+        this.flock = strips.map(({ x, y, text }) => {
             return {
                 x,
                 y,
@@ -51,7 +52,7 @@ export class Birds {
                 vy: -2,
                 phase: Math.random() * tau,
                 z: Math.random() * 0.54 + 0.5,
-                delay: i * 0.025,
+                delay: 0.3 * clamp(Math.hypot(x - this.x, y - this.y) / reach),
                 age: 0,
                 text,
             };

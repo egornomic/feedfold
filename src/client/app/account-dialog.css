@@ -38,5 +38,5 @@
     .account-dialog {
     --dialog-start-transform: none;
     transform: none;
-    transition: opacity var(--duration-reduced) ease;
+    transition-property: opacity;
 }
