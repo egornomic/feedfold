@@ -5,6 +5,7 @@ import {
     type Geometry,
     ink,
     layer,
+    lerp,
     line,
     oval,
     paper,
@@ -154,10 +155,11 @@ export class Water {
         const { s } = this.g;
         const bob = Math.sin(t * 2.9 + b.x * 0.016);
         const m = Math.min(1, b.life * 4);
-        const fade = clamp((25 - b.life) * 0.6);
+        const scale = s * lerp(0.95, 1, m);
+        const fade = m * clamp((25 - b.life) * 0.6);
         c.save();
         c.translate(b.x, b.y + bob * 1.43);
-        c.scale(s * m, s * m);
+        c.scale(scale, scale);
         c.rotate(0.064 * bob);
         c.globalAlpha = fade;
         const dark = night ? "#0c1932" : ink;
