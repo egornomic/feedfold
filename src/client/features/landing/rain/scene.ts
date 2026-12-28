@@ -18,7 +18,7 @@ import {
 import { type Edition, stories } from "./edition";
 import { listenToGestures } from "./gestures";
 import { annotations } from "./notes";
-import { Poster } from "./poster";
+import { Poster, PosterImage } from "./poster";
 import { Rain, type Strip } from "./rain";
 import { Score } from "./score";
 import { grain } from "./sky";
@@ -64,7 +64,10 @@ export function mountScene(
     const ribbon = element(".rain-ribbon");
     const lifecycle = new AbortController();
     const { signal } = lifecycle;
-    const sea = new Image();
+    const sea = new PosterImage(() => {
+        poster.prepare();
+        still();
+    }, actions.uncover);
     const score = new Score();
     const type = new Typecase();
     const printing = matchMedia("print");
@@ -343,8 +346,6 @@ export function mountScene(
         },
         { signal },
     );
-    sea.addEventListener("load", still, { signal });
-    sea.addEventListener("error", actions.uncover, { signal });
     document.addEventListener("visibilitychange", playback, { signal });
     printing.addEventListener("change", playback, { signal });
     listenToGestures(
@@ -374,6 +375,7 @@ export function mountScene(
             lifecycle.abort();
             observer.disconnect();
             cancelAnimationFrame(frame);
+            sea.dispose();
             score.dispose();
         },
     };

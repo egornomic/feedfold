@@ -21,6 +21,54 @@ type Waterline = {
     rows: number;
 };
 
+// Reuse one decoded print across scene sizes and consecutive openings.
+export class PosterImage {
+    private src = "";
+    image: ImageBitmap | null = null;
+    private lifecycle: AbortController | null = null;
+
+    constructor(
+        private readonly ready: () => void,
+        private readonly failed: () => void,
+    ) {}
+
+    async load(src: string) {
+        if (this.src === src) {
+            return;
+        }
+        this.dispose();
+        this.src = src;
+        this.lifecycle = new AbortController();
+        const { signal } = this.lifecycle;
+        let image: ImageBitmap;
+        try {
+            const response = await fetch(src, { signal });
+            // A blob decodes off the main thread. An HTML image makes Chrome
+            // decode synchronously when the drawing is first used by a canvas.
+            image = await createImageBitmap(await response.blob());
+        } catch {
+            if (!signal.aborted) {
+                this.src = "";
+                this.failed();
+            }
+            return;
+        }
+        if (signal.aborted) {
+            image.close();
+            return;
+        }
+        this.image = image;
+        this.ready();
+    }
+
+    dispose() {
+        this.lifecycle?.abort();
+        this.image?.close();
+        this.image = null;
+        this.src = "";
+    }
+}
+
 // A blind unrolls from the scalloped hem. Only repaint the sky when
 // the print settles, the light changes, or the viewport changes.
 export class Poster {
@@ -39,7 +87,7 @@ export class Poster {
     constructor(
         private readonly g: Geometry,
         private readonly sky: Drawing,
-        private readonly sea: HTMLImageElement,
+        private readonly sea: PosterImage,
         private readonly root: HTMLElement,
         private readonly copy: HTMLElement,
     ) {
@@ -90,10 +138,8 @@ export class Poster {
         this.active = active;
         if (active) {
             const src = this.g.w / this.g.h <= 2 / 3 ? tallSky : wideSky;
-            const failed = this.sea.complete && !this.sea.naturalWidth;
-            if (failed || this.sea.getAttribute("src") !== src) {
-                this.sea.src = src;
-            }
+            void this.sea.load(src);
+            this.prepare();
         }
         this.offset =
             this.copy.getBoundingClientRect().top -
@@ -104,6 +150,15 @@ export class Poster {
             // Make keyboard focus available as soon as the paper starts to unroll.
             this.copy.style.clipPath = "inset(100% 0 0)";
             this.copy.style.visibility = "";
+        }
+    }
+
+    prepare() {
+        if (this.active && !this.plate && this.sea.image) {
+            this.plate = this.expose(this.sea.image);
+            if (this.position === 1) {
+                this.sky.drawImage(this.plate, 0, 0, this.g.w, this.g.h);
+            }
         }
     }
 
@@ -125,9 +180,8 @@ export class Poster {
         }
     }
 
-    private expose() {
+    private expose(img: ImageBitmap) {
         const { w, h, x, R, rim, depth, floor, s, dpr, portrait } = this.g;
-        const img = this.sea;
         const left = x - R,
             right = x + R,
             top = rim - depth * 0.225;
@@ -135,8 +189,8 @@ export class Poster {
         const rand = randomStream(761);
         const tw = R * 2,
             th = floor - top;
-        const sw = img.naturalWidth,
-            sh = img.naturalHeight;
+        const sw = img.width,
+            sh = img.height;
         const focus = portrait ? 0.265 : 0.5;
         const fit = Math.max(tw / sw, th / sh);
         const sourceWidth = tw / fit,
@@ -254,16 +308,10 @@ export class Poster {
         if (target === 0 && this.position === 0) {
             return;
         }
-        if (!this.sea.complete || !this.sea.naturalWidth) {
+        if (!this.plate) {
             return;
         }
         const { w, h, x, R, rim, floor, s, portrait } = g;
-        if (!this.plate) {
-            this.plate = this.expose();
-            if (this.position === 1) {
-                this.sky.drawImage(this.plate, 0, 0, w, h);
-            }
-        }
         if (this.position !== target) {
             this.move(
                 paused
