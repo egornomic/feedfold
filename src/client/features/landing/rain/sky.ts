@@ -3,8 +3,8 @@ import {
     context,
     type Drawing,
     type Geometry,
+    gradient,
     ink,
-    layer,
     lerp,
     line,
     oval,
@@ -13,21 +13,18 @@ import {
     randomStream,
     star,
     tau,
+    texture,
 } from "./drawing";
 export function grain(canvas: HTMLCanvasElement, g: Geometry) {
     const { w, h } = g;
     const c = context(canvas, w, h);
     const rand = randomStream(929);
-    const tile = layer(290, 270);
-    const dots = tile.createImageData(290, 270);
-    const a = new Uint32Array(dots.data.buffer);
-    for (let n = 0; n < a.length; n++) {
-        const v = rand();
+    const tile = texture(290, 270, () => {
+        const bright = rand() > 0.47;
         const alpha =
-            rand() ** 3 * (v > 0.47 ? 22 : 14) + (rand() < 0.0035 ? 50 : 0);
-        a[n] = ((alpha | 0) << 24) + (v > 0.47 ? 0xdef2ff : 0x101715);
-    }
-    tile.putImageData(dots, 0, 0);
+            rand() ** 3 * (bright ? 22 : 14) + (rand() < 0.0035 ? 50 : 0);
+        return (alpha << 24) | (bright ? 0xdef2ff : 0x101715);
+    });
     const pattern = c.createPattern(tile.canvas, "repeat");
     if (!pattern) {
         return;
@@ -54,17 +51,17 @@ export function daySky(c: Drawing, g: Geometry) {
 
     c.fillStyle = paper;
     c.fillRect(0, 0, w, h);
-    const wash = c.createLinearGradient(0, 0, 0, g.floor);
-    wash.addColorStop(0, "#2d4d456b");
-    wash.addColorStop(0.28, "#77918314");
-    wash.addColorStop(0.61, "#fff9e50b");
-    wash.addColorStop(1, "#faf1d680");
-    c.fillStyle = wash;
+    c.fillStyle = gradient(c, 0, g.floor, [
+        [0, "#2d4d456b"],
+        [0.28, "#77918314"],
+        [0.61, "#fff9e50b"],
+        [1, "#faf1d680"],
+    ]);
     c.fillRect(0, 0, w, h);
-    const shade = c.createLinearGradient(0, 0, 0, h * 0.22);
-    shade.addColorStop(0, "#1325202b");
-    shade.addColorStop(1, "#13252000");
-    c.fillStyle = shade;
+    c.fillStyle = gradient(c, 0, h * 0.22, [
+        [0, "#1325202b"],
+        [1, "#13252000"],
+    ]);
     c.fillRect(0, 0, w, h * 0.22);
 }
 
@@ -99,11 +96,11 @@ export function nightSky(c: Drawing, g: Geometry) {
         gold = "#ffdc8a";
     c.fillStyle = "#122040";
     c.fillRect(0, 0, w, h);
-    const wash = c.createLinearGradient(0, 0, 0, floor);
-    wash.addColorStop(0, "#0c1631");
-    wash.addColorStop(0.58, "#214790");
-    wash.addColorStop(1, "#456498");
-    c.fillStyle = wash;
+    c.fillStyle = gradient(c, 0, floor, [
+        [0, "#0c1631"],
+        [0.58, "#214790"],
+        [1, "#456498"],
+    ]);
     c.fillRect(0, 0, w, floor + 5);
     // Thin, nearly invisible parallels in the night sky.
     const mx = w * (portrait ? 0.18 : 0.104),
@@ -223,12 +220,12 @@ export function morningSky(c: Drawing, g: Geometry) {
     const { w, h, x, R, rim, top, floor, s, portrait } = g;
 
     const rand = randomStream(937);
-    const sky = c.createLinearGradient(0, 0, 0, floor);
-    sky.addColorStop(0, "#5998b6");
-    sky.addColorStop(0.31, "#abd4d6");
-    sky.addColorStop(0.88, "#ffe8b5");
-    sky.addColorStop(1, "#e1ba76");
-    c.fillStyle = sky;
+    c.fillStyle = gradient(c, 0, floor, [
+        [0, "#5998b6"],
+        [0.31, "#abd4d6"],
+        [0.88, "#ffe8b5"],
+        [1, "#e1ba76"],
+    ]);
     c.fillRect(0, 0, w, h);
     const sx = portrait ? w * 0.2 : w * 0.108,
         sy = h * (portrait ? 0.099 : 0.188);

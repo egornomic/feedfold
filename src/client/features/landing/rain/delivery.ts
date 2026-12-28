@@ -4,6 +4,7 @@ import {
     type Drawing,
     easeInOut,
     type Geometry,
+    gradient,
     lerp,
     line,
     type Point,
@@ -448,11 +449,11 @@ export class Delivery {
         }
         polygon(c, strip.color, ...points);
         c.restore();
-        const shade = c.createLinearGradient(0, 0, 0, h);
-        shade.addColorStop(0, h > 0 ? "#fff9e854" : "#111c3f54");
-        shade.addColorStop(1, h > 0 ? "#111c3f22" : "#fff9e833");
         c.globalAlpha = fold;
-        c.fillStyle = shade;
+        c.fillStyle = gradient(c, 0, h, [
+            [0, h > 0 ? "#fff9e854" : "#111c3f54"],
+            [1, h > 0 ? "#111c3f22" : "#fff9e833"],
+        ]);
         c.fill();
     }
 
@@ -464,14 +465,14 @@ export class Delivery {
         c.shadowBlur = 12;
         polygon(c, paper, ...outline);
         c.restore();
-        const shade = c.createLinearGradient(0, -top, 0, bottom);
         const spine = top / (top + bottom);
-        shade.addColorStop(0, "#fffeef66");
-        shade.addColorStop(spine - 0.03, "#62462512");
-        shade.addColorStop(spine, "#4e36162a");
-        shade.addColorStop(spine + 0.005, "#fffef099");
-        shade.addColorStop(1, "#9a733216");
-        c.fillStyle = shade;
+        c.fillStyle = gradient(c, -top, bottom, [
+            [0, "#fffeef66"],
+            [spine - 0.03, "#62462512"],
+            [spine, "#4e36162a"],
+            [spine + 0.005, "#fffef099"],
+            [1, "#9a733216"],
+        ]);
         c.fill();
         c.strokeStyle = "#705c3944";
         c.stroke();

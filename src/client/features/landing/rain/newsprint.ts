@@ -1,18 +1,21 @@
-import { type Drawing, layer, line, randomStream } from "./drawing";
+import {
+    type Drawing,
+    gradient,
+    layer,
+    line,
+    randomStream,
+    texture,
+} from "./drawing";
 
 const tileSize = 192;
 
 // Reuse the same pulp at several scales, from flecks to soft mottling.
 function pulp() {
     const rand = randomStream(832);
-    const c = layer(tileSize, tileSize);
-    const dots = c.createImageData(tileSize, tileSize);
-    const pixels = new Uint32Array(dots.data.buffer);
-    for (let i = 0; i < pixels.length; i++) {
+    const c = texture(tileSize, tileSize, () => {
         const alpha = rand() ** 2 * 48;
-        pixels[i] = (alpha << 24) | (rand() < 0.5 ? 0x324457 : 0xf6ffff);
-    }
-    c.putImageData(dots, 0, 0);
+        return (alpha << 24) | (rand() < 0.5 ? 0x324457 : 0xf6ffff);
+    });
     for (let i = 0; i < 360; i++) {
         const x = rand() * tileSize,
             y = rand() * tileSize;
@@ -32,14 +35,14 @@ function pulp() {
 // A shallow fold with a soft shadow that fades into the paper.
 function crease() {
     const c = layer(256, 96);
-    const relief = c.createLinearGradient(0, 0, 0, 96);
-    relief.addColorStop(0, "#fffeef00");
-    relief.addColorStop(0.37, "#fffeef36");
-    relief.addColorStop(0.46, "#fffef6ab");
-    relief.addColorStop(0.54, "#54422b34");
-    relief.addColorStop(0.66, "#69513219");
-    relief.addColorStop(1, "#69513200");
-    c.fillStyle = relief;
+    c.fillStyle = gradient(c, 0, 96, [
+        [0, "#fffeef00"],
+        [0.37, "#fffeef36"],
+        [0.46, "#fffef6ab"],
+        [0.54, "#54422b34"],
+        [0.66, "#69513219"],
+        [1, "#69513200"],
+    ]);
     // Let the ridge wander a little, especially where it dies away.
     for (let x = 0; x < 256; x++) {
         const t = (x - 128) / 128;

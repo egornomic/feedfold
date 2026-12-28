@@ -9,7 +9,7 @@
     width: min(94vw, calc((100dvh - 76px) * 1.414), 1200px);
     max-width: none;
     max-height: 100dvh;
-    color: var(--ink);
+    color: var(--text);
     overflow: auto;
 }
 .pocket-proof::backdrop {
@@ -19,7 +19,7 @@
     container-type: size;
     width: 100%;
     aspect-ratio: 1.4142;
-    background: var(--stock);
+    background: var(--bg);
     position: relative;
     display: grid;
     grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
@@ -28,7 +28,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    color: var(--stock);
+    color: var(--bg);
     font-size: 14px;
     gap: 14px;
 }
@@ -39,7 +39,7 @@
 }
 .pocket-proof .binding button:focus-visible {
     outline-offset: -2px;
-    outline-color: var(--stock);
+    outline-color: var(--bg);
 }
 .pocket-proof .binding span {
     opacity: 0.79;
@@ -68,11 +68,11 @@
     font: 600 0.94cqw / 1.2 var(--font-ui);
     letter-spacing: 0.085em;
     text-transform: uppercase;
-    color: var(--blue);
+    color: var(--accent);
 }
 .pocket-book .leaf .running {
     display: flex;
-    color: var(--ink);
+    color: var(--text);
     justify-content: space-between;
     border-bottom: 0.26cqw double currentColor;
     padding-bottom: 0.54cqw;
@@ -85,20 +85,20 @@
 }
 .pocket-book .leaf strong {
     display: block;
-    font: normal 2.19cqw / 0.99 var(--type);
+    font: normal 2.19cqw / 0.99 var(--font-reading);
     letter-spacing: -0.043em;
     text-wrap: balance;
 }
 .pocket-book .leaf p {
-    font: normal 1.475cqw / 1.25 var(--type);
+    font: normal 1.475cqw / 1.25 var(--font-reading);
     margin: 0.91cqw 0 0;
     letter-spacing: -0.01em;
     text-wrap: pretty;
 }
 .pocket-book .leaf .tail {
-    font: italic 1.24cqw / 1 var(--type);
+    font: italic 1.24cqw / 1 var(--font-reading);
     letter-spacing: -0.02em;
-    color: var(--blue);
+    color: var(--accent);
     margin-top: auto;
 }
 .pocket-book .leaf.last p {
@@ -137,11 +137,11 @@
     position: absolute;
     top: 31%;
     left: 13%;
-    font: normal 3.38cqw / 0.88 var(--type);
+    font: normal 3.38cqw / 0.88 var(--font-reading);
     letter-spacing: -0.065em;
 }
 .pocket-book .front strong i {
-    color: var(--blue);
+    color: var(--accent);
 }
 .pocket-book .front img {
     position: absolute;

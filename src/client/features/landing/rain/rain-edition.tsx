@@ -315,6 +315,7 @@ export default function RainEdition({
 
     const musicLabel = sound ? "Mute sound" : "Listen to the rain";
     const motionLabel = paused ? "Resume motion" : "Pause motion";
+    const MotionIcon = paused ? Play : Pause;
     const readerLabel = finished
         ? "Read this edition again"
         : page !== null
@@ -376,7 +377,7 @@ export default function RainEdition({
                             )}
                             <div className="rain-actions">
                                 {demoUrl && !finished && (
-                                    <a className="rain-demo" href={demoUrl}>
+                                    <a href={demoUrl}>
                                         Try the demo
                                         <ArrowRight aria-hidden="true" />
                                     </a>
@@ -384,7 +385,6 @@ export default function RainEdition({
                                 {children}
                                 {finished && (
                                     <button
-                                        className="rain-restart"
                                         type="button"
                                         onClick={() => turn("next")}
                                     >
@@ -417,11 +417,7 @@ export default function RainEdition({
                 <button
                     type="button"
                     className="rain-cord"
-                    aria-label={
-                        night
-                            ? "Pull the cord for the morning edition"
-                            : "Pull the cord for the night edition"
-                    }
+                    aria-label={`Pull the cord for the ${night ? "morning" : "night"} edition`}
                     aria-pressed={night}
                     onClick={(e) => {
                         if (e.detail === 0) {
@@ -447,21 +443,13 @@ export default function RainEdition({
                             aria-label={motionLabel}
                             onClick={() => setPaused(!paused)}
                         >
-                            {paused ? (
-                                <Play aria-hidden="true" />
-                            ) : (
-                                <Pause aria-hidden="true" />
-                            )}
+                            <MotionIcon aria-hidden="true" />
                         </button>
                         <button
                             className="rain-clues"
                             type="button"
                             title="Printer’s notes (?)"
-                            aria-label={
-                                notes
-                                    ? "Hide the printer’s notes"
-                                    : "Show the printer’s notes"
-                            }
+                            aria-label={`${notes ? "Hide" : "Show"} the printer’s notes`}
                             aria-pressed={notes}
                             aria-keyshortcuts="?"
                             onClick={() => setNotes(!notes)}

@@ -1,6 +1,7 @@
 import {
     type Drawing,
     type Geometry,
+    gradient,
     layer,
     type Point,
     randomStream,
@@ -160,11 +161,11 @@ function stock(
     c.fillStyle = "#fff9e6";
     c.fill(path);
     c.restore();
-    const wash = c.createLinearGradient(0, 0, 0, height);
-    wash.addColorStop(0, "#fff9e6");
-    wash.addColorStop(0.55, depth === 1 ? "#f5eedb" : "#dddccc");
-    wash.addColorStop(1, depth === 0 ? "#c4c6b7" : "#ddd4bd");
-    c.fillStyle = wash;
+    c.fillStyle = gradient(c, 0, height, [
+        [0, "#fff9e6"],
+        [0.55, depth === 1 ? "#f5eedb" : "#dddccc"],
+        [1, depth === 0 ? "#c4c6b7" : "#ddd4bd"],
+    ]);
     c.fill(path);
     newsprint.draw(c, width, height, path);
     c.lineJoin = "round";

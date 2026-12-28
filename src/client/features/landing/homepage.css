@@ -1,17 +1,13 @@
 .homepage {
     height: 100dvh;
     overflow: auto;
-    --ink: #131f1d;
-    --blue: #1748bf;
-    --stock: #f8f2df;
-    --type: var(--font-reading);
-    --accent: var(--blue);
-    --text: var(--ink);
+    --accent: #1748bf;
+    --text: #131f1d;
     --muted: #354947;
-    --bg: var(--stock);
+    --bg: #f8f2df;
     color-scheme: light;
-    background: var(--stock);
-    color: var(--ink);
+    background: var(--bg);
+    color: var(--text);
     font-weight: 450;
     line-height: 1.45;
 }
@@ -27,11 +23,10 @@
 
 .rain-scene button {
     background: none;
-    color: inherit;
     border: 0;
     padding: 0;
 }
-.rain-scene a {
+.rain-scene :is(a, button) {
     color: inherit;
 }
 .rain-scene [hidden] {
@@ -49,7 +44,8 @@
     position: absolute;
 }
 .rain-scene canvas,
-.rain-flight {
+.rain-flight,
+.rain-ribbon {
     pointer-events: none;
     top: 0;
     left: 0;
@@ -78,7 +74,8 @@
     cursor: zoom-out;
     touch-action: pan-y pinch-zoom;
 }
-.rain-back:focus-visible {
+.rain-back:focus-visible,
+.rain-reader:focus-visible {
     outline: none;
 }
 .rain-back:focus-visible::after {
@@ -86,11 +83,11 @@
     position: absolute;
     left: 3%;
     bottom: 1em;
-    background: var(--stock);
-    color: var(--ink);
+    background: var(--bg);
+    color: var(--text);
     padding: 0.4em 0.8em;
     font-weight: 580;
-    outline: 2px solid var(--blue);
+    outline: 2px solid var(--accent);
 }
 .rain-cord {
     height: 76px;
@@ -145,14 +142,11 @@
     opacity: 1;
     transform: rotate(12deg);
 }
-.rain-reader:focus-visible {
-    outline: none;
-}
 .rain-reader:focus-visible::before {
     content: "";
     position: absolute;
     inset: 15% 58% 64% 12%;
-    border: 2px solid var(--blue);
+    border: 2px solid var(--accent);
     transform: rotate(-5deg);
 }
 
@@ -197,13 +191,13 @@
     color: inherit;
 }
 .rain-copy h1 {
-    font: normal var(--size) / 0.975 var(--type);
+    font: normal var(--size) / 0.975 var(--font-reading);
     letter-spacing: -0.058em;
     margin: 0.22em 0 0.21em -0.036em;
     text-wrap: nowrap;
 }
 .rain-copy em {
-    color: var(--blue);
+    color: var(--accent);
 }
 .rain-cover :is(ul, p) {
     padding: 0;
@@ -243,8 +237,8 @@
     position: relative;
     overflow: hidden;
     padding-inline: 1.12em;
-    background: var(--ink);
-    color: var(--stock);
+    background: var(--text);
+    color: var(--bg);
     text-decoration: none;
     gap: 1.15em;
     border-radius: 2px 3px 2px 3px;
@@ -255,7 +249,7 @@
     bottom: 0;
     right: 0;
     border-left: 0.9em solid #96aff1;
-    border-bottom: 0.9em solid var(--stock);
+    border-bottom: 0.9em solid var(--bg);
     transform: translate(100%, 100%);
     transition: transform 225ms var(--ease-out);
 }
@@ -271,7 +265,7 @@
 .rain-actions > :first-child:active {
     transform: scale(0.97);
 }
-.rain-demo + .homepage-sign-in svg:not(.spin) {
+.rain-actions a + button svg:not(.spin) {
     display: none;
 }
 .homepage-sign-in[aria-busy="true"] {
@@ -301,7 +295,9 @@
 .rain-foot a {
     text-decoration: none;
 }
-.rain-controls {
+.rain-controls,
+.rain-pages,
+.rain-issue :is(header, footer) {
     display: flex;
     align-items: center;
 }
@@ -318,23 +314,21 @@
     stroke-width: 1.85;
 }
 .rain-controls .rain-clues {
-    font: italic 600 18px / 1 var(--type);
+    font: italic 600 18px / 1 var(--font-reading);
 }
 .rain-controls button[aria-pressed="true"] {
-    color: var(--blue);
+    color: var(--accent);
 }
 
 .rain-issue {
     touch-action: pan-y pinch-zoom;
 }
 .rain-issue :is(header, footer) {
-    display: flex;
-    align-items: center;
     justify-content: space-between;
 }
 .rain-issue header {
     border-bottom: 3px double;
-    font: italic 1.25em / 1 var(--type);
+    font: italic 1.25em / 1 var(--font-reading);
     letter-spacing: -0.03em;
 }
 .rain-issue header button,
@@ -355,20 +349,21 @@
     flex: 1;
 }
 .rain-marks .read {
-    background: var(--blue);
+    background: var(--accent);
 }
 .rain-sheet {
     padding: 0.88em 0 1.1em;
 }
 .rain-sheet h2 {
-    font: normal min(calc(var(--size) * 0.52), 2.25em) / 1.01 var(--type);
+    font:
+        normal min(calc(var(--size) * 0.52), 2.25em) / 1.01 var(--font-reading);
     letter-spacing: -0.045em;
     text-wrap: balance;
     margin: 0 0 0.32em;
 }
 .rain-sheet p {
     margin: 0;
-    font: 1.085em / 1.35 var(--type);
+    font: 1.085em / 1.35 var(--font-reading);
     letter-spacing: -0.015em;
 }
 .rain-issue footer {
@@ -378,8 +373,6 @@
     font-weight: 540;
 }
 .rain-pages {
-    display: flex;
-    align-items: center;
     font-variant-numeric: tabular-nums;
 }
 .rain-pages span {
@@ -392,17 +385,14 @@
     min-width: 44px;
     padding-inline: 5px;
     font-weight: 600;
-    color: var(--blue);
+    color: var(--accent);
 }
 
 .rain-ribbon {
-    top: 0;
-    left: 0;
-    pointer-events: none;
     transform-origin: 5px 50%;
-    background: var(--blue);
+    background: var(--accent);
     color: #fff7e2;
-    font: normal clamp(15px, 1.32vw, 23px) / 1.16 var(--type);
+    font: normal clamp(15px, 1.32vw, 23px) / 1.16 var(--font-reading);
     text-align: center;
     text-wrap: balance;
     padding: 0.32em 0.74em 0.32em 0.9em;
@@ -417,7 +407,7 @@
 }
 .rain-scene[data-night="true"] .rain-ribbon {
     background: #ffcf79;
-    color: var(--ink);
+    color: var(--text);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -434,11 +424,11 @@
             .rain-issue a,
             .rain-foot a
         ):hover {
-        color: var(--blue);
+        color: var(--accent);
     }
     .rain-actions > :first-child:hover {
-        background: var(--blue);
-        color: var(--stock);
+        background: var(--accent);
+        color: var(--bg);
     }
     .rain-actions > :first-child:hover svg {
         transform: translateX(3px);

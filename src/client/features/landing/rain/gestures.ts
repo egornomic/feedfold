@@ -19,32 +19,44 @@ interface Surface {
     time: number;
 }
 
-function hit({ g, c, umbrella, birds, poster }: Surface, x: number, y: number) {
-    if (Math.hypot(x - birds.x, y - birds.y + 7 * g.s) < 24) {
-        return "bird";
-    }
+type Target =
+    | { which: "sky"; strip: Strip | null }
+    | { which: "dome"; panel: number }
+    | { which: "bird" | "pool" | "sea" | "cord" | "dry" };
+
+function waterAt({ g, poster }: Surface, { x, y }: Point) {
     if (y >= g.floor) {
         return "pool";
     }
-    const inside = Math.abs(x - g.x) < g.R;
-    if (inside && poster.active && y >= poster.horizon) {
-        return "sea";
-    }
-    const top = umbrella.surface(x);
-    if (!inside || y < top - 3) {
-        return "sky";
-    }
-    return y <= top || umbrella.covers(c, x, y) ? "dome" : "dry";
+    return poster.active && y >= poster.horizon && Math.abs(x - g.x) < g.R
+        ? "sea"
+        : null;
 }
 
-type Gesture = {
+function hit(surface: Surface, p: Point): Target {
+    const { g, c, umbrella, birds, rain } = surface;
+    const { x, y } = p;
+    if (Math.hypot(x - birds.x, y - birds.y + 7 * g.s) < 24) {
+        return { which: "bird" };
+    }
+    const water = waterAt(surface, p);
+    if (water) {
+        return { which: water };
+    }
+    const top = umbrella.surface(x);
+    if (Math.abs(x - g.x) >= g.R || y < top - 3) {
+        return { which: "sky", strip: rain.find(x, y) };
+    }
+    return y <= top || umbrella.covers(c, x, y)
+        ? { which: "dome", panel: umbrella.keyAt(c, x, y) }
+        : { which: "dry" };
+}
+
+type Gesture = Target & {
     id: number;
-    which: ReturnType<typeof hit> | "cord";
     start: Point;
     last: Point;
     at: number;
-    panel: number;
-    strip: Rain["hover"];
     moved: boolean;
 };
 
@@ -69,15 +81,13 @@ export function listenToGestures(
     let drag: Gesture | null = null;
     let previousX = 0,
         lastHover = 0;
-    let trailX = -100,
-        trailY = -100,
-        trailAt = -1;
+    let trail: (Point & { time: number }) | undefined;
 
     function local(e: PointerEvent) {
         const box = art.getBoundingClientRect();
         return { x: e.clientX - box.left, y: e.clientY - box.top };
     }
-    function preview(strip: Rain["hover"], x = 0, y = 0) {
+    function preview(strip: Strip | null, x = 0, y = 0) {
         const { g, rain, state } = current();
         const changed = rain.hover !== strip;
         rain.hover = strip;
@@ -113,53 +123,48 @@ export function listenToGestures(
 
     function wake(
         { g, poster, state, water, time }: Surface,
-        x: number,
-        y: number,
+        { x, y }: Point,
+        tap = false,
     ) {
-        if (
-            state.paused ||
-            time - trailAt < 0.075 ||
-            Math.hypot(x - trailX, y - trailY) < (drag ? 12 : 30)
-        ) {
+        if (state.paused) {
             return;
         }
-        let strength = drag ? 0.8 : 0.58;
-        if (y < g.floor) {
-            if (
-                !poster.active ||
-                y <= poster.horizon ||
-                Math.abs(x - g.x) >= g.R
-            ) {
+        if (trail && !tap) {
+            const distance = Math.hypot(x - trail.x, y - trail.y);
+            if (time - trail.time < 0.075 || distance < (drag ? 12 : 30)) {
                 return;
             }
-            strength *=
-                ((y - poster.horizon) / (g.floor - poster.horizon)) ** 1.5;
         }
-        water.touch(x, y, strength);
-        trailAt = time;
-        trailX = x;
-        trailY = y;
+        const depth =
+            y < g.floor ? (y - poster.horizon) / (g.floor - poster.horizon) : 1;
+        if (!depth) {
+            return;
+        }
+        const strength = tap ? 1 : drag ? 0.8 : 0.58;
+        water.touch(x, y, strength * depth ** 1.5);
+        trail = { x, y, time };
     }
 
     function move(e: PointerEvent) {
         const surface = current();
-        const { c, umbrella, rain, state, g } = surface;
-        if (state.blocked || (drag && drag.id !== e.pointerId)) {
+        const { umbrella, rain, state, g } = surface;
+        if (
+            state.blocked ||
+            (drag ? drag.id !== e.pointerId : e.pointerType === "touch")
+        ) {
             return;
         }
         const p = local(e);
         const { x, y } = p;
-        const area = hit(surface, x, y);
         if (!drag) {
-            if (e.pointerType === "touch") {
-                return;
-            }
+            const target = hit(surface, p);
+            const { which } = target;
             if (e.timeStamp - lastHover < 65) {
                 rain.gust(clamp(x - previousX, -19, 19) * 0.43);
             }
             previousX = x;
             lastHover = e.timeStamp;
-            const panel = area === "dome" ? umbrella.keyAt(c, x, y) : -1;
+            const panel = which === "dome" ? target.panel : -1;
             if (panel !== umbrella.hover && !state.paused) {
                 umbrella.hover = panel;
                 const key = umbrella.panels[panel];
@@ -167,16 +172,16 @@ export function listenToGestures(
                     key.glint = Math.max(0.19, key.glint);
                 }
             }
-            if (area === "pool" || area === "sea") {
-                wake(surface, x, y);
+            if (which === "pool" || which === "sea") {
+                wake(surface, p);
             }
-            const strip = area === "sky" ? rain.find(x, y) : null;
+            const strip = which === "sky" ? target.strip : null;
             art.style.cursor =
-                area === "bird" || area === "dome" || strip
+                which === "bird" || which === "dome" || strip
                     ? "pointer"
-                    : area === "pool"
+                    : which === "pool"
                       ? "crosshair"
-                      : area === "sea"
+                      : which === "sea"
                         ? "zoom-out"
                         : "default";
             if (strip !== rain.hover) {
@@ -198,14 +203,16 @@ export function listenToGestures(
                 530,
             );
             actions.still();
-        } else if (a.which === "dome" && area === "dome") {
-            const panel = umbrella.keyAt(c, x, y);
-            if (panel !== a.panel) {
-                actions.strike(panel, x);
+        } else if (a.which === "dome") {
+            const target = hit(surface, p);
+            if (target.which === "dome" && target.panel !== a.panel) {
+                a.panel = target.panel;
+                actions.strike(a.panel, x);
             }
-            a.panel = panel;
         } else if (a.which === "pool" || a.which === "sea") {
-            wake(surface, x, y);
+            if (waterAt(surface, p)) {
+                wake(surface, p);
+            }
         } else if (a.which === "sky") {
             if (a.strip) {
                 preview(a.strip, x, y);
@@ -219,41 +226,32 @@ export function listenToGestures(
 
     function down(e: PointerEvent) {
         const surface = current();
-        const { c, state, umbrella, rain, water, time } = surface;
+        const { state, umbrella } = surface;
         if (e.button !== 0 || drag || state.blocked) {
             return;
         }
         const p = local(e);
         const { x, y } = p;
-        const which = e.currentTarget === cord ? "cord" : hit(surface, x, y);
-        const panel = which === "dome" ? umbrella.keyAt(c, x, y) : -1;
-        const strip = which === "sky" ? rain.find(x, y) : null;
+        const target: Target =
+            e.currentTarget === cord ? { which: "cord" } : hit(surface, p);
         drag = {
+            ...target,
             id: e.pointerId,
-            which,
             start: p,
             last: p,
             at: e.timeStamp,
-            panel,
-            strip,
             moved: false,
         };
-        (which === "cord" ? cord : art).setPointerCapture(e.pointerId);
-        if (which === "cord") {
+        (target.which === "cord" ? cord : art).setPointerCapture(e.pointerId);
+        if (target.which === "cord") {
             umbrella.holding = true;
             umbrella.speed = 0;
-        }
-        if (which === "dome") {
-            actions.strike(panel, x);
-        }
-        if (which === "sky") {
-            preview(strip, x, y);
-        }
-        if (which === "pool" && !state.paused) {
-            trailAt = time;
-            trailX = x;
-            trailY = y;
-            water.touch(x, y);
+        } else if (target.which === "dome") {
+            actions.strike(target.panel, x);
+        } else if (target.which === "sky") {
+            preview(target.strip, x, y);
+        } else if (target.which === "pool") {
+            wake(surface, p, true);
         }
     }
 
@@ -263,7 +261,8 @@ export function listenToGestures(
         }
         const { umbrella, state, rain } = current();
         const { x, y } = local(e);
-        const { which, moved, start, strip, at } = drag;
+        const { which, moved, start, at } = drag;
+        const strip = which === "sky" ? drag.strip : null;
         const distance = Math.hypot(x - start.x, y - start.y);
         const commit = e.type === "pointerup" && !state.blocked;
         const tap = commit && !moved && distance < 14;
@@ -283,17 +282,13 @@ export function listenToGestures(
                 umbrella.pull = 0;
                 actions.still();
             }
-        }
-        if (tap && which === "sea") {
+        } else if (tap && which === "sea") {
             actions.uncover();
-        }
-        if (tap && which === "pool") {
+        } else if (tap && which === "pool") {
             actions.sail(x, y);
-        }
-        if (tap && which === "bird") {
+        } else if (tap && which === "bird") {
             actions.flock();
-        }
-        if (commit && which === "sky" && strip && strip === rain.hover) {
+        } else if (commit && strip && strip === rain.hover) {
             actions.deliver(strip, start.y);
         }
         preview(null);

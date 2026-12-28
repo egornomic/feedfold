@@ -35,6 +35,30 @@ export function context(
 export function layer(w: number, h: number, scale = 1) {
     return context(document.createElement("canvas"), w, h, scale);
 }
+export function texture(w: number, h: number, pixel: () => number) {
+    const c = layer(w, h);
+    const image = c.createImageData(w, h);
+    const pixels = new Uint32Array(image.data.buffer);
+    for (let i = 0; i < pixels.length; i++) {
+        pixels[i] = pixel();
+    }
+    c.putImageData(image, 0, 0);
+    return c;
+}
+
+export function gradient(
+    c: Drawing,
+    from: number,
+    to: number,
+    stops: [number, string][],
+) {
+    const fill = c.createLinearGradient(0, from, 0, to);
+    for (const [at, color] of stops) {
+        fill.addColorStop(at, color);
+    }
+    return fill;
+}
+
 export function geometry(
     w: number,
     h: number,

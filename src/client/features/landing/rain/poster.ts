@@ -5,6 +5,7 @@ import {
     type Drawing,
     easeInOut,
     type Geometry,
+    gradient,
     layer,
     lerp,
     oval,
@@ -60,12 +61,12 @@ export class Poster {
         }
         opening.closePath();
         this.opening = opening;
-        const beam = sky.createLinearGradient(0, rim, 0, h);
-        beam.addColorStop(0, "#fedb90");
-        beam.addColorStop(0.42, "#ffe9b8");
-        beam.addColorStop(0.85, "#f9d991");
-        beam.addColorStop(1, "#f7b76a");
-        this.beam = beam;
+        this.beam = gradient(sky, rim, h, [
+            [0, "#fedb90"],
+            [0.42, "#ffe9b8"],
+            [0.85, "#f9d991"],
+            [1, "#f7b76a"],
+        ]);
     }
 
     background(night = this.night, finished = this.finished) {
@@ -192,11 +193,11 @@ export class Poster {
             y += thickness;
         }
         plate.globalAlpha = 1;
-        const wash = plate.createLinearGradient(0, 0, 0, waterHeight);
-        wash.addColorStop(0, "#18819700");
-        wash.addColorStop(0.52, "#218a9852");
-        wash.addColorStop(1, "#15697897");
-        plate.fillStyle = wash;
+        plate.fillStyle = gradient(plate, 0, waterHeight, [
+            [0, "#18819700"],
+            [0.52, "#218a9852"],
+            [1, "#15697897"],
+        ]);
         plate.fillRect(0, 0, w, waterHeight);
         // Sunlight breaks into short flecks in the distance and broad strokes up close.
         const count = (tw * waterHeight) / (150 * s * s);
@@ -319,13 +320,13 @@ export class Poster {
         const y = this.edge;
         const { x, R, s } = g;
         const fold = clamp(Math.sin(p * Math.PI) * 45, 0, 12) * s;
-        const grad = c.createLinearGradient(0, y - fold, 0, y + fold);
-        grad.addColorStop(0, "#e1e6d3");
-        grad.addColorStop(0.31, "#fff9e7");
-        grad.addColorStop(0.64, "#c9c1a9");
-        grad.addColorStop(0.67, "#24130036");
-        grad.addColorStop(1, "#29180000");
-        c.fillStyle = grad;
+        c.fillStyle = gradient(c, y - fold, y + fold, [
+            [0, "#e1e6d3"],
+            [0.31, "#fff9e7"],
+            [0.64, "#c9c1a9"],
+            [0.67, "#24130036"],
+            [1, "#29180000"],
+        ]);
         c.fillRect(x - R, y - fold, 2 * R, fold * 2);
     }
 }
