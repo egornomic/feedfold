@@ -8,11 +8,9 @@ import {
     type Drawing,
     easeInOut,
     type Geometry,
-    geometry,
     layer,
     type Point,
     physicsHz,
-    place,
     tau,
 } from "./drawing";
 import { type Edition, stories } from "./edition";
@@ -26,6 +24,7 @@ import { Typecase } from "./typecase";
 import { Water } from "./water";
 
 export interface SceneState {
+    layout: Geometry;
     edition: Edition;
     night: boolean;
     poster: boolean;
@@ -71,7 +70,6 @@ export function mountScene(
     const score = new Score();
     const type = new Typecase();
     const printing = matchMedia("print");
-    const portrait = matchMedia("(max-aspect-ratio:1/1),(max-width:700px)");
     let state = initial;
     let g: Geometry,
         c: Drawing,
@@ -129,18 +127,9 @@ export function mountScene(
     }
 
     function resize() {
-        const { clientWidth: w, clientHeight: h } = root;
-        if (!w || !h) {
-            return;
-        }
-        if (g && w === g.w && h === g.h && portrait.matches === g.portrait) {
-            return;
-        }
         finishDelivery();
-        g = geometry(w, h, portrait.matches, devicePixelRatio);
-        // The cover and forms share the same shelter. Only the viewport
-        // can resize the scene and start a new simulation.
-        place(root.closest<HTMLElement>(".entry-page") ?? root, g);
+        g = state.layout;
+        const { w, h } = g;
         c = context(art, w, h, g.dpr);
         grain(stock, g);
         poster = new Poster(g, context(sky, w, h, g.dpr), sea, root);
@@ -265,6 +254,9 @@ export function mountScene(
     function update(value: SceneState) {
         const prev = state;
         state = value;
+        if (prev.layout !== state.layout) {
+            resize();
+        }
         const instant =
             state.blocked || state.paused || interactionMotionIsInstant();
         const finished = state.edition.finished;
@@ -319,9 +311,7 @@ export function mountScene(
         still();
     }
 
-    const observer = new ResizeObserver(resize);
     resize();
-    observer.observe(root);
     for (const area of [copy, element(".rain-foot")]) {
         area.addEventListener(
             "pointerdown",
@@ -358,7 +348,6 @@ export function mountScene(
             { signal },
         );
     }
-    portrait.addEventListener("change", resize, { signal });
     reader.addEventListener(
         "load",
         () => {
@@ -394,7 +383,6 @@ export function mountScene(
         dispose() {
             stopDelivery();
             lifecycle.abort();
-            observer.disconnect();
             cancelAnimationFrame(frame);
             sea.dispose();
             score.dispose();

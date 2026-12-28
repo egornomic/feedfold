@@ -149,7 +149,7 @@ export function LoginForm({
                     <ArrowLeft aria-hidden="true" size={16} /> Back
                 </button>
             </div>
-            <h1 id="auth-heading" ref={heading} tabIndex={-1}>
+            <h1 key={actionLabel} id="auth-heading" ref={heading} tabIndex={-1}>
                 {registering ? (
                     <>
                         Create <em>account</em>
@@ -168,52 +168,57 @@ export function LoginForm({
                     mutate("password");
                 }}
             >
-                {registering && registrationMode === "invite" ? (
-                    <label className="form-field" htmlFor="auth-invite">
-                        <span>Invite code</span>
+                <div className="auth-identity">
+                    <label className="form-field" htmlFor="auth-username">
+                        <span>Username</span>
                         <input
-                            id="auth-invite"
-                            name="inviteCode"
+                            id="auth-username"
+                            name="username"
                             type="text"
-                            autoComplete="off"
-                            autoCapitalize="characters"
+                            autoComplete="username"
+                            autoCapitalize="none"
                             spellCheck={false}
                             required
-                            maxLength={INVITE_CODE_INPUT_MAX_LENGTH}
-                            pattern={INVITE_CODE_PATTERN_SOURCE}
-                            placeholder="K7M9XR"
-                            value={inviteCode}
+                            minLength={
+                                registering ? USERNAME_MIN_LENGTH : undefined
+                            }
+                            maxLength={registering ? USERNAME_MAX_LENGTH : 80}
+                            pattern={
+                                registering
+                                    ? USERNAME_PATTERN_SOURCE
+                                    : undefined
+                            }
+                            value={username}
                             onChange={(event) =>
-                                setInviteCode(
-                                    normalizeInviteCode(event.target.value),
-                                )
+                                setUsername(event.target.value)
                             }
                         />
                     </label>
-                ) : null}
-                {!registering && passkey}
-                <label className="form-field" htmlFor="auth-username">
-                    <span>Username</span>
-                    <input
-                        id="auth-username"
-                        name="username"
-                        type="text"
-                        autoComplete="username"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        required
-                        minLength={
-                            registering ? USERNAME_MIN_LENGTH : undefined
-                        }
-                        maxLength={registering ? USERNAME_MAX_LENGTH : 80}
-                        pattern={
-                            registering ? USERNAME_PATTERN_SOURCE : undefined
-                        }
-                        value={username}
-                        onChange={(event) => setUsername(event.target.value)}
-                    />
-                </label>
-                {registering && passkey}
+                    {registering && registrationMode === "invite" ? (
+                        <label className="form-field" htmlFor="auth-invite">
+                            <span>Invite code</span>
+                            <input
+                                id="auth-invite"
+                                name="inviteCode"
+                                type="text"
+                                autoComplete="off"
+                                autoCapitalize="characters"
+                                spellCheck={false}
+                                required
+                                maxLength={INVITE_CODE_INPUT_MAX_LENGTH}
+                                pattern={INVITE_CODE_PATTERN_SOURCE}
+                                placeholder="K7M9XR"
+                                value={inviteCode}
+                                onChange={(event) =>
+                                    setInviteCode(
+                                        normalizeInviteCode(event.target.value),
+                                    )
+                                }
+                            />
+                        </label>
+                    ) : null}
+                </div>
+                {passkey}
                 <label className="form-field" htmlFor="auth-password">
                     <span>
                         <span id="password-label">Password</span>
@@ -241,11 +246,6 @@ export function LoginForm({
                         onChange={(event) => setPassword(event.target.value)}
                     />
                 </label>
-                {error ? (
-                    <div className="form-error" role="alert">
-                        {error}
-                    </div>
-                ) : null}
                 <button
                     className={
                         passkeysAvailable
@@ -264,34 +264,33 @@ export function LoginForm({
                 </button>
             </form>
             {registrationAvailable ? (
-                <div className="auth-switch">
-                    <span>
-                        {registering
-                            ? "Already have an account?"
-                            : "Need an account?"}
-                    </span>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            switchMode();
-                            setError(null);
-                            setPassword("");
-                        }}
-                        disabled={isPending}
-                    >
-                        {registering
-                            ? "Sign in"
-                            : registrationMode === "invite"
-                              ? "Create account with invite"
-                              : "Create account"}
-                    </button>
-                </div>
+                <button
+                    className="auth-switch"
+                    type="button"
+                    onClick={() => {
+                        switchMode();
+                        setError(null);
+                        setPassword("");
+                    }}
+                    disabled={isPending}
+                >
+                    {registering
+                        ? "Sign in"
+                        : registrationMode === "invite"
+                          ? "Create account with invite"
+                          : "Create account"}
+                </button>
             ) : (
                 <p className="registration-closed">
                     Account creation is closed on this server.
                 </p>
             )}
             <LegalLinks />
+            {error && (
+                <div className="form-error" role="alert">
+                    {error}
+                </div>
+            )}
         </div>
     );
 }

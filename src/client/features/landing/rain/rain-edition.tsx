@@ -29,6 +29,7 @@ import {
     articleSwipeIntent,
     articleSwipeOffset,
 } from "../../reader/interaction/article-swipe";
+import type { Geometry } from "./drawing";
 import {
     cover,
     type Edition,
@@ -323,10 +324,12 @@ function Newspaper({
 }
 
 export default function RainEdition({
+    layout,
     blocked,
     pending = false,
     children,
 }: {
+    layout: Geometry;
     blocked: boolean;
     pending?: boolean;
     children: ReactNode;
@@ -356,6 +359,7 @@ export default function RainEdition({
     const inside = useMotionPresence(reading);
     const [closing, setClosing] = useState(edition);
     const state: SceneState = {
+        layout,
         edition,
         night,
         sound,

@@ -6,12 +6,12 @@
     gap: 0 var(--space-12);
 }
 
-.auth-panel :where(.account-topbar, .form-stack, h1) {
+.auth-panel :where(.account-topbar, .form-stack, .form-error, h1) {
     width: 100%;
 }
 
 .auth-back,
-.auth-switch button {
+.auth-switch {
     display: inline-flex;
     align-items: center;
     gap: var(--space-4);
@@ -25,7 +25,7 @@
     transition: transform var(--duration-fast) var(--ease-out);
 }
 
-.auth-switch button {
+.auth-switch {
     color: var(--accent);
     text-decoration: underline;
     text-underline-offset: 0.22em;
@@ -33,6 +33,19 @@
 
 .entry-account .form-stack {
     gap: var(--space-12);
+}
+
+.auth-identity {
+    display: flex;
+    gap: var(--space-8);
+}
+
+.auth-identity [for="auth-username"] {
+    flex: 1;
+}
+
+.auth-identity [for="auth-invite"] {
+    width: 6.5rem;
 }
 
 .entry-account .form-field small {
@@ -43,8 +56,20 @@
 }
 
 .login-button {
+    position: relative;
     width: 100%;
+    padding-inline: var(--space-32);
     font-size: clamp(var(--type-supporting), 5cqw, var(--type-body));
+}
+
+.login-button svg {
+    position: absolute;
+    left: var(--space-12);
+}
+
+.login-button[type="submit"] svg {
+    left: auto;
+    right: var(--space-12);
 }
 
 .form-stack .login-button[type="submit"] {
@@ -71,19 +96,15 @@
     content: "";
 }
 
-.auth-switch,
 .registration-closed {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 var(--space-4);
-    margin: var(--space-8) 0 0;
+    margin: 0;
     color: var(--muted);
     font-size: var(--type-supporting);
 }
 
-.registration-closed {
-    min-height: var(--control-size);
+.auth-panel .form-error {
+    font-size: var(--type-meta);
+    line-height: var(--leading-compact);
 }
 
 .entry-account .legal-links {
@@ -106,32 +127,21 @@
         gap: var(--space-8);
     }
 
-    .form-stack .login-button[type="submit"],
-    .auth-switch {
+    .form-stack .login-button[type="submit"] {
         margin-top: 0;
     }
 }
 
-@container (height < 465px) {
-    .auth-panel .account-topbar {
-        width: auto;
-        margin-bottom: var(--space-8);
-    }
-
-    .auth-panel .brand-identity {
-        display: none;
-    }
-
+@container (height < 460px) {
     .auth-panel h1 {
-        order: -1;
-        width: auto;
-        margin-block: 0 var(--space-8);
+        margin-block: 0 var(--space-4);
         font-size: clamp(1.75rem, 11.5cqw, 2.75rem);
     }
 }
 
-@container (height < 375px) and (width >= 300px) {
-    .auth-panel .form-field {
+@container (height < 430px) and (width >= 300px) {
+    .auth-panel .form-stack > .form-field,
+    .auth-identity > :only-child {
         display: grid;
         grid-template-columns: 9.5rem 1fr;
         align-items: center;
@@ -143,19 +153,42 @@
     }
 }
 
-@container (height < 510px) and (width < 340px) {
-    .auth-switch > span {
-        display: none;
+@container (height < 390px) or ((height < 460px) and (width < 300px)) {
+    .entry-account .form-stack {
+        gap: var(--space-4);
     }
 }
 
-@container (width < 340px) {
+/* On short screens the last line of the form can be below the water. */
+@container (height < 430px) {
+    .auth-panel .form-error {
+        position: fixed;
+        inset: var(--space-12) auto auto 50%;
+        transform: translateX(-50%);
+        width: min(90vw, var(--form-width));
+        padding: var(--space-8) var(--space-12);
+        background: var(--bg);
+        border-left: 3px solid;
+    }
+}
+
+@container (width < 290px) {
+    .auth-switch {
+        font-size: var(--type-meta);
+        max-width: calc(100% - 7rem);
+        text-align: left;
+    }
+}
+
+@container (width < 265px) {
     .login-button {
         padding-inline: var(--space-4);
     }
-}
 
-@container (width < 250px) {
+    .login-button svg {
+        position: static;
+    }
+
     .login-button svg:not(.spin) {
         display: none;
     }
@@ -167,7 +200,7 @@
         color: var(--accent);
         text-decoration: underline;
     }
-    .auth-switch button:hover {
+    .auth-switch:hover {
         color: var(--text);
     }
 }

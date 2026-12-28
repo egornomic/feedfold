@@ -1,11 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+    type ReactNode,
+    useCallback,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { BrandIdentity } from "../../ui/brand";
 import { LegalLinks } from "../../ui/legal-links";
 import { screenQuery, useDelayedPending } from "../../ui/loading";
 import { interactionMotionIsInstant } from "../../ui/motion";
-import { SessionLoading } from "../../ui/startup";
+import { type Geometry, observeLayout } from "./rain/drawing";
 import "./entry.css";
 
 export function Homepage({
@@ -19,6 +25,11 @@ export function Homepage({
     onSignIn: () => void;
     children: ReactNode;
 }) {
+    const [layout, setLayout] = useState<Geometry>();
+    const page = useCallback(
+        (element: HTMLDivElement) => observeLayout(element, setLayout),
+        [],
+    );
     const edition = useQuery(
         screenQuery("rain-edition", () => import("./rain/rain-edition")),
     );
@@ -37,9 +48,6 @@ export function Homepage({
         }
     }, [stage]);
 
-    if (showCover && edition.isPending) {
-        return <SessionLoading />;
-    }
     const signIn = (
         <button
             ref={signInRef}
@@ -63,12 +71,16 @@ export function Homepage({
     );
     return (
         <main className="entry">
-            <div className="entry-page" data-stage={stage}>
-                {Cover ? (
-                    <Cover blocked={!showCover} pending={pending}>
+            <div className="entry-page" ref={page} data-stage={stage}>
+                {Cover && layout ? (
+                    <Cover
+                        layout={layout}
+                        blocked={!showCover}
+                        pending={pending}
+                    >
                         {signIn}
                     </Cover>
-                ) : showCover ? (
+                ) : showCover && edition.isError ? (
                     <div className="startup-page">
                         <div className="form-stack">
                             <BrandIdentity />
@@ -77,7 +89,7 @@ export function Homepage({
                         </div>
                     </div>
                 ) : null}
-                {!showCover && (
+                {(!showCover || edition.isPending) && (
                     <section
                         ref={account}
                         className="entry-account"
@@ -86,6 +98,7 @@ export function Homepage({
                         {children ?? (
                             <div
                                 id="auth-heading"
+                                className="account-topbar"
                                 role="status"
                                 aria-label="Opening feedfold"
                             >

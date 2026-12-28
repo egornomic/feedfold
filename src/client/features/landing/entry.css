@@ -12,10 +12,13 @@
 
 .entry-page {
     position: relative;
-    min-height: 100dvh;
+    height: 100dvh;
+    min-height: 610px;
+    --brand-size: clamp(18px, min(1.55vw, 2.4dvh), 26px);
 }
 
-.homepage[inert] :is(.rain-copy, .rain-foot, .rain-ribbon) {
+.homepage[inert]
+    :is(.rain-cover > *, .rain-copy > div, .rain-foot, .rain-ribbon) {
     opacity: 0;
     pointer-events: none;
 }
@@ -31,11 +34,11 @@
     --control-border: 1px solid rgb(from var(--text) r g b / 60%);
     --form-width: 24rem;
     position: absolute;
-    top: var(--rim, 0px);
-    bottom: calc(100% - var(--floor, 100%));
-    left: calc(var(--copy-x, 25%) - 6px);
-    width: calc(min(var(--form-width), var(--copy-width, 50%)) + 12px);
-    padding: 6px;
+    top: var(--entry-top);
+    bottom: calc(100% - var(--floor));
+    left: calc(var(--copy-x) - 6px);
+    width: calc(min(var(--form-width), var(--copy-width)) + 12px);
+    padding: 0 6px 6px;
     overflow: auto;
     display: flex;
     flex-direction: column;
@@ -43,7 +46,6 @@
 }
 
 .entry-account > div {
-    margin-block: auto;
     flex: none;
 }
 
@@ -58,12 +60,20 @@
     min-height: var(--control-size);
 }
 
-.account-topbar .brand-identity {
-    min-height: var(--control-size);
+.entry-page .brand-identity {
+    min-height: var(--control-size-touch);
     gap: 0.32em;
+    font-size: var(--brand-size);
+    color: inherit;
 }
 
-.account-topbar .brand-logo {
+.entry-page .brand-wordmark {
+    font-size: inherit;
+    letter-spacing: -0.043em;
+    font-weight: 660;
+}
+
+.entry-page .brand-logo {
     width: 1.03em;
     height: 1.03em;
     color: inherit;
@@ -97,14 +107,15 @@
 }
 
 @media (max-aspect-ratio: 1 / 1), (max-width: 700px) {
-    .entry-account {
-        inset-inline: 0;
-        margin-inline: auto;
-        width: calc(min(var(--form-width), 72vw) + 12px);
+    .entry-page {
+        min-height: 568px;
+        --brand-size: clamp(17px, min(4.63vw, 2.32dvh), 24px);
     }
 
-    .homepage[inert] .rain-reader {
-        opacity: 0.08;
+    @media (max-width: 1040px) {
+        .homepage[inert] .rain-reader {
+            opacity: 0.08;
+        }
     }
 }
 
@@ -149,22 +160,28 @@
     }
 }
 
-:root:not([data-input-modality="keyboard"])
-    .homepage
-    :is(.rain-copy, .rain-foot),
-:root:not([data-input-modality="keyboard"]) .entry-account > div {
-    transition: opacity var(--duration-surface) var(--ease-out);
-}
+:root:not([data-input-modality="keyboard"]) {
+    /* Keep the masthead solid while the text beneath it changes. */
+    .homepage :is(.rain-cover > :not(.rain-brand), .rain-foot) {
+        transition: opacity var(--duration-surface) var(--ease-out);
+    }
 
-:root:not([data-input-modality="keyboard"])
-    .homepage[inert]
-    :is(.rain-copy, .rain-foot) {
-    transition-duration: var(--duration-fast);
-}
+    .homepage[inert] :is(.rain-cover > :not(.rain-brand), .rain-foot) {
+        transition-duration: var(--duration-fast);
+    }
 
-:root:not([data-input-modality="keyboard"]) .entry-account > div {
-    @starting-style {
-        opacity: 0;
+    .entry-account
+        :is(
+            h1,
+            .form-stack,
+            .onboarding-content > :not(.account-topbar),
+            .onboarding-footer
+        ) {
+        transition: opacity var(--duration-surface) var(--ease-out);
+
+        @starting-style {
+            opacity: 0;
+        }
     }
 }
 

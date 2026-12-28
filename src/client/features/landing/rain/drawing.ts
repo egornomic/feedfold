@@ -59,7 +59,7 @@ export function gradient(
     return fill;
 }
 
-export function geometry(
+function geometry(
     w: number,
     h: number,
     portrait: boolean,
@@ -132,7 +132,30 @@ export function geometry(
 }
 export type Geometry = ReturnType<typeof geometry>;
 
-export function place(scene: HTMLElement, g: Geometry) {
+// Position the page before the first paint, even if the illustration is
+// still downloading. Only a viewport change should restart the simulation.
+export function observeLayout(
+    page: HTMLElement,
+    onResize: (g: Geometry) => void,
+) {
+    let layout: Geometry | undefined;
+    function resize() {
+        const { clientWidth: w, clientHeight: h } = page;
+        if (!w || !h || (layout?.w === w && layout.h === h)) {
+            return;
+        }
+        const portrait = matchMedia("(max-aspect-ratio:1/1),(max-width:700px)");
+        layout = geometry(w, h, portrait.matches, devicePixelRatio);
+        place(page, layout);
+        onResize(layout);
+    }
+    const observer = new ResizeObserver(resize);
+    resize();
+    observer.observe(page);
+    return () => observer.disconnect();
+}
+
+function place(scene: HTMLElement, g: Geometry) {
     const { w, x, R, floor, rx, ry, rw, rim, portrait, h, cordX, cordY } = g;
     const margin = portrait ? Math.max(w * 0.166, 53) : x - R * 0.654;
     const width = portrait
@@ -141,7 +164,11 @@ export function place(scene: HTMLElement, g: Geometry) {
     const center = portrait
         ? rim + (ry - rim) * 0.502
         : (rim + floor) * 0.5 - clamp((932 - h) * 0.065, 0, 17);
+    const entryTop = portrait
+        ? rim + clamp((h - 600) * 0.11, 6, (ry - rim) * 0.08)
+        : rim + Math.max(6, (floor - rim - 450) / 2);
     const values = {
+        "entry-top": entryTop,
         "reader-x": rx,
         "reader-y": ry,
         "reader-width": rw,

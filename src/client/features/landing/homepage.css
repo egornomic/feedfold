@@ -1,4 +1,5 @@
 .homepage {
+    height: 100%;
     font-weight: 450;
     line-height: 1.45;
 }
@@ -6,8 +7,7 @@
 .rain-scene {
     position: relative;
     isolation: isolate;
-    height: 100dvh;
-    min-height: 610px;
+    height: 100%;
     overflow: hidden;
     container-type: size;
 }
@@ -153,12 +153,21 @@
         calc(var(--poster-edge) - var(--copy-y) + 50%) -12px -12px
     );
 }
-/* The new view sets the height. The old one fades at its original center. */
+.rain-copy:has(> .rain-cover:not([inert])) {
+    top: var(--entry-top);
+    transform: none;
+    clip-path: inset(calc(var(--poster-edge) - var(--entry-top)) -12px -12px);
+}
+/* The cover stays at the masthead and the paper stays centered during a turn. */
 .rain-copy > [inert] {
     position: absolute;
-    inset: 50% 0 auto;
+    inset: calc(var(--copy-y) - var(--entry-top)) 0 auto;
     transform: translateY(-50%);
     opacity: 0;
+}
+.rain-copy > .rain-cover[inert] {
+    top: calc(50% + var(--entry-top) - var(--copy-y));
+    transform: none;
 }
 .rain-print {
     position: relative;
@@ -180,30 +189,10 @@
     cursor: zoom-in;
     line-height: 1;
 }
-.rain-brand::before {
-    content: "";
-    position: absolute;
-    inset: calc(50% - 22px) 0;
-}
-.rain-brand .brand-identity {
-    color: inherit;
-    font-size: clamp(18px, 1.14em, 32px);
-    gap: 0.32em;
-}
-.rain-brand .brand-wordmark {
-    font-size: inherit;
-    letter-spacing: -0.043em;
-    font-weight: 660;
-}
-.rain-brand .brand-logo {
-    width: 1.03em;
-    height: 1.03em;
-    color: inherit;
-}
 .rain-copy h1 {
     font: normal var(--size) / 0.975 var(--font-reading);
     letter-spacing: -0.058em;
-    margin: 0.22em 0 0.21em -0.036em;
+    margin: 0.1em 0 0.21em -0.036em;
     text-wrap: nowrap;
 }
 .rain-copy em {
@@ -464,16 +453,13 @@
 }
 
 @media (max-aspect-ratio: 1 / 1), (max-width: 700px) {
-    .rain-scene {
-        min-height: 568px;
-    }
     .rain-copy,
     .rain-flight {
         --size: min(12.45cqw, 7.35cqh);
         --body: clamp(15px, min(4.1cqw, 2.05cqh), 21px);
     }
     .rain-copy h1 {
-        margin-block: 0.25em 0.24em;
+        margin-bottom: 0.24em;
     }
     .rain-actions {
         gap: 0 1.2em;
@@ -481,9 +467,6 @@
     .rain-actions > :first-child {
         padding-inline: 0.98em;
         gap: 0.82em;
-    }
-    .rain-brand .brand-identity {
-        font-size: 1.13em;
     }
     .rain-issue header {
         font-size: 1.2em;
@@ -539,7 +522,7 @@
         --size: min(12cqw, 6.7cqh);
     }
     .rain-copy h1 {
-        margin: 0.19em 0 0.22em -0.03em;
+        margin: 0 0 0.22em -0.03em;
     }
     .rain-issue footer {
         font-size: 13px;
@@ -559,9 +542,6 @@
     }
     .rain-pages span {
         font-size: 11px;
-    }
-    .rain-brand .brand-identity {
-        font-size: 17px;
     }
 }
 @media (min-width: 701px) and (min-aspect-ratio: 1 / 1) and (max-height: 710px) {

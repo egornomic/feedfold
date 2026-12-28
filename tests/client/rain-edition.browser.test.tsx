@@ -1,8 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import { assert, beforeEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { Homepage } from "../../src/client/features/landing/homepage";
 import { stories } from "../../src/client/features/landing/rain/edition";
-import RainEdition from "../../src/client/features/landing/rain/rain-edition";
 import { createDemoData } from "../../src/demo/fixtures";
 import { matchAppRoute } from "../../src/shared/app-routes";
 import "../../src/client/fonts/plex.css";
@@ -20,7 +21,13 @@ beforeEach(async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  root.render(<RainEdition blocked={false}>{null}</RainEdition>);
+  root.render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Homepage stage="cover" pending={false} onSignIn={() => {}}>
+        {null}
+      </Homepage>
+    </QueryClientProvider>,
+  );
   await expect.element(reader).toBeVisible();
   return () => {
     root.unmount();

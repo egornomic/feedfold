@@ -1,14 +1,15 @@
 .onboarding {
+    height: min(100%, 33rem);
     display: flex;
     flex-direction: column;
-    max-height: 100%;
 }
 
 .onboarding-content {
+    flex: 1;
     overflow: auto;
     /* Leave room for focus rings on both sides of the scroll area. */
     margin-inline: -6px;
-    padding: 4px 6px;
+    padding: 0 6px 4px;
     scroll-padding-block: 4px;
 }
 
@@ -414,20 +415,13 @@
     }
 }
 
-@container (height < 525px) and (width >= 420px) {
-    .onboarding .brand-identity {
-        display: none;
-    }
-
-    .entry-account .onboarding h1 {
-        order: 0;
-        width: auto;
-        margin-block: 0;
-        font-size: 6cqw;
-    }
-}
-
 @container (width < 280px) {
+    /* Keep the first line in place when the YouTube controls need a second line. */
+    .onboarding-context h2:not(.sr-only) {
+        align-self: flex-start;
+        margin-top: var(--space-8);
+    }
+
     .onboarding-context h2,
     .onboarding-shorts {
         font-size: var(--type-meta);
