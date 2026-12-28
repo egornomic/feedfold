@@ -7,6 +7,7 @@ import {
     lerp,
     type Point,
     randomStream,
+    tau,
 } from "./drawing";
 import { interruptions, stories } from "./edition";
 import { Letters } from "./letters";
@@ -26,6 +27,8 @@ import type { Water } from "./water";
 
 const bendLength = 3.2;
 const stillTilt = -0.108;
+const randomSpin = () =>
+    (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 2.2);
 const highlightedPaper = (night: boolean) => (night ? "#ffd36a" : blue);
 
 export type Strip = Point &
@@ -138,6 +141,7 @@ export class Rain {
         glyph: Glyph;
         age: number;
         angle: number;
+        spin: number;
         vx: number;
     })[] = [];
     private wind = 0;
@@ -250,7 +254,8 @@ export class Rain {
                 glyph,
                 size: (9 + depth * 7) * s * 0.75,
                 age: 1,
-                angle: 0,
+                angle: Math.random() * tau,
+                spin: randomSpin(),
                 vx: 0,
                 speed: (64 + depth * 92) * s,
             });
@@ -713,14 +718,20 @@ export class Rain {
                 a.age = 0;
             }
             a.age = clamp(a.age + dt / 0.55);
-            const step = dt * a.speed;
-            a.y += step * clamp(a.age * 1.65);
-            a.x += lerp(a.vx, lean * a.speed * 0.5, a.age) * dt;
+            // The ink starts at the angle of its printed row. Build up
+            // spin as the letter pulls away and carry it into the landing.
+            const free = clamp(a.age * 1.65);
+            const spin = a.spin * free;
+            const vx = lerp(a.vx, lean * a.speed * 0.5, a.age);
+            const vy = a.speed * free;
+            a.angle += spin * dt;
+            a.y += vy * dt;
+            a.x += vx * dt;
             const under = Math.abs(a.x - x) < R;
             const end = under ? roof.surface(a.x) : floor;
             const size = a.size;
             const slope = under ? roof.slope(a.x, size) : 0;
-            const contact = end - inkDepth(a.glyph, size, slope, 0, 0);
+            const contact = end - inkDepth(a.glyph, size, slope, a.angle, 0);
             if (a.y >= contact || a.x < 0 || a.x > w) {
                 if (a.x >= 0 && a.x <= w && a.y - end < 18 * s) {
                     this.letters.release(
@@ -733,13 +744,16 @@ export class Rain {
                         },
                         {
                             atPool: !under,
-                            vx: a.speed * lean * 0.5,
-                            vy: a.speed,
+                            angle: a.angle,
+                            spin,
+                            vx,
+                            vy,
                         },
                     );
                 }
                 a.x = this.random() * w;
                 a.y = -this.random() * 120 * s;
+                a.spin = randomSpin();
             }
         }
     }
@@ -759,18 +773,11 @@ export class Rain {
             }
             c.globalAlpha =
                 opacity * lerp(printOpacity, this.dustOpacity(a.size), a.age);
-            if (a.age < 1) {
-                c.save();
-                c.translate(a.x, a.y);
-                c.rotate(
-                    a.angle * (1 - a.age) +
-                        Math.sign(a.vx) * 0.68 * Math.sin(a.age * Math.PI),
-                );
-                stamp(c, a.glyph, sky.night ? 2 : 0, a.size, 0, 0);
-                c.restore();
-            } else {
-                stamp(c, a.glyph, sky.night ? 2 : 0, a.size, a.x, a.y);
-            }
+            c.save();
+            c.translate(a.x, a.y);
+            c.rotate(a.angle);
+            stamp(c, a.glyph, sky.night ? 2 : 0, a.size, 0, 0);
+            c.restore();
         }
         for (let i = 0; i < this.count; i++) {
             const a = this.strips[i];

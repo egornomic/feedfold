@@ -22,6 +22,7 @@ interface Launch {
     vx?: number;
     vy?: number;
     angle?: number;
+    spin?: number;
     tilt?: number;
     atPool?: boolean;
     load?: number;
@@ -106,7 +107,7 @@ export class Letters {
             tilt: launch.tilt ?? 0,
             age: 0,
             angle: launch.angle ?? 0,
-            spin: 0,
+            spin: launch.spin ?? 0,
             vx: launch.vx ?? 0,
             vy: launch.vy ?? 82 * s,
             drag: 0,
