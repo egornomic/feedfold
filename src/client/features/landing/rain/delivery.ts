@@ -49,6 +49,92 @@ function wing(w: number, h: number, root: Vertex, flat: number, open: number) {
     return { tail, tip, point, lift, corner, edge };
 }
 
+type Wing = ReturnType<typeof wing>;
+
+// Keep the browser's line breaks and glyphs on each face of the paper.
+function printSheet(sheet: HTMLElement, w: number, side: number) {
+    // Skip the normal page-turn animation, including on an interrupted fold.
+    sheet.querySelector(".rain-sheet > div")?.setAttribute("data-printed", "");
+    const box = sheet.getBoundingClientRect();
+    const height = box.height / 2 + 14;
+    const ink = document.createElement("div");
+    ink.className = "rain-print";
+    ink.inert = true;
+    ink.style.height = `${box.height}px`;
+    function clip(points: Vertex[]) {
+        const coords = points.map(
+            ([x, y]) => `${box.width / 2 + side * x}px ${box.height / 2 + y}px`,
+        );
+        return `polygon(${coords.join(",")})`;
+    }
+
+    // The nose is the common origin. Reflect both triangles for a flight
+    // from the right so the letters always read forward.
+    function triangle(x: number, [a, b]: Vertex, [u, v]: Vertex) {
+        return new DOMMatrix([
+            side * (a - x),
+            b,
+            side * (u - x),
+            v,
+            side * x,
+            0,
+        ]);
+    }
+
+    function panel(a: Vertex, b: Vertex) {
+        const face = document.createElement("div");
+        face.className = sheet.className;
+        for (const child of sheet.children) {
+            face.append(child.cloneNode(true));
+        }
+        face.style.clipPath = clip([[w, 0], a, b]);
+        const from = triangle(w, a, b).inverse();
+        ink.append(face);
+        return (x: number, p: Vertex, q: Vertex, visible = true) => {
+            face.hidden = !visible;
+            if (visible) {
+                face.style.transform = triangle(x, p, q)
+                    .multiply(from)
+                    .toString();
+            }
+        };
+    }
+
+    function half(height: number) {
+        const { tail, tip, point } = wing(w, height, [-w, 0], 1, 1);
+        const center = panel([-w, 0], tail);
+        const flap = panel(tail, tip);
+        const corner = panel(tip, point);
+        return (x: number, back: Vertex, part: Wing) => {
+            center(x, back, part.tail);
+            flap(x, part.tail, part.tip, part.lift > 0.5);
+            corner(x, part.tip, part.point, part.corner > 0.5);
+        };
+    }
+    const upper = half(-height);
+    const lower = half(height);
+    return {
+        ink,
+        height,
+        draw(nose: Vertex, back: Vertex, keel: Vertex, far: Wing, near: Wing) {
+            // Folded backs still cover the type between each tip and the nose.
+            ink.style.clipPath = clip([
+                back,
+                far.tail,
+                far.tip,
+                far.point,
+                nose,
+                near.point,
+                near.tip,
+                near.tail,
+                keel,
+            ]);
+            upper(nose[0], back, far);
+            lower(nose[0], keel, near);
+        },
+    };
+}
+
 // The clipping, dart and open page share a spine. The two outside corners
 // meet at the nose, then separate as the printed side turns towards us.
 export class Delivery {
@@ -62,9 +148,8 @@ export class Delivery {
     private readonly canvas = document.createElement("canvas");
     private readonly c: Drawing;
     private readonly initialOpacity: number;
-    private outgoing: { canvas: HTMLCanvasElement; opacity: number } | null =
-        null;
-    private sheet: HTMLElement | null = null;
+    private outgoing: { element: HTMLElement; opacity: number }[] = [];
+    private print: ReturnType<typeof printSheet> | null = null;
     private readonly width: number;
     private height = 0;
     landed = false;
@@ -81,11 +166,14 @@ export class Delivery {
         // old paper just long enough to fade as the new strip gathers.
         this.initialOpacity = Number(copy.style.opacity || 1);
         if (previous) {
-            previous.outgoing?.canvas.remove();
-            this.outgoing = {
-                canvas: previous.canvas,
+            previous.clearOutgoing();
+            this.outgoing.push({
+                element: previous.canvas,
                 opacity: Number(previous.canvas.style.opacity || 1),
-            };
+            });
+            if (previous.print) {
+                this.outgoing.push({ element: previous.print.ink, opacity: 1 });
+            }
         }
         const box = copy.getBoundingClientRect();
         const scene = root.getBoundingClientRect();
@@ -138,13 +226,20 @@ export class Delivery {
 
     // The story only counts as read when its plane reaches the page.
     receive(sheet: HTMLElement) {
-        this.sheet = sheet;
-        // The plane flew above the cover. Put the paper under the live ink.
+        this.print = printSheet(sheet, this.width, this.side);
         this.copy.before(this.canvas);
     }
 
+    private clearOutgoing() {
+        for (const { element } of this.outgoing) {
+            element.remove();
+        }
+        this.outgoing = [];
+    }
+
     dispose() {
-        this.outgoing?.canvas.remove();
+        this.clearOutgoing();
+        this.print?.ink.remove();
         this.canvas.remove();
         this.copy.style.opacity = "";
         this.copy.style.pointerEvents = "";
@@ -152,29 +247,22 @@ export class Delivery {
 
     draw(dt: number, read: (page: number) => void) {
         this.age += dt;
-        if (this.outgoing) {
-            const { canvas, opacity } = this.outgoing;
-            canvas.style.opacity = String(
+        for (const { element, opacity } of this.outgoing) {
+            element.style.opacity = String(
                 opacity * (1 - turn(this.age / gatherTime)),
             );
-            if (this.age >= gatherTime) {
-                canvas.remove();
-                this.outgoing = null;
-            }
+        }
+        if (this.outgoing.length && this.age >= gatherTime) {
+            this.clearOutgoing();
         }
         const flight = this.age - launchDelay;
         const travel = flight / this.duration;
         const arrival = flight - this.duration;
-        if (arrival >= unfoldTime && this.sheet) {
-            // Print the whole article once both corners are down. Keep
-            // the ink still as the crease shadows soften underneath it.
+        if (arrival >= unfoldTime && this.height) {
+            // Only the shadows lift away from the printed page.
             const settle = (arrival - unfoldTime) / settleTime;
-            this.copy.style.opacity = String(turn(settle));
-            this.canvas.style.opacity = String(1 - turn(settle - 0.5));
-            if (settle >= 0.5) {
-                this.copy.style.pointerEvents = "";
-            }
-            return settle >= 1.5;
+            this.canvas.style.opacity = String(1 - turn(settle));
+            return settle >= 1;
         }
         if (!this.landed) {
             this.copy.style.opacity = String(
@@ -185,13 +273,14 @@ export class Delivery {
                 read(this.page);
             }
         }
-        const { c, sheet } = this;
-        const open = sheet ? clamp(arrival / unfoldTime) : 0;
-        if (open > 0 && sheet && !this.height) {
+        const { c, print } = this;
+        const open = print || this.height ? clamp(arrival / unfoldTime) : 0;
+        if (open > 0 && print && !this.height) {
             // Resize only on the frame that paints the new surface. Resizing
             // when React commits would clear the plane for a frame.
-            this.height = sheet.getBoundingClientRect().height / 2 + 14;
+            this.height = print.height;
             this.resize(this.width * 2 + 48, this.height * 2 + 48);
+            this.copy.before(print.ink);
         }
         const { width, height } = this.canvas;
         c.clearRect(0, 0, width, height);
@@ -238,7 +327,7 @@ export class Delivery {
     }
 
     private fold(open: number, bank: number) {
-        const { c, strip, span, sheet } = this;
+        const { c, strip, span, print } = this;
         const narrow = lerp(strip.length, span, turn(this.age / gatherTime));
         const spread = turn(open / wingsFlat);
         const flat = turn(open / 0.32);
@@ -268,19 +357,31 @@ export class Delivery {
             open - 0.08,
         );
 
-        if (sheet && open > 0) {
-            const outline = [back, ...far.edge, nose, ...near.edge.reverse()];
+        const spine: Vertex = [back[0], keel];
+        if (open > 0) {
+            const outline = [
+                back,
+                ...far.edge,
+                nose,
+                ...near.edge.reverse(),
+                spine,
+            ];
             c.globalAlpha = flat;
             this.paper(outline, top, bottom);
             c.globalAlpha = 1;
+            if (print && near.corner === 1) {
+                // Both corners now match the live article, pixel for pixel.
+                print.ink.remove();
+                this.print = null;
+                this.copy.style.opacity = "";
+                this.copy.style.pointerEvents = "";
+            } else {
+                print?.draw(nose, back, spine, far, near);
+            }
         }
 
         // The narrow underside of the spine tucks under the nearer wing.
-        polygon(
-            c,
-            [back, nose, [back[0], keel]],
-            strip.night ? "#ae6424" : "#0a246a",
-        );
+        polygon(c, [back, nose, spine], strip.night ? "#ae6424" : "#0a246a");
         for (const { tail, lift, tip, corner, point } of [far, near]) {
             const edge: Vertex = [w, tail[1] * (1 - depth)];
             this.face([tip, tail, edge, nose], tail[1], depth, lift);
