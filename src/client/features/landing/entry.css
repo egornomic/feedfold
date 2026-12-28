@@ -1,0 +1,220 @@
+.entry {
+    --accent: #1748bf;
+    --text: #131f1d;
+    --muted: #354947;
+    --bg: #f8f2df;
+    color-scheme: light;
+    background: var(--bg);
+    color: var(--text);
+    height: 100dvh;
+    overflow: auto;
+}
+
+.entry-page {
+    position: relative;
+}
+
+.entry-page:not([data-stage="cover"]) {
+    display: grid;
+    /* Share the extra space between the umbrella and the water. On a
+       short screen the whole page scrolls, including its illustration. */
+    grid-template-rows: minmax(110px, 2.5fr) auto minmax(44px, 1fr);
+    min-height: 100dvh;
+}
+
+.entry-page .homepage[inert] {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    overflow: hidden;
+}
+
+.homepage[inert] .rain-scene {
+    min-height: 0;
+}
+
+.homepage[inert] :is(.rain-copy, .rain-foot, .rain-ribbon) {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.entry-account {
+    --control-size: var(--control-size-touch);
+    --control-size-compact: var(--control-size-touch);
+    --control-height: var(--control-size-touch);
+    --radius-sm: 2px;
+    --radius-md: 3px;
+    --surface: transparent;
+    --rule: 1px solid rgb(from var(--text) r g b / 22%);
+    --control-border: 1px solid rgb(from var(--text) r g b / 60%);
+    position: relative;
+    grid-row: 2;
+    width: min(24rem, 44vw);
+    margin-left: max(23vw, 50% - 328px);
+    container-type: inline-size;
+}
+
+[data-stage="onboarding"] .entry-account {
+    width: min(33rem, 50vw);
+    margin-left: max(20vw, 50% - 374px);
+}
+
+.account-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--control-size);
+}
+
+.account-topbar .brand-identity {
+    gap: 0.32em;
+}
+
+.account-topbar .brand-logo {
+    width: 1.03em;
+    height: 1.03em;
+    color: inherit;
+}
+
+.entry-account h1 {
+    margin: 0.08em 0 0.38em -0.035em;
+    font: normal clamp(2.35rem, 14cqw, 3.75rem) / 1.02 var(--font-reading);
+    letter-spacing: -0.055em;
+}
+
+.entry-account h1:focus {
+    outline: none;
+}
+
+.entry-account em {
+    color: var(--accent);
+}
+
+.entry-account .form-field input {
+    background: rgb(255 254 246 / 42%);
+    font-weight: var(--weight-regular);
+    padding-inline: var(--space-12);
+}
+
+.entry-account .form-error {
+    color: #89250e;
+    background: transparent;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-aspect-ratio: 1 / 1), (max-width: 700px) {
+    .entry-page:not([data-stage="cover"]) {
+        grid-template-rows: minmax(98px, 1fr) auto minmax(104px, 1.15fr);
+    }
+
+    .entry-page .entry-account,
+    .entry-page[data-stage="onboarding"] .entry-account {
+        margin: 0 auto;
+        width: min(84vw, 24rem);
+    }
+
+    .entry-page[data-stage="onboarding"] .entry-account {
+        width: min(84vw, 33rem);
+    }
+}
+
+/* The ink button and the turned corner belong to the whole edition. */
+.entry .rain-actions > :first-child,
+.entry-account .primary-button {
+    position: relative;
+    overflow: hidden;
+    background: var(--text);
+    color: var(--bg);
+    border: 0;
+    border-radius: 2px 3px 2px 3px;
+}
+
+.rain-actions > :first-child::after,
+.entry-account .primary-button::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    border-left: 0.9em solid #96aff1;
+    border-bottom: 0.9em solid var(--bg);
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.rain-actions > :first-child:focus-visible::after,
+.entry-account .primary-button:focus-visible::after {
+    opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .entry .rain-actions > :first-child:hover,
+    .entry-account .primary-button:hover:not(:disabled) {
+        background: var(--accent);
+        color: var(--bg);
+        opacity: 1;
+    }
+    .rain-actions > :first-child:hover::after,
+    .entry-account .primary-button:hover:not(:disabled)::after {
+        opacity: 1;
+    }
+}
+
+:root:not([data-input-modality="keyboard"])
+    .homepage:not([inert])
+    :is(.rain-copy, .rain-foot),
+:root:not([data-input-modality="keyboard"]) .entry-account > div {
+    transition: opacity var(--duration-surface) var(--ease-out);
+}
+
+:root:not([data-input-modality="keyboard"]) .entry-account > div {
+    @starting-style {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :root:not([data-input-modality="keyboard"])
+        .entry-page:not(:has([data-paused="true"])) {
+        .entry-account > div {
+            transition-property: opacity, transform;
+            @starting-style {
+                transform: translateY(5px);
+            }
+        }
+        .entry-account button:active:not(:disabled, [aria-disabled="true"]) {
+            opacity: 1;
+            transform: scale(0.97);
+        }
+    }
+}
+
+:root[data-input-modality="keyboard"] .entry-account *,
+:root[data-input-modality="keyboard"] .entry-account ::after {
+    transition: none;
+    animation: none;
+}
+
+:root[data-input-modality="keyboard"] .entry-account button:active,
+.entry-page:has([data-paused="true"]) .entry-account button:active {
+    transform: none;
+}
+
+.homepage[data-paused="true"] + .entry-account .spin {
+    animation: none;
+}
+
+@media (forced-colors: active) {
+    .entry-account {
+        background: Canvas;
+        outline: var(--space-12) solid Canvas;
+        color: CanvasText;
+    }
+    .entry .entry-account button {
+        border: 1px solid ButtonText;
+    }
+    .entry .entry-account button:disabled {
+        opacity: 1;
+        border-color: GrayText;
+    }
+}

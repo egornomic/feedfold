@@ -306,12 +306,12 @@ describe("release recovery against the current API", () => {
     await noFurtherReloads(page);
     expect(sessionChecks).toBe(0);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Sign in" });
-    await dialog.getByLabel("Username").fill(accountDetails.username);
-    await dialog.getByLabel("Password").fill(accountDetails.password);
+    const account = page.getByRole("region", { name: "Sign in" });
+    await account.getByLabel("Username").fill(accountDetails.username);
+    await account.getByLabel("Password").fill(accountDetails.password);
     expect(downloads.size).toBe(0);
     expect(await cachedPaths(page)).toEqual([]);
-    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    await account.getByRole("button", { name: "Sign in", exact: true }).click();
     await expectReader(page);
     expect(downloads.size).toBeGreaterThan(0);
     await expectCachedReader(page);
@@ -337,6 +337,26 @@ describe("release recovery against the current API", () => {
     expect(requests).toEqual([]);
   });
 
+  it("lets a visitor leave a reloaded sign-in while the server is still sending the options", async () => {
+    const { page } = await openPage("visitor");
+    await page.goto("/");
+    await controlled(page);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByLabel("Username").waitFor();
+    const options = delayResponse("/api/auth/config");
+    const response = await page.reload({ waitUntil: "domcontentloaded" });
+    expect(response?.fromServiceWorker()).toBe(true);
+    expect(await options.ready).toBe(200);
+    await page.getByRole("region", { name: "Opening feedfold" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("list", { name: "What feedfold does" }).waitFor();
+    expect(page.url()).toBe(new URL("/", origin).href);
+    options.release();
+    await page.goForward();
+    await page.getByLabel("Username").waitFor();
+    expect(page.url()).toBe(new URL("/login", origin).href);
+  });
+
   it("keeps the invitation when a visitor opens it offline and retries after reconnecting", async () => {
     const { context, page } = await openPage("visitor");
     await page.goto("/");
@@ -349,8 +369,12 @@ describe("release recovery against the current API", () => {
     await page.getByLabel("Username").fill("invited-reader");
     await page.getByLabel("Password").fill("invite-reader-password");
     await page.getByRole("button", { name: "Create account", exact: true }).click();
-    await page.getByRole("button", { name: "Skip for now" }).waitFor();
-    expect(new URL(page.url()).hash).toBe("");
+    const skip = page.getByRole("button", { name: "Skip for now" });
+    await skip.waitFor();
+    expect(page.url()).toBe(new URL("/onboarding", origin).href);
+    const resumed = await page.reload();
+    expect(resumed?.fromServiceWorker()).toBe(true);
+    await skip.waitFor();
     expect(await cachedPaths(page)).toEqual([]);
   });
 });

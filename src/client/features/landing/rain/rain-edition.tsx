@@ -324,12 +324,14 @@ function Newspaper({
 
 export default function RainEdition({
     blocked,
+    pending = false,
     children,
 }: {
     blocked: boolean;
+    pending?: boolean;
     children: ReactNode;
 }) {
-    const root = useRef<HTMLElement>(null);
+    const root = useRef<HTMLDivElement>(null);
     const scene = useRef<ReturnType<typeof mountScene> | null>(null);
     const reader = useRef<HTMLButtonElement>(null);
     const back = useRef<HTMLButtonElement>(null);
@@ -357,10 +359,11 @@ export default function RainEdition({
         edition,
         night,
         sound,
-        notes,
+        notes: notes && !blocked,
         paused,
-        poster,
-        blocked: blocked || proofOpen,
+        poster: poster && !blocked,
+        account: blocked,
+        blocked: blocked || pending || proofOpen,
     };
     const demoUrl = demoLink();
 
@@ -525,8 +528,13 @@ export default function RainEdition({
           ? "Close the blue newspaper"
           : "Open the reader’s blue newspaper";
     return (
-        <div className="homepage" data-paused={paused}>
-            <main className="rain-scene" ref={root} data-night={night}>
+        <div
+            className="homepage"
+            data-paused={paused}
+            inert={blocked}
+            aria-hidden={blocked}
+        >
+            <div className="rain-scene" ref={root} data-night={night}>
                 <div aria-hidden="true">
                     <canvas className="rain-sky" />
                     <canvas className="rain-art" />
@@ -696,7 +704,7 @@ export default function RainEdition({
                         ? "End of the edition. The rain has stopped."
                         : ""}
                 </div>
-            </main>
+            </div>
             <PocketEdition
                 dialog={dialog}
                 edition={edition}

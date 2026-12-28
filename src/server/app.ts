@@ -10,7 +10,7 @@ import Fastify, {
     LogController,
 } from "fastify";
 import type { ApiInput } from "../shared/api/operations.js";
-import { matchAppRoute } from "../shared/app-routes.js";
+import { ACCOUNT_PATHS, matchAppRoute } from "../shared/app-routes.js";
 import {
     readerMutationRoutes,
     sharedReaderStateRoutes,
@@ -358,7 +358,7 @@ export async function createApp(
                 .header("Content-Length", Buffer.byteLength(homepage))
                 .send(reply.request.method === "HEAD" ? undefined : homepage);
         };
-        for (const path of ["/", "/index.html", "/join"]) {
+        for (const path of ["/", "/index.html", ...ACCOUNT_PATHS]) {
             app.route({
                 method: ["GET", "HEAD"],
                 url: path,

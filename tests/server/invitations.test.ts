@@ -13,6 +13,7 @@ import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js"
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DEFAULT_SERVER_POLICY, registrationMode } from "../../src/server/service-policy.js";
 import type { InvitationOverview, RegistrationMode } from "../../src/shared/types.js";
+import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -112,18 +113,7 @@ describe("invitation registration through HTTP", () => {
       const browser = await chromium.launch({ headless: true });
       cleanups.push(() => browser.close());
       const page = await browser.newPage();
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send("WebAuthn.enable");
-      await cdp.send("WebAuthn.addVirtualAuthenticator", {
-        options: {
-          protocol: "ctap2",
-          transport: "internal",
-          hasResidentKey: true,
-          hasUserVerification: true,
-          isUserVerified: true,
-          automaticPresenceSimulation: true,
-        },
-      });
+      await enableVirtualPasskeys(page);
       await page.goto(`${api.origin}/health`);
       const completion = await page.evaluate(async (inviteCode) => {
         const response = await fetch("/api/auth/register/passkey/options", {

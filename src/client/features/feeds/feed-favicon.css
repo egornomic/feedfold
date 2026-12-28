@@ -37,7 +37,7 @@
 }
 
 :root:not([data-theme="light"])
-    .feed-favicon
+    .feed-favicon:not(.entry *)
     img:is(
         [src="https://github.com/favicon.ico"],
         [src="https://ciechanow.ski/favicon.ico"]

@@ -8,6 +8,7 @@ import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -59,18 +60,7 @@ describe("passkey authentication", () => {
 
       const context = await browser.newContext();
       const page = await context.newPage();
-      const cdp = await context.newCDPSession(page);
-      await cdp.send("WebAuthn.enable");
-      await cdp.send("WebAuthn.addVirtualAuthenticator", {
-        options: {
-          protocol: "ctap2",
-          transport: "internal",
-          hasResidentKey: true,
-          hasUserVerification: true,
-          isUserVerified: true,
-          automaticPresenceSimulation: true,
-        },
-      });
+      const addAuthenticator = await enableVirtualPasskeys(page);
       await page.goto(`${origin}/health`);
 
       const result = await page.evaluate(async (inviteCode) => {
@@ -237,16 +227,7 @@ describe("passkey authentication", () => {
       });
       const account = database.auth.findEnabledUser("passkey-reader");
       expect(database.feeds.listFeeds(account?.id ?? 0)).toEqual([]);
-      await cdp.send("WebAuthn.addVirtualAuthenticator", {
-        options: {
-          protocol: "ctap2",
-          transport: "usb",
-          hasResidentKey: true,
-          hasUserVerification: true,
-          isUserVerified: true,
-          automaticPresenceSimulation: true,
-        },
-      });
+      await addAuthenticator("usb");
       database.connection
         .prepare("UPDATE sessions SET recent_auth_at = '2000-01-01T00:00:00.000Z'")
         .run();

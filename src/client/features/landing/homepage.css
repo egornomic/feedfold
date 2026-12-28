@@ -1,13 +1,6 @@
 .homepage {
     height: 100dvh;
     overflow: auto;
-    --accent: #1748bf;
-    --text: #131f1d;
-    --muted: #354947;
-    --bg: #f8f2df;
-    color-scheme: light;
-    background: var(--bg);
-    color: var(--text);
     font-weight: 450;
     line-height: 1.45;
 }
@@ -250,25 +243,9 @@
     white-space: nowrap;
 }
 .rain-actions > :first-child {
-    overflow: hidden;
     padding-inline: 1.12em;
-    background: var(--text);
-    color: var(--bg);
     text-decoration: none;
     gap: 1.15em;
-    border-radius: 2px 3px 2px 3px;
-}
-.rain-actions > :first-child::after {
-    content: "";
-    position: absolute;
-    bottom: 0;
-    right: 0;
-    border-left: 0.9em solid #96aff1;
-    border-bottom: 0.9em solid var(--bg);
-    opacity: 0;
-}
-.rain-actions > :first-child:focus-visible::after {
-    opacity: 1;
 }
 .rain-actions > :first-child svg {
     width: 1.6em;
@@ -483,13 +460,6 @@
     :is(.rain-copy, .rain-foot) :is(a, button):hover {
         color: var(--accent);
     }
-    .rain-actions > :first-child:hover {
-        background: var(--accent);
-        color: var(--bg);
-    }
-    .rain-actions > :first-child:hover::after {
-        opacity: 1;
-    }
     .rain-foot a:hover {
         text-decoration: underline;
     }
@@ -627,8 +597,7 @@
         transition-duration: var(--duration-fast);
         transition-timing-function: var(--ease-out);
     }
-    .rain-reader::after,
-    :where(.rain-actions > :first-child)::after {
+    .rain-reader::after {
         transition: opacity var(--duration-fast) var(--ease-out);
     }
 }

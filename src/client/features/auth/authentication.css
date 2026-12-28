@@ -1,86 +1,112 @@
-.login-heading {
-    margin: var(--space-24) 0;
+.auth-back,
+.auth-switch button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: var(--control-size);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: var(--type-supporting);
+    font-weight: var(--weight-medium);
+    transition: transform var(--duration-fast) var(--ease-out);
 }
 
-.login-heading h2 {
-    margin: 0 0 var(--space-4);
-    font-size: var(--type-heading);
-    line-height: var(--leading-heading);
-    letter-spacing: var(--tracking-display);
+.auth-switch button {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.22em;
 }
 
-.login-heading p {
-    margin: 0;
+.entry-account .form-stack {
+    gap: var(--space-12);
+}
+
+.entry-account .form-field small {
+    float: right;
     color: var(--muted);
-    font-size: var(--type-body);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-regular);
 }
 
 .login-button {
     width: 100%;
-    margin-top: var(--space-2);
+    font-size: clamp(var(--type-supporting), 5cqw, var(--type-body));
+}
+
+.form-stack .login-button[type="submit"] {
+    margin-top: var(--space-8);
+}
+
+.login-button.secondary-button {
+    border: var(--control-border);
+    color: var(--text);
 }
 
 .auth-divider {
     display: flex;
     align-items: center;
-    gap: var(--space-8);
-    margin: var(--space-2) 0;
+    gap: var(--space-12);
     color: var(--muted);
     font-size: var(--type-meta);
 }
 
 .auth-divider::before,
 .auth-divider::after {
-    height: 1px;
     flex: 1;
-    background: rgb(from var(--text) r g b / 14%);
+    border-top: var(--rule);
     content: "";
 }
 
-.auth-switch {
+.auth-switch,
+.registration-closed {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 0 var(--space-4);
-    margin-top: var(--space-16);
+    margin: var(--space-8) 0 0;
     color: var(--muted);
     font-size: var(--type-supporting);
-}
-
-.auth-switch button {
-    min-height: var(--control-size-compact);
-    padding: var(--space-4);
-    border: 0;
-    background: transparent;
-    color: var(--accent);
-    font-weight: var(--weight-semibold);
-    transition:
-        transform var(--duration-fast) var(--ease-out),
-        color var(--duration-fast) ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .auth-switch button:hover:not(:disabled) {
-        color: var(--accent);
-        text-decoration: underline;
-        text-underline-offset: 2px;
-    }
-}
-
-.auth-switch button:active:not(:disabled, :focus-visible) {
-    transform: scale(0.97);
 }
 
 .registration-closed {
-    margin: var(--space-16) 0 0;
-    color: var(--muted);
-    font-size: var(--type-supporting);
-    text-align: center;
+    min-height: var(--control-size);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .auth-switch button:active:not(:disabled, :focus-visible) {
-        transform: none;
+.entry-account .legal-links {
+    justify-content: flex-start;
+    gap: var(--space-8);
+    margin: 0 0 0 -3px;
+    font-size: var(--type-meta);
+}
+
+.entry-account .legal-links a {
+    text-decoration: none;
+}
+
+@media (max-height: 790px) {
+    .account-topbar + h1 {
+        margin-bottom: 0.24em;
+    }
+
+    .entry-account .form-stack {
+        gap: var(--space-8);
+    }
+
+    .form-stack .login-button[type="submit"],
+    .auth-switch {
+        margin-top: 0;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .auth-back:hover,
+    .entry-account .legal-links a:hover {
+        color: var(--accent);
+        text-decoration: underline;
+    }
+    .auth-switch button:hover {
+        color: var(--text);
     }
 }

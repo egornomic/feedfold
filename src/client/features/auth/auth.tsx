@@ -4,8 +4,8 @@ import {
     startRegistration,
 } from "@simplewebauthn/browser";
 import { useMutation } from "@tanstack/react-query";
-import { KeyRound, LoaderCircle, LogIn, UserPlus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, KeyRound, LoaderCircle } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiOutput } from "../../../shared/api/operations.js";
 import {
     INVITE_CODE_INPUT_MAX_LENGTH,
@@ -17,36 +17,42 @@ import {
     USERNAME_PATTERN_SOURCE,
 } from "../../../shared/auth.js";
 import type { SessionUser } from "../../../shared/types.js";
-import { api, appUrl, errorMessage } from "../../api/api.js";
+import { api, errorMessage } from "../../api/api.js";
 import { BrandIdentity } from "../../ui/brand.js";
 import { LegalLinks } from "../../ui/legal-links.js";
+import { interactionMotionIsInstant } from "../../ui/motion";
 import "./authentication.css";
 
 export function LoginForm({
+    joining,
     config,
     initialError,
     onAuthenticated,
-    onRegistered,
     close,
+    switchMode,
 }: {
+    joining: boolean;
     config: ApiOutput<"authConfig"> | undefined;
     initialError: string | null;
-    onAuthenticated: (user: SessionUser) => void;
-    onRegistered: (user: SessionUser) => void;
+    onAuthenticated: (user: SessionUser, registered: boolean) => Promise<void>;
     close: () => void;
+    switchMode: () => void;
 }) {
     const form = useRef<HTMLFormElement>(null);
-    const joining = window.location.pathname
-        .replace(/\/$/, "")
-        .endsWith("/join");
     const registrationMode = config?.registrationMode ?? "closed";
     const registrationAvailable = config?.registrationAvailable ?? false;
     const passkeysAvailable =
         !!config?.passkeysAvailable && browserSupportsWebAuthn();
-    const [registrationRequested, setRegistrationRequested] = useState(
-        joining && registrationAvailable && !initialError,
-    );
-    const registering = registrationAvailable && registrationRequested;
+    const registering = registrationAvailable && joining;
+    const heading = useRef<HTMLHeadingElement>(null);
+    useLayoutEffect(() => {
+        if (interactionMotionIsInstant()) {
+            const first = registering ? "input" : "button:enabled, input";
+            form.current?.querySelector<HTMLElement>(first)?.focus();
+        } else {
+            heading.current?.focus({ preventScroll: true });
+        }
+    }, [registering]);
     const [inviteCode, setInviteCode] = useState(() =>
         joining ? normalizeInviteCode(window.location.hash.slice(1)) : "",
     );
@@ -76,16 +82,7 @@ export function LoginForm({
             return api.passkeyLogin(ceremonyId, response);
         },
         onMutate: () => setError(null),
-        onSuccess(user) {
-            if (joining) {
-                window.history.replaceState(null, "", appUrl("/"));
-            }
-            if (registering) {
-                onRegistered(user);
-            } else {
-                onAuthenticated(user);
-            }
-        },
+        onSuccess: (user) => onAuthenticated(user, registering),
         onError(caught, method) {
             if (
                 method === "passkey" &&
@@ -111,7 +108,6 @@ export function LoginForm({
                 inviteCode.length !== INVITE_CODE_LENGTH));
     const actionLabel = registering ? "Create account" : "Sign in";
     const progressLabel = registering ? "Creating account" : "Signing in";
-    const ActionIcon = registering ? UserPlus : LogIn;
     const spinner = (
         <LoaderCircle className="spin" aria-hidden="true" size={16} />
     );
@@ -141,28 +137,29 @@ export function LoginForm({
     );
 
     return (
-        <>
+        <div key={actionLabel}>
             <div className="account-topbar">
                 <BrandIdentity />
                 <button
-                    className="icon-button"
+                    className="auth-back"
                     type="button"
                     onClick={close}
-                    aria-label="Close sign in"
+                    aria-label="Back to landing page"
                 >
-                    <X aria-hidden="true" size={18} />
+                    <ArrowLeft aria-hidden="true" size={16} /> Back
                 </button>
             </div>
-            <div className="login-heading">
-                <h2 id="auth-heading">{actionLabel}</h2>
+            <h1 id="auth-heading" ref={heading} tabIndex={-1}>
                 {registering ? (
-                    <p>
-                        {registrationMode === "invite"
-                            ? "Create your account with an invite."
-                            : "Create the account that will own this reading queue."}
-                    </p>
-                ) : null}
-            </div>
+                    <>
+                        Create <em>account</em>
+                    </>
+                ) : (
+                    <>
+                        Sign <em>in</em>
+                    </>
+                )}
+            </h1>
             <form
                 ref={form}
                 className="form-stack"
@@ -218,11 +215,22 @@ export function LoginForm({
                 </label>
                 {registering && passkey}
                 <label className="form-field" htmlFor="auth-password">
-                    <span>Password</span>
+                    <span>
+                        <span id="password-label">Password</span>
+                        {registering && (
+                            <small id="password-hint">
+                                15 characters minimum
+                            </small>
+                        )}
+                    </span>
                     <input
                         id="auth-password"
                         name="password"
                         type="password"
+                        aria-labelledby="password-label"
+                        aria-describedby={
+                            registering ? "password-hint" : undefined
+                        }
                         autoComplete={
                             registering ? "new-password" : "current-password"
                         }
@@ -247,12 +255,12 @@ export function LoginForm({
                     type="submit"
                     disabled={isPending}
                 >
+                    {submitting ? progressLabel : actionLabel}
                     {submitting ? (
                         spinner
                     ) : (
-                        <ActionIcon aria-hidden="true" size={16} />
+                        <ArrowRight aria-hidden="true" size={20} />
                     )}
-                    {submitting ? progressLabel : actionLabel}
                 </button>
             </form>
             {registrationAvailable ? (
@@ -265,14 +273,9 @@ export function LoginForm({
                     <button
                         type="button"
                         onClick={() => {
-                            setRegistrationRequested(!registering);
+                            switchMode();
                             setError(null);
                             setPassword("");
-                            window.requestAnimationFrame(() =>
-                                form.current
-                                    ?.querySelector<HTMLInputElement>("input")
-                                    ?.focus(),
-                            );
                         }}
                         disabled={isPending}
                     >
@@ -289,6 +292,6 @@ export function LoginForm({
                 </p>
             )}
             <LegalLinks />
-        </>
+        </div>
     );
 }

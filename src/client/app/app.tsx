@@ -35,8 +35,8 @@ import { readerPageQuery } from "../features/reader/reader-state";
 import { isDesktopApp } from "../platform/desktop";
 import { screenQuery } from "../ui/loading";
 import { SessionLoading, StartupError } from "../ui/startup";
+import { Entry } from "./entry";
 import { startupRoute } from "./route";
-import { SignedOut } from "./signed-out";
 
 const readerBundle = screenQuery("reader", () => import("./app-shell"));
 
@@ -190,7 +190,7 @@ function Session() {
     }
     if (!user || needsSetup) {
         return (
-            <SignedOut
+            <Entry
                 onboardingUser={needsSetup ? user : undefined}
                 onAuthenticated={(authenticated: SessionUser) => {
                     client.clear();

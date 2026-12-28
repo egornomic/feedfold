@@ -1,67 +1,7 @@
-.account-dialog.onboarding-dialog {
-    --edge: var(--space-16);
-    --inset: var(--space-32);
-    --top: max(var(--edge), env(safe-area-inset-top, 0px));
-    --right: max(var(--edge), env(safe-area-inset-right, 0px));
-    --bottom: max(var(--edge), env(safe-area-inset-bottom, 0px));
-    --left: max(var(--edge), env(safe-area-inset-left, 0px));
-    display: flex;
-    flex-direction: column;
-    inset: var(--top) var(--right) var(--bottom) var(--left);
-    width: min(560px, calc(100vw - var(--left) - var(--right)));
-    max-height: min(800px, calc(100dvh - var(--top) - var(--bottom)));
-    overflow: hidden;
-    border: var(--rule);
-    box-shadow: 0 16px 48px rgb(0 0 0 / 16%);
-    transform-origin: center;
-    transition-duration: 200ms;
-}
-
-.onboarding-dialog .account-panel,
-.onboarding {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    padding: 0;
-}
-
-.onboarding .account-topbar {
-    flex: none;
-    height: 70px;
-    padding: var(--space-12) var(--inset) 0;
-}
-
-.onboarding button {
-    border-radius: var(--radius-md);
-    transition: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    :root:not([data-input-modality="keyboard"])
-        .onboarding
-        button:not(.switch) {
-        transition: transform 100ms var(--ease-out);
-    }
-
-    :root:not([data-input-modality="keyboard"])
-        .onboarding
-        button:not(.switch):active {
-        transition-duration: 160ms;
-    }
-}
-
-.onboarding button:active:not(:disabled) {
-    opacity: 1;
-}
-
 .onboarding[data-saving="true"]
     button:disabled:not(.onboarding-address button) {
     opacity: 1;
     cursor: progress;
-}
-
-:root[data-input-modality="keyboard"] .onboarding .spin {
-    animation: none;
 }
 
 .onboarding .quiet-button {
@@ -71,7 +11,7 @@
 
 .onboarding .onboarding-count {
     color: var(--accent);
-    margin-right: -12px;
+    padding-inline: var(--space-4);
     font-variant-numeric: tabular-nums;
 }
 
@@ -79,26 +19,9 @@
     transform: rotate(180deg);
 }
 
-.onboarding-content {
-    min-height: 0;
-    padding: var(--space-8) var(--inset) var(--space-16);
-    overflow: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--muted) transparent;
-    scroll-padding-block: var(--space-8);
-}
-
-.onboarding h2 {
-    font-size: var(--type-heading);
-    line-height: var(--leading-heading);
-    font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-display);
-    margin: 0 0 var(--space-20);
-}
-
-.onboarding h2:focus-visible {
-    outline: none;
+.entry-account .onboarding h1 {
+    font-size: clamp(2rem, 8.2cqw, 2.85rem);
+    margin-bottom: var(--space-20);
 }
 
 .onboarding-address {
@@ -118,8 +41,6 @@
 }
 
 .onboarding-address .form-field input {
-    border: 1px solid rgb(from var(--text) r g b / 25%);
-    border-radius: var(--radius-md);
     padding-left: var(--space-40);
     font-weight: var(--weight-regular);
 }
@@ -164,7 +85,7 @@
     line-height: var(--leading-compact);
 }
 
-.onboarding h3 {
+.onboarding h2 {
     font-size: var(--type-supporting);
     font-weight: var(--weight-medium);
     color: var(--muted);
@@ -180,9 +101,9 @@
 .onboarding-suggestions li {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: start;
+    align-items: center;
     column-gap: var(--space-12);
-    padding: var(--space-12) 0;
+    padding: var(--space-8) 0;
 }
 
 .onboarding-suggestions li + li {
@@ -194,7 +115,6 @@
     width: 36px;
     height: 36px;
     border-radius: var(--radius-md);
-    margin-top: var(--space-4);
 }
 
 .onboarding-suggestions li > div {
@@ -357,12 +277,12 @@
 .onboarding-footer {
     flex: none;
     justify-content: space-between;
-    border-top: var(--rule);
-    padding: var(--space-16) var(--inset);
+    border-top: 3px double;
+    padding-block: var(--space-12);
 }
 
 .onboarding-import {
-    margin-left: -12px;
+    padding-inline: var(--space-4);
 }
 
 .onboarding-action {
@@ -381,33 +301,9 @@
     color: var(--text);
 }
 
-@media (max-width: 520px), (max-height: 690px) {
-    .account-dialog.onboarding-dialog {
-        --inset: var(--space-20);
-    }
-
-    .onboarding .account-topbar {
-        height: 60px;
-        padding-top: var(--space-8);
-    }
-
-    .onboarding h2 {
+@container (max-width: 480px) {
+    .entry-account .onboarding h1 {
         margin-bottom: var(--space-16);
-    }
-
-    .onboarding-footer {
-        padding-block: var(--space-12);
-    }
-
-    .onboarding-suggestions li {
-        padding-block: var(--space-8);
-    }
-}
-
-@media (max-width: 480px) {
-    .account-dialog.onboarding-dialog {
-        --edge: var(--space-8);
-        --inset: var(--space-16);
     }
 
     .onboarding-sources {
@@ -452,11 +348,11 @@
     }
 
     .onboarding-import {
-        margin-left: -8px;
+        padding-left: 0;
     }
 }
 
-@media (max-width: 580px) {
+@container (max-width: 490px) {
     .onboarding-youtube {
         grid-template-columns: 3.75rem auto;
     }
@@ -472,12 +368,13 @@
     }
 }
 
-@media (max-width: 560px) {
-    .onboarding-suggestions li > div {
+@container (max-width: 460px) {
+    .onboarding-suggestions li {
         min-height: calc(
             var(--leading-compact) *
             var(--type-body) +
             2lh +
+            var(--space-16) +
             var(--space-2)
         );
     }
@@ -487,20 +384,21 @@
     }
 }
 
-@media (max-width: 400px) {
+@container (max-width: 400px) {
     .onboarding-context,
     .onboarding-shorts {
         gap: 0;
     }
 }
 
-@media (max-width: 359px) {
-    .onboarding-suggestions li > div {
+@container (max-width: 359px) {
+    .onboarding-suggestions li {
         min-height: calc(
             2 *
             var(--leading-compact) *
             var(--type-body) +
             1lh +
+            var(--space-16) +
             var(--space-2)
         );
     }
@@ -518,14 +416,10 @@
     }
 }
 
-@media (max-width: 370px) {
+@container (max-width: 370px) {
     .onboarding-context .form-error,
     .onboarding-feedback {
         font-size: var(--type-meta);
-    }
-
-    .onboarding h2 {
-        font-size: var(--type-title);
     }
 
     .onboarding-sources button:not(:last-child) svg,
@@ -536,20 +430,6 @@
 
     .onboarding-address .form-field input {
         padding-left: var(--space-8);
-    }
-}
-
-@media (max-height: 600px) {
-    .onboarding-content {
-        padding-block: var(--space-4);
-    }
-
-    .onboarding-suggestions li {
-        padding-block: var(--space-4);
-    }
-
-    .onboarding h2 {
-        margin-bottom: var(--space-4);
     }
 }
 

@@ -33,6 +33,7 @@ export interface SceneState {
     sound: boolean;
     paused: boolean;
     blocked: boolean;
+    account: boolean;
 }
 
 interface Actions {
@@ -73,6 +74,7 @@ export function mountScene(
     const printing = matchMedia("print");
     const portrait = matchMedia("(max-aspect-ratio:1/1),(max-width:700px)");
     let state = initial;
+    let form: HTMLElement | null;
     let g: Geometry,
         c: Drawing,
         umbrella: Umbrella,
@@ -133,11 +135,26 @@ export function mountScene(
         if (!w || !h) {
             return;
         }
-        if (g && w === g.w && h === g.h && portrait.matches === g.portrait) {
+        const layout = form
+            ? {
+                  top: form.offsetTop,
+                  bottom: h - form.offsetTop - form.offsetHeight,
+                  right: form.offsetLeft + form.offsetWidth,
+              }
+            : undefined;
+        if (
+            g &&
+            w === g.w &&
+            h === g.h &&
+            portrait.matches === g.portrait &&
+            layout?.top === g.layout?.top &&
+            layout?.bottom === g.layout?.bottom &&
+            layout?.right === g.layout?.right
+        ) {
             return;
         }
         finishDelivery();
-        g = geometry(w, h, portrait.matches, devicePixelRatio);
+        g = geometry(w, h, portrait.matches, devicePixelRatio, layout);
         place(root, g);
         c = context(art, w, h, g.dpr);
         grain(stock, g);
@@ -176,7 +193,7 @@ export function mountScene(
             art.style.cursor = "default";
         }
         if (!edition.finished) {
-            rain.paint(opacity);
+            rain.paint(state.account && g.portrait ? 0 : opacity);
         }
         poster.draw(c, dt, time, paused);
         water.surface(c, dt, time);
@@ -227,7 +244,7 @@ export function mountScene(
         }
     }
     function still() {
-        if (state.paused) {
+        if (state.paused || state.account) {
             draw();
         }
     }
@@ -263,7 +280,12 @@ export function mountScene(
     function update(value: SceneState) {
         const prev = state;
         state = value;
-        const instant = state.paused || interactionMotionIsInstant();
+        if (state.account !== prev.account) {
+            observeForm();
+            resize();
+        }
+        const instant =
+            state.account || state.paused || interactionMotionIsInstant();
         const finished = state.edition.finished;
         if (prev.edition !== state.edition) {
             if (delivery && !delivery.receive(state.edition.page)) {
@@ -312,7 +334,7 @@ export function mountScene(
         if (state.blocked || state.paused) {
             finishDelivery();
         }
-        // A dialog stops the scene clock. Don't leave half a poster behind it.
+        // Don't freeze a half-open poster behind the account screen.
         if (state.blocked && !prev.blocked) {
             finishUncover();
         }
@@ -323,8 +345,19 @@ export function mountScene(
     }
 
     const observer = new ResizeObserver(resize);
+    function observeForm() {
+        observer.disconnect();
+        observer.observe(root);
+        form =
+            root
+                .closest(".entry-page")
+                ?.querySelector<HTMLElement>(".entry-account") ?? null;
+        if (form) {
+            observer.observe(form);
+        }
+    }
+    observeForm();
     resize();
-    observer.observe(root);
     for (const area of [copy, element(".rain-foot")]) {
         area.addEventListener(
             "pointerdown",

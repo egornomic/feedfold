@@ -397,7 +397,7 @@ it("loads the next account's saved settings without carrying over drafts", async
       .waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Log out virtual-reader", exact: true }).click();
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    const signIn = page.getByRole("dialog", { name: "Sign in", exact: true });
+    const signIn = page.getByRole("region", { name: "Sign in", exact: true });
     await signIn
       .getByRole("textbox", { name: "Username", exact: true })
       .fill("other-settings-reader");

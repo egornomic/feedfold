@@ -19,7 +19,7 @@ import type {
     Rule,
     SessionUser,
 } from "../../../shared/types.js";
-import { api, appUrl, errorMessage } from "../../api/api.js";
+import { api, errorMessage } from "../../api/api.js";
 import { httpRequest } from "../../api/http-request.js";
 import { readerKeys, youtubeQuery } from "../../api/query.js";
 import { BrandIdentity } from "../../ui/brand.js";
@@ -122,9 +122,11 @@ function SuggestionButton({
 
 export default function Onboarding({
     user,
+    youtubeResult,
     onFinish,
 }: {
     user: SessionUser;
+    youtubeResult: string | null;
     onFinish: () => void;
 }) {
     const [source, setSource] = useState<AddFeedSourceType>(
@@ -137,11 +139,19 @@ export default function Onboarding({
         x: "",
     });
     const [expanded, setExpanded] = useState(false);
-    const [notice, setNotice] = useState("");
+    const [notice, setNotice] = useState(() => {
+        if (!youtubeResult) {
+            return "";
+        }
+        return youtubeResult === "connected"
+            ? "YouTube subscriptions synced."
+            : youtubeResult === "cancelled"
+              ? "YouTube connection cancelled."
+              : "YouTube could not connect. Try again.";
+    });
     const [failed, setFailed] = useState<ImportResult["failed"]>([]);
     const headingRef = useRef<HTMLHeadingElement>(null);
     const countRef = useRef<HTMLButtonElement>(null);
-    const contentRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const address = addresses[source];
@@ -198,31 +208,13 @@ export default function Onboarding({
     }, []);
 
     useEffect(() => {
-        const result = new URLSearchParams(window.location.search).get(
-            "youtube",
-        );
-        if (result) {
-            setNotice(
-                result === "connected"
-                    ? "YouTube subscriptions synced."
-                    : result === "cancelled"
-                      ? "YouTube connection cancelled."
-                      : "YouTube could not connect. Try again.",
-            );
-            window.history.replaceState(null, "", appUrl("/"));
-        }
-    }, []);
-
-    useEffect(() => {
         function handleEscape(event: KeyboardEvent) {
             if (event.key === "Escape" && !event.isComposing && !busy) {
                 onFinish();
             }
         }
-        // The sign-in dialog stops Escape before it bubbles to the document.
-        document.addEventListener("keydown", handleEscape, true);
-        return () =>
-            document.removeEventListener("keydown", handleEscape, true);
+        document.addEventListener("keydown", handleEscape);
+        return () => document.removeEventListener("keydown", handleEscape);
     }, [busy, onFinish]);
 
     function clearMessages() {
@@ -294,9 +286,7 @@ export default function Onboarding({
 
     async function importFile(file: File) {
         setExpanded(false);
-        if (contentRef.current) {
-            contentRef.current.scrollTop = 0;
-        }
+        headingRef.current?.focus();
         const result = await mutations.importOpml(file);
         setFailed(result.failed);
         setNotice(
@@ -328,9 +318,6 @@ export default function Onboarding({
                             aria-expanded={expanded}
                             onClick={() => {
                                 setExpanded(!expanded);
-                                if (contentRef.current) {
-                                    contentRef.current.scrollTop = 0;
-                                }
                             }}
                         >
                             {feeds.length}{" "}
@@ -340,7 +327,7 @@ export default function Onboarding({
                     )}
                 </div>
             </div>
-            <div className="onboarding-content" ref={contentRef}>
+            <div className="onboarding-content">
                 {expanded && feeds.length > 0 && (
                     <ul className="onboarding-chosen" aria-label="Added feeds">
                         {feeds.map((feed) => {
@@ -373,14 +360,9 @@ export default function Onboarding({
                         })}
                     </ul>
                 )}
-                <h2
-                    id="auth-heading"
-                    ref={headingRef}
-                    tabIndex={-1}
-                    data-dialog-initial-focus
-                >
-                    What would you like to read?
-                </h2>
+                <h1 id="auth-heading" ref={headingRef} tabIndex={-1}>
+                    What would you like to <em>read?</em>
+                </h1>
                 <form
                     className="onboarding-address"
                     onSubmit={(event) => {
@@ -493,13 +475,13 @@ export default function Onboarding({
                     </details>
                 )}
                 <div className="onboarding-context">
-                    <h3
+                    <h2
                         id="suggestions-heading"
                         aria-live="polite"
                         className={error || feedback ? "sr-only" : undefined}
                     >
                         {heading}
-                    </h3>
+                    </h2>
                     {error && (
                         <div className="form-error" role="alert">
                             {typeof error === "string"

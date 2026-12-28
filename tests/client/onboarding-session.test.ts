@@ -15,7 +15,6 @@ import { assert, expect, it } from "vitest";
 import { api } from "../../src/client/api/api.js";
 import { httpRequest } from "../../src/client/api/http-request.js";
 import { createQueryClient } from "../../src/client/api/query.js";
-import AccountDialog from "../../src/client/app/account-dialog.js";
 import { createApp } from "../../src/server/app.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationRuntime } from "../../src/server/runtime/application-runtime.js";
@@ -76,9 +75,10 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
     assert(container);
     const root = createRoot(container);
     const client = createQueryClient();
-    let dismissed = false;
     let authenticated = false;
     try {
+      const modulePath: string = "../../src/client/app/entry.js";
+      const { Entry } = await import(modulePath);
       const user = await api.register("onboarding-revoked", "reader-password");
       if (scenario === "a failed default Shorts rule") {
         runtime.services.database.connection.exec(`
@@ -91,15 +91,11 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
           createElement(
             QueryClientProvider,
             { client },
-            createElement(AccountDialog, {
-              initialOnboardingUser: user,
+            createElement(Entry, {
+              onboardingUser: user,
               onAuthenticated: () => {
                 authenticated = true;
               },
-              onDismiss: () => {
-                dismissed = true;
-              },
-              onReady: () => {},
             }),
           ),
         );
@@ -154,12 +150,10 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
       );
       expect(browser.window.document.querySelector(".onboarding")).toBeNull();
       expect(
-        browser.window.document.querySelector('button[aria-label="Close sign in"]'),
+        browser.window.document.querySelector('button[aria-label="Back to landing page"]'),
       ).not.toBeNull();
       await act(async () => {
-        const dialog = browser.window.document.querySelector('[role="dialog"]');
-        assert(dialog);
-        dialog.dispatchEvent(
+        browser.window.document.dispatchEvent(
           new browser.window.KeyboardEvent("keydown", {
             key: "Escape",
             bubbles: true,
@@ -167,7 +161,8 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
           }),
         );
       });
-      expect(dismissed).toBe(true);
+      expect(browser.window.location.pathname).toBe("/");
+      expect(browser.window.document.querySelector("#auth-heading")).toBeNull();
       expect(authenticated).toBe(false);
     } finally {
       await act(async () => root.unmount());

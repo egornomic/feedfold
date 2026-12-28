@@ -64,26 +64,35 @@ export function geometry(
     h: number,
     portrait: boolean,
     devicePixelRatio: number,
+    layout?: { top: number; bottom: number; right: number },
 ) {
     const dpr = Math.min(devicePixelRatio, 2, Math.sqrt(6000000 / (w * h)));
-    const x = w * 0.5,
-        R = portrait
-            ? w * 0.426
-            : Math.min(w * (w / h < 1.38 ? 0.415 : 0.374), h * 0.72);
-    const floor = h * (portrait ? 0.911 : 0.876);
-    // Keep the side headlines out of the stream of letters from each tip.
-    // Even on a small phone, leave room for one strip of bold type.
+    const x = w * 0.5;
+    const coverRadius = portrait
+        ? w * 0.426
+        : Math.min(w * (w / h < 1.38 ? 0.415 : 0.374), h * 0.72);
+    const R = layout
+        ? Math.max(coverRadius, Math.min(w * (portrait ? 0.49 : 0.408), 510))
+        : coverRadius;
     const sideWidth = Math.max(15, (x - R) * 0.58);
-    const rim =
+    const u = Math.min(w / 1280, h / 800),
+        s = clamp(u, 0.72, 1.9);
+    // Keep the original framing wherever it fits. On phones the reader
+    // stands below the form instead of next to it.
+    let floor = h * (portrait ? 0.911 : 0.876);
+    let rim =
         h *
         (portrait
             ? clamp(0.226 + (h - 660) * 0.000062, 0.218, 0.255)
             : clamp(0.318 + (h - 620) * 0.0001, 0.318, 0.362));
-    const depth = portrait
+    let depth = portrait
         ? Math.min(h * 0.111, w * 0.224)
         : Math.min(h * 0.163, R * 0.38);
-    const u = Math.min(w / 1280, h / 800),
-        s = clamp(u, 0.72, 1.9);
+    if (layout) {
+        floor = Math.max(floor, h - layout.bottom * (portrait ? 0.3 : 0.78));
+        rim = Math.min(rim, layout.top - 12);
+        depth = Math.min(depth, rim * 0.57, rim - 39 * s);
+    }
     const top = rim - depth;
     // The top edge of the canopy doubles as its collision surface.
     const heightAt = (at: number) => {
@@ -92,20 +101,28 @@ export function geometry(
     };
     const hems = [-1, -0.77, -0.49, -0.166, 0.166, 0.49, 0.77, 1];
     const ribs = hems.map((f) => x + R * f);
-    const post = x + R * (portrait ? 0.933 : 0.876);
-    const rh = portrait
+    const narrow = layout && portrait;
+    const post = x + R * (narrow ? 0.958 : portrait ? 0.933 : 0.876);
+    let rh = portrait
         ? Math.min(
               h * clamp(0.239 + (h - 640) * 0.00016, 0.226, 0.275),
               w * 0.62,
           )
         : Math.min(h * 0.462, R * 0.865);
+    if (layout) {
+        const clearance = portrait
+            ? layout.bottom - (h - floor) - 6
+            : (post - layout.right - 12) * 1.65;
+        rh = Math.min(rh, clearance);
+    }
     const rw = (rh * 2) / 3;
     const rx = post - rw * (portrait ? 0.88 : 0.878);
     const ry = floor - rh * 0.996;
     const book = { x: rx + rw * 0.272, y: ry + rh * 0.243 };
-    const cordX = x - R * (portrait ? 0.917 : 0.84);
-    const cordY = rim + (portrait ? h * 0.102 : h * 0.16);
+    const cordX = x - R * (narrow ? 0.96 : portrait ? 0.917 : 0.84);
+    const cordY = rim + (narrow ? 44 : portrait ? h * 0.102 : h * 0.16);
     return {
+        layout,
         w,
         h,
         x,

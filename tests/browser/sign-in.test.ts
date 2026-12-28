@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 import { expect, it } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { browser, database, origin } from "./reader-browser-fixture.js";
 
 async function clickCoverButton(page: Page, name: string) {
@@ -32,10 +33,10 @@ it.each(["pointer", "keyboard"])(
         await page.keyboard.press("Tab");
         await page.keyboard.press("Enter");
       }
-      const dialog = page.getByRole("dialog", { name: "Sign in", exact: true });
-      await expect.poll(() => dialog.isVisible()).toBe(true);
+      const account = page.getByRole("region", { name: "Sign in", exact: true });
+      await expect.poll(() => account.isVisible()).toBe(true);
       await page.keyboard.press("Escape");
-      await dialog.waitFor({ state: "hidden" });
+      await account.waitFor({ state: "hidden" });
       await signIn.waitFor();
       expect(new URL(page.url()).hash).toBe("");
     } finally {
@@ -51,22 +52,95 @@ it("shows a failed sign-in and signs in after a retry", async () => {
     page.setDefaultTimeout(3000);
     await page.goto("/");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Sign in", exact: true });
-    await dialog.getByRole("textbox", { name: "Username", exact: true }).fill("virtual-reader");
-    await dialog.locator("#auth-password").fill("not-the-password");
-    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
-    await dialog.getByRole("alert").waitFor();
+    const account = page.getByRole("region", { name: "Sign in", exact: true });
+    await account.getByRole("textbox", { name: "Username", exact: true }).fill("virtual-reader");
+    await account.locator("#auth-password").fill("not-the-password");
+    await account.getByRole("button", { name: "Sign in", exact: true }).click();
+    await account.getByRole("alert").waitFor();
 
-    expect(await dialog.getByRole("button", { name: "Sign in", exact: true }).isEnabled()).toBe(
+    expect(await account.getByRole("button", { name: "Sign in", exact: true }).isEnabled()).toBe(
       true,
     );
-    await dialog.locator("#auth-password").fill("reader-password");
-    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    await account.locator("#auth-password").fill("reader-password");
+    await account.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.locator(".reader-toolbar").waitFor();
   } finally {
     await visitor.close();
   }
 });
+
+it("keeps a reader link and username when switching account forms, but clears the password", async () => {
+  const visitor = await browser.newContext({ baseURL: origin });
+  try {
+    const page = await visitor.newPage();
+    page.setDefaultTimeout(5000);
+    const saved = "/articles/saved?q=backlog";
+    await page.goto(saved);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const username = page.getByLabel("Username");
+    const password = page.getByLabel("Password", { exact: true });
+    await username.fill("virtual-reader");
+    await password.fill("draft");
+    await button("Create account").click();
+    expect(new URL(page.url()).pathname).toBe("/join");
+    expect(await username.inputValue()).toBe("virtual-reader");
+    expect(await password.inputValue()).toBe("");
+    await page.reload();
+    await button("Sign in").click();
+    await username.fill("virtual-reader");
+    await password.fill("reader-password");
+    await password.press("Enter");
+    await page.locator(".reader-toolbar").waitFor();
+    expect(page.url()).toBe(new URL(saved, origin).href);
+  } finally {
+    await visitor.close();
+  }
+});
+
+it("supports phone signup and setup with a passkey, then opens the reader directly on the next sign-in", async () => {
+  const visitor = await browser.newContext({
+    baseURL: origin.replace("127.0.0.1", "localhost"),
+    viewport: { width: 375, height: 667 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const page = await visitor.newPage();
+    page.setDefaultTimeout(5000);
+    await enableVirtualPasskeys(page);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto("/");
+    await button("Sign in").tap();
+    await button("Create account").waitFor();
+    expect(new URL(page.url()).pathname).toBe("/login");
+    await page.goBack();
+    await page.getByRole("link", { name: "Try the demo" }).waitFor();
+    await page.goForward();
+    await button("Create account").tap();
+    await page.getByLabel("Username").pressSequentially("paper-reader");
+    await button("Create account with a passkey").tap();
+    await button("YouTube channel").tap();
+    expect(new URL(page.url()).pathname).toBe("/onboarding");
+    await visitor.clearCookies();
+    await page.reload();
+    await button("Sign in with a passkey").tap();
+    await page.getByLabel("YouTube @handle or URL").waitFor();
+    await page.goto("/settings/feeds?youtube=cancelled");
+    await page.getByText("YouTube connection cancelled.").waitFor();
+    await page.getByLabel("YouTube @handle or URL").waitFor();
+    expect(new URL(page.url()).pathname).toBe("/onboarding");
+    await button("Skip for now").tap();
+    await page.locator(".reader-toolbar").waitFor();
+    await visitor.clearCookies();
+    await page.goto("/login");
+    await button("Sign in with a passkey").tap();
+    await page.locator(".reader-toolbar").waitFor();
+    const session = await visitor.request.get("/api/auth/session");
+    expect((await session.json()).user.username).toBe("paper-reader");
+  } finally {
+    await visitor.close();
+  }
+}, 30_000);
 
 async function register(page: Page, username: string) {
   await page.goto("/join");

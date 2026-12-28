@@ -4,75 +4,95 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { BrandIdentity } from "../../ui/brand";
 import { LegalLinks } from "../../ui/legal-links";
 import { screenQuery } from "../../ui/loading";
-import {
-    type AnimationOrigin,
-    interactionMotionIsInstant,
-    triggerCenter,
-} from "../../ui/motion";
+import { interactionMotionIsInstant } from "../../ui/motion";
 import { SessionLoading } from "../../ui/startup";
-
-// Sign-in still works if the illustration fails to download.
-function SignInOnly({ children }: { children: ReactNode }) {
-    return (
-        <main className="startup-page">
-            <div className="form-stack">
-                <BrandIdentity />
-                {children}
-                <LegalLinks />
-            </div>
-        </main>
-    );
-}
+import "./entry.css";
 
 export function Homepage({
-    blocked,
+    stage,
     pending,
     onSignIn,
+    children,
 }: {
-    blocked: boolean;
+    stage: "cover" | "login" | "join" | "onboarding";
     pending: boolean;
-    onSignIn: (origin: AnimationOrigin) => void;
+    onSignIn: () => void;
+    children: ReactNode;
 }) {
     const edition = useQuery(
         screenQuery("rain-edition", () => import("./rain/rain-edition")),
     );
-    const Cover = edition.isError ? SignInOnly : edition.data?.default;
+    const Cover = edition.data?.default;
     const Icon = pending ? LoaderCircle : ArrowRight;
     const signInRef = useRef<HTMLButtonElement>(null);
+    const page = useRef<HTMLElement>(null);
+    const showCover = stage === "cover";
     useLayoutEffect(() => {
-        if (Cover && !blocked && interactionMotionIsInstant()) {
+        if (page.current) {
+            page.current.scrollTop = 0;
+        }
+        if (stage === "cover" && interactionMotionIsInstant()) {
             signInRef.current?.focus();
         }
-    }, [blocked, Cover]);
+    }, [stage]);
 
-    if (!Cover) {
+    if (showCover && edition.isPending) {
         return <SessionLoading />;
     }
+    const signIn = (
+        <button
+            ref={signInRef}
+            className={
+                edition.isError
+                    ? "primary-button homepage-sign-in"
+                    : "homepage-sign-in"
+            }
+            type="button"
+            aria-busy={pending}
+            disabled={pending}
+            onClick={onSignIn}
+        >
+            Sign in
+            <Icon
+                className={pending ? "spin" : undefined}
+                size={pending ? 18 : 20}
+                aria-hidden="true"
+            />
+        </button>
+    );
     return (
-        <Cover blocked={blocked}>
-            <button
-                ref={signInRef}
-                className={
-                    edition.isError
-                        ? "primary-button homepage-sign-in"
-                        : "homepage-sign-in"
-                }
-                type="button"
-                aria-haspopup="dialog"
-                aria-busy={pending}
-                disabled={pending}
-                onClick={(event) => {
-                    event.currentTarget.focus({ preventScroll: true });
-                    onSignIn(triggerCenter(event.currentTarget));
-                }}
-            >
-                Sign in
-                <Icon
-                    className={pending ? "spin" : undefined}
-                    size={pending ? 18 : 20}
-                    aria-hidden="true"
-                />
-            </button>
-        </Cover>
+        <main className="entry" ref={page}>
+            <div className="entry-page" data-stage={stage}>
+                {Cover ? (
+                    <Cover blocked={!showCover} pending={pending}>
+                        {signIn}
+                    </Cover>
+                ) : showCover ? (
+                    <div className="startup-page">
+                        <div className="form-stack">
+                            <BrandIdentity />
+                            {signIn}
+                            <LegalLinks />
+                        </div>
+                    </div>
+                ) : null}
+                {!showCover && (
+                    <section
+                        className="entry-account"
+                        aria-labelledby="auth-heading"
+                    >
+                        {children ?? (
+                            <div
+                                id="auth-heading"
+                                role="status"
+                                aria-label="Opening feedfold"
+                            >
+                                <BrandIdentity decorative loading />
+                            </div>
+                        )}
+                    </section>
+                )}
+            </div>
+        </main>
     );
 }

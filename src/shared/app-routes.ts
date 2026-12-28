@@ -1,5 +1,7 @@
 import type { ArticleState } from "./types.js";
 
+export const ACCOUNT_PATHS = ["/login", "/join", "/onboarding"];
+
 export type AddFeedSourceType = "rss" | "youtube" | "telegram" | "x";
 
 export interface ReaderRoute {
