@@ -3,13 +3,17 @@ import { assert, beforeEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { stories } from "../../src/client/features/landing/rain/edition";
 import RainEdition from "../../src/client/features/landing/rain/rain-edition";
+import { createDemoData } from "../../src/demo/fixtures";
+import { matchAppRoute } from "../../src/shared/app-routes";
 import "../../src/client/fonts/plex.css";
 import "../../src/client/styles/base.css";
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const article = page.getByRole("article");
 const heading = article.getByRole("heading");
+const demoLink = article.getByRole("link");
 const reader = button("Open the reader’s blue newspaper");
+const print = page.getByRole("dialog", { name: "Your pocket edition" });
 
 beforeEach(async () => {
   await page.viewport(1024, 760);
@@ -42,17 +46,19 @@ async function catchStory() {
   throw new Error("No article could be caught");
 }
 
+function printedPage(number: number) {
+  return print.getByText(`0${number}`, { exact: true }).element().closest("section")?.textContent;
+}
+
 it("opens the caught story and keeps it first in print", async () => {
   const caught = await catchStory();
   await expect.element(heading, { timeout: 4000 }).toHaveTextContent(caught.feature);
-  expect(article.getByRole("link").element().getAttribute("href")).toContain(`/${caught.demoPath}`);
+  expect(demoLink.element().getAttribute("href")).toContain(`/${caught.demoPath}`);
   await expect.element(article).toHaveTextContent(caught.text);
   await userEvent.keyboard("jz");
-  const print = page.getByRole("dialog", { name: "Your pocket edition" });
   await expect.element(print).toBeVisible();
-  const first = print.getByText("02", { exact: true }).element().closest("section");
-  expect(first?.textContent).toContain(caught.feature);
-  expect(first?.textContent).toContain(caught.text);
+  expect(printedPage(2)).toContain(caught.feature);
+  expect(printedPage(2)).toContain(caught.text);
 });
 
 it("keeps the current feature open when a second catch is canceled", async () => {
@@ -68,7 +74,27 @@ it("keeps the current feature open when a second catch is canceled", async () =>
   await expect.element(heading).toHaveTextContent(stories[1].feature);
 });
 
-it("preserves reading progress through the poster and finishes after every story", async () => {
+it("fills the six printed pages in discovery order and keeps them after the last story closes", async () => {
+  async function checkPrint(...order: number[]) {
+    await userEvent.keyboard("z");
+    await expect.element(print).toBeVisible();
+    for (const [i, story] of order.entries()) {
+      expect(printedPage(i + 2)).toContain(stories[story]?.feature);
+    }
+    await button("← Back to the rain").click();
+  }
+  // Revisit the first story, then read the whole edition backwards.
+  await userEvent.keyboard("jkj");
+  await checkPrint(0, 11, 1, 2, 3, 4);
+  await userEvent.keyboard("k".repeat(stories.length - 1));
+  await expect.element(button("Finish this edition")).toBeVisible();
+  await button("Close paper").click();
+  await expect.element(button("Read again")).toBeVisible();
+  await checkPrint(0, 11, 10, 9, 8, 7);
+});
+
+it("returns from the poster, links each story to its demo and finishes the edition", async () => {
+  const { articles } = createDemoData();
   await button("Pull the cord for the night edition").click();
   await reader.click();
   await expect.element(heading).toHaveTextContent(stories[0].feature);
@@ -82,6 +108,13 @@ it("preserves reading progress through the poster and finishes after every story
   await userEvent.keyboard("{Escape}");
   for (const story of stories) {
     await expect.element(heading).toHaveTextContent(story.feature);
+    expect(demoLink.element().getAttribute("href")).toContain(`/${story.demoPath}`);
+    const url = new URL(story.demoPath, "https://feedfold.com/demo/");
+    const route = matchAppRoute(url.pathname, url.search, "/demo/");
+    expect(route).not.toBeNull();
+    if (route?.kind === "article") {
+      expect(articles.some((item) => item.id === route.articleId)).toBe(true);
+    }
     await userEvent.keyboard("j");
   }
   await expect.element(button("Read again")).toBeVisible();

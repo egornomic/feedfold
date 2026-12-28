@@ -137,6 +137,18 @@ async function controlled(page: Page) {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
 
+async function openOffline(page: Page, path: string) {
+  await page.context().setOffline(true);
+  const shell = await page.goto(path, { waitUntil: "domcontentloaded" }).catch((error: Error) => {
+    if (error.message.includes("net::ERR_INTERNET_DISCONNECTED")) {
+      expect.fail("The saved app did not open offline.");
+    }
+    throw error;
+  });
+  expect(shell?.fromServiceWorker()).toBe(true);
+  expect(shell?.ok()).toBe(true);
+}
+
 const readerAsset = /\/assets\/reader-[\w-]{8}\.(js|css)$/;
 
 async function cachedPaths(page: Page, pattern = readerAsset) {
@@ -247,10 +259,7 @@ describe("release recovery against the current API", () => {
 
   it("caches the reader on the first signed-in visit and restores the requested page after reconnecting", async () => {
     const { context, page } = await loadReader("/articles/unread");
-    await context.setOffline(true);
-    const shell = await page.goto("/articles/saved", { waitUntil: "domcontentloaded" });
-    expect(shell?.fromServiceWorker()).toBe(true);
-    expect(shell?.ok()).toBe(true);
+    await openOffline(page, "/articles/saved");
     await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
     expect(await page.locator(".sidebar-account").count()).toBe(0);
     await expect(page.evaluate(() => fetch("/api/bootstrap"))).rejects.toThrow("Failed to fetch");
@@ -305,9 +314,7 @@ describe("release recovery against the current API", () => {
     const { context, page } = await openPage("visitor");
     await page.goto("/");
     await controlled(page);
-    await context.setOffline(true);
-    const shell = await page.goto(`/join#${inviteCode}`, { waitUntil: "domcontentloaded" });
-    expect(shell?.fromServiceWorker()).toBe(true);
+    await openOffline(page, `/join#${inviteCode}`);
     const retry = page.getByRole("button", { name: "Try again" });
     await retry.waitFor();
     await context.setOffline(false);
