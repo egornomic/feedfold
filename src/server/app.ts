@@ -325,8 +325,9 @@ export async function createApp(
             .filter(Boolean)
             .join("\n");
         const preloadsPath = join(staticDir, ".landing-preloads");
+        const signedOut = '<meta name="feedfold-signed-out" content="true">';
         const coverHead = [
-            '<meta name="feedfold-signed-out" content="true">',
+            signedOut,
             existsSync(preloadsPath) && (await readFile(preloadsPath, "utf8")),
         ]
             .filter(Boolean)
@@ -334,13 +335,16 @@ export async function createApp(
         const sessionPreload =
             '<link rel="preload" href="/api/auth/session" as="fetch" crossorigin>';
         const sendHomepage = async (reply: FastifyReply) => {
-            // The worker saves /index.html for all routes and accounts. Only
-            // a direct visit to / can start on the cover without a session check.
-            let head = sessionPreload;
-            if (reply.request.routeOptions.url === "/") {
+            // The worker saves /index.html for all routes and accounts.
+            // Let the cached app check once. WebKit repeats a preloaded check.
+            const route = reply.request.routeOptions.url;
+            let head = "";
+            if (route !== "/index.html") {
                 reply.header("Vary", "Cookie");
-                if (!sessionToken(reply.request.headers.cookie)) {
-                    head = coverHead;
+                if (sessionToken(reply.request.headers.cookie)) {
+                    head = sessionPreload;
+                } else {
+                    head = route === "/" ? coverHead : signedOut;
                 }
             }
             const homepageHtml = await readFile(homepagePath, "utf8");

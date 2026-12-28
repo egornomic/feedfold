@@ -317,7 +317,7 @@ describe("release recovery against the current API", () => {
     await expectCachedReader(page);
     await page.goto("/");
     await expectReader(page);
-    expect(sessionChecks).toBeGreaterThan(0);
+    expect(sessionChecks).toBe(1);
   });
 
   it("stops requesting reader data after a visit without the session cookie", async () => {
@@ -328,7 +328,7 @@ describe("release recovery against the current API", () => {
     const requests: string[] = [];
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
-      if (path === "/api/articles" || path === "/api/rules") requests.push(path);
+      if (["/api/articles", "/api/rules", "/api/auth/session"].includes(path)) requests.push(path);
     });
     await page.goto("/");
     await page.getByRole("list", { name: "What feedfold does" }).waitFor();
