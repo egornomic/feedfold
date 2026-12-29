@@ -13,11 +13,24 @@
     background: var(--bg);
 }
 
-.session-loading {
-    --brand-loading-delay: 300ms;
-    display: flex;
-    align-items: center;
-    color: var(--muted);
+.startup-progress {
+    display: none;
+}
+
+#root:is(:empty, :has(> main[aria-busy="true"])) + .startup-progress {
+    display: grid;
+    position: fixed;
+    inset: 0;
+    place-items: center;
+    color: var(--accent);
+    pointer-events: none;
+    animation: show-progress 0s 300ms backwards;
+}
+
+@keyframes show-progress {
+    from {
+        visibility: hidden;
+    }
 }
 
 .inline-state,

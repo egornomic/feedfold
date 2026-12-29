@@ -6,13 +6,13 @@ import { browser, context, database, open, origin } from "./reader-browser-fixtu
 
 function appearance(page: Page) {
   return page
-    .locator(".brand-logo")
+    .locator(".brand-logo, .startup-progress:visible")
     .first()
-    .evaluate((logo) => ({
+    .evaluate((element) => ({
       theme: document.documentElement.dataset.theme,
       palette: document.documentElement.dataset.palette,
       background: getComputedStyle(document.body).backgroundColor,
-      logo: getComputedStyle(logo).color,
+      accent: getComputedStyle(element).color,
       browserColor: document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
     }));
 }
@@ -90,7 +90,7 @@ it.each([
         await route.continue();
       });
       await page.reload({ waitUntil: "domcontentloaded" });
-      await page.locator(".session-loading .brand-logo.is-loading").waitFor();
+      await page.getByRole("status", { name: "Loading", exact: true }).waitFor();
       const loading = await appearance(page);
       expect(loading).toEqual(reader);
       if (choice.theme === "auto") {

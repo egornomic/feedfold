@@ -1,26 +1,8 @@
 import "./brand.css";
 
-interface BrandIdentityProps {
-    className?: string;
-    decorative?: boolean;
-    loading?: boolean;
-}
-
-export function BrandLogo({
-    className = "",
-    loading = false,
-}: {
-    className?: string;
-    loading?: boolean;
-}) {
+export function BrandLogo({ className = "" }: { className?: string }) {
     return (
-        <span
-            className={
-                `brand-logo${loading ? " is-loading" : ""}` +
-                `${className ? ` ${className}` : ""}`
-            }
-            aria-hidden="true"
-        >
+        <span className={`brand-logo ${className}`.trim()} aria-hidden="true">
             <svg viewBox="14 14 72 72" focusable="false">
                 <title>Feedfold Balanced Grid logo</title>
                 <rect x="18" y="18" width="18" height="18" rx="4" />
@@ -34,17 +16,10 @@ export function BrandLogo({
     );
 }
 
-export function BrandIdentity({
-    className = "",
-    decorative = false,
-    loading = false,
-}: BrandIdentityProps) {
+export function BrandIdentity() {
     return (
-        <span
-            className={`brand-identity${className ? ` ${className}` : ""}`}
-            aria-hidden={decorative || undefined}
-        >
-            <BrandLogo loading={loading} />
+        <span className="brand-identity">
+            <BrandLogo />
             <span className="brand-wordmark">feedfold</span>
         </span>
     );

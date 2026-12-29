@@ -1,16 +1,15 @@
-:root:has(meta[name="feedfold-signed-out"]):has(
-    #root > .startup-page[role="status"]
-),
+:root:has(meta[name="feedfold-signed-out"]):has(#root:empty),
+:root:has(.entry[aria-busy="true"]),
 .entry {
     --text: #131f1d;
     --bg: #f8f2df;
+    --accent: var(--moss-light-accent);
     color-scheme: light;
 }
 
 .entry {
     --duration-ink-gap: 0ms;
     --duration-ink-exit: 0ms;
-    --accent: var(--moss-light-accent);
     --edition-blue: #1748bf;
     --muted: #354947;
     background: var(--bg);
@@ -24,6 +23,10 @@
     height: 100dvh;
     min-height: 610px;
     --brand-size: clamp(18px, min(1.55vw, 2.4dvh), 26px);
+}
+
+.entry[aria-busy="true"] .entry-page {
+    visibility: hidden;
 }
 
 .homepage[inert]
@@ -299,8 +302,8 @@
 
 /* Hold the outgoing page through startup, the session check and cover loading. */
 :root:active-view-transition:has(
-    #root > .startup-page[role="status"],
-    .entry-page[data-stage="cover"] .entry-account,
+    #root:empty,
+    .entry[aria-busy="true"],
     .session-loading[data-pending]
 ) {
     &::view-transition-old(root),
@@ -378,8 +381,7 @@
 }
 
 .entry[data-paused="true"] {
-    .spin,
-    .entry-account .brand-logo.is-loading rect {
+    .spin {
         animation: none;
     }
     .onboarding-shorts .switch span {

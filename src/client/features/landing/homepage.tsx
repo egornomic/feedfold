@@ -41,6 +41,7 @@ export function Homepage({
     const signInRef = useRef<HTMLButtonElement>(null);
     const account = useRef<HTMLElement>(null);
     const showCover = stage === "cover";
+    const loading = showCover ? edition.isPending : !children;
     useLayoutEffect(() => {
         if (account.current) {
             account.current.scrollTop = 0;
@@ -99,7 +100,11 @@ export function Homepage({
     );
     return (
         <EntryMotion value={motion}>
-            <main className="entry" data-paused={motion.paused}>
+            <main
+                className="entry"
+                data-paused={motion.paused}
+                aria-busy={loading}
+            >
                 <div className="entry-page" ref={page} data-stage={stage}>
                     {Cover && layout ? (
                         <Cover
@@ -118,22 +123,13 @@ export function Homepage({
                             </div>
                         </div>
                     ) : null}
-                    {(!showCover || edition.isPending) && (
+                    {!showCover && children && (
                         <section
                             ref={account}
                             className="entry-account"
                             aria-labelledby="auth-heading"
                         >
-                            {children ?? (
-                                <div
-                                    id="auth-heading"
-                                    className="account-topbar"
-                                    role="status"
-                                    aria-label="Opening feedfold"
-                                >
-                                    <BrandIdentity decorative loading />
-                                </div>
-                            )}
+                            {children}
                         </section>
                     )}
                 </div>

@@ -347,7 +347,7 @@ describe("release recovery against the current API", () => {
     const response = await page.reload({ waitUntil: "domcontentloaded" });
     expect(response?.fromServiceWorker()).toBe(true);
     expect(await options.ready).toBe(200);
-    await page.getByRole("region", { name: "Opening feedfold" }).waitFor();
+    await page.getByRole("status", { name: "Loading", exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("list", { name: "What feedfold does" }).waitFor();
     expect(page.url()).toBe(new URL("/", origin).href);

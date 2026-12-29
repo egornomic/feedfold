@@ -1,5 +1,5 @@
 import { RefreshCw } from "lucide-react";
-import { BrandIdentity, BrandLogo } from "./brand";
+import { BrandLogo } from "./brand";
 import { useDelayedPending } from "./loading";
 import "./startup.css";
 
@@ -11,16 +11,11 @@ export function SessionLoading({
     // A cached page must check the session before it knows which screen to show.
     const showProgress = useDelayedPending(!checkingSession, "session");
     return (
-        <main className="startup-page" aria-busy="true">
-            <div
-                className="session-loading"
-                data-pending={!showProgress || undefined}
-                role="status"
-                aria-label="Opening feedfold"
-            >
-                <BrandIdentity decorative loading />
-            </div>
-        </main>
+        <main
+            className="session-loading"
+            aria-busy="true"
+            data-pending={!showProgress || undefined}
+        />
     );
 }
 
