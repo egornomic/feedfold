@@ -73,6 +73,31 @@
     color: inherit;
 }
 
+.entry :where([data-tooltip]) {
+    position: relative;
+}
+.entry :where([data-tooltip])::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: 100%;
+    width: max-content;
+    padding: var(--space-4) var(--space-8);
+    background: var(--text);
+    color: var(--bg);
+    border-radius: 2px;
+    font: 540 var(--type-meta) / 1.4 var(--font-ui);
+    pointer-events: none;
+    z-index: 1;
+    visibility: hidden;
+    opacity: 0;
+}
+:root[data-input-modality="keyboard"]
+    .entry
+    [data-tooltip]:focus-visible::after {
+    visibility: visible;
+    opacity: 1;
+}
+
 .account-topbar {
     display: flex;
     align-items: center;
@@ -166,6 +191,19 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+    /* Share the initial delay so moving to an adjacent control is instant. */
+    :root:not([data-input-modality="keyboard"])
+        .entry
+        :is(.rain-controls, .account-brand):has([data-tooltip]:hover) {
+        [data-tooltip]::after {
+            opacity: 1;
+            transition: opacity var(--duration-tooltip) var(--ease-out) 350ms;
+        }
+        [data-tooltip]:hover::after {
+            visibility: visible;
+        }
+    }
+
     .entry .rain-actions > :first-child:hover,
     .entry-account .primary-button:hover:not(:disabled) {
         background: var(--accent);

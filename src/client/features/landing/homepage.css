@@ -310,29 +310,6 @@
 .rain-controls button[aria-pressed="true"] {
     color: var(--accent);
 }
-.rain-controls button {
-    position: relative;
-}
-.rain-controls button::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    top: 100%;
-    width: max-content;
-    padding: var(--space-4) var(--space-8);
-    background: var(--text);
-    color: var(--bg);
-    border-radius: 2px;
-    font: 540 var(--type-meta) / 1.4 var(--font-ui);
-    pointer-events: none;
-    visibility: hidden;
-    opacity: 0;
-}
-:root[data-input-modality="keyboard"]
-    .rain-controls
-    button:focus-visible::after {
-    visibility: visible;
-    opacity: 1;
-}
 
 .rain-issue {
     touch-action: pan-y pinch-zoom;
@@ -441,17 +418,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-    /* Share the initial delay so moving to an adjacent control is instant. */
-    :root:not([data-input-modality="keyboard"])
-    .rain-controls:has(button:hover) {
-        button::after {
-            opacity: 1;
-            transition: opacity var(--duration-tooltip) var(--ease-out) 350ms;
-        }
-        button:hover::after {
-            visibility: visible;
-        }
-    }
     .rain-reader:hover::after {
         opacity: 1;
     }

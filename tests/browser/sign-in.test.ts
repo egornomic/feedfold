@@ -138,6 +138,7 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
     await button("YouTube channel").tap();
     expect(new URL(page.url()).pathname).toBe("/onboarding");
     await expectContinuousScene();
+    expect(await button("Pause motion").isVisible()).toBe(true);
     await button("Pause motion").tap();
     const stopped = await rainFrame(page);
     await button("Telegram channel").tap();
@@ -323,6 +324,7 @@ it("keeps a visitor's manual pause when the system motion preference changes", a
     await button("Create account").waitFor();
     expect((await rainFrame(page)) === paused).toBe(true);
     await preference("no-preference");
+    expect(await button("Pause motion").isVisible()).toBe(true);
     await button("Pause motion").click();
     const stopped = await rainFrame(page);
     await page.getByLabel("Username").fill("draft-reader");
