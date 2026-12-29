@@ -43,6 +43,10 @@ export function exposeBrowserGlobals(window: JSDOM["window"]): () => void {
     expose("requestAnimationFrame", window.requestAnimationFrame.bind(window));
     expose("cancelAnimationFrame", window.cancelAnimationFrame.bind(window));
   }
+  // JSDOM has no media queries. These flow tests use the default motion preference.
+  expose("matchMedia", (media: string) =>
+    Object.assign(new window.EventTarget(), { media, matches: false }),
+  );
   // JSDOM has no layout; drag geometry and resize behavior are covered in browser tests.
   expose(
     "ResizeObserver",

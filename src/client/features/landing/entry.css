@@ -54,6 +54,24 @@
     --form-width: 33rem;
 }
 
+.account-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.entry-motion {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+}
+
 .account-topbar {
     display: flex;
     align-items: center;
@@ -170,13 +188,20 @@
     }
 
     .entry-account
-        :is(
+        :where(
             h1,
             .form-stack,
+            .auth-back,
+            .auth-switch,
+            .legal-links,
+            .registration-closed,
             .onboarding-content > :not(.account-topbar),
             .onboarding-footer
         ) {
-        transition: opacity var(--duration-surface) var(--ease-out);
+        --entry-fade-duration: var(--duration-surface);
+        --entry-fade-delay: var(--duration-ink-gap);
+        transition: opacity var(--entry-fade-duration) var(--ease-out)
+            var(--entry-fade-delay);
 
         @starting-style {
             opacity: 0;
@@ -184,13 +209,53 @@
     }
 }
 
+/* Controls share one press response across the cover and account screens. */
+:root:not([data-input-modality="keyboard"]) .entry :is(a, button) {
+    transition:
+        transform var(--press-duration, var(--duration-fast)) var(--ease-out),
+        background-color var(--duration-fast) ease,
+        border-color var(--duration-fast) ease,
+        color var(--duration-fast) ease,
+        opacity var(--entry-fade-duration, var(--duration-fast)) var(--ease-out)
+        var(--entry-fade-delay, 0ms);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-    :root:not([data-input-modality="keyboard"])
-        .entry-page:not(:has([data-paused="true"])) {
-        .entry-account button:active:not(:disabled, [aria-disabled="true"]) {
+    :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
+        :is(a, button):active:not(
+                :disabled,
+                [aria-disabled="true"],
+                .rain-cord,
+                .rain-back
+            ) {
             opacity: 1;
             transform: scale(0.97);
+            --press-duration: 100ms;
+            transition-delay: 0s;
         }
+        .onboarding-count svg {
+            transition: transform var(--duration-fast) var(--ease-in-out);
+        }
+    }
+}
+
+.entry[data-paused="true"] {
+    --duration-ink-gap: 0ms;
+}
+
+.entry[data-paused="true"] .entry-account {
+    .spin,
+    .brand-logo.is-loading rect {
+        animation: none;
+    }
+    .onboarding-shorts .switch span {
+        transition: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .entry {
+        --duration-ink-gap: 0ms;
     }
 }
 
@@ -200,13 +265,9 @@
     animation: none;
 }
 
-:root[data-input-modality="keyboard"] .entry-account button:active,
-.entry-page:has([data-paused="true"]) .entry-account button:active {
+:root[data-input-modality="keyboard"] .entry :is(a, button):active,
+.entry[data-paused="true"] :is(a, button):active {
     transform: none;
-}
-
-.homepage[data-paused="true"] + .entry-account .spin {
-    animation: none;
 }
 
 @media (forced-colors: active) {

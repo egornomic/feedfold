@@ -477,6 +477,17 @@
     }
 }
 
+@container (max-width: 300px) {
+    .onboarding-count-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 @container (max-width: 370px) {
     .onboarding-context .form-error,
     .onboarding-feedback {

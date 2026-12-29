@@ -11,6 +11,7 @@ import { BrandIdentity } from "../../ui/brand";
 import { LegalLinks } from "../../ui/legal-links";
 import { screenQuery, useDelayedPending } from "../../ui/loading";
 import { interactionMotionIsInstant } from "../../ui/motion";
+import { EntryMotion, useEntryMotionState } from "./entry-motion";
 import { type Geometry, observeLayout } from "./rain/drawing";
 import "./entry.css";
 
@@ -25,6 +26,7 @@ export function Homepage({
     onSignIn: () => void;
     children: ReactNode;
 }) {
+    const motion = useEntryMotionState();
     const [layout, setLayout] = useState<Geometry>();
     const page = useCallback(
         (element: HTMLDivElement) => observeLayout(element, setLayout),
@@ -96,44 +98,46 @@ export function Homepage({
         </button>
     );
     return (
-        <main className="entry">
-            <div className="entry-page" ref={page} data-stage={stage}>
-                {Cover && layout ? (
-                    <Cover
-                        layout={layout}
-                        blocked={!showCover}
-                        pending={pending}
-                    >
-                        {signIn}
-                    </Cover>
-                ) : showCover && edition.isError ? (
-                    <div className="startup-page">
-                        <div className="form-stack">
-                            <BrandIdentity />
+        <EntryMotion value={motion}>
+            <main className="entry" data-paused={motion.paused}>
+                <div className="entry-page" ref={page} data-stage={stage}>
+                    {Cover && layout ? (
+                        <Cover
+                            layout={layout}
+                            blocked={!showCover}
+                            pending={pending}
+                        >
                             {signIn}
-                            <LegalLinks />
-                        </div>
-                    </div>
-                ) : null}
-                {(!showCover || edition.isPending) && (
-                    <section
-                        ref={account}
-                        className="entry-account"
-                        aria-labelledby="auth-heading"
-                    >
-                        {children ?? (
-                            <div
-                                id="auth-heading"
-                                className="account-topbar"
-                                role="status"
-                                aria-label="Opening feedfold"
-                            >
-                                <BrandIdentity decorative loading />
+                        </Cover>
+                    ) : showCover && edition.isError ? (
+                        <div className="startup-page">
+                            <div className="form-stack">
+                                <BrandIdentity />
+                                {signIn}
+                                <LegalLinks />
                             </div>
-                        )}
-                    </section>
-                )}
-            </div>
-        </main>
+                        </div>
+                    ) : null}
+                    {(!showCover || edition.isPending) && (
+                        <section
+                            ref={account}
+                            className="entry-account"
+                            aria-labelledby="auth-heading"
+                        >
+                            {children ?? (
+                                <div
+                                    id="auth-heading"
+                                    className="account-topbar"
+                                    role="status"
+                                    aria-label="Opening feedfold"
+                                >
+                                    <BrandIdentity decorative loading />
+                                </div>
+                            )}
+                        </section>
+                    )}
+                </div>
+            </main>
+        </EntryMotion>
     );
 }

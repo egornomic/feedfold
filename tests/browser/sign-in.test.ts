@@ -138,6 +138,14 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
     await button("YouTube channel").tap();
     expect(new URL(page.url()).pathname).toBe("/onboarding");
     await expectContinuousScene();
+    await button("Pause motion").tap();
+    const stopped = await rainFrame(page);
+    await button("Telegram channel").tap();
+    await page.getByLabel("Telegram @handle or URL").waitFor();
+    expect((await rainFrame(page)) === stopped).toBe(true);
+    await button("Resume motion").tap();
+    await button("YouTube channel").tap();
+    await expectContinuousScene();
     await visitor.clearCookies();
     await page.reload();
     await button("Sign in with a passkey").tap();
@@ -314,6 +322,20 @@ it("keeps a visitor's manual pause when the system motion preference changes", a
     await button("Sign in").click();
     await button("Create account").waitFor();
     expect((await rainFrame(page)) === paused).toBe(true);
+    await preference("no-preference");
+    await button("Pause motion").click();
+    const stopped = await rainFrame(page);
+    await page.getByLabel("Username").fill("draft-reader");
+    await button("Create account").click();
+    await page.getByRole("heading", { name: "Create account" }).waitFor();
+    expect(await button("Resume motion").count()).toBe(1);
+    expect(await page.getByLabel("Username").inputValue()).toBe("draft-reader");
+    expect((await rainFrame(page)) === stopped).toBe(true);
+    await button("Resume motion").click();
+    await expect.poll(async () => (await rainFrame(page)) !== stopped).toBe(true);
+    await button("Back to landing page").click();
+    await page.getByRole("link", { name: "Try the demo" }).waitFor();
+    expect(await button("Pause motion").count()).toBe(1);
   } finally {
     await visitor.close();
   }

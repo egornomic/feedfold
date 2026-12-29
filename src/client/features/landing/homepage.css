@@ -584,16 +584,16 @@
     .rain-copy .rain-marks span {
         transition: opacity var(--duration-fast) var(--ease-out);
     }
-    :is(a, button) {
-        transition-property: color, background-color, transform;
-        transition-duration: var(--duration-fast);
-        transition-timing-function: var(--ease-out);
-    }
     .rain-reader {
         transition-property: opacity, transform;
     }
     .rain-reader::after {
         transition: opacity var(--duration-fast) var(--ease-out);
+    }
+}
+:root:not([data-input-modality="keyboard"]) .homepage .rain-clues + button {
+    @starting-style {
+        opacity: 0;
     }
 }
 :root[data-input-modality="keyboard"] .homepage {
@@ -608,10 +608,6 @@
 }
 @media (prefers-reduced-motion: no-preference) {
     :root:not([data-input-modality="keyboard"]) .homepage[data-paused="false"] {
-        :is(a, button):active:not(:disabled, .rain-cord, .rain-back) {
-            opacity: 1;
-            transform: scale(0.97);
-        }
         .rain-actions > :first-child svg:not(.spin) {
             transition: transform var(--duration-fast) var(--ease-out);
         }

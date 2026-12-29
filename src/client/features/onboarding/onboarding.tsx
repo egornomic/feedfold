@@ -22,13 +22,13 @@ import type {
 import { api, errorMessage } from "../../api/api.js";
 import { httpRequest } from "../../api/http-request.js";
 import { readerKeys, youtubeQuery } from "../../api/query.js";
-import { BrandIdentity } from "../../ui/brand.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
 import { feedHost } from "../feeds/feed-format.js";
 import { feedSourceUrl } from "../feeds/feed-source.js";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
 import { folderPathLabel } from "../feeds/folder-hierarchy.js";
+import { AccountBrand } from "../landing/entry-motion";
 import { useReaderData } from "../reader/reader-data.js";
 import { onboardingSources } from "./onboarding-sources.js";
 import {
@@ -309,7 +309,7 @@ export default function Onboarding({
         <div className="onboarding" data-saving={!!busy}>
             <div className="onboarding-content">
                 <div className="account-topbar">
-                    <BrandIdentity />
+                    <AccountBrand />
                     <h1 id="auth-heading" ref={headingRef} tabIndex={-1}>
                         What would you like to <em>read?</em>
                     </h1>
@@ -325,7 +325,10 @@ export default function Onboarding({
                                 }}
                             >
                                 {feeds.length}{" "}
-                                {feeds.length === 1 ? "feed" : "feeds"} added
+                                <span className="onboarding-count-label">
+                                    {feeds.length === 1 ? "feed" : "feeds"}{" "}
+                                    added
+                                </span>
                                 <ChevronDown size={16} aria-hidden="true" />
                             </button>
                         )}

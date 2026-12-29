@@ -1,12 +1,4 @@
-import {
-    ArrowLeft,
-    ArrowRight,
-    AudioLines,
-    BookOpen,
-    Pause,
-    Play,
-    X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, BookOpen, X } from "lucide-react";
 import {
     type ReactNode,
     type Ref,
@@ -29,6 +21,7 @@ import {
     articleSwipeIntent,
     articleSwipeOffset,
 } from "../../reader/interaction/article-swipe";
+import { MotionControl, useEntryMotion } from "../entry-motion";
 import type { Geometry } from "./drawing";
 import {
     cover,
@@ -389,10 +382,7 @@ export default function RainEdition({
     const returnTo = useRef<HTMLElement | null>(null);
     const dialog = useRef<HTMLDialogElement>(null);
     const [proofOpen, setProofOpen] = useState(false);
-    const [motion, setMotion] = useState<"playing" | "system" | "paused">(
-        reducedMotion.matches ? "system" : "playing",
-    );
-    const paused = motion !== "playing";
+    const { paused, toggleMotion } = useEntryMotion();
     const [night, setNight] = useState(false);
     const [sound, setSound] = useState(false);
     const [notes, setNotes] = useState(false);
@@ -449,9 +439,6 @@ export default function RainEdition({
     }
     function showProof() {
         dialog.current?.showModal();
-    }
-    function toggleMotion() {
-        setMotion((current) => (current === "playing" ? "paused" : "playing"));
     }
 
     const letters = useRef("");
@@ -524,18 +511,6 @@ export default function RainEdition({
         scene.current = instance;
         const options = { signal: instance.signal };
         document.addEventListener("keydown", keydown, options);
-        reducedMotion.addEventListener(
-            "change",
-            (e) =>
-                setMotion((current) =>
-                    current === "paused"
-                        ? current
-                        : e.matches
-                          ? "system"
-                          : "playing",
-                ),
-            options,
-        );
         window.addEventListener(
             "hashchange",
             () => setPoster(isPoster()),
@@ -568,8 +543,6 @@ export default function RainEdition({
     }, [poster]);
 
     const musicLabel = sound ? "Mute sound" : "Listen to the rain";
-    const motionLabel = paused ? "Resume motion" : "Pause motion";
-    const MotionIcon = paused ? Play : Pause;
     const readerLabel = finished
         ? "Read this edition again"
         : reading
@@ -701,14 +674,7 @@ export default function RainEdition({
                         >
                             <AudioLines aria-hidden="true" />
                         </button>
-                        <button
-                            type="button"
-                            data-tooltip={motionLabel}
-                            aria-label={motionLabel}
-                            onClick={toggleMotion}
-                        >
-                            <MotionIcon aria-hidden="true" />
-                        </button>
+                        <MotionControl />
                         <button
                             ref={clues}
                             className="rain-clues"

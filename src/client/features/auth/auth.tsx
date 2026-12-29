@@ -18,9 +18,9 @@ import {
 } from "../../../shared/auth.js";
 import type { SessionUser } from "../../../shared/types.js";
 import { api, errorMessage } from "../../api/api.js";
-import { BrandIdentity } from "../../ui/brand.js";
 import { LegalLinks } from "../../ui/legal-links.js";
 import { interactionMotionIsInstant } from "../../ui/motion";
+import { AccountBrand } from "../landing/entry-motion";
 import "./authentication.css";
 
 export function LoginForm({
@@ -139,7 +139,7 @@ export function LoginForm({
     return (
         <div className="auth-panel">
             <div className="account-topbar">
-                <BrandIdentity />
+                <AccountBrand />
                 <button
                     className="auth-back"
                     type="button"

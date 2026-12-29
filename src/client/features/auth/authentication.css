@@ -22,7 +22,6 @@
     color: var(--text);
     font-size: var(--type-supporting);
     font-weight: var(--weight-medium);
-    transition: transform var(--duration-fast) var(--ease-out);
 }
 
 .auth-switch {
