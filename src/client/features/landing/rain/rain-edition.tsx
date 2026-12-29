@@ -597,23 +597,20 @@ export default function RainEdition({
                                 <BrandIdentity />
                             </button>
                             <h1>
-                                {finished ? "That’s the" : "Choose what"}
+                                {finished ? "That’s the" : "Read the"}
                                 <br />
-                                {finished ? "last" : "reaches"}{" "}
-                                <em>{finished ? "page." : "you."}</em>
+                                {finished && "last "}
+                                <em>{finished ? "page." : "good bits."}</em>
                             </h1>
                             {finished ? (
                                 <p>The rain has stopped. Thanks for reading.</p>
                             ) : (
                                 <ul aria-label="What feedfold does">
                                     <li>
-                                        Follow just one writer at your local
-                                        paper.
+                                        Follow your favorite websites and
+                                        channels in one place.
                                     </li>{" "}
-                                    <li>
-                                        Or a whole YouTube channel, minus the
-                                        Shorts.
-                                    </li>
+                                    <li>You decide what gets through.</li>
                                 </ul>
                             )}
                             <div className="rain-actions">
