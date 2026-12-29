@@ -556,15 +556,6 @@
         }
     }
 }
-:root[data-input-modality="keyboard"] .homepage {
-    *,
-    ::after {
-        transition: none;
-    }
-}
-:root[data-input-modality="keyboard"] .homepage .spin {
-    animation: none;
-}
 @keyframes rain-controls-in {
     from {
         opacity: 0;

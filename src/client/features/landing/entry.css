@@ -364,7 +364,8 @@
             transform: scale(0.97);
             transition-duration: 100ms;
         }
-        .onboarding-count svg {
+        .onboarding-count svg,
+        .onboarding-shorts .switch span {
             transition: transform var(--duration-fast) var(--ease-in-out);
         }
     }
@@ -383,17 +384,12 @@
     }
 }
 
-.entry[data-paused="true"] {
-    .spin {
-        animation: none;
-    }
-    .onboarding-shorts .switch span {
-        transition: none;
-    }
+.entry[data-paused="true"] .spin {
+    animation: none;
 }
 
-:root[data-input-modality="keyboard"] .entry-account *,
-:root[data-input-modality="keyboard"] .entry-account ::after {
+:root[data-input-modality="keyboard"] .entry *,
+:root[data-input-modality="keyboard"] .entry ::after {
     transition: none;
     animation: none;
 }

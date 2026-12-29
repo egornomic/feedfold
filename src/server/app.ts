@@ -40,7 +40,7 @@ import { registerOperationalLogging } from "./logging.js";
 import { responsePolicies } from "./response-policy.js";
 import { registerFiles, sendFile } from "./static-files.js";
 
-export interface AppServices extends ApplicationServices {
+interface AppServices extends ApplicationServices {
     authService: AuthService;
     youtubeService?: YouTubeService;
     staticDir?: string;

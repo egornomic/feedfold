@@ -293,7 +293,7 @@
 }
 
 .onboarding-shorts .switch span {
-    transition: transform var(--duration-fast) var(--ease-in-out);
+    transition: none;
 }
 
 .onboarding-footer {
@@ -508,16 +508,6 @@
     .onboarding-address .form-field input {
         padding-left: var(--space-8);
     }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .onboarding-shorts .switch span {
-        transition: none;
-    }
-}
-
-:root[data-input-modality="keyboard"] .onboarding-shorts .switch span {
-    transition: none;
 }
 
 @media (forced-colors: active) {
