@@ -56,6 +56,7 @@
 }
 
 .account-brand {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-4);
@@ -91,6 +92,25 @@
     visibility: hidden;
     opacity: 0;
 }
+.entry-account .entry-motion {
+    --press-transform: none;
+    position: static;
+}
+.entry-account .entry-motion::after {
+    top: auto;
+    left: var(--motion-label-left, calc(100% + var(--space-4)));
+    width: var(--motion-label-width, max-content);
+    line-height: 1.2;
+    text-align: center;
+}
+
+@container (width < 320px) {
+    .auth-panel .account-brand {
+        --motion-label-left: 0;
+        --motion-label-width: calc(100% - 44px - var(--space-4));
+    }
+}
+
 :root[data-input-modality="keyboard"]
     .entry
     [data-tooltip]:focus-visible::after {
@@ -268,9 +288,17 @@
                 .rain-back
             ) {
             opacity: 1;
-            transform: scale(0.97);
+            transform: var(--press-transform, scale(0.97));
             --press-duration: 100ms;
             transition-delay: 0s;
+        }
+        /* Keep the label anchored while the icon gives press feedback. */
+        .entry-account .entry-motion svg {
+            transition: transform var(--duration-fast) var(--ease-out);
+        }
+        .entry-account .entry-motion:active svg {
+            transform: scale(0.97);
+            transition-duration: 100ms;
         }
         .onboarding-count svg {
             transition: transform var(--duration-fast) var(--ease-in-out);

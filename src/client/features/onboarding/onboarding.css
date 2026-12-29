@@ -446,6 +446,11 @@
 }
 
 @container (max-width: 400px) {
+    .onboarding .account-brand {
+        --motion-label-left: 0;
+        --motion-label-width: calc(100% - 44px - var(--space-4));
+    }
+
     .onboarding-context,
     .onboarding-shorts {
         gap: 0;
