@@ -8,7 +8,7 @@ import {
     line,
     paper,
     polygon,
-    smoothstep,
+    tau,
 } from "./drawing";
 import type { Rain } from "./rain";
 import { stamp } from "./typecase";
@@ -19,8 +19,7 @@ type Vertex = [number, number];
 const launchDelay = 0.1;
 const gatherTime = 0.16;
 const foldTime = 0.24;
-const fadeAt = 0.32;
-const unfoldAt = 0.72;
+const loopTime = 0.72;
 const unfoldTime = 0.7;
 const wingsFlat = 0.54;
 const cornerSpan = 0.32;
@@ -138,6 +137,26 @@ function printSheet(sheet: HTMLElement, w: number, side: number) {
     };
 }
 
+// On a quadratic Bézier the line between the two moving points is tangent
+// to the path, so the nose follows the curve even as the plane slows down.
+function glide(
+    [x0, y0]: Vertex,
+    [cx, cy]: Vertex,
+    [x1, y1]: Vertex,
+    t: number,
+) {
+    const ax = lerp(x0, cx, t);
+    const ay = lerp(y0, cy, t);
+    const bx = lerp(cx, x1, t);
+    const by = lerp(cy, y1, t);
+    return {
+        x: lerp(ax, bx, t),
+        y: lerp(ay, by, t),
+        heading: Math.atan2(by - ay, bx - ax),
+        lift: 0,
+    };
+}
+
 // The clipping, dart and open page share a spine. The two outside corners
 // meet at the nose, then separate as the printed side turns towards us.
 export function launchPlane(
@@ -175,9 +194,16 @@ export function launchPlane(
     const launchY = clamp(grabY, margin, g.h - margin);
     const dx = (targetX - launchX) * side;
     const dy = targetY - launchY;
-    const reach = Math.max(launchSpan * 1.2, dx * 0.32);
-    const rise = Math.min(launchY - launchSpan * 0.7, dx * 0.36);
-    const duration = 0.75 + clamp(Math.hypot(dx, dy) / g.s / 3800, 0, 0.26);
+    const glideTime = 0.36 + clamp(Math.hypot(dx, dy) / g.s / 7600, 0, 0.13);
+    const radius = Math.min(g.w * 0.11, g.h * 0.115);
+    // Match the speed and slope of the loop at both ends of the crossing.
+    const reach = (tau * radius * glideTime) / (4 * loopTime);
+    const crossing: Vertex = [
+        dx - Math.max(dx / 2, radius * 1.35),
+        dy - reach / 2,
+    ];
+    const loopEnd = glideTime + loopTime;
+    const unfoldAt = loopEnd + glideTime * 0.35;
 
     const plane = document.createElement("div");
     const canvas = document.createElement("canvas");
@@ -228,8 +254,7 @@ export function launchPlane(
             }
         }
         const flight = age - launchDelay;
-        const travel = flight / duration;
-        const unfolding = flight - duration * unfoldAt;
+        const unfolding = flight - unfoldAt;
         const settled = unfolding - landing;
         if (settled >= 0 && halfHeight) {
             canvas.style.opacity = String(1 - easeInOut(settled / settleTime));
@@ -238,7 +263,9 @@ export function launchPlane(
             }
         }
         if (!opening) {
-            const fade = easeInOut((travel - fadeAt) / (unfoldAt - fadeAt));
+            const fade = easeInOut(
+                (flight - glideTime) / (unfoldAt - glideTime),
+            );
             copy.style.opacity = String(initialOpacity * (1 - fade));
             if (unfolding >= 0) {
                 opening = true;
@@ -258,56 +285,73 @@ export function launchPlane(
         c.clearRect(0, 0, width, height);
         c.save();
         c.translate(width / g.dpr / 2, height / g.dpr / 2);
-        const progress = easeInOut(travel);
-        const bank = fly(progress, gather);
-        fold(open, progress, bank, gather, settled);
+        const { span, bank } = fly(Math.max(0, flight), gather);
+        fold(open, span, bank, gather, settled);
         c.restore();
         return false;
     }
 
-    // A cubic arc lifts the nose clear of the type and flattens out at
-    // the page. Steer along the tangent, including on right-to-left trips.
-    function fly(t: number, gather: number) {
-        const u = 1 - t;
-        const travel = smoothstep(t);
-        const x =
-            lerp(strip.x, launchX, gather) +
-            side * (dx * travel + 3 * reach * u * t * (u - t));
-        const y =
-            lerp(strip.y, launchY, gather) + dy * travel - 3 * rise * t * u * u;
-        const heading = Math.atan2(
-            2 * dy * t * u - rise * u * (1 - 3 * t),
-            2 * dx * t * u + reach * (1 - 6 * t * u),
-        );
+    function path(flight: number) {
+        const [x, y] = crossing;
+        if (flight < glideTime) {
+            return glide(
+                [0, 0],
+                [x - reach, dy],
+                crossing,
+                (flight / glideTime) ** 2,
+            );
+        }
+        if (flight >= loopEnd) {
+            const t = clamp((flight - loopEnd) / glideTime);
+            return glide(crossing, [x + reach, dy], [dx, dy], 1 - (1 - t) ** 2);
+        }
+
+        // Add a half wave to the ellipse so the approach and exit cross
+        // at different angles. Turn the nose along the tangent.
+        const a = (tau * (flight - glideTime)) / loopTime;
+        const sin = Math.sin(a);
+        const cos = Math.cos(a);
+        const lift = Math.sin(a / 2);
+        return {
+            x: x + radius * sin,
+            y: y - radius * (0.65 * (1 - cos) + lift),
+            heading: Math.atan2(-0.65 * sin - 0.5 * Math.cos(a / 2), cos),
+            lift,
+        };
+    }
+
+    function fly(flight: number, gather: number) {
+        const point = path(flight);
+        const x = lerp(strip.x, launchX, gather) + side * point.x;
+        const y = lerp(strip.y, launchY, gather) + point.y;
         const angle = lerp(
             launchAngle,
-            heading,
+            point.heading,
             easeInOut((age - 0.05) / (foldTime - 0.05)),
         );
-
-        // Bank into the bend. Project the arc's acceleration across the
-        // wings, then let the paper level out as the flight slows.
-        const ax = (dx - 3 * reach) * (1 - 2 * t);
-        const ay = dy * (1 - 2 * t) + rise * (2 - 3 * t);
-        const across = ay * Math.cos(heading) - ax * Math.sin(heading);
-        const roll = Math.atan2(2 * t * u * across, reach);
+        // Bank and recede at the crown, then grow into the page on approach.
+        const roll = -0.65 * point.lift;
+        const span = lerp(
+            launchSpan * (1 - 0.36 * point.lift),
+            arrivalSpan,
+            easeInOut((flight - loopEnd) / glideTime),
+        );
 
         // The sheet starts opening in flight. Move its ink and paper together.
         const skew = Math.atan(strip.tilt * (1 - gather));
         plane.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) skewX(${skew}rad) rotate(${side * angle}rad) scaleY(${Math.cos(roll)})`;
         c.scale(side, 1);
-        return Math.sin(roll);
+        return { span, bank: Math.sin(roll) };
     }
 
     function fold(
         open: number,
-        t: number,
+        span: number,
         bank: number,
         gather: number,
         settled: number,
     ) {
         // Grow the paper and its print together along the flight path.
-        const span = lerp(launchSpan, arrivalSpan, t);
         const narrow = lerp(strip.length, span, gather);
         const spread = easeInOut(open / wingsFlat);
         const flat = easeInOut(open / 0.32);
