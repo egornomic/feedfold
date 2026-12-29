@@ -58,7 +58,7 @@
         }
     }
     @media (prefers-reduced-motion: no-preference) {
-        .homepage[data-paused="false"] .pocket-proof {
+        .entry[data-paused="false"] .pocket-proof {
             --proof-start: scale(0.98);
             transition-property: opacity, transform;
         }

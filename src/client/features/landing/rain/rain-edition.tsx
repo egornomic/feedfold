@@ -545,12 +545,7 @@ export default function RainEdition({
           ? "Close the blue newspaper"
           : "Open the reader’s blue newspaper";
     return (
-        <div
-            className="homepage"
-            data-paused={paused}
-            inert={blocked}
-            aria-hidden={blocked}
-        >
+        <div className="homepage" inert={blocked} aria-hidden={blocked}>
             <div className="rain-scene" ref={root} data-night={night}>
                 <div aria-hidden="true">
                     <canvas className="rain-sky" />

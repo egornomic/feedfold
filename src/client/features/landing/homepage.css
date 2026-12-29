@@ -550,9 +550,6 @@
     .rain-copy .rain-marks span {
         transition: opacity var(--duration-fast) var(--ease-out);
     }
-    .rain-reader {
-        transition-property: opacity, transform;
-    }
     .rain-reader::after {
         transition: opacity var(--duration-fast) var(--ease-out);
     }
@@ -568,12 +565,11 @@
         transition: none;
     }
 }
-:root[data-input-modality="keyboard"] .homepage .spin,
-.homepage[data-paused="true"] .spin {
+:root[data-input-modality="keyboard"] .homepage .spin {
     animation: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-    :root:not([data-input-modality="keyboard"]) .homepage[data-paused="false"] {
+    :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
         .rain-actions > :first-child svg:not(.spin) {
             transition: transform var(--duration-fast) var(--ease-out);
         }

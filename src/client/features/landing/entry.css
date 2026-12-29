@@ -1,6 +1,6 @@
 .entry {
-    --duration-ink-gap: 40ms;
-    --duration-ink-exit: 100ms;
+    --duration-ink-gap: 0ms;
+    --duration-ink-exit: 0ms;
     --accent: #1748bf;
     --text: #131f1d;
     --muted: #354947;
@@ -280,6 +280,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .entry[data-paused="false"] {
+        --duration-ink-gap: 40ms;
+        --duration-ink-exit: 100ms;
+    }
     :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
         :is(a, button):active:not(
                 :disabled,
@@ -307,24 +311,12 @@
 }
 
 .entry[data-paused="true"] {
-    --duration-ink-gap: 0ms;
-    --duration-ink-exit: 0ms;
-}
-
-.entry[data-paused="true"] .entry-account {
     .spin,
-    .brand-logo.is-loading rect {
+    .entry-account .brand-logo.is-loading rect {
         animation: none;
     }
     .onboarding-shorts .switch span {
         transition: none;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .entry {
-        --duration-ink-gap: 0ms;
-        --duration-ink-exit: 0ms;
     }
 }
 
