@@ -361,9 +361,11 @@
 .rain-marks span {
     height: 2px;
     flex: 1;
+    background: var(--accent);
+    opacity: 0;
 }
 .rain-marks .read {
-    background: var(--accent);
+    opacity: 1;
 }
 .rain-sheet {
     display: grid;
@@ -579,6 +581,9 @@
     }
 }
 :root .homepage {
+    .rain-copy .rain-marks span {
+        transition: opacity var(--duration-fast) var(--ease-out);
+    }
     :is(a, button) {
         transition-property: color, background-color, transform;
         transition-duration: var(--duration-fast);
@@ -638,6 +643,15 @@
         &:has(> [inert]) > :not([inert]) {
             opacity: 0;
         }
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    :root:not([data-input-modality="keyboard"])
+        .homepage[data-paused="false"]
+        .rain-scene:not(:has(> .rain-flight))
+        .rain-copy:has(> [inert])
+        > :not([inert]) {
+        transition-delay: var(--duration-ink-gap);
     }
 }
 @media (forced-colors: active) {

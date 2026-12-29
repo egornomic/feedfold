@@ -78,6 +78,21 @@ function stopSheetMotion(sheet: HTMLElement) {
     return { x, turning };
 }
 
+function swipeVelocity(
+    samples: { x: number; time: number }[],
+    event: PointerEvent,
+) {
+    const cutoff = event.timeStamp - 100;
+    while (samples.length > 1 && (samples[0]?.time ?? Infinity) < cutoff) {
+        samples.shift();
+    }
+    samples.push({ x: event.clientX, time: event.timeStamp });
+    const first = samples[0];
+    return first
+        ? (event.clientX - first.x) / Math.max(1, event.timeStamp - first.time)
+        : 0;
+}
+
 function changeStory(
     sheet: HTMLElement,
     from: number,
@@ -110,18 +125,26 @@ function changeStory(
         easing: styles.getPropertyValue("--ease-out"),
     });
     const shift = (px: number) => `translateX(${px}px)`;
-    incoming.animate(
-        [{ opacity: 0, transform: shift(distance) }, {}],
-        timing("--duration-surface"),
-    );
-    outgoing.animate(
-        {
-            visibility: ["visible", "visible"],
-            opacity: [1, 0],
-            transform: [shift(x), shift(x - distance)],
-        },
-        timing("--duration-fast"),
-    );
+    return [
+        incoming.animate([{ opacity: 0, transform: shift(distance) }, {}], {
+            ...timing("--duration-surface"),
+            delay:
+                paused || reducedMotion.matches
+                    ? 0
+                    : Number.parseFloat(
+                          styles.getPropertyValue("--duration-ink-gap"),
+                      ),
+            fill: "backwards",
+        }),
+        outgoing.animate(
+            {
+                visibility: ["visible", "visible"],
+                opacity: [1, 0],
+                transform: [shift(x), shift(x - distance)],
+            },
+            timing("--duration-fast"),
+        ),
+    ];
 }
 
 function Newspaper({
@@ -136,10 +159,12 @@ function Newspaper({
     turn: (action: PageAction) => void;
 }) {
     const sheet = useRef<HTMLDivElement>(null);
+    const pageMotion = useRef<Animation[]>([]);
     const start = useRef<{
         event: PointerEvent;
         intent: ArticleSwipeIntent;
         offset: number;
+        samples: { x: number; time: number }[];
     } | null>(null);
     const index = edition.page ?? 0;
     const resetSwipe = useCallback(() => {
@@ -154,9 +179,24 @@ function Newspaper({
         const body = sheet.current;
         resetSwipe();
         if (body) {
-            changeStory(body, from, index, paused);
+            pageMotion.current = changeStory(body, from, index, paused) ?? [];
         }
     }, [index, paused, resetSwipe]);
+    useLayoutEffect(() => {
+        function finishOnKeyboard() {
+            if (interactionMotionIsInstant()) {
+                for (const animation of pageMotion.current) {
+                    animation.cancel();
+                }
+                pageMotion.current = [];
+                if (start.current) {
+                    resetSwipe();
+                }
+            }
+        }
+        document.addEventListener("keydown", finishOnKeyboard);
+        return () => document.removeEventListener("keydown", finishOnKeyboard);
+    }, [resetSwipe]);
     const story = stories[index];
     const last = !edition.unread.length;
     if (!story) {
@@ -184,6 +224,7 @@ function Newspaper({
                     event: e.nativeEvent,
                     intent: "pending",
                     offset: 0,
+                    samples: [{ x: e.clientX, time: e.timeStamp }],
                 };
                 e.currentTarget.setPointerCapture(e.pointerId);
             }}
@@ -198,6 +239,7 @@ function Newspaper({
                     return;
                 }
                 const x = e.clientX - drag.event.clientX;
+                swipeVelocity(drag.samples, e.nativeEvent);
                 if (drag.intent === "pending") {
                     drag.intent = articleSwipeIntent(
                         x,
@@ -236,14 +278,17 @@ function Newspaper({
                     return;
                 }
                 const down = drag.event;
+                const velocity = swipeVelocity(drag.samples, e.nativeEvent);
                 const direction = articleSwipeDirection({
                     startX: down.clientX,
                     startY: down.clientY,
                     endX: e.clientX,
                     endY: e.clientY,
                     horizontalVelocity:
-                        (e.clientX - down.clientX) /
-                        Math.max(1, e.timeStamp - down.timeStamp),
+                        Math.sign(velocity) ===
+                        Math.sign(e.clientX - down.clientX)
+                            ? velocity
+                            : 0,
                 });
                 if (direction) {
                     turn(direction);

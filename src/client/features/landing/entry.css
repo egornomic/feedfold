@@ -1,4 +1,5 @@
 .entry {
+    --duration-ink-gap: 40ms;
     --accent: #1748bf;
     --text: #131f1d;
     --muted: #354947;

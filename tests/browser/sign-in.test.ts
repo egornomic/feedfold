@@ -340,9 +340,14 @@ it("follows a phone swipe while keeping paper controls steady and cancels an unf
     if (!bounds || !control) throw new Error("The newspaper should be visible");
     const y = bounds.y + bounds.height / 2;
     const session = await visitor.newCDPSession(page);
-    async function touch(type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", x = 0) {
+    async function touch(
+      type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+      x = 0,
+      timestamp = Date.now() / 1000,
+    ) {
       await session.send("Input.dispatchTouchEvent", {
         type,
+        timestamp,
         touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y, id: 1 }],
       });
     }
@@ -397,6 +402,61 @@ it("follows a phone swipe while keeping paper controls steady and cancels an unf
     expect(await offset()).toBe(0);
     await touch("touchEnd");
     await expect.poll(() => title.textContent()).not.toBe(afterKeyboard);
+    expect(await next.boundingBox()).toEqual(control);
+    await page.getByRole("button", { name: "Resume motion", exact: true }).click();
+    const firstUnread = await title.textContent();
+    let timestamp = Date.now();
+    async function swipe(points: [number, number][]) {
+      const start = timestamp;
+      for (const [index, [time, x]] of points.entries()) {
+        const ending = index === points.length - 1;
+        await touch(
+          index === 0 ? "touchStart" : ending ? "touchEnd" : "touchMove",
+          x,
+          (start + time) / 1000,
+        );
+        timestamp = start + time + 100;
+      }
+    }
+    // Controlled input times let the same short flick follow either a pause or immediate contact.
+    await swipe([
+      [0, 260],
+      [460, 239],
+      [480, 214],
+      [495, 214],
+    ]);
+    await expect.poll(() => title.textContent()).not.toBe(firstUnread);
+    const afterFlick = await title.textContent();
+    expect(await next.boundingBox()).toEqual(control);
+    await swipe([
+      [0, 200],
+      [460, 221],
+      [480, 246],
+      [495, 246],
+    ]);
+    await expect.poll(() => title.textContent()).toBe(firstUnread);
+    await swipe([
+      [0, 260],
+      [10, 239],
+      [30, 214],
+      [430, 214],
+    ]);
+    expect(await title.textContent()).toBe(firstUnread);
+    await swipe([
+      [0, 260],
+      [100, 160],
+      [120, 200],
+      [140, 240],
+      [145, 240],
+    ]);
+    expect(await title.textContent()).toBe(firstUnread);
+    await swipe([
+      [0, 260],
+      [10, 239],
+      [30, 214],
+      [35, 214],
+    ]);
+    await expect.poll(() => title.textContent()).toBe(afterFlick);
     expect(await next.boundingBox()).toEqual(control);
   } finally {
     await visitor.close();
