@@ -88,12 +88,12 @@ export function PocketEdition({
                         Bindery <span>08</span>
                     </div>
                     <Etching name="fold" />
-                    <strong>One last fold.</strong>
+                    <strong>How to fold it</strong>
                     <p>
-                        Crease the dotted lines. Cut only the solid blue line.
-                        Fold lengthwise, ink out. Push the short ends together
-                        until the slit opens into a diamond. Close the pages
-                        with the cover in front.
+                        Crease the dotted lines. Unfold the sheet and cut only
+                        the blue line. Fold lengthwise, print side out. Push the
+                        ends together until the cut opens into a diamond. Close
+                        the booklet with the cover in front.
                     </p>
                     <div className="tail">feedfold.com</div>
                 </section>
@@ -126,7 +126,8 @@ export function PocketEdition({
                     ← Back to the rain
                 </button>
                 <span>
-                    Print one side. Fold on the dots. Cut the blue line.
+                    Print on one side. Fold along the dotted lines. Cut only the
+                    blue line.
                 </span>
                 <button type="button" onClick={() => window.print()}>
                     Print a copy ↗

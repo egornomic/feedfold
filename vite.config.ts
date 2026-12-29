@@ -57,8 +57,7 @@ function legalPages(server: ViteDevServer | PreviewServer): void {
 function socialMetadataPlugin(): Plugin {
     const description = demoMode
         ? demoDescription
-        : "Add RSS feeds and X posts, sync YouTube subscriptions, filter " +
-          "out shorts and other noise, and read a feed you can finish.";
+        : "Follow blogs, news sites, YouTube channels and public posts from X and Telegram in one RSS reader. Filter posts by keyword and save articles for later.";
     return {
         name: "feedfold-social-metadata",
         transformIndexHtml(html) {

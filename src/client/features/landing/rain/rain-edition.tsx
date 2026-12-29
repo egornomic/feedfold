@@ -593,23 +593,19 @@ export default function RainEdition({
                                 <BrandIdentity />
                             </button>
                             <h1>
-                                {finished ? "That’s all" : "A feed you"}
+                                {finished ? "That’s the" : "Your own"}
                                 <br />
-                                {finished ? "for" : "can"}{" "}
-                                <em>{finished ? "now." : "finish."}</em>
+                                {finished ? "last" : "front"} <em>page.</em>
                             </h1>
                             {finished ? (
-                                <p>
-                                    You explored all {stories.length} features.
-                                    The rest of the day is yours.
-                                </p>
+                                <p>The rain has stopped. Thanks for reading.</p>
                             ) : (
                                 <ul aria-label="What feedfold does">
                                     <li>
-                                        One RSS reader for blogs, YouTube and
-                                        websites.
+                                        Follow blogs, news sites and YouTube
+                                        channels in one RSS reader.
                                     </li>{" "}
-                                    <li>You choose what gets through.</li>
+                                    <li>Filter out posts by keyword.</li>
                                 </ul>
                             )}
                             <div className="rain-actions">
@@ -712,11 +708,12 @@ export default function RainEdition({
                     <canvas className="rain-grain" />
                 </div>
                 <p className="sr-only">
-                    A reader shelters from a shower of ads and alerts. Open her
-                    newspaper and use J and K to read. Pull the cord to change
-                    the sky. Play the umbrella with keys 1 to 7. Press P for the
-                    poster, B for a boat, Z for the pocket edition and Escape to
-                    return.
+                    A reader shelters from a shower of ads and alerts. Press J
+                    to open the newspaper or turn to the next page. Press K to
+                    go back and Escape to close the paper. Pull the cord to
+                    switch between day and night. Play the umbrella with keys 1
+                    to 7. Press P for the poster, B for a boat or Z for the
+                    printable pocket edition.
                 </p>
                 <div className="sr-only" role="status">
                     {finished
