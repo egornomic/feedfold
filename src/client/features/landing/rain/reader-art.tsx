@@ -1,6 +1,6 @@
 import { preload } from "react-dom";
+import small from "/legal/reader-320.webp?url";
 import full from "./reader.webp";
-import small from "./reader-320.webp";
 import medium from "./reader-512.webp";
 import large from "./reader-704.webp";
 

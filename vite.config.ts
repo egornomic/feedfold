@@ -124,19 +124,21 @@ function katexFonts(): Plugin {
 
 const coreFont = "ibm-plex-sans-latin-wght-normal-core.woff2";
 
-// Give Vite the source file so the preload, stylesheet and offline cache
-// share one fingerprinted URL. Static legal pages keep the public URL.
-function bundleCoreFont(): Plugin {
-    const resolveFont = (source: string) =>
-        source.replace(`/legal/${coreFont}`, `/public/legal/${coreFont}`);
+// Bundle the shared font and illustration for offline use in the app.
+// Static legal pages use their public URLs.
+function bundleSharedAssets(): Plugin {
+    const resolveAsset = (source: string) =>
+        source
+            .replace(`/legal/${coreFont}`, `/public/legal/${coreFont}`)
+            .replace("/legal/reader-320.webp", "/public/legal/reader-320.webp");
     return {
-        name: "feedfold-core-font",
+        name: "feedfold-shared-assets",
         apply: "build",
         enforce: "pre",
-        transformIndexHtml: { order: "pre", handler: resolveFont },
+        transformIndexHtml: { order: "pre", handler: resolveAsset },
         transform: {
-            filter: { id: /\/fonts\/plex\.css$/ },
-            handler: resolveFont,
+            filter: { id: /\/(fonts\/plex\.css|rain\/reader-art\.tsx)$/ },
+            handler: resolveAsset,
         },
     };
 }
@@ -328,7 +330,7 @@ export default defineConfig(({ command, mode }) => ({
         },
         katexFonts(),
         react(),
-        mode !== "desktop" && bundleCoreFont(),
+        mode !== "desktop" && bundleSharedAssets(),
         mode !== "desktop" && readerPwa(),
         socialMetadataPlugin(),
     ],

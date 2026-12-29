@@ -21,7 +21,11 @@ import {
     articleSwipeIntent,
     articleSwipeOffset,
 } from "../../reader/interaction/article-swipe";
-import { MotionControl, onDemoClick, useEntryMotion } from "../entry-motion";
+import {
+    MotionControl,
+    onEntryLinkClick,
+    useEntryMotion,
+} from "../entry-motion";
 import type { Geometry } from "./drawing";
 import {
     cover,
@@ -337,7 +341,7 @@ function Newspaper({
             </div>
             <footer>
                 {href ? (
-                    <a href={href} onClick={onDemoClick}>
+                    <a href={href} onClick={onEntryLinkClick}>
                         Open demo ↗
                     </a>
                 ) : (
@@ -610,7 +614,10 @@ export default function RainEdition({
                             )}
                             <div className="rain-actions">
                                 {demoUrl && !finished && (
-                                    <a href={demoUrl} onClick={onDemoClick}>
+                                    <a
+                                        href={demoUrl}
+                                        onClick={onEntryLinkClick}
+                                    >
                                         Try the demo
                                         <ArrowRight aria-hidden="true" />
                                     </a>

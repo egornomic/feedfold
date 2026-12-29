@@ -288,10 +288,15 @@
         background: var(--bg);
         pointer-events: none;
     }
-    ::view-transition-group(root) {
+    :root:has(.entry)::view-transition {
+        background: #f8f2df;
+    }
+    ::view-transition-group(root),
+    ::view-transition-group(legal-masthead) {
         animation: none;
     }
-    ::view-transition-old(root) {
+    ::view-transition-old(root),
+    ::view-transition-old(legal-masthead) {
         animation: paper-out var(--duration-fast) var(--ease-out) both;
     }
     ::view-transition-new(root) {

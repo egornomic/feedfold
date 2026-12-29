@@ -20,23 +20,27 @@ function canAnimateEntry() {
     );
 }
 
-// The demo opens a separate document. Remember the activation, since moving
+// Entry links open a separate document. Remember the activation, since moving
 // the pointer while the response is pending can change the input modality.
-let demoDestination: string | undefined;
+let entryDestination: string | undefined;
 
-export function onDemoClick({ currentTarget }: MouseEvent<HTMLAnchorElement>) {
-    demoDestination = canAnimateEntry() ? currentTarget.href : undefined;
+export function onEntryLinkClick({
+    currentTarget,
+    detail,
+}: MouseEvent<HTMLAnchorElement>) {
+    entryDestination =
+        detail > 0 && canAnimateEntry() ? currentTarget.href : undefined;
 }
 
 export function onPageSwap({ activation, viewTransition }: PageSwapEvent) {
     if (
-        !demoDestination ||
-        activation?.entry.url !== demoDestination ||
+        !entryDestination ||
+        activation?.entry.url !== entryDestination ||
         !canAnimateEntry()
     ) {
         viewTransition?.skipTransition();
     }
-    demoDestination = undefined;
+    entryDestination = undefined;
 }
 
 export async function enterReader(open: () => void, keyboard = false) {
