@@ -13,31 +13,43 @@
     overflow: auto;
 }
 .pocket-proof::backdrop {
-    background: #091311db;
+    background: transparent;
 }
 @media screen {
+    .rain-scene::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: #091311db;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .homepage:has(> .pocket-proof[open]) > .rain-scene::after {
+        opacity: 1;
+    }
+    .pocket-proof[data-exiting] {
+        display: block;
+        opacity: 0;
+        pointer-events: none;
+        transform: var(--proof-start, none);
+    }
+    :root:not([data-input-modality="keyboard"]) .rain-scene::after {
+        transition: opacity var(--duration-fast) var(--ease-out);
+    }
+    :root:not([data-input-modality="keyboard"])
+        .homepage:has(> .pocket-proof[open])
+        > .rain-scene::after {
+        transition-duration: 220ms;
+    }
     :root:not([data-input-modality="keyboard"]) .pocket-proof {
-        &,
-        &::backdrop {
-            transition-property: opacity, transform, display, overlay;
-            transition-duration: var(--duration-fast);
-            transition-timing-function: var(--ease-out);
-            transition-behavior: allow-discrete;
-        }
-        &[open],
-        &[open]::backdrop {
+        transition-property: opacity;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: var(--ease-out);
+        &[open] {
             transition-duration: 220ms;
             @starting-style {
                 opacity: 0;
             }
-        }
-        &:not([open]),
-        &:not([open])::backdrop {
-            pointer-events: none;
-            opacity: 0;
-        }
-        &:not([open]) {
-            transform: var(--proof-start, none);
         }
         @starting-style {
             &[open] {
@@ -48,6 +60,7 @@
     @media (prefers-reduced-motion: no-preference) {
         .homepage[data-paused="false"] .pocket-proof {
             --proof-start: scale(0.98);
+            transition-property: opacity, transform;
         }
     }
 }

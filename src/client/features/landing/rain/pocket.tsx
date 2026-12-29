@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { BrandLogo } from "../../../ui/brand";
+import { interactionMotionIsInstant } from "../../../ui/motion";
 import { type Edition, pocketPages, stories } from "./edition";
 import etchings from "./press.svg";
 import { ReaderArt } from "./reader-art";
@@ -19,6 +20,22 @@ function Etching({ name }: { name: EtchingName }) {
     );
 }
 
+function handleToggle(dialog: HTMLDialogElement) {
+    if (dialog.open) {
+        dialog.querySelector<HTMLButtonElement>("button")?.focus({
+            preventScroll: true,
+        });
+        return;
+    }
+    void Promise.allSettled(
+        dialog.getAnimations().map((animation) => animation.finished),
+    ).then(() => {
+        if (!dialog.open && !dialog.getAnimations().length) {
+            dialog.removeAttribute("data-exiting");
+        }
+    });
+}
+
 export function PocketEdition({
     dialog,
     edition,
@@ -35,7 +52,17 @@ export function PocketEdition({
             className="pocket-proof"
             aria-label="Your pocket edition"
             closedby="any"
-            onBeforeToggle={(event) => onOpenChange(event.newState === "open")}
+            onBeforeToggle={(event) => {
+                const open = event.newState === "open";
+                const element = event.currentTarget;
+                element.inert = !open;
+                element.toggleAttribute(
+                    "data-exiting",
+                    !open && !interactionMotionIsInstant(),
+                );
+                onOpenChange(open);
+            }}
+            onToggle={(event) => handleToggle(event.currentTarget)}
         >
             <div className="pocket-book">
                 {/* Imposition for one cut and three folds. Turn the top row upside down. */}
