@@ -122,6 +122,12 @@ export const interruptions = [
     "Before you go…",
     "Watch ad 1 of 2",
     "Agree and proceed",
+    "ragebait",
+    "slop",
+    "fomo",
+    "clickbait",
+    "engagement farming",
+    "shitposting",
 ];
 
 const pages = stories.map((_, index) => index);
