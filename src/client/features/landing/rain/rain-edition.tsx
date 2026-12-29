@@ -597,19 +597,22 @@ export default function RainEdition({
                                 <BrandIdentity />
                             </button>
                             <h1>
-                                {finished ? "That’s the" : "RSS with"}
+                                {finished ? "That’s the" : "Choose what"}
                                 <br />
-                                {finished && "last "}
-                                <em>{finished ? "page." : "scissors."}</em>
+                                {finished ? "last" : "reaches"}{" "}
+                                <em>{finished ? "page." : "you."}</em>
                             </h1>
                             {finished ? (
                                 <p>The rain has stopped. Thanks for reading.</p>
                             ) : (
                                 <ul aria-label="What feedfold does">
-                                    <li>Follow sites without feeds.</li>{" "}
                                     <li>
-                                        Filter out YouTube Shorts or just the
-                                        “Sponsored by” paragraph.
+                                        Follow just one writer at your local
+                                        paper.
+                                    </li>{" "}
+                                    <li>
+                                        Or a whole YouTube channel, minus the
+                                        Shorts.
                                     </li>
                                 </ul>
                             )}

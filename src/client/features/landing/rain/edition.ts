@@ -61,7 +61,7 @@ export const stories = [
     },
     {
         etching: "rss",
-        feature: "Follow a page without RSS",
+        feature: "Follow part of a website",
         text: "Select a list of links on a public page, like a studio’s class schedule. Feedfold checks the list for new links.",
         demoPath: "feeds/add?type=rss",
     },

@@ -57,7 +57,7 @@ function legalPages(server: ViteDevServer | PreviewServer): void {
 function socialMetadataPlugin(): Plugin {
     const description = demoMode
         ? demoDescription
-        : "Feedfold is an RSS reader that lets you follow sites without feeds. Set rules to hide YouTube Shorts or just the sponsor paragraph in a newsletter.";
+        : "Read articles and watch videos in one feed. Follow a single columnist from your newspaper or a whole YouTube channel without the Shorts.";
     return {
         name: "feedfold-social-metadata",
         transformIndexHtml(html) {
