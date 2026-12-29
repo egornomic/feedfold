@@ -336,9 +336,8 @@
     gap: 3px;
 }
 .rain-marks span {
-    height: 2px;
+    border-top: 2px solid var(--accent);
     flex: 1;
-    background: var(--accent);
     opacity: 0;
 }
 .rain-marks .read {
