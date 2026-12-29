@@ -129,6 +129,14 @@ export function collapseWhileExiting(element: HTMLElement, duration: number) {
     );
 }
 
+export function cssTimeMilliseconds(
+    styles: CSSStyleDeclaration,
+    token: string,
+) {
+    const value = styles.getPropertyValue(token).trim();
+    return Number.parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
+}
+
 // Share the CSS timing tokens with coordinated React transitions.
 export function surfaceTransition(reduced: boolean, exiting = false) {
     const styles = window.getComputedStyle(document.documentElement);
@@ -140,7 +148,7 @@ export function surfaceTransition(reduced: boolean, exiting = false) {
     return {
         duration: interactionMotionIsInstant()
             ? 0
-            : (Number.parseFloat(styles.getPropertyValue(token)) || 0) / 1000,
+            : (cssTimeMilliseconds(styles, token) || 0) / 1000,
         ease: [0.23, 1, 0.32, 1] as const,
     };
 }

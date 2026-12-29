@@ -12,6 +12,7 @@ import { appUrl } from "../../../api/api-contract";
 import { BrandIdentity } from "../../../ui/brand";
 import { LegalLinks } from "../../../ui/legal-links";
 import {
+    cssTimeMilliseconds,
     interactionMotionIsInstant,
     useMotionPresence,
 } from "../../../ui/motion";
@@ -113,17 +114,15 @@ function changeStory(
     const forward = (from + 1) % stories.length === to;
     const distance = paused || reducedMotion.matches ? 0 : forward ? 8 : -8;
     const styles = getComputedStyle(sheet);
-    const time = (token: string) =>
-        Number.parseFloat(styles.getPropertyValue(token));
     const timing = (token: string) => ({
-        duration: time(token),
+        duration: cssTimeMilliseconds(styles, token),
         easing: styles.getPropertyValue("--ease-out"),
     });
     const shift = (px: number) => `translateX(${px}px)`;
     return [
         incoming.animate([{ opacity: 0, transform: shift(distance) }, {}], {
             ...timing("--duration-surface"),
-            delay: time("--duration-ink-gap"),
+            delay: cssTimeMilliseconds(styles, "--duration-ink-gap"),
             fill: "backwards",
         }),
         outgoing.animate(

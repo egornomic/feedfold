@@ -1,4 +1,7 @@
-import { interactionMotionIsInstant } from "../../../ui/motion";
+import {
+    cssTimeMilliseconds,
+    interactionMotionIsInstant,
+} from "../../../ui/motion";
 import type { Birds } from "./birds";
 import type { Umbrella } from "./canopy";
 import { clamp, type Drawing, type Geometry, type Point } from "./drawing";
@@ -129,8 +132,9 @@ export function listenToGestures(
                 ribbon.animate(
                     [{ clipPath: start }, { clipPath: styles.clipPath }],
                     {
-                        duration: Number.parseFloat(
-                            styles.getPropertyValue("--duration-surface"),
+                        duration: cssTimeMilliseconds(
+                            styles,
+                            "--duration-surface",
                         ),
                         easing: styles.getPropertyValue("--ease-out"),
                     },
