@@ -211,8 +211,12 @@ a:active {
     color: var(--accent);
 }
 
+:root[data-instant] {
+    view-transition-name: legal-instant;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-    header {
+    :root:not([data-instant]) header {
         view-transition-name: legal-masthead;
     }
 

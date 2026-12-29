@@ -172,7 +172,7 @@ function Session() {
         [opening],
     );
     if (session.isPending) {
-        return <SessionLoading />;
+        return <SessionLoading checkingSession />;
     }
     if (session.error) {
         return (

@@ -288,6 +288,31 @@
         var(--entry-fade-delay, 0ms);
 }
 
+/* Keyboard, history, and reduced-motion returns keep a single still image
+   of the legal page. The new root has no matching old root in that case. */
+::view-transition-group(legal-instant),
+::view-transition-old(legal-instant),
+::view-transition-group(root),
+::view-transition-new(root):only-child {
+    animation: none;
+}
+
+/* Hold the outgoing page through startup, the session check and cover loading. */
+:root:active-view-transition:has(
+    #root > .startup-page[role="status"],
+    .entry-page[data-stage="cover"] .entry-account,
+    .session-loading[data-pending]
+) {
+    &::view-transition-old(root),
+    &::view-transition-old(legal-masthead),
+    &::view-transition-new(root) {
+        animation-play-state: paused;
+    }
+    &::view-transition-new(root):only-child {
+        animation: reader-in var(--duration-surface) paused both;
+    }
+}
+
 @media (prefers-reduced-motion: no-preference) {
     /* Halfway through the paper fade the old ink is almost transparent. */
     ::view-transition {
@@ -297,7 +322,6 @@
     :root:has(.entry)::view-transition {
         background: #f8f2df;
     }
-    ::view-transition-group(root),
     ::view-transition-group(legal-masthead) {
         animation: none;
     }
@@ -308,22 +332,6 @@
     ::view-transition-new(root) {
         animation: reader-in var(--duration-surface) var(--ease-out)
             calc(var(--duration-fast) / 2) both;
-    }
-    /* Before React mounts, let the HTML status through if the script is slow. */
-    :root:active-view-transition:has(#root > .startup-page[role="status"]) {
-        &::view-transition-old(root) {
-            animation: none;
-        }
-        &::view-transition-new(root) {
-            animation: opening-status 300ms step-end;
-        }
-    }
-    /* Crossfade to the reader, or to the loading logo on a slow connection. */
-    :root:active-view-transition:has(.session-loading[data-pending]) {
-        &::view-transition-old(root),
-        &::view-transition-new(root) {
-            animation-play-state: paused;
-        }
     }
 
     .entry[data-paused="false"] {
@@ -353,12 +361,6 @@
         .onboarding-count svg {
             transition: transform var(--duration-fast) var(--ease-in-out);
         }
-    }
-}
-
-@keyframes opening-status {
-    from {
-        opacity: 0;
     }
 }
 

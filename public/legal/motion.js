@@ -7,10 +7,24 @@ window.addEventListener("click", (event) => {
 });
 
 window.addEventListener("pageswap", ({ activation, viewTransition }) => {
-    if (!destination || activation?.entry.url !== destination) {
-        viewTransition?.skipTransition();
-    }
+    const next = activation?.entry.url;
+    const animate =
+        next &&
+        next === destination &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches;
     destination = undefined;
+    if (!viewTransition || animate) {
+        return;
+    }
+    if (next !== document.querySelector("header .brand").href) {
+        viewTransition.skipTransition();
+        return;
+    }
+    // Keep one still snapshot for keyboard, history, and reduced-motion returns.
+    document.documentElement.dataset.instant = "";
+    viewTransition.finished.then(() => {
+        delete document.documentElement.dataset.instant;
+    });
 });
 
 function interruptTransition() {

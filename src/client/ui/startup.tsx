@@ -3,8 +3,13 @@ import { BrandIdentity, BrandLogo } from "./brand";
 import { useDelayedPending } from "./loading";
 import "./startup.css";
 
-export function SessionLoading() {
-    const showProgress = useDelayedPending(true, "session");
+export function SessionLoading({
+    checkingSession = false,
+}: {
+    checkingSession?: boolean;
+}) {
+    // A cached page must check the session before it knows which screen to show.
+    const showProgress = useDelayedPending(!checkingSession, "session");
     return (
         <main className="startup-page" aria-busy="true">
             <div
