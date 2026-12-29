@@ -1,5 +1,6 @@
 .entry {
     --duration-ink-gap: 40ms;
+    --duration-ink-exit: 100ms;
     --accent: #1748bf;
     --text: #131f1d;
     --muted: #354947;
@@ -184,7 +185,7 @@
     }
 
     .homepage[inert] :is(.rain-cover > :not(.rain-brand), .rain-foot) {
-        transition-duration: var(--duration-fast);
+        transition-duration: var(--duration-ink-exit);
     }
 
     .entry-account
@@ -241,6 +242,7 @@
 
 .entry[data-paused="true"] {
     --duration-ink-gap: 0ms;
+    --duration-ink-exit: 0ms;
 }
 
 .entry[data-paused="true"] .entry-account {
@@ -256,6 +258,7 @@
 @media (prefers-reduced-motion: reduce) {
     .entry {
         --duration-ink-gap: 0ms;
+        --duration-ink-exit: 0ms;
     }
 }
 

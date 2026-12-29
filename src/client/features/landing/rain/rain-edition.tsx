@@ -113,20 +113,17 @@ function changeStory(
     const forward = (from + 1) % stories.length === to;
     const distance = paused || reducedMotion.matches ? 0 : forward ? 8 : -8;
     const styles = getComputedStyle(sheet);
+    const time = (token: string) =>
+        Number.parseFloat(styles.getPropertyValue(token));
     const timing = (token: string) => ({
-        duration: Number.parseFloat(styles.getPropertyValue(token)),
+        duration: time(token),
         easing: styles.getPropertyValue("--ease-out"),
     });
     const shift = (px: number) => `translateX(${px}px)`;
     return [
         incoming.animate([{ opacity: 0, transform: shift(distance) }, {}], {
             ...timing("--duration-surface"),
-            delay:
-                paused || reducedMotion.matches
-                    ? 0
-                    : Number.parseFloat(
-                          styles.getPropertyValue("--duration-ink-gap"),
-                      ),
+            delay: time("--duration-ink-gap"),
             fill: "backwards",
         }),
         outgoing.animate(
@@ -135,7 +132,7 @@ function changeStory(
                 opacity: [1, 0],
                 transform: [shift(x), shift(x - distance)],
             },
-            timing("--duration-fast"),
+            timing("--duration-ink-exit"),
         ),
     ];
 }

@@ -632,22 +632,14 @@
         transition: opacity var(--duration-surface) var(--ease-out);
     }
     > [inert] {
-        transition-duration: var(--duration-fast);
+        transition-duration: var(--duration-ink-exit);
     }
     /* No entrance on first load. The plane carries its own print. */
-    @starting-style {
-        &:has(> [inert]) > :not([inert]) {
+    &:has(> [inert]) > :not([inert]) {
+        transition-delay: var(--duration-ink-gap);
+        @starting-style {
             opacity: 0;
         }
-    }
-}
-@media (prefers-reduced-motion: no-preference) {
-    :root:not([data-input-modality="keyboard"])
-        .homepage[data-paused="false"]
-        .rain-scene:not(:has(> .rain-flight))
-        .rain-copy:has(> [inert])
-        > :not([inert]) {
-        transition-delay: var(--duration-ink-gap);
     }
 }
 @media (forced-colors: active) {
