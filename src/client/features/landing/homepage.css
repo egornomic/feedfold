@@ -1,3 +1,8 @@
+@property --poster-edge {
+    syntax: "*";
+    inherits: false;
+}
+
 .homepage {
     height: 100%;
     font-weight: 450;
@@ -79,6 +84,10 @@
     padding: 0.4em 0.8em;
     font-weight: 580;
     outline: 2px solid var(--accent);
+}
+.rain-scene:not([data-covered]) .rain-back:focus-visible::after {
+    top: calc(100% + var(--space-8));
+    bottom: auto;
 }
 .rain-cord {
     height: 76px;

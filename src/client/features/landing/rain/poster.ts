@@ -76,6 +76,8 @@ export class Poster {
     private surface: Waterline | null = null;
     private readonly opening: Path2D;
     private readonly beam: CanvasGradient;
+    private readonly clips: NodeListOf<HTMLElement>;
+    private instant = false;
     active = false;
     position = 0;
     edge = 0;
@@ -92,6 +94,7 @@ export class Poster {
         const { x, R, rim, floor, s, h } = g;
         this.horizon = floor;
         this.wetArea = rainMask(g);
+        this.clips = root.querySelectorAll(".rain-copy, .rain-foot");
         root.style.setProperty("--horizon", `${floor}px`);
         this.move(0);
         const opening = shelter(g);
@@ -133,12 +136,19 @@ export class Poster {
     }
     set(active: boolean, instant: boolean) {
         this.active = active;
+        this.instant = instant;
         if (active) {
             const src = this.g.w / this.g.h <= 2 / 3 ? tallSky : wideSky;
             void this.sea.load(src);
             this.prepare();
+            if (!this.plate) {
+                return;
+            }
         }
-        if (instant || (!active && !this.plate)) {
+        if (
+            (instant || (!active && !this.plate)) &&
+            this.position !== Number(active)
+        ) {
             this.move(Number(active));
         } else if (!active && this.position === 1) {
             // Make keyboard focus available as soon as the paper starts to unroll.
@@ -149,8 +159,8 @@ export class Poster {
     prepare() {
         if (this.active && !this.plate && this.sea.image) {
             this.plate = this.expose(this.sea.image);
-            if (this.position === 1) {
-                this.sky.drawImage(this.plate, 0, 0, this.g.w, this.g.h);
+            if (this.instant) {
+                this.move(1);
             }
         }
     }
@@ -161,10 +171,12 @@ export class Poster {
         this.position = position;
         this.edge = lerp(g.rim - g.depth * 0.24, g.h, easeInOut(position));
         // The same edge clips the print and its hit targets until the poster covers both.
-        root.style.setProperty(
-            "--poster-edge",
-            position ? `${this.edge + 5}px` : "",
-        );
+        for (const clip of this.clips) {
+            clip.style.setProperty(
+                "--poster-edge",
+                position ? `${this.edge + 5}px` : "",
+            );
+        }
         root.toggleAttribute("data-covered", position === 1);
         // Keep the fully opened print on the static background layer.
         if (wasFull && position < 1) {

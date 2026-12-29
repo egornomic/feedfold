@@ -37,7 +37,7 @@ beforeEach(async () => {
   };
 });
 
-async function previewStory() {
+async function previewStory(exclude?: (typeof stories)[number]) {
   const rain = document.querySelector<HTMLCanvasElement>(".rain-art");
   const ribbon = document.querySelector<HTMLElement>(".rain-ribbon");
   assert(rain && ribbon);
@@ -50,6 +50,7 @@ async function previewStory() {
       if (ribbon.hidden) continue;
       const caught = stories.find((story) => story.feature === ribbon.textContent);
       assert(caught, "The feature on the ribbon should identify a story in the edition");
+      if (caught === exclude) continue;
       return { rain, ribbon, position: { x, y }, caught };
     }
   }
@@ -75,6 +76,28 @@ it("opens the caught story and keeps it first in print", async () => {
   await expect.element(print).toBeVisible();
   expect(printedPage(2)).toContain(caught.feature);
   expect(printedPage(2)).toContain(caught.text);
+});
+
+it("finishes a catch before showing its pocket edition and holds the rain while it is open", async () => {
+  const { rain, position, caught } = await previewStory(stories[0]);
+  await userEvent.click(rain, { position });
+  expect(document.querySelector(".rain-flight")).not.toBeNull();
+  await userEvent.keyboard("z");
+  await expect.element(print).toBeVisible();
+  expect(printedPage(2)).toContain(caught.feature);
+  expect(document.querySelector(".rain-flight")).toBeNull();
+  const paused = rain.toDataURL();
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    ),
+  );
+  expect(rain.toDataURL() === paused).toBe(true);
+  expect(printedPage(2)).toContain(caught.feature);
+  await button("← Back to the rain").click();
+  await expect.element(heading).toHaveTextContent(caught.feature);
+  await expect.element(button("Pause motion")).toBeVisible();
+  await expect.poll(() => rain.toDataURL() !== paused).toBe(true);
 });
 
 it("lets a visible cover control cancel a catch and perform its action", async () => {

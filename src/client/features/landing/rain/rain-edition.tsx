@@ -364,7 +364,7 @@ export default function RainEdition({
         night,
         sound,
         notes: notes && !blocked,
-        paused,
+        paused: paused || proofOpen,
         poster: poster && !blocked,
         blocked: blocked || pending || proofOpen,
     };
