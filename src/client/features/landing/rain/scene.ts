@@ -277,6 +277,8 @@ export function mountScene(
                 instant || restart
                     ? null
                     : reveal(g, umbrella.cordTip, sky, art);
+            // Cover the new sky before the browser can paint between scene ticks.
+            change?.(c, 0);
             poster.background(state.night, finished);
             if (prev.night && !state.night) {
                 rain.uncoverPapers();

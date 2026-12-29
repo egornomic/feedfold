@@ -1,7 +1,6 @@
 import { ArrowLeft, ArrowRight, AudioLines, BookOpen, X } from "lucide-react";
 import {
     type ReactNode,
-    type Ref,
     useCallback,
     useEffectEvent,
     useLayoutEffect,
@@ -139,12 +138,12 @@ function changeStory(
 function Newspaper({
     edition,
     paused,
-    ref,
+    reading,
     turn,
 }: {
     edition: Edition;
     paused: boolean;
-    ref: Ref<HTMLElement>;
+    reading: boolean;
     turn: (action: PageAction) => void;
 }) {
     const sheet = useRef<HTMLDivElement>(null);
@@ -163,6 +162,15 @@ function Newspaper({
     }, []);
     const previous = useRef(index);
     useLayoutEffect(() => {
+        // Fade the paper from the visible frame, even halfway through a turn.
+        if (!reading) {
+            for (const animation of pageMotion.current) {
+                if (animation.playState === "running") {
+                    animation.pause();
+                }
+            }
+            return;
+        }
         const from = previous.current;
         previous.current = index;
         const body = sheet.current;
@@ -170,7 +178,7 @@ function Newspaper({
         if (body) {
             pageMotion.current = changeStory(body, from, index, paused) ?? [];
         }
-    }, [index, paused, resetSwipe]);
+    }, [index, paused, reading, resetSwipe]);
     useLayoutEffect(() => {
         function finishOnKeyboard() {
             if (interactionMotionIsInstant()) {
@@ -195,7 +203,7 @@ function Newspaper({
     return (
         <article
             aria-label="The Rain Edition"
-            ref={ref}
+            ref={reading ? focusOnKeyboard : null}
             tabIndex={-1}
             className="rain-issue"
             onPointerDown={(e) => {
@@ -625,8 +633,8 @@ export default function RainEdition({
                         >
                             <Newspaper
                                 edition={reading ? edition : closing}
-                                paused={paused || !reading}
-                                ref={reading ? focusOnKeyboard : null}
+                                paused={paused}
+                                reading={reading}
                                 turn={turn}
                             />
                         </div>
