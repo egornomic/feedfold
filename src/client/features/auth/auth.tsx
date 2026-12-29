@@ -34,7 +34,11 @@ export function LoginForm({
     joining: boolean;
     config: ApiOutput<"authConfig"> | undefined;
     initialError: string | null;
-    onAuthenticated: (user: SessionUser, registered: boolean) => Promise<void>;
+    onAuthenticated: (
+        user: SessionUser,
+        registered: boolean,
+        keyboard: boolean,
+    ) => Promise<void>;
     close: () => void;
     switchMode: () => void;
 }) {
@@ -81,8 +85,12 @@ export function LoginForm({
             });
             return api.passkeyLogin(ceremonyId, response);
         },
-        onMutate: () => setError(null),
-        onSuccess: (user) => onAuthenticated(user, registering),
+        onMutate() {
+            setError(null);
+            return { keyboard: interactionMotionIsInstant() };
+        },
+        onSuccess: (user, _method, { keyboard }) =>
+            onAuthenticated(user, registering, keyboard),
         onError(caught, method) {
             if (
                 method === "passkey" &&

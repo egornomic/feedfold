@@ -4,6 +4,7 @@ import {
     lazy,
     Suspense,
     useCallback,
+    useDeferredValue,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -228,7 +229,10 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         }
     }, [route.route, setNavOpen]);
 
-    const loading = !bootstrap;
+    // Keep the loading screen mounted if the first route still needs a lazy
+    // screen or the article filter parser. Later navigation has its own transition.
+    const ready = useDeferredValue(!!bootstrap, false);
+    const loading = !bootstrap || !ready;
     const [focusQueue, setFocusQueue] = useState(false);
     useLayoutEffect(() => {
         if (focusQueue && !route.pending && !loading) {

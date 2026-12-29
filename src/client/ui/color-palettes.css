@@ -1,3 +1,8 @@
+:root {
+    --moss-light-accent: #24633f;
+    --moss-dark-accent: #a5dbb4;
+}
+
 /* Each preview and the reader use the same five roles, in light/dark pairs. */
 :root,
 [data-palette="moss"] {
@@ -5,7 +10,7 @@
     --surface: light-dark(#f0f3ed, #191c1a);
     --text: light-dark(#19231c, #f3f5ef);
     --muted: light-dark(#536256, #acb5ae);
-    --accent: light-dark(#24633f, #a5dbb4);
+    --accent: light-dark(var(--moss-light-accent), var(--moss-dark-accent));
 }
 
 [data-palette="sand"] {

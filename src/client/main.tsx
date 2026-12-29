@@ -1,9 +1,10 @@
-import { lazy, StrictMode, Suspense } from "react";
+import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import "./fonts/plex.css";
 import { assert } from "../shared/assert";
 import { App, startSession } from "./app/app";
 import { ApplicationBoundary } from "./app/application-boundary";
+import { onPageSwap } from "./features/landing/entry-motion";
 import { isDesktopApp } from "./platform/desktop";
 import "./styles/base.css";
 import "./ui/overlays.css";
@@ -41,11 +42,7 @@ if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
 const root = document.getElementById("root");
 assert(root, "The feedfold root element is missing.");
 const StressApp = import.meta.env.DEV
-    ? lazy(() =>
-          import("../demo/stress-app").then(({ StressApp }) => ({
-              default: StressApp,
-          })),
-      )
+    ? (await import("../demo/stress-app")).StressApp
     : null;
 const application = StressApp ? (
     <StressApp />
@@ -56,20 +53,16 @@ const application = StressApp ? (
 const POINTER_MOVE_THRESHOLD = 4;
 let lastMousePosition: { x: number; y: number } | null = null;
 
-window.addEventListener(
-    "keydown",
-    () => {
-        document.documentElement.dataset.inputModality = "keyboard";
-    },
-    { capture: true },
-);
-window.addEventListener(
-    "pointerdown",
-    () => {
-        document.documentElement.dataset.inputModality = "pointer";
-    },
-    { capture: true },
-);
+function onInput(event: KeyboardEvent | PointerEvent) {
+    // Show the live controls as soon as the reader receives input.
+    document.activeViewTransition?.skipTransition();
+    document.documentElement.dataset.inputModality =
+        event.type === "keydown" ? "keyboard" : "pointer";
+}
+
+window.addEventListener("pageswap", onPageSwap);
+window.addEventListener("keydown", onInput, { capture: true });
+window.addEventListener("pointerdown", onInput, { capture: true });
 window.addEventListener(
     "pointermove",
     (event) => {

@@ -205,7 +205,7 @@
     text-wrap: nowrap;
 }
 .rain-copy em {
-    color: var(--accent);
+    color: var(--edition-blue);
 }
 .rain-cover :is(ul, p) {
     padding: 0;
@@ -396,7 +396,7 @@
 
 .rain-ribbon {
     transform-origin: 5px 50%;
-    background: var(--accent);
+    background: var(--edition-blue);
     color: #fff7e2;
     font: normal clamp(15px, 1.32vw, 23px) / 1.16 var(--font-reading);
     text-align: center;

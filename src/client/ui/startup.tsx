@@ -1,12 +1,15 @@
 import { RefreshCw } from "lucide-react";
 import { BrandIdentity, BrandLogo } from "./brand";
+import { useDelayedPending } from "./loading";
 import "./startup.css";
 
 export function SessionLoading() {
+    const showProgress = useDelayedPending(true, "session");
     return (
         <main className="startup-page" aria-busy="true">
             <div
                 className="session-loading"
+                data-pending={!showProgress || undefined}
                 role="status"
                 aria-label="Opening feedfold"
             >

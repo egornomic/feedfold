@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import type { SessionUser } from "../../shared/types";
 import { AUTH_REQUIRED_EVENT, appUrl, errorMessage } from "../api/api";
 import { authConfigQuery } from "../api/query";
+import { enterReader } from "../features/landing/entry-motion";
 import { Homepage } from "../features/landing/homepage";
 import {
     finishOnboarding,
@@ -122,11 +123,15 @@ export function Entry({
         setScreen(joining ? "join" : "login");
     }
 
-    async function enter(user: SessionUser, registered: boolean) {
+    async function enter(
+        user: SessionUser,
+        registered: boolean,
+        keyboard: boolean,
+    ) {
         if (registered) {
             saveOnboardingSource(user.id, "rss");
         } else if (!onboardingSource(user.id)) {
-            onAuthenticated(user);
+            await enterReader(() => onAuthenticated(user), keyboard);
             return;
         }
         // Keep the submitted form in place until the first setup screen is ready.
@@ -157,9 +162,11 @@ export function Entry({
                     user={setupUser}
                     youtubeResult={youtubeResult}
                     onFinish={() => {
-                        finishOnboarding(setupUser.id);
-                        window.history.replaceState(null, "", appUrl("/"));
-                        onAuthenticated(setupUser);
+                        void enterReader(() => {
+                            finishOnboarding(setupUser.id);
+                            window.history.replaceState(null, "", appUrl("/"));
+                            onAuthenticated(setupUser);
+                        });
                     }}
                 />
             ) : authenticating && LoginForm && !config.isPending ? (

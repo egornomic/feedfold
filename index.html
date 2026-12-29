@@ -8,6 +8,13 @@
                 interactive-widget=resizes-content"
         />
         <meta name="theme-color" content="#0e0f0e" />
+        <style>
+            @media (prefers-reduced-motion: no-preference) {
+                @view-transition {
+                    navigation: auto;
+                }
+            }
+        </style>
         <link
             rel="preload"
             href="/legal/ibm-plex-sans-latin-wght-normal-core.woff2"
@@ -24,11 +31,11 @@
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
         <link rel="preconnect" href="https://i.ytimg.com" />
         <title>feedfold</title>
+        <script type="module" blocking="render" src="/src/client/main.tsx"></script>
     </head>
     <body>
         <div id="root">
             <div class="startup-page" role="status">Opening feedfold…</div>
         </div>
-        <script type="module" src="/src/client/main.tsx"></script>
     </body>
 </html>

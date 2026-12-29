@@ -1,7 +1,8 @@
 .entry {
     --duration-ink-gap: 0ms;
     --duration-ink-exit: 0ms;
-    --accent: #1748bf;
+    --accent: var(--moss-light-accent);
+    --edition-blue: #1748bf;
     --text: #131f1d;
     --muted: #354947;
     --bg: #f8f2df;
@@ -141,7 +142,6 @@
 .entry-page .brand-logo {
     width: 1.03em;
     height: 1.03em;
-    color: inherit;
 }
 
 .entry-account h1 {
@@ -199,7 +199,7 @@
     position: absolute;
     bottom: 0;
     right: 0;
-    border-left: 0.9em solid #96aff1;
+    border-left: 0.9em solid var(--moss-dark-accent);
     border-bottom: 0.9em solid var(--bg);
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-out);
@@ -226,7 +226,6 @@
 
     .entry .rain-actions > :first-child:hover,
     .entry-account .primary-button:hover:not(:disabled) {
-        background: var(--accent);
         color: var(--bg);
         opacity: 1;
     }
@@ -284,6 +283,38 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    /* Halfway through the paper fade the old ink is almost transparent. */
+    ::view-transition {
+        background: var(--bg);
+        pointer-events: none;
+    }
+    ::view-transition-group(root) {
+        animation: none;
+    }
+    ::view-transition-old(root) {
+        animation: paper-out var(--duration-fast) var(--ease-out) both;
+    }
+    ::view-transition-new(root) {
+        animation: reader-in var(--duration-surface) var(--ease-out)
+            calc(var(--duration-fast) / 2) both;
+    }
+    /* Before React mounts, let the HTML status through if the script is slow. */
+    :root:active-view-transition:has(#root > .startup-page[role="status"]) {
+        &::view-transition-old(root) {
+            animation: none;
+        }
+        &::view-transition-new(root) {
+            animation: opening-status 300ms step-end;
+        }
+    }
+    /* Crossfade to the reader, or to the loading logo on a slow connection. */
+    :root:active-view-transition:has(.session-loading[data-pending]) {
+        &::view-transition-old(root),
+        &::view-transition-new(root) {
+            animation-play-state: paused;
+        }
+    }
+
     .entry[data-paused="false"] {
         --duration-ink-gap: 40ms;
         --duration-ink-exit: 100ms;
@@ -311,6 +342,25 @@
         .onboarding-count svg {
             transition: transform var(--duration-fast) var(--ease-in-out);
         }
+    }
+}
+
+@keyframes opening-status {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes paper-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes reader-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--space-4));
     }
 }
 

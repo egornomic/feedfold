@@ -1,13 +1,53 @@
 import { Pause, Play } from "lucide-react";
 import {
     createContext,
+    type MouseEvent,
     useCallback,
     useContext,
     useLayoutEffect,
     useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { assert } from "../../../shared/assert";
 import { BrandIdentity } from "../../ui/brand";
+import { interactionMotionIsInstant } from "../../ui/motion";
+
+function canAnimateEntry() {
+    return (
+        !interactionMotionIsInstant() &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+        !!document.querySelector('.entry[data-paused="false"]')
+    );
+}
+
+// The demo opens a separate document. Remember the activation, since moving
+// the pointer while the response is pending can change the input modality.
+let demoDestination: string | undefined;
+
+export function onDemoClick({ currentTarget }: MouseEvent<HTMLAnchorElement>) {
+    demoDestination = canAnimateEntry() ? currentTarget.href : undefined;
+}
+
+export function onPageSwap({ activation, viewTransition }: PageSwapEvent) {
+    if (
+        !demoDestination ||
+        activation?.entry.url !== demoDestination ||
+        !canAnimateEntry()
+    ) {
+        viewTransition?.skipTransition();
+    }
+    demoDestination = undefined;
+}
+
+export async function enterReader(open: () => void, keyboard = false) {
+    if (keyboard || !canAnimateEntry() || !document.startViewTransition) {
+        open();
+        return;
+    }
+    // Commit the session in the snapshot callback. Data loads independently.
+    await document.startViewTransition(() => flushSync(open))
+        .updateCallbackDone;
+}
 
 export function useEntryMotionState() {
     const [motion, setMotion] = useState<"playing" | "system" | "paused">(() =>
