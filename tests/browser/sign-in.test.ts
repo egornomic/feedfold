@@ -1,4 +1,4 @@
-import type { Page } from "playwright-core";
+import type { Page, Route } from "playwright-core";
 import { expect, it } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
@@ -50,6 +50,32 @@ it.each(["pointer", "keyboard"])(
     }
   },
 );
+
+it("keeps reading while the poster loads and returns to the same article", async () => {
+  const visitor = await browser.newContext({ baseURL: origin, reducedMotion: "no-preference" });
+  try {
+    const page = await visitor.newPage();
+    page.setDefaultTimeout(3000);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open the reader’s blue newspaper" }).waitFor();
+    await page.keyboard.press("j");
+    const article = page.getByRole("article");
+    const heading = article.getByRole("heading");
+    const title = await heading.textContent();
+    const image = Promise.withResolvers<Route>();
+    await page.route("**/blue*.webp*", (route) => image.resolve(route));
+    await page.keyboard.press("p");
+    const request = await image.promise;
+    expect(await article.isVisible()).toBe(true);
+    await request.continue();
+    await article.waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape");
+    await article.waitFor();
+    expect(await heading.textContent()).toBe(title);
+  } finally {
+    await visitor.close();
+  }
+});
 
 it("shows a failed sign-in and signs in after a retry", async () => {
   const visitor = await browser.newContext({ baseURL: origin });
