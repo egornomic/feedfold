@@ -1,12 +1,18 @@
+:root:has(meta[name="feedfold-signed-out"]):has(
+    #root > .startup-page[role="status"]
+),
+.entry {
+    --text: #131f1d;
+    --bg: #f8f2df;
+    color-scheme: light;
+}
+
 .entry {
     --duration-ink-gap: 0ms;
     --duration-ink-exit: 0ms;
     --accent: var(--moss-light-accent);
     --edition-blue: #1748bf;
-    --text: #131f1d;
     --muted: #354947;
-    --bg: #f8f2df;
-    color-scheme: light;
     background: var(--bg);
     color: var(--text);
     height: 100dvh;
