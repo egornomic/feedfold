@@ -14,6 +14,7 @@
 }
 
 .startup-progress {
+    --loading-delay: 300ms;
     display: none;
 }
 
@@ -22,14 +23,47 @@
     position: fixed;
     inset: 0;
     place-items: center;
-    color: var(--accent);
     pointer-events: none;
-    animation: show-progress 0s 300ms backwards;
+    animation: show-progress 0s var(--loading-delay) backwards;
 }
 
 @keyframes show-progress {
     from {
         visibility: hidden;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .startup-progress rect {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: brand-logo-sweep 1300ms var(--ease-in-out)
+            var(--loading-delay) infinite;
+    }
+
+    .startup-progress rect:nth-of-type(2),
+    .startup-progress rect:nth-of-type(4) {
+        animation-delay: calc(var(--loading-delay) + 100ms);
+    }
+
+    .startup-progress rect:nth-of-type(3),
+    .startup-progress rect:nth-of-type(5),
+    .startup-progress rect:nth-of-type(6) {
+        animation-delay: calc(var(--loading-delay) + 200ms);
+    }
+}
+
+@keyframes brand-logo-sweep {
+    0%,
+    70%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    35% {
+        transform: scale(0.6);
+        opacity: 0.35;
     }
 }
 

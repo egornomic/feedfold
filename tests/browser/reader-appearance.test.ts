@@ -6,7 +6,7 @@ import { browser, context, database, open, origin } from "./reader-browser-fixtu
 
 function appearance(page: Page) {
   return page
-    .locator(".brand-logo, .startup-progress:visible")
+    .locator(".brand-logo:visible")
     .first()
     .evaluate((element) => ({
       theme: document.documentElement.dataset.theme,
