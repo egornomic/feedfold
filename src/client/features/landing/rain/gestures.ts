@@ -1,3 +1,4 @@
+import { interactionMotionIsInstant } from "../../../ui/motion";
 import type { Birds } from "./birds";
 import type { Umbrella } from "./canopy";
 import { clamp, type Drawing, type Geometry, type Point } from "./drawing";
@@ -114,11 +115,25 @@ export function listenToGestures(
             const pos = clamp(x - (left ? 6 : width - 6), 6, g.w - width - 6);
             const top = clamp(y - height / 2, 4 + rise, g.h - height - 4);
             ribbon.style.transform = `translate(${pos}px,${top}px) rotate(${left ? -angle : angle}rad)`;
-            if (entering && !drag && !state.paused) {
-                const start = left ? "inset(0 100% 0 0)" : "inset(0 0 0 100%)";
+            if (
+                entering &&
+                !drag &&
+                !state.paused &&
+                !interactionMotionIsInstant() &&
+                !matchMedia("(prefers-reduced-motion: reduce)").matches
+            ) {
+                const start = left
+                    ? "polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%)"
+                    : "polygon(100% 0, 100% 0, 100% 100%, 100% 100%, 100% 50%)";
+                const styles = getComputedStyle(ribbon);
                 ribbon.animate(
-                    [{ clipPath: start }, { clipPath: "inset(0)" }],
-                    { duration: 180, easing: "cubic-bezier(.23,1,.32,1)" },
+                    [{ clipPath: start }, { clipPath: styles.clipPath }],
+                    {
+                        duration: Number.parseFloat(
+                            styles.getPropertyValue("--duration-surface"),
+                        ),
+                        easing: styles.getPropertyValue("--ease-out"),
+                    },
                 );
             }
         }
