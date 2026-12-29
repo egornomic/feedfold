@@ -545,17 +545,15 @@
         touch-action: pan-y pinch-zoom;
     }
 }
-:root .homepage {
-    .rain-copy .rain-marks span {
-        transition: opacity var(--duration-fast) var(--ease-out);
-    }
+:root:not([data-input-modality="keyboard"]) .homepage {
+    .rain-copy .rain-marks span,
     .rain-reader::after {
         transition: opacity var(--duration-fast) var(--ease-out);
     }
-}
-:root:not([data-input-modality="keyboard"]) .homepage .rain-clues + button {
-    @starting-style {
-        opacity: 0;
+    .rain-clues + button {
+        @starting-style {
+            opacity: 0;
+        }
     }
 }
 :root[data-input-modality="keyboard"] .homepage {
