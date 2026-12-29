@@ -244,10 +244,16 @@
     }
 }
 
+/* The entrance belongs to the group. Its controls respond without a delay. */
+@property --entry-fade {
+    syntax: "*";
+    inherits: false;
+}
+
 :root:not([data-input-modality="keyboard"]) {
     /* Keep the masthead solid while the text beneath it changes. */
     .rain-brand {
-        --entry-fade-duration: 0ms;
+        --entry-fade: 0ms;
     }
 
     .homepage :is(.rain-cover > :not(.rain-brand), .rain-foot) {
@@ -269,10 +275,8 @@
             .onboarding-content > :not(.account-topbar),
             .onboarding-footer
         ) {
-        --entry-fade-duration: var(--duration-surface);
-        --entry-fade-delay: var(--duration-ink-gap);
-        transition: opacity var(--entry-fade-duration) var(--ease-out)
-            var(--entry-fade-delay);
+        --entry-fade: var(--duration-surface) var(--duration-ink-gap);
+        transition: opacity var(--entry-fade) var(--ease-out);
 
         @starting-style {
             opacity: 0;
@@ -287,8 +291,7 @@
         background-color var(--duration-fast) ease,
         border-color var(--duration-fast) ease,
         color var(--duration-fast) ease,
-        opacity var(--entry-fade-duration, var(--duration-fast)) var(--ease-out)
-        var(--entry-fade-delay, 0ms);
+        opacity var(--entry-fade, var(--duration-fast)) var(--ease-out);
 }
 
 /* Keyboard, history, and reduced-motion returns keep a single still image

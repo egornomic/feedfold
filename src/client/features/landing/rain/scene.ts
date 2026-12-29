@@ -254,6 +254,14 @@ export function mountScene(
     function update(value: SceneState) {
         const prev = state;
         state = value;
+        if (state.paused && !prev.paused) {
+            // The pocket edition includes the story we just caught.
+            finishDelivery();
+            change = null;
+        } else if (state.blocked || state.poster) {
+            // History navigation can leave the cover without a pointer press.
+            stopDelivery();
+        }
         if (prev.layout !== state.layout) {
             resize();
         }
@@ -293,9 +301,6 @@ export function mountScene(
             }
         }
         if (prev.poster !== state.poster) {
-            if (state.poster) {
-                stopDelivery();
-            }
             poster.set(state.poster, instant);
             score.note(state.poster ? 5 : 3, 0.38);
             if (!state.paused) {
@@ -305,10 +310,6 @@ export function mountScene(
         notesTarget = Number(state.notes && !state.poster);
         if (instant) {
             notesAlpha = notesTarget;
-        }
-        if (state.paused && !prev.paused) {
-            finishDelivery();
-            change = null;
         }
         still();
     }

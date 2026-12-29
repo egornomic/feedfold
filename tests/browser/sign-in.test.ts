@@ -17,6 +17,38 @@ function rainFrame(page: Page) {
     .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
 }
 
+it("cancels a caught headline when Forward returns to sign-in before it opens", async () => {
+  const visitor = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 1024, height: 760 },
+    reducedMotion: "no-preference",
+  });
+  try {
+    const page = await visitor.newPage();
+    page.setDefaultTimeout(3000);
+    await page.goto("/");
+    await clickCoverButton(page, "Sign in");
+    const username = page.getByLabel("Username");
+    await username.waitFor();
+    await page.goBack();
+    const cover = page.getByRole("list", { name: "What feedfold does" });
+    await cover.waitFor();
+
+    // Catch the first full headline falling beside the left edge of the umbrella.
+    await page.locator(".rain-art").click({ position: { x: 4, y: 205 } });
+    const flight = page.locator(".rain-flight");
+    await flight.waitFor({ state: "attached" });
+    await page.goForward();
+    await username.waitFor();
+    await flight.waitFor({ state: "detached" });
+    await page.goBack();
+    await cover.waitFor();
+    expect(await page.getByRole("article").count()).toBe(0);
+  } finally {
+    await visitor.close();
+  }
+});
+
 it.each(["pointer", "keyboard"])(
   "opens sign-in by %s while the poster is rolling down",
   async (input) => {
