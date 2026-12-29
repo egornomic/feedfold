@@ -565,8 +565,18 @@
 :root[data-input-modality="keyboard"] .homepage .spin {
     animation: none;
 }
+@keyframes rain-controls-in {
+    from {
+        opacity: 0;
+    }
+}
+
 @media (prefers-reduced-motion: no-preference) {
     :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
+        /* The plane moves behind the live article when its last corner lands. */
+        .rain-flight + .rain-copy .rain-issue :is(a, button) {
+            animation: rain-controls-in 100ms var(--ease-out);
+        }
         .rain-actions > :first-child svg:not(.spin) {
             transition: transform var(--duration-fast) var(--ease-out);
         }

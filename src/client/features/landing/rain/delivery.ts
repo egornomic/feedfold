@@ -22,15 +22,18 @@ const foldTime = 0.24;
 const fadeAt = 0.32;
 const unfoldAt = 0.64;
 const unfoldTime = 0.7;
-const settleTime = 0.16;
 const wingsFlat = 0.54;
+const cornerSpan = 0.32;
+const nearLag = 0.08;
+const landing = (wingsFlat + cornerSpan + nearLag) * unfoldTime;
+const settleTime = 0.18;
 
 // A dart folds the corners at 45°, then bisects those folds at 22.5°.
 const crease = Math.tan(Math.PI / 8);
 
 function wing(w: number, h: number, root: Vertex, flat: number, open: number) {
     const lift = easeInOut((open - 0.13) / (wingsFlat - 0.13));
-    const corner = easeInOut((open - wingsFlat) / 0.32);
+    const corner = easeInOut((open - wingsFlat) / cornerSpan);
     const x = w * (1 - 2 * crease);
     const tail: Vertex = [-w, h];
     // The wing swings about the tail-to-nose diagonal. Its tip then
@@ -152,7 +155,8 @@ export function launchPlane(
     const scene = root.getBoundingClientRect();
     const halfWidth = box.width / 2 + (g.portrait ? 10 : 16);
     const targetX = box.left - scene.left + box.width / 2;
-    const targetY = box.top - scene.top + box.height / 2;
+    // The cover sits higher than the article on the first catch.
+    const targetY = g.articleY;
     const launchSpan = clamp(82 * g.s, 58, 120);
     const arrivalSpan = Math.min(halfWidth * 1.4, launchSpan * 4);
     // Reflect the heading to avoid a full turn when a strip points up.
@@ -226,11 +230,12 @@ export function launchPlane(
         const flight = age - launchDelay;
         const travel = flight / duration;
         const unfolding = flight - duration * unfoldAt;
-        if (unfolding >= unfoldTime && halfHeight) {
-            // Only the shadows lift away from the printed page.
-            const settle = (unfolding - unfoldTime) / settleTime;
-            canvas.style.opacity = String(1 - easeInOut(settle));
-            return settle >= 1;
+        const settled = unfolding - landing;
+        if (settled >= 0 && halfHeight) {
+            canvas.style.opacity = String(1 - easeInOut(settled / settleTime));
+            if (settled >= settleTime) {
+                return true;
+            }
         }
         if (!opening) {
             const fade = easeInOut((travel - fadeAt) / (unfoldAt - fadeAt));
@@ -255,7 +260,7 @@ export function launchPlane(
         c.translate(width / g.dpr / 2, height / g.dpr / 2);
         const progress = easeInOut(travel);
         const bank = fly(progress, gather);
-        fold(open, progress, bank, gather);
+        fold(open, progress, bank, gather, settled);
         c.restore();
         return false;
     }
@@ -294,7 +299,13 @@ export function launchPlane(
         return Math.sin(roll);
     }
 
-    function fold(open: number, t: number, bank: number, gather: number) {
+    function fold(
+        open: number,
+        t: number,
+        bank: number,
+        gather: number,
+        settled: number,
+    ) {
         // Grow the paper and its print together along the flight path.
         const span = lerp(launchSpan, arrivalSpan, t);
         const narrow = lerp(strip.length, span, gather);
@@ -316,9 +327,12 @@ export function launchPlane(
             bottom,
             [ridge + w * 0.12 * depth, keel * 0.66],
             flat,
-            open - 0.08,
+            open - nearLag,
         );
 
+        // The shadow closes in as the last corner drops. The folds soften
+        // a little later, leaving the paper edge to disappear last.
+        const creases = 1 - easeInOut((settled + 0.04) / 0.14);
         const spine: Vertex = [back[0], keel];
         if (open > 0) {
             const outline = [
@@ -329,7 +343,8 @@ export function launchPlane(
                 spine,
             ];
             c.globalAlpha = flat;
-            paintPaper(outline, top, bottom);
+            const shadow = 1 - easeInOut((settled + 0.08) / 0.1);
+            paintPaper(outline, top, bottom, shadow, creases);
             c.globalAlpha = 1;
             if (print && near.corner === 1) {
                 // Both corners now match the live article, pixel for pixel.
@@ -353,10 +368,10 @@ export function launchPlane(
                 line(c, ...tail, ...edge, 1, paper);
             }
             if (open > 0) {
-                c.globalAlpha = flat;
+                c.globalAlpha = flat * creases;
                 line(c, ...tail, ...nose, 1, "#7a634e55");
                 face([point, nose, tip], tail[1], flat, corner);
-                c.globalAlpha = lift;
+                c.globalAlpha = lift * creases;
                 line(c, ...tip, ...nose, 1, "#7a634e66");
             }
             c.globalAlpha = 1;
@@ -410,13 +425,21 @@ export function launchPlane(
         c.fill();
     }
 
-    function paintPaper(outline: Vertex[], top: number, bottom: number) {
+    function paintPaper(
+        outline: Vertex[],
+        top: number,
+        bottom: number,
+        shadow: number,
+        creases: number,
+    ) {
         c.save();
-        c.shadowColor = "#34230655";
-        c.shadowOffsetY = 4;
-        c.shadowBlur = 12;
+        c.shadowColor = `rgba(52, 35, 6, ${shadow / 3})`;
+        c.shadowOffsetY = 4 * shadow;
+        c.shadowBlur = 12 * shadow;
         polygon(c, paper, ...outline);
         c.restore();
+        c.save();
+        c.globalAlpha *= creases;
         const spine = top / (top + bottom);
         c.fillStyle = gradient(c, -top, bottom, [
             [0, "#fffeef66"],
@@ -426,6 +449,7 @@ export function launchPlane(
             [1, "#9a733216"],
         ]);
         c.fill();
+        c.restore();
         c.strokeStyle = "#705c3944";
         c.stroke();
     }

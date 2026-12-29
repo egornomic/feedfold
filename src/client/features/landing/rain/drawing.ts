@@ -102,6 +102,9 @@ function geometry(
     const rw = (rh * 2) / 3;
     const rx = post - rw * (portrait ? 0.88 : 0.878);
     const ry = floor - rh * 0.996;
+    const articleY = portrait
+        ? rim + (ry - rim) * 0.502
+        : (rim + floor) * 0.5 - clamp((932 - h) * 0.065, 0, 17);
     const book = { x: rx + rw * 0.272, y: ry + rh * 0.243 };
     const cordX = x - R * (portrait ? 0.917 : 0.84);
     const cordY = rim + (portrait ? h * 0.102 : h * 0.16);
@@ -122,6 +125,7 @@ function geometry(
         rw,
         rx,
         ry,
+        articleY,
         book,
         cordX,
         cordY,
@@ -161,9 +165,6 @@ function place(scene: HTMLElement, g: Geometry) {
     const width = portrait
         ? Math.min(w - margin - w * 0.142, w * 0.72)
         : rx - margin + rw * 0.046;
-    const center = portrait
-        ? rim + (ry - rim) * 0.502
-        : (rim + floor) * 0.5 - clamp((932 - h) * 0.065, 0, 17);
     const entryTop = portrait
         ? rim + clamp((h - 600) * 0.11, 6, (ry - rim) * 0.08)
         : rim + Math.max(6, (floor - rim - 450) / 2);
@@ -173,7 +174,7 @@ function place(scene: HTMLElement, g: Geometry) {
         "reader-y": ry,
         "reader-width": rw,
         "copy-x": margin,
-        "copy-y": center,
+        "copy-y": g.articleY,
         "copy-width": width,
         "tools-x": portrait ? margin - 12 : x - R * 0.855,
         floor,
