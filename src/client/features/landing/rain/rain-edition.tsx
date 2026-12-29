@@ -597,19 +597,20 @@ export default function RainEdition({
                                 <BrandIdentity />
                             </button>
                             <h1>
-                                {finished ? "That’s the" : "Your own"}
+                                {finished ? "That’s the" : "RSS with"}
                                 <br />
-                                {finished ? "last" : "front"} <em>page.</em>
+                                {finished && "last "}
+                                <em>{finished ? "page." : "scissors."}</em>
                             </h1>
                             {finished ? (
                                 <p>The rain has stopped. Thanks for reading.</p>
                             ) : (
                                 <ul aria-label="What feedfold does">
+                                    <li>Follow sites without feeds.</li>{" "}
                                     <li>
-                                        Follow blogs, news sites and YouTube
-                                        channels in one RSS reader.
-                                    </li>{" "}
-                                    <li>Filter out posts by keyword.</li>
+                                        Filter out YouTube Shorts or just the
+                                        “Sponsored by” paragraph.
+                                    </li>
                                 </ul>
                             )}
                             <div className="rain-actions">
