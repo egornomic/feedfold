@@ -238,6 +238,10 @@
 
 :root:not([data-input-modality="keyboard"]) {
     /* Keep the masthead solid while the text beneath it changes. */
+    .rain-brand {
+        --entry-fade-duration: 0ms;
+    }
+
     .homepage :is(.rain-cover > :not(.rain-brand), .rain-foot) {
         transition: opacity var(--duration-surface) var(--ease-out);
     }
