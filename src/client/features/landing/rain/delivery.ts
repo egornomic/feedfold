@@ -20,7 +20,7 @@ const launchDelay = 0.1;
 const gatherTime = 0.16;
 const foldTime = 0.24;
 const fadeAt = 0.32;
-const unfoldAt = 0.64;
+const unfoldAt = 0.72;
 const unfoldTime = 0.7;
 const wingsFlat = 0.54;
 const cornerSpan = 0.32;
@@ -177,7 +177,7 @@ export function launchPlane(
     const dy = targetY - launchY;
     const reach = Math.max(launchSpan * 1.2, dx * 0.32);
     const rise = Math.min(launchY - launchSpan * 0.7, dx * 0.36);
-    const duration = 0.55 + clamp(Math.hypot(dx, dy) / g.s / 3800, 0, 0.26);
+    const duration = 0.75 + clamp(Math.hypot(dx, dy) / g.s / 3800, 0, 0.26);
 
     const plane = document.createElement("div");
     const canvas = document.createElement("canvas");
