@@ -111,12 +111,10 @@
         min-height: 568px;
         --brand-size: clamp(17px, min(4.63vw, 2.32dvh), 24px);
     }
+}
 
-    @media (max-width: 1040px) {
-        .homepage[inert] .rain-reader {
-            opacity: 0.08;
-        }
-    }
+.entry-page:has(.entry-account[data-overlaps-reader]) .rain-reader {
+    opacity: 0.08;
 }
 
 /* The ink button and the turned corner belong to the whole edition. */

@@ -48,6 +48,32 @@ export function Homepage({
         }
     }, [stage]);
 
+    useLayoutEffect(() => {
+        const section = account.current;
+        if (!children || !layout || !section) {
+            return;
+        }
+        const panel = section.firstElementChild as HTMLElement;
+        const { rx, ry, rw, rh } = layout;
+        const observer = new ResizeObserver(() => {
+            const right =
+                section.offsetLeft + panel.offsetLeft + panel.offsetWidth;
+            const bottom = section.offsetTop + panel.offsetHeight;
+            // The form approaches from the upper left. Check the bun, hair
+            // and newspaper in image coordinates, skipping transparent space.
+            const x = (right - rx) / rw;
+            const y = (bottom - ry) / rh;
+            section.toggleAttribute(
+                "data-overlaps-reader",
+                (x > 0.45 && y > 0.02) ||
+                    (x > 0.35 && y > 0.08) ||
+                    (x > 0.15 && y > 0.18),
+            );
+        });
+        observer.observe(panel);
+        return () => observer.disconnect();
+    }, [children, layout]);
+
     const signIn = (
         <button
             ref={signInRef}
