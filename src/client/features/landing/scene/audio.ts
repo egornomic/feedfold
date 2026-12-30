@@ -1,13 +1,13 @@
+export type FlockReason = "discovery" | "finish";
+
 // Two filtered noise beds and seven tuned, damped resonators. No audio
 // context is created before an explicit request to listen.
 export class SceneAudio {
     private sound: ReturnType<typeof synthesize> | null = null;
     private timer = 0;
     private playing = false;
-    private night = false;
 
     update(enabled: boolean, night: boolean, amount: number) {
-        this.night = night;
         if (!this.sound && !enabled) {
             return;
         }
@@ -18,8 +18,6 @@ export class SceneAudio {
             window.clearTimeout(this.timer);
             if (enabled) {
                 void ctx.resume();
-                this.note(2, 0.53);
-                this.note(4, 0.37, 0.135);
             } else {
                 this.timer = window.setTimeout(() => void ctx.suspend(), 530);
             }
@@ -48,7 +46,7 @@ export class SceneAudio {
         pan.pan.value = (i - 3) * 0.215;
         pan.connect(bus);
         pan.connect(reverb);
-        const root = (seq[i] ?? 440) * (this.night ? 1.5 : 1);
+        const root = seq[i] ?? 440;
         for (const [ratio, strength, decay] of [
             [1, 0.25, 1.9],
             [2.005, 0.087, 0.94],
@@ -67,10 +65,10 @@ export class SceneAudio {
         }
     }
 
-    chord(reverse: boolean) {
-        const keys = reverse ? [6, 5, 4, 2, 0] : [0, 2, 4, 5, 6];
-        for (const [i, v] of keys.entries()) {
-            this.note(v, 0.42, i * 0.082);
+    flock(reason: FlockReason) {
+        const volume = reason === "finish" ? 0.21 : 0.42;
+        for (const [i, key] of [0, 2, 4, 5, 6].entries()) {
+            this.note(key, volume, i * 0.082);
         }
     }
 }
@@ -109,7 +107,7 @@ function synthesize() {
     const soft = a.createGain();
     soft.gain.value = 0.36;
     const bed = a.createGain();
-    bed.gain.value = 0.24;
+    bed.gain.value = 0;
     rain.connect(filter).connect(soft).connect(bed);
     rain.connect(rumble).connect(bed);
     bed.connect(bus);

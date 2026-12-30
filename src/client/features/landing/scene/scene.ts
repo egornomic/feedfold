@@ -2,7 +2,7 @@ import { assert } from "../../../../shared/assert";
 import { interactionMotionIsInstant } from "../../../ui/motion";
 import type { ReadingProgress } from "../newspaper/reading";
 import { stories } from "../newspaper/stories";
-import { SceneAudio } from "./audio";
+import { type FlockReason, SceneAudio } from "./audio";
 import { Birds } from "./birds";
 import { Umbrella } from "./canopy";
 import { launchPlane } from "./delivery";
@@ -223,12 +223,12 @@ export function mountScene(
             draw();
         }
     }
-    function flock() {
+    function flock(reason: FlockReason = "discovery") {
         played.clear();
         if (!state.paused) {
             birds.release(rain.flock);
         }
-        audio.chord(false);
+        audio.flock(reason);
     }
     function strike(index: number, at?: number) {
         const panel = umbrella.panels[index];
@@ -248,7 +248,6 @@ export function mountScene(
     }
     function sail(x = g.w * 0.35, y = g.floor + (g.h - g.floor) * 0.45) {
         water.launch(x, y, state.paused);
-        audio.note(1, 0.27);
         still();
     }
 
@@ -301,17 +300,11 @@ export function mountScene(
             ribbon.hidden = true;
             water.engrave();
             if (finished && !prev.progress.finished) {
-                flock();
-            } else {
-                audio.chord(!state.night);
+                flock("finish");
             }
         }
         if (prev.poster !== state.poster) {
             poster.set(state.poster, instant);
-            audio.note(state.poster ? 5 : 3, 0.38);
-            if (!state.paused) {
-                audio.note(state.poster ? 6 : 1, 0.26, 0.115);
-            }
         }
         notesTarget = Number(state.notes && !state.poster);
         if (instant) {
