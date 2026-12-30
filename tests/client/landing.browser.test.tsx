@@ -41,11 +41,14 @@ async function previewStory(exclude?: (typeof stories)[number]) {
   const canvas = document.querySelector<HTMLCanvasElement>(".scene-art");
   const ribbon = document.querySelector<HTMLElement>(".story-preview");
   assert(canvas && ribbon);
-  // Look for a catchable phrase at the left of the print. Its position depends on
-  // the typeface and on the frame where the reader paused the animation.
+  // A single edge can show only the story we need to skip while the rain moves.
+  const columns: number[] = [];
+  for (let inset = 4; inset < canvas.clientWidth * 0.07; inset += 10) {
+    columns.push(inset, canvas.clientWidth - inset);
+  }
   for (const fraction of [0.27, 0.4, 0.7]) {
     const y = Math.round(canvas.clientHeight * fraction);
-    for (let x = 4; x < canvas.clientWidth * 0.07; x += 10) {
+    for (const x of columns) {
       await userEvent.hover(canvas, { position: { x, y } });
       if (ribbon.hidden) continue;
       const caught = stories.find((story) => story.feature === ribbon.textContent);
