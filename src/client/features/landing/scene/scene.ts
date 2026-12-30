@@ -210,7 +210,7 @@ export function mountScene(
         audio.update(
             state.sound && visible && !state.blocked,
             state.night,
-            state.progress.unread.length / stories.length,
+            state.paused ? 0 : state.progress.unread.length / stories.length,
         );
         if (state.paused || !visible) {
             cancelAnimationFrame(frame);
