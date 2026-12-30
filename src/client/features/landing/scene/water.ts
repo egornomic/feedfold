@@ -202,6 +202,9 @@ export class Water {
         const { step, bends } = this;
         const unit = print.width / w;
         const spread = 36 * s;
+        // A still row needs just the right bank. Start one sample before
+        // the first ripple so it cannot stretch the water to its left.
+        let first = bends.length;
         bends.fill(0);
         // Once a wave can move the print by less than a tenth of a
         // physical pixel, its ring can finish fading without bending it.
@@ -221,6 +224,7 @@ export class Water {
                 bends.length - 1,
                 Math.floor((wave.x + extent) / step),
             );
+            first = Math.min(first, Math.max(1, left - 1));
             for (let i = left; i <= right; i++) {
                 const d = Math.hypot(i * step - wave.x, dy);
                 const phase = (d - wave.radius) / spread;
@@ -233,17 +237,15 @@ export class Water {
                 }
             }
         }
-        for (let i = 1; i < bends.length; i++) {
+        for (let i = first; i < bends.length; i++) {
             if (Math.abs(bends[i] ?? 0) < threshold) {
                 bends[i] = 0;
             }
         }
         let from = 0;
         let srcX = -drift;
-        for (let i = 1; i <= bends.length; i++) {
+        for (let i = first; i <= bends.length; i++) {
             const end = i === bends.length;
-            // Pin a still sample on BOTH sides of each bend. Otherwise the
-            // first tilted strip stretches all the way to the left bank.
             if (!end && !bends[i - 1] && !bends[i] && !bends[i + 1]) {
                 continue;
             }
