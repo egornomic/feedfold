@@ -37,13 +37,26 @@ export function onEntryClick({ target, detail }: MouseEvent) {
         link && detail > 0 && canAnimateEntry() ? link.href : undefined;
 }
 
+export function skipTransition(transition = document.activeViewTransition) {
+    if (!transition) {
+        return;
+    }
+    // Cancelling before the first frame rejects ready. The page update still runs.
+    transition.skipTransition();
+    void transition.ready.catch((error) => {
+        if (error.name !== "AbortError") {
+            throw error;
+        }
+    });
+}
+
 export function onPageSwap({ activation, viewTransition }: PageSwapEvent) {
     if (
         !entryDestination ||
         activation?.entry.url !== entryDestination ||
         !canAnimateEntry()
     ) {
-        viewTransition?.skipTransition();
+        skipTransition(viewTransition);
     }
     entryDestination = undefined;
 }

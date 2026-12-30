@@ -4,7 +4,7 @@ import "./fonts/plex.css";
 import { assert } from "../shared/assert";
 import { App, startSession } from "./app/app";
 import { ApplicationBoundary } from "./app/application-boundary";
-import { onPageSwap } from "./features/landing/entry-motion";
+import { onPageSwap, skipTransition } from "./features/landing/entry-motion";
 import { isDesktopApp } from "./platform/desktop";
 import "./styles/base.css";
 import "./ui/overlays.css";
@@ -55,7 +55,7 @@ let lastMousePosition: { x: number; y: number } | null = null;
 
 function onInput(event: KeyboardEvent | PointerEvent) {
     // Show the live controls as soon as the reader receives input.
-    document.activeViewTransition?.skipTransition();
+    skipTransition();
     document.documentElement.dataset.inputModality =
         event.type === "keydown" ? "keyboard" : "pointer";
 }

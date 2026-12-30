@@ -17,7 +17,7 @@ window.addEventListener("pageswap", ({ activation, viewTransition }) => {
         return;
     }
     if (next !== document.querySelector("header .brand").href) {
-        viewTransition.skipTransition();
+        skipTransition(viewTransition);
         return;
     }
     // Keep one still snapshot for keyboard, history, and reduced-motion returns.
@@ -27,9 +27,18 @@ window.addEventListener("pageswap", ({ activation, viewTransition }) => {
     });
 });
 
-function interruptTransition() {
-    document.activeViewTransition?.skipTransition();
+function skipTransition(transition) {
+    if (!transition) {
+        return;
+    }
+    transition.skipTransition();
+    void transition.ready.catch((error) => {
+        if (error.name !== "AbortError") {
+            throw error;
+        }
+    });
 }
 
+const interruptTransition = () => skipTransition(document.activeViewTransition);
 window.addEventListener("keydown", interruptTransition);
 window.addEventListener("pointerdown", interruptTransition);

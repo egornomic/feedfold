@@ -352,7 +352,11 @@ it.each(["Skip for now", "Escape"])(
     if (action === "Escape") {
       await page.keyboard.press("Escape");
     } else {
-      await page.getByRole("button", { name: action }).click();
+      // Click without waiting for navigation, then interrupt the first frame.
+      const skip = await page.getByRole("button", { name: action }).boundingBox();
+      if (!skip) expect.fail("The reader should be able to skip setup");
+      await page.mouse.click(skip.x + skip.width / 2, skip.y + skip.height / 2);
+      await page.keyboard.press("Tab");
     }
     await page.locator(".reader-toolbar").waitFor();
     await page.reload();
