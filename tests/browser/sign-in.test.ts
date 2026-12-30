@@ -54,7 +54,7 @@ it("waits for sound opt-in and lets a visitor retry after losing the connection"
   await expectVisible(listen);
 });
 
-it("keeps the poster open when a reader releases a headline after pressing P", async () => {
+it.each(["hover", "drag"])("releases a headline on %s when P opens the poster", async (gesture) => {
   const { page } = await openVisitor({
     viewport: { width: 1024, height: 760 },
     reducedMotion: "reduce",
@@ -62,12 +62,14 @@ it("keeps the poster open when a reader releases a headline after pressing P", a
   await page.goto("/");
   await expectVisible(page.locator(".scene-art"));
   await page.mouse.move(4, 205);
-  await page.mouse.down();
-  await expectVisible(page.locator(".story-preview"));
+  if (gesture === "drag") await page.mouse.down();
+  const preview = page.locator(".story-preview");
+  await expectVisible(preview);
   await page.keyboard.press("p");
   const back = page.getByRole("button", { name: "Show the landing page" });
   await expectVisible(back);
-  await page.mouse.up();
+  expect(await preview.isVisible()).toBe(false);
+  if (gesture === "drag") await page.mouse.up();
   expect(await back.isVisible()).toBe(true);
   await back.click();
   await expectVisible(page.getByRole("link", { name: "Try the demo" }));

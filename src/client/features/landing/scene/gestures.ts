@@ -301,23 +301,21 @@ export function listenToGestures(
         }
         release();
     }
+    function clearHover() {
+        if (!drag) {
+            current().umbrella.hover = -1;
+            preview(null);
+        }
+    }
+
     document.addEventListener("keydown", release, { signal });
+    document.addEventListener("focusin", clearHover, { signal });
     for (const el of [cord, art] as HTMLElement[]) {
         el.addEventListener("pointermove", move, { signal });
         el.addEventListener("pointerdown", down, { signal });
         el.addEventListener("pointerup", up, { signal });
         el.addEventListener("pointercancel", up, { signal });
         el.addEventListener("lostpointercapture", up, { signal });
-        el.addEventListener(
-            "pointerleave",
-            () => {
-                if (drag) {
-                    return;
-                }
-                current().umbrella.hover = -1;
-                preview(null);
-            },
-            { signal },
-        );
+        el.addEventListener("pointerleave", clearHover, { signal });
     }
 }
