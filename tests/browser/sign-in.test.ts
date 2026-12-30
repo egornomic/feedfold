@@ -60,7 +60,7 @@ it("keeps the poster open when a reader releases a headline after pressing P", a
     reducedMotion: "reduce",
   });
   await page.goto("/");
-  await page.locator(".scene-art").waitFor();
+  await expectVisible(page.locator(".scene-art"));
   await page.mouse.move(4, 205);
   await page.mouse.down();
   await expectVisible(page.locator(".story-preview"));
