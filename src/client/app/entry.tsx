@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
 import type { SessionUser } from "../../shared/types";
 import { AUTH_REQUIRED_EVENT, appUrl, errorMessage } from "../api/api";
 import { authConfigQuery } from "../api/query";
@@ -12,6 +12,10 @@ import {
 } from "../features/onboarding/onboarding-state";
 import { screenQuery } from "../ui/loading";
 
+const accountScreen = screenQuery(
+    "account",
+    () => import("../features/auth/auth"),
+);
 const onboardingScreen = screenQuery(
     "onboarding",
     () => import("../features/onboarding/onboarding"),
@@ -46,7 +50,7 @@ export function Entry({
     const authenticating = !setupUser && screen !== "cover";
     const config = useQuery({ ...authConfigQuery, enabled: authenticating });
     const auth = useQuery({
-        ...screenQuery("account", () => import("../features/auth/auth")),
+        ...accountScreen,
         enabled: authenticating,
         throwOnError: true,
     });
@@ -55,37 +59,6 @@ export function Entry({
         enabled: !!setupUser,
         throwOnError: true,
     });
-
-    useLayoutEffect(() => {
-        if (setupUser) {
-            window.history.replaceState(null, "", appUrl("/onboarding"));
-        }
-    }, [setupUser]);
-
-    useEffect(() => {
-        function restore() {
-            if (setupUser) {
-                window.history.replaceState(null, "", appUrl("/onboarding"));
-            } else {
-                setScreen(entryScreen());
-            }
-        }
-        function requireAuthentication() {
-            window.history.replaceState(null, "", appUrl("/login"));
-            setExpired(true);
-            setSetupUser(undefined);
-            setScreen("login");
-        }
-        window.addEventListener("popstate", restore);
-        window.addEventListener(AUTH_REQUIRED_EVENT, requireAuthentication);
-        return () => {
-            window.removeEventListener("popstate", restore);
-            window.removeEventListener(
-                AUTH_REQUIRED_EVENT,
-                requireAuthentication,
-            );
-        };
-    }, [setupUser]);
 
     function close() {
         setExpired(false);
@@ -102,10 +75,34 @@ export function Entry({
             close();
         }
     });
-    useEffect(() => {
-        document.addEventListener("keydown", onKeyDown);
-        return () => document.removeEventListener("keydown", onKeyDown);
-    }, []);
+    useLayoutEffect(() => {
+        function restore() {
+            if (setupUser) {
+                window.history.replaceState(null, "", appUrl("/onboarding"));
+            } else {
+                setScreen(entryScreen());
+            }
+        }
+        function requireAuthentication() {
+            window.history.replaceState(null, "", appUrl("/login"));
+            setExpired(true);
+            setSetupUser(undefined);
+            setScreen("login");
+        }
+        if (setupUser) {
+            restore();
+        }
+        const controller = new AbortController();
+        const options = { signal: controller.signal };
+        window.addEventListener("popstate", restore, options);
+        window.addEventListener(
+            AUTH_REQUIRED_EVENT,
+            requireAuthentication,
+            options,
+        );
+        document.addEventListener("keydown", onKeyDown, options);
+        return () => controller.abort();
+    }, [setupUser]);
 
     function switchMode() {
         const joining = screen !== "join";
@@ -139,9 +136,9 @@ export function Entry({
         setSetupUser(user);
     }
 
-    const LoginForm = auth.data?.LoginForm;
+    const LoginForm = config.isPending ? undefined : auth.data?.LoginForm;
     const Onboarding = setup.data?.default;
-    const pending = authenticating && (!LoginForm || config.isPending);
+    const pending = authenticating && !LoginForm;
     const stage =
         screen === "cover-login" ? (pending ? "cover" : "login") : screen;
     return (
@@ -169,7 +166,7 @@ export function Entry({
                         });
                     }}
                 />
-            ) : authenticating && LoginForm && !config.isPending ? (
+            ) : authenticating && LoginForm ? (
                 <LoginForm
                     joining={screen === "join"}
                     config={config.data}

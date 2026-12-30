@@ -15,6 +15,8 @@ import { EntryMotion, onEntryClick, useEntryMotionState } from "./entry-motion";
 import { type Geometry, observeLayout } from "./scene/drawing";
 import "./entry.css";
 
+const coverScreen = screenQuery("cover", () => import("./cover"));
+
 export function Homepage({
     stage,
     pending,
@@ -32,7 +34,7 @@ export function Homepage({
         (element: HTMLDivElement) => observeLayout(element, setLayout),
         [],
     );
-    const cover = useQuery(screenQuery("cover", () => import("./cover")));
+    const cover = useQuery(coverScreen);
     const Cover = cover.data?.default;
     const showProgress = useDelayedPending(pending, "login");
     const Icon = showProgress ? LoaderCircle : ArrowRight;
