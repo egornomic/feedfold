@@ -40,6 +40,7 @@ const highlightedPaper = (night: boolean) => (night ? "#ffd36a" : blue);
 const allInk = () => true;
 
 type Dust = Point & {
+    background: boolean;
     layer: PrintLayer | null;
     size: number;
     speed: number;
@@ -54,6 +55,7 @@ export type Strip = Point &
     Headline & {
         home: number;
         edge: boolean;
+        background: boolean;
         face: Map<string, Glyph>;
         layer: PrintLayer | null;
         peel: Peel | null;
@@ -177,10 +179,9 @@ export class Rain {
             Math.floor(g.sideWidth / (portrait ? 16 : 21 * s)),
         );
         this.sideSpan = g.sideWidth / sides;
-        const main = portrait
-            ? Math.ceil(R / 50) * 2
-            : Math.round(R / (94 * s)) * 2;
-        const lane = (home: number, edge: boolean) => {
+        const gap = Math.min(R * 0.12, 32 * s);
+        const main = Math.ceil((R - gap) / (portrait ? 32 : 46 * s)) * 2;
+        const lane = (home: number, edge: boolean, background: boolean) => {
             const i = this.strips.length;
             const bold = i % 4 === 0 || i === 1 || i === sides * 2;
             const size = portrait
@@ -194,6 +195,7 @@ export class Rain {
                 x: home,
                 y: 0,
                 edge,
+                background,
                 size,
                 face: glyphs.face(bold, i % 2 === 0),
                 speed: (33 + this.random() * 29) * s,
@@ -217,34 +219,33 @@ export class Rain {
             this.reset(strip, true);
             this.strips.push(strip);
         };
+        // Alternate rain behind the moving sheets with ink that peels off
+        // them, so the shower continues wherever the print runs out.
         for (let i = 0; i < sides; i++) {
             const home = (i + 0.5) * this.sideSpan;
-            lane(home, true);
-            lane(w - home, true);
+            lane(home, true, i % 2 === 0);
+            lane(w - home, true, i % 2 === 0);
         }
         // Put the opening headline on the left shoulder so its whole
         // descent stays in view. Keep the centre clear for the perched bird.
-        const gap = Math.min(R * 0.17, 58 * s);
         const shoulder = Math.floor(main / 5);
         for (let i = 0; i < main; i++) {
             const column = (i + shoulder) % main;
             const distance =
                 ((column + 0.35 + this.random() * 0.3) * 2 * (R - gap)) / main;
-            lane(margin + distance + (column >= main / 2 ? gap * 2 : 0), false);
+            const home = margin + distance + (column >= main / 2 ? gap * 2 : 0);
+            const fromCenter = Math.floor(Math.abs(column + 0.5 - main / 2));
+            lane(home, false, fromCenter % 2 === 0);
         }
         // Interleave thinning across the print as the reader opens more stories.
         this.strips.sort(
             (a, b) => ((a.home * 0.618) % 1) - ((b.home * 0.618) % 1),
         );
         const chars = interruptions.join("").replaceAll(" ", "");
-        const count = Math.round(clamp(w / (s * 26), 22, 86));
+        const count = Math.round(clamp(w / (s * 16), 32, 140));
         for (let i = 0; i < count; i++) {
-            const px =
-                i % 3 === 0
-                    ? i % 2
-                        ? w - this.random() * margin
-                        : this.random() * margin
-                    : this.random() * w;
+            // Spread even a partial set of unread stories across the sky.
+            const px = ((i * 0.618 + this.random() / count) % 1) * w;
             const end = Math.abs(px - x) < R ? g.heightAt(px) : g.floor;
             const depth = this.random();
             const glyph = glyphs
@@ -254,6 +255,7 @@ export class Rain {
                 continue;
             }
             this.dust.push({
+                background: i % 3 !== 0,
                 layer: null,
                 x: px,
                 y: lerp(this.cloud(px), end, this.random()),
@@ -273,17 +275,17 @@ export class Rain {
         return this.sky.night ? 0 : this.papers.bottom(x);
     }
 
-    // Night rain starts above the viewport. Keep only the drops that
-    // have already passed the sheets when daylight returns.
+    // Background rain passes behind the sheets in both themes. Return
+    // the other lanes to the print when daylight returns.
     uncoverPapers() {
         for (const a of this.strips) {
             const tail = this.pose(a, a.y - a.length);
-            if (!a.peel && tail.y < this.cloud(tail.x)) {
+            if (!a.background && !a.peel && tail.y < this.cloud(tail.x)) {
                 this.reset(a);
             }
         }
         for (const a of this.dust) {
-            if (a.y < this.cloud(a.x)) {
+            if (!a.background && a.y < this.cloud(a.x)) {
                 a.y = -1;
             }
         }
@@ -301,7 +303,7 @@ export class Rain {
         a.direction = 1;
         a.cut = a.curl = a.compression = 0;
         a.fall = a.speed;
-        if (!first && !this.sky.night) {
+        if (!first && !this.sky.night && !a.background) {
             a.line = [];
             return;
         }
@@ -309,7 +311,7 @@ export class Rain {
         // Give the canopy and the open water separate, full cycles. Both
         // strides are coprime with the number of interruptions.
         const n = a.edge ? this.outside++ : this.sequence++;
-        const start = this.cloud(a.x);
+        const start = first ? this.cloud(a.x) : 0;
         const firstHeadline = !a.edge && n === 0;
         const clearance = a.end - this.cloud(a.x - (a.end - start) * stillTilt);
         const lead = Math.min(0.65 * a.speed, clearance * 0.23);
@@ -339,11 +341,10 @@ export class Rain {
         if (first && a.edge && n < 2) {
             a.y = n ? this.g.floor * 0.69 : start + a.length + 18;
         }
-        // Open with a few complete lines already in the air. Leave the
-        // other lanes free for ink that is still printed on the sheets.
-        if (first && !this.sky.night) {
+        // Lines in front of the sheets must fit below the printed edge.
+        if (first && !this.sky.night && !a.background) {
             a.y = Math.max(a.y, start + a.length + 5);
-            if (!a.edge && (n % 2 === 1 || a.y > a.end)) {
+            if (!a.edge && a.y > a.end) {
                 a.line = [];
             }
         }
@@ -717,7 +718,7 @@ export class Rain {
         }
         const lean = this.wind + breeze;
         for (const a of this.activeDust) {
-            if (a.y < 0 && !this.sky.night) {
+            if (a.y < 0 && !this.sky.night && !a.background) {
                 const letter = this.papers.pluck();
                 if (!letter) {
                     continue;
