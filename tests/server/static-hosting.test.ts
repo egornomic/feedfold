@@ -90,6 +90,27 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
     expect(excluded.rawPayload).toEqual(plain.rawPayload);
   });
 
+  it("keeps the public cover separate from a returning visitor's cached page", async () => {
+    const anonymous = await app.inject({ url: "/" });
+    const headers = { "accept-encoding": "gzip" };
+    const cover = await app.inject({ url: "/", headers });
+    const returning = await app.inject({
+      url: "/",
+      headers: { ...headers, cookie: "feedfold_session=expired" },
+    });
+    for (const response of [anonymous, cover, returning]) {
+      expect(response.headers.vary?.split(/,\s*/)).toEqual(
+        expect.arrayContaining(["Cookie", "Accept-Encoding"]),
+      );
+    }
+    expect(gunzipSync(cover.rawPayload)).toEqual(anonymous.rawPayload);
+    const sessionCheck = 'link[rel="preload"][href="/api/auth/session"]';
+    const guest = new JSDOM(anonymous.body).window.document;
+    const visitor = new JSDOM(gunzipSync(returning.rawPayload)).window.document;
+    expect(guest.querySelector(sessionCheck)).toBeNull();
+    expect(visitor.querySelector(sessionCheck)).not.toBeNull();
+  });
+
   it("serves partial downloads and lets browsers reuse an unchanged asset", async () => {
     const url = "/assets/app.css";
     const original = await app.inject({ method: "GET", url });
