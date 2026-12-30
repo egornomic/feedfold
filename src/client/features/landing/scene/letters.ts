@@ -197,6 +197,9 @@ export class Letters {
                 continue;
             }
             this.loose[live++] = a;
+            if (!opacity) {
+                continue;
+            }
             const alpha = opacity * a.alpha * (1 - depth) ** 2;
             const distance = a.waterY - a.y;
             const peel = sinking ? 1 : clamp(a.age / peelTime);

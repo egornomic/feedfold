@@ -766,6 +766,9 @@ export class Rain {
     }
 
     private drawInk(opacity: number, includes: InkFilter) {
+        if (!this.visible) {
+            return;
+        }
         const { c, sky } = this;
         for (const a of this.activeDust) {
             if (a.y < 0 || !includes(a.layer)) {
