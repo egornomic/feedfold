@@ -396,6 +396,7 @@
 
 .rain-ribbon {
     transform-origin: 5px 50%;
+    transition: none;
     background: var(--edition-blue);
     color: #fff7e2;
     font: normal clamp(15px, 1.32vw, 23px) / 1.16 var(--font-reading);
@@ -564,6 +565,21 @@
 
 @media (prefers-reduced-motion: no-preference) {
     :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
+        .rain-ribbon.reveal {
+            transition: clip-path var(--duration-surface) var(--ease-out);
+            @starting-style {
+                clip-path: polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%);
+                &.from-right {
+                    clip-path: polygon(
+                        100% 0,
+                        100% 0,
+                        100% 100%,
+                        100% 100%,
+                        100% 50%
+                    );
+                }
+            }
+        }
         /* The plane moves behind the live article when its last corner lands. */
         .rain-flight + .rain-copy .rain-issue :is(a, button) {
             animation: rain-controls-in 100ms var(--ease-out);

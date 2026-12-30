@@ -477,6 +477,19 @@ it("follows a phone swipe while keeping paper controls steady and cancels an unf
     expect(await offset()).toBe(0);
     await touch("touchEnd");
     expect(await title.textContent()).toBe(afterKeyboard);
+
+    // Only a new tap outside the preview should close it.
+    await touch("touchStart", 260);
+    await touch("touchMove", 170);
+    await page.keyboard.press("z");
+    const preview = page.getByRole("dialog", { name: "Your pocket edition" });
+    await preview.waitFor();
+    await touch("touchEnd");
+    expect(await preview.isVisible()).toBe(true);
+    await page.touchscreen.tap(4, 4);
+    await preview.waitFor({ state: "hidden", timeout: 2000 });
+    expect(await title.textContent()).toBe(afterKeyboard);
+
     await page.getByRole("button", { name: "Pause motion", exact: true }).click();
     await touch("touchStart", 260);
     await touch("touchMove", 215);

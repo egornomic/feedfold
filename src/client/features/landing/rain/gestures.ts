@@ -1,7 +1,3 @@
-import {
-    cssTimeMilliseconds,
-    interactionMotionIsInstant,
-} from "../../../ui/motion";
 import type { Birds } from "./birds";
 import type { Umbrella } from "./canopy";
 import { clamp, type Drawing, type Geometry, type Point } from "./drawing";
@@ -92,18 +88,14 @@ export function listenToGestures(
         return { x: e.clientX - box.left, y: e.clientY - box.top };
     }
     function preview(strip: Strip | null, x = 0, y = 0) {
-        const { g, rain, state } = current();
+        const { g, rain } = current();
         const changed = rain.hover !== strip;
         rain.hover = strip;
-        if (changed) {
-            for (const animation of ribbon.getAnimations()) {
-                animation.cancel();
-            }
-        }
         if (!strip) {
             ribbon.hidden = true;
         } else {
-            const entering = ribbon.hidden;
+            // A grabbed strip follows the pointer immediately, even mid-reveal.
+            ribbon.classList.toggle("reveal", ribbon.hidden && !drag);
             const left = x < g.x;
             ribbon.classList.toggle("from-right", !left);
             if (changed) {
@@ -118,28 +110,6 @@ export function listenToGestures(
             const pos = clamp(x - (left ? 6 : width - 6), 6, g.w - width - 6);
             const top = clamp(y - height / 2, 4 + rise, g.h - height - 4);
             ribbon.style.transform = `translate(${pos}px,${top}px) rotate(${left ? -angle : angle}rad)`;
-            if (
-                entering &&
-                !drag &&
-                !state.paused &&
-                !interactionMotionIsInstant() &&
-                !matchMedia("(prefers-reduced-motion: reduce)").matches
-            ) {
-                const start = left
-                    ? "polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%)"
-                    : "polygon(100% 0, 100% 0, 100% 100%, 100% 100%, 100% 50%)";
-                const styles = getComputedStyle(ribbon);
-                ribbon.animate(
-                    [{ clipPath: start }, { clipPath: styles.clipPath }],
-                    {
-                        duration: cssTimeMilliseconds(
-                            styles,
-                            "--duration-surface",
-                        ),
-                        easing: styles.getPropertyValue("--ease-out"),
-                    },
-                );
-            }
         }
         if (changed) {
             actions.still();

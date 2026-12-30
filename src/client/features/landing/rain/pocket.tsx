@@ -51,10 +51,15 @@ export function PocketEdition({
             ref={dialog}
             className="pocket-proof"
             aria-label="Your pocket edition"
-            closedby="any"
+            onPointerDown={(event) => {
+                event.currentTarget.closedBy = "any";
+            }}
             onBeforeToggle={(event) => {
                 const open = event.newState === "open";
                 const element = event.currentTarget;
+                // Z can open the preview during a swipe. Only dismiss it
+                // with a pointer press that started after it opened.
+                element.closedBy = "closerequest";
                 element.inert = !open;
                 element.toggleAttribute(
                     "data-exiting",
