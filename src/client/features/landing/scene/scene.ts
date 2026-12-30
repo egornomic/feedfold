@@ -152,6 +152,7 @@ export function mountScene(
         const { night, paused, progress } = state;
         c.clearRect(0, 0, g.w, g.h);
         rain.opacity = birds.rainOpacity;
+        audio.fadeRain(rain.opacity);
         umbrella.tick(dt);
         // The cloth and the type exchange momentum on the same clock.
         const elapsed = dt * (night ? 0.67 : 1);

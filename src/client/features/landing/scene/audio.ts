@@ -38,6 +38,19 @@ export class SceneAudio {
         );
     }
 
+    fadeRain(opacity: number) {
+        if (!this.sound || !this.instrument) {
+            return;
+        }
+        const { ctx, fade } = this.sound;
+        const gain = fade.gain;
+        if (gain.value !== opacity) {
+            const now = ctx.currentTime;
+            gain.setValueAtTime(gain.value, now);
+            gain.linearRampToValueAtTime(opacity, now + 0.01);
+        }
+    }
+
     dispose() {
         window.clearTimeout(this.timer);
         this.instrument = null;
@@ -86,7 +99,9 @@ export class SceneAudio {
 function createSound(failed: () => void) {
     const ctx = new AudioContext({ sampleRate: 48000 });
     const bed = new GainNode(ctx, { gain: 0 });
-    bed.connect(ctx.destination);
+    // The flock fades the rain independently of mute, night and reading progress.
+    const fade = new GainNode(ctx);
+    bed.connect(fade).connect(ctx.destination);
     const controller = new AbortController();
     const { signal } = controller;
 
@@ -117,5 +132,5 @@ function createSound(failed: () => void) {
         ),
     ).catch(onFailure);
     void loadRain().catch(onFailure);
-    return { ctx, bed, notes, controller };
+    return { ctx, bed, fade, notes, controller };
 }
