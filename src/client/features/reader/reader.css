@@ -976,10 +976,15 @@ img.article-card-image[data-status="loaded"] {
     gap: var(--space-12);
 }
 
-[data-compact] .post-preview bdi {
+.post-preview bdi {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+[data-compact] .post-preview bdi {
+    -webkit-line-clamp: 1;
 }
 
 .post-preview img {
