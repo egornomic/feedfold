@@ -1,13 +1,17 @@
-import type { Page, Route } from "playwright-core";
+import type { Locator, Page, Route } from "playwright-core";
 import { expect, it } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { browser, database, origin } from "./reader-browser-fixture.js";
 
+async function expectVisible(control: Locator) {
+  await expect.poll(() => control.isVisible(), { timeout: 3000 }).toBe(true);
+}
+
 async function clickCoverButton(page: Page, name: string) {
   const control = page.getByRole("button", { name, exact: true });
-  await expect.poll(() => control.isVisible(), { timeout: 3000 }).toBe(true);
+  await expectVisible(control);
   await control.click();
 }
 
@@ -32,7 +36,7 @@ it("cancels a caught headline when Forward returns to sign-in before it opens", 
     await username.waitFor();
     await page.goBack();
     const cover = page.getByRole("list", { name: "What feedfold does" });
-    await cover.waitFor();
+    await expectVisible(cover);
 
     // Catch the first full headline falling beside the left edge of the umbrella.
     await page.locator(".rain-art").click({ position: { x: 4, y: 205 } });
@@ -42,7 +46,7 @@ it("cancels a caught headline when Forward returns to sign-in before it opens", 
     await username.waitFor();
     await flight.waitFor({ state: "detached" });
     await page.goBack();
-    await cover.waitFor();
+    await expectVisible(cover);
     expect(await page.getByRole("article").count()).toBe(0);
   } finally {
     await visitor.close();
@@ -72,7 +76,7 @@ it.each(["pointer", "keyboard"])(
         await page.keyboard.press("Enter");
       }
       const account = page.getByRole("region", { name: "Sign in", exact: true });
-      await expect.poll(() => account.isVisible()).toBe(true);
+      await expectVisible(account);
       await page.keyboard.press("Escape");
       await account.waitFor({ state: "hidden" });
       await signIn.waitFor();
@@ -89,7 +93,7 @@ it("keeps reading while the poster loads and returns to the same article", async
     const page = await visitor.newPage();
     page.setDefaultTimeout(3000);
     await page.goto("/");
-    await page.getByRole("button", { name: "Open the reader’s blue newspaper" }).waitFor();
+    await expectVisible(page.getByRole("button", { name: "Open the reader’s blue newspaper" }));
     await page.keyboard.press("j");
     const article = page.getByRole("article");
     const heading = article.getByRole("heading");
@@ -176,6 +180,7 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await page.goto("/");
     const reader = page.locator(".rain-reader");
+    await expectVisible(reader);
     const position = await reader.boundingBox();
     async function expectContinuousScene() {
       expect(await reader.boundingBox()).toEqual(position);

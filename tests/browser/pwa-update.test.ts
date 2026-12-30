@@ -343,6 +343,7 @@ describe("release recovery against the current API", () => {
     await controlled(page);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByLabel("Username").waitFor();
+    expect(page.url()).toBe(new URL("/login", origin).href);
     const options = delayResponse("/api/auth/config");
     const response = await page.reload({ waitUntil: "domcontentloaded" });
     expect(response?.fromServiceWorker()).toBe(true);
