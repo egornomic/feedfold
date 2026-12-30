@@ -1,3 +1,4 @@
+import type { ReadingProgress } from "../newspaper/reading";
 import {
     blue,
     clamp,
@@ -5,7 +6,6 @@ import {
     type Geometry,
     type Point,
 } from "./drawing";
-import type { Edition } from "./edition";
 
 // A tiny hand-lettered set of marginalia, drawn from pen strokes.
 const hand: Record<string, [number, Path2D]> = {
@@ -28,7 +28,7 @@ export function annotations(
     g: Geometry,
     q: Point,
     alpha: number,
-    { page, finished }: Edition,
+    { page, finished }: ReadingProgress,
 ) {
     const { w, x, R, rim, top, book, floor, portrait, s } = g;
     const scale = portrait ? 0.83 : clamp(s, 0.84, 1.35);

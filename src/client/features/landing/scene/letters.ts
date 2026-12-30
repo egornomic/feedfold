@@ -7,7 +7,7 @@ import {
     type Point,
     randomStream,
 } from "./drawing";
-import { type Glyph, inkDepth, stamp } from "./typecase";
+import { type Glyph, inkDepth, stamp } from "./glyphs";
 import type { Water } from "./water";
 
 const peelTime = 0.16;

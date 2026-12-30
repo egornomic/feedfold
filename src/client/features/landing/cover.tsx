@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, AudioLines, BookOpen, X } from "lucide-react";
+import { AudioLines, BookOpen } from "lucide-react";
 import {
     type ReactNode,
     useEffectEvent,
@@ -6,143 +6,29 @@ import {
     useRef,
     useState,
 } from "react";
-import { appUrl } from "../../../api/api-contract";
-import { BrandIdentity } from "../../../ui/brand";
-import { LegalLinks } from "../../../ui/legal-links";
+import { appUrl } from "../../api/api-contract";
+import { BrandIdentity } from "../../ui/brand";
+import { LegalLinks } from "../../ui/legal-links";
+import { useMotionPresence } from "../../ui/motion";
+import { CoverIntro } from "./cover-intro";
+import { focusOnKeyboard, MotionControl, useEntryMotion } from "./entry-motion";
+import { Newspaper } from "./newspaper/newspaper";
 import {
-    interactionMotionIsInstant,
-    useMotionPresence,
-} from "../../../ui/motion";
-import { MotionControl, useEntryMotion } from "../entry-motion";
-import type { Geometry } from "./drawing";
-import {
-    cover,
-    type Edition,
+    initialProgress,
     openStory,
     type PageAction,
-    stories,
     turnPage,
-} from "./edition";
-import { usePageTurn } from "./page-turn";
-import { PocketEdition } from "./pocket";
+} from "./newspaper/reading";
+import { PocketGuide } from "./pocket-guide/pocket-guide";
 import { ReaderArt } from "./reader-art";
-import "../homepage.css";
-import { mountScene, type SceneState } from "./scene";
+import type { Geometry } from "./scene/drawing";
+import "./homepage.css";
+import { mountScene, type SceneState } from "./scene/scene";
 
-const demo = document.querySelector<HTMLMetaElement>(
-    'meta[name="feedfold-demo"]',
-)?.content;
 const isPoster = () =>
     location.hash === "#poster" && location.pathname === appUrl("/");
 
-function demoLink(path = "") {
-    if (import.meta.env.DEV) {
-        return appUrl(`/${path}${path.includes("?") ? "&" : "?"}data=demo`);
-    }
-    return demo ? appUrl(demo + path) : undefined;
-}
-
-function focusOnKeyboard(element: HTMLElement | null) {
-    if (interactionMotionIsInstant()) {
-        element?.focus({ preventScroll: true });
-    }
-}
-
-function Newspaper({
-    edition,
-    paused,
-    reading,
-    turn,
-}: {
-    edition: Edition;
-    paused: boolean;
-    reading: boolean;
-    turn: (action: PageAction) => void;
-}) {
-    const index = edition.page ?? 0;
-    const sheet = usePageTurn(reading ? index : null, paused, turn);
-    const story = stories[index];
-    const last = !edition.unread.length;
-    if (!story) {
-        return null;
-    }
-    const href = demoLink(story.demoPath);
-    return (
-        <article
-            aria-label="The Rain Edition"
-            ref={reading ? focusOnKeyboard : null}
-            tabIndex={-1}
-            className="rain-issue"
-        >
-            <header>
-                The Rain Edition
-                <button
-                    type="button"
-                    aria-label="Close paper"
-                    onClick={() => turn("close")}
-                >
-                    <X aria-hidden="true" />
-                </button>
-            </header>
-            <div className="rain-marks" aria-hidden="true">
-                {stories.map((item, i) => (
-                    <span
-                        key={item.feature}
-                        className={
-                            edition.read.includes(i) ? "read" : undefined
-                        }
-                    />
-                ))}
-            </div>
-            <div
-                ref={sheet}
-                className="rain-sheet"
-                aria-live="polite"
-                aria-atomic="true"
-            >
-                {/* All pages share one grid cell so the controls stay put as the text wraps. */}
-                {stories.map((item, i) => (
-                    <div
-                        key={item.feature}
-                        inert={i !== index}
-                        aria-hidden={i !== index}
-                    >
-                        <h2>{item.feature}</h2>
-                        <p>{item.text}</p>
-                    </div>
-                ))}
-            </div>
-            <footer>
-                {href ? <a href={href}>Open demo ↗</a> : <span>feedfold</span>}
-                <div className="rain-pages">
-                    <button
-                        type="button"
-                        aria-label="Previous article"
-                        aria-keyshortcuts="k ArrowLeft"
-                        onClick={() => turn("previous")}
-                    >
-                        <ArrowLeft aria-hidden="true" />
-                    </button>
-                    <span>
-                        {String(index + 1).padStart(2, "0")} / {stories.length}
-                    </span>
-                    <button
-                        type="button"
-                        aria-label={
-                            last ? "Finish this edition" : "Next article"
-                        }
-                        aria-keyshortcuts="j ArrowRight"
-                        onClick={() => turn("next")}
-                    >
-                        {last ? "Finish" : <ArrowRight aria-hidden="true" />}
-                    </button>
-                </div>
-            </footer>
-        </article>
-    );
-}
-
-export default function RainEdition({
+export default function Cover({
     layout,
     blocked,
     pending = false,
@@ -158,35 +44,34 @@ export default function RainEdition({
     const reader = useRef<HTMLButtonElement>(null);
     const back = useRef<HTMLButtonElement>(null);
     const brand = useRef<HTMLButtonElement>(null);
-    const clues = useRef<HTMLButtonElement>(null);
-    const pocket = useRef<HTMLButtonElement>(null);
+    const notesButton = useRef<HTMLButtonElement>(null);
+    const guideButton = useRef<HTMLButtonElement>(null);
     const returnTo = useRef<HTMLElement | null>(null);
     const dialog = useRef<HTMLDialogElement>(null);
-    const [proofOpen, setProofOpen] = useState(false);
+    const [guideOpen, setGuideOpen] = useState(false);
     const { paused, toggleMotion } = useEntryMotion();
     const [night, setNight] = useState(false);
     const [sound, setSound] = useState(false);
     const [notes, setNotes] = useState(false);
     const [poster, setPoster] = useState(isPoster);
-    const [edition, setEdition] = useState(cover);
-    const { finished } = edition;
-    const reading = edition.page !== null;
+    const [progress, setProgress] = useState(initialProgress);
+    const { finished } = progress;
+    const reading = progress.page !== null;
     const front = useMotionPresence(!reading);
     const inside = useMotionPresence(reading);
-    const [closing, setClosing] = useState(edition);
+    const [closing, setClosing] = useState(progress);
     const state: SceneState = {
         layout,
-        edition,
+        progress,
         night,
         sound,
         notes: notes && !blocked,
-        paused: paused || proofOpen,
+        paused: paused || guideOpen,
         poster: poster && !blocked,
-        blocked: blocked || pending || proofOpen,
+        blocked: blocked || pending || guideOpen,
     };
-    const demoUrl = demoLink();
 
-    function illustration(active: boolean) {
+    function setPosterMode(active: boolean) {
         if (active) {
             const focus = document.activeElement;
             returnTo.current =
@@ -204,21 +89,21 @@ export default function RainEdition({
     }
     function turn(action: PageAction) {
         if (poster) {
-            illustration(false);
+            setPosterMode(false);
         }
-        const next = turnPage(edition, action);
+        const next = turnPage(progress, action);
         if (next.finished !== finished) {
             setNight(false);
         }
         if (next.page === null) {
             if (reading) {
-                setClosing(edition);
+                setClosing(progress);
             }
             focusOnKeyboard(reader.current);
         }
-        setEdition(next);
+        setProgress(next);
     }
-    function showProof() {
+    function openGuide() {
         dialog.current?.showModal();
     }
 
@@ -246,19 +131,19 @@ export default function RainEdition({
             letters.current = "";
             scene.current?.flock();
         } else if (k === "p" || (k === "escape" && poster)) {
-            illustration(!poster);
+            setPosterMode(!poster);
         } else if (k === "m") {
             setSound((on) => !on);
         } else if (k === "?" || (k === "escape" && notes)) {
             if (poster) {
-                illustration(false);
+                setPosterMode(false);
             }
-            if (document.activeElement === pocket.current) {
-                clues.current?.focus({ preventScroll: true });
+            if (document.activeElement === guideButton.current) {
+                notesButton.current?.focus({ preventScroll: true });
             }
             setNotes(!notes);
         } else if (k === "z") {
-            showProof();
+            openGuide();
         } else if (k === "b") {
             scene.current?.sail();
         } else if (k === "escape" && reading) {
@@ -279,9 +164,10 @@ export default function RainEdition({
 
     const create = useEffectEvent((element: HTMLElement) =>
         mountScene(element, state, {
-            read: (index) => setEdition((current) => openStory(current, index)),
+            read: (index) =>
+                setProgress((current) => openStory(current, index)),
             night: () => setNight((on) => !on),
-            uncover: () => illustration(false),
+            uncover: () => setPosterMode(false),
         }),
     );
     useLayoutEffect(() => {
@@ -310,7 +196,7 @@ export default function RainEdition({
         // Keep focus on the control the reader just reached.
         if (
             !poster &&
-            document.activeElement?.closest(".rain-copy, .rain-foot")
+            document.activeElement?.closest(".landing-content, .landing-footer")
         ) {
             return;
         }
@@ -323,80 +209,52 @@ export default function RainEdition({
         focusOnKeyboard(target);
     }, [poster]);
 
-    const musicLabel = sound ? "Mute sound" : "Listen to the rain";
+    const soundLabel = sound ? "Mute sound" : "Listen to the rain";
     const readerLabel = finished
-        ? "Read this edition again"
+        ? "Read again from the start"
         : reading
           ? "Close the blue newspaper"
           : "Open the reader’s blue newspaper";
     return (
         <div className="homepage" inert={blocked} aria-hidden={blocked}>
-            <div className="rain-scene" ref={root} data-night={night}>
+            <div className="landing-scene" ref={root} data-night={night}>
                 <div aria-hidden="true">
-                    <canvas className="rain-sky" />
-                    <canvas className="rain-art" />
+                    <canvas className="scene-sky" />
+                    <canvas className="scene-art" />
                 </div>
                 <button
                     ref={back}
                     hidden={!poster}
-                    className="rain-back"
+                    className="poster-back"
                     type="button"
                     aria-label="Show the landing page"
                     aria-keyshortcuts="Escape p"
-                    onClick={() => illustration(false)}
+                    onClick={() => setPosterMode(false)}
                 />
-                <div className="rain-copy">
+                <div className="landing-content">
                     {front.present && (
                         <section
-                            className="rain-cover"
+                            className="cover-intro"
                             ref={front.ref}
                             inert={reading}
                             aria-hidden={reading}
                         >
                             <button
                                 ref={brand}
-                                className="rain-brand"
+                                className="cover-brand"
                                 type="button"
                                 title="See the illustration (P)"
                                 aria-keyshortcuts="p"
-                                onClick={() => illustration(!poster)}
+                                onClick={() => setPosterMode(!poster)}
                             >
                                 <BrandIdentity />
                             </button>
-                            <h1>
-                                {finished ? "That’s the" : "Read the"}
-                                <br />
-                                {finished && "last "}
-                                <em>{finished ? "page." : "good bits."}</em>
-                            </h1>
-                            {finished ? (
-                                <p>The rain has stopped. Thanks for reading.</p>
-                            ) : (
-                                <ul aria-label="What feedfold does">
-                                    <li>
-                                        Follow your favorite websites and
-                                        channels in one place.
-                                    </li>{" "}
-                                    <li>You decide what gets through.</li>
-                                </ul>
-                            )}
-                            <div className="rain-actions">
-                                {demoUrl && !finished && (
-                                    <a href={demoUrl}>
-                                        Try the demo
-                                        <ArrowRight aria-hidden="true" />
-                                    </a>
-                                )}
+                            <CoverIntro
+                                finished={finished}
+                                onRestart={() => turn("next")}
+                            >
                                 {children}
-                                {finished && (
-                                    <button
-                                        type="button"
-                                        onClick={() => turn("next")}
-                                    >
-                                        Read again
-                                    </button>
-                                )}
-                            </div>
+                            </CoverIntro>
                         </section>
                     )}
                     {inside.present && (
@@ -406,7 +264,7 @@ export default function RainEdition({
                             aria-hidden={!reading}
                         >
                             <Newspaper
-                                edition={reading ? edition : closing}
+                                progress={reading ? progress : closing}
                                 paused={paused}
                                 reading={reading}
                                 turn={turn}
@@ -416,7 +274,7 @@ export default function RainEdition({
                 </div>
                 <button
                     ref={reader}
-                    className="rain-reader"
+                    className="scene-reader"
                     type="button"
                     aria-label={readerLabel}
                     aria-expanded={reading}
@@ -426,8 +284,8 @@ export default function RainEdition({
                 </button>
                 <button
                     type="button"
-                    className="rain-cord"
-                    aria-label={`Pull the cord for the ${night ? "morning" : "night"} edition`}
+                    className="scene-cord"
+                    aria-label={`Switch to ${night ? "day" : "night"} mode`}
                     aria-pressed={night}
                     onClick={(e) => {
                         if (e.detail === 0) {
@@ -435,12 +293,12 @@ export default function RainEdition({
                         }
                     }}
                 />
-                <div className="rain-foot">
-                    <div className="rain-controls">
+                <div className="landing-footer">
+                    <div className="scene-controls">
                         <button
                             type="button"
-                            data-tooltip={`${musicLabel} (M)`}
-                            aria-label={musicLabel}
+                            data-tooltip={`${soundLabel} (M)`}
+                            aria-label={soundLabel}
                             aria-pressed={sound}
                             aria-keyshortcuts="m"
                             onClick={() => setSound(!sound)}
@@ -449,8 +307,8 @@ export default function RainEdition({
                         </button>
                         <MotionControl />
                         <button
-                            ref={clues}
-                            className="rain-clues"
+                            ref={notesButton}
+                            className="scene-notes"
                             type="button"
                             data-tooltip="Printer’s notes (?)"
                             aria-label={`${notes ? "Hide" : "Show"} the printer’s notes`}
@@ -462,12 +320,12 @@ export default function RainEdition({
                         </button>
                         {notes && (
                             <button
-                                ref={pocket}
+                                ref={guideButton}
                                 type="button"
-                                data-tooltip="Fold a pocket edition (Z)"
-                                aria-label="Fold a pocket edition"
+                                data-tooltip="Make a pocket guide (Z)"
+                                aria-label="Make a pocket guide"
                                 aria-keyshortcuts="z"
-                                onClick={showProof}
+                                onClick={openGuide}
                             >
                                 <BookOpen aria-hidden="true" />
                             </button>
@@ -475,9 +333,9 @@ export default function RainEdition({
                     </div>
                     <LegalLinks />
                 </div>
-                <div className="rain-ribbon" aria-hidden="true" hidden />
+                <div className="story-preview" aria-hidden="true" hidden />
                 <div aria-hidden="true">
-                    <canvas className="rain-grain" />
+                    <canvas className="scene-grain" />
                 </div>
                 <p className="sr-only">
                     A reader shelters from a shower of ads and alerts. Press J
@@ -485,18 +343,16 @@ export default function RainEdition({
                     go back and Escape to close the paper. Pull the cord to
                     switch between day and night. Play the umbrella with keys 1
                     to 7. Press P for the poster, B for a boat or Z for the
-                    printable pocket edition.
+                    printable pocket guide.
                 </p>
                 <div className="sr-only" role="status">
-                    {finished
-                        ? "End of the edition. The rain has stopped."
-                        : ""}
+                    {finished ? "Thanks for reading." : ""}
                 </div>
             </div>
-            <PocketEdition
+            <PocketGuide
                 dialog={dialog}
-                edition={edition}
-                onOpenChange={setProofOpen}
+                progress={progress}
+                onOpenChange={setGuideOpen}
             />
         </div>
     );

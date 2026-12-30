@@ -1,5 +1,8 @@
 import { assert } from "../../../../shared/assert";
 import { interactionMotionIsInstant } from "../../../ui/motion";
+import type { ReadingProgress } from "../newspaper/reading";
+import { stories } from "../newspaper/stories";
+import { SceneAudio } from "./audio";
 import { Birds } from "./birds";
 import { Umbrella } from "./canopy";
 import { launchPlane } from "./delivery";
@@ -13,19 +16,17 @@ import {
     physicsHz,
     tau,
 } from "./drawing";
-import { type Edition, stories } from "./edition";
 import { listenToGestures } from "./gestures";
+import { GlyphAtlas } from "./glyphs";
 import { annotations } from "./notes";
 import { Poster, PosterImage } from "./poster";
 import { Rain, type Strip } from "./rain";
-import { Score } from "./score";
 import { grain } from "./sky";
-import { Typecase } from "./typecase";
 import { Water } from "./water";
 
 export interface SceneState {
     layout: Geometry;
-    edition: Edition;
+    progress: ReadingProgress;
     night: boolean;
     poster: boolean;
     notes: boolean;
@@ -51,24 +52,24 @@ export function mountScene(
 ) {
     function element<T extends HTMLElement>(selector: string) {
         const node = root.querySelector<T>(selector);
-        assert(node, `Missing ${selector} in the rain illustration.`);
+        assert(node, `Missing ${selector} in the landing scene.`);
         return node;
     }
-    const art = element<HTMLCanvasElement>(".rain-art");
-    const sky = element<HTMLCanvasElement>(".rain-sky");
-    const stock = element<HTMLCanvasElement>(".rain-grain");
-    const reader = element<HTMLImageElement>(".rain-reader img");
-    const copy = element(".rain-copy");
-    const cord = element<HTMLButtonElement>(".rain-cord");
-    const ribbon = element(".rain-ribbon");
+    const art = element<HTMLCanvasElement>(".scene-art");
+    const sky = element<HTMLCanvasElement>(".scene-sky");
+    const stock = element<HTMLCanvasElement>(".scene-grain");
+    const reader = element<HTMLImageElement>(".scene-reader img");
+    const copy = element(".landing-content");
+    const cord = element<HTMLButtonElement>(".scene-cord");
+    const ribbon = element(".story-preview");
     const lifecycle = new AbortController();
     const { signal } = lifecycle;
     const sea = new PosterImage(() => {
         poster.prepare();
         still();
     }, actions.uncover);
-    const score = new Score();
-    const type = new Typecase();
+    const audio = new SceneAudio();
+    const glyphs = new GlyphAtlas();
     const printing = matchMedia("print");
     const fields = Object.keys(initial) as (keyof SceneState)[];
     let state = initial;
@@ -134,20 +135,20 @@ export function mountScene(
         c = context(art, w, h, g.dpr);
         grain(stock, g);
         poster = new Poster(g, context(sky, w, h, g.dpr), sea, root);
-        poster.background(state.night, state.edition.finished);
+        poster.background(state.night, state.progress.finished);
         if (state.poster) {
             poster.set(true, true);
         }
         umbrella = new Umbrella(g);
         water = new Water(g, poster, reader);
-        rain = new Rain(g, c, poster, water, state.edition.unread, type);
+        rain = new Rain(g, c, poster, water, state.progress.unread, glyphs);
         birds = new Birds(g);
         change = null;
         ribbon.hidden = true;
     }
 
     function draw(dt = 0) {
-        const { night, paused, edition } = state;
+        const { night, paused, progress } = state;
         c.clearRect(0, 0, g.w, g.h);
         umbrella.tick(dt);
         // The cloth and the type exchange momentum on the same clock.
@@ -156,7 +157,7 @@ export function mountScene(
         for (let i = 0; i < steps; i++) {
             const step = elapsed / steps;
             umbrella.flex(step);
-            if (!edition.finished) {
+            if (!progress.finished) {
                 rain.tick(step, time, umbrella);
             }
         }
@@ -166,14 +167,14 @@ export function mountScene(
             ribbon.hidden = true;
             art.style.cursor = "default";
         }
-        if (!edition.finished) {
+        if (!progress.finished) {
             rain.paint(opacity);
         }
         poster.draw(c, dt, time, paused);
         water.surface(c, dt, time);
         poster.fold(c);
         umbrella.paint(c, time, night);
-        if (!edition.finished) {
+        if (!progress.finished) {
             rain.letters.paint(c, night, opacity);
         }
         water.paint(c, dt, time);
@@ -187,7 +188,7 @@ export function mountScene(
         notesAlpha =
             notesTarget + (notesAlpha - notesTarget) * Math.exp(-dt * 20);
         if (notesAlpha > 0.01) {
-            annotations(c, g, umbrella.cordTip, notesAlpha, edition);
+            annotations(c, g, umbrella.cordTip, notesAlpha, progress);
         }
     }
 
@@ -204,10 +205,10 @@ export function mountScene(
     }
     function playback() {
         const visible = !document.hidden && !printing.matches;
-        score.update(
+        audio.update(
             state.sound && visible && !state.blocked,
             state.night,
-            state.edition.unread.length / stories.length,
+            state.progress.unread.length / stories.length,
         );
         if (state.paused || !visible) {
             cancelAnimationFrame(frame);
@@ -227,7 +228,7 @@ export function mountScene(
         if (!state.paused) {
             birds.release(rain.flock);
         }
-        score.chord(false);
+        audio.chord(false);
     }
     function strike(index: number, at?: number) {
         const panel = umbrella.panels[index];
@@ -239,7 +240,7 @@ export function mountScene(
             umbrella.note(panel);
             rain.note(x, umbrella.surface(x));
         }
-        score.note(index);
+        audio.note(index);
         played.add(index);
         if (played.size === umbrella.panels.length) {
             flock();
@@ -247,7 +248,7 @@ export function mountScene(
     }
     function sail(x = g.w * 0.35, y = g.floor + (g.h - g.floor) * 0.45) {
         water.launch(x, y, state.paused);
-        score.note(1, 0.27);
+        audio.note(1, 0.27);
         still();
     }
 
@@ -259,7 +260,7 @@ export function mountScene(
         const prev = state;
         state = value;
         if (state.paused && !prev.paused) {
-            // The pocket edition includes the story we just caught.
+            // The pocket guide includes the story we just caught.
             finishDelivery();
             change = null;
         } else if (state.blocked || state.poster) {
@@ -272,17 +273,17 @@ export function mountScene(
         }
         const instant =
             state.blocked || state.paused || interactionMotionIsInstant();
-        const finished = state.edition.finished;
-        if (prev.edition !== state.edition) {
-            if (delivery && !delivery.receive(state.edition.page)) {
+        const finished = state.progress.finished;
+        if (prev.progress !== state.progress) {
+            if (delivery && !delivery.receive(state.progress.page)) {
                 stopDelivery();
             }
-            rain.setUnread(state.edition.unread);
+            rain.setUnread(state.progress.unread);
             ribbon.hidden = true;
         }
         playback();
-        if (prev.night !== state.night || finished !== prev.edition.finished) {
-            const restart = prev.edition.finished && !finished;
+        if (prev.night !== state.night || finished !== prev.progress.finished) {
+            const restart = prev.progress.finished && !finished;
             if (restart) {
                 birds = new Birds(g);
             }
@@ -299,17 +300,17 @@ export function mountScene(
             rain.hover = null;
             ribbon.hidden = true;
             water.engrave();
-            if (finished && !prev.edition.finished) {
+            if (finished && !prev.progress.finished) {
                 flock();
             } else {
-                score.chord(!state.night);
+                audio.chord(!state.night);
             }
         }
         if (prev.poster !== state.poster) {
             poster.set(state.poster, instant);
-            score.note(state.poster ? 5 : 3, 0.38);
+            audio.note(state.poster ? 5 : 3, 0.38);
             if (!state.paused) {
-                score.note(state.poster ? 6 : 1, 0.26, 0.115);
+                audio.note(state.poster ? 6 : 1, 0.26, 0.115);
             }
         }
         notesTarget = Number(state.notes && !state.poster);
@@ -323,7 +324,7 @@ export function mountScene(
 
     resize();
     draw();
-    for (const area of [copy, element(".rain-foot")]) {
+    for (const area of [copy, element(".landing-footer")]) {
         area.addEventListener(
             "pointerdown",
             (e) => {
@@ -335,7 +336,7 @@ export function mountScene(
                 if (area === copy) {
                     stopDelivery();
                 }
-                if (poster.active && !button.matches(".rain-brand")) {
+                if (poster.active && !button.matches(".cover-brand")) {
                     actions.uncover();
                 }
             },
@@ -396,7 +397,7 @@ export function mountScene(
             lifecycle.abort();
             cancelAnimationFrame(frame);
             sea.dispose();
-            score.dispose();
+            audio.dispose();
         },
     };
 }

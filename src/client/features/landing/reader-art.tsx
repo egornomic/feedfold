@@ -1,8 +1,8 @@
 import { preload } from "react-dom";
 import small from "/legal/reader-320.webp?url";
-import full from "./reader.webp";
-import medium from "./reader-512.webp";
-import large from "./reader-704.webp";
+import full from "./assets/reader.webp";
+import medium from "./assets/reader-512.webp";
+import large from "./assets/reader-704.webp";
 
 const srcSet = `${small} 320w, ${medium} 512w, ${large} 704w, ${full} 1024w`;
 // The figure scales with the scene height, capped by the umbrella width.

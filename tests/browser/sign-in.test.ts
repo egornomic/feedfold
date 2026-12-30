@@ -15,9 +15,9 @@ async function clickCoverButton(page: Page, name: string) {
   await control.click();
 }
 
-function rainFrame(page: Page) {
+function sceneFrame(page: Page) {
   return page
-    .locator("canvas.rain-art")
+    .locator("canvas.scene-art")
     .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
 }
 
@@ -39,8 +39,8 @@ it("cancels a caught headline when Forward returns to sign-in before it opens", 
     await expectVisible(cover);
 
     // Catch the first full headline falling beside the left edge of the umbrella.
-    await page.locator(".rain-art").click({ position: { x: 4, y: 205 } });
-    const flight = page.locator(".rain-flight");
+    await page.locator(".scene-art").click({ position: { x: 4, y: 205 } });
+    const flight = page.locator(".scene-plane");
     await flight.waitFor({ state: "attached" });
     await page.goForward();
     await username.waitFor();
@@ -179,13 +179,13 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
     await enableVirtualPasskeys(page);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await page.goto("/");
-    const reader = page.locator(".rain-reader");
+    const reader = page.locator(".scene-reader");
     await expectVisible(reader);
     const position = await reader.boundingBox();
     async function expectContinuousScene() {
       expect(await reader.boundingBox()).toEqual(position);
-      const before = await rainFrame(page);
-      await expect.poll(async () => (await rainFrame(page)) !== before).toBe(true);
+      const before = await sceneFrame(page);
+      await expect.poll(async () => (await sceneFrame(page)) !== before).toBe(true);
     }
     await button("Sign in").tap();
     await button("Create account").waitFor();
@@ -203,10 +203,10 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
     await expectContinuousScene();
     expect(await button("Pause motion").isVisible()).toBe(true);
     await button("Pause motion").tap();
-    const stopped = await rainFrame(page);
+    const stopped = await sceneFrame(page);
     await button("Telegram channel").tap();
     await page.getByLabel("Telegram @handle or URL").waitFor();
-    expect((await rainFrame(page)) === stopped).toBe(true);
+    expect((await sceneFrame(page)) === stopped).toBe(true);
     await button("Resume motion").tap();
     await button("YouTube channel").tap();
     await expectContinuousScene();
@@ -382,22 +382,22 @@ it("keeps a visitor's manual pause when the system motion preference changes", a
     await preference("no-preference");
     await preference("reduce");
     await button("Resume motion").waitFor();
-    const paused = await rainFrame(page);
+    const paused = await sceneFrame(page);
     await button("Sign in").click();
     await button("Create account").waitFor();
-    expect((await rainFrame(page)) === paused).toBe(true);
+    expect((await sceneFrame(page)) === paused).toBe(true);
     await preference("no-preference");
     expect(await button("Pause motion").isVisible()).toBe(true);
     await button("Pause motion").click();
-    const stopped = await rainFrame(page);
+    const stopped = await sceneFrame(page);
     await page.getByLabel("Username").fill("draft-reader");
     await button("Create account").click();
     await page.getByRole("heading", { name: "Create account" }).waitFor();
     expect(await button("Resume motion").count()).toBe(1);
     expect(await page.getByLabel("Username").inputValue()).toBe("draft-reader");
-    expect((await rainFrame(page)) === stopped).toBe(true);
+    expect((await sceneFrame(page)) === stopped).toBe(true);
     await button("Resume motion").click();
-    await expect.poll(async () => (await rainFrame(page)) !== stopped).toBe(true);
+    await expect.poll(async () => (await sceneFrame(page)) !== stopped).toBe(true);
     await button("Back to landing page").click();
     await page.getByRole("link", { name: "Try the demo" }).waitFor();
     expect(await button("Pause motion").count()).toBe(1);
@@ -419,7 +419,7 @@ it("follows a phone swipe while keeping paper controls steady and cancels an unf
     await page.goto("/");
     await clickCoverButton(page, "Open the reader’s blue newspaper");
     const title = page.getByRole("article").getByRole("heading");
-    const sheet = page.locator(".rain-sheet");
+    const sheet = page.locator(".newspaper-sheet");
     const next = page.getByRole("button", { name: "Next article", exact: true });
     const initialTitle = await title.textContent();
     const control = await next.boundingBox();
@@ -487,7 +487,7 @@ it("follows a phone swipe while keeping paper controls steady and cancels an unf
     await touch("touchStart", 260);
     await touch("touchMove", 170);
     await page.keyboard.press("z");
-    const preview = page.getByRole("dialog", { name: "Your pocket edition" });
+    const preview = page.getByRole("dialog", { name: "Pocket guide" });
     await preview.waitFor();
     await touch("touchEnd");
     expect(await preview.isVisible()).toBe(true);

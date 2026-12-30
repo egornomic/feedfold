@@ -1,3 +1,4 @@
+import { stories } from "../newspaper/stories";
 import type { Umbrella } from "./canopy";
 import {
     blue,
@@ -9,7 +10,16 @@ import {
     randomStream,
     tau,
 } from "./drawing";
-import { interruptions, stories } from "./edition";
+import {
+    type Glyph,
+    type GlyphAtlas,
+    type Headline,
+    inkDepth,
+    padding,
+    stamp,
+    typeset,
+} from "./glyphs";
+import { interruptions } from "./interruptions";
 import { Letters } from "./letters";
 import {
     type InkFilter,
@@ -20,15 +30,6 @@ import {
 } from "./papers";
 import { Peel } from "./peel";
 import type { Poster } from "./poster";
-import {
-    type Glyph,
-    type Headline,
-    inkDepth,
-    padding,
-    stamp,
-    type Typecase,
-    typeset,
-} from "./typecase";
 import type { Water } from "./water";
 
 const bendLength = 3.2;
@@ -164,9 +165,9 @@ export class Rain {
         private readonly sky: Poster,
         water: Water,
         unread: readonly number[],
-        private readonly type: Typecase,
+        private readonly glyphs: GlyphAtlas,
     ) {
-        this.papers = new Papers(g, type);
+        this.papers = new Papers(g, glyphs);
         this.letters = new Letters(g, water);
         this.unread = unread;
         const { w, x, R, s, portrait } = g;
@@ -194,7 +195,7 @@ export class Rain {
                 y: 0,
                 edge,
                 size,
-                face: type.face(bold, i % 2 === 0),
+                face: glyphs.face(bold, i % 2 === 0),
                 speed: (33 + this.random() * 29) * s,
                 opacity: 0.66 + this.random() * 0.32,
                 fall: 0,
@@ -231,7 +232,7 @@ export class Rain {
                 ((column + 0.35 + this.random() * 0.3) * 2 * (R - gap)) / main;
             lane(margin + distance + (column >= main / 2 ? gap * 2 : 0), false);
         }
-        // Interleave thinning across the print as the edition gets shorter.
+        // Interleave thinning across the print as the reader opens more stories.
         this.strips.sort(
             (a, b) => ((a.home * 0.618) % 1) - ((b.home * 0.618) % 1),
         );
@@ -246,7 +247,7 @@ export class Rain {
                     : this.random() * w;
             const end = Math.abs(px - x) < R ? g.heightAt(px) : g.floor;
             const depth = this.random();
-            const glyph = type
+            const glyph = glyphs
                 .face(false, true)
                 .get(chars.charAt(Math.floor(this.random() * chars.length)));
             if (!glyph) {
@@ -349,7 +350,7 @@ export class Rain {
     }
 
     note(x: number, y: number) {
-        const glyph = this.type.face(true, true).get("♪");
+        const glyph = this.glyphs.face(true, true).get("♪");
         if (glyph) {
             this.letters.release({
                 glyph,

@@ -1,5 +1,5 @@
-/* A one-sheet edition with fold marks and one central cut. */
-.pocket-proof {
+/* A one-sheet guide with fold marks and one central cut. */
+.pocket-guide {
     position: fixed;
     inset: 0;
     padding: 0;
@@ -12,11 +12,11 @@
     color: var(--text);
     overflow: auto;
 }
-.pocket-proof::backdrop {
+.pocket-guide::backdrop {
     background: transparent;
 }
 @media screen {
-    .rain-scene::after {
+    .landing-scene::after {
         content: "";
         position: absolute;
         inset: 0;
@@ -24,24 +24,24 @@
         opacity: 0;
         pointer-events: none;
     }
-    .homepage:has(> .pocket-proof[open]) > .rain-scene::after {
+    .homepage:has(> .pocket-guide[open]) > .landing-scene::after {
         opacity: 1;
     }
-    .pocket-proof[data-exiting] {
+    .pocket-guide[data-exiting] {
         display: block;
         opacity: 0;
         pointer-events: none;
-        transform: var(--proof-start, none);
+        transform: var(--guide-start, none);
     }
-    :root:not([data-input-modality="keyboard"]) .rain-scene::after {
+    :root:not([data-input-modality="keyboard"]) .landing-scene::after {
         transition: opacity var(--duration-fast) var(--ease-out);
     }
     :root:not([data-input-modality="keyboard"])
-        .homepage:has(> .pocket-proof[open])
-        > .rain-scene::after {
+        .homepage:has(> .pocket-guide[open])
+        > .landing-scene::after {
         transition-duration: 220ms;
     }
-    :root:not([data-input-modality="keyboard"]) .pocket-proof {
+    :root:not([data-input-modality="keyboard"]) .pocket-guide {
         transition-property: opacity;
         transition-duration: var(--duration-fast);
         transition-timing-function: var(--ease-out);
@@ -53,13 +53,13 @@
         }
         @starting-style {
             &[open] {
-                transform: var(--proof-start, none);
+                transform: var(--guide-start, none);
             }
         }
     }
     @media (prefers-reduced-motion: no-preference) {
-        .entry[data-paused="false"] .pocket-proof {
-            --proof-start: scale(0.98);
+        .entry[data-paused="false"] .pocket-guide {
+            --guide-start: scale(0.98);
             transition-property: opacity, transform;
         }
     }
@@ -73,7 +73,7 @@
     display: grid;
     grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
 }
-.pocket-proof .binding {
+.pocket-guide .binding {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -81,28 +81,28 @@
     font-size: 14px;
     gap: 14px;
 }
-.pocket-proof .binding button {
+.pocket-guide .binding button {
     min-height: 48px;
     font-weight: 600;
     white-space: nowrap;
 }
-.pocket-proof .binding button:focus-visible {
+.pocket-guide .binding button:focus-visible {
     outline-offset: -2px;
     outline-color: var(--bg);
 }
 @media (hover: hover) and (pointer: fine) {
-    .pocket-proof .binding button:hover {
+    .pocket-guide .binding button:hover {
         text-decoration: underline;
         text-underline-offset: 0.25em;
     }
 }
-.pocket-proof .binding span {
+.pocket-guide .binding span {
     opacity: 0.79;
     font-size: 13px;
     text-align: center;
 }
 @media (max-width: 850px), (max-height: 550px) {
-    .pocket-proof .binding span {
+    .pocket-guide .binding span {
         display: none;
     }
 }
@@ -123,7 +123,7 @@
     font: 600 0.94cqw / 1.2 var(--font-ui);
     letter-spacing: 0.085em;
     text-transform: uppercase;
-    color: var(--edition-blue);
+    color: var(--ink-blue);
 }
 .pocket-book .leaf .running {
     display: flex;
@@ -154,7 +154,7 @@
 .pocket-book .leaf .tail {
     font: italic 1.24cqw / 1 var(--font-reading);
     letter-spacing: -0.02em;
-    color: var(--edition-blue);
+    color: var(--ink-blue);
     margin-top: auto;
 }
 .pocket-book .leaf.last p {
@@ -197,7 +197,7 @@
     letter-spacing: -0.065em;
 }
 .pocket-book .front strong i {
-    color: var(--edition-blue);
+    color: var(--ink-blue);
 }
 .pocket-book .front img {
     position: absolute;
@@ -222,7 +222,7 @@
     height: 1em;
     color: inherit;
 }
-.pocket-proof button {
+.pocket-guide button {
     background: none;
     color: inherit;
     border: 0;
@@ -233,21 +233,21 @@
     margin: 0;
 }
 @media print {
-    body:has(.pocket-proof) {
+    body:has(.pocket-guide) {
         page: pocket;
         background: white;
         print-color-adjust: exact;
     }
-    .homepage:has(.pocket-proof) {
+    .homepage:has(.pocket-guide) {
         height: 100vh;
         overflow: hidden;
     }
-    .homepage .rain-scene,
-    .pocket-proof .binding,
-    .pocket-proof::backdrop {
+    .homepage .landing-scene,
+    .pocket-guide .binding,
+    .pocket-guide::backdrop {
         display: none;
     }
-    .pocket-proof {
+    .pocket-guide {
         display: block;
         position: static;
         width: 100%;

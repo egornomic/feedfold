@@ -137,7 +137,7 @@ function bundleSharedAssets(): Plugin {
         enforce: "pre",
         transformIndexHtml: { order: "pre", handler: resolveAsset },
         transform: {
-            filter: { id: /\/(fonts\/plex\.css|rain\/reader-art\.tsx)$/ },
+            filter: { id: /\/(fonts\/plex\.css|landing\/reader-art\.tsx)$/ },
             handler: resolveAsset,
         },
     };
@@ -239,7 +239,9 @@ function readerPwa(): Plugin {
                 if (chunk.type === "chunk") {
                     if (chunk.isEntry) {
                         include(chunk.fileName, assets);
-                    } else if (chunk.name === "rain-edition") {
+                    } else if (
+                        chunk.facadeModuleId?.endsWith("/landing/cover.tsx")
+                    ) {
                         include(chunk.fileName, cover);
                     }
                 } else if (chunk.names.includes(coreFont)) {

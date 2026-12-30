@@ -1,5 +1,5 @@
 import { type Drawing, ink, layer, paper } from "./drawing";
-import { interruptions } from "./edition";
+import { interruptions } from "./interruptions";
 
 // A single piece of type moves from the printed line to the water.
 // Rasterize each face once, including its alternate inks. No text is
@@ -53,7 +53,7 @@ function cast(bold: boolean, serif: boolean) {
     return face;
 }
 
-export class Typecase {
+export class GlyphAtlas {
     private readonly roman = cast(false, true);
     private readonly bold = cast(true, true);
     private readonly sans = cast(false, false);

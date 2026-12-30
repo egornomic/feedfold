@@ -6,15 +6,15 @@ import {
     type Point,
     randomStream,
 } from "./drawing";
-import { interruptions } from "./edition";
-import { Newsprint } from "./newsprint";
 import {
+    type GlyphAtlas,
     type Headline,
     padding,
     stamp,
-    type Typecase,
     typeset,
-} from "./typecase";
+} from "./glyphs";
+import { interruptions } from "./interruptions";
+import { Newsprint } from "./newsprint";
 
 export const printOpacity = 0.86;
 // Loose print keeps part of the sheet's sideways speed as it falls.
@@ -221,7 +221,7 @@ export class Papers {
 
     constructor(
         private readonly g: Geometry,
-        private readonly type: Typecase,
+        private readonly glyphs: GlyphAtlas,
     ) {
         const unit = Math.min(g.w * 0.26, Math.max(156, 205 * g.s));
         this.interval = Math.max(0.9, (1280 * g.s) / g.w);
@@ -341,7 +341,7 @@ export class Papers {
         ) {
             let left = -width / 2;
             while (left < width / 2) {
-                const face = this.type.face(rand() < 0.35, rand() < 0.82);
+                const face = this.glyphs.face(rand() < 0.35, rand() < 0.82);
                 const headline = typeset(this.nextText(group), face, size);
                 const origin = left + headline.length / 2;
                 for (const piece of headline.line) {

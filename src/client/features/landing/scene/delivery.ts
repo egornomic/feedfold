@@ -10,8 +10,8 @@ import {
     polygon,
     tau,
 } from "./drawing";
+import { stamp } from "./glyphs";
 import type { Rain } from "./rain";
-import { stamp } from "./typecase";
 
 type Clipping = ReturnType<Rain["lift"]>;
 type Vertex = [number, number];
@@ -65,7 +65,7 @@ function printSheet(sheet: HTMLElement, w: number, side: number) {
     }
     const height = box.height / 2 + 14;
     const ink = document.createElement("div");
-    ink.className = "rain-print";
+    ink.className = "plane-print";
     ink.style.height = `${box.height}px`;
     function clip(points: Vertex[]) {
         const coords = points.map(
@@ -208,7 +208,7 @@ export function launchPlane(
     const plane = document.createElement("div");
     const canvas = document.createElement("canvas");
     const c = resize(strip.length, strip.length);
-    plane.className = "rain-flight";
+    plane.className = "scene-plane";
     plane.inert = true;
     plane.append(canvas);
     root.append(plane);

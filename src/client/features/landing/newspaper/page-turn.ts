@@ -12,7 +12,7 @@ import {
     articleSwipeOffset,
 } from "../../reader/interaction/article-swipe";
 import { reducedMotion } from "../entry-motion";
-import { stories } from "./edition";
+import { stories } from "./stories";
 
 type Turn = (direction: ArticleSwipeDirection) => void;
 
@@ -77,8 +77,8 @@ function changeStory(
         !outgoing ||
         !incoming ||
         sheet
-            .closest(".rain-scene")
-            ?.querySelector(".rain-flight, .rain-copy > [inert]")
+            .closest(".landing-scene")
+            ?.querySelector(".scene-plane, .landing-content > [inert]")
     ) {
         return;
     }

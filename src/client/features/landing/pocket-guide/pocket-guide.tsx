@@ -1,10 +1,11 @@
 import type { RefObject } from "react";
 import { BrandLogo } from "../../../ui/brand";
 import { interactionMotionIsInstant } from "../../../ui/motion";
-import { type Edition, pocketPages, stories } from "./edition";
-import etchings from "./press.svg";
-import { ReaderArt } from "./reader-art";
-import "./pocket.css";
+import type { ReadingProgress } from "../newspaper/reading";
+import { stories } from "../newspaper/stories";
+import { ReaderArt } from "../reader-art";
+import etchings from "./illustrations.svg";
+import "./pocket-guide.css";
 
 type EtchingName =
     | (typeof stories)[number]["etching"]
@@ -36,21 +37,27 @@ function handleToggle(dialog: HTMLDialogElement) {
     });
 }
 
-export function PocketEdition({
+// The two outer leaves are the covers. The other six follow the reader's
+// discovery order, then any unread pages needed to fill one sheet.
+function guidePages({ read, unread }: ReadingProgress) {
+    return [...read, ...unread].slice(0, 6);
+}
+
+export function PocketGuide({
     dialog,
-    edition,
+    progress,
     onOpenChange,
 }: {
     dialog: RefObject<HTMLDialogElement | null>;
-    edition: Edition;
+    progress: ReadingProgress;
     onOpenChange: (open: boolean) => void;
 }) {
-    const pages = pocketPages(edition);
+    const pages = guidePages(progress);
     return (
         <dialog
             ref={dialog}
-            className="pocket-proof"
-            aria-label="Your pocket edition"
+            className="pocket-guide"
+            aria-label="Pocket guide"
             onPointerDown={(event) => {
                 event.currentTarget.closedBy = "any";
             }}
@@ -77,7 +84,7 @@ export function PocketEdition({
                         story && (
                             <section key={n} className="leaf">
                                 <div className="running">
-                                    <span>The Rain Edition</span>
+                                    <span>feedfold</span>
                                     <span>0{n}</span>
                                 </div>
                                 <Etching name={story.etching} />
@@ -110,17 +117,13 @@ export function PocketEdition({
                     <div className="front">
                         <Etching name="cover" />
                         <strong>
-                            The
+                            Pocket
                             <br />
-                            <i>Rain</i>
-                            <br />
-                            Edition
+                            <i>guide</i>
                         </strong>
                         <ReaderArt />
                     </div>
-                    <div className="series">
-                        Six features &nbsp; / &nbsp; Nº 01
-                    </div>
+                    <div className="series">Six features</div>
                 </section>
                 <div className="cuts">
                     <Etching name="cut" />
@@ -128,7 +131,7 @@ export function PocketEdition({
             </div>
             <div className="binding">
                 <button type="button" onClick={() => dialog.current?.close()}>
-                    ← Back to the rain
+                    ← Back
                 </button>
                 <span>
                     Print on one side. Fold along the dotted lines. Cut only the

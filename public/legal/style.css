@@ -24,7 +24,7 @@
     --text: #131f1d;
     --muted: #354947;
     --accent: #24633f;
-    --edition-blue: #1748bf;
+    --ink-blue: #1748bf;
     --font-reading:
         Iowan Old Style, Charter, "Palatino Linotype", Georgia, serif;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -97,7 +97,7 @@ nav a {
 
 nav a[aria-current="page"] {
     color: var(--text);
-    text-decoration: underline 2px var(--edition-blue);
+    text-decoration: underline 2px var(--ink-blue);
     text-underline-offset: 0.45em;
 }
 
@@ -133,7 +133,7 @@ h1 {
 }
 
 em {
-    color: var(--edition-blue);
+    color: var(--ink-blue);
 }
 
 .updated {
@@ -188,7 +188,7 @@ footer {
 }
 
 a {
-    color: var(--edition-blue);
+    color: var(--ink-blue);
     text-underline-offset: 0.2em;
     text-decoration-thickness: 1px;
     transition: color var(--duration-fast) ease;
@@ -287,7 +287,7 @@ a:active {
 }
 
 ::selection {
-    background: var(--edition-blue);
+    background: var(--ink-blue);
     color: var(--bg);
 }
 
@@ -317,7 +317,7 @@ a:active {
         --bg: white;
         --text: black;
         --muted: black;
-        --edition-blue: black;
+        --ink-blue: black;
         --accent: black;
         background: white;
     }

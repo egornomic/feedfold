@@ -1,5 +1,5 @@
-import wideSky from "./blue.webp";
-import tallSky from "./blue-tall.webp";
+import wideSky from "../assets/blue.webp";
+import tallSky from "../assets/blue-tall.webp";
 import {
     clamp,
     type Drawing,
@@ -94,7 +94,7 @@ export class Poster {
         const { x, R, rim, floor, s, h } = g;
         this.horizon = floor;
         this.wetArea = rainMask(g);
-        this.clips = root.querySelectorAll(".rain-copy, .rain-foot");
+        this.clips = root.querySelectorAll(".landing-content, .landing-footer");
         root.style.setProperty("--horizon", `${floor}px`);
         this.move(0);
         const opening = shelter(g);

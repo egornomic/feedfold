@@ -1,6 +1,6 @@
 // Two filtered noise beds and seven tuned, damped resonators. No audio
 // context is created before an explicit request to listen.
-export class Score {
+export class SceneAudio {
     private sound: ReturnType<typeof synthesize> | null = null;
     private timer = 0;
     private playing = false;

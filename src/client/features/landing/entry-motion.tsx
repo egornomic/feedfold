@@ -13,6 +13,12 @@ import { interactionMotionIsInstant } from "../../ui/motion";
 
 export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
+export function focusOnKeyboard(element: HTMLElement | null) {
+    if (interactionMotionIsInstant()) {
+        element?.focus({ preventScroll: true });
+    }
+}
+
 function canAnimateEntry() {
     return (
         !interactionMotionIsInstant() &&

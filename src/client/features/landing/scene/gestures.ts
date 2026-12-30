@@ -1,7 +1,7 @@
+import { stories } from "../newspaper/stories";
 import type { Birds } from "./birds";
 import type { Umbrella } from "./canopy";
 import { clamp, type Drawing, type Geometry, type Point } from "./drawing";
-import { stories } from "./edition";
 import type { Poster } from "./poster";
 import type { Rain, Strip } from "./rain";
 import type { SceneState } from "./scene";

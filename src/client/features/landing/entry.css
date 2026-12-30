@@ -10,7 +10,7 @@
 .entry {
     --duration-ink-gap: 0ms;
     --duration-ink-exit: 0ms;
-    --edition-blue: #1748bf;
+    --ink-blue: #1748bf;
     --muted: #354947;
     background: var(--bg);
     color: var(--text);
@@ -30,7 +30,12 @@
 }
 
 .homepage[inert]
-    :is(.rain-cover > *, .rain-copy > div, .rain-foot, .rain-ribbon) {
+    :is(
+        .cover-intro > *,
+        .landing-content > div,
+        .landing-footer,
+        .story-preview
+    ) {
     opacity: 0;
     pointer-events: none;
 }
@@ -187,12 +192,12 @@
     }
 }
 
-.entry-page:has(.entry-account[data-overlaps-reader]) .rain-reader {
+.entry-page:has(.entry-account[data-overlaps-reader]) .scene-reader {
     opacity: 0.08;
 }
 
-/* The ink button and the turned corner belong to the whole edition. */
-.entry .rain-actions > :first-child,
+/* The ink button and the turned corner are shared by the cover and account forms. */
+.entry .cover-actions > :first-child,
 .entry-account .primary-button {
     position: relative;
     overflow: hidden;
@@ -202,7 +207,7 @@
     border-radius: 2px 3px 2px 3px;
 }
 
-.rain-actions > :first-child::after,
+.cover-actions > :first-child::after,
 .entry-account .primary-button::after {
     content: "";
     position: absolute;
@@ -214,7 +219,7 @@
     transition: opacity var(--duration-fast) var(--ease-out);
 }
 
-.rain-actions > :first-child:focus-visible::after,
+.cover-actions > :first-child:focus-visible::after,
 .entry-account .primary-button:focus-visible::after {
     opacity: 1;
 }
@@ -223,7 +228,7 @@
     /* Share the initial delay so moving to an adjacent control is instant. */
     :root:not([data-input-modality="keyboard"])
         .entry
-        :is(.rain-controls, .account-brand):has([data-tooltip]:hover) {
+        :is(.scene-controls, .account-brand):has([data-tooltip]:hover) {
         [data-tooltip]::after {
             opacity: 1;
             transition: opacity var(--duration-tooltip) var(--ease-out) 350ms;
@@ -233,12 +238,12 @@
         }
     }
 
-    .entry .rain-actions > :first-child:hover,
+    .entry .cover-actions > :first-child:hover,
     .entry-account .primary-button:hover:not(:disabled) {
         color: var(--bg);
         opacity: 1;
     }
-    .rain-actions > :first-child:hover::after,
+    .cover-actions > :first-child:hover::after,
     .entry-account .primary-button:hover:not(:disabled)::after {
         opacity: 1;
     }
@@ -252,15 +257,15 @@
 
 :root:not([data-input-modality="keyboard"]) {
     /* Keep the masthead solid while the text beneath it changes. */
-    .rain-brand {
+    .cover-brand {
         --entry-fade: 0ms;
     }
 
-    .homepage :is(.rain-cover > :not(.rain-brand), .rain-foot) {
+    .homepage :is(.cover-intro > :not(.cover-brand), .landing-footer) {
         transition: opacity var(--duration-surface) var(--ease-out);
     }
 
-    .homepage[inert] :is(.rain-cover > :not(.rain-brand), .rain-foot) {
+    .homepage[inert] :is(.cover-intro > :not(.cover-brand), .landing-footer) {
         transition-duration: var(--duration-ink-exit);
     }
 
@@ -348,8 +353,8 @@
         :is(a, button):active:not(
                 :disabled,
                 [aria-disabled="true"],
-                .rain-cord,
-                .rain-back
+                .scene-cord,
+                .poster-back
             ) {
             opacity: 1;
             transform: var(--press-transform, scale(0.97));

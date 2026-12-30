@@ -9,7 +9,7 @@
     line-height: 1.45;
 }
 
-.rain-scene {
+.landing-scene {
     position: relative;
     isolation: isolate;
     height: 100%;
@@ -17,52 +17,52 @@
     container-type: size;
 }
 
-.rain-scene button {
+.landing-scene button {
     background: none;
     border: 0;
     padding: 0;
 }
-.rain-scene :is(a, button) {
+.landing-scene :is(a, button) {
     color: inherit;
 }
-.rain-scene [hidden] {
+.landing-scene [hidden] {
     display: none;
 }
 
-.rain-scene canvas,
-.rain-flight,
-.rain-copy,
-.rain-cord,
-.rain-reader,
-.rain-back,
-.rain-foot,
-.rain-ribbon {
+.landing-scene canvas,
+.scene-plane,
+.landing-content,
+.scene-cord,
+.scene-reader,
+.poster-back,
+.landing-footer,
+.story-preview {
     position: absolute;
 }
-.rain-scene canvas,
-.rain-flight,
-.rain-ribbon {
+.landing-scene canvas,
+.scene-plane,
+.story-preview {
     pointer-events: none;
     top: 0;
     left: 0;
 }
-.rain-flight canvas {
+.scene-plane canvas {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
 }
-.rain-scene canvas {
+.landing-scene canvas {
     width: 100%;
     height: 100%;
 }
-.rain-scene .rain-art {
+.landing-scene .scene-art {
     pointer-events: auto;
     touch-action: pinch-zoom;
 }
-.rain-grain {
+.scene-grain {
     opacity: 0.83;
 }
-.rain-back {
+.poster-back {
     top: var(--rim);
     height: calc(var(--horizon) - var(--rim));
     left: var(--canopy-left);
@@ -70,11 +70,11 @@
     cursor: zoom-out;
     touch-action: pan-y pinch-zoom;
 }
-.rain-back:focus-visible,
-.rain-reader:focus-visible {
+.poster-back:focus-visible,
+.scene-reader:focus-visible {
     outline: none;
 }
-.rain-back:focus-visible::after {
+.poster-back:focus-visible::after {
     content: "← Back";
     position: absolute;
     left: 3%;
@@ -85,11 +85,11 @@
     font-weight: 580;
     outline: 2px solid var(--accent);
 }
-.rain-scene:not([data-covered]) .rain-back:focus-visible::after {
+.landing-scene:not([data-covered]) .poster-back:focus-visible::after {
     top: calc(100% + var(--space-8));
     bottom: auto;
 }
-.rain-cord {
+.scene-cord {
     height: 76px;
     width: 50px;
     left: calc(var(--cord-x) - 25px);
@@ -97,25 +97,25 @@
     cursor: grab;
     touch-action: none;
 }
-.rain-cord:active {
+.scene-cord:active {
     cursor: grabbing;
 }
 
-.rain-reader {
+.scene-reader {
     left: var(--reader-x);
     top: var(--reader-y);
     width: var(--reader-width);
     aspect-ratio: 2 / 3;
     transform-origin: 88% 100%;
 }
-.rain-reader img {
+.scene-reader img {
     display: block;
     width: 100%;
     height: auto;
     user-select: none;
     -webkit-user-drag: none;
 }
-.rain-reader::after {
+.scene-reader::after {
     content: "";
     position: absolute;
     left: 25%;
@@ -136,10 +136,10 @@
     transform: rotate(12deg);
     opacity: 0;
 }
-.rain-reader:focus-visible::after {
+.scene-reader:focus-visible::after {
     opacity: 1;
 }
-.rain-reader:focus-visible::before {
+.scene-reader:focus-visible::before {
     content: "";
     position: absolute;
     inset: 15% 58% 64% 12%;
@@ -147,14 +147,14 @@
     transform: rotate(-5deg);
 }
 
-.rain-copy,
-.rain-flight {
+.landing-content,
+.scene-plane {
     --size: min(7.5cqw, 9.3cqh);
     --body: clamp(16px, min(1.36cqw, 2.1cqh), 23px);
     width: min(var(--copy-width, 50%), 45ch);
     font-size: var(--body);
 }
-.rain-copy {
+.landing-content {
     left: var(--copy-x, 25%);
     top: var(--copy-y, 50%);
     transform: translateY(-50%);
@@ -162,52 +162,52 @@
         calc(var(--poster-edge) - var(--copy-y) + 50%) -12px -12px
     );
 }
-.rain-copy:has(> .rain-cover:not([inert])) {
+.landing-content:has(> .cover-intro:not([inert])) {
     top: var(--entry-top);
     transform: none;
     clip-path: inset(calc(var(--poster-edge) - var(--entry-top)) -12px -12px);
 }
 /* The cover stays at the masthead and the paper stays centered during a turn. */
-.rain-copy > [inert] {
+.landing-content > [inert] {
     position: absolute;
     inset: calc(var(--copy-y) - var(--entry-top)) 0 auto;
     transform: translateY(-50%);
     opacity: 0;
 }
-.rain-copy > .rain-cover[inert] {
+.landing-content > .cover-intro[inert] {
     top: calc(50% + var(--entry-top) - var(--copy-y));
     transform: none;
 }
-.rain-print {
+.plane-print {
     position: relative;
 }
-.rain-print .rain-issue {
+.plane-print .newspaper {
     position: absolute;
     inset: 0;
     display: grid;
     grid-template-rows: auto auto 1fr auto;
 }
 /* The folds carry the ink. Only the live paper shows clickable controls. */
-.rain-print :is(a, button) {
+.plane-print :is(a, button) {
     visibility: hidden;
 }
-.rain-brand {
+.cover-brand {
     position: relative;
     display: flex;
     align-items: center;
     cursor: zoom-in;
     line-height: 1;
 }
-.rain-copy h1 {
+.landing-content h1 {
     font: normal var(--size) / 0.975 var(--font-reading);
     letter-spacing: -0.058em;
     margin: 0.1em 0 0.21em -0.036em;
     text-wrap: nowrap;
 }
-.rain-copy em {
-    color: var(--edition-blue);
+.landing-content em {
+    color: var(--ink-blue);
 }
-.rain-cover :is(ul, p) {
+.cover-intro :is(ul, p) {
     padding: 0;
     line-height: 1.43;
     margin: 0 0 1.18em;
@@ -216,10 +216,10 @@
     text-wrap: pretty;
     list-style: none;
 }
-.rain-cover li {
+.cover-intro li {
     display: inline;
 }
-.rain-actions {
+.cover-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -227,7 +227,7 @@
     font-size: max(15px, 0.91em);
     font-weight: 580;
 }
-.rain-actions :is(a, button) {
+.cover-actions :is(a, button) {
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -238,20 +238,20 @@
     text-decoration-thickness: 1px;
     white-space: nowrap;
 }
-.rain-actions > :first-child {
+.cover-actions > :first-child {
     padding-inline: 1.12em;
     text-decoration: none;
     gap: 1.15em;
 }
-.rain-actions > :first-child svg {
+.cover-actions > :first-child svg {
     width: 1.6em;
     height: 1.35em;
     stroke-width: 1.5;
 }
-.rain-actions a + button svg:not(.spin) {
+.cover-actions a + button svg:not(.spin) {
     display: none;
 }
-.rain-actions a + button .spin {
+.cover-actions a + button .spin {
     position: absolute;
     left: calc(100% + var(--space-4));
 }
@@ -260,7 +260,7 @@
     opacity: 1;
 }
 
-.rain-foot {
+.landing-footer {
     top: var(--floor);
     transform: translateY(-100%);
     left: var(--tools-x);
@@ -271,133 +271,134 @@
         calc(var(--poster-edge) - var(--floor) + 100%) -100% -100%
     );
 }
-.rain-scene[data-covered] :is(.rain-copy, .rain-foot) {
+.landing-scene[data-covered] :is(.landing-content, .landing-footer) {
     visibility: hidden;
 }
-.rain-foot .legal-links {
+.landing-footer .legal-links {
     margin: 0;
     gap: var(--space-8);
     font-size: var(--type-meta);
     color: var(--muted);
 }
-.rain-foot a {
+.landing-footer a {
     text-decoration: none;
 }
-.rain-controls,
-.rain-pages,
-.rain-issue :is(header, footer) {
+.scene-controls,
+.newspaper-navigation,
+.newspaper :is(header, footer) {
     display: flex;
     align-items: center;
 }
-.rain-controls {
+.scene-controls {
     min-width: calc(4 * 44px);
 }
-.rain-controls button,
-.rain-issue button {
+.scene-controls button,
+.newspaper button {
     width: 44px;
     height: 44px;
     display: grid;
     place-items: center;
 }
-.rain-controls svg {
+.scene-controls svg {
     width: 18px;
     height: 18px;
     stroke-width: 1.85;
 }
-.rain-controls .rain-clues {
+.scene-controls .scene-notes {
     font: italic 600 18px / 1 var(--font-reading);
 }
-.rain-controls button[aria-pressed="true"] {
+.scene-controls button[aria-pressed="true"] {
     color: var(--accent);
 }
 
-.rain-issue {
+.newspaper {
     touch-action: pan-y pinch-zoom;
 }
-.rain-issue :is(header, footer) {
+.newspaper :is(header, footer) {
     justify-content: space-between;
 }
-.rain-issue header {
+.newspaper header {
     border-bottom: 3px double;
     font: italic 1.25em / 1 var(--font-reading);
     letter-spacing: -0.03em;
 }
-.rain-issue header button,
-.rain-pages {
+.newspaper header button,
+.newspaper-navigation {
     margin-right: -6px;
 }
-.rain-issue button svg {
+.newspaper button svg {
     width: 22px;
     height: 22px;
     stroke-width: 1.5;
 }
-.rain-marks {
+.newspaper-progress {
     display: flex;
     gap: 3px;
 }
-.rain-marks span {
+.newspaper-progress span {
     border-top: 2px solid var(--accent);
     flex: 1;
     opacity: 0;
 }
-.rain-marks .read {
+.newspaper-progress .read {
     opacity: 1;
 }
-.rain-sheet {
+.newspaper-sheet {
     display: grid;
     align-items: center;
     padding: 0.88em 0 1.1em;
 }
-.rain-sheet > div {
+.newspaper-sheet > div {
     grid-area: 1 / 1;
 }
-.rain-sheet > [inert] {
+.newspaper-sheet > [inert] {
     visibility: hidden;
     opacity: 0;
 }
-.rain-sheet h2 {
+.newspaper-sheet h2 {
     font:
         normal min(calc(var(--size) * 0.52), 2.25em) / 1.01 var(--font-reading);
     letter-spacing: -0.045em;
     text-wrap: balance;
     margin: 0 0 0.32em;
 }
-.rain-sheet p {
+.newspaper-sheet p {
     margin: 0;
     font: 1.085em / 1.35 var(--font-reading);
     letter-spacing: -0.015em;
 }
-.rain-issue footer {
+.newspaper footer {
     padding-top: 2px;
     border-top: 1px solid;
     font-size: max(14px, 0.82em);
     font-weight: 540;
 }
-.rain-issue footer a {
+.newspaper footer a {
     display: flex;
     align-items: center;
     min-height: 44px;
 }
-.rain-pages {
+.newspaper-navigation {
+    margin-left: auto;
     font-variant-numeric: tabular-nums;
 }
-.rain-pages button:last-child {
+.newspaper-navigation button:last-child {
     width: max(44px, 3em);
 }
-.rain-pages span {
+.newspaper-navigation span {
     font-size: 0.92em;
     white-space: nowrap;
     letter-spacing: -0.02em;
 }
-.rain-pages button:not(:has(svg)) {
+.newspaper-navigation button:not(:has(svg)) {
     font-weight: 600;
     color: var(--accent);
 }
 
-.rain-ribbon {
+.story-preview {
     transform-origin: 5px 50%;
     transition: none;
-    background: var(--edition-blue);
+    background: var(--ink-blue);
     color: #fff7e2;
     font: normal clamp(15px, 1.32vw, 23px) / 1.16 var(--font-reading);
     text-align: center;
@@ -407,157 +408,157 @@
     clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%);
     box-shadow: inset 6px 0 #09297f;
 }
-.rain-ribbon.from-right {
+.story-preview.from-right {
     transform-origin: calc(100% - 5px) 50%;
     box-shadow: inset -6px 0 #09297f;
     clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 5px 50%);
 }
-.rain-scene[data-night="true"] .rain-ribbon {
+.landing-scene[data-night="true"] .story-preview {
     background: #ffcf79;
     color: var(--text);
 }
 
 @media (hover: hover) and (pointer: fine) {
-    .rain-reader:hover::after {
+    .scene-reader:hover::after {
         opacity: 1;
     }
-    :is(.rain-copy, .rain-foot) :is(a, button):hover {
+    :is(.landing-content, .landing-footer) :is(a, button):hover {
         color: var(--accent);
     }
-    .rain-foot a:hover {
+    .landing-footer a:hover {
         text-decoration: underline;
     }
 }
 
 @media (max-aspect-ratio: 1 / 1), (max-width: 700px) {
-    .rain-copy,
-    .rain-flight {
+    .landing-content,
+    .scene-plane {
         --size: min(12.45cqw, 7.35cqh);
         --body: clamp(15px, min(4.1cqw, 2.05cqh), 21px);
     }
-    .rain-copy h1 {
+    .landing-content h1 {
         margin-bottom: 0.24em;
     }
-    .rain-actions {
+    .cover-actions {
         gap: 0 1.2em;
     }
-    .rain-actions > :first-child {
+    .cover-actions > :first-child {
         padding-inline: 0.98em;
         gap: 0.82em;
     }
-    .rain-issue header {
+    .newspaper header {
         font-size: 1.2em;
     }
-    .rain-sheet p {
+    .newspaper-sheet p {
         font-size: 1.035em;
         line-height: 1.26;
     }
-    .rain-sheet h2 {
+    .newspaper-sheet h2 {
         font-size: min(calc(var(--size) * 0.58), 1.85em);
     }
-    .rain-sheet {
+    .newspaper-sheet {
         padding: 0.69em 0;
     }
-    .rain-foot {
+    .landing-footer {
         flex-direction: column;
         align-items: flex-start;
         gap: 0;
     }
-    .rain-foot .legal-links {
+    .landing-footer .legal-links {
         margin-left: 10px;
     }
-    .rain-controls button::after {
+    .scene-controls button::after {
         /* The second row holds the legal links. Keep the handwritten clues clear. */
         top: 200%;
     }
-    .rain-controls button:first-child::after {
+    .scene-controls button:first-child::after {
         left: 0;
     }
 }
 @media (max-width: 450px) and (max-height: 730px),
     (max-aspect-ratio: 1 / 1) and (max-height: 750px) {
-    .rain-sheet {
+    .newspaper-sheet {
         padding: 0.48em 0;
     }
-    .rain-sheet h2 {
+    .newspaper-sheet h2 {
         font-size: 1.57em;
     }
-    .rain-issue header {
+    .newspaper header {
         font-size: 1.08em;
     }
-    .rain-sheet p {
+    .newspaper-sheet p {
         font-size: 1em;
         line-height: 1.2;
     }
-    .rain-cover :is(ul, p) {
+    .cover-intro :is(ul, p) {
         line-height: 1.32;
         margin-bottom: 0.75em;
     }
-    .rain-copy,
-    .rain-flight {
+    .landing-content,
+    .scene-plane {
         --body: 15px;
         --size: min(12cqw, 6.7cqh);
     }
-    .rain-copy h1 {
+    .landing-content h1 {
         margin: 0 0 0.22em -0.03em;
     }
-    .rain-issue footer {
+    .newspaper footer {
         font-size: 13px;
     }
 }
 @media (max-width: 350px) {
-    .rain-actions > :first-child {
+    .cover-actions > :first-child {
         padding-inline: 0.64em;
         gap: 0.4em;
     }
-    .rain-actions {
+    .cover-actions {
         gap: 0 0.75em;
         font-size: 14px;
     }
-    .rain-sheet h2 {
+    .newspaper-sheet h2 {
         font-size: 1.4em;
     }
-    .rain-pages span {
+    .newspaper-navigation span {
         font-size: 11px;
     }
 }
 @media (min-width: 701px) and (min-aspect-ratio: 1 / 1) and (max-height: 710px) {
-    .rain-copy,
-    .rain-flight {
+    .landing-content,
+    .scene-plane {
         --size: min(7.5cqw, 8.6cqh);
     }
-    .rain-cover :is(ul, p) {
+    .cover-intro :is(ul, p) {
         line-height: 1.33;
         margin-bottom: 0.85em;
     }
-    .rain-sheet {
+    .newspaper-sheet {
         padding: 0.6em 0 0.7em;
     }
-    .rain-sheet p {
+    .newspaper-sheet p {
         line-height: 1.27;
         font-size: 1.04em;
     }
-    .rain-sheet h2 {
+    .newspaper-sheet h2 {
         font-size: 1.74em;
     }
 }
 @media (max-height: 609px) {
-    .rain-scene .rain-art {
+    .landing-scene .scene-art {
         touch-action: pan-y pinch-zoom;
     }
 }
 :root:not([data-input-modality="keyboard"]) .homepage {
-    .rain-copy .rain-marks span,
-    .rain-reader::after {
+    .landing-content .newspaper-progress span,
+    .scene-reader::after {
         transition: opacity var(--duration-fast) var(--ease-out);
     }
-    .rain-clues + button {
+    .scene-notes + button {
         @starting-style {
             opacity: 0;
         }
     }
 }
-@keyframes rain-controls-in {
+@keyframes newspaper-controls-in {
     from {
         opacity: 0;
     }
@@ -565,7 +566,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
     :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
-        .rain-ribbon.reveal {
+        .story-preview.reveal {
             transition: clip-path var(--duration-surface) var(--ease-out);
             @starting-style {
                 clip-path: polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%);
@@ -581,18 +582,18 @@
             }
         }
         /* The plane moves behind the live article when its last corner lands. */
-        .rain-flight + .rain-copy .rain-issue :is(a, button) {
-            animation: rain-controls-in 100ms var(--ease-out);
+        .scene-plane + .landing-content .newspaper :is(a, button) {
+            animation: newspaper-controls-in 100ms var(--ease-out);
         }
-        .rain-actions > :first-child svg:not(.spin) {
+        .cover-actions > :first-child svg:not(.spin) {
             transition: transform var(--duration-fast) var(--ease-out);
         }
         @media (hover: hover) and (pointer: fine) {
-            .rain-actions > :first-child:hover svg:not(.spin) {
+            .cover-actions > :first-child:hover svg:not(.spin) {
                 transform: translateX(3px);
             }
         }
-        .rain-sheet {
+        .newspaper-sheet {
             transition: transform var(--duration-surface) var(--ease-out);
             &[data-dragging] {
                 transition: none;
@@ -602,8 +603,8 @@
 }
 :root:not([data-input-modality="keyboard"])
     .homepage
-    .rain-scene:not(:has(> .rain-flight))
-    .rain-copy {
+    .landing-scene:not(:has(> .scene-plane))
+    .landing-content {
     > * {
         transition: opacity var(--duration-surface) var(--ease-out);
     }
@@ -619,12 +620,12 @@
     }
 }
 @media (forced-colors: active) {
-    .rain-copy,
-    .rain-foot {
+    .landing-content,
+    .landing-footer {
         background: Canvas;
         color: CanvasText;
     }
-    .rain-actions > :first-child {
+    .cover-actions > :first-child {
         border: 2px solid LinkText;
     }
 }

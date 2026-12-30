@@ -12,7 +12,7 @@ import { LegalLinks } from "../../ui/legal-links";
 import { screenQuery, useDelayedPending } from "../../ui/loading";
 import { interactionMotionIsInstant } from "../../ui/motion";
 import { EntryMotion, onEntryClick, useEntryMotionState } from "./entry-motion";
-import { type Geometry, observeLayout } from "./rain/drawing";
+import { type Geometry, observeLayout } from "./scene/drawing";
 import "./entry.css";
 
 export function Homepage({
@@ -32,16 +32,14 @@ export function Homepage({
         (element: HTMLDivElement) => observeLayout(element, setLayout),
         [],
     );
-    const edition = useQuery(
-        screenQuery("rain-edition", () => import("./rain/rain-edition")),
-    );
-    const Cover = edition.data?.default;
+    const cover = useQuery(screenQuery("cover", () => import("./cover")));
+    const Cover = cover.data?.default;
     const showProgress = useDelayedPending(pending, "login");
     const Icon = showProgress ? LoaderCircle : ArrowRight;
     const signInRef = useRef<HTMLButtonElement>(null);
     const account = useRef<HTMLElement>(null);
     const showCover = stage === "cover";
-    const loading = showCover ? edition.isPending : !children;
+    const loading = showCover ? cover.isPending : !children;
     useLayoutEffect(() => {
         if (account.current) {
             account.current.scrollTop = 0;
@@ -81,7 +79,7 @@ export function Homepage({
         <button
             ref={signInRef}
             className={
-                edition.isError
+                cover.isError
                     ? "primary-button homepage-sign-in"
                     : "homepage-sign-in"
             }
@@ -115,7 +113,7 @@ export function Homepage({
                         >
                             {signIn}
                         </Cover>
-                    ) : showCover && edition.isError ? (
+                    ) : showCover && cover.isError ? (
                         <div className="startup-page">
                             <div className="form-stack">
                                 <BrandIdentity />

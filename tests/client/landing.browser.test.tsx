@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { assert, beforeEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Homepage } from "../../src/client/features/landing/homepage";
-import { stories } from "../../src/client/features/landing/rain/edition";
+import { stories } from "../../src/client/features/landing/newspaper/stories";
 import { createDemoData } from "../../src/demo/fixtures";
 import { matchAppRoute } from "../../src/shared/app-routes";
 import "../../src/client/fonts/plex.css";
@@ -14,7 +14,7 @@ const article = page.getByRole("article");
 const heading = article.getByRole("heading");
 const demoLink = article.getByRole("link");
 const reader = button("Open the reader’s blue newspaper");
-const print = page.getByRole("dialog", { name: "Your pocket edition" });
+const print = page.getByRole("dialog", { name: "Pocket guide" });
 
 beforeEach(async () => {
   await page.viewport(1024, 760);
@@ -38,28 +38,28 @@ beforeEach(async () => {
 });
 
 async function previewStory(exclude?: (typeof stories)[number]) {
-  const rain = document.querySelector<HTMLCanvasElement>(".rain-art");
-  const ribbon = document.querySelector<HTMLElement>(".rain-ribbon");
-  assert(rain && ribbon);
+  const canvas = document.querySelector<HTMLCanvasElement>(".scene-art");
+  const ribbon = document.querySelector<HTMLElement>(".story-preview");
+  assert(canvas && ribbon);
   // Look for a catchable phrase at the left of the print. Its position depends on
-  // the typeface and on the frame where the reader stopped the rain.
+  // the typeface and on the frame where the reader paused the animation.
   for (const fraction of [0.27, 0.4, 0.7]) {
-    const y = Math.round(rain.clientHeight * fraction);
-    for (let x = 4; x < rain.clientWidth * 0.07; x += 10) {
-      await userEvent.hover(rain, { position: { x, y } });
+    const y = Math.round(canvas.clientHeight * fraction);
+    for (let x = 4; x < canvas.clientWidth * 0.07; x += 10) {
+      await userEvent.hover(canvas, { position: { x, y } });
       if (ribbon.hidden) continue;
       const caught = stories.find((story) => story.feature === ribbon.textContent);
-      assert(caught, "The feature on the ribbon should identify a story in the edition");
+      assert(caught, "The feature on the ribbon should identify a story in the newspaper");
       if (caught === exclude) continue;
-      return { rain, ribbon, position: { x, y }, caught };
+      return { canvas, ribbon, position: { x, y }, caught };
     }
   }
   assert.fail("A reader should be able to catch a headline in the rain");
 }
 
 async function catchStory() {
-  const { rain, position, caught } = await previewStory();
-  await userEvent.click(rain, { position });
+  const { canvas, position, caught } = await previewStory();
+  await userEvent.click(canvas, { position });
   return caught;
 }
 
@@ -78,30 +78,30 @@ it("opens the caught story and keeps it first in print", async () => {
   expect(printedPage(2)).toContain(caught.text);
 });
 
-it("finishes a catch before showing its pocket edition and holds the rain while it is open", async () => {
-  const { rain, position, caught } = await previewStory(stories[0]);
-  await userEvent.click(rain, { position });
-  expect(document.querySelector(".rain-flight")).not.toBeNull();
+it("finishes a catch before showing its pocket guide and holds the rain while it is open", async () => {
+  const { canvas, position, caught } = await previewStory(stories[0]);
+  await userEvent.click(canvas, { position });
+  expect(document.querySelector(".scene-plane")).not.toBeNull();
   await userEvent.keyboard("z");
   await expect.element(print).toBeVisible();
   expect(printedPage(2)).toContain(caught.feature);
-  expect(document.querySelector(".rain-flight")).toBeNull();
-  const paused = rain.toDataURL();
+  expect(document.querySelector(".scene-plane")).toBeNull();
+  const paused = canvas.toDataURL();
   await new Promise<void>((resolve) =>
     requestAnimationFrame(() =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     ),
   );
-  expect(rain.toDataURL() === paused).toBe(true);
+  expect(canvas.toDataURL() === paused).toBe(true);
   expect(printedPage(2)).toContain(caught.feature);
-  await button("← Back to the rain").click();
+  await button("← Back").click();
   await expect.element(heading).toHaveTextContent(caught.feature);
   await expect.element(button("Pause motion")).toBeVisible();
-  await expect.poll(() => rain.toDataURL() !== paused).toBe(true);
+  await expect.poll(() => canvas.toDataURL() !== paused).toBe(true);
 });
 
 it("lets a visible cover control cancel a catch and perform its action", async () => {
-  const brand = document.querySelector<HTMLElement>(".rain-brand");
+  const brand = document.querySelector<HTMLElement>(".cover-brand");
   assert(brand);
   const box = brand.getBoundingClientRect();
   await catchStory();
@@ -137,13 +137,13 @@ it("shows the focused control immediately when Tab interrupts the closing poster
 });
 
 it("stops catches while the sky is blank and restores them when the reader starts over", async () => {
-  const { rain, ribbon, position } = await previewStory();
+  const { canvas, ribbon, position } = await previewStory();
   await userEvent.keyboard("fold");
   await expect.poll(() => ribbon.hidden, { timeout: 4000 }).toBe(true);
   await button("Pause motion").click();
-  await userEvent.hover(rain, { position });
+  await userEvent.hover(canvas, { position });
   expect(ribbon.hidden).toBe(true);
-  await userEvent.click(rain, { position });
+  await userEvent.click(canvas, { position });
   await expect.element(reader).toBeVisible();
   expect(document.querySelector("article")).toBeNull();
 
@@ -154,7 +154,7 @@ it("stops catches while the sky is blank and restores them when the reader start
   await expect.element(button("Resume motion")).toBeVisible();
 });
 
-it("lets a phone reader finish the edition by tapping the same spot", async () => {
+it("lets a phone reader finish the newspaper by tapping the same spot", async () => {
   await page.viewport(390, 844);
   await reader.click();
   const next = button("Next article").element().getBoundingClientRect();
@@ -187,21 +187,21 @@ it("fills the six printed pages in discovery order and keeps them after the last
     for (const [i, story] of order.entries()) {
       expect(printedPage(i + 2)).toContain(stories[story]?.feature);
     }
-    await button("← Back to the rain").click();
+    await button("← Back").click();
   }
-  // Revisit the first story, then read the whole edition backwards.
+  // Revisit the first story, then read the whole newspaper backwards.
   await userEvent.keyboard("jkj");
   await checkPrint(0, 11, 1, 2, 3, 4);
   await userEvent.keyboard("k".repeat(stories.length - 1));
-  await expect.element(button("Finish this edition")).toBeVisible();
+  await expect.element(button("Finish reading")).toBeVisible();
   await button("Close paper").click();
   await expect.element(button("Read again")).toBeVisible();
   await checkPrint(0, 11, 10, 9, 8, 7);
 });
 
-it("returns from the poster, links each story to its demo and finishes the edition", async () => {
+it("returns from the poster, links each story to its demo and finishes the newspaper", async () => {
   const { articles } = createDemoData();
-  await button("Pull the cord for the night edition").click();
+  await button("Switch to night mode").click();
   await reader.click();
   await expect.element(heading).toHaveTextContent(stories[0].feature);
   await userEvent.keyboard("p");
@@ -236,9 +236,9 @@ it("keeps sound and motion choices and the active story when printing on a phone
   await button("Show the printer’s notes").click();
   const caught = await catchStory();
   await expect.element(heading).toHaveTextContent(caught.feature);
-  await button("Fold a pocket edition").click();
+  await button("Make a pocket guide").click();
   await userEvent.keyboard("jpm");
-  await button("← Back to the rain").click();
+  await button("← Back").click();
   await expect.element(button("Mute sound")).toBeVisible();
   await expect.element(button("Resume motion")).toBeVisible();
   await expect.element(heading).toHaveTextContent(caught.feature);
