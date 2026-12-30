@@ -37,6 +37,7 @@ export interface SceneState {
 
 interface Actions {
     night(): void;
+    mute(): void;
     uncover(): void;
     read(index: number): void;
 }
@@ -68,7 +69,7 @@ export function mountScene(
         poster.prepare();
         still();
     }, actions.uncover);
-    const audio = new SceneAudio();
+    const audio = new SceneAudio(actions.mute);
     const glyphs = new GlyphAtlas();
     const printing = matchMedia("print");
     const fields = Object.keys(initial) as (keyof SceneState)[];

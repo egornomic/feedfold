@@ -21,6 +21,36 @@ function sceneFrame(page: Page) {
     .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
 }
 
+it("waits for sound opt-in and lets a visitor retry after losing the connection", async () => {
+  const visitor = await browser.newContext({ baseURL: origin });
+  try {
+    const page = await visitor.newPage();
+    const recordings = new Set<string>();
+    page.on("response", (response) => {
+      if (response.headers()["content-type"]?.startsWith("audio/")) {
+        recordings.add(response.url());
+      }
+    });
+    await page.goto("/");
+    const listen = page.getByRole("button", { name: "Listen to the rain" });
+    await expectVisible(listen);
+    await page.keyboard.type("1234567");
+    expect(recordings.size).toBe(0);
+
+    await visitor.setOffline(true);
+    await listen.click();
+    await expectVisible(listen);
+    await visitor.setOffline(false);
+    await page.keyboard.press("m");
+    // One rain loop and the seven panels also supply both bird melodies.
+    await expect.poll(() => recordings.size).toBe(8);
+    await clickCoverButton(page, "Mute sound");
+    await expectVisible(listen);
+  } finally {
+    await visitor.close();
+  }
+});
+
 it("cancels a caught headline when Forward returns to sign-in before it opens", async () => {
   const visitor = await browser.newContext({
     baseURL: origin,

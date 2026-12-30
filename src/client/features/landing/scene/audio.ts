@@ -1,116 +1,121 @@
+import rainUrl from "../assets/rain.ogg";
+
 export type FlockReason = "discovery" | "finish";
 
-// Two filtered noise beds and seven tuned, damped resonators. No audio
-// context is created before an explicit request to listen.
+const muteFade = 0.015;
+
 export class SceneAudio {
-    private sound: ReturnType<typeof synthesize> | null = null;
+    private sound: ReturnType<typeof createSound> | null = null;
     private timer = 0;
-    private playing = false;
+    private instrument: GainNode | null = null;
+
+    constructor(private readonly failed: () => void) {}
 
     update(enabled: boolean, night: boolean, amount: number) {
         if (!this.sound && !enabled) {
             return;
         }
-        this.sound ??= synthesize();
-        const { ctx, bus, bed } = this.sound;
-        if (enabled !== this.playing) {
-            this.playing = enabled;
+        this.sound ??= createSound(() => {
+            this.dispose();
+            this.failed();
+        });
+        const { ctx, bed } = this.sound;
+        if (enabled && !this.instrument) {
             window.clearTimeout(this.timer);
-            if (enabled) {
-                void ctx.resume();
-            } else {
-                this.timer = window.setTimeout(() => void ctx.suspend(), 530);
-            }
+            this.instrument = new GainNode(ctx, { gain: 0.88 ** 2 });
+            this.instrument.connect(ctx.destination);
+            void ctx.resume();
+        } else if (!enabled && this.instrument) {
+            this.instrument.gain.setTargetAtTime(0, ctx.currentTime, muteFade);
+            this.instrument = null;
+            this.timer = window.setTimeout(() => void ctx.suspend(), 120);
         }
-        bus.gain.setTargetAtTime(enabled ? 0.61 : 0, ctx.currentTime, 0.075);
+        const rainVolume = (night ? 0.022 : 0.23) * amount;
         bed.gain.setTargetAtTime(
-            (night ? 0.022 : 0.23) * amount,
+            enabled ? rainVolume : 0,
             ctx.currentTime,
-            0.34,
+            enabled ? 0.34 : muteFade,
         );
     }
+
     dispose() {
         window.clearTimeout(this.timer);
+        this.instrument = null;
         if (this.sound) {
+            this.sound.controller.abort();
             void this.sound.ctx.close();
-        }
-    }
-    note(i: number, volume = 1, delay = 0) {
-        if (!this.playing || !this.sound) {
-            return;
-        }
-        const { ctx: a, bus, reverb } = this.sound;
-        const t = a.currentTime + delay;
-        const seq = [261.63, 293.66, 349.23, 392, 440, 523.25, 587.33];
-        const pan = a.createStereoPanner();
-        pan.pan.value = (i - 3) * 0.215;
-        pan.connect(bus);
-        pan.connect(reverb);
-        const root = seq[i] ?? 440;
-        for (const [ratio, strength, decay] of [
-            [1, 0.25, 1.9],
-            [2.005, 0.087, 0.94],
-            [3.92, 0.025, 0.32],
-            [5.41, 0.016, 0.12],
-        ] as const) {
-            const o = a.createOscillator(),
-                v = a.createGain();
-            o.frequency.value = root * ratio;
-            v.gain.setValueAtTime(0.0001, t);
-            v.gain.exponentialRampToValueAtTime(strength * volume, t + 0.009);
-            v.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-            o.connect(v).connect(pan);
-            o.start(t);
-            o.stop(t + decay + 0.02);
+            this.sound = null;
         }
     }
 
+    note(i: number) {
+        void this.play([i], 1);
+    }
+
     flock(reason: FlockReason) {
-        const volume = reason === "finish" ? 0.21 : 0.42;
-        for (const [i, key] of [0, 2, 4, 5, 6].entries()) {
-            this.note(key, volume, i * 0.082);
+        const volume = 0.56 * (reason === "finish" ? 10 ** (-6 / 20) : 1);
+        void this.play([0, 2, 4, 5, 6], volume);
+    }
+
+    private async play(keys: number[], volume: number) {
+        const instrument = this.instrument;
+        if (!instrument || !this.sound) {
+            return;
+        }
+        const { ctx, notes } = this.sound;
+        const samples = await notes;
+        // Muting cancels any strikes made while the samples were loading.
+        if (!samples || instrument !== this.instrument) {
+            return;
+        }
+        const gain = new GainNode(ctx, { gain: volume });
+        gain.connect(instrument);
+        const start = ctx.currentTime;
+        for (const [i, key] of keys.entries()) {
+            const source = ctx.createBufferSource();
+            source.buffer = samples[key] ?? null;
+            const pan = new StereoPannerNode(ctx, { pan: (key - 3) * 0.215 });
+            source.connect(pan).connect(gain);
+            source.start(start + i * 0.082);
         }
     }
 }
 
-function synthesize() {
-    const a = new AudioContext();
-    const bus = a.createGain();
-    bus.gain.value = 0;
-    bus.connect(a.destination);
-    const send = a.createConvolver();
-    function noise(seconds: number, fade = false) {
-        const length = Math.floor(a.sampleRate * seconds);
-        const buffer = a.createBuffer(2, length, a.sampleRate);
-        for (let k = 0; k < buffer.numberOfChannels; k++) {
-            const channel = buffer.getChannelData(k);
-            for (let i = 0; i < length; i++) {
-                const gain = fade ? 0.5 * (1 - i / length) ** 3 : 1;
-                channel[i] = (Math.random() * 2 - 1) * gain;
-            }
-        }
-        return buffer;
+// Fetch only after the first request to listen. The keys can play while
+// the longer rain recording is still downloading.
+function createSound(failed: () => void) {
+    const ctx = new AudioContext({ sampleRate: 48000 });
+    const bed = new GainNode(ctx, { gain: 0 });
+    bed.connect(ctx.destination);
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function decode(url: string | URL) {
+        const response = await fetch(url, { signal });
+        return ctx.decodeAudioData(await response.arrayBuffer());
     }
-    send.buffer = noise(1.65, true);
-    const wet = a.createGain();
-    wet.gain.value = 0.29;
-    send.connect(wet).connect(bus);
-    const rain = a.createBufferSource();
-    rain.buffer = noise(5);
-    rain.loop = true;
-    const filter = a.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 1800;
-    const rumble = a.createBiquadFilter();
-    rumble.type = "lowpass";
-    rumble.frequency.value = 265;
-    const soft = a.createGain();
-    soft.gain.value = 0.36;
-    const bed = a.createGain();
-    bed.gain.value = 0;
-    rain.connect(filter).connect(soft).connect(bed);
-    rain.connect(rumble).connect(bed);
-    bed.connect(bus);
-    rain.start();
-    return { ctx: a, bus, reverb: send, bed };
+
+    async function loadRain() {
+        const buffer = await decode(rainUrl);
+        if (signal.aborted) {
+            return;
+        }
+        const rain = new AudioBufferSourceNode(ctx, { buffer, loop: true });
+        rain.connect(bed);
+        rain.start();
+    }
+
+    function onFailure() {
+        if (!signal.aborted) {
+            failed();
+        }
+    }
+
+    const notes = Promise.all(
+        Array.from({ length: 7 }, (_, i) =>
+            decode(new URL(`../assets/umbrella-${i + 1}.ogg`, import.meta.url)),
+        ),
+    ).catch(onFailure);
+    void loadRain().catch(onFailure);
+    return { ctx, bed, notes, controller };
 }

@@ -164,6 +164,7 @@ export default function Cover({
 
     const create = useEffectEvent((element: HTMLElement) =>
         mountScene(element, state, {
+            mute: () => setSound(false),
             read: (index) =>
                 setProgress((current) => openStory(current, index)),
             night: () => setNight((on) => !on),
