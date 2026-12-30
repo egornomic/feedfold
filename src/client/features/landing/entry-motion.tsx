@@ -2,7 +2,6 @@ import { Pause, Play } from "lucide-react";
 import {
     createContext,
     type MouseEvent,
-    useCallback,
     useContext,
     useLayoutEffect,
     useState,
@@ -12,10 +11,12 @@ import { assert } from "../../../shared/assert";
 import { BrandIdentity } from "../../ui/brand";
 import { interactionMotionIsInstant } from "../../ui/motion";
 
+export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
 function canAnimateEntry() {
     return (
         !interactionMotionIsInstant() &&
-        !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+        !reducedMotion.matches &&
         !!document.querySelector('.entry[data-paused="false"]')
     );
 }
@@ -24,12 +25,10 @@ function canAnimateEntry() {
 // the pointer while the response is pending can change the input modality.
 let entryDestination: string | undefined;
 
-export function onEntryLinkClick({
-    currentTarget,
-    detail,
-}: MouseEvent<HTMLAnchorElement>) {
+export function onEntryClick({ target, detail }: MouseEvent) {
+    const link = target instanceof Element && target.closest("a");
     entryDestination =
-        detail > 0 && canAnimateEntry() ? currentTarget.href : undefined;
+        link && detail > 0 && canAnimateEntry() ? link.href : undefined;
 }
 
 export function onPageSwap({ activation, viewTransition }: PageSwapEvent) {
@@ -55,31 +54,19 @@ export async function enterReader(open: () => void, keyboard = false) {
 
 export function useEntryMotionState() {
     const [motion, setMotion] = useState<"playing" | "system" | "paused">(() =>
-        matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "system"
-            : "playing",
+        reducedMotion.matches ? "system" : "playing",
     );
     useLayoutEffect(() => {
-        const preference = matchMedia("(prefers-reduced-motion: reduce)");
         function follow(event: MediaQueryListEvent) {
-            setMotion((current) =>
-                current === "paused"
-                    ? current
-                    : event.matches
-                      ? "system"
-                      : "playing",
-            );
+            const next = event.matches ? "system" : "playing";
+            setMotion((current) => (current === "paused" ? current : next));
         }
-        preference.addEventListener("change", follow);
-        return () => preference.removeEventListener("change", follow);
+        reducedMotion.addEventListener("change", follow);
+        return () => reducedMotion.removeEventListener("change", follow);
     }, []);
-    const toggleMotion = useCallback(
-        () =>
-            setMotion((current) =>
-                current === "playing" ? "paused" : "playing",
-            ),
-        [],
-    );
+    function toggleMotion() {
+        setMotion((current) => (current === "playing" ? "paused" : "playing"));
+    }
     return { paused: motion !== "playing", toggleMotion };
 }
 

@@ -11,7 +11,7 @@ import { BrandIdentity } from "../../ui/brand";
 import { LegalLinks } from "../../ui/legal-links";
 import { screenQuery, useDelayedPending } from "../../ui/loading";
 import { interactionMotionIsInstant } from "../../ui/motion";
-import { EntryMotion, useEntryMotionState } from "./entry-motion";
+import { EntryMotion, onEntryClick, useEntryMotionState } from "./entry-motion";
 import { type Geometry, observeLayout } from "./rain/drawing";
 import "./entry.css";
 
@@ -104,6 +104,7 @@ export function Homepage({
                 className="entry"
                 data-paused={motion.paused}
                 aria-busy={loading}
+                onClickCapture={onEntryClick}
             >
                 <div className="entry-page" ref={page} data-stage={stage}>
                     {Cover && layout ? (

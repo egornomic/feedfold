@@ -1,7 +1,6 @@
 import { ArrowLeft, ArrowRight, AudioLines, BookOpen, X } from "lucide-react";
 import {
     type ReactNode,
-    useCallback,
     useEffectEvent,
     useLayoutEffect,
     useRef,
@@ -11,21 +10,10 @@ import { appUrl } from "../../../api/api-contract";
 import { BrandIdentity } from "../../../ui/brand";
 import { LegalLinks } from "../../../ui/legal-links";
 import {
-    cssTimeMilliseconds,
     interactionMotionIsInstant,
     useMotionPresence,
 } from "../../../ui/motion";
-import {
-    type ArticleSwipeIntent,
-    articleSwipeDirection,
-    articleSwipeIntent,
-    articleSwipeOffset,
-} from "../../reader/interaction/article-swipe";
-import {
-    MotionControl,
-    onEntryLinkClick,
-    useEntryMotion,
-} from "../entry-motion";
+import { MotionControl, useEntryMotion } from "../entry-motion";
 import type { Geometry } from "./drawing";
 import {
     cover,
@@ -35,12 +23,11 @@ import {
     stories,
     turnPage,
 } from "./edition";
+import { usePageTurn } from "./page-turn";
 import { PocketEdition } from "./pocket";
 import { ReaderArt } from "./reader-art";
 import "../homepage.css";
 import { mountScene, type SceneState } from "./scene";
-
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const demo = document.querySelector<HTMLMetaElement>(
     'meta[name="feedfold-demo"]',
@@ -61,84 +48,6 @@ function focusOnKeyboard(element: HTMLElement | null) {
     }
 }
 
-function stopSheetMotion(sheet: HTMLElement) {
-    // Keep the release point when a swipe or a new drag takes over.
-    const x = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m41;
-    const animations = sheet.getAnimations({ subtree: true });
-    for (const animation of animations) {
-        animation.cancel();
-    }
-    // Only the sheet's return to center uses a CSS transition.
-    const turning = animations.some(
-        (animation) => !(animation instanceof CSSTransition),
-    );
-    return { x, turning };
-}
-
-function swipeVelocity(
-    samples: { x: number; time: number }[],
-    event: PointerEvent,
-) {
-    const cutoff = event.timeStamp - 100;
-    while (samples.length > 1 && (samples[0]?.time ?? Infinity) < cutoff) {
-        samples.shift();
-    }
-    samples.push({ x: event.clientX, time: event.timeStamp });
-    const first = samples[0];
-    return first
-        ? (event.clientX - first.x) / Math.max(1, event.timeStamp - first.time)
-        : 0;
-}
-
-function changeStory(
-    sheet: HTMLElement,
-    from: number,
-    to: number,
-    paused: boolean,
-) {
-    const { x, turning } = stopSheetMotion(sheet);
-    const outgoing = sheet.children[from];
-    const incoming = sheet.children[to];
-    // A second turn goes straight to the requested story. The opening paper
-    // and the unfolding plane already carry their own text.
-    if (
-        from === to ||
-        turning ||
-        !outgoing ||
-        !incoming ||
-        interactionMotionIsInstant() ||
-        sheet
-            .closest(".rain-scene")
-            ?.querySelector(".rain-flight, .rain-copy > [inert]")
-    ) {
-        return;
-    }
-
-    const forward = (from + 1) % stories.length === to;
-    const distance = paused || reducedMotion.matches ? 0 : forward ? 8 : -8;
-    const styles = getComputedStyle(sheet);
-    const timing = (token: string) => ({
-        duration: cssTimeMilliseconds(styles, token),
-        easing: styles.getPropertyValue("--ease-out"),
-    });
-    const shift = (px: number) => `translateX(${px}px)`;
-    return [
-        incoming.animate([{ opacity: 0, transform: shift(distance) }, {}], {
-            ...timing("--duration-surface"),
-            delay: cssTimeMilliseconds(styles, "--duration-ink-gap"),
-            fill: "backwards",
-        }),
-        outgoing.animate(
-            {
-                visibility: ["visible", "visible"],
-                opacity: [1, 0],
-                transform: [shift(x), shift(x - distance)],
-            },
-            timing("--duration-ink-exit"),
-        ),
-    ];
-}
-
 function Newspaper({
     edition,
     paused,
@@ -150,54 +59,8 @@ function Newspaper({
     reading: boolean;
     turn: (action: PageAction) => void;
 }) {
-    const sheet = useRef<HTMLDivElement>(null);
-    const pageMotion = useRef<Animation[]>([]);
-    const start = useRef<{
-        event: PointerEvent;
-        intent: ArticleSwipeIntent;
-        offset: number;
-        samples: { x: number; time: number }[];
-    } | null>(null);
     const index = edition.page ?? 0;
-    const resetSwipe = useCallback(() => {
-        start.current = null;
-        sheet.current?.removeAttribute("data-dragging");
-        sheet.current?.style.removeProperty("transform");
-    }, []);
-    const previous = useRef(index);
-    useLayoutEffect(() => {
-        // Fade the paper from the visible frame, even halfway through a turn.
-        if (!reading) {
-            for (const animation of pageMotion.current) {
-                if (animation.playState === "running") {
-                    animation.pause();
-                }
-            }
-            return;
-        }
-        const from = previous.current;
-        previous.current = index;
-        const body = sheet.current;
-        resetSwipe();
-        if (body) {
-            pageMotion.current = changeStory(body, from, index, paused) ?? [];
-        }
-    }, [index, paused, reading, resetSwipe]);
-    useLayoutEffect(() => {
-        function finishOnKeyboard() {
-            if (interactionMotionIsInstant()) {
-                for (const animation of pageMotion.current) {
-                    animation.cancel();
-                }
-                pageMotion.current = [];
-                if (start.current) {
-                    resetSwipe();
-                }
-            }
-        }
-        document.addEventListener("keydown", finishOnKeyboard);
-        return () => document.removeEventListener("keydown", finishOnKeyboard);
-    }, [resetSwipe]);
+    const sheet = usePageTurn(reading ? index : null, paused, turn);
     const story = stories[index];
     const last = !edition.unread.length;
     if (!story) {
@@ -210,96 +73,6 @@ function Newspaper({
             ref={reading ? focusOnKeyboard : null}
             tabIndex={-1}
             className="rain-issue"
-            onPointerDown={(e) => {
-                if (
-                    !e.isPrimary ||
-                    e.button !== 0 ||
-                    start.current ||
-                    !window.getSelection()?.isCollapsed ||
-                    (e.target instanceof Element &&
-                        e.target.closest("button,a"))
-                ) {
-                    return;
-                }
-                start.current = {
-                    event: e.nativeEvent,
-                    intent: "pending",
-                    offset: 0,
-                    samples: [{ x: e.clientX, time: e.timeStamp }],
-                };
-                e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-                const drag = start.current;
-                const body = sheet.current;
-                if (drag?.event.pointerId !== e.pointerId || !body) {
-                    return;
-                }
-                if (!window.getSelection()?.isCollapsed) {
-                    resetSwipe();
-                    return;
-                }
-                const x = e.clientX - drag.event.clientX;
-                swipeVelocity(drag.samples, e.nativeEvent);
-                if (drag.intent === "pending") {
-                    drag.intent = articleSwipeIntent(
-                        x,
-                        e.clientY - drag.event.clientY,
-                    );
-                }
-                if (
-                    drag.intent !== "horizontal" ||
-                    paused ||
-                    reducedMotion.matches ||
-                    interactionMotionIsInstant()
-                ) {
-                    return;
-                }
-                if (!body.hasAttribute("data-dragging")) {
-                    drag.offset = stopSheetMotion(body).x;
-                    body.setAttribute("data-dragging", "");
-                }
-                const offset = articleSwipeOffset(
-                    x,
-                    body.clientWidth * 0.08,
-                    false,
-                );
-                body.style.transform = `translateX(${drag.offset + offset}px)`;
-            }}
-            onPointerUp={(e) => {
-                const drag = start.current;
-                if (drag?.event.pointerId !== e.pointerId) {
-                    return;
-                }
-                resetSwipe();
-                if (
-                    drag.intent === "vertical" ||
-                    !window.getSelection()?.isCollapsed
-                ) {
-                    return;
-                }
-                const down = drag.event;
-                const velocity = swipeVelocity(drag.samples, e.nativeEvent);
-                const direction = articleSwipeDirection({
-                    startX: down.clientX,
-                    startY: down.clientY,
-                    endX: e.clientX,
-                    endY: e.clientY,
-                    horizontalVelocity:
-                        Math.sign(velocity) ===
-                        Math.sign(e.clientX - down.clientX)
-                            ? velocity
-                            : 0,
-                });
-                if (direction) {
-                    turn(direction);
-                }
-            }}
-            onLostPointerCapture={(e) => {
-                if (start.current?.event.pointerId === e.pointerId) {
-                    resetSwipe();
-                }
-            }}
         >
             <header>
                 The Rain Edition
@@ -340,13 +113,7 @@ function Newspaper({
                 ))}
             </div>
             <footer>
-                {href ? (
-                    <a href={href} onClick={onEntryLinkClick}>
-                        Open demo ↗
-                    </a>
-                ) : (
-                    <span>feedfold</span>
-                )}
+                {href ? <a href={href}>Open demo ↗</a> : <span>feedfold</span>}
                 <div className="rain-pages">
                     <button
                         type="button"
@@ -615,10 +382,7 @@ export default function RainEdition({
                             )}
                             <div className="rain-actions">
                                 {demoUrl && !finished && (
-                                    <a
-                                        href={demoUrl}
-                                        onClick={onEntryLinkClick}
-                                    >
+                                    <a href={demoUrl}>
                                         Try the demo
                                         <ArrowRight aria-hidden="true" />
                                     </a>
