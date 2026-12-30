@@ -28,6 +28,7 @@ import {
     sharedListHeading,
     storyLabel,
 } from "../article/article-format";
+import { StoryMarker } from "../article/article-group";
 import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
 import { HiddenRules } from "../article/hidden-rules";
@@ -363,6 +364,7 @@ export function ArticleList({
         const story = stories.get(article.id);
         const startsStory = story?.articles[0] === article;
         const disclosure = preview && startsStory && article.storyId;
+        const related = story && !disclosure;
         const sameSource = !grouped && story?.source;
         const previous = articles[index - 1];
         const startsFeed =
@@ -428,12 +430,13 @@ export function ArticleList({
                 <div
                     className={
                         "article-list-item" +
-                        `${story && !disclosure ? " is-related" : ""}` +
+                        `${related ? " is-related" : ""}` +
                         `${sameSource ? " same-source" : ""}` +
                         `${story?.articles.at(-1) === article ? " story-end" : ""}` +
                         `${article.isRead ? " is-read" : ""}`
                     }
                 >
+                    {related && <StoryMarker isRead={article.isRead} />}
                     <button
                         className="article-open-button"
                         title={

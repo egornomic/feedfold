@@ -9,6 +9,24 @@ import {
 import type { Article } from "../../../../shared/types";
 import { articleLabel, type StoryGroup, storyLabel } from "./article-format";
 
+export function StoryMarker({
+    isRead,
+    current = false,
+}: {
+    isRead: boolean;
+    current?: boolean;
+}) {
+    return (
+        <span className="story-marker" aria-hidden="true">
+            {current ? (
+                <ChevronRight size={16} />
+            ) : isRead ? (
+                <Check size={14} color="var(--muted)" />
+            ) : null}
+        </span>
+    );
+}
+
 export function ArticleGroup({
     story,
     article,
@@ -71,13 +89,10 @@ export function ArticleGroup({
                     const current = row.id === article.id;
                     const title = (
                         <>
-                            <span className="story-marker" aria-hidden="true">
-                                {current ? (
-                                    <ChevronRight size={16} />
-                                ) : row.isRead ? (
-                                    <Check size={14} />
-                                ) : null}
-                            </span>
+                            <StoryMarker
+                                isRead={row.isRead}
+                                current={current}
+                            />
                             <span>
                                 {!story.source && (
                                     <bdi className="story-source">
