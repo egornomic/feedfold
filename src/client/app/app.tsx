@@ -7,6 +7,7 @@ import {
     useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { preconnect } from "react-dom";
 import type { SessionUser } from "../../shared/types";
 import {
     ApiError,
@@ -38,7 +39,10 @@ import { SessionLoading, StartupError } from "../ui/startup";
 import { Entry } from "./entry";
 import { startupRoute } from "./route";
 
-const readerBundle = screenQuery("reader", () => import("./app-shell"));
+const readerBundle = screenQuery("reader", () => {
+    preconnect("https://i.ytimg.com");
+    return import("./app-shell");
+});
 
 function preloadReader(
     client: QueryClient,

@@ -12,10 +12,15 @@ import { LegalLinks } from "../../ui/legal-links";
 import { screenQuery, useDelayedPending } from "../../ui/loading";
 import { interactionMotionIsInstant } from "../../ui/motion";
 import { EntryMotion, onEntryClick, useEntryMotionState } from "./entry-motion";
+import { preloadReaderArt } from "./reader-art";
 import { type Geometry, observeLayout } from "./scene/drawing";
 import "./entry.css";
 
-const coverScreen = screenQuery("cover", () => import("./cover"));
+const coverScreen = screenQuery("cover", () => {
+    // Keep the first requests free for the scripts that show Sign in.
+    preloadReaderArt();
+    return import("./cover");
+});
 
 export function Homepage({
     stage,

@@ -9,15 +9,16 @@ const srcSet = `${small} 320w, ${medium} 512w, ${large} 704w, ${full} 1024w`;
 const sizes =
     "(max-width: 700px) or (max-aspect-ratio: 1/1) min(42vw, max(86px, 18.3dvh)), min(24vw, max(188px, 31dvh))";
 
-export function ReaderArt() {
-    // Start the image during render. An earlier preload competes with the
-    // scripts that show the sign-in button on slow connections.
+export function preloadReaderArt() {
     preload(full, {
         as: "image",
         imageSrcSet: srcSet,
         imageSizes: sizes,
         fetchPriority: "high",
     });
+}
+
+export function ReaderArt() {
     return (
         <img
             alt=""
