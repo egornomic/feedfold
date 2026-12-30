@@ -34,12 +34,19 @@ export async function compressResponse(
         return payload;
     }
     const route = request.routeOptions.url ?? "";
-    const asset = payload instanceof Readable && /\.(css|js)$/.test(route);
-    const readerData = typeof payload === "string" && readerRoutes.has(route);
-    if (!asset && !readerData) {
+    const page =
+        !route.startsWith("/api/") &&
+        String(reply.getHeader("Content-Type")).startsWith("text/html");
+    const asset =
+        payload instanceof Readable &&
+        (page || /\.(css|js|svg|webmanifest)$/.test(route));
+    const text =
+        typeof payload === "string" && (page || readerRoutes.has(route));
+    if (!asset && !text) {
         return payload;
     }
-    reply.header("Vary", "Accept-Encoding");
+    const vary = reply.getHeader("Vary");
+    reply.header("Vary", vary ? `${vary}, Accept-Encoding` : "Accept-Encoding");
     if (!prefersGzip(request.headers["accept-encoding"])) {
         return payload;
     }

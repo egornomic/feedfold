@@ -1,0 +1,18 @@
+.legal-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-12) var(--space-20);
+    margin-top: var(--space-24);
+    font-size: var(--type-supporting);
+}
+
+.legal-links a {
+    display: inline-flex;
+    min-height: 44px;
+    min-width: 44px;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    text-underline-offset: 0.2em;
+}

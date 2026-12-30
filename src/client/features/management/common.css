@@ -306,35 +306,6 @@
     min-height: 160px;
 }
 
-.inline-editor {
-    max-width: var(--content-width);
-    margin: var(--space-24) auto 0;
-    padding: var(--space-16);
-    border: var(--control-border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    opacity: 1;
-    transform: scale(1);
-    transform-origin: var(--trigger-origin, top right);
-    transition:
-        opacity var(--duration-surface) var(--ease-out),
-        transform var(--duration-surface) var(--ease-out);
-}
-
-.inline-editor[data-motion-state="closed"] {
-    opacity: 0;
-    transform: scale(0.97);
-    pointer-events: none;
-    transition-duration: var(--duration-fast);
-}
-
-@starting-style {
-    .inline-editor[data-motion-state="open"] {
-        opacity: 0;
-        transform: scale(0.97);
-    }
-}
-
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -373,29 +344,6 @@
 
 .field .dropdown-select {
     width: 100%;
-}
-
-.checkbox-field {
-    display: flex;
-    min-height: max(42px, var(--control-target-min));
-    align-items: flex-start;
-    gap: var(--space-8);
-    padding-top: var(--space-20);
-    color: var(--muted);
-    font-size: var(--type-supporting);
-}
-
-.checkbox-field input {
-    width: 17px;
-    height: 17px;
-    accent-color: var(--accent);
-}
-.checkbox-field strong,
-.checkbox-field small {
-    display: block;
-}
-.checkbox-field small {
-    color: var(--muted);
 }
 
 .form-actions {
@@ -443,51 +391,6 @@
 
 .compact-form .form-actions {
     margin: 0;
-}
-
-.switch {
-    position: relative;
-    width: var(--control-size);
-    height: var(--control-size);
-    flex: 0 0 auto;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-}
-
-.switch::before {
-    position: absolute;
-    top: calc(50% - 10px);
-    left: calc(50% - 18px);
-    width: 36px;
-    height: 20px;
-    border: var(--control-border);
-    border-radius: 999px;
-    background: rgb(from var(--text) r g b / 7%);
-    content: "";
-}
-
-.switch span {
-    position: absolute;
-    top: calc(50% - 6px);
-    left: calc(50% - 14px);
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--muted);
-    transition:
-        transform var(--duration-fast) var(--ease-in-out),
-        background-color var(--duration-fast) ease;
-}
-
-.switch.is-on::before {
-    border-color: var(--accent);
-    background: rgb(from var(--accent) r g b / 14%);
-}
-.switch.is-on span {
-    background: var(--accent);
-    transform: translateX(16px);
 }
 
 @media (max-width: 1020px) {

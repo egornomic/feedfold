@@ -4,7 +4,7 @@ import { ExpirationPlugin } from "workbox-expiration";
 import { createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
-import { matchAppRoute } from "../shared/app-routes";
+import { ACCOUNT_PATHS, matchAppRoute } from "../shared/app-routes";
 
 declare const self: ServiceWorkerGlobalScope;
 declare const __PRECACHE__: { url: string; revision: string | null }[];
@@ -15,7 +15,8 @@ registerRoute(
     ({ request, sameOrigin, url }) =>
         sameOrigin &&
         request.mode === "navigate" &&
-        !!matchAppRoute(url.pathname, url.search, scope),
+        (ACCOUNT_PATHS.includes(url.pathname) ||
+            !!matchAppRoute(url.pathname, url.search, scope)),
     createHandlerBoundToURL(`${scope}index.html`),
 );
 registerRoute(

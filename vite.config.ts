@@ -57,8 +57,7 @@ function legalPages(server: ViteDevServer | PreviewServer): void {
 function socialMetadataPlugin(): Plugin {
     const description = demoMode
         ? demoDescription
-        : "Add RSS feeds and X posts, sync YouTube subscriptions, filter " +
-          "out shorts and other noise, and read a feed you can finish.";
+        : "Read articles and watch videos in one feed. Follow a single columnist from your newspaper or a whole YouTube channel without the Shorts.";
     return {
         name: "feedfold-social-metadata",
         transformIndexHtml(html) {
@@ -119,6 +118,27 @@ function katexFonts(): Plugin {
                             .join(""),
                 );
             },
+        },
+    };
+}
+
+const coreFont = "ibm-plex-sans-latin-wght-normal-core.woff2";
+
+// Bundle the shared font and illustration for offline use in the app.
+// Static legal pages use their public URLs.
+function bundleSharedAssets(): Plugin {
+    const resolveAsset = (source: string) =>
+        source
+            .replace(`/legal/${coreFont}`, `/public/legal/${coreFont}`)
+            .replace("/legal/reader-320.webp", "/public/legal/reader-320.webp");
+    return {
+        name: "feedfold-shared-assets",
+        apply: "build",
+        enforce: "pre",
+        transformIndexHtml: { order: "pre", handler: resolveAsset },
+        transform: {
+            filter: { id: /\/(fonts\/plex\.css|landing\/reader-art\.tsx)$/ },
+            handler: resolveAsset,
         },
     };
 }
@@ -190,7 +210,7 @@ function readerPwa(): Plugin {
                 },
             ];
         },
-        async writeBundle({ dir }) {
+        async writeBundle({ dir }, bundle) {
             if (!dir) {
                 throw new Error("Missing browser build directory.");
             }
@@ -198,21 +218,66 @@ function readerPwa(): Plugin {
                 join(dir, "manifest.webmanifest"),
                 JSON.stringify(manifest),
             );
-            const entries = [];
-            const lazy =
-                /\/(feeds|add-feed|rules|settings|shortcut-help|context-dialog|web-feed-setup|folder-form|rule-form|ai-markdown|auto-render|katex)-[^/]+\.(js|css)$/;
-            for await (const path of glob(
-                ["index.html", "icons/*.png", "assets/*.{js,css}"],
-                { cwd: dir },
-            )) {
-                if (!lazy.test(path)) {
-                    const revision = path.startsWith("assets/")
-                        ? null
-                        : createHash("sha256")
-                              .update(await readFile(join(dir, path)))
-                              .digest("hex");
-                    entries.push({ url: appBaseUrl + path, revision });
+            // Only install the initial screen. The worker caches lazy screens
+            // as they are opened, including their shared scripts and styles.
+            const assets = new Set<string>();
+            const cover = new Set<string>();
+            function include(path: string, files: Set<string>) {
+                const chunk = bundle[path];
+                if (files.has(path) || chunk?.type !== "chunk") {
+                    return;
                 }
+                files.add(path);
+                for (const css of chunk.viteMetadata?.importedCss ?? []) {
+                    files.add(css);
+                }
+                for (const dependency of chunk.imports) {
+                    include(dependency, files);
+                }
+            }
+            for (const chunk of Object.values(bundle)) {
+                if (chunk.type === "chunk") {
+                    if (chunk.isEntry) {
+                        include(chunk.fileName, assets);
+                    } else if (
+                        chunk.facadeModuleId?.endsWith("/landing/cover.tsx")
+                    ) {
+                        include(chunk.fileName, cover);
+                    }
+                } else if (chunk.names.includes(coreFont)) {
+                    assets.add(chunk.fileName);
+                }
+            }
+            // Only the signed-out homepage needs these hints. Keep the cover
+            // out of the reader's initial download and offline installation.
+            if (!demoMode) {
+                const links = [];
+                for (const path of cover) {
+                    if (assets.has(path)) {
+                        continue;
+                    }
+                    const rel = path.endsWith(".css")
+                        ? 'rel="preload" as="style"'
+                        : 'rel="modulepreload"';
+                    links.push(`<link ${rel} crossorigin href="/${path}">`);
+                }
+                await writeFile(
+                    join(dir, ".landing-preloads"),
+                    links.join("\n"),
+                );
+            }
+            const entries: { url: string; revision: string | null }[] =
+                Array.from(assets, (path) => ({
+                    url: appBaseUrl + path,
+                    revision: null,
+                }));
+            for await (const path of glob(["index.html", "icons/*.png"], {
+                cwd: dir,
+            })) {
+                const revision = createHash("sha256")
+                    .update(await readFile(join(dir, path)))
+                    .digest("hex");
+                entries.push({ url: appBaseUrl + path, revision });
             }
             entries.sort((a, b) => a.url.localeCompare(b.url));
             await build({
@@ -267,6 +332,7 @@ export default defineConfig(({ command, mode }) => ({
         },
         katexFonts(),
         react(),
+        mode !== "desktop" && bundleSharedAssets(),
         mode !== "desktop" && readerPwa(),
         socialMetadataPlugin(),
     ],
@@ -282,7 +348,36 @@ export default defineConfig(({ command, mode }) => ({
                     groups: [
                         {
                             name: "framework",
-                            test: /node_modules\/(react|react-dom|scheduler|@tanstack|motion|framer-motion|motion-dom|motion-utils)\//,
+                            test: /node_modules\/(react|react-dom|scheduler|@tanstack)\//,
+                        },
+                        { name: "startup", tags: ["$initial"] },
+                        {
+                            name: "motion",
+                            test: /node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//,
+                        },
+                        { name: "drag", test: "node_modules/@dnd-kit/" },
+                        // Keep shared dependencies out of the reader bundle so
+                        // the cover, login and setup can each load independently.
+                        {
+                            name: "icons",
+                            test: "node_modules/lucide-react/",
+                            minShareCount: 2,
+                        },
+                        {
+                            name: "forms",
+                            test: /src\/client\/(ui\/dialog|api\/use-request-mutation)\./,
+                        },
+                        {
+                            name: "reader-data",
+                            test: /features\/(reader\/reader-data|feeds\/(feed-favicon|feed-source-options|folder-hierarchy|feed-format))\./,
+                        },
+                        {
+                            name: "swipe",
+                            test: "src/client/features/reader/interaction/article-swipe.ts",
+                        },
+                        {
+                            name: "reader",
+                            test: "src/client/app/app-shell.tsx",
                         },
                     ],
                 },

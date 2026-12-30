@@ -10,7 +10,7 @@ import Fastify, {
     LogController,
 } from "fastify";
 import type { ApiInput } from "../shared/api/operations.js";
-import { matchAppRoute } from "../shared/app-routes.js";
+import { ACCOUNT_PATHS, matchAppRoute } from "../shared/app-routes.js";
 import {
     readerMutationRoutes,
     sharedReaderStateRoutes,
@@ -40,7 +40,7 @@ import { registerOperationalLogging } from "./logging.js";
 import { responsePolicies } from "./response-policy.js";
 import { registerFiles, sendFile } from "./static-files.js";
 
-export interface AppServices extends ApplicationServices {
+interface AppServices extends ApplicationServices {
     authService: AuthService;
     youtubeService?: YouTubeService;
     staticDir?: string;
@@ -313,26 +313,52 @@ export async function createApp(
     const { staticDir } = services;
     if (staticDir && existsSync(join(staticDir, "index.html"))) {
         const homepagePath = join(staticDir, "index.html");
+        const demoDir =
+            services.demoDir && existsSync(join(services.demoDir, "index.html"))
+                ? services.demoDir
+                : undefined;
+        const metadata = [
+            services.publicOrigin &&
+                socialUrlMetadata(`${services.publicOrigin}/`),
+            demoDir && '<meta name="feedfold-demo" content="/demo/">',
+        ]
+            .filter(Boolean)
+            .join("\n");
+        const preloadsPath = join(staticDir, ".landing-preloads");
+        const signedOut = '<meta name="feedfold-signed-out" content="true">';
+        const coverHead = [
+            signedOut,
+            existsSync(preloadsPath) && (await readFile(preloadsPath, "utf8")),
+        ]
+            .filter(Boolean)
+            .join("\n");
+        const sessionPreload =
+            '<link rel="preload" href="/api/auth/session" as="fetch" crossorigin>';
         const sendHomepage = async (reply: FastifyReply) => {
+            // The worker saves /index.html for all routes and accounts.
+            // Let the cached app check once. WebKit repeats a preloaded check.
+            const route = reply.request.routeOptions.url;
+            let head = "";
+            if (route !== "/index.html") {
+                reply.header("Vary", "Cookie");
+                if (sessionToken(reply.request.headers.cookie)) {
+                    head = sessionPreload;
+                } else {
+                    head = route === "/" ? coverHead : signedOut;
+                }
+            }
             const homepageHtml = await readFile(homepagePath, "utf8");
-            const homepage = services.publicOrigin
-                ? homepageHtml.replace(
-                      "</head>",
-                      socialUrlMetadata(`${services.publicOrigin}/`) +
-                          "\n</head>",
-                  )
-                : homepageHtml;
+            const homepage = homepageHtml.replace(
+                "</head>",
+                `${head}\n${metadata}\n</head>`,
+            );
             return reply
                 .type("text/html; charset=utf-8")
                 .header("Cache-Control", "no-cache")
-                .header(
-                    "Link",
-                    "</api/auth/session>; rel=preload; as=fetch; crossorigin=anonymous",
-                )
                 .header("Content-Length", Buffer.byteLength(homepage))
                 .send(reply.request.method === "HEAD" ? undefined : homepage);
         };
-        for (const path of ["/", "/index.html", "/join"]) {
+        for (const path of ["/", "/index.html", ...ACCOUNT_PATHS]) {
             app.route({
                 method: ["GET", "HEAD"],
                 url: path,
@@ -362,10 +388,6 @@ export async function createApp(
                 reply.redirect(`/${page}`, 308),
             );
         }
-        const demoDir =
-            services.demoDir && existsSync(join(services.demoDir, "index.html"))
-                ? services.demoDir
-                : undefined;
         if (demoDir) {
             indexablePages.add("/demo/");
             indexablePages.add("/demo/index.html");

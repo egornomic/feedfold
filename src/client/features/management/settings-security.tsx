@@ -158,7 +158,6 @@ export function useSensitiveAction() {
                 dismissible={!checking}
             >
                 <form
-                    className="passkey-dialog-form"
                     onSubmit={(event) => void authenticateWithPassword(event)}
                 >
                     <header className="management-dialog-heading">

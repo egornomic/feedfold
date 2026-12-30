@@ -112,7 +112,7 @@ it.each(["navigation", "shortcut help", "folder management"])(
       await act(async () =>
         fixture.dom.window.dispatchEvent(new fixture.dom.window.Event(AUTH_REQUIRED_EVENT)),
       );
-      await waitFor("sign-in dialog", () => document.querySelector("#auth-heading") !== null);
+      await waitFor("sign-in form", () => document.querySelector("#auth-heading") !== null);
       expect(document.querySelector(".app-shell")).toBeNull();
       expect(openPanel.isConnected).toBe(false);
 

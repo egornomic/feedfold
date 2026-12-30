@@ -11,5 +11,11 @@
     "jsx": "react-jsx",
     "types": ["vite/client"]
   },
-  "include": ["src/client", "src/demo", "src/shared", "vite.config.ts"]
+  "include": [
+    "src/client",
+    "src/demo",
+    "src/shared",
+    "vite.config.ts",
+    "tests/client/*.browser.test.tsx"
+  ]
 }

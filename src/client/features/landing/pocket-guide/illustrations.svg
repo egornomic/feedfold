@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<title>Illustrations and fold marks for the Feedfold pocket guide</title>
+<symbol id="print-cover" viewBox="0 0 180 154" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 39Q27 4 90 5Q153 4 173 39Q155 31 137 39Q114 31 90 39Q66 31 43 39Q25 31 7 39Z" stroke="none" fill="#101e1c"/>
+    <g stroke="white" stroke-width=".58">
+    <path d="M43 39Q52 10 90 5Q128 10 137 39M90 5V38"/>
+    </g>
+    <path d="M90 2V6M151 36V143M18 144H165M59 147H155M73 151H118M33 151H48"/>
+    <g fill="#101e1c" stroke="none" text-anchor="middle" font-family="Georgia, serif" font-size="9">
+        <text x="12 9 14 10 13 9 12 10" y="51 63 75 87 99 111 123 135" rotate="14 -21 16 -12 32 -17 22 -6">BREAKING</text>
+        <text x="164 169 165 170 164 167 162" y="51 63 76 90 107 120 133" rotate="25 -15 10 -24 20 -13 15">NEWS404</text>
+    </g>
+</symbol>
+<symbol id="print-fold" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 10H76V60H6ZM24 35H58M101 30L123 41L168 17L145 6ZM101 30V53L123 65V41M123 65L168 41V17"/>
+    <g stroke-dasharray="2 2">
+    <path d="M24 10V60M41 10V60M58 10V60M6 35H76"/>
+    </g>
+    <g stroke="#1543af" stroke-width="2.4">
+    <path d="M24 35H58"/>
+    </g>
+    <path d="M82 34H94L90 30M94 34L90 38M106 36L120 43M106 40L120 47M106 44L115 49"/>
+    <path d="M129 43L162 25V35L129 53Z" stroke="none" fill="#1543af"/>
+    </symbol>
+<symbol id="print-cut" preserveAspectRatio="none" viewBox="0 0 400 280" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#888" stroke-width=".19" stroke-dasharray=".8 1.1">
+    <path d="M100 3V277M200 3V277M300 3V277M4 140H396"/>
+    </g>
+    <g stroke="#1543af" stroke-width=".62">
+    <path d="M100 140H300"/>
+    <circle cx="100" cy="140" r="0.9" fill="#1543af"/>
+    <circle cx="300" cy="140" r="0.9" fill="#1543af"/>
+    </g>
+    </symbol>
+<symbol id="print-headlines" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M37 9H139V57Q139 64 132 64H32Q25 64 25 57V20H37V57Q37 64 32 64M31 25V55M46 18H130M46 22H130M46 45H85M46 50H85M46 55H68M92 45H130M92 50H130M92 55H117"/>
+    <g transform="rotate(-4 96 33)">
+        <path d="M42 25H153V41H42L45 33Z" fill="#1543af" stroke="none"/>
+        <text x="98" y="37.5" text-anchor="middle" font-family="Georgia,serif" font-size="12" font-weight="bold" letter-spacing="2" fill="white" stroke="none">ARSENAL</text>
+    </g>
+</symbol>
+<symbol id="print-subscriptions" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M76 8H145V61H76ZM83 17H138M83 21H138M83 29H107V46H83ZM114 29H138M114 34H138M114 39H127M83 53H138"/>
+    <g transform="rotate(-9 64 38)">
+        <path d="M25 14H100V59H25Z" fill="white"/>
+        <path d="M29 18H96V49H29Z" fill="#1543af" stroke="none"/>
+        <path d="M57 25L71 33L57 41Z" fill="white" stroke="none"/>
+        <path d="M31 54H93"/><circle cx="49" cy="54" r="1.8" fill="#1543af"/>
+    </g>
+    <path d="M150 31L167 26M150 36H162M150 41L159 44"/>
+</symbol>
+<symbol id="print-prompt" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 17H73V53H15V31H36ZM40 23H63M40 28H63M20 37H64M20 42H55M20 47H59M22 30V20H30V13H66"/>
+    <path d="M111 16H158V56H111ZM117 23H137M117 28H149M117 33H149M117 43H149M117 48H133M115 60H162V22"/>
+    <text x="89" y="54" font-size="58" text-anchor="middle" fill="#1543af" stroke="none" font-family="Georgia,serif" font-style="italic">?</text>
+    <path d="M83 61H97M87 64H93"/>
+</symbol>
+<symbol id="print-translation" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="104" cy="35" r="27" fill="white"/>
+    <circle cx="104" cy="35" r="25" fill="none"/>
+    <g transform="rotate(0 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(40 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(80 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(120 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(160 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(200 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(240 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(280 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <g transform="rotate(320 104 35)">
+    <path d="M104 12V33"/>
+    </g>
+    <circle cx="104" cy="35" r="1.3" fill="#101e1c"/>
+    <circle cx="76" cy="44" r="21" fill="white"/>
+    <circle cx="76" cy="44" r="19" fill="none"/>
+    <g transform="rotate(0 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(40 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(80 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(120 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(160 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(200 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(240 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(280 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <g transform="rotate(320 76 44)">
+    <path d="M76 27V42"/>
+    </g>
+    <circle cx="76" cy="44" r="1.3" fill="#101e1c"/>
+    <path d="M84 21Q69 -2 48 10Q64 25 84 21M117 21Q128 3 143 7Q132 24 117 21" stroke="none" fill="#1543af"/>
+    <path d="M19 62H48M43 65H131M128 62H156"/>
+    </symbol>
+<symbol id="print-video" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M35 10H143V61H35ZM40 15H138V49H40ZM42 55H136M29 17H24V53H29M18 22H13V48H18M149 17H154V53H149M160 22H165V48H160"/>
+    <path d="M82 21L101 32L82 43Z" fill="#1543af" stroke="none"/>
+    <path d="M42 55H77" stroke="#1543af" stroke-width="2.5"/>
+    <circle cx="77" cy="55" r="2.6" fill="#1543af" stroke="none"/>
+</symbol>
+<symbol id="print-ferry" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 52H154M16 57H51M60 57H92M103 57H168M40 62H106M119 62H146M80 66H121"/>
+    <path d="M31 38L39 26H116L127 38M52 26L56 17H100L106 26M76 16V4M83 16V11H94V16M20 34H31M41 30H116M39 34H119"/>
+    <path d="M48 30V34M58 30V34M68 30V34M78 30V34M88 30V34M98 30V34M108 30V34M64 20H90" stroke-width="2.6"/>
+    <path d="M22 38H123L150 32L131 52H31ZM76 4L58 7L76 11Z" fill="#1543af" stroke="none"/>
+    <path d="M33 42H120L142 37" stroke="white"/>
+    <path d="M117 14Q122 13 126 18Q128 12 135 12M139 8Q142 7 146 11Q148 7 153 6"/>
+</symbol>
+<symbol id="print-summary" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 7H80V64H24ZM31 15H73M31 19H73M31 27H49V43H31ZM55 27H73M55 32H73M55 37H68M31 49H73M31 54H73M31 59H54"/>
+    <path d="M87 36H106L99 29M106 36L99 43"/>
+    <path d="M116 21H162V51H116Z" fill="#1543af" stroke="none"/>
+    <path d="M122 28H156M122 33H156M122 38H156M122 43H141" stroke="white"/>
+</symbol>
+<symbol id="print-type" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <text x="50" y="54" font-size="49" text-anchor="middle" fill="#101e1c" stroke="none" font-family="Georgia,serif" font-style="normal">A</text>
+    <circle cx="98" cy="30" r="24" fill="none"/>
+    <circle cx="98" cy="30" r="21" fill="none"/>
+    <text x="98" y="40" font-size="37" text-anchor="middle" fill="#1543af" stroke="none" font-family="Georgia,serif" font-style="italic">a</text>
+    <path d="M113 49L118 44L148 63L142 69Z" stroke="none" fill="#1543af"/>
+    <path d="M24 59H75M29 63H50"/>
+    </symbol>
+<symbol id="print-tickets" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(10 114 33)">
+        <path d="M76 10H159V27A6 6 0 0 0 159 39V56H76V39A6 6 0 0 0 76 27Z"/>
+        <path d="M141 11V55" stroke-dasharray="2 3"/>
+        <path d="M149 17V24M149 28V36M149 39V48M133 19V48M128 19V48M123 19V36"/>
+    </g>
+    <g transform="rotate(-12 68 39)">
+        <path d="M20 17H115V33A6 6 0 0 0 115 45V61H20V45A6 6 0 0 0 20 33Z" fill="#1543af" stroke="none"/>
+        <path d="M38 18V60M97 18V60" stroke="white" stroke-dasharray="2 3"/>
+        <path d="M45 25H90M45 53H90" stroke="white"/>
+        <text x="68" y="44" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="15" fill="white" stroke="none">19.30</text>
+    </g>
+</symbol>
+<symbol id="print-read" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M41 15V8H125V58L118 65H34V15ZM34 15H118V65M118 15L125 8M118 22H34M47 29H72M47 34H98M47 39H88M47 44H91M47 49H73M47 54H93"/>
+    <g transform="rotate(-12 121 37)">
+        <circle cx="121" cy="37" r="24" fill="white"/>
+        <circle cx="121" cy="37" r="20" stroke="#1543af"/>
+        <path d="M110 36L118 45L133 29" stroke="#1543af" stroke-width="4"/>
+    </g>
+</symbol>
+<symbol id="print-rss" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M25 11H83V63H25ZM25 20H83M30 15h1m4 0h1m4 0h1M33 28H75M33 35H70M33 42H67M33 49H75M33 56H55"/>
+    <circle cx="103" cy="56" r="4" fill="#1543af"/>
+    <g stroke="#1543af" stroke-width="5">
+    <path d="M103 39A17 17 0 0 1 120 56M103 26A30 30 0 0 1 133 56M103 13A43 43 0 0 1 146 56"/>
+    </g>
+    </symbol>
+<symbol id="print-sponsor" viewBox="0 0 180 72" fill="none" stroke="#131f1d" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 14h99"/>
+    <path d="M32 21h113"/>
+    <path d="M32 28h113"/>
+    <path d="M32 35h99"/>
+    <path d="M32 42h113"/>
+    <path d="M32 49h113"/>
+    <path d="M32 56h55"/>
+    <g transform="rotate(-4 90 37)">
+    <path d="M25 27H154V45H25Z" stroke="none" fill="#1543af"/>
+    </g>
+    <path d="M111 57H145M119 61H144"/>
+    </symbol>
+</svg>

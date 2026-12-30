@@ -105,7 +105,7 @@ export function ReaderToolbar({
     const searchInputRef = useRef<HTMLInputElement>(null);
     const searchToggleRef = useRef<HTMLButtonElement>(null);
     const searchExpanded = searchOpen || searchActive || Boolean(searchInput);
-    const searchPresence = useMotionPresence(searchExpanded);
+    const searchPresence = useMotionPresence(searchExpanded, { subtree: true });
     const searchTooLong = searchInput.trim().length > ARTICLE_SEARCH_MAX_LENGTH;
     const showArticleStateSwitcher =
         !readingArticle &&

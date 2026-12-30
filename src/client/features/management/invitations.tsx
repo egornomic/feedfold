@@ -62,7 +62,7 @@ export function InvitationsSection({
 
     if (!overview) {
         return error || overviewQuery.error ? (
-            <p className="login-error" role="alert">
+            <p className="form-error" role="alert">
                 {error ?? errorMessage(overviewQuery.error)}
             </p>
         ) : null;
@@ -112,7 +112,7 @@ export function InvitationsSection({
                 {createdInvitation ? (
                     <div className="invitation-share" role="status">
                         <label
-                            className="login-field"
+                            className="form-field"
                             htmlFor="created-invite-code"
                         >
                             <span>Invite code</span>
@@ -242,7 +242,7 @@ export function InvitationsSection({
                 ) : null}
             </div>
             {error ? (
-                <p className="login-error" role="alert">
+                <p className="form-error" role="alert">
                     {error}
                 </p>
             ) : null}

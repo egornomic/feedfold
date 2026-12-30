@@ -8,6 +8,11 @@
                 interactive-widget=resizes-content"
         />
         <meta name="theme-color" content="#0e0f0e" />
+        <style>
+            @view-transition {
+                navigation: auto;
+            }
+        </style>
         <link
             rel="preload"
             href="/legal/ibm-plex-sans-latin-wght-normal-core.woff2"
@@ -22,13 +27,23 @@
             href="/icons/favicon-32.png"
         />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-        <link rel="preconnect" href="https://i.ytimg.com" />
         <title>feedfold</title>
+        <script type="module" blocking="render" src="/src/client/main.tsx"></script>
     </head>
     <body>
-        <div id="root">
-            <div class="auth-page" role="status">Opening feedfold…</div>
+        <div id="root"></div>
+        <!-- Keep the logo animation running while React mounts. -->
+        <div class="startup-progress" role="status" aria-label="Loading">
+            <span class="brand-logo">
+                <svg viewBox="14 14 72 72" aria-hidden="true" focusable="false">
+                    <rect x="18" y="18" width="18" height="18" rx="4" />
+                    <rect x="41" y="18" width="18" height="18" rx="4" />
+                    <rect x="64" y="18" width="18" height="18" rx="4" />
+                    <rect x="18" y="41" width="18" height="18" rx="4" />
+                    <rect x="41" y="41" width="18" height="18" rx="4" />
+                    <rect x="18" y="64" width="18" height="18" rx="4" />
+                </svg>
+            </span>
         </div>
-        <script type="module" src="/src/client/main.tsx"></script>
     </body>
 </html>

@@ -1,0 +1,256 @@
+/* A one-sheet guide with fold marks and one central cut. */
+.pocket-guide {
+    position: fixed;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    margin: auto;
+    background: transparent;
+    width: min(94vw, calc((100dvh - 76px) * 1.414), 1200px);
+    max-width: none;
+    max-height: 100dvh;
+    color: var(--text);
+    overflow: auto;
+}
+.pocket-guide::backdrop {
+    background: transparent;
+}
+@media screen {
+    .landing-scene::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: #091311db;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .homepage:has(> .pocket-guide[open]) {
+        --guide-duration: 220ms;
+        > .landing-scene::after {
+            opacity: 1;
+        }
+    }
+    .pocket-guide[data-exiting] {
+        display: block;
+        opacity: 0;
+        pointer-events: none;
+        transform: var(--guide-start, none);
+    }
+    :root:not([data-input-modality="keyboard"]) {
+        .landing-scene::after,
+        .pocket-guide {
+            transition: opacity var(--guide-duration, var(--duration-fast))
+                var(--ease-out);
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            .entry[data-paused="false"] .pocket-guide {
+                --guide-start: scale(0.98);
+                transition-property: opacity, transform;
+            }
+        }
+    }
+    @starting-style {
+        .pocket-guide[open] {
+            opacity: 0;
+            transform: var(--guide-start, none);
+        }
+    }
+}
+.pocket-book {
+    container-type: size;
+    width: 100%;
+    aspect-ratio: 1.4142;
+    background: var(--bg);
+    position: relative;
+    display: grid;
+    grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
+}
+.pocket-guide .binding {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--bg);
+    font-size: 14px;
+    gap: 14px;
+}
+.pocket-guide .binding button {
+    min-height: 48px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.pocket-guide .binding button:focus-visible {
+    outline-offset: -2px;
+    outline-color: var(--bg);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pocket-guide .binding button:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.25em;
+    }
+}
+.pocket-guide .binding span {
+    opacity: 0.79;
+    font-size: 13px;
+    text-align: center;
+}
+@media (max-width: 850px), (max-height: 550px) {
+    .pocket-guide .binding span {
+        display: none;
+    }
+}
+.pocket-book .leaf {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    padding: 2.48cqw 2.45cqw 2.15cqw;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+.pocket-book .leaf:nth-child(-n + 4) {
+    transform: rotate(180deg);
+}
+.pocket-book .leaf .running,
+.pocket-book .leaf .series {
+    font: 600 0.94cqw / 1.2 var(--font-ui);
+    letter-spacing: 0.085em;
+    text-transform: uppercase;
+    color: var(--ink-blue);
+}
+.pocket-book .leaf .running {
+    display: flex;
+    color: var(--text);
+    justify-content: space-between;
+    border-bottom: 0.26cqw double currentColor;
+    padding-bottom: 0.54cqw;
+}
+.pocket-book .leaf > svg {
+    margin: 1cqw auto 1.07cqw;
+    height: 8.6cqh;
+    width: 100%;
+    display: block;
+}
+.pocket-book .leaf strong {
+    display: block;
+    font: normal 2.19cqw / 0.99 var(--font-reading);
+    letter-spacing: -0.043em;
+    text-wrap: balance;
+}
+.pocket-book .leaf p {
+    font: normal 1.475cqw / 1.25 var(--font-reading);
+    margin: 0.91cqw 0 0;
+    letter-spacing: -0.01em;
+    /* At preview size Safari's pretty wrapping crowds out the etching. */
+    text-wrap: wrap;
+}
+.pocket-book .leaf .tail {
+    font: italic 1.24cqw / 1 var(--font-reading);
+    letter-spacing: -0.02em;
+    color: var(--ink-blue);
+    margin-top: auto;
+}
+.pocket-book .leaf.last p {
+    font-size: 1.28cqw;
+    line-height: 1.28;
+}
+.pocket-book .leaf.last .tail {
+    font: 590 1.12cqw / 1 var(--font-ui);
+}
+.pocket-book .leaf.first {
+    align-items: center;
+    justify-content: space-between;
+}
+.pocket-book .mast {
+    display: flex;
+    align-items: center;
+    gap: 0.24em;
+    font: 660 1.63cqw / 1 var(--font-ui);
+    letter-spacing: -0.045em;
+}
+.pocket-book .mast svg {
+    width: 1em;
+    fill: currentColor;
+}
+.pocket-book .front {
+    position: relative;
+    width: 24cqw;
+    height: 20.534cqw;
+}
+.pocket-book .front svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.pocket-book .front strong {
+    position: absolute;
+    top: 31%;
+    left: 13%;
+    font: normal 3.38cqw / 0.88 var(--font-reading);
+    letter-spacing: -0.065em;
+}
+.pocket-book .front strong i {
+    color: var(--ink-blue);
+}
+.pocket-book .front img {
+    position: absolute;
+    right: 11.5%;
+    bottom: 6.5%;
+    width: 30%;
+    height: auto;
+}
+.pocket-book .cuts {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.pocket-book .cuts svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.pocket-book .brand-logo {
+    width: 1em;
+    height: 1em;
+    color: inherit;
+}
+.pocket-guide button {
+    background: none;
+    color: inherit;
+    border: 0;
+    padding: 0;
+}
+@page pocket {
+    size: landscape;
+    margin: 0;
+}
+@media print {
+    body:has(.pocket-guide) {
+        page: pocket;
+        background: white;
+        print-color-adjust: exact;
+    }
+    .homepage:has(.pocket-guide) {
+        height: 100vh;
+        overflow: hidden;
+    }
+    .homepage .landing-scene,
+    .pocket-guide .binding,
+    .pocket-guide::backdrop {
+        display: none;
+    }
+    .pocket-guide {
+        display: block;
+        position: static;
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        overflow: hidden;
+    }
+    .pocket-book {
+        height: 100%;
+        width: 100%;
+        background: white;
+        aspect-ratio: auto;
+    }
+}

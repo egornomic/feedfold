@@ -1,0 +1,423 @@
+:root:has(meta[name="feedfold-signed-out"]):has(#root:empty),
+:root:has(.entry[aria-busy="true"]),
+.entry {
+    --text: #131f1d;
+    --bg: #f8f2df;
+    --accent: var(--moss-light-accent);
+    color-scheme: light;
+}
+
+.entry {
+    --duration-ink-gap: 0ms;
+    --duration-ink-exit: 0ms;
+    --ink-blue: #1748bf;
+    --muted: #354947;
+    background: var(--bg);
+    color: var(--text);
+    height: 100dvh;
+    overflow: auto;
+}
+
+.entry-page {
+    position: relative;
+    height: 100dvh;
+    min-height: 610px;
+    --brand-size: clamp(18px, min(1.55vw, 2.4dvh), 26px);
+}
+
+.entry[aria-busy="true"] .entry-page {
+    visibility: hidden;
+}
+
+.homepage[inert]
+    :is(
+        .cover-intro > *,
+        .landing-content > div,
+        .landing-footer,
+        .story-preview
+    ) {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.entry-account {
+    --control-size: var(--control-size-touch);
+    --control-size-compact: var(--control-size-touch);
+    --control-height: var(--control-size-touch);
+    --radius-sm: 2px;
+    --radius-md: 3px;
+    --surface: transparent;
+    --rule: 1px solid rgb(from var(--text) r g b / 22%);
+    --control-border: 1px solid rgb(from var(--text) r g b / 60%);
+    --form-width: 24rem;
+    position: absolute;
+    top: var(--entry-top);
+    bottom: calc(100% - var(--floor));
+    left: calc(var(--copy-x) - 6px);
+    width: calc(min(var(--form-width), var(--copy-width)) + 12px);
+    padding: 0 6px 6px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    container-type: size;
+}
+
+.entry-account > div {
+    flex: none;
+}
+
+[data-stage="onboarding"] .entry-account {
+    --form-width: 33rem;
+}
+
+.account-brand {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.entry-motion {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+}
+
+.entry :where([data-tooltip]) {
+    position: relative;
+}
+.entry :where([data-tooltip])::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: 100%;
+    width: max-content;
+    padding: var(--space-4) var(--space-8);
+    background: var(--text);
+    color: var(--bg);
+    border-radius: 2px;
+    font: 540 var(--type-meta) / 1.4 var(--font-ui);
+    pointer-events: none;
+    z-index: 1;
+    visibility: hidden;
+    opacity: 0;
+}
+.entry-account .entry-motion {
+    --press-transform: none;
+    position: static;
+}
+.entry-account .entry-motion::after {
+    top: auto;
+    left: var(--motion-label-left, calc(100% + var(--space-4)));
+    width: var(--motion-label-width, max-content);
+    line-height: 1.2;
+    text-align: center;
+}
+
+@container (width < 320px) {
+    .auth-panel .account-brand {
+        --motion-label-left: 0;
+        --motion-label-width: calc(100% - 44px - var(--space-4));
+    }
+}
+
+:root[data-input-modality="keyboard"]
+    .entry
+    [data-tooltip]:focus-visible::after {
+    visibility: visible;
+    opacity: 1;
+}
+
+.account-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--control-size);
+}
+
+.entry-page .brand-identity {
+    min-height: var(--control-size-touch);
+    gap: 0.32em;
+    font-size: var(--brand-size);
+    color: inherit;
+}
+
+.entry-page .brand-wordmark {
+    font-size: inherit;
+    letter-spacing: -0.043em;
+    font-weight: 660;
+}
+
+.entry-page .brand-logo {
+    width: 1.03em;
+    height: 1.03em;
+}
+
+.entry-account h1 {
+    margin: 0.08em 0 0.38em -0.035em;
+    font: normal clamp(2.35rem, 14cqw, 3.75rem) / 1.02 var(--font-reading);
+    letter-spacing: -0.055em;
+}
+
+.entry-account h1:focus {
+    outline: none;
+}
+
+.entry-account em {
+    color: var(--accent);
+}
+
+.entry-account .form-field input {
+    background: rgb(255 254 246 / 42%);
+    font-weight: var(--weight-regular);
+    padding-inline: var(--space-12);
+}
+
+.entry-account .form-error {
+    color: #89250e;
+    background: transparent;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-aspect-ratio: 1 / 1), (max-width: 700px) {
+    .entry-page {
+        min-height: 568px;
+        --brand-size: clamp(17px, min(4.63vw, 2.32dvh), 24px);
+    }
+}
+
+.entry-page:has(.entry-account[data-overlaps-reader]) .scene-reader {
+    opacity: 0.08;
+}
+
+/* The ink button and the turned corner are shared by the cover and account forms. */
+.entry .cover-actions > :first-child,
+.entry-account .primary-button {
+    position: relative;
+    overflow: hidden;
+    background: var(--text);
+    color: var(--bg);
+    border: 0;
+    border-radius: 2px 3px 2px 3px;
+}
+
+.cover-actions > :first-child::after,
+.entry-account .primary-button::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    border-left: 0.9em solid var(--moss-dark-accent);
+    border-bottom: 0.9em solid var(--bg);
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.cover-actions > :first-child:focus-visible::after,
+.entry-account .primary-button:focus-visible::after {
+    opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    /* Share the initial delay so moving to an adjacent control is instant. */
+    :root:not([data-input-modality="keyboard"])
+        .entry
+        :is(.scene-controls, .account-brand):has([data-tooltip]:hover) {
+        [data-tooltip]::after {
+            opacity: 1;
+            transition: opacity var(--duration-tooltip) var(--ease-out) 350ms;
+        }
+        [data-tooltip]:hover::after {
+            visibility: visible;
+        }
+    }
+
+    .entry .cover-actions > :first-child:hover,
+    .entry-account .primary-button:hover:not(:disabled) {
+        color: var(--bg);
+        opacity: 1;
+    }
+    .cover-actions > :first-child:hover::after,
+    .entry-account .primary-button:hover:not(:disabled)::after {
+        opacity: 1;
+    }
+}
+
+/* The entrance belongs to the group. Its controls respond without a delay. */
+@property --entry-fade {
+    syntax: "*";
+    inherits: false;
+}
+
+:root:not([data-input-modality="keyboard"]) {
+    /* Keep the masthead solid while the text beneath it changes. */
+    .cover-brand {
+        --entry-fade: 0ms;
+    }
+
+    .homepage :is(.cover-intro > :not(.cover-brand), .landing-footer) {
+        transition: opacity var(--duration-surface) var(--ease-out);
+    }
+
+    .homepage[inert] :is(.cover-intro > :not(.cover-brand), .landing-footer) {
+        transition-duration: var(--duration-ink-exit);
+    }
+
+    .entry-account
+        :where(
+            h1,
+            .form-stack,
+            .auth-back,
+            .auth-switch,
+            .legal-links,
+            .registration-closed,
+            .onboarding-address,
+            .onboarding-sources,
+            .onboarding-context,
+            .onboarding-suggestions,
+            .onboarding-footer
+        ) {
+        --entry-fade: var(--duration-surface) var(--duration-ink-gap);
+        transition: opacity var(--entry-fade) var(--ease-out);
+
+        @starting-style {
+            opacity: 0;
+        }
+    }
+}
+
+/* Controls share one press response across the cover and account screens. */
+:root:not([data-input-modality="keyboard"]) .entry :is(a, button) {
+    transition:
+        transform var(--press-duration, var(--duration-fast)) var(--ease-out),
+        background-color var(--duration-fast) ease,
+        border-color var(--duration-fast) ease,
+        color var(--duration-fast) ease,
+        opacity var(--entry-fade, var(--duration-fast)) var(--ease-out);
+}
+
+/* Keyboard, history, and reduced-motion returns keep a single still image
+   of the legal page. The new root has no matching old root in that case. */
+::view-transition-group(legal-instant),
+::view-transition-old(legal-instant),
+::view-transition-group(root),
+::view-transition-new(root):only-child {
+    animation: none;
+}
+
+/* Hold the outgoing page through startup, the session check and cover loading. */
+:root:active-view-transition:has(
+    #root:empty,
+    .entry[aria-busy="true"],
+    .session-loading[data-pending]
+) {
+    &::view-transition-old(root),
+    &::view-transition-old(legal-masthead),
+    &::view-transition-new(root) {
+        animation-play-state: paused;
+    }
+    &::view-transition-new(root):only-child {
+        animation: reader-in var(--duration-surface) paused both;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    /* Halfway through the paper fade the old ink is almost transparent. */
+    ::view-transition {
+        background: var(--bg);
+        pointer-events: none;
+    }
+    :root:has(.entry)::view-transition {
+        background: #f8f2df;
+    }
+    ::view-transition-group(legal-masthead) {
+        animation: none;
+    }
+    ::view-transition-old(root),
+    ::view-transition-old(legal-masthead) {
+        animation: paper-out var(--duration-fast) var(--ease-out) both;
+    }
+    ::view-transition-new(root) {
+        animation: reader-in var(--duration-surface) var(--ease-out)
+            calc(var(--duration-fast) / 2) both;
+    }
+
+    .entry[data-paused="false"] {
+        --duration-ink-gap: 40ms;
+        --duration-ink-exit: 100ms;
+    }
+    :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
+        :is(a, button):active:not(
+                :disabled,
+                [aria-disabled="true"],
+                .scene-cord,
+                .poster-back
+            ) {
+            opacity: 1;
+            transform: var(--press-transform, scale(0.97));
+            --press-duration: 100ms;
+            transition-delay: 0s;
+        }
+        /* Keep the label anchored while the icon gives press feedback. */
+        .entry-account .entry-motion svg {
+            transition: transform var(--duration-fast) var(--ease-out);
+        }
+        .entry-account .entry-motion:active svg {
+            transform: scale(0.97);
+            transition-duration: 100ms;
+        }
+        .onboarding-count svg,
+        .onboarding-shorts .switch span {
+            transition: transform var(--duration-fast) var(--ease-in-out);
+        }
+    }
+}
+
+@keyframes paper-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes reader-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--space-4));
+    }
+}
+
+.entry[data-paused="true"] .spin {
+    animation: none;
+}
+
+:root[data-input-modality="keyboard"] .entry *,
+:root[data-input-modality="keyboard"] .entry ::after {
+    transition: none;
+    animation: none;
+}
+
+:root[data-input-modality="keyboard"] .entry :is(a, button):active,
+.entry[data-paused="true"] :is(a, button):active {
+    transform: none;
+}
+
+@media (forced-colors: active) {
+    .entry-account {
+        background: Canvas;
+        outline: var(--space-12) solid Canvas;
+        color: CanvasText;
+    }
+    .entry .entry-account button {
+        border: 1px solid ButtonText;
+    }
+    .entry .entry-account button:disabled {
+        opacity: 1;
+        border-color: GrayText;
+    }
+}

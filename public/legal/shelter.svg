@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 170" fill="#101e1c">
+  <title>A bird perches on an umbrella in a shower of letters</title>
+  <g transform="translate(104 17) scale(-.58 .58)">
+    <path d="M7-14C14 0-6 0-10-6L-27-3-17-8H-25Q-9-18 2-16ZM10-18 18-16 10-15"/>
+    <circle cx="6" cy="-16" r="6.35"/>
+    <circle cx="8" cy="-17.6" r="1.2" fill="#f8f2df"/>
+    <path d="M0 2-1-5M3 2 1-5" stroke="#101e1c" stroke-width="1.4"/>
+  </g>
+  <path d="M10 51C28 7 172 7 190 51Q181 45 170 51Q157 44 143 50Q129 43 114 50Q100 43 86 50Q71 43 57 50Q43 44 30 51Q19 45 10 51"/>
+  <g fill="none" stroke="#f8f2df" stroke-width=".65" opacity=".8">
+    <path d="M30 51C38 31 63 18 100 18S162 31 170 51M57 50C61 33 77 18 100 18S139 33 143 50M86 50Q89 18 100 18T114 50"/>
+  </g>
+  <path d="M99 19V14M163 49V149M37 48V77" stroke="#101e1c" stroke-width="1.2"/>
+  <path d="M37 76 40 86Q37 88 34 86Z" fill="#1748bf"/>
+  <g font-family="Georgia,serif" font-size="9" opacity=".75">
+    <text x="10 31 17 4 24 15" y="21 12 66 93 114 138" rotate="-26 14 21 -22 28 6">gtswar</text>
+    <text x="153 180 186 174 192 181" y="14 25 69 87 103 126" rotate="18 -24 30 -16 18 -9">n?fole</text>
+  </g>
+  <path d="M5 149Q100 147 195 149L143 150 151 152 72 151 102 149ZM86 155 128 153 172 155 135 155 147 157 94 157 113 156ZM104 160 134 159 129 161 151 162 115 163 126 161Z" opacity=".8"/>
+  <path d="M18 154H62M55 157H79M28 161H43M163 153H188M82 164H99M124 166H139" stroke="#101e1c" stroke-width=".7"/>
+</svg>

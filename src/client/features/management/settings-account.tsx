@@ -21,6 +21,7 @@ import {
     useState,
 } from "react";
 import { api, errorMessage } from "../../api/api";
+import { authConfigQuery } from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
@@ -45,10 +46,7 @@ export function AccountSettingsSection({
         queryKey: ["passkeys"],
         queryFn: api.passkeys,
     });
-    const config = useQuery({
-        queryKey: ["auth-config"],
-        queryFn: api.authConfig,
-    });
+    const config = useQuery(authConfigQuery);
     const passkeys = credentials.data?.passkeys ?? [];
     const hasPassword = credentials.data?.hasPassword ?? false;
     const passkeysAvailable =
@@ -556,10 +554,7 @@ export function AccountSettingsSection({
                 aria-labelledby="account-delete-dialog-title"
                 dismissible={!deletingAccount}
             >
-                <form
-                    className="passkey-dialog-form"
-                    onSubmit={(event) => void deleteAccount(event)}
-                >
+                <form onSubmit={(event) => void deleteAccount(event)}>
                     <header className="management-dialog-heading">
                         <span className="dialog-icon" aria-hidden="true">
                             <Trash2 size={16} />

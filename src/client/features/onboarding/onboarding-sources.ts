@@ -1,7 +1,7 @@
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
 import { feedSourceUrl } from "../feeds/feed-source.js";
 
-interface Suggestion {
+export interface Suggestion {
     title: string;
     topic: string;
     feedUrl: string;

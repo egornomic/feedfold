@@ -19,18 +19,18 @@ import type {
     Rule,
     SessionUser,
 } from "../../../shared/types.js";
-import { api, appUrl, errorMessage } from "../../api/api.js";
+import { api, errorMessage } from "../../api/api.js";
 import { httpRequest } from "../../api/http-request.js";
 import { readerKeys, youtubeQuery } from "../../api/query.js";
-import { BrandIdentity } from "../../ui/brand.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
 import { feedHost } from "../feeds/feed-format.js";
 import { feedSourceUrl } from "../feeds/feed-source.js";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
 import { folderPathLabel } from "../feeds/folder-hierarchy.js";
+import { AccountBrand } from "../landing/entry-motion";
 import { useReaderData } from "../reader/reader-data.js";
-import { onboardingSources } from "./onboarding-sources.js";
+import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
 import {
     HIDE_SHORTS_RULE,
     onboardingFeedKey,
@@ -74,57 +74,13 @@ function useDefaultShortsRule(userId: string, rules: Rule[] | undefined) {
     return defaultRule;
 }
 
-function SuggestionButton({
-    title,
-    added,
-    working,
-    showProgress,
-    disabled,
-    onClick,
-}: {
-    title: string;
-    added: boolean;
-    working: boolean;
-    showProgress: boolean;
-    disabled: boolean;
-    onClick: () => void;
-}) {
-    return (
-        <button
-            className="secondary-button onboarding-toggle"
-            type="button"
-            aria-label={`${added ? "Remove" : "Add"} ${title}`}
-            aria-pressed={added}
-            aria-busy={working}
-            aria-disabled={working || undefined}
-            disabled={disabled && !working}
-            onClick={working ? undefined : onClick}
-        >
-            {showProgress ? (
-                <LoaderCircle className="spin" size={16} aria-hidden="true" />
-            ) : added ? (
-                <>
-                    <span className="onboarding-added">
-                        <Check size={16} aria-hidden="true" /> Added
-                    </span>
-                    <span className="onboarding-remove">
-                        <Minus size={16} aria-hidden="true" /> Remove
-                    </span>
-                </>
-            ) : (
-                <span>
-                    <Plus size={16} aria-hidden="true" /> Add
-                </span>
-            )}
-        </button>
-    );
-}
-
-export function Onboarding({
+export default function Onboarding({
     user,
+    youtubeResult,
     onFinish,
 }: {
     user: SessionUser;
+    youtubeResult: string | null;
     onFinish: () => void;
 }) {
     const [source, setSource] = useState<AddFeedSourceType>(
@@ -137,11 +93,19 @@ export function Onboarding({
         x: "",
     });
     const [expanded, setExpanded] = useState(false);
-    const [notice, setNotice] = useState("");
+    const [notice, setNotice] = useState(() => {
+        if (!youtubeResult) {
+            return "";
+        }
+        return youtubeResult === "connected"
+            ? "YouTube subscriptions synced."
+            : youtubeResult === "cancelled"
+              ? "YouTube connection cancelled."
+              : "YouTube could not connect. Try again.";
+    });
     const [failed, setFailed] = useState<ImportResult["failed"]>([]);
     const headingRef = useRef<HTMLHeadingElement>(null);
     const countRef = useRef<HTMLButtonElement>(null);
-    const contentRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const address = addresses[source];
@@ -198,31 +162,13 @@ export function Onboarding({
     }, []);
 
     useEffect(() => {
-        const result = new URLSearchParams(window.location.search).get(
-            "youtube",
-        );
-        if (result) {
-            setNotice(
-                result === "connected"
-                    ? "YouTube subscriptions synced."
-                    : result === "cancelled"
-                      ? "YouTube connection cancelled."
-                      : "YouTube could not connect. Try again.",
-            );
-            window.history.replaceState(null, "", appUrl("/"));
-        }
-    }, []);
-
-    useEffect(() => {
         function handleEscape(event: KeyboardEvent) {
             if (event.key === "Escape" && !event.isComposing && !busy) {
                 onFinish();
             }
         }
-        // The sign-in dialog stops Escape before it bubbles to the document.
-        document.addEventListener("keydown", handleEscape, true);
-        return () =>
-            document.removeEventListener("keydown", handleEscape, true);
+        document.addEventListener("keydown", handleEscape);
+        return () => document.removeEventListener("keydown", handleEscape);
     }, [busy, onFinish]);
 
     function clearMessages() {
@@ -294,9 +240,7 @@ export function Onboarding({
 
     async function importFile(file: File) {
         setExpanded(false);
-        if (contentRef.current) {
-            contentRef.current.scrollTop = 0;
-        }
+        headingRef.current?.focus();
         const result = await mutations.importOpml(file);
         setFailed(result.failed);
         setNotice(
@@ -315,32 +259,89 @@ export function Onboarding({
         window.location.assign(url);
     }
 
+    function renderSuggestion(item: Suggestion) {
+        const key = onboardingFeedKey(item.feedUrl);
+        const feed = subscriptions.get(key);
+        const working = busy === key;
+        function toggle() {
+            if (feed) {
+                remove(feed);
+            } else {
+                perform(key, () => add(item));
+            }
+        }
+
+        return (
+            <li key={item.feedUrl}>
+                <FeedFavicon title={item.title} iconUrl={item.iconUrl} />
+                <div>
+                    <strong>{item.title}</strong>
+                    {item.topic}
+                </div>
+                <button
+                    className="secondary-button onboarding-toggle"
+                    type="button"
+                    aria-label={`${feed ? "Remove" : "Add"} ${item.title}`}
+                    aria-pressed={!!feed}
+                    aria-busy={working}
+                    aria-disabled={working || undefined}
+                    disabled={disabled && !working}
+                    onClick={working ? undefined : toggle}
+                >
+                    {working && showProgress ? (
+                        <LoaderCircle
+                            className="spin"
+                            size={16}
+                            aria-hidden="true"
+                        />
+                    ) : feed ? (
+                        <>
+                            <span className="onboarding-added">
+                                <Check size={16} aria-hidden="true" /> Added
+                            </span>
+                            <span className="onboarding-remove">
+                                <Minus size={16} aria-hidden="true" /> Remove
+                            </span>
+                        </>
+                    ) : (
+                        <span>
+                            <Plus size={16} aria-hidden="true" /> Add
+                        </span>
+                    )}
+                </button>
+            </li>
+        );
+    }
+
     return (
         <div className="onboarding" data-saving={!!busy}>
-            <div className="login-topbar">
-                <BrandIdentity className="login-brand" />
-                <div aria-live="polite">
-                    {feeds.length > 0 && (
-                        <button
-                            ref={countRef}
-                            className="quiet-button onboarding-count"
-                            type="button"
-                            aria-expanded={expanded}
-                            onClick={() => {
-                                setExpanded(!expanded);
-                                if (contentRef.current) {
-                                    contentRef.current.scrollTop = 0;
-                                }
-                            }}
-                        >
-                            {feeds.length}{" "}
-                            {feeds.length === 1 ? "feed" : "feeds"} added
-                            <ChevronDown size={16} aria-hidden="true" />
-                        </button>
-                    )}
+            <div className="onboarding-content">
+                <div className="account-topbar">
+                    <AccountBrand />
+                    <h1 id="auth-heading" ref={headingRef} tabIndex={-1}>
+                        What would you like to <em>read?</em>
+                    </h1>
+                    <div aria-live="polite">
+                        {feeds.length > 0 && (
+                            <button
+                                ref={countRef}
+                                className="quiet-button onboarding-count"
+                                type="button"
+                                aria-expanded={expanded}
+                                onClick={() => {
+                                    setExpanded(!expanded);
+                                }}
+                            >
+                                {feeds.length}{" "}
+                                <span className="onboarding-count-label">
+                                    {feeds.length === 1 ? "feed" : "feeds"}{" "}
+                                    added
+                                </span>
+                                <ChevronDown size={16} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
                 </div>
-            </div>
-            <div className="onboarding-content" ref={contentRef}>
                 {expanded && feeds.length > 0 && (
                     <ul className="onboarding-chosen" aria-label="Added feeds">
                         {feeds.map((feed) => {
@@ -373,14 +374,6 @@ export function Onboarding({
                         })}
                     </ul>
                 )}
-                <h2
-                    id="auth-heading"
-                    ref={headingRef}
-                    tabIndex={-1}
-                    data-dialog-initial-focus
-                >
-                    What would you like to read?
-                </h2>
                 <form
                     className="onboarding-address"
                     onSubmit={(event) => {
@@ -388,7 +381,7 @@ export function Onboarding({
                         perform("address", addAddress);
                     }}
                 >
-                    <label className="login-field">
+                    <label className="form-field">
                         <SourceIcon size={18} aria-hidden="true" />
                         <input
                             ref={inputRef}
@@ -493,15 +486,15 @@ export function Onboarding({
                     </details>
                 )}
                 <div className="onboarding-context">
-                    <h3
+                    <h2
                         id="suggestions-heading"
                         aria-live="polite"
                         className={error || feedback ? "sr-only" : undefined}
                     >
                         {heading}
-                    </h3>
+                    </h2>
                     {error && (
-                        <div className="login-error" role="alert">
+                        <div className="form-error" role="alert">
                             {typeof error === "string"
                                 ? error
                                 : errorMessage(error)}
@@ -585,47 +578,19 @@ export function Onboarding({
                     )}
                 </div>
                 {/* Keep loaded icons mounted when revisiting a source. */}
-                {ADD_FEED_SOURCE_OPTIONS.map(({ value }) => (
-                    <ul
-                        key={value}
-                        hidden={value !== source}
-                        className="onboarding-suggestions"
-                        aria-labelledby="suggestions-heading"
-                    >
-                        {onboardingSources[value].suggestions.map((item) => {
-                            const key = onboardingFeedKey(item.feedUrl);
-                            const feed = subscriptions.get(key);
-                            return (
-                                <li key={item.feedUrl}>
-                                    <FeedFavicon
-                                        title={item.title}
-                                        iconUrl={item.iconUrl}
-                                    />
-                                    <div>
-                                        <strong>{item.title}</strong>
-                                        {item.topic}
-                                    </div>
-                                    <SuggestionButton
-                                        title={item.title}
-                                        added={!!feed}
-                                        working={busy === key}
-                                        showProgress={
-                                            showProgress && busy === key
-                                        }
-                                        disabled={disabled}
-                                        onClick={() => {
-                                            if (feed) {
-                                                remove(feed);
-                                            } else {
-                                                perform(key, () => add(item));
-                                            }
-                                        }}
-                                    />
-                                </li>
-                            );
-                        })}
-                    </ul>
-                ))}
+                <div className="onboarding-suggestions">
+                    {ADD_FEED_SOURCE_OPTIONS.map(({ value }) => (
+                        <ul
+                            key={value}
+                            hidden={value !== source}
+                            aria-labelledby="suggestions-heading"
+                        >
+                            {onboardingSources[value].suggestions.map(
+                                renderSuggestion,
+                            )}
+                        </ul>
+                    ))}
+                </div>
             </div>
             <footer className="onboarding-footer">
                 <input

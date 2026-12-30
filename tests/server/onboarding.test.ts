@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HIDE_SHORTS_RULE } from "../../src/client/features/auth/onboarding-state.js";
+import { HIDE_SHORTS_RULE } from "../../src/client/features/onboarding/onboarding-state.js";
 import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";

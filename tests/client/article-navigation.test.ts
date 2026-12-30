@@ -1,4 +1,4 @@
-import { act, createElement, Fragment } from "react";
+import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { waitFor } from "./react-harness.js";
@@ -422,12 +422,7 @@ describe("reader navigation", () => {
         CREATE TRIGGER reject_save BEFORE UPDATE OF saved_at ON library_articles WHEN NEW.saved_at IS NOT OLD.saved_at
         BEGIN SELECT RAISE(ABORT, 'article save rejected'); END;
       `);
-      const appPath: string = "../../src/client/app/app.js";
-      const { App } = await import(appPath);
-      const { Toaster } = await import("sonner");
-      await fixture.mount(
-        createElement(Fragment, null, createElement(App), createElement(Toaster)),
-      );
+      await fixture.mount();
       await waitFor("articles", () => !!fixture.container.querySelector(".article-open-button"));
       await act(async () =>
         fixture.container.querySelector<HTMLButtonElement>(".article-open-button")?.click(),

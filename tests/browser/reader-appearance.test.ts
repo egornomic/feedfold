@@ -6,13 +6,13 @@ import { browser, context, database, open, origin } from "./reader-browser-fixtu
 
 function appearance(page: Page) {
   return page
-    .locator(".brand-logo")
+    .locator(".brand-logo:visible")
     .first()
-    .evaluate((logo) => ({
+    .evaluate((element) => ({
       theme: document.documentElement.dataset.theme,
       palette: document.documentElement.dataset.palette,
       background: getComputedStyle(document.body).backgroundColor,
-      logo: getComputedStyle(logo).color,
+      accent: getComputedStyle(element).color,
       browserColor: document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
     }));
 }
@@ -90,7 +90,7 @@ it.each([
         await route.continue();
       });
       await page.reload({ waitUntil: "domcontentloaded" });
-      await page.locator(".session-loading .brand-logo.is-loading").waitFor();
+      await page.getByRole("status", { name: "Loading", exact: true }).waitFor();
       const loading = await appearance(page);
       expect(loading).toEqual(reader);
       if (choice.theme === "auto") {
@@ -114,15 +114,23 @@ it("forgets the deleted account's appearance on the next startup", async () => {
   try {
     const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
     await auth.register("appearance-deletion", "appearance-password");
+    const page = await account.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto("/");
+    await page.locator(".homepage").waitFor();
+    const defaults = await appearance(page);
     const login = await account.request.post("/api/auth/login", {
       data: { username: "appearance-deletion", password: "appearance-password" },
     });
     expect(login.status()).toBe(200);
-    const page = await account.newPage();
-    page.setDefaultTimeout(5000);
     await page.goto("/settings");
     await page.locator(".settings-page").waitFor();
-    const defaults = await appearance(page);
+    expect(await appearance(page)).toMatchObject({
+      theme: defaults.theme,
+      palette: defaults.palette,
+      background: defaults.background,
+      browserColor: defaults.browserColor,
+    });
     await page.getByRole("button", { name: "Light", exact: true }).click();
     await page
       .getByRole("radiogroup", { name: "Light theme", exact: true })

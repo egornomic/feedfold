@@ -65,7 +65,10 @@ export function motionExitDuration(): number {
         : MOTION_EXIT_MS;
 }
 
-export function useMotionPresence(visible: boolean) {
+export function useMotionPresence(
+    visible: boolean,
+    { subtree = false }: GetAnimationsOptions = {},
+) {
     const [retained, setRetained] = useState(visible);
     const ref = useRef<HTMLDivElement>(null);
 
@@ -79,7 +82,7 @@ export function useMotionPresence(visible: boolean) {
         }
 
         const transitions = ref.current
-            ?.getAnimations({ subtree: true })
+            ?.getAnimations({ subtree })
             .filter((animation) => animation instanceof CSSTransition);
         if (!transitions?.length) {
             setRetained(false);
@@ -97,7 +100,7 @@ export function useMotionPresence(visible: boolean) {
         return () => {
             current = false;
         };
-    }, [retained, visible]);
+    }, [retained, visible, subtree]);
 
     const state: MotionState = visible ? "open" : "closed";
     return {
@@ -129,6 +132,14 @@ export function collapseWhileExiting(element: HTMLElement, duration: number) {
     );
 }
 
+export function cssTimeMilliseconds(
+    styles: CSSStyleDeclaration,
+    token: string,
+) {
+    const value = styles.getPropertyValue(token).trim();
+    return Number.parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
+}
+
 // Share the CSS timing tokens with coordinated React transitions.
 export function surfaceTransition(reduced: boolean, exiting = false) {
     const styles = window.getComputedStyle(document.documentElement);
@@ -140,7 +151,7 @@ export function surfaceTransition(reduced: boolean, exiting = false) {
     return {
         duration: interactionMotionIsInstant()
             ? 0
-            : (Number.parseFloat(styles.getPropertyValue(token)) || 0) / 1000,
+            : (cssTimeMilliseconds(styles, token) || 0) / 1000,
         ease: [0.23, 1, 0.32, 1] as const,
     };
 }

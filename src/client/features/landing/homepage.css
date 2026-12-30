@@ -1,0 +1,631 @@
+@property --poster-edge {
+    syntax: "*";
+    inherits: false;
+}
+
+.homepage {
+    height: 100%;
+    font-weight: 450;
+    line-height: 1.45;
+}
+
+.landing-scene {
+    position: relative;
+    isolation: isolate;
+    height: 100%;
+    overflow: hidden;
+    container-type: size;
+}
+
+.landing-scene button {
+    background: none;
+    border: 0;
+    padding: 0;
+}
+.landing-scene :is(a, button) {
+    color: inherit;
+}
+.landing-scene [hidden] {
+    display: none;
+}
+
+.landing-scene canvas,
+.scene-plane,
+.landing-content,
+.scene-cord,
+.scene-reader,
+.poster-back,
+.landing-footer,
+.story-preview {
+    position: absolute;
+}
+.landing-scene canvas,
+.scene-plane,
+.story-preview {
+    pointer-events: none;
+    top: 0;
+    left: 0;
+}
+.scene-plane canvas {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+.landing-scene canvas {
+    width: 100%;
+    height: 100%;
+}
+.landing-scene .scene-art {
+    pointer-events: auto;
+    touch-action: pinch-zoom;
+}
+.scene-grain {
+    opacity: 0.83;
+}
+.poster-back {
+    top: var(--rim);
+    height: calc(var(--horizon) - var(--rim));
+    left: var(--canopy-left);
+    width: var(--canopy-width);
+    cursor: zoom-out;
+    touch-action: pan-y pinch-zoom;
+}
+.poster-back:focus-visible,
+.scene-reader:focus-visible {
+    outline: none;
+}
+.poster-back:focus-visible::after {
+    content: "← Back";
+    position: absolute;
+    left: 3%;
+    bottom: 1em;
+    background: var(--bg);
+    color: var(--text);
+    padding: 0.4em 0.8em;
+    font-weight: 580;
+    outline: 2px solid var(--accent);
+}
+.landing-scene:not([data-covered]) .poster-back:focus-visible::after {
+    top: calc(100% + var(--space-8));
+    bottom: auto;
+}
+.scene-cord {
+    height: 76px;
+    width: 50px;
+    left: calc(var(--cord-x) - 25px);
+    top: calc(var(--cord-y) - 30px);
+    cursor: grab;
+    touch-action: none;
+}
+.scene-cord:active {
+    cursor: grabbing;
+}
+
+.scene-reader {
+    left: var(--reader-x);
+    top: var(--reader-y);
+    width: var(--reader-width);
+    aspect-ratio: 2 / 3;
+    transform-origin: 88% 100%;
+}
+.scene-reader img {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+.scene-reader::after {
+    content: "";
+    position: absolute;
+    left: 25%;
+    top: 21%;
+    width: 8%;
+    aspect-ratio: 1;
+    background: #fff9dc;
+    clip-path: polygon(
+        47% 0,
+        58% 39%,
+        100% 48%,
+        58% 57%,
+        48% 100%,
+        41% 58%,
+        0 48%,
+        41% 39%
+    );
+    transform: rotate(12deg);
+    opacity: 0;
+}
+.scene-reader:focus-visible::after {
+    opacity: 1;
+}
+.scene-reader:focus-visible::before {
+    content: "";
+    position: absolute;
+    inset: 15% 58% 64% 12%;
+    border: 2px solid var(--accent);
+    transform: rotate(-5deg);
+}
+
+.landing-content,
+.scene-plane {
+    --size: min(7.5cqw, 9.3cqh);
+    --body: clamp(16px, min(1.36cqw, 2.1cqh), 23px);
+    width: min(var(--copy-width, 50%), 45ch);
+    font-size: var(--body);
+}
+.landing-content {
+    left: var(--copy-x, 25%);
+    top: var(--copy-y, 50%);
+    transform: translateY(-50%);
+    clip-path: inset(
+        calc(var(--poster-edge) - var(--copy-y) + 50%) -12px -12px
+    );
+}
+.landing-content:has(> .cover-intro:not([inert])) {
+    top: var(--entry-top);
+    transform: none;
+    clip-path: inset(calc(var(--poster-edge) - var(--entry-top)) -12px -12px);
+}
+/* The cover stays at the masthead and the paper stays centered during a turn. */
+.landing-content > [inert] {
+    position: absolute;
+    inset: calc(var(--copy-y) - var(--entry-top)) 0 auto;
+    transform: translateY(-50%);
+    opacity: 0;
+}
+.landing-content > .cover-intro[inert] {
+    top: calc(50% + var(--entry-top) - var(--copy-y));
+    transform: none;
+}
+.plane-print {
+    position: relative;
+}
+.plane-print .newspaper {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+}
+/* The folds carry the ink. Only the live paper shows clickable controls. */
+.plane-print :is(a, button) {
+    visibility: hidden;
+}
+.cover-brand {
+    position: relative;
+    display: flex;
+    align-items: center;
+    cursor: zoom-in;
+    line-height: 1;
+}
+.landing-content h1 {
+    font: normal var(--size) / 0.975 var(--font-reading);
+    letter-spacing: -0.058em;
+    margin: 0.1em 0 0.21em -0.036em;
+    text-wrap: nowrap;
+}
+.landing-content em {
+    color: var(--ink-blue);
+}
+.cover-intro :is(ul, p) {
+    padding: 0;
+    line-height: 1.43;
+    margin: 0 0 1.18em;
+    max-width: 38ch;
+    letter-spacing: -0.006em;
+    text-wrap: pretty;
+    list-style: none;
+}
+.cover-intro li {
+    display: inline;
+}
+.cover-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 1.6em;
+    font-size: max(15px, 0.91em);
+    font-weight: 580;
+}
+.cover-actions :is(a, button) {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: max(44px, 2.7em);
+    gap: 0.45em;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+    text-decoration-thickness: 1px;
+    white-space: nowrap;
+}
+.cover-actions > :first-child {
+    padding-inline: 1.12em;
+    text-decoration: none;
+    gap: 1.15em;
+}
+.cover-actions > :first-child svg {
+    width: 1.6em;
+    height: 1.35em;
+    stroke-width: 1.5;
+}
+.cover-actions a + button svg:not(.spin) {
+    display: none;
+}
+.cover-actions a + button .spin {
+    position: absolute;
+    left: calc(100% + var(--space-4));
+}
+.homepage-sign-in[aria-busy="true"] {
+    cursor: progress;
+    opacity: 1;
+}
+
+.landing-footer {
+    top: var(--floor);
+    transform: translateY(-100%);
+    left: var(--tools-x);
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    clip-path: inset(
+        calc(var(--poster-edge) - var(--floor) + 100%) -100% -100%
+    );
+}
+.landing-scene[data-covered] :is(.landing-content, .landing-footer) {
+    visibility: hidden;
+}
+.landing-footer .legal-links {
+    margin: 0;
+    gap: var(--space-8);
+    font-size: var(--type-meta);
+    color: var(--muted);
+}
+.landing-footer a {
+    text-decoration: none;
+}
+.scene-controls,
+.newspaper-navigation,
+.newspaper :is(header, footer) {
+    display: flex;
+    align-items: center;
+}
+.scene-controls {
+    min-width: calc(4 * 44px);
+}
+.scene-controls button,
+.newspaper button {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+}
+.scene-controls svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.85;
+}
+.scene-controls .scene-notes {
+    font: italic 600 18px / 1 var(--font-reading);
+}
+.scene-controls button[aria-pressed="true"] {
+    color: var(--accent);
+}
+
+.newspaper {
+    touch-action: pan-y pinch-zoom;
+}
+.newspaper :is(header, footer) {
+    justify-content: space-between;
+}
+.newspaper header {
+    border-bottom: 3px double;
+    font: italic 1.25em / 1 var(--font-reading);
+    letter-spacing: -0.03em;
+}
+.newspaper header button,
+.newspaper-navigation {
+    margin-right: -6px;
+}
+.newspaper button svg {
+    width: 22px;
+    height: 22px;
+    stroke-width: 1.5;
+}
+.newspaper-progress {
+    display: flex;
+    gap: 3px;
+}
+.newspaper-progress span {
+    border-top: 2px solid var(--accent);
+    flex: 1;
+    opacity: 0;
+}
+.newspaper-progress .read {
+    opacity: 1;
+}
+.newspaper-sheet {
+    display: grid;
+    align-items: center;
+    padding: 0.88em 0 1.1em;
+}
+.newspaper-sheet > div {
+    grid-area: 1 / 1;
+}
+.newspaper-sheet > [inert] {
+    visibility: hidden;
+    opacity: 0;
+}
+.newspaper-sheet h2 {
+    font:
+        normal min(calc(var(--size) * 0.52), 2.25em) / 1.01 var(--font-reading);
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+    margin: 0 0 0.32em;
+}
+.newspaper-sheet p {
+    margin: 0;
+    font: 1.085em / 1.35 var(--font-reading);
+    letter-spacing: -0.015em;
+}
+.newspaper footer {
+    padding-top: 2px;
+    border-top: 1px solid;
+    font-size: max(14px, 0.82em);
+    font-weight: 540;
+}
+.newspaper footer a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+}
+.newspaper-navigation {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+.newspaper-navigation button:last-child {
+    width: max(44px, 3em);
+}
+.newspaper-navigation span {
+    font-size: 0.92em;
+    white-space: nowrap;
+    letter-spacing: -0.02em;
+}
+.newspaper-navigation button:not(:has(svg)) {
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.story-preview {
+    transform-origin: 5px 50%;
+    transition: none;
+    background: var(--ink-blue);
+    color: #fff7e2;
+    font: normal clamp(15px, 1.32vw, 23px) / 1.16 var(--font-reading);
+    text-align: center;
+    text-wrap: balance;
+    padding: 0.32em 0.74em 0.32em 0.9em;
+    max-width: calc(100% - 18px);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%);
+    box-shadow: inset 6px 0 #09297f;
+}
+.story-preview.from-right {
+    transform-origin: calc(100% - 5px) 50%;
+    box-shadow: inset -6px 0 #09297f;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 5px 50%);
+}
+.landing-scene[data-night="true"] .story-preview {
+    background: #ffcf79;
+    color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .scene-reader:hover::after {
+        opacity: 1;
+    }
+    :is(.landing-content, .landing-footer) :is(a, button):hover {
+        color: var(--accent);
+    }
+    .landing-footer a:hover {
+        text-decoration: underline;
+    }
+}
+
+@media (max-aspect-ratio: 1 / 1), (max-width: 700px) {
+    .landing-content,
+    .scene-plane {
+        --size: min(12.45cqw, 7.35cqh);
+        --body: clamp(15px, min(4.1cqw, 2.05cqh), 21px);
+    }
+    .landing-content h1 {
+        margin-bottom: 0.24em;
+    }
+    .cover-actions {
+        gap: 0 1.2em;
+    }
+    .cover-actions > :first-child {
+        padding-inline: 0.98em;
+        gap: 0.82em;
+    }
+    .newspaper header {
+        font-size: 1.2em;
+    }
+    .newspaper-sheet p {
+        font-size: 1.035em;
+        line-height: 1.26;
+    }
+    .newspaper-sheet h2 {
+        font-size: min(calc(var(--size) * 0.58), 1.85em);
+    }
+    .newspaper-sheet {
+        padding: 0.69em 0;
+    }
+    .landing-footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+    }
+    .landing-footer .legal-links {
+        margin-left: 10px;
+    }
+    .scene-controls button::after {
+        /* The second row holds the legal links. Keep the handwritten clues clear. */
+        top: 200%;
+    }
+    .scene-controls button:first-child::after {
+        left: 0;
+    }
+}
+@media (max-width: 450px) and (max-height: 730px),
+    (max-aspect-ratio: 1 / 1) and (max-height: 750px) {
+    .newspaper-sheet {
+        padding: 0.48em 0;
+    }
+    .newspaper-sheet h2 {
+        font-size: 1.57em;
+    }
+    .newspaper header {
+        font-size: 1.08em;
+    }
+    .newspaper-sheet p {
+        font-size: 1em;
+        line-height: 1.2;
+    }
+    .cover-intro :is(ul, p) {
+        line-height: 1.32;
+        margin-bottom: 0.75em;
+    }
+    .landing-content,
+    .scene-plane {
+        --body: 15px;
+        --size: min(12cqw, 6.7cqh);
+    }
+    .landing-content h1 {
+        margin: 0 0 0.22em -0.03em;
+    }
+    .newspaper footer {
+        font-size: 13px;
+    }
+}
+@media (max-width: 350px) {
+    .cover-actions > :first-child {
+        padding-inline: 0.64em;
+        gap: 0.4em;
+    }
+    .cover-actions {
+        gap: 0 0.75em;
+        font-size: 14px;
+    }
+    .newspaper-sheet h2 {
+        font-size: 1.4em;
+    }
+    .newspaper-navigation span {
+        font-size: 11px;
+    }
+}
+@media (min-width: 701px) and (min-aspect-ratio: 1 / 1) and (max-height: 710px) {
+    .landing-content,
+    .scene-plane {
+        --size: min(7.5cqw, 8.6cqh);
+    }
+    .cover-intro :is(ul, p) {
+        line-height: 1.33;
+        margin-bottom: 0.85em;
+    }
+    .newspaper-sheet {
+        padding: 0.6em 0 0.7em;
+    }
+    .newspaper-sheet p {
+        line-height: 1.27;
+        font-size: 1.04em;
+    }
+    .newspaper-sheet h2 {
+        font-size: 1.74em;
+    }
+}
+@media (max-height: 609px) {
+    .landing-scene .scene-art {
+        touch-action: pan-y pinch-zoom;
+    }
+}
+:root:not([data-input-modality="keyboard"]) .homepage {
+    .landing-content .newspaper-progress span,
+    .scene-reader::after {
+        transition: opacity var(--duration-fast) var(--ease-out);
+    }
+    .scene-notes + button {
+        @starting-style {
+            opacity: 0;
+        }
+    }
+}
+@keyframes newspaper-controls-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
+        .story-preview.reveal {
+            transition: clip-path var(--duration-surface) var(--ease-out);
+            @starting-style {
+                clip-path: polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%);
+                &.from-right {
+                    clip-path: polygon(
+                        100% 0,
+                        100% 0,
+                        100% 100%,
+                        100% 100%,
+                        100% 50%
+                    );
+                }
+            }
+        }
+        /* The plane moves behind the live article when its last corner lands. */
+        .scene-plane + .landing-content .newspaper :is(a, button) {
+            animation: newspaper-controls-in 100ms var(--ease-out);
+        }
+        .cover-actions > :first-child svg:not(.spin) {
+            transition: transform var(--duration-fast) var(--ease-out);
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .cover-actions > :first-child:hover svg:not(.spin) {
+                transform: translateX(3px);
+            }
+        }
+        .newspaper-sheet {
+            transition: transform var(--duration-surface) var(--ease-out);
+            &[data-dragging] {
+                transition: none;
+            }
+        }
+    }
+}
+:root:not([data-input-modality="keyboard"])
+    .homepage
+    .landing-scene:not(:has(> .scene-plane))
+    .landing-content {
+    > * {
+        transition: opacity var(--duration-surface) var(--ease-out);
+    }
+    > [inert] {
+        transition-duration: var(--duration-ink-exit);
+    }
+    /* No entrance on first load. The plane carries its own print. */
+    &:has(> [inert]) > :not([inert]) {
+        transition-delay: var(--duration-ink-gap);
+        @starting-style {
+            opacity: 0;
+        }
+    }
+}
+@media (forced-colors: active) {
+    .landing-content,
+    .landing-footer {
+        background: Canvas;
+        color: CanvasText;
+    }
+    .cover-actions > :first-child {
+        border: 2px solid LinkText;
+    }
+}

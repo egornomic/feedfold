@@ -1,0 +1,107 @@
+.startup-page {
+    display: flex;
+    width: 100%;
+    height: 100dvh;
+    align-items: safe center;
+    justify-content: center;
+    padding: max(var(--space-24), env(safe-area-inset-top, 0))
+        max(var(--space-24), env(safe-area-inset-right, 0))
+        max(var(--space-24), env(safe-area-inset-bottom, 0))
+        max(var(--space-24), env(safe-area-inset-left, 0));
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--bg);
+}
+
+.startup-progress {
+    --loading-delay: 300ms;
+    display: none;
+}
+
+#root:is(:empty, :has(> main[aria-busy="true"])) + .startup-progress {
+    display: grid;
+    position: fixed;
+    inset: 0;
+    place-items: center;
+    pointer-events: none;
+    animation: show-progress 0s var(--loading-delay) backwards;
+}
+
+@keyframes show-progress {
+    from {
+        visibility: hidden;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .startup-progress rect {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: brand-logo-sweep 1300ms var(--ease-in-out)
+            var(--loading-delay) infinite;
+    }
+
+    .startup-progress rect:nth-of-type(2),
+    .startup-progress rect:nth-of-type(4) {
+        animation-delay: calc(var(--loading-delay) + 120ms);
+    }
+
+    .startup-progress rect:nth-of-type(3),
+    .startup-progress rect:nth-of-type(5),
+    .startup-progress rect:nth-of-type(6) {
+        animation-delay: calc(var(--loading-delay) + 200ms);
+    }
+}
+
+@keyframes brand-logo-sweep {
+    0%,
+    70%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    35% {
+        transform: scale(0.6);
+        opacity: 0.35;
+    }
+}
+
+.inline-state,
+.startup-state {
+    display: flex;
+    min-height: 100%;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    padding: var(--space-32);
+    text-align: center;
+}
+
+.startup-logo {
+    width: 48px;
+    height: 48px;
+    margin-bottom: var(--space-16);
+    border-radius: 10px;
+}
+
+.inline-state h2,
+.startup-state h1 {
+    margin-bottom: var(--space-8);
+    font-size: var(--type-heading);
+    line-height: var(--leading-heading);
+    letter-spacing: var(--tracking-heading);
+}
+
+.inline-state p,
+.startup-state p {
+    max-width: 46ch;
+    margin-bottom: var(--space-16);
+    color: var(--muted);
+}
+
+.startup-state {
+    min-height: 100dvh;
+    background: var(--bg);
+}

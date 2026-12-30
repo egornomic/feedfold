@@ -370,24 +370,26 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       const scopeId = scope === "feed" ? sample.feed.id : parent.id;
       const page = await open("magazine");
       try {
+        // Chromium can discard the response body during navigation. Check the
+        // actual page request against the live API, then wait for its first row.
         const firstPage = desktopAppPath
-          ? null
-          : page.waitForResponse((response) => {
-              const { pathname, searchParams } = new URL(response.url());
-              return (
-                pathname === "/api/articles" && searchParams.get(`${scope}Id`) === String(scopeId)
-              );
-            });
+          ? `/api/articles?state=unread&${scope}Id=${scopeId}&limit=100`
+          : page
+              .waitForRequest((request) => {
+                const { pathname, searchParams } = new URL(request.url());
+                return (
+                  pathname === "/api/articles" && searchParams.get(`${scope}Id`) === String(scopeId)
+                );
+              })
+              .then((request) => request.url());
         await page.goto(`${origin}${scope}s/${scopeId}/unread`);
-        const initial = firstPage
-          ? await (await firstPage).json()
-          : database.articles.listArticlePage(1, {
-              state: "unread",
-              limit: 100,
-              ...(scope === "feed" ? { feedId: scopeId } : { folderId: scopeId }),
-            });
+        const response = await readerApi.get(await firstPage);
+        const initial = await response.json();
         expect(initial.articles).toHaveLength(100);
         expect(initial.nextCursor).toBeTruthy();
+        await page
+          .getByRole("button", { name: `Open ${initial.articles[0].title}`, exact: true })
+          .waitFor();
         const message = await confirmOlderRead(page, true);
         expect(message).toBe("Mark 105 articles as read?");
         await page.getByText("Marked 105 articles as read", { exact: true }).waitFor();

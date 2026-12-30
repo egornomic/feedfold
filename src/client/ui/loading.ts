@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import {
     type FocusEvent,
     type PointerEvent,
@@ -6,6 +7,17 @@ import {
     useRef,
     useState,
 } from "react";
+
+// Preload and render the same module as soon as it arrives, without a second
+// loading state while the session or dialog is already pending.
+export function screenQuery<T>(name: string, load: () => Promise<T>) {
+    return queryOptions({
+        queryKey: ["screen", name],
+        queryFn: load,
+        staleTime: Infinity,
+        retry: false,
+    });
+}
 
 // Use one timer for the entire list. Crossing a row or scrolling by touch
 // should not start a download for each item.

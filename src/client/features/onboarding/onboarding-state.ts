@@ -1,18 +1,17 @@
-import type { AddFeedSourceType } from "../../../shared/app-routes.js";
+import {
+    type AddFeedSourceType,
+    parseFeedSourceType,
+} from "../../../shared/app-routes.js";
 import { telegramChannelName } from "../../../shared/telegram.js";
 import { xFeedUrl } from "../../../shared/x.js";
 import type { RuleInput } from "../../api/api-contract.js";
 
 const storageKey = (userId: string) => `feedfold:onboarding:${userId}`;
 
-export function onboardingSource(userId: string): AddFeedSourceType | null {
-    const source = window.sessionStorage.getItem(storageKey(userId));
-    return source === "rss" ||
-        source === "youtube" ||
-        source === "telegram" ||
-        source === "x"
-        ? source
-        : null;
+export function onboardingSource(userId: string) {
+    return parseFeedSourceType(
+        window.sessionStorage.getItem(storageKey(userId)),
+    );
 }
 
 export function saveOnboardingSource(

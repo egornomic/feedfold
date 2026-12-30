@@ -5,7 +5,7 @@ import {
   onboardingFeedKey,
   onboardingSource,
   saveOnboardingSource,
-} from "../../src/client/features/auth/onboarding-state.js";
+} from "../../src/client/features/onboarding/onboarding-state.js";
 import { exposeBrowserGlobals } from "./react-harness.js";
 
 describe("onboarding source selection", () => {
