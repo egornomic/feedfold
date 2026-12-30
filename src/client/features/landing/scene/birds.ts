@@ -40,7 +40,7 @@ export class Birds {
     }
     release(strips: readonly { x: number; y: number; text: string }[]) {
         if (this.flight > 0) {
-            return;
+            return false;
         }
         this.flight = duration;
         const reach = Math.hypot(this.x, this.g.floor - this.y);
@@ -57,6 +57,7 @@ export class Birds {
                 text,
             };
         });
+        return true;
     }
     private drawBird(c: Drawing, t: number, night: boolean) {
         const { x, y, g } = this,

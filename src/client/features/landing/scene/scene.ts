@@ -226,7 +226,10 @@ export function mountScene(
     function flock(reason: FlockReason = "discovery") {
         played.clear();
         if (!state.paused) {
-            birds.release(rain.flock);
+            const launched = birds.release(rain.flock);
+            if (!launched && reason === "discovery") {
+                return;
+            }
         }
         audio.flock(reason);
     }
