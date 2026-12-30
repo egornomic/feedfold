@@ -153,6 +153,9 @@ export class Umbrella {
         return this.sample(this.velocity, x);
     }
     press(x: number, impulse: number) {
+        if (impulse === 0) {
+            return;
+        }
         const at = this.index(x);
         const center = Math.round(at);
         // The end caps take more of the load as the fabric narrows to a tip.

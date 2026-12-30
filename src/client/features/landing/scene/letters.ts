@@ -106,7 +106,7 @@ export class Letters {
         });
     }
 
-    private contact(a: Letter, roof: Umbrella, dt: number) {
+    private contact(a: Letter, roof: Umbrella, dt: number, opacity: number) {
         const slope = roof.slope(a.x, a.size);
         const shear = a.tilt * (1 - clamp(a.age / peelTime));
         const depth = inkDepth(a.glyph, a.size, slope, a.angle, shear);
@@ -129,14 +129,14 @@ export class Letters {
         a.vx += slope * impulse;
         a.vy -= impulse;
         if (a.load) {
-            roof.press(a.x, impulse * a.load);
+            roof.press(a.x, impulse * a.load * opacity);
             a.load = 0;
         }
         const roll = clamp(a.vx / (a.size * 0.56), -18, 18);
         a.spin = lerp(a.spin, roll, bounce ? 0.42 : 1 - Math.exp(-dt * 9));
     }
 
-    private advance(a: Letter, dt: number) {
+    private advance(a: Letter, dt: number, opacity: number) {
         const { s } = this.g;
         a.age += dt;
         a.angle += a.spin * dt;
@@ -154,17 +154,20 @@ export class Letters {
             a.phase = "sinking";
             a.age = 0;
             a.y = a.waterY;
-            this.water.impact(a.x, a.y, clamp(a.size / (16 * s), 0.38, 0.95));
+            if (opacity) {
+                const strength = clamp(a.size / (16 * s), 0.38, 0.95);
+                this.water.impact(a.x, a.y, strength * opacity);
+            }
         }
     }
 
-    move(dt: number, roof: Umbrella) {
+    move(dt: number, roof: Umbrella, opacity: number) {
         const { x, R, w } = this.g;
         const row = this.rolling;
         row.length = 0;
         let largest = 0;
         for (const a of this.loose) {
-            this.advance(a, dt);
+            this.advance(a, dt, opacity);
             if (a.phase === "rolling") {
                 row.push(a);
                 largest = Math.max(largest, a.radius);
@@ -172,7 +175,7 @@ export class Letters {
         }
         separate(row, largest);
         for (const a of row) {
-            this.contact(a, roof, dt);
+            this.contact(a, roof, dt, opacity);
             if (Math.abs(x - a.x) >= R) {
                 a.phase = "falling";
                 // Keep the velocity at the hem. Air resistance gradually

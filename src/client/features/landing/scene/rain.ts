@@ -154,9 +154,9 @@ export class Rain {
     private opening = 0;
     private sequence = 0;
     private outside = 0;
-    private visible = true;
     private unread: readonly number[];
     readonly letters: Letters;
+    opacity = 1;
     hover: Strip | null = null;
 
     constructor(
@@ -397,7 +397,7 @@ export class Rain {
     }
 
     find(x: number, y: number) {
-        if (!this.visible) {
+        if (!this.opacity) {
             return null;
         }
         const visible = this.sky.night ? allInk : this.papers.visibleAt(x, y);
@@ -495,7 +495,8 @@ export class Rain {
             const end = roof.surface(a.x);
             a.y += end - a.end;
             a.end = end;
-            roof.press(a.x + a.curl, 8.5 * (a.length - a.cut - padding) * dt);
+            const weight = 8.5 * (a.length - a.cut - padding);
+            roof.press(a.x + a.curl, weight * dt * this.opacity);
         }
         if (a === this.hover) {
             return;
@@ -598,7 +599,7 @@ export class Rain {
                     a.compression = 0.055 + 0.003 * ems;
                 }
                 const step = Math.min(dt, a.compression);
-                const force = a.fall * (3 + 2.65 * ems);
+                const force = a.fall * (3 + 2.65 * ems) * this.opacity;
                 roof.press(x, (force * step) / (1 + slope * slope));
                 a.compression -= step;
                 if (a.compression) {
@@ -698,7 +699,7 @@ export class Rain {
 
     tick(dt: number, t: number, roof: Umbrella) {
         const { w, x, R, floor, s } = this.g;
-        this.letters.move(dt, roof);
+        this.letters.move(dt, roof, this.opacity);
         if (!this.sky.night) {
             this.papers.move(dt, this.hover?.peel?.pinned);
         }
@@ -765,11 +766,11 @@ export class Rain {
         }
     }
 
-    private drawInk(opacity: number, includes: InkFilter) {
-        if (!this.visible) {
+    private drawInk(includes: InkFilter) {
+        const { c, sky, opacity } = this;
+        if (!opacity) {
             return;
         }
-        const { c, sky } = this;
         for (const a of this.activeDust) {
             if (a.y < 0 || !includes(a.layer)) {
                 continue;
@@ -794,15 +795,14 @@ export class Rain {
         }
     }
 
-    paint(opacity: number) {
-        this.visible = opacity > 0;
+    paint() {
         const { c, sky } = this;
         c.save();
         c.clip(sky.wetArea);
         if (sky.night) {
-            this.drawInk(opacity, allInk);
+            this.drawInk(allInk);
         } else {
-            this.papers.draw(c, (includes) => this.drawInk(opacity, includes));
+            this.papers.draw(c, (includes) => this.drawInk(includes));
         }
         c.restore();
     }

@@ -151,6 +151,7 @@ export function mountScene(
     function draw(dt = 0) {
         const { night, paused, progress } = state;
         c.clearRect(0, 0, g.w, g.h);
+        rain.opacity = birds.rainOpacity;
         umbrella.tick(dt);
         // The cloth and the type exchange momentum on the same clock.
         const elapsed = dt * (night ? 0.67 : 1);
@@ -162,21 +163,20 @@ export function mountScene(
                 rain.tick(step, time, umbrella);
             }
         }
-        const opacity = birds.rainOpacity;
-        if (opacity === 0 && rain.hover) {
+        if (rain.opacity === 0 && rain.hover) {
             rain.hover = null;
             ribbon.hidden = true;
             art.style.cursor = "default";
         }
         if (!progress.finished) {
-            rain.paint(opacity);
+            rain.paint();
         }
         poster.draw(c, dt, time, paused);
         water.surface(c, dt, time);
         poster.fold(c);
         umbrella.paint(c, time, night);
         if (!progress.finished) {
-            rain.letters.paint(c, night, opacity);
+            rain.letters.paint(c, night, rain.opacity);
         }
         water.paint(c, dt, time);
         birds.draw(c, dt, time, night);
