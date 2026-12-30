@@ -229,7 +229,7 @@ export function launchPlane(
         return context(canvas, w, h, g.dpr);
     }
 
-    function receive(page: number | null) {
+    function receive(page: number) {
         const sheet = copy.querySelector("article");
         if (!opening || page !== strip.story || !sheet) {
             return false;

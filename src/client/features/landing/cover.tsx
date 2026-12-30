@@ -31,12 +31,12 @@ const isPoster = () =>
 export default function Cover({
     layout,
     blocked,
-    pending = false,
+    pending,
     children,
 }: {
     layout: Geometry;
     blocked: boolean;
-    pending?: boolean;
+    pending: boolean;
     children: ReactNode;
 }) {
     const root = useRef<HTMLDivElement>(null);
@@ -55,11 +55,9 @@ export default function Cover({
     const [notes, setNotes] = useState(false);
     const [poster, setPoster] = useState(isPoster);
     const [progress, setProgress] = useState(initialProgress);
-    const { finished } = progress;
-    const reading = progress.page !== null;
+    const { finished, reading } = progress;
     const front = useMotionPresence(!reading);
     const inside = useMotionPresence(reading);
-    const [closing, setClosing] = useState(progress);
     const state: SceneState = {
         layout,
         progress,
@@ -95,10 +93,7 @@ export default function Cover({
         if (next.finished !== finished) {
             setNight(false);
         }
-        if (next.page === null) {
-            if (reading) {
-                setClosing(progress);
-            }
+        if (!next.reading) {
             focusOnKeyboard(reader.current);
         }
         setProgress(next);
@@ -269,9 +264,8 @@ export default function Cover({
                             aria-hidden={!reading}
                         >
                             <Newspaper
-                                progress={reading ? progress : closing}
+                                progress={progress}
                                 paused={paused}
-                                reading={reading}
                                 turn={turn}
                             />
                         </div>
@@ -340,9 +334,7 @@ export default function Cover({
                     <LegalLinks />
                 </div>
                 <div className="story-preview" aria-hidden="true" hidden />
-                <div aria-hidden="true">
-                    <canvas className="scene-grain" />
-                </div>
+                <canvas className="scene-grain" inert />
                 <p className="sr-only">
                     A reader shelters from a shower of ads and alerts. Press J
                     to open the newspaper or turn to the next page. Press K to

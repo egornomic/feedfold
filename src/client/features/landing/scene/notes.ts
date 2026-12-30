@@ -28,7 +28,7 @@ export function annotations(
     g: Geometry,
     q: Point,
     alpha: number,
-    { page, finished }: ReadingProgress,
+    { reading, finished }: ReadingProgress,
 ) {
     const { w, x, R, rim, top, book, floor, portrait, s } = g;
     const scale = portrait ? 0.83 : clamp(s, 0.84, 1.35);
@@ -97,7 +97,7 @@ export function annotations(
             -0.13,
             true,
         );
-        if (page === null) {
+        if (!reading) {
             note("open", w * 0.45, book.y, book.x - 26, book.y, -0.11);
         }
         note("pull", q.x + 1, q.y + 58, q.x - 2, q.y + 23, -1.4);
@@ -117,7 +117,7 @@ export function annotations(
             true,
         );
         note("pull", q.x - 7 * s, q.y + 79 * s, q.x, q.y + 25 * s, -0.16);
-        if (page === null) {
+        if (!reading) {
             note(
                 "open",
                 book.x - 132 * s,

@@ -278,12 +278,12 @@ export function mountScene(
         if (instant || prev.poster !== state.poster) {
             change = null;
         }
-        const finished = state.progress.finished;
+        const { finished, reading, page, unread } = state.progress;
         if (prev.progress !== state.progress) {
-            if (delivery && !delivery.receive(state.progress.page)) {
+            if (delivery && (!reading || !delivery.receive(page))) {
                 stopDelivery();
             }
-            rain.setUnread(state.progress.unread);
+            rain.setUnread(unread);
             ribbon.hidden = true;
         }
         playback();

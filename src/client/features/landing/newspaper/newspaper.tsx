@@ -8,15 +8,13 @@ import { stories } from "./stories";
 export function Newspaper({
     progress,
     paused,
-    reading,
     turn,
 }: {
     progress: ReadingProgress;
     paused: boolean;
-    reading: boolean;
     turn: (action: PageAction) => void;
 }) {
-    const index = progress.page ?? 0;
+    const { page: index, reading } = progress;
     const sheet = usePageTurn(reading ? index : null, paused, turn);
     const story = stories[index];
     const last = !progress.unread.length;
