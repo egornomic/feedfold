@@ -306,35 +306,6 @@
     min-height: 160px;
 }
 
-.inline-editor {
-    max-width: var(--content-width);
-    margin: var(--space-24) auto 0;
-    padding: var(--space-16);
-    border: var(--control-border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    opacity: 1;
-    transform: scale(1);
-    transform-origin: var(--trigger-origin, top right);
-    transition:
-        opacity var(--duration-surface) var(--ease-out),
-        transform var(--duration-surface) var(--ease-out);
-}
-
-.inline-editor[data-motion-state="closed"] {
-    opacity: 0;
-    transform: scale(0.97);
-    pointer-events: none;
-    transition-duration: var(--duration-fast);
-}
-
-@starting-style {
-    .inline-editor[data-motion-state="open"] {
-        opacity: 0;
-        transform: scale(0.97);
-    }
-}
-
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -373,29 +344,6 @@
 
 .field .dropdown-select {
     width: 100%;
-}
-
-.checkbox-field {
-    display: flex;
-    min-height: max(42px, var(--control-target-min));
-    align-items: flex-start;
-    gap: var(--space-8);
-    padding-top: var(--space-20);
-    color: var(--muted);
-    font-size: var(--type-supporting);
-}
-
-.checkbox-field input {
-    width: 17px;
-    height: 17px;
-    accent-color: var(--accent);
-}
-.checkbox-field strong,
-.checkbox-field small {
-    display: block;
-}
-.checkbox-field small {
-    color: var(--muted);
 }
 
 .form-actions {

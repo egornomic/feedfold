@@ -231,12 +231,6 @@
     line-height: var(--leading-compact);
 }
 
-.onboarding-feedback p > svg {
-    flex-shrink: 0;
-    align-self: start;
-    height: 1lh;
-}
-
 .onboarding-feedback:empty {
     display: none;
 }

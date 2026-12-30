@@ -164,14 +164,7 @@
     width: 74%;
 }
 
-.skeleton-stream :is(.skeleton-line, .skeleton-block) {
-    filter: blur(3px);
-}
-
-:root[data-input-modality="keyboard"]
-    :is(.skeleton-list, .skeleton-stream)
-    .skeleton-line,
-:root[data-input-modality="keyboard"] .skeleton-stream .skeleton-block {
+:root[data-input-modality="keyboard"] :is(.skeleton-line, .skeleton-block) {
     animation: none;
 }
 
@@ -787,9 +780,6 @@
     .compact-form .form-actions {
         grid-column: auto;
     }
-    .checkbox-field {
-        padding-top: var(--space-4);
-    }
     .folder-management-row {
         grid-template-columns: 1fr auto;
     }
@@ -949,8 +939,6 @@
     }
 
     .inline-state.empty-state,
-    .inline-editor,
-    .inline-editor[data-motion-state="closed"],
     .add-folder-form,
     .add-folder-form[data-motion-state="closed"],
     .rule-condition-row,
@@ -960,30 +948,11 @@
     .feed-confirmation-form,
     .feed-confirmation-form[data-motion-state="closed"] {
         transition: opacity var(--duration-reduced) ease;
-    }
-
-    .inline-state.empty-state,
-    .inline-editor,
-    .inline-editor[data-motion-state="closed"],
-    .add-folder-form,
-    .add-folder-form[data-motion-state="closed"],
-    .rule-condition-row,
-    .rule-condition-row[data-motion-state="closed"],
-    .feed-preview-loading,
-    .feed-preview-loading[data-motion-state="closed"],
-    .feed-confirmation-form,
-    .feed-confirmation-form[data-motion-state="closed"] {
         transform: none;
     }
 
-    .dropdown-select-trigger > span:last-child svg {
-        transition: none;
-    }
-
-    .dropdown-combobox > svg {
-        transition: none;
-    }
-
+    .dropdown-select-trigger > span:last-child svg,
+    .dropdown-combobox > svg,
     .article-source-trigger svg,
     .mark-read-menu-trigger > svg,
     .summary-action-chevron {
@@ -1010,7 +979,6 @@
 
     @starting-style {
         .inline-state.empty-state,
-        .inline-editor[data-motion-state="open"],
         .add-folder-form[data-motion-state="open"],
         .rule-condition-row[data-motion-state="open"],
         .feed-preview-loading[data-motion-state="open"],
@@ -1041,8 +1009,7 @@
         .dropdown-combobox > svg,
         .dropdown-select-menu,
         .dropdown-select-option,
-        .management-actions-popover,
-        .inline-editor
+        .management-actions-popover
     ) {
     transition: none;
 }

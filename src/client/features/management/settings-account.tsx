@@ -554,10 +554,7 @@ export function AccountSettingsSection({
                 aria-labelledby="account-delete-dialog-title"
                 dismissible={!deletingAccount}
             >
-                <form
-                    className="passkey-dialog-form"
-                    onSubmit={(event) => void deleteAccount(event)}
-                >
+                <form onSubmit={(event) => void deleteAccount(event)}>
                     <header className="management-dialog-heading">
                         <span className="dialog-icon" aria-hidden="true">
                             <Trash2 size={16} />
