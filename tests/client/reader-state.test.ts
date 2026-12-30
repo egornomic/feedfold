@@ -7,7 +7,11 @@ import {
   readerKeys,
 } from "../../src/client/api/query.js";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
-import { storyGroups } from "../../src/client/features/reader/article/article-format.js";
+import {
+  articleLabel,
+  storyGroups,
+  storyLabel,
+} from "../../src/client/features/reader/article/article-format.js";
 import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
 import {
   articleSettingsInvalidation,
@@ -272,6 +276,32 @@ describe("reader state", () => {
     );
 
     expect(articles).toEqual([...current, delivered]);
+  });
+
+  it("shows the writer and full post count only when the entire X group is available", () => {
+    const first = {
+      ...article,
+      id: 1,
+      storyId: 1,
+      title: "",
+      summary: "Here are the results",
+      author: "@writer",
+      url: "https://x.com/writer/status/1",
+    };
+    const image = {
+      ...first,
+      id: 2,
+      summary: "",
+      imageUrl: "https://pbs.twimg.com/media/chart.jpg",
+      url: "https://x.com/writer/status/2",
+    };
+    const rows = [first, image];
+    expect(storyGroups(rows, true).size).toBe(0);
+    const group = storyGroups(rows, false).get(image.id);
+    assert(group);
+    expect(group.source).toBe("@writer");
+    expect(storyLabel(group)).toBe("2 posts");
+    expect(group.articles.map(articleLabel)).toEqual(["Here are the results", "Image post"]);
   });
 
   it("keeps a partially read group together when the unread list gets a new lead", () => {

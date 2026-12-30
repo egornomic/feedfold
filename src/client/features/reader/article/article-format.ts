@@ -1,4 +1,5 @@
 import type { Article } from "../../../../shared/types.js";
+import { xPostId } from "../../../../shared/x.js";
 
 const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
@@ -26,18 +27,36 @@ export function articleDate(article: Article): string {
 }
 
 export function articleLabel(article: Article): string {
-    return article.title.trim() || article.summary.trim() || "Untitled article";
+    return (
+        article.title.trim() ||
+        article.summary.trim() ||
+        (article.imageUrl && xPostId(article.url)
+            ? "Image post"
+            : "Untitled article")
+    );
 }
 
 export interface StoryGroup {
     articles: Article[];
     hasThumbnails: boolean;
     source: string | null;
-    kind: "video" | "commit" | "article";
+    kind: "video" | "commit" | "article" | "post";
 }
 
 export function storyLabel({ articles, source, kind }: StoryGroup) {
     return `${articles.length} ${source ? "" : "related "}${kind}s`;
+}
+
+function storyKind(rows: Article[]): StoryGroup["kind"] {
+    if (rows.every((row) => !row.title && xPostId(row.url))) {
+        return "post";
+    }
+    if (rows.every((row) => row.media)) {
+        return "video";
+    }
+    return rows.every((row) => row.url?.includes("/commit/"))
+        ? "commit"
+        : "article";
 }
 
 // Only adjacent articles share a heading. New deliveries are appended after
@@ -60,15 +79,12 @@ export function storyGroups(articles: Article[], hasMore: boolean) {
         const source = rows.every((row) => row.feedId === first.feedId)
             ? first.feedTitle
             : null;
+        const kind = storyKind(rows);
         const group: StoryGroup = {
             articles: rows,
             hasThumbnails: rows.some((row) => row.imageUrl),
-            source,
-            kind: rows.every((row) => row.media)
-                ? "video"
-                : rows.every((row) => row.url?.includes("/commit/"))
-                  ? "commit"
-                  : "article",
+            source: kind === "post" ? (first.author ?? source) : source,
+            kind,
         };
         for (const row of rows) {
             groups.set(row.id, group);

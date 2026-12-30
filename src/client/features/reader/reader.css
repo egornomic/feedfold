@@ -430,7 +430,7 @@ img.article-card-image[data-status="loaded"] {
     flex: 1;
 }
 
-.is-related .article-list-title {
+.is-related .article-list-title:not([data-untitled]) {
     display: block;
 }
 
@@ -945,6 +945,32 @@ img.article-card-image[data-status="loaded"] {
 
 .article-group [data-read="true"] {
     color: var(--muted);
+}
+
+.post-preview {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+}
+
+.post-preview bdi {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+@container (width >= 30rem) {
+    .article-group ol:has(li:nth-child(6)) .post-preview bdi {
+        -webkit-line-clamp: 1;
+    }
+}
+
+.post-preview img {
+    width: 64px;
+    height: 40px;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
 }
 
 .article-group [aria-current] {

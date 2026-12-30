@@ -11,6 +11,7 @@ import { serverPolicy } from "../../src/server/service-policy.js";
 import { fetchXFeed, nitterBaseUrls, xContentHtml } from "../../src/server/x-feed.js";
 import { XMediaService } from "../../src/server/x-media.js";
 import { xFeedUrl, xVideoPostIds } from "../../src/shared/x.js";
+import { createReaderFeed } from "../helpers/reader-backlog.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 const POST_ID = "2095678312773554533";
@@ -505,5 +506,131 @@ describe("X RSS instances", () => {
     expect(database.articles.listArticlePage(1, { state: "unread" }).articles).toMatchObject([
       { url: `https://x.com/banteg/status/${newId}#m` },
     ]);
+  });
+});
+
+describe("X posts in Balanced Unread", () => {
+  const link = (id: number, author = "banteg") =>
+    `https://x.com/${author}/status/${BigInt(POST_ID) + BigInt(id)}#m`;
+  const quote = (id: number, body = "") =>
+    `<blockquote>${body}<footer>— <cite><a href="${link(id)}">source</a></cite></footer></blockquote>`;
+  function item(id: number, seconds: number | null, prefix = "", body = "", author = "banteg") {
+    const date =
+      seconds === null ? "" : new Date(Date.UTC(2026, 11, 1, 0, 0, seconds)).toUTCString();
+    return `<item><link>${link(id, author)}</link><dc:creator>@${author}</dc:creator>
+      <pubDate>${date}</pubDate><title>${prefix}Post ${id}</title>
+      <description><![CDATA[<p>Post ${id}</p>${body}]]></description></item>`;
+  }
+
+  async function timeline(...items: string[]) {
+    let content = "";
+    const origin = await serve((_request, response) => response.end(content));
+    const db = new AppDatabase(":memory:");
+    cleanups.push(() => db.close());
+    db.settings.updateSettings(1, { ordering: "balanced" });
+    const feed = createReaderFeed(db, "banteg", FEED_URL);
+    const refresh = async (...posts: string[]) => {
+      content = `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
+        <title>banteg / @banteg</title>${posts.join("")}</channel></rss>`;
+      const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+      db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
+        httpStatus: 200,
+        etag: null,
+        parsed,
+      });
+    };
+    await refresh(...items);
+    const unread = () => db.articles.listArticlePage(1, { state: "unread" }).articles;
+    return { db, refresh, unread };
+  }
+
+  it("places a burst at the newest post but reads it forward, breaking same-second ties by X ID", async () => {
+    const { db, unread } = await timeline(
+      item(2, 0),
+      item(1, 0),
+      item(3, 60),
+      item(4, 90, "R to @other: "),
+      item(5, 95, "RT by @banteg: "),
+      item(6, 100, "RT by @banteg: ", "", "other"),
+      item(7, 120),
+      item(8, 181),
+    );
+    const rows = unread();
+    expect(rows.map((row) => row.summary)).toEqual(
+      [8, 1, 2, 3, 7, 6, 5, 4].map((id) => `Post ${id}`),
+    );
+    const first = rows[1]?.id;
+    expect(rows.map((row) => row.storyId)).toEqual([
+      undefined,
+      first,
+      first,
+      first,
+      first,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(db.articles.listArticlePage(1, { state: "unread", groupBy: "feed" }).articles).toEqual(
+      rows.slice(0, 5),
+    );
+    db.settings.updateSettings(1, { sortDirection: "oldest" });
+    expect(unread().slice(0, 4)).toEqual(rows.slice(1, 5));
+    db.settings.updateSettings(1, { ordering: "chronological", sortDirection: "newest" });
+    expect(unread()).toEqual(db.articles.listArticlePage(1, { state: "all" }).articles);
+  });
+
+  it("learns about self-replies on refresh and caps the whole group at 30 minutes", async () => {
+    const { refresh, unread } = await timeline(item(1, 0), item(2, 600));
+    expect(unread().map((post) => post.storyId)).toEqual([undefined, undefined]);
+    const reply = "R to @Banteg: ";
+    await refresh(item(1, 0), item(2, 600, reply), item(3, 1800, reply), item(4, 1801, reply));
+    const rows = unread();
+    const first = rows[1]?.id;
+    expect(rows).toMatchObject([
+      { url: link(4) },
+      { url: link(1), storyId: first },
+      { url: link(2), storyId: first, title: "", summary: "Post 2", contentRevision: 1 },
+      { url: link(3), storyId: first },
+    ]);
+    expect(rows[0]?.storyId).toBeUndefined();
+  });
+
+  it("follows only direct quotes and keeps an expired quote in the current one-minute burst", async () => {
+    const { db, unread } = await timeline(
+      item(1, 0),
+      item(2, 240),
+      item(3, 900, "", quote(1)),
+      item(4, 1200, "", `<a href="${link(1)}">link</a>${quote(99, quote(1))}`),
+      item(5, 1800, "", quote(3)),
+      item(6, 3600),
+      item(7, 3605, "", quote(1)),
+    );
+    const rows = unread();
+    expect(rows.map((row) => row.url)).toEqual([6, 7, 1, 3, 5, 4, 2].map((id) => link(id)));
+    const latest = rows[0]?.id;
+    const first = rows[2]?.id;
+    expect(rows.map((row) => row.storyId)).toEqual([
+      latest,
+      latest,
+      first,
+      first,
+      first,
+      undefined,
+      undefined,
+    ]);
+    if (!first) throw new Error("Missing quoted post");
+    db.articles.updateArticleState(1, first, { isRead: true });
+    expect(unread().map((row) => row.url)).toEqual([6, 7, 3, 5, 4, 2].map((id) => link(id)));
+  });
+
+  it("limits a group to eight posts", async () => {
+    const { unread } = await timeline(...Array.from({ length: 10 }, (_, i) => item(i, i)));
+    const groups = Map.groupBy(unread(), (row) => row.storyId);
+    expect([...groups.values()].map((group) => group.length)).toEqual([2, 8]);
+  });
+
+  it("does not group undated posts based on import time", async () => {
+    const undated = await timeline(item(1, null), item(2, null, "R to @banteg: "));
+    expect(undated.unread().map((row) => row.storyId)).toEqual([undefined, undefined]);
   });
 });

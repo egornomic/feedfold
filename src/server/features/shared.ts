@@ -9,6 +9,7 @@ import type {
     FeedSourceKind,
     WebFeedConfig,
 } from "../../shared/types.js";
+import type { XPostKind } from "../../shared/x.js";
 
 export type FeedRecord = {
     id: number;
@@ -30,6 +31,8 @@ export interface ParsedArticle {
     summary: string;
     imageUrl: string | null;
     media?: ArticleMedia | null;
+    xPostKind?: XPostKind;
+    xQuotedId?: string | null;
     feedContentHtml: string | null;
 }
 

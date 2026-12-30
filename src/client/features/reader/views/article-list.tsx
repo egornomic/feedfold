@@ -246,11 +246,16 @@ function RelatedHeadlines({
     );
 }
 
-const storyDate = new Intl.DateTimeFormat(undefined, {
+const storyTime = {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+} as const;
+const storyDate = new Intl.DateTimeFormat(undefined, storyTime);
+const postDate = new Intl.DateTimeFormat(undefined, {
+    ...storyTime,
+    second: "2-digit",
 });
 
 export function ArticleList({
@@ -372,6 +377,7 @@ export function ArticleList({
             (article.feedId === null &&
                 previous?.feedTitle !== article.feedTitle);
         const date = article.publishedAt ?? article.discoveredAt;
+        const dateFormat = story?.kind === "post" ? postDate : storyDate;
         const actions = (
             <span className="article-card-state-actions">
                 <button
@@ -529,7 +535,7 @@ export function ArticleList({
                                 >
                                     <bdi>
                                         {sameSource
-                                            ? storyDate.format(new Date(date))
+                                            ? dateFormat.format(new Date(date))
                                             : articleDate(article)}
                                     </bdi>
                                 </time>

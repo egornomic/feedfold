@@ -57,6 +57,36 @@ afterEach(async () => {
 });
 
 describe("database migrations", () => {
+  it("recovers direct quotes from existing X posts while keeping reposts separate", async () => {
+    const db = await upgradeFrom(72, (previous) => {
+      previous.exec(`
+        UPDATE settings SET ordering = 'balanced' WHERE user_id = 1;
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
+          VALUES (1,'https://x.com/Writer/rss','published','Writer','2026-01-01','2026-01-01');
+        INSERT INTO feeds (id,user_id,source_id,title,created_at,updated_at)
+          VALUES (1,1,1,'Writer','2026-01-01','2026-01-01');
+        INSERT INTO articles (id,source_id,external_id,url,title,published_at,discovered_at,feed_content_html)
+          VALUES (1,1,'1','https://x.com/writer/status/1#m','','2026-01-01T12:00Z','2026-01-02','First'),
+                 (2,1,'2','https://x.com/other/status/2#m','','2026-01-01T12:01Z','2026-01-02','Repost'),
+                 (3,1,'3','https://x.com/writer/status/3#m','','2026-01-01T12:25Z','2026-01-02',
+                  'Follow-up<blockquote>First<footer>— <cite><a href="https://x.com/writer/status/1#m">source</a></cite></footer></blockquote>');
+        INSERT INTO library_articles (user_id,article_id) SELECT 1,id FROM articles;
+        INSERT INTO feed_articles (user_id,feed_id,article_id,delivered_at)
+          SELECT 1,1,id,discovered_at FROM articles;
+      `);
+    });
+    try {
+      const rows = db.articles.listArticlePage(1, { state: "unread" }).articles;
+      expect(rows.map(({ id, storyId }) => [id, storyId])).toEqual([
+        [1, 1],
+        [3, 1],
+        [2, undefined],
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("remembers duplicates skipped before upgrade without dropping paused or quota-blocked deliveries", async () => {
     const database = await upgradeFrom(70, (previous) => {
       previous.exec(`

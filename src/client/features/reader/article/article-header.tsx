@@ -47,6 +47,10 @@ export function ArticleHeader({
             </Menu.Root>
         );
     const views = article.media?.viewCount;
+    const repeatedHandle =
+        article.author?.startsWith("@") &&
+        (article.author === article.feedTitle ||
+            article.feedTitle.endsWith(` / ${article.author}`));
     return (
         <header
             className="article-header"
@@ -94,7 +98,7 @@ export function ArticleHeader({
                         ) : null}
                     </>
                 ) : null}
-                {article.author ? (
+                {article.author && !repeatedHandle ? (
                     <span>
                         <bdi>{article.author}</bdi>
                     </span>

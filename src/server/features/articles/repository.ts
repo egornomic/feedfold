@@ -47,6 +47,8 @@ const articleDateSql =
 
 const headlineColumns = `articles.id, articles.title, articles.url,
     articles.source_id AS sourceId, ${articleDateSql} AS date,
+    CASE WHEN articles.published_at IS NOT NULL THEN articles.x_post_kind END AS xPostKind,
+    articles.x_quoted_id AS xQuotedId,
     articles.media_json IS NOT NULL AS hasMedia`;
 
 export class ArticleRepository {

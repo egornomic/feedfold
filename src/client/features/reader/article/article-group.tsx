@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { Article } from "../../../../shared/types";
 import { articleLabel, type StoryGroup, storyLabel } from "./article-format";
+import { articleImageUrl } from "./article-image-url";
 
 export function StoryMarker({
     isRead,
@@ -47,6 +48,7 @@ export function ArticleGroup({
     const position =
         story.articles.findIndex((row) => row.id === article.id) + 1;
     const remaining = story.articles.length - position;
+    const post = story.kind === "post";
     const Icon = remaining ? ArrowRightToLine : nextArticle ? ArrowRight : List;
     const action = remaining ? (
         <span>
@@ -93,11 +95,18 @@ export function ArticleGroup({
                                 isRead={row.isRead}
                                 current={current}
                             />
-                            <span>
+                            <span className={post ? "post-preview" : undefined}>
                                 {!story.source && (
                                     <bdi className="story-source">
                                         {row.feedTitle}
                                     </bdi>
+                                )}
+                                {post && !row.summary && row.imageUrl && (
+                                    <img
+                                        src={articleImageUrl(row.imageUrl)}
+                                        referrerPolicy="no-referrer"
+                                        alt=""
+                                    />
                                 )}
                                 <bdi>{articleLabel(row)}</bdi>
                             </span>

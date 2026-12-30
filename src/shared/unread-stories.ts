@@ -1,6 +1,8 @@
 import type { QueueEntry } from "./article-ordering.js";
 import type { SortDirection } from "./types.js";
+import { type XPostKind, xPostId } from "./x.js";
 
+const MINUTE = 60_000;
 const HOUR = 3_600_000;
 const STORY_WINDOW = 48 * HOUR;
 const QUEUE_LIMIT = 1_000;
@@ -13,6 +15,8 @@ export interface StoryHeadline {
     url: string | null;
     date: string;
     hasMedia: boolean | number;
+    xPostKind?: XPostKind | null;
+    xQuotedId?: string | null;
 }
 
 export type LoadHeadlines = (ids: number[]) => {
@@ -60,7 +64,8 @@ function prepare(article: StoryHeadline) {
     const github = article.url?.match(
         /^https?:\/\/github\.com\/([^/]+\/[^/]+)\/(commit|releases)\//i,
     );
-    const words = github ? new Set<string>() : terms(article.title);
+    const words =
+        github || article.xPostKind ? new Set<string>() : terms(article.title);
     const [first = "", second = ""] = words;
     return {
         ...article,
@@ -77,6 +82,64 @@ function prepare(article: StoryHeadline) {
 
 type Headline = ReturnType<typeof prepare>;
 type Index = Map<string, Headline[]>;
+
+function acceptsPost(group: QueueEntry[], row: QueueEntry) {
+    const first = group[0];
+    return (
+        first && group.length < 8 && row.sortAt - first.sortAt <= 30 * MINUTE
+    );
+}
+
+// Form each timeline in publication order, independent of feed direction
+// and when a mirror delivered the posts. RSS times only resolve to seconds.
+function xPostGroups(entries: QueueEntry[], headlines: Map<number, Headline>) {
+    const posts = [];
+    for (const row of entries) {
+        const item = headlines.get(row.id);
+        if (item?.xPostKind !== "post" && item?.xPostKind !== "self-reply") {
+            continue;
+        }
+        const id = xPostId(item.url);
+        if (id) {
+            posts.push({ row, item, id });
+        }
+    }
+    const groups = new Map<number, QueueEntry[]>();
+    for (const timeline of Map.groupBy(
+        posts,
+        ({ item }) => item.sourceId,
+    ).values()) {
+        timeline.sort(
+            (a, b) =>
+                a.row.sortAt - b.row.sortAt ||
+                Number(BigInt(a.id) - BigInt(b.id)),
+        );
+        const byPost = new Map<string, QueueEntry[]>();
+        let latest: QueueEntry[] = [];
+        for (const { row, item, id } of timeline) {
+            // Quotes identify an exact post. Self-replies identify only the
+            // writer, so use the most recent group in that timeline.
+            const quoted = item.xQuotedId
+                ? byPost.get(item.xQuotedId)
+                : undefined;
+            const last = latest.at(-1);
+            if (quoted && acceptsPost(quoted, row)) {
+                latest = quoted;
+            } else if (
+                !acceptsPost(latest, row) ||
+                (last &&
+                    row.sortAt - last.sortAt > MINUTE &&
+                    item.xPostKind !== "self-reply")
+            ) {
+                latest = [];
+            }
+            latest.push(row);
+            byPost.set(id, latest);
+            groups.set(row.id, latest);
+        }
+    }
+    return groups;
+}
 
 function add(index: Index, headline: Headline, sorted = false) {
     for (const word of headline.words) {
@@ -252,6 +315,7 @@ function group(
     const byFeed = "preview" in options;
     const recent = byFeed ? [] : options.read.map(prepare);
     const incoming = new Map(unread.map((item) => [item.id, prepare(item)]));
+    const posts = xPostGroups(entries, incoming);
     const match = storyMatcher([...incoming.values(), ...recent]);
     const history: Index = new Map();
     const leads: Index = new Map();
@@ -262,6 +326,13 @@ function group(
         add(history, headline);
     }
     for (const lead of entries) {
+        // The first encounter places the group in the queue, but its oldest
+        // member always opens the story, even in a newest-first feed.
+        const timeline = posts.get(lead.id);
+        const first = timeline?.[0] ?? lead;
+        if (timeline && stories.has(first.id)) {
+            continue;
+        }
         const headline = incoming.get(lead.id);
         let covered = false;
         if (headline) {
@@ -310,7 +381,11 @@ function group(
             stories.size +
             Math.min(48, Math.floor(age / (6 * HOUR))) +
             (covered ? 14 : 0);
-        stories.set(lead.id, { lead, members: [], priority });
+        stories.set(first.id, {
+            lead: first,
+            members: timeline?.slice(1) ?? [],
+            priority,
+        });
     }
     return [...stories.values()];
 }

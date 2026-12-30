@@ -46,6 +46,7 @@ export class FeedContentRepository {
         const findExisting = this.sqlite.prepare(
             `SELECT id, title, url, author, published_at AS publishedAt, summary,
               image_url AS imageUrl, media_json AS mediaJson,
+              x_post_kind AS xPostKind, x_quoted_id AS xQuotedId,
               feed_content_html AS feedContentHtml, extraction_status AS extractionStatus
        FROM articles WHERE source_id = ? AND external_id = ?`,
         );
@@ -94,6 +95,8 @@ export class FeedContentRepository {
             if (
                 revisionChanged ||
                 existing.publishedAt !== publishedAt ||
+                existing.xPostKind !== (article.xPostKind ?? null) ||
+                existing.xQuotedId !== (article.xQuotedId ?? null) ||
                 existing.mediaJson !==
                     (article.media ? JSON.stringify(article.media) : null) ||
                 existing.imageUrl !== imageUrl
@@ -117,12 +120,12 @@ export class FeedContentRepository {
                 .prepare(
                     `INSERT INTO articles (
                    source_id, external_id, title, url, author, published_at, discovered_at,
-                   summary, image_url, media_json, feed_content_html
+                   summary, image_url, media_json, feed_content_html, x_post_kind, x_quoted_id
                  )
                  SELECT @sourceId, value ->> 'externalId', value ->> 'title', value ->> 'url',
                    value ->> 'author', coalesce(value ->> 'publishedAt', @webDate), @observedAt,
                    value ->> 'summary', value ->> 'imageUrl', value ->> 'media',
-                   value ->> 'feedContentHtml'
+                   value ->> 'feedContentHtml', value ->> 'xPostKind', value ->> 'xQuotedId'
                  FROM json_each(@additions)
                  RETURNING id, external_id AS externalId`,
                 )
@@ -144,6 +147,7 @@ export class FeedContentRepository {
                    title = value ->> 'title', url = value ->> 'url', author = value ->> 'author',
                    published_at = value ->> 'publishedAt', summary = value ->> 'summary',
                    image_url = value ->> 'imageUrl', media_json = value ->> 'media',
+                   x_post_kind = value ->> 'xPostKind', x_quoted_id = value ->> 'xQuotedId',
                    feed_content_html = value ->> 'feedContentHtml',
                    content_html = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_html END,
                    content_source = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_source END,

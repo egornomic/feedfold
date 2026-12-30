@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { extractHttpLinks } from "../shared/article-links.js";
 import type { FeedErrorKind } from "../shared/types.js";
-import { xFeedUrl, xPostId } from "../shared/x.js";
+import { type XPostKind, xFeedUrl, xPostId } from "../shared/x.js";
 import { youtubeVideoId } from "./article-media.js";
 import { ApplicationApiError } from "./errors.js";
 import { FeedRequestDeferred } from "./features/feeds/polling-policy.js";
@@ -192,6 +192,39 @@ export function xContentHtml(
     }
 }
 
+// Nitter uses the original writer's link and publication time for reposts,
+// including when that writer is not the account we follow.
+export function xPostKind(
+    feedUrl: string,
+    postUrl: string | null,
+    title: string,
+): XPostKind {
+    const account = new URL(feedUrl).pathname.split("/")[1]?.toLowerCase();
+    const author =
+        postUrl && new URL(postUrl).pathname.split("/")[1]?.toLowerCase();
+    if (author !== account || title.startsWith("RT by @")) {
+        return "repost";
+    }
+    const replyTo = title.match(/^R to @(\w+):/)?.[1];
+    if (replyTo) {
+        return replyTo.toLowerCase() === account ? "self-reply" : "reply";
+    }
+    return "post";
+}
+
+export function xQuotedId(html: string | null): string | null {
+    if (!html?.includes("<blockquote")) {
+        return null;
+    }
+    // A quoted post can contain both ordinary status links and another quote.
+    const quote = JSDOM.fragment(html).querySelector("blockquote");
+    return xPostId(
+        quote
+            ?.querySelector(":scope > footer > cite > a[href]")
+            ?.getAttribute("href"),
+    );
+}
+
 export class XFeedError extends Error {
     constructor(
         message: string,
@@ -267,6 +300,8 @@ export async function fetchXFeed(
                     return {
                         ...article,
                         externalId,
+                        xPostKind: xPostKind(feedUrl, url, article.title),
+                        xQuotedId: xQuotedId(feedContentHtml),
                         title: "",
                         url,
                         imageUrl: xContentUrl(article.imageUrl, instanceUrl),

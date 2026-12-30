@@ -4,6 +4,8 @@ const X_TIMELINE_TABS = new Set(["media", "search", "with_replies"]);
 const STATUS_ID = /^\d{1,30}$/;
 const ANCHOR = /<a\b[^>]*\bhref=(['"])(.*?)\1[^>]*>[\s\S]*?<\/a>/gi;
 
+export type XPostKind = "post" | "self-reply" | "reply" | "repost";
+
 export function xFeedUrl(
     value: string,
     instanceUrls: readonly string[] = [],
