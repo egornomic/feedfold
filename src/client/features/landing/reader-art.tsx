@@ -9,14 +9,13 @@ const srcSet = `${small} 320w, ${medium} 512w, ${large} 704w, ${full} 1024w`;
 const sizes =
     "(max-width: 700px) or (max-aspect-ratio: 1/1) min(42vw, max(86px, 18.3dvh)), min(24vw, max(188px, 31dvh))";
 
-export function preloadReaderArt() {
-    preload(full, {
-        as: "image",
-        imageSrcSet: srcSet,
-        imageSizes: sizes,
-        fetchPriority: "high",
-    });
-}
+// Start the illustration once, as the cover loads, before drawing the scene.
+preload(full, {
+    as: "image",
+    imageSrcSet: srcSet,
+    imageSizes: sizes,
+    fetchPriority: "high",
+});
 
 export function ReaderArt() {
     return (
