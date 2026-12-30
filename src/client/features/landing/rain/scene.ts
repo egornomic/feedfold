@@ -70,6 +70,7 @@ export function mountScene(
     const score = new Score();
     const type = new Typecase();
     const printing = matchMedia("print");
+    const fields = Object.keys(initial) as (keyof SceneState)[];
     let state = initial;
     let g: Geometry,
         c: Drawing,
@@ -143,7 +144,6 @@ export function mountScene(
         birds = new Birds(g);
         change = null;
         ribbon.hidden = true;
-        draw();
     }
 
     function draw(dt = 0) {
@@ -252,6 +252,10 @@ export function mountScene(
     }
 
     function update(value: SceneState) {
+        // Retiring a faded page renders React again without changing the scene.
+        if (fields.every((key) => value[key] === state[key])) {
+            return;
+        }
         const prev = state;
         state = value;
         if (state.paused && !prev.paused) {
@@ -262,7 +266,8 @@ export function mountScene(
             // History navigation can leave the cover without a pointer press.
             stopDelivery();
         }
-        if (prev.layout !== state.layout) {
+        const resized = prev.layout !== state.layout;
+        if (resized) {
             resize();
         }
         const instant =
@@ -311,10 +316,13 @@ export function mountScene(
         if (instant) {
             notesAlpha = notesTarget;
         }
-        still();
+        if (resized || state.paused) {
+            draw();
+        }
     }
 
     resize();
+    draw();
     for (const area of [copy, element(".rain-foot")]) {
         area.addEventListener(
             "pointerdown",

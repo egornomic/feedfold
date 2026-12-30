@@ -137,18 +137,11 @@ export class Poster {
     set(active: boolean, instant: boolean) {
         this.active = active;
         this.instant = instant;
-        if (active) {
+        if (active && !this.plate) {
             const src = this.g.w / this.g.h <= 2 / 3 ? tallSky : wideSky;
             void this.sea.load(src);
             this.prepare();
-            if (!this.plate) {
-                return;
-            }
-        }
-        if (
-            (instant || (!active && !this.plate)) &&
-            this.position !== Number(active)
-        ) {
+        } else if (instant) {
             this.move(Number(active));
         } else if (!active && this.position === 1) {
             // Make keyboard focus available as soon as the paper starts to unroll.
@@ -310,15 +303,10 @@ export class Poster {
         return this.surface;
     }
     draw(c: Drawing, dt: number, t: number, paused: boolean) {
-        const g = this.g;
-        const target = Number(this.active);
-        if (target === 0 && this.position === 0) {
-            return;
-        }
         if (!this.plate) {
             return;
         }
-        const { w, h, x, R, rim, floor, s, portrait } = g;
+        const target = Number(this.active);
         if (this.position !== target) {
             this.move(
                 paused
@@ -329,6 +317,7 @@ export class Poster {
         if (!this.position) {
             return;
         }
+        const { w, h, x, R, rim, floor, s, portrait } = this.g;
         c.save();
         if (this.position < 1) {
             c.beginPath();
