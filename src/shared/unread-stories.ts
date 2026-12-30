@@ -85,9 +85,7 @@ type Index = Map<string, Headline[]>;
 
 function acceptsPost(group: QueueEntry[], row: QueueEntry) {
     const first = group[0];
-    return (
-        first && group.length < 8 && row.sortAt - first.sortAt <= 30 * MINUTE
-    );
+    return first && row.sortAt - first.sortAt <= 30 * MINUTE;
 }
 
 // Form each timeline in publication order, independent of feed direction

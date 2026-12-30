@@ -12,6 +12,7 @@ import {
 import {
     type Article,
     type ArticlePage,
+    type ArticlePageRequest,
     type ArticleQuery,
     articleMatchesState,
     groupsByFeed,
@@ -255,6 +256,34 @@ export function articleStates(client: QueryClient) {
     return flags;
 }
 
+async function loadArticlePage(
+    reader: Pick<typeof api, "articles">,
+    request: ArticlePageRequest,
+    signal: AbortSignal,
+): Promise<ArticlePage> {
+    const { storyStartCursor, ...page } = await reader.articles(
+        request,
+        signal,
+    );
+    if (!storyStartCursor || page.anchorIndex === null) {
+        return page;
+    }
+    // A reload can land deep in a thread. Restore earlier posts before
+    // exposing its position and skip action to the reader.
+    const earlier: Article[] = [];
+    let cursor: string | null = storyStartCursor;
+    while (cursor) {
+        const part = await reader.articles({ cursor }, signal);
+        earlier.push(...part.articles);
+        cursor = part.nextCursor;
+    }
+    return {
+        ...page,
+        articles: earlier.concat(page.articles),
+        anchorIndex: page.anchorIndex + earlier.length,
+    };
+}
+
 export const articlePagesQuery = (
     query: ArticleQuery,
     reader: Pick<typeof api, "articles"> = api,
@@ -273,7 +302,7 @@ export const articlePagesQuery = (
                   : query;
             return articleStates(client).receive(
                 signal,
-                reader.articles(request, signal),
+                loadArticlePage(reader, request, signal),
             );
         },
         getNextPageParam: (page) => page.nextCursor,

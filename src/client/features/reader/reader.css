@@ -947,23 +947,58 @@ img.article-card-image[data-status="loaded"] {
     color: var(--muted);
 }
 
+.post-group {
+    margin-bottom: var(--space-16);
+    padding-bottom: var(--space-12);
+}
+
+.post-group .story-bar button,
+.post-group li > * {
+    min-height: var(--control-size-compact);
+}
+
+.post-group .story-bar .post-group-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    max-width: none;
+    margin-inline: calc(-1 * var(--space-8));
+    padding-inline: var(--space-8);
+    color: var(--accent);
+    font-weight: var(--weight-semibold);
+}
+
+.post-group ol:not([data-compact]) {
+    position: relative;
+    max-height: min(22rem, 40dvh);
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.post-group li > * {
+    grid-template-columns: var(--space-16) minmax(0, 1fr);
+    padding-block: var(--space-4);
+    border-radius: var(--radius-sm);
+    font:
+        var(--weight-regular) var(--type-supporting) / var(--leading-compact)
+        var(--font-ui);
+    outline-offset: -2px;
+}
+
+.post-group [aria-current] {
+    font-weight: var(--weight-semibold);
+}
+
 .post-preview {
     display: flex;
     align-items: center;
-    gap: var(--space-12);
+    gap: var(--space-8);
 }
 
-.post-preview bdi {
-    display: -webkit-box;
+[data-compact] .post-preview bdi {
     overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-}
-
-@container (width >= 30rem) {
-    .article-group ol:has(li:nth-child(6)) .post-preview bdi {
-        -webkit-line-clamp: 1;
-    }
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .post-preview img {
@@ -971,6 +1006,23 @@ img.article-card-image[data-status="loaded"] {
     height: 40px;
     border-radius: var(--radius-sm);
     object-fit: cover;
+}
+
+[data-compact] .post-preview img {
+    width: 36px;
+    height: 22px;
+}
+
+@media (hover: hover) and (pointer: fine) and (
+        prefers-reduced-motion: no-preference
+    ) {
+    .post-group button {
+        transition: transform var(--duration-fast) var(--ease-out);
+    }
+
+    .post-group button:active:not(:focus-visible) {
+        transform: scale(0.98);
+    }
 }
 
 .article-group [aria-current] {
@@ -1001,7 +1053,7 @@ img.article-card-image[data-status="loaded"] {
         var(--font-ui);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
     .article-group li button:hover {
         background: var(--surface);
         color: var(--accent);

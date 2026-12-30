@@ -545,6 +545,62 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("previews a long X thread across pages and skips beyond the visible posts", async () => {
+    const posts = Array.from({ length: 117 }, (_, i) => `Update ${i + 1}`);
+    const sample = seedReaderBacklog(database, "Thread", posts.length + 1);
+    database.feeds.completeSourceRefresh(sample.sourceId, {
+      ...sample.refresh,
+      parsed: {
+        title: sample.feed.title,
+        siteUrl: null,
+        articles: sample.articles.map((article, i) => {
+          const number = posts.length - i;
+          return number
+            ? {
+                ...article,
+                url: `https://x.com/writer/status/${number}`,
+                xPostKind: "post" as const,
+                title: "",
+                summary: posts[number - 1] ?? "",
+              }
+            : { ...article, title: "Next story" };
+        }),
+      },
+    });
+    const unread = () =>
+      database.articles
+        .listArticlePage(1, { state: "unread", feedId: sample.feed.id })
+        .articles.map((article) => article.title || article.summary);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      await page.getByRole("button", { name: "Open Update 1", exact: true }).click();
+      const group = page.getByRole("navigation", { name: "In this group" });
+      const previews = () => group.getByRole("listitem").allInnerTexts();
+      await group.getByRole("button", { name: "Skip 116 posts" }).waitFor();
+      expect(await previews()).toEqual(posts.slice(0, 3));
+      await group.getByRole("button", { name: "1 of 117 posts" }).press("Enter");
+      expect(await previews()).toEqual(posts);
+      await expect.poll(unread).toEqual([...posts.slice(1), "Next story"]);
+      await group.getByRole("button", { name: "Update 107" }).click();
+      await group.getByText("107 of 117 posts").waitFor();
+      expect(await previews()).toEqual(posts.slice(105, 108));
+      await expect.poll(() => unread().length).toBe(116);
+      // On reload, the first post is read. The open one stays in the queue.
+      await page.reload();
+      await group.getByText("106 of 116 posts").waitFor();
+      await group.getByRole("button", { name: "Skip 10 posts" }).waitFor();
+      await page.keyboard.press("Shift+j");
+      await page.getByRole("heading", { name: /Next story/ }).waitFor();
+      await expect.poll(unread).toEqual(posts.slice(1, 106));
+      await page.keyboard.press("k");
+      await group.getByText("116 of 116 posts").waitFor();
+      expect(await previews()).toEqual(posts.slice(-3));
+    } finally {
+      await page.close();
+    }
+  });
+
   it("marks only the rest of the group as read when skipping and still allows going back", async () => {
     const sample = seedReaderBacklog(database, "Project updates", 9);
     const titles = [

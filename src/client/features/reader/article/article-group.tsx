@@ -2,13 +2,18 @@ import {
     ArrowRight,
     ArrowRightToLine,
     Check,
+    ChevronDown,
     ChevronRight,
+    ChevronUp,
     Layers,
     List,
 } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Article } from "../../../../shared/types";
 import { articleLabel, type StoryGroup, storyLabel } from "./article-format";
 import { articleImageUrl } from "./article-image-url";
+
+const POST_PREVIEWS = 3;
 
 export function StoryMarker({
     isRead,
@@ -45,10 +50,40 @@ export function ArticleGroup({
     onSkipGroup: () => void;
     onNext: () => void;
 }) {
-    const position =
-        story.articles.findIndex((row) => row.id === article.id) + 1;
+    const [expanded, setExpanded] = useState(false);
+    const list = useRef<HTMLOListElement>(null);
+    const index = story.articles.findIndex((row) => row.id === article.id);
+    const position = index + 1;
     const remaining = story.articles.length - position;
     const post = story.kind === "post";
+    const compact = post && !expanded;
+    // Keep a neighbour on each side, filling all three rows at either end.
+    const start = Math.max(
+        0,
+        Math.min(index - 1, story.articles.length - POST_PREVIEWS),
+    );
+    const rows = compact
+        ? story.articles.slice(start, start + POST_PREVIEWS)
+        : story.articles;
+    const listId = `article-${article.id}-group`;
+    const Chevron = expanded ? ChevronUp : ChevronDown;
+    const progress = (
+        <>
+            <Layers aria-hidden="true" size={16} />
+            {position} of {storyLabel(story)}
+        </>
+    );
+    useLayoutEffect(() => {
+        const container = list.current;
+        const current = container?.children[index];
+        if (expanded && container && current instanceof HTMLElement) {
+            // Scroll only the expanded list. Keep the article in place.
+            container.scrollTop =
+                current.offsetTop -
+                (container.clientHeight - current.offsetHeight) / 2;
+        }
+    }, [expanded, index]);
+
     const Icon = remaining ? ArrowRightToLine : nextArticle ? ArrowRight : List;
     const action = remaining ? (
         <span>
@@ -67,11 +102,31 @@ export function ArticleGroup({
     const shortcut = remaining ? "Shift+J" : "J";
 
     return (
-        <nav className="article-group" aria-label="In this group">
+        <nav
+            className={post ? "article-group post-group" : "article-group"}
+            aria-label="In this group"
+        >
             <div className="story-bar">
                 <span aria-live="polite" aria-atomic="true">
-                    <Layers aria-hidden="true" size={16} />
-                    {position} of {storyLabel(story)}
+                    {post ? (
+                        <button
+                            className="post-group-toggle"
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-controls={listId}
+                            title={
+                                expanded
+                                    ? "Show compact previews"
+                                    : "Show all post previews"
+                            }
+                            onClick={() => setExpanded(!expanded)}
+                        >
+                            {progress}
+                            <Chevron aria-hidden="true" size={14} />
+                        </button>
+                    ) : (
+                        progress
+                    )}
                 </span>
                 <button
                     type="button"
@@ -86,8 +141,13 @@ export function ArticleGroup({
                     {singleKeyShortcuts && <kbd>{remaining ? "⇧ J" : "J"}</kbd>}
                 </button>
             </div>
-            <ol data-article-swipe-surface>
-                {story.articles.map((row) => {
+            <ol
+                id={listId}
+                ref={list}
+                data-compact={compact || undefined}
+                data-article-swipe-surface
+            >
+                {rows.map((row, offset) => {
                     const current = row.id === article.id;
                     const title = (
                         <>
@@ -113,7 +173,15 @@ export function ArticleGroup({
                         </>
                     );
                     return (
-                        <li key={row.id}>
+                        <li
+                            key={row.id}
+                            aria-posinset={
+                                compact ? start + offset + 1 : undefined
+                            }
+                            aria-setsize={
+                                compact ? story.articles.length : undefined
+                            }
+                        >
                             {current ? (
                                 <span aria-current="true">{title}</span>
                             ) : (

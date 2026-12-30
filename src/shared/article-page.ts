@@ -26,6 +26,7 @@ function bytes({ ids, storyIds }: Positions) {
 interface Snapshot extends Positions {
     userId: number;
     query: ArticleQuery;
+    firstPageStart: number;
     lastUsed: number;
 }
 
@@ -96,7 +97,12 @@ export class ArticleSnapshots {
         }
     }
 
-    private store(userId: number, query: ArticleQuery, positions: Positions) {
+    private store(
+        userId: number,
+        query: ArticleQuery,
+        positions: Positions,
+        firstPageStart: number,
+    ) {
         const owned = [...this.snapshots].filter(
             ([, item]) => item.userId === userId,
         );
@@ -116,6 +122,7 @@ export class ArticleSnapshots {
         this.snapshots.set(key, {
             userId,
             query,
+            firstPageStart,
             ...positions,
             lastUsed: Date.now(),
         });
@@ -162,7 +169,11 @@ export class ArticleSnapshots {
             previous: undefined,
             anchorIndex: null,
             query: snapshot.query,
-            ids: snapshot.ids,
+            // Pages before a linked article stop where its first page began.
+            ids:
+                start < snapshot.firstPageStart
+                    ? snapshot.ids.subarray(0, snapshot.firstPageStart)
+                    : snapshot.ids,
             storyIds: snapshot.storyIds,
         };
     }
@@ -182,7 +193,12 @@ export class ArticleSnapshots {
         const { entries, end } = readPage(positions, start, query, select);
         const { anchorId, ...filters } = query;
         const reference =
-            key ?? (ids.length ? this.store(userId, filters, positions) : null);
+            key ??
+            (ids.length ? this.store(userId, filters, positions, start) : null);
+        const cursor = (offset: number) =>
+            `${reference}.${offset.toString(16).padStart(8, "0")}`;
+        const storyId = anchorIndex !== null && storyIds?.[start + anchorIndex];
+        const lead = storyId ? ids.indexOf(storyId) : -1;
         const more = end < ids.length;
         // A Balanced delivery can push stories from the middle of the loaded
         // list onto a later page. Only the complete orders tell us what left.
@@ -196,9 +212,9 @@ export class ArticleSnapshots {
         return {
             query,
             entries,
-            nextCursor: more
-                ? `${reference}.${end.toString(16).padStart(8, "0")}`
-                : null,
+            nextCursor: more ? cursor(end) : null,
+            ...(lead >= 0 &&
+                lead < start && { storyStartCursor: cursor(lead) }),
             anchorIndex,
             ...(!key && reference && { snapshotId: reference }),
             ...(removedIds && { removedIds }),

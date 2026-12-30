@@ -445,6 +445,8 @@ export interface ArticlePage {
     articles: Article[];
     nextCursor: string | null;
     anchorIndex: number | null;
+    // Earlier members of a linked story that started before this page.
+    storyStartCursor?: string;
     // The first page can distinguish removals from stories pushed past the loaded window.
     snapshotId?: string;
     removedIds?: number[];

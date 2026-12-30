@@ -623,10 +623,16 @@ describe("X posts in Balanced Unread", () => {
     expect(unread().map((row) => row.url)).toEqual([6, 7, 3, 5, 4, 2].map((id) => link(id)));
   });
 
-  it("limits a group to eight posts", async () => {
-    const { unread } = await timeline(...Array.from({ length: 10 }, (_, i) => item(i, i)));
-    const groups = Map.groupBy(unread(), (row) => row.storyId);
-    expect([...groups.values()].map((group) => group.length)).toEqual([2, 8]);
+  it("keeps a long thread together and reads it forward in either feed direction", async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => i + 1);
+    const posts = ids.map((id, i) => item(id, i * 120, i === 0 ? "" : "R to @banteg: "));
+    const { db, unread } = await timeline(...posts.reverse());
+    for (const sortDirection of ["newest", "oldest"] as const) {
+      db.settings.updateSettings(1, { sortDirection });
+      const rows = unread();
+      expect(rows.map((row) => row.url)).toEqual(ids.map((id) => link(id)));
+      expect(new Set(rows.map((row) => row.storyId))).toEqual(new Set([rows[0]?.id]));
+    }
   });
 
   it("does not group undated posts based on import time", async () => {
