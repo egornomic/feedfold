@@ -253,6 +253,22 @@ export function listenToGestures(
         }
     }
 
+    function release() {
+        if (!drag) {
+            return;
+        }
+        if (drag.which === "cord") {
+            const { umbrella, state } = current();
+            umbrella.holding = false;
+            if (state.paused) {
+                umbrella.pull = 0;
+                actions.still();
+            }
+        }
+        drag = null;
+        preview(null);
+    }
+
     function up(e: PointerEvent) {
         if (!drag || drag.id !== e.pointerId) {
             return;
@@ -264,9 +280,7 @@ export function listenToGestures(
         const distance = Math.hypot(x - start.x, y - start.y);
         const commit = e.type === "pointerup" && !state.blocked;
         const tap = commit && !moved && distance < 14;
-        drag = null;
         if (which === "cord") {
-            umbrella.holding = false;
             if (e.timeStamp - at > 70) {
                 umbrella.speed = 0;
             }
@@ -275,10 +289,6 @@ export function listenToGestures(
                 (distance < 8 || umbrella.pull > 32 || umbrella.speed > 370)
             ) {
                 actions.night();
-            }
-            if (state.paused) {
-                umbrella.pull = 0;
-                actions.still();
             }
         } else if (tap && which === "sea") {
             actions.uncover();
@@ -289,8 +299,9 @@ export function listenToGestures(
         } else if (commit && strip && strip === rain.hover) {
             actions.deliver(strip, start.y);
         }
-        preview(null);
+        release();
     }
+    document.addEventListener("keydown", release, { signal });
     for (const el of [cord, art] as HTMLElement[]) {
         el.addEventListener("pointermove", move, { signal });
         el.addEventListener("pointerdown", down, { signal });

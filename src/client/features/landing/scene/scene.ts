@@ -262,7 +262,6 @@ export function mountScene(
         if (state.paused && !prev.paused) {
             // The pocket guide includes the story we just caught.
             finishDelivery();
-            change = null;
         } else if (state.blocked || state.poster) {
             // History navigation can leave the cover without a pointer press.
             stopDelivery();
@@ -273,6 +272,10 @@ export function mountScene(
         }
         const instant =
             state.blocked || state.paused || interactionMotionIsInstant();
+        // An old sky snapshot must never cover the moving poster.
+        if (instant || prev.poster !== state.poster) {
+            change = null;
+        }
         const finished = state.progress.finished;
         if (prev.progress !== state.progress) {
             if (delivery && !delivery.receive(state.progress.page)) {
@@ -288,7 +291,7 @@ export function mountScene(
                 birds = new Birds(g);
             }
             change =
-                instant || restart
+                instant || restart || poster.position !== Number(state.poster)
                     ? null
                     : reveal(g, umbrella.cordTip, sky, art);
             // Cover the new sky before the browser can paint between scene ticks.
@@ -311,7 +314,7 @@ export function mountScene(
         if (instant) {
             notesAlpha = notesTarget;
         }
-        if (resized || state.paused) {
+        if (resized || instant) {
             draw();
         }
     }

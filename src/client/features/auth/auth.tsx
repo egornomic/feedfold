@@ -157,7 +157,7 @@ export function LoginForm({
                     <ArrowLeft aria-hidden="true" size={16} /> Back
                 </button>
             </div>
-            <h1 key={actionLabel} id="auth-heading" ref={heading} tabIndex={-1}>
+            <h1 id="auth-heading" ref={heading} tabIndex={-1}>
                 {registering ? (
                     <>
                         Create <em>account</em>

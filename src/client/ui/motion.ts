@@ -65,7 +65,10 @@ export function motionExitDuration(): number {
         : MOTION_EXIT_MS;
 }
 
-export function useMotionPresence(visible: boolean) {
+export function useMotionPresence(
+    visible: boolean,
+    { subtree = false }: GetAnimationsOptions = {},
+) {
     const [retained, setRetained] = useState(visible);
     const ref = useRef<HTMLDivElement>(null);
 
@@ -79,7 +82,7 @@ export function useMotionPresence(visible: boolean) {
         }
 
         const transitions = ref.current
-            ?.getAnimations({ subtree: true })
+            ?.getAnimations({ subtree })
             .filter((animation) => animation instanceof CSSTransition);
         if (!transitions?.length) {
             setRetained(false);
@@ -97,7 +100,7 @@ export function useMotionPresence(visible: boolean) {
         return () => {
             current = false;
         };
-    }, [retained, visible]);
+    }, [retained, visible, subtree]);
 
     const state: MotionState = visible ? "open" : "closed";
     return {

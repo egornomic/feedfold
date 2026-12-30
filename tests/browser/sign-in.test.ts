@@ -51,37 +51,74 @@ it("waits for sound opt-in and lets a visitor retry after losing the connection"
   }
 });
 
-it("cancels a caught headline when Forward returns to sign-in before it opens", async () => {
+it("keeps the poster open when a reader releases a headline after pressing P", async () => {
   const visitor = await browser.newContext({
     baseURL: origin,
     viewport: { width: 1024, height: 760 },
-    reducedMotion: "no-preference",
+    reducedMotion: "reduce",
   });
   try {
     const page = await visitor.newPage();
-    page.setDefaultTimeout(3000);
     await page.goto("/");
-    await clickCoverButton(page, "Sign in");
-    const username = page.getByLabel("Username");
-    await username.waitFor();
-    await page.goBack();
-    const cover = page.getByRole("list", { name: "What feedfold does" });
-    await expectVisible(cover);
-
-    // Catch the first full headline falling beside the left edge of the umbrella.
-    await page.locator(".scene-art").click({ position: { x: 4, y: 205 } });
-    const flight = page.locator(".scene-plane");
-    await flight.waitFor({ state: "attached" });
-    await page.goForward();
-    await username.waitFor();
-    await flight.waitFor({ state: "detached" });
-    await page.goBack();
-    await expectVisible(cover);
+    await page.locator(".scene-art").waitFor();
+    await page.mouse.move(4, 205);
+    await page.mouse.down();
+    await expectVisible(page.locator(".story-preview"));
+    await page.keyboard.press("p");
+    const back = page.getByRole("button", { name: "Show the landing page" });
+    await expectVisible(back);
+    await page.mouse.up();
+    expect(await back.isVisible()).toBe(true);
+    await back.click();
+    await expectVisible(page.getByRole("link", { name: "Try the demo" }));
     expect(await page.getByRole("article").count()).toBe(0);
   } finally {
     await visitor.close();
   }
 });
+
+it.each(["headline", "guide"])(
+  "dismisses the %s when Forward returns to sign-in",
+  async (source) => {
+    const visitor = await browser.newContext({
+      baseURL: origin,
+      viewport: { width: 1024, height: 760 },
+      reducedMotion: "no-preference",
+    });
+    try {
+      const page = await visitor.newPage();
+      page.setDefaultTimeout(3000);
+      await page.goto("/");
+      await clickCoverButton(page, "Sign in");
+      const username = page.getByLabel("Username");
+      await username.waitFor();
+      await page.goBack();
+      const cover = page.getByRole("list", { name: "What feedfold does" });
+      await expectVisible(cover);
+
+      const guide = page.getByRole("dialog", { name: "Pocket guide" });
+      const flight = page.locator(".scene-plane");
+      if (source === "guide") {
+        await page.keyboard.press("z");
+        await guide.waitFor();
+      } else {
+        // Catch the first full headline falling beside the left edge of the umbrella.
+        await page.locator(".scene-art").click({ position: { x: 4, y: 205 } });
+        await flight.waitFor({ state: "attached" });
+      }
+      await page.goForward();
+      await guide.waitFor({ state: "hidden" });
+      await flight.waitFor({ state: "detached" });
+      await username.fill("new-reader");
+      expect(await username.inputValue()).toBe("new-reader");
+      await page.goBack();
+      await expectVisible(cover);
+      expect(await page.getByRole("article").count()).toBe(0);
+    } finally {
+      await visitor.close();
+    }
+  },
+);
 
 it.each(["pointer", "keyboard"])(
   "opens sign-in by %s while the poster is rolling down",

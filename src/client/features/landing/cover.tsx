@@ -191,6 +191,10 @@ export default function Cover({
     }, []);
     useLayoutEffect(() => {
         scene.current?.update(state);
+        // A modal dialog stays interactive even when its parent becomes inert.
+        if (blocked && guideOpen) {
+            dialog.current?.close();
+        }
     });
     useLayoutEffect(() => {
         // Tab can uncover a control while the poster is still rolling down.
@@ -323,6 +327,7 @@ export default function Cover({
                             <button
                                 ref={guideButton}
                                 type="button"
+                                disabled={pending}
                                 data-tooltip="Make a pocket guide (Z)"
                                 aria-label="Make a pocket guide"
                                 aria-keyshortcuts="z"

@@ -277,7 +277,10 @@
             .auth-switch,
             .legal-links,
             .registration-closed,
-            .onboarding-content > :not(.account-topbar),
+            .onboarding-address,
+            .onboarding-sources,
+            .onboarding-context,
+            .onboarding-suggestions,
             .onboarding-footer
         ) {
         --entry-fade: var(--duration-surface) var(--duration-ink-gap);

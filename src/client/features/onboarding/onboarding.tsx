@@ -570,47 +570,52 @@ export default function Onboarding({
                     )}
                 </div>
                 {/* Keep loaded icons mounted when revisiting a source. */}
-                {ADD_FEED_SOURCE_OPTIONS.map(({ value }) => (
-                    <ul
-                        key={value}
-                        hidden={value !== source}
-                        className="onboarding-suggestions"
-                        aria-labelledby="suggestions-heading"
-                    >
-                        {onboardingSources[value].suggestions.map((item) => {
-                            const key = onboardingFeedKey(item.feedUrl);
-                            const feed = subscriptions.get(key);
-                            return (
-                                <li key={item.feedUrl}>
-                                    <FeedFavicon
-                                        title={item.title}
-                                        iconUrl={item.iconUrl}
-                                    />
-                                    <div>
-                                        <strong>{item.title}</strong>
-                                        {item.topic}
-                                    </div>
-                                    <SuggestionButton
-                                        title={item.title}
-                                        added={!!feed}
-                                        working={busy === key}
-                                        showProgress={
-                                            showProgress && busy === key
-                                        }
-                                        disabled={disabled}
-                                        onClick={() => {
-                                            if (feed) {
-                                                remove(feed);
-                                            } else {
-                                                perform(key, () => add(item));
-                                            }
-                                        }}
-                                    />
-                                </li>
-                            );
-                        })}
-                    </ul>
-                ))}
+                <div className="onboarding-suggestions">
+                    {ADD_FEED_SOURCE_OPTIONS.map(({ value }) => (
+                        <ul
+                            key={value}
+                            hidden={value !== source}
+                            aria-labelledby="suggestions-heading"
+                        >
+                            {onboardingSources[value].suggestions.map(
+                                (item) => {
+                                    const key = onboardingFeedKey(item.feedUrl);
+                                    const feed = subscriptions.get(key);
+                                    return (
+                                        <li key={item.feedUrl}>
+                                            <FeedFavicon
+                                                title={item.title}
+                                                iconUrl={item.iconUrl}
+                                            />
+                                            <div>
+                                                <strong>{item.title}</strong>
+                                                {item.topic}
+                                            </div>
+                                            <SuggestionButton
+                                                title={item.title}
+                                                added={!!feed}
+                                                working={busy === key}
+                                                showProgress={
+                                                    showProgress && busy === key
+                                                }
+                                                disabled={disabled}
+                                                onClick={() => {
+                                                    if (feed) {
+                                                        remove(feed);
+                                                    } else {
+                                                        perform(key, () =>
+                                                            add(item),
+                                                        );
+                                                    }
+                                                }}
+                                            />
+                                        </li>
+                                    );
+                                },
+                            )}
+                        </ul>
+                    ))}
+                </div>
             </div>
             <footer className="onboarding-footer">
                 <input

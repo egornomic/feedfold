@@ -24,8 +24,11 @@
         opacity: 0;
         pointer-events: none;
     }
-    .homepage:has(> .pocket-guide[open]) > .landing-scene::after {
-        opacity: 1;
+    .homepage:has(> .pocket-guide[open]) {
+        --guide-duration: 220ms;
+        > .landing-scene::after {
+            opacity: 1;
+        }
     }
     .pocket-guide[data-exiting] {
         display: block;
@@ -33,34 +36,23 @@
         pointer-events: none;
         transform: var(--guide-start, none);
     }
-    :root:not([data-input-modality="keyboard"]) .landing-scene::after {
-        transition: opacity var(--duration-fast) var(--ease-out);
-    }
-    :root:not([data-input-modality="keyboard"])
-        .homepage:has(> .pocket-guide[open])
-        > .landing-scene::after {
-        transition-duration: 220ms;
-    }
-    :root:not([data-input-modality="keyboard"]) .pocket-guide {
-        transition-property: opacity;
-        transition-duration: var(--duration-fast);
-        transition-timing-function: var(--ease-out);
-        &[open] {
-            transition-duration: 220ms;
-            @starting-style {
-                opacity: 0;
-            }
+    :root:not([data-input-modality="keyboard"]) {
+        .landing-scene::after,
+        .pocket-guide {
+            transition: opacity var(--guide-duration, var(--duration-fast))
+                var(--ease-out);
         }
-        @starting-style {
-            &[open] {
-                transform: var(--guide-start, none);
+        @media (prefers-reduced-motion: no-preference) {
+            .entry[data-paused="false"] .pocket-guide {
+                --guide-start: scale(0.98);
+                transition-property: opacity, transform;
             }
         }
     }
-    @media (prefers-reduced-motion: no-preference) {
-        .entry[data-paused="false"] .pocket-guide {
-            --guide-start: scale(0.98);
-            transition-property: opacity, transform;
+    @starting-style {
+        .pocket-guide[open] {
+            opacity: 0;
+            transform: var(--guide-start, none);
         }
     }
 }

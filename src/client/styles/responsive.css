@@ -107,6 +107,12 @@
     }
 }
 
+/* The page transition already carries the empty reader. */
+:root:is(:active-view-transition, [data-input-modality="keyboard"])
+.inline-state.empty-state {
+    transition: none;
+}
+
 @starting-style {
     .inline-state.empty-state {
         opacity: 0;
