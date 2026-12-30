@@ -1,9 +1,17 @@
-import type { Locator, Page, Route } from "playwright-core";
-import { expect, it } from "vitest";
+import type { BrowserContextOptions, Locator, Page, Route } from "playwright-core";
+import { expect, it, onTestFinished } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { browser, database, origin } from "./reader-browser-fixture.js";
+
+async function openVisitor(options: BrowserContextOptions = {}) {
+  const visitor = await browser.newContext({ baseURL: origin, ...options });
+  onTestFinished(() => visitor.close());
+  const page = await visitor.newPage();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  return { page, visitor, button };
+}
 
 async function expectVisible(control: Locator) {
   await expect.poll(() => control.isVisible(), { timeout: 3000 }).toBe(true);
@@ -22,280 +30,236 @@ function sceneFrame(page: Page) {
 }
 
 it("waits for sound opt-in and lets a visitor retry after losing the connection", async () => {
-  const visitor = await browser.newContext({ baseURL: origin });
-  try {
-    const page = await visitor.newPage();
-    const recordings = new Set<string>();
-    page.on("response", (response) => {
-      if (response.headers()["content-type"]?.startsWith("audio/")) {
-        recordings.add(response.url());
-      }
-    });
-    await page.goto("/");
-    const listen = page.getByRole("button", { name: "Listen to the rain" });
-    await expectVisible(listen);
-    await page.keyboard.type("1234567");
-    expect(recordings.size).toBe(0);
+  const { page, visitor } = await openVisitor();
+  const recordings = new Set<string>();
+  page.on("response", (response) => {
+    if (response.headers()["content-type"]?.startsWith("audio/")) {
+      recordings.add(response.url());
+    }
+  });
+  await page.goto("/");
+  const listen = page.getByRole("button", { name: "Listen to the rain" });
+  await expectVisible(listen);
+  await page.keyboard.type("1234567");
+  expect(recordings.size).toBe(0);
 
-    await visitor.setOffline(true);
-    await listen.click();
-    await expectVisible(listen);
-    await visitor.setOffline(false);
-    await page.keyboard.press("m");
-    // One rain loop and the seven panels also supply both bird melodies.
-    await expect.poll(() => recordings.size).toBe(8);
-    await clickCoverButton(page, "Mute sound");
-    await expectVisible(listen);
-  } finally {
-    await visitor.close();
-  }
+  await visitor.setOffline(true);
+  await listen.click();
+  await expectVisible(listen);
+  await visitor.setOffline(false);
+  await page.keyboard.press("m");
+  // One rain loop and the seven panels also supply both bird melodies.
+  await expect.poll(() => recordings.size).toBe(8);
+  await clickCoverButton(page, "Mute sound");
+  await expectVisible(listen);
 });
 
 it("keeps the poster open when a reader releases a headline after pressing P", async () => {
-  const visitor = await browser.newContext({
-    baseURL: origin,
+  const { page } = await openVisitor({
     viewport: { width: 1024, height: 760 },
     reducedMotion: "reduce",
   });
-  try {
-    const page = await visitor.newPage();
-    await page.goto("/");
-    await page.locator(".scene-art").waitFor();
-    await page.mouse.move(4, 205);
-    await page.mouse.down();
-    await expectVisible(page.locator(".story-preview"));
-    await page.keyboard.press("p");
-    const back = page.getByRole("button", { name: "Show the landing page" });
-    await expectVisible(back);
-    await page.mouse.up();
-    expect(await back.isVisible()).toBe(true);
-    await back.click();
-    await expectVisible(page.getByRole("link", { name: "Try the demo" }));
-    expect(await page.getByRole("article").count()).toBe(0);
-  } finally {
-    await visitor.close();
-  }
+  await page.goto("/");
+  await page.locator(".scene-art").waitFor();
+  await page.mouse.move(4, 205);
+  await page.mouse.down();
+  await expectVisible(page.locator(".story-preview"));
+  await page.keyboard.press("p");
+  const back = page.getByRole("button", { name: "Show the landing page" });
+  await expectVisible(back);
+  await page.mouse.up();
+  expect(await back.isVisible()).toBe(true);
+  await back.click();
+  await expectVisible(page.getByRole("link", { name: "Try the demo" }));
+  expect(await page.getByRole("article").count()).toBe(0);
 });
 
 it.each(["headline", "guide"])(
   "dismisses the %s when Forward returns to sign-in",
   async (source) => {
-    const visitor = await browser.newContext({
-      baseURL: origin,
+    const { page } = await openVisitor({
       viewport: { width: 1024, height: 760 },
       reducedMotion: "no-preference",
     });
-    try {
-      const page = await visitor.newPage();
-      page.setDefaultTimeout(3000);
-      await page.goto("/");
-      await clickCoverButton(page, "Sign in");
-      const username = page.getByLabel("Username");
-      await username.waitFor();
-      await page.goBack();
-      const cover = page.getByRole("list", { name: "What feedfold does" });
-      await expectVisible(cover);
+    page.setDefaultTimeout(3000);
+    await page.goto("/");
+    await clickCoverButton(page, "Sign in");
+    const username = page.getByLabel("Username");
+    await username.waitFor();
+    await page.goBack();
+    const cover = page.getByRole("list", { name: "What feedfold does" });
+    await expectVisible(cover);
 
-      const guide = page.getByRole("dialog", { name: "Pocket guide" });
-      const flight = page.locator(".scene-plane");
-      if (source === "guide") {
-        await page.keyboard.press("z");
-        await guide.waitFor();
-      } else {
-        // Catch the first full headline falling beside the left edge of the umbrella.
-        await page.locator(".scene-art").click({ position: { x: 4, y: 205 } });
-        await flight.waitFor({ state: "attached" });
-      }
-      await page.goForward();
-      await guide.waitFor({ state: "hidden" });
-      await flight.waitFor({ state: "detached" });
-      await username.fill("new-reader");
-      expect(await username.inputValue()).toBe("new-reader");
-      await page.goBack();
-      await expectVisible(cover);
-      expect(await page.getByRole("article").count()).toBe(0);
-    } finally {
-      await visitor.close();
+    const guide = page.getByRole("dialog", { name: "Pocket guide" });
+    const flight = page.locator(".scene-plane");
+    if (source === "guide") {
+      await page.keyboard.press("z");
+      await guide.waitFor();
+    } else {
+      // Catch the first full headline falling beside the left edge of the umbrella.
+      await page.locator(".scene-art").click({ position: { x: 4, y: 205 } });
+      await flight.waitFor({ state: "attached" });
     }
+    await page.goForward();
+    await guide.waitFor({ state: "hidden" });
+    await flight.waitFor({ state: "detached" });
+    await username.fill("new-reader");
+    expect(await username.inputValue()).toBe("new-reader");
+    await page.goBack();
+    await expectVisible(cover);
+    expect(await page.getByRole("article").count()).toBe(0);
   },
 );
 
 it.each(["pointer", "keyboard"])(
   "opens sign-in by %s while the poster is rolling down",
   async (input) => {
-    const visitor = await browser.newContext({ baseURL: origin, reducedMotion: "no-preference" });
-    try {
-      const page = await visitor.newPage();
-      page.setDefaultTimeout(3000);
-      await page.goto("/");
-      const signIn = page.getByRole("main").getByRole("button", { name: "Sign in", exact: true });
-      const button = await signIn.boundingBox();
-      if (!button) expect.fail("The cover should offer sign-in");
-      await clickCoverButton(page, "feedfold");
-      if (input === "pointer") {
-        // Use the visible button's position before the poster reaches it.
-        await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
-      } else {
-        await page.keyboard.press("Tab");
-        const demo = page.getByRole("link", { name: "Try the demo" });
-        expect(await demo.and(page.locator(":focus")).isVisible()).toBe(true);
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Enter");
-      }
-      const account = page.getByRole("region", { name: "Sign in", exact: true });
-      await expectVisible(account);
-      await page.keyboard.press("Escape");
-      await account.waitFor({ state: "hidden" });
-      await signIn.waitFor();
-      expect(new URL(page.url()).hash).toBe("");
-    } finally {
-      await visitor.close();
+    const { page } = await openVisitor({ reducedMotion: "no-preference" });
+    page.setDefaultTimeout(3000);
+    await page.goto("/");
+    const signIn = page.getByRole("main").getByRole("button", { name: "Sign in", exact: true });
+    const button = await signIn.boundingBox();
+    if (!button) expect.fail("The cover should offer sign-in");
+    await clickCoverButton(page, "feedfold");
+    if (input === "pointer") {
+      // Use the visible button's position before the poster reaches it.
+      await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+    } else {
+      await page.keyboard.press("Tab");
+      const demo = page.getByRole("link", { name: "Try the demo" });
+      expect(await demo.and(page.locator(":focus")).isVisible()).toBe(true);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
     }
+    const account = page.getByRole("region", { name: "Sign in", exact: true });
+    await expectVisible(account);
+    await page.keyboard.press("Escape");
+    await account.waitFor({ state: "hidden" });
+    await signIn.waitFor();
+    expect(new URL(page.url()).hash).toBe("");
   },
 );
 
 it("keeps reading while the poster loads and returns to the same article", async () => {
-  const visitor = await browser.newContext({ baseURL: origin, reducedMotion: "no-preference" });
-  try {
-    const page = await visitor.newPage();
-    page.setDefaultTimeout(3000);
-    await page.goto("/");
-    await expectVisible(page.getByRole("button", { name: "Open the reader’s blue newspaper" }));
-    await page.keyboard.press("j");
-    const article = page.getByRole("article");
-    const heading = article.getByRole("heading");
-    const title = await heading.textContent();
-    const image = Promise.withResolvers<Route>();
-    await page.route("**/blue*.webp*", (route) => image.resolve(route));
-    await page.keyboard.press("p");
-    const request = await image.promise;
-    expect(await article.isVisible()).toBe(true);
-    await request.continue();
-    await article.waitFor({ state: "hidden" });
-    await page.keyboard.press("Escape");
-    await article.waitFor();
-    expect(await heading.textContent()).toBe(title);
-  } finally {
-    await visitor.close();
-  }
+  const { page } = await openVisitor({ reducedMotion: "no-preference" });
+  page.setDefaultTimeout(3000);
+  await page.goto("/");
+  await expectVisible(page.getByRole("button", { name: "Open the reader’s blue newspaper" }));
+  await page.keyboard.press("j");
+  const article = page.getByRole("article");
+  const heading = article.getByRole("heading");
+  const title = await heading.textContent();
+  const image = Promise.withResolvers<Route>();
+  await page.route("**/blue*.webp*", (route) => image.resolve(route));
+  await page.keyboard.press("p");
+  const request = await image.promise;
+  expect(await article.isVisible()).toBe(true);
+  await request.continue();
+  await article.waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  await article.waitFor();
+  expect(await heading.textContent()).toBe(title);
 });
 
 it("shows a failed sign-in and signs in after a retry", async () => {
-  const visitor = await browser.newContext({ baseURL: origin });
-  try {
-    const page = await visitor.newPage();
-    page.setDefaultTimeout(3000);
-    await page.goto("/");
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    const account = page.getByRole("region", { name: "Sign in", exact: true });
-    await account.getByRole("textbox", { name: "Username", exact: true }).fill("virtual-reader");
-    await account.locator("#auth-password").fill("not-the-password");
-    await account.getByRole("button", { name: "Sign in", exact: true }).click();
-    await account.getByRole("alert").waitFor();
+  const { page } = await openVisitor();
+  page.setDefaultTimeout(3000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const account = page.getByRole("region", { name: "Sign in", exact: true });
+  await account.getByRole("textbox", { name: "Username", exact: true }).fill("virtual-reader");
+  await account.locator("#auth-password").fill("not-the-password");
+  await account.getByRole("button", { name: "Sign in", exact: true }).click();
+  await account.getByRole("alert").waitFor();
 
-    expect(await account.getByRole("button", { name: "Sign in", exact: true }).isEnabled()).toBe(
-      true,
-    );
-    await account.locator("#auth-password").fill("reader-password");
-    await account.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.locator(".reader-toolbar").waitFor();
-  } finally {
-    await visitor.close();
-  }
+  expect(await account.getByRole("button", { name: "Sign in", exact: true }).isEnabled()).toBe(
+    true,
+  );
+  await account.locator("#auth-password").fill("reader-password");
+  await account.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.locator(".reader-toolbar").waitFor();
 });
 
 it("keeps a reader link and username when switching account forms, but clears the password", async () => {
-  const visitor = await browser.newContext({ baseURL: origin });
-  try {
-    const page = await visitor.newPage();
-    page.setDefaultTimeout(5000);
-    const saved = "/articles/saved?q=backlog";
-    await page.goto(saved);
-    const button = (name: string) => page.getByRole("button", { name, exact: true });
-    const username = page.getByLabel("Username");
-    const password = page.getByLabel("Password", { exact: true });
-    await username.fill("virtual-reader");
-    await password.fill("draft");
-    await button("Create account").click();
-    expect(new URL(page.url()).pathname).toBe("/join");
-    expect(await username.inputValue()).toBe("virtual-reader");
-    expect(await password.inputValue()).toBe("");
-    await page.reload();
-    await button("Sign in").click();
-    await username.fill("virtual-reader");
-    await password.fill("reader-password");
-    await password.press("Enter");
-    await page.locator(".reader-toolbar").waitFor();
-    expect(page.url()).toBe(new URL(saved, origin).href);
-  } finally {
-    await visitor.close();
-  }
+  const { page, button } = await openVisitor();
+  page.setDefaultTimeout(5000);
+  const saved = "/articles/saved?q=backlog";
+  await page.goto(saved);
+  const username = page.getByLabel("Username");
+  const password = page.getByLabel("Password", { exact: true });
+  await username.fill("virtual-reader");
+  await password.fill("draft");
+  await button("Create account").click();
+  expect(new URL(page.url()).pathname).toBe("/join");
+  expect(await username.inputValue()).toBe("virtual-reader");
+  expect(await password.inputValue()).toBe("");
+  await page.reload();
+  await button("Sign in").click();
+  await username.fill("virtual-reader");
+  await password.fill("reader-password");
+  await password.press("Enter");
+  await page.locator(".reader-toolbar").waitFor();
+  expect(page.url()).toBe(new URL(saved, origin).href);
 });
 
 it("supports phone signup and setup with a passkey, then opens the reader directly on the next sign-in", async () => {
-  const visitor = await browser.newContext({
+  const { page, visitor, button } = await openVisitor({
     baseURL: origin.replace("127.0.0.1", "localhost"),
     viewport: { width: 375, height: 667 },
     hasTouch: true,
     isMobile: true,
     reducedMotion: "no-preference",
   });
-  try {
-    const page = await visitor.newPage();
-    page.setDefaultTimeout(5000);
-    await enableVirtualPasskeys(page);
-    const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await page.goto("/");
-    const reader = page.locator(".scene-reader");
-    await expectVisible(reader);
-    const position = await reader.boundingBox();
-    async function expectContinuousScene() {
-      expect(await reader.boundingBox()).toEqual(position);
-      const before = await sceneFrame(page);
-      await expect.poll(async () => (await sceneFrame(page)) !== before).toBe(true);
-    }
-    await button("Sign in").tap();
-    await button("Create account").waitFor();
-    expect(new URL(page.url()).pathname).toBe("/login");
-    await expectContinuousScene();
-    await page.goBack();
-    await page.getByRole("link", { name: "Try the demo" }).waitFor();
-    await page.goForward();
-    await button("Create account").tap();
-    await page.getByLabel("Username").pressSequentially("paper-reader");
-    await expectContinuousScene();
-    await button("Create account with a passkey").tap();
-    await button("YouTube channel").tap();
-    expect(new URL(page.url()).pathname).toBe("/onboarding");
-    await expectContinuousScene();
-    expect(await button("Pause motion").isVisible()).toBe(true);
-    await button("Pause motion").tap();
-    const stopped = await sceneFrame(page);
-    await button("Telegram channel").tap();
-    await page.getByLabel("Telegram @handle or URL").waitFor();
-    expect((await sceneFrame(page)) === stopped).toBe(true);
-    await button("Resume motion").tap();
-    await button("YouTube channel").tap();
-    await expectContinuousScene();
-    await visitor.clearCookies();
-    await page.reload();
-    await button("Sign in with a passkey").tap();
-    await page.getByLabel("YouTube @handle or URL").waitFor();
-    await page.goto("/settings/feeds?youtube=cancelled");
-    await page.getByText("YouTube connection cancelled.").waitFor();
-    await page.getByLabel("YouTube @handle or URL").waitFor();
-    expect(new URL(page.url()).pathname).toBe("/onboarding");
-    await button("Skip for now").tap();
-    await page.locator(".reader-toolbar").waitFor();
-    await visitor.clearCookies();
-    await page.goto("/login");
-    await button("Sign in with a passkey").tap();
-    await page.locator(".reader-toolbar").waitFor();
-    const session = await visitor.request.get("/api/auth/session");
-    expect((await session.json()).user.username).toBe("paper-reader");
-  } finally {
-    await visitor.close();
+  page.setDefaultTimeout(5000);
+  await enableVirtualPasskeys(page);
+  await page.goto("/");
+  const reader = page.locator(".scene-reader");
+  await expectVisible(reader);
+  const position = await reader.boundingBox();
+  async function expectContinuousScene() {
+    expect(await reader.boundingBox()).toEqual(position);
+    const before = await sceneFrame(page);
+    await expect.poll(async () => (await sceneFrame(page)) !== before).toBe(true);
   }
+  await button("Sign in").tap();
+  await button("Create account").waitFor();
+  expect(new URL(page.url()).pathname).toBe("/login");
+  await expectContinuousScene();
+  await page.goBack();
+  await page.getByRole("link", { name: "Try the demo" }).waitFor();
+  await page.goForward();
+  await button("Create account").tap();
+  await page.getByLabel("Username").pressSequentially("paper-reader");
+  await expectContinuousScene();
+  await button("Create account with a passkey").tap();
+  await button("YouTube channel").tap();
+  expect(new URL(page.url()).pathname).toBe("/onboarding");
+  await expectContinuousScene();
+  expect(await button("Pause motion").isVisible()).toBe(true);
+  await button("Pause motion").tap();
+  const stopped = await sceneFrame(page);
+  await button("Telegram channel").tap();
+  await page.getByLabel("Telegram @handle or URL").waitFor();
+  expect((await sceneFrame(page)) === stopped).toBe(true);
+  await button("Resume motion").tap();
+  await button("YouTube channel").tap();
+  await expectContinuousScene();
+  await visitor.clearCookies();
+  await page.reload();
+  await button("Sign in with a passkey").tap();
+  await page.getByLabel("YouTube @handle or URL").waitFor();
+  await page.goto("/settings/feeds?youtube=cancelled");
+  await page.getByText("YouTube connection cancelled.").waitFor();
+  await page.getByLabel("YouTube @handle or URL").waitFor();
+  expect(new URL(page.url()).pathname).toBe("/onboarding");
+  await button("Skip for now").tap();
+  await page.locator(".reader-toolbar").waitFor();
+  await visitor.clearCookies();
+  await page.goto("/login");
+  await button("Sign in with a passkey").tap();
+  await page.locator(".reader-toolbar").waitFor();
+  const session = await visitor.request.get("/api/auth/session");
+  expect((await session.json()).user.username).toBe("paper-reader");
 }, 30_000);
 
 async function register(page: Page, username: string) {
@@ -311,321 +275,298 @@ it("saves suggestions from each selected source and resumes setup after a reload
   const { onboardingSources } = await import(
     "../../src/client/features/onboarding/onboarding-sources.js"
   );
-  const visitor = await browser.newContext({ baseURL: origin });
-  try {
-    const page = await visitor.newPage();
-    const button = (name: string) => page.getByRole("button", { name, exact: true });
-    // Give the server a current snapshot so subscribing never depends on a live publisher.
-    for (const { suggestions } of Object.values(onboardingSources)) {
-      for (const { title, siteUrl, feedUrl } of suggestions) {
-        const feed = database.feeds.createFeed(1, { title, siteUrl, feedUrl });
-        completeFeedRefresh(database.feeds, feed.id, {
-          httpStatus: 200,
-          etag: null,
-          parsed: { title, siteUrl, articles: [] },
-        });
-      }
+  const { page, visitor, button } = await openVisitor();
+  // Give the server a current snapshot so subscribing never depends on a live publisher.
+  for (const { suggestions } of Object.values(onboardingSources)) {
+    for (const { title, siteUrl, feedUrl } of suggestions) {
+      const feed = database.feeds.createFeed(1, { title, siteUrl, feedUrl });
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        parsed: { title, siteUrl, articles: [] },
+      });
     }
-    await register(page, "mixed-reader");
-    const website = page.getByRole("textbox", { name: "Website or feed URL" });
-    await website.fill("example.com");
-    await button("Add Dynomight").click();
-    await button("YouTube channel").click();
-    await button("Add Colin Furze").click();
-    await button("Telegram channel").click();
-    await button("Add Circuitry Passion").click();
-    await button("X profile").click();
-    await button("Add Naval Ravikant").press("Enter");
-    await button("4 feeds added").waitFor();
-    await expect.poll(() => button("Remove Naval Ravikant").isEnabled()).toBe(true);
-    await page.keyboard.press("Enter");
-    await button("3 feeds added").waitFor();
-    await button("Add Naval Ravikant").click();
-    await button("4 feeds added").waitFor();
-    await button("Website or feed").click();
-    expect(await website.inputValue()).toBe("example.com");
-    await button("Remove Dynomight").click();
-    await button("3 feeds added").waitFor();
-    await button("Telegram channel").click();
-    await page.reload();
-    await button("Remove Circuitry Passion").waitFor();
-    await button("3 feeds added").click();
-    await button("Remove Colin Furze from youtube.com").click();
-    await button("2 feeds added").click();
-    const [chooser] = await Promise.all([
-      page.waitForEvent("filechooser"),
-      button("Import OPML").click(),
-    ]);
-    await chooser.setFiles({
-      name: "subscriptions.opml",
-      mimeType: "application/xml",
-      buffer: Buffer.from(`<opml version="2.0"><body>
-        <outline text="Reading"><outline text="Blog" xmlUrl="https://example.test/blog.xml"/></outline>
-        <outline text="Telegram" xmlUrl="https://t.me/circuitry_passion"/>
-        <outline text="Unavailable" xmlUrl="ftp://example.test/feed"/>
-      </body></opml>`),
-    });
-    await button("3 feeds added").waitFor();
-    await page.getByText("1 feed could not be imported").click();
-    await page.getByText("Unavailable", { exact: true }).waitFor();
-    await button("Start reading").click();
-    await page.locator(".reader-toolbar").waitFor();
-    await page.reload();
-    await page.locator(".reader-toolbar").waitFor();
-    const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
-    expect(data.feeds.map((feed) => feed.feedUrl).sort()).toEqual([
-      "https://example.test/blog.xml",
-      "https://t.me/circuitry_passion",
-      "https://x.com/naval/rss",
-    ]);
-    const imported = data.feeds.find((feed) => feed.title === "Blog");
-    expect(data.folders.find((folder) => folder.id === imported?.folderId)?.name).toBe("Reading");
-  } finally {
-    await visitor.close();
   }
+  await register(page, "mixed-reader");
+  const website = page.getByRole("textbox", { name: "Website or feed URL" });
+  await website.fill("example.com");
+  await button("Add Dynomight").click();
+  await button("YouTube channel").click();
+  await button("Add Colin Furze").click();
+  await button("Telegram channel").click();
+  await button("Add Circuitry Passion").click();
+  await button("X profile").click();
+  await button("Add Naval Ravikant").press("Enter");
+  await button("4 feeds added").waitFor();
+  await expect.poll(() => button("Remove Naval Ravikant").isEnabled()).toBe(true);
+  await page.keyboard.press("Enter");
+  await button("3 feeds added").waitFor();
+  await button("Add Naval Ravikant").click();
+  await button("4 feeds added").waitFor();
+  await button("Website or feed").click();
+  expect(await website.inputValue()).toBe("example.com");
+  await button("Remove Dynomight").click();
+  await button("3 feeds added").waitFor();
+  await button("Telegram channel").click();
+  await page.reload();
+  await button("Remove Circuitry Passion").waitFor();
+  await button("3 feeds added").click();
+  await button("Remove Colin Furze from youtube.com").click();
+  await button("2 feeds added").click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    button("Import OPML").click(),
+  ]);
+  await chooser.setFiles({
+    name: "subscriptions.opml",
+    mimeType: "application/xml",
+    buffer: Buffer.from(`<opml version="2.0"><body>
+      <outline text="Reading"><outline text="Blog" xmlUrl="https://example.test/blog.xml"/></outline>
+      <outline text="Telegram" xmlUrl="https://t.me/circuitry_passion"/>
+      <outline text="Unavailable" xmlUrl="ftp://example.test/feed"/>
+    </body></opml>`),
+  });
+  await button("3 feeds added").waitFor();
+  await page.getByText("1 feed could not be imported").click();
+  await page.getByText("Unavailable", { exact: true }).waitFor();
+  await button("Start reading").click();
+  await page.locator(".reader-toolbar").waitFor();
+  await page.reload();
+  await page.locator(".reader-toolbar").waitFor();
+  const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
+  expect(data.feeds.map((feed) => feed.feedUrl).sort()).toEqual([
+    "https://example.test/blog.xml",
+    "https://t.me/circuitry_passion",
+    "https://x.com/naval/rss",
+  ]);
+  const imported = data.feeds.find((feed) => feed.title === "Blog");
+  expect(data.folders.find((folder) => folder.id === imported?.folderId)?.name).toBe("Reading");
 }, 30_000);
 
 it.each(["Skip for now", "Escape"])(
   "lets a new reader skip all sources with %s and stay in the reader",
   async (action) => {
-    const visitor = await browser.newContext({ baseURL: origin });
-    try {
-      const page = await visitor.newPage();
-      await register(page, action === "Escape" ? "keyboard-reader" : "skip-reader");
-      await page.getByRole("button", { name: "X profile" }).click();
-      if (action === "Escape") {
-        await page.keyboard.press("Escape");
-      } else {
-        await page.getByRole("button", { name: action }).click();
-      }
-      await page.locator(".reader-toolbar").waitFor();
-      await page.reload();
-      await page.locator(".reader-toolbar").waitFor();
-      const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
-      expect(data.feeds).toEqual([]);
-    } finally {
-      await visitor.close();
+    const { page, visitor } = await openVisitor();
+    await register(page, action === "Escape" ? "keyboard-reader" : "skip-reader");
+    await page.getByRole("button", { name: "X profile" }).click();
+    if (action === "Escape") {
+      await page.keyboard.press("Escape");
+    } else {
+      await page.getByRole("button", { name: action }).click();
     }
+    await page.locator(".reader-toolbar").waitFor();
+    await page.reload();
+    await page.locator(".reader-toolbar").waitFor();
+    const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
+    expect(data.feeds).toEqual([]);
   },
   30_000,
 );
 
 it("keeps a visitor's manual pause when the system motion preference changes", async () => {
-  const visitor = await browser.newContext({ baseURL: origin, reducedMotion: "no-preference" });
-  try {
-    const page = await visitor.newPage();
-    const button = (name: string) => page.getByRole("button", { name, exact: true });
-    async function preference(value: "reduce" | "no-preference") {
-      await page.emulateMedia({ reducedMotion: value });
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          ),
-      );
-    }
-    await page.goto("/");
-    await clickCoverButton(page, "Pause motion");
-    await preference("reduce");
-    await preference("no-preference");
-    expect(await button("Resume motion").isVisible()).toBe(true);
-    await button("Resume motion").click();
-    await preference("reduce");
-    await button("Resume motion").waitFor();
-    await preference("no-preference");
-    await button("Pause motion").waitFor();
-
-    await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
-    await page.keyboard.press("Space");
-    await button("Resume motion").waitFor();
-    await preference("reduce");
-    await preference("no-preference");
-    expect(await button("Resume motion").isVisible()).toBe(true);
-
-    await preference("reduce");
-    await page.reload();
-    await button("Resume motion").click();
-    expect(await button("Pause motion").isVisible()).toBe(true);
-    await preference("no-preference");
-    await preference("reduce");
-    await button("Resume motion").waitFor();
-    const paused = await sceneFrame(page);
-    await button("Sign in").click();
-    await button("Create account").waitFor();
-    expect((await sceneFrame(page)) === paused).toBe(true);
-    await preference("no-preference");
-    expect(await button("Pause motion").isVisible()).toBe(true);
-    await button("Pause motion").click();
-    const stopped = await sceneFrame(page);
-    await page.getByLabel("Username").fill("draft-reader");
-    await button("Create account").click();
-    await page.getByRole("heading", { name: "Create account" }).waitFor();
-    expect(await button("Resume motion").count()).toBe(1);
-    expect(await page.getByLabel("Username").inputValue()).toBe("draft-reader");
-    expect((await sceneFrame(page)) === stopped).toBe(true);
-    await button("Resume motion").click();
-    await expect.poll(async () => (await sceneFrame(page)) !== stopped).toBe(true);
-    await button("Back to landing page").click();
-    await page.getByRole("link", { name: "Try the demo" }).waitFor();
-    expect(await button("Pause motion").count()).toBe(1);
-  } finally {
-    await visitor.close();
+  const { page, button } = await openVisitor({ reducedMotion: "no-preference" });
+  async function preference(value: "reduce" | "no-preference") {
+    await page.emulateMedia({ reducedMotion: value });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
   }
+  await page.goto("/");
+  await clickCoverButton(page, "Pause motion");
+  await preference("reduce");
+  await preference("no-preference");
+  expect(await button("Resume motion").isVisible()).toBe(true);
+  await button("Resume motion").click();
+  await preference("reduce");
+  await button("Resume motion").waitFor();
+  await preference("no-preference");
+  await button("Pause motion").waitFor();
+
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+  await page.keyboard.press("Space");
+  await button("Resume motion").waitFor();
+  await preference("reduce");
+  await preference("no-preference");
+  expect(await button("Resume motion").isVisible()).toBe(true);
+
+  await preference("reduce");
+  await page.reload();
+  await button("Resume motion").click();
+  expect(await button("Pause motion").isVisible()).toBe(true);
+  await preference("no-preference");
+  await preference("reduce");
+  await button("Resume motion").waitFor();
+  const paused = await sceneFrame(page);
+  await button("Sign in").click();
+  await button("Create account").waitFor();
+  expect((await sceneFrame(page)) === paused).toBe(true);
+  await preference("no-preference");
+  expect(await button("Pause motion").isVisible()).toBe(true);
+  await button("Pause motion").click();
+  const stopped = await sceneFrame(page);
+  await page.getByLabel("Username").fill("draft-reader");
+  await button("Create account").click();
+  await page.getByRole("heading", { name: "Create account" }).waitFor();
+  expect(await button("Resume motion").count()).toBe(1);
+  expect(await page.getByLabel("Username").inputValue()).toBe("draft-reader");
+  expect((await sceneFrame(page)) === stopped).toBe(true);
+  await button("Resume motion").click();
+  await expect.poll(async () => (await sceneFrame(page)) !== stopped).toBe(true);
+  await button("Back to landing page").click();
+  await page.getByRole("link", { name: "Try the demo" }).waitFor();
+  expect(await button("Pause motion").count()).toBe(1);
 });
 
 it("follows a phone swipe while keeping paper controls steady and cancels an unfinished turn", async () => {
-  const visitor = await browser.newContext({
-    baseURL: origin,
+  const { page, visitor } = await openVisitor({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
     reducedMotion: "no-preference",
   });
-  try {
-    const page = await visitor.newPage();
-    await page.goto("/");
-    await clickCoverButton(page, "Open the reader’s blue newspaper");
-    const title = page.getByRole("article").getByRole("heading");
-    const sheet = page.locator(".newspaper-sheet");
-    const next = page.getByRole("button", { name: "Next article", exact: true });
-    const initialTitle = await title.textContent();
-    const control = await next.boundingBox();
-    const bounds = await sheet.boundingBox();
-    if (!bounds || !control) throw new Error("The newspaper should be visible");
-    const y = bounds.y + bounds.height / 2;
-    const session = await visitor.newCDPSession(page);
-    async function touch(
-      type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
-      x = 0,
-      timestamp = Date.now() / 1000,
-    ) {
-      await session.send("Input.dispatchTouchEvent", {
-        type,
-        timestamp,
-        touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y, id: 1 }],
-      });
-    }
-    async function offset() {
-      return sheet.evaluate(
-        (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41,
-      );
-    }
-    await touch("touchStart", 260);
-    await touch("touchMove", 230);
-    await touch("touchMove", 155);
-    expect(await offset()).toBeLessThan(-5);
-    expect(await title.textContent()).toBe(initialTitle);
-    expect(await next.boundingBox()).toEqual(control);
-    await touch("touchCancel");
-    await expect.poll(offset).toBe(0);
-    expect(await title.textContent()).toBe(initialTitle);
-
-    await touch("touchStart", 260);
-    await touch("touchMove", 220);
+  await page.goto("/");
+  await clickCoverButton(page, "Open the reader’s blue newspaper");
+  const title = page.getByRole("article").getByRole("heading");
+  const sheet = page.locator(".newspaper-sheet");
+  const next = page.getByRole("button", { name: "Next article", exact: true });
+  const initialTitle = await title.textContent();
+  const control = await next.boundingBox();
+  const bounds = await sheet.boundingBox();
+  if (!bounds || !control) throw new Error("The newspaper should be visible");
+  const y = bounds.y + bounds.height / 2;
+  const session = await visitor.newCDPSession(page);
+  async function touch(
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    x = 0,
+    timestamp = Date.now() / 1000,
+  ) {
     await session.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [
-        { x: 220, y, id: 1 },
-        { x: 280, y: y + 30, id: 2 },
-      ],
+      type,
+      timestamp,
+      touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y, id: 1 }],
     });
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [{ x: 280, y: y + 30, id: 2 }],
-    });
-    await touch("touchMove", 145);
-    await touch("touchEnd");
-    await expect.poll(() => title.textContent()).not.toBe(initialTitle);
-    await expect.poll(offset).toBe(0);
-    expect(await next.boundingBox()).toEqual(control);
-    const afterTurn = await title.textContent();
-
-    await touch("touchStart", 260);
-    await touch("touchMove", 215);
-    expect(await offset()).toBeLessThan(-5);
-    await page.keyboard.press("j");
-    const afterKeyboard = await title.textContent();
-    expect(afterKeyboard).not.toBe(afterTurn);
-    expect(await offset()).toBe(0);
-    await touch("touchEnd");
-    expect(await title.textContent()).toBe(afterKeyboard);
-
-    // Only a new tap outside the preview should close it.
-    await touch("touchStart", 260);
-    await touch("touchMove", 170);
-    await page.keyboard.press("z");
-    const preview = page.getByRole("dialog", { name: "Pocket guide" });
-    await preview.waitFor();
-    await touch("touchEnd");
-    expect(await preview.isVisible()).toBe(true);
-    await page.touchscreen.tap(4, 4);
-    await preview.waitFor({ state: "hidden", timeout: 2000 });
-    expect(await title.textContent()).toBe(afterKeyboard);
-
-    await page.getByRole("button", { name: "Pause motion", exact: true }).click();
-    await touch("touchStart", 260);
-    await touch("touchMove", 215);
-    await touch("touchMove", 145);
-    expect(await offset()).toBe(0);
-    await touch("touchEnd");
-    await expect.poll(() => title.textContent()).not.toBe(afterKeyboard);
-    expect(await next.boundingBox()).toEqual(control);
-    await page.getByRole("button", { name: "Resume motion", exact: true }).click();
-    const firstUnread = await title.textContent();
-    let timestamp = Date.now();
-    async function swipe(points: [number, number][]) {
-      const start = timestamp;
-      for (const [index, [time, x]] of points.entries()) {
-        const ending = index === points.length - 1;
-        await touch(
-          index === 0 ? "touchStart" : ending ? "touchEnd" : "touchMove",
-          x,
-          (start + time) / 1000,
-        );
-        timestamp = start + time + 100;
-      }
-    }
-    // Controlled input times let the same short flick follow either a pause or immediate contact.
-    await swipe([
-      [0, 260],
-      [460, 239],
-      [480, 214],
-      [495, 214],
-    ]);
-    await expect.poll(() => title.textContent()).not.toBe(firstUnread);
-    const afterFlick = await title.textContent();
-    expect(await next.boundingBox()).toEqual(control);
-    await swipe([
-      [0, 200],
-      [460, 221],
-      [480, 246],
-      [495, 246],
-    ]);
-    await expect.poll(() => title.textContent()).toBe(firstUnread);
-    await swipe([
-      [0, 260],
-      [10, 239],
-      [30, 214],
-      [430, 214],
-    ]);
-    expect(await title.textContent()).toBe(firstUnread);
-    await swipe([
-      [0, 260],
-      [100, 160],
-      [120, 200],
-      [140, 240],
-      [145, 240],
-    ]);
-    expect(await title.textContent()).toBe(firstUnread);
-    await swipe([
-      [0, 260],
-      [10, 239],
-      [30, 214],
-      [35, 214],
-    ]);
-    await expect.poll(() => title.textContent()).toBe(afterFlick);
-    expect(await next.boundingBox()).toEqual(control);
-  } finally {
-    await visitor.close();
   }
+  async function offset() {
+    return sheet.evaluate(
+      (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41,
+    );
+  }
+  await touch("touchStart", 260);
+  await touch("touchMove", 230);
+  await touch("touchMove", 155);
+  expect(await offset()).toBeLessThan(-5);
+  expect(await title.textContent()).toBe(initialTitle);
+  expect(await next.boundingBox()).toEqual(control);
+  await touch("touchCancel");
+  await expect.poll(offset).toBe(0);
+  expect(await title.textContent()).toBe(initialTitle);
+
+  await touch("touchStart", 260);
+  await touch("touchMove", 220);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: 220, y, id: 1 },
+      { x: 280, y: y + 30, id: 2 },
+    ],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [{ x: 280, y: y + 30, id: 2 }],
+  });
+  await touch("touchMove", 145);
+  await touch("touchEnd");
+  await expect.poll(() => title.textContent()).not.toBe(initialTitle);
+  await expect.poll(offset).toBe(0);
+  expect(await next.boundingBox()).toEqual(control);
+  const afterTurn = await title.textContent();
+
+  await touch("touchStart", 260);
+  await touch("touchMove", 215);
+  expect(await offset()).toBeLessThan(-5);
+  await page.keyboard.press("j");
+  const afterKeyboard = await title.textContent();
+  expect(afterKeyboard).not.toBe(afterTurn);
+  expect(await offset()).toBe(0);
+  await touch("touchEnd");
+  expect(await title.textContent()).toBe(afterKeyboard);
+
+  // Only a new tap outside the preview should close it.
+  await touch("touchStart", 260);
+  await touch("touchMove", 170);
+  await page.keyboard.press("z");
+  const preview = page.getByRole("dialog", { name: "Pocket guide" });
+  await preview.waitFor();
+  await touch("touchEnd");
+  expect(await preview.isVisible()).toBe(true);
+  await page.touchscreen.tap(4, 4);
+  await preview.waitFor({ state: "hidden", timeout: 2000 });
+  expect(await title.textContent()).toBe(afterKeyboard);
+
+  await page.getByRole("button", { name: "Pause motion", exact: true }).click();
+  await touch("touchStart", 260);
+  await touch("touchMove", 215);
+  await touch("touchMove", 145);
+  expect(await offset()).toBe(0);
+  await touch("touchEnd");
+  await expect.poll(() => title.textContent()).not.toBe(afterKeyboard);
+  expect(await next.boundingBox()).toEqual(control);
+  await page.getByRole("button", { name: "Resume motion", exact: true }).click();
+  const firstUnread = await title.textContent();
+  let timestamp = Date.now();
+  async function swipe(points: [number, number][]) {
+    const start = timestamp;
+    for (const [index, [time, x]] of points.entries()) {
+      const ending = index === points.length - 1;
+      await touch(
+        index === 0 ? "touchStart" : ending ? "touchEnd" : "touchMove",
+        x,
+        (start + time) / 1000,
+      );
+      timestamp = start + time + 100;
+    }
+  }
+  // Controlled input times let the same short flick follow either a pause or immediate contact.
+  await swipe([
+    [0, 260],
+    [460, 239],
+    [480, 214],
+    [495, 214],
+  ]);
+  await expect.poll(() => title.textContent()).not.toBe(firstUnread);
+  const afterFlick = await title.textContent();
+  expect(await next.boundingBox()).toEqual(control);
+  await swipe([
+    [0, 200],
+    [460, 221],
+    [480, 246],
+    [495, 246],
+  ]);
+  await expect.poll(() => title.textContent()).toBe(firstUnread);
+  await swipe([
+    [0, 260],
+    [10, 239],
+    [30, 214],
+    [430, 214],
+  ]);
+  expect(await title.textContent()).toBe(firstUnread);
+  await swipe([
+    [0, 260],
+    [100, 160],
+    [120, 200],
+    [140, 240],
+    [145, 240],
+  ]);
+  expect(await title.textContent()).toBe(firstUnread);
+  await swipe([
+    [0, 260],
+    [10, 239],
+    [30, 214],
+    [35, 214],
+  ]);
+  await expect.poll(() => title.textContent()).toBe(afterFlick);
+  expect(await next.boundingBox()).toEqual(control);
 });
