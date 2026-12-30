@@ -2,7 +2,12 @@ import type { ArticleState } from "./types.js";
 
 export const ACCOUNT_PATHS = ["/login", "/join", "/onboarding"];
 
-export type AddFeedSourceType = "rss" | "youtube" | "telegram" | "x";
+const feedSourceTypes = ["rss", "youtube", "telegram", "x"] as const;
+export type AddFeedSourceType = (typeof feedSourceTypes)[number];
+
+export function parseFeedSourceType(value: string | null) {
+    return feedSourceTypes.find((source) => source === value) ?? null;
+}
 
 export interface ReaderRoute {
     kind: "reader";
@@ -129,29 +134,15 @@ export function matchAppRoute(
         );
     }
 
-    if (
-        segments[0] === "feeds" &&
-        segments[1] === "add" &&
-        segments.length === 2
-    ) {
-        const sourceType = params.get("type");
-        return {
-            kind: "add-feed",
-            sourceUrl: "",
-            ...(sourceType === "rss" ||
-            sourceType === "youtube" ||
-            sourceType === "telegram" ||
-            sourceType === "x"
-                ? { sourceType }
-                : {}),
-        };
-    }
-
-    if (
-        segments[0] === "feeds" &&
-        segments[1] === "add" &&
-        segments.length >= 3
-    ) {
+    if (segments[0] === "feeds" && segments[1] === "add") {
+        if (segments.length === 2) {
+            const sourceType = parseFeedSourceType(params.get("type"));
+            return {
+                kind: "add-feed",
+                sourceUrl: "",
+                ...(sourceType && { sourceType }),
+            };
+        }
         try {
             const sourceUrl = decodeURIComponent(segments.slice(2).join("/"));
             if (sourceUrl) {

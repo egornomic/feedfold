@@ -30,7 +30,7 @@ import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
 import { folderPathLabel } from "../feeds/folder-hierarchy.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { useReaderData } from "../reader/reader-data.js";
-import { onboardingSources } from "./onboarding-sources.js";
+import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
 import {
     HIDE_SHORTS_RULE,
     onboardingFeedKey,
@@ -72,52 +72,6 @@ function useDefaultShortsRule(userId: string, rules: Rule[] | undefined) {
         }
     }, [rules, defaultRule.mutate, defaultRule.isIdle, client, userId]);
     return defaultRule;
-}
-
-function SuggestionButton({
-    title,
-    added,
-    working,
-    showProgress,
-    disabled,
-    onClick,
-}: {
-    title: string;
-    added: boolean;
-    working: boolean;
-    showProgress: boolean;
-    disabled: boolean;
-    onClick: () => void;
-}) {
-    return (
-        <button
-            className="secondary-button onboarding-toggle"
-            type="button"
-            aria-label={`${added ? "Remove" : "Add"} ${title}`}
-            aria-pressed={added}
-            aria-busy={working}
-            aria-disabled={working || undefined}
-            disabled={disabled && !working}
-            onClick={working ? undefined : onClick}
-        >
-            {showProgress ? (
-                <LoaderCircle className="spin" size={16} aria-hidden="true" />
-            ) : added ? (
-                <>
-                    <span className="onboarding-added">
-                        <Check size={16} aria-hidden="true" /> Added
-                    </span>
-                    <span className="onboarding-remove">
-                        <Minus size={16} aria-hidden="true" /> Remove
-                    </span>
-                </>
-            ) : (
-                <span>
-                    <Plus size={16} aria-hidden="true" /> Add
-                </span>
-            )}
-        </button>
-    );
 }
 
 export default function Onboarding({
@@ -303,6 +257,60 @@ export default function Onboarding({
             },
         );
         window.location.assign(url);
+    }
+
+    function renderSuggestion(item: Suggestion) {
+        const key = onboardingFeedKey(item.feedUrl);
+        const feed = subscriptions.get(key);
+        const working = busy === key;
+        function toggle() {
+            if (feed) {
+                remove(feed);
+            } else {
+                perform(key, () => add(item));
+            }
+        }
+
+        return (
+            <li key={item.feedUrl}>
+                <FeedFavicon title={item.title} iconUrl={item.iconUrl} />
+                <div>
+                    <strong>{item.title}</strong>
+                    {item.topic}
+                </div>
+                <button
+                    className="secondary-button onboarding-toggle"
+                    type="button"
+                    aria-label={`${feed ? "Remove" : "Add"} ${item.title}`}
+                    aria-pressed={!!feed}
+                    aria-busy={working}
+                    aria-disabled={working || undefined}
+                    disabled={disabled && !working}
+                    onClick={working ? undefined : toggle}
+                >
+                    {working && showProgress ? (
+                        <LoaderCircle
+                            className="spin"
+                            size={16}
+                            aria-hidden="true"
+                        />
+                    ) : feed ? (
+                        <>
+                            <span className="onboarding-added">
+                                <Check size={16} aria-hidden="true" /> Added
+                            </span>
+                            <span className="onboarding-remove">
+                                <Minus size={16} aria-hidden="true" /> Remove
+                            </span>
+                        </>
+                    ) : (
+                        <span>
+                            <Plus size={16} aria-hidden="true" /> Add
+                        </span>
+                    )}
+                </button>
+            </li>
+        );
     }
 
     return (
@@ -578,40 +586,7 @@ export default function Onboarding({
                             aria-labelledby="suggestions-heading"
                         >
                             {onboardingSources[value].suggestions.map(
-                                (item) => {
-                                    const key = onboardingFeedKey(item.feedUrl);
-                                    const feed = subscriptions.get(key);
-                                    return (
-                                        <li key={item.feedUrl}>
-                                            <FeedFavicon
-                                                title={item.title}
-                                                iconUrl={item.iconUrl}
-                                            />
-                                            <div>
-                                                <strong>{item.title}</strong>
-                                                {item.topic}
-                                            </div>
-                                            <SuggestionButton
-                                                title={item.title}
-                                                added={!!feed}
-                                                working={busy === key}
-                                                showProgress={
-                                                    showProgress && busy === key
-                                                }
-                                                disabled={disabled}
-                                                onClick={() => {
-                                                    if (feed) {
-                                                        remove(feed);
-                                                    } else {
-                                                        perform(key, () =>
-                                                            add(item),
-                                                        );
-                                                    }
-                                                }}
-                                            />
-                                        </li>
-                                    );
-                                },
+                                renderSuggestion,
                             )}
                         </ul>
                     ))}
