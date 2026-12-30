@@ -220,6 +220,9 @@ export function ArticleDocument({
                     <ArticleHeader
                         article={article}
                         id={`article-${article.id}-title`}
+                        groupPositionId={
+                            view.story && `article-${article.id}-group-position`
+                        }
                         onFeedAction={onFeedAction}
                     />
                 )}

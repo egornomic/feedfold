@@ -14,6 +14,13 @@ export async function httpRequest<T>(
         ...init,
         headers,
         credentials: "same-origin",
+    }).catch((cause: unknown) => {
+        if (cause instanceof TypeError) {
+            throw new TypeError("Check your connection and try again.", {
+                cause,
+            });
+        }
+        throw cause;
     });
     if (!response.ok) {
         let message = `The request failed with HTTP ${response.status}. Try again.`;

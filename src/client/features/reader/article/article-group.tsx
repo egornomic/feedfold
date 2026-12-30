@@ -36,19 +36,17 @@ export function StoryMarker({
 export function ArticleGroup({
     story,
     article,
-    nextArticle,
+    hasNext,
     singleKeyShortcuts,
     onOpen,
-    onSkipGroup,
-    onNext,
+    onAdvance,
 }: {
     story: StoryGroup;
     article: Article;
-    nextArticle: Article | undefined;
+    hasNext: boolean;
     singleKeyShortcuts: boolean;
     onOpen: (article: Article, keyboard: boolean) => void;
-    onSkipGroup: () => void;
-    onNext: () => void;
+    onAdvance: (step: 1 | "skip", keyboard: boolean) => void;
 }) {
     const [expanded, setExpanded] = useState(false);
     const list = useRef<HTMLOListElement>(null);
@@ -70,7 +68,9 @@ export function ArticleGroup({
     const progress = (
         <>
             <Layers aria-hidden="true" size={16} />
-            {position} of {storyLabel(story)}
+            <span id={`${listId}-position`}>
+                {position} of {storyLabel(story)}
+            </span>
         </>
     );
     useLayoutEffect(() => {
@@ -84,21 +84,12 @@ export function ArticleGroup({
         }
     }, [expanded, index]);
 
-    const Icon = remaining ? ArrowRightToLine : nextArticle ? ArrowRight : List;
-    const action = remaining ? (
-        <span>
-            Skip {remaining}
-            <span className="story-unit">
-                {" "}
-                {story.kind}
-                {remaining === 1 ? "" : "s"}
-            </span>
-        </span>
-    ) : nextArticle ? (
-        "Next article"
-    ) : (
-        "Back to feed"
-    );
+    const Icon = remaining ? ArrowRightToLine : hasNext ? ArrowRight : List;
+    const action = remaining
+        ? `Skip ${remaining} ${story.kind}${remaining === 1 ? "" : "s"}`
+        : hasNext
+          ? "Next article"
+          : "Back to feed";
     const shortcut = remaining ? "Shift+J" : "J";
 
     return (
@@ -107,34 +98,35 @@ export function ArticleGroup({
             aria-label="In this group"
         >
             <div className="story-bar">
-                <span aria-live="polite" aria-atomic="true">
-                    {post ? (
-                        <button
-                            className="post-group-toggle"
-                            type="button"
-                            aria-expanded={expanded}
-                            aria-controls={listId}
-                            title={
-                                expanded
-                                    ? "Show compact previews"
-                                    : "Show all post previews"
-                            }
-                            onClick={() => setExpanded(!expanded)}
-                        >
-                            {progress}
-                            <Chevron aria-hidden="true" size={14} />
-                        </button>
-                    ) : (
-                        progress
-                    )}
-                </span>
+                {post ? (
+                    <button
+                        className="post-group-toggle"
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-controls={listId}
+                        title={
+                            expanded
+                                ? "Show compact previews"
+                                : "Show all post previews"
+                        }
+                        onClick={() => setExpanded(!expanded)}
+                    >
+                        {progress}
+                        <Chevron aria-hidden="true" size={14} />
+                    </button>
+                ) : (
+                    <span>{progress}</span>
+                )}
                 <button
                     type="button"
+                    aria-label={action}
                     aria-keyshortcuts={
                         singleKeyShortcuts ? shortcut : undefined
                     }
                     title={remaining ? "Mark skipped items as read" : undefined}
-                    onClick={remaining ? onSkipGroup : onNext}
+                    onClick={(event) =>
+                        onAdvance(remaining ? "skip" : 1, event.detail === 0)
+                    }
                 >
                     <Icon aria-hidden="true" size={16} />
                     {action}

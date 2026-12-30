@@ -97,7 +97,7 @@ export function useArticleActions({
                 }
                 return true;
             } catch (caught) {
-                showToast(`${failureMessage}: ${errorMessage(caught)}`);
+                showToast(`${failureMessage}. ${errorMessage(caught)}`);
                 return false;
             }
         },
@@ -276,27 +276,6 @@ export function useArticleActions({
         route.returnToArticleList();
     }
 
-    function skipGroup() {
-        const last = queue.activeStory?.articles.at(-1);
-        if (!last || last.id === queue.activeArticle?.id) {
-            return;
-        }
-        const nextIndex = queue.articles.indexOf(last) + 1;
-        const skipped = queue.articles
-            .slice(queue.activeArticleIndex + 1, nextIndex)
-            .filter((article) => !article.isRead);
-        void markArticlesRead(
-            skipped,
-            "Could not mark skipped articles as read",
-        );
-        const next = queue.articles[nextIndex];
-        if (next) {
-            openArticle(next);
-        } else {
-            returnToQueue(true);
-        }
-    }
-
     // Returning from settings or the rule editor resumes the same article.
     // Only the list or a different article ends this visit.
     useEffect(() => {
@@ -318,58 +297,81 @@ export function useArticleActions({
         }
     }, [markOpenedArticleRead, queue.activeArticle, route]);
 
-    const moveArticle = useCallback(
-        async (direction: 1 | -1, keyboard = false): Promise<boolean> => {
-            const currentRoute = route.current();
-            if (currentRoute.kind !== "article") {
-                const first = queue.articles[0];
-                if (!first) {
-                    return false;
-                }
-                openArticle(first, keyboard);
-                return true;
-            }
-            const currentId = currentRoute.articleId;
-            const currentIndex = queue.articles.findIndex(
-                (article) => article.id === currentId,
-            );
-            if (currentIndex < 0) {
+    async function moveArticle(
+        direction: 1 | -1 | "skip",
+        keyboard = false,
+    ): Promise<boolean> {
+        const currentRoute = route.current();
+        if (currentRoute.kind !== "article") {
+            const first = queue.articles[0];
+            if (!first || direction === "skip") {
                 return false;
             }
-            const adjacent = queue.articles[currentIndex + direction];
-            if (adjacent) {
-                openArticle(adjacent);
-                return true;
-            }
-            if (direction === -1) {
-                return false;
-            }
+            openArticle(first, keyboard);
+            return true;
+        }
+        const currentId = currentRoute.articleId;
+        const currentIndex = queue.articles.findIndex(
+            (article) => article.id === currentId,
+        );
+        if (currentIndex < 0) {
+            return false;
+        }
+        let nextIndex = currentIndex + (direction === -1 ? -1 : 1);
+        if (direction === "skip") {
+            const last = queue.activeStory?.articles.at(-1);
             if (
-                !queue.nextCursor &&
-                (queue.loading || queue.loadingMore || !queue.queueReady)
+                !last ||
+                last.id === currentId ||
+                queue.activeArticle?.id !== currentId
             ) {
                 return false;
             }
-            const next = await queue.loadMoreArticles();
-            if (route.current() !== currentRoute) {
-                return false;
+            nextIndex = queue.articles.indexOf(last) + 1;
+            const skipped = queue.articles
+                .slice(currentIndex + 1, nextIndex)
+                .filter((article) => !article.isRead);
+            void markArticlesRead(
+                skipped,
+                "Could not mark skipped articles as read",
+            );
+            if (nextIndex === queue.articles.length && !queue.nextCursor) {
+                returnToQueue(keyboard);
+                return true;
             }
-            if (next) {
-                openArticle(next);
-            } else if (queue.nextCursor) {
-                return false;
-            } else {
-                route.navigate(
-                    filter === "all" && route.readerRoute.state === "all"
-                        ? route.readerRoute
-                        : { ...route.readerRoute, state: "unread" },
-                    "replace",
-                );
-            }
+        }
+        const adjacent = queue.articles[nextIndex];
+        if (adjacent) {
+            openArticle(adjacent, keyboard);
             return true;
-        },
-        [filter, openArticle, queue, route],
-    );
+        }
+        if (direction === -1) {
+            return false;
+        }
+        if (
+            !queue.nextCursor &&
+            (queue.loading || queue.loadingMore || !queue.queueReady)
+        ) {
+            return false;
+        }
+        const next = await queue.loadMoreArticles();
+        if (route.current() !== currentRoute) {
+            return false;
+        }
+        if (next) {
+            openArticle(next, keyboard);
+        } else if (queue.nextCursor) {
+            return false;
+        } else {
+            route.navigate(
+                filter === "all" && route.readerRoute.state === "all"
+                    ? route.readerRoute
+                    : { ...route.readerRoute, state: "unread" },
+                "replace",
+            );
+        }
+        return true;
+    }
 
     const copyArticleUrl = useCallback(
         async (article: Article | null) => {
@@ -478,7 +480,6 @@ export function useArticleActions({
         keyboardFocus,
         clearKeyboardFocus,
         moveArticle,
-        skipGroup,
         copyArticleUrl,
         openArticleSource,
         markPassedArticlesRead: markArticlesRead,

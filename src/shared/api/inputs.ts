@@ -147,6 +147,7 @@ const openList = articleList.extend({
 });
 const continuation = z.strictObject({
     cursor: z.string(),
+    through: z.literal("story").exactOptional(),
 });
 export const inputs = {
     url: z.object({ url: httpUrl }).strict(),

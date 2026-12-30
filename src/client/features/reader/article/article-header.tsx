@@ -11,10 +11,12 @@ import { HiddenRules } from "./hidden-rules";
 export function ArticleHeader({
     article,
     id,
+    groupPositionId,
     onFeedAction,
 }: {
     article: Article;
     id: string;
+    groupPositionId?: string | undefined;
     onFeedAction: FeedActionHandler<number>;
 }) {
     const feedId = article.feedId;
@@ -56,9 +58,16 @@ export function ArticleHeader({
             className="article-header"
             dir="auto"
             tabIndex={article.title ? undefined : -1}
+            aria-describedby={
+                article.title
+                    ? undefined
+                    : groupPositionId
+                      ? `${id} ${groupPositionId}`
+                      : id
+            }
         >
             {article.title ? (
-                <h2 id={id} tabIndex={-1}>
+                <h2 id={id} tabIndex={-1} aria-describedby={groupPositionId}>
                     {article.url ? (
                         <a href={article.url} target="_blank" rel="noreferrer">
                             {article.title}

@@ -176,9 +176,14 @@ export function useAppShortcuts({
                 showToast(`Article text size set to ${next}px`);
             };
             const actions: Record<string, () => void> = {
-                j: event.shiftKey
-                    ? articleActions.skipGroup
-                    : () => void articleActions.moveArticle(1, true),
+                j: () => {
+                    if (!event.shiftKey || !event.repeat) {
+                        void articleActions.moveArticle(
+                            event.shiftKey ? "skip" : 1,
+                            true,
+                        );
+                    }
+                },
                 k: () => void articleActions.moveArticle(-1, true),
                 arrowright: () => void articleActions.moveArticle(1, true),
                 arrowleft: () => void articleActions.moveArticle(-1, true),

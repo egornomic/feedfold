@@ -447,6 +447,8 @@ export interface ArticlePage {
     anchorIndex: number | null;
     // Earlier members of a linked story that started before this page.
     storyStartCursor?: string;
+    // The last story crosses this page boundary.
+    continuesStory?: true;
     // The first page can distinguish removals from stories pushed past the loaded window.
     snapshotId?: string;
     removedIds?: number[];

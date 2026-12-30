@@ -278,7 +278,7 @@ describe("reader state", () => {
     expect(articles).toEqual([...current, delivered]);
   });
 
-  it("shows the writer and full post count only when the entire X group is available", () => {
+  it("shows the writer and full post count for X groups including image posts", () => {
     const first = {
       ...article,
       id: 1,
@@ -296,8 +296,8 @@ describe("reader state", () => {
       url: "https://x.com/writer/status/2",
     };
     const rows = [first, image];
-    expect(storyGroups(rows, true).size).toBe(0);
-    const group = storyGroups(rows, false).get(image.id);
+    expect(storyGroups([first]).size).toBe(0);
+    const group = storyGroups(rows).get(image.id);
     assert(group);
     expect(group.source).toBe("@writer");
     expect(storyLabel(group)).toBe("2 posts");
@@ -317,7 +317,7 @@ describe("reader state", () => {
       null,
       (row) => row,
     );
-    const group = storyGroups(articles, false).get(second.id);
+    const group = storyGroups(articles).get(second.id);
     expect(group?.articles).toMatchObject([
       { id: 1, isRead: true },
       { id: 2, title: "Corrected headline", isRead: false },

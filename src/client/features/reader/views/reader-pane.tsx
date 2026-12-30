@@ -28,7 +28,7 @@ type ReaderProps = ArticleNavigation &
     > &
     Pick<
         ComponentProps<typeof ArticleGroup>,
-        "onOpen" | "onSkipGroup" | "singleKeyShortcuts"
+        "onOpen" | "onAdvance" | "hasNext" | "singleKeyShortcuts"
     > & {
         view: ArticleView;
         previousArticle: Article | undefined;
@@ -50,14 +50,14 @@ export function ReaderPane(props: ReaderProps) {
         onToggleFullContent,
     } = props;
     const { article, contentLoaded, contentError } = view;
-    // Wait briefly for text before showing a skeleton. Prepared players
-    // are usable immediately, even while their descriptions load.
+    // A group or a prepared player is usable while the body loads. Show
+    // the next group's titles as soon as its skip action becomes available.
     const waiting = !contentLoaded && !contentError;
     const loading = useDelayedPending(waiting, article.id);
     const transition = useArticleTransition(
         view,
         props,
-        waiting && !loading && !article.media,
+        waiting && !loading && !article.media && !view.story,
     );
     const { activeView: active, stage, slides } = transition;
     const pull =

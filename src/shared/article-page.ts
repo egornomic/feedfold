@@ -50,8 +50,10 @@ function readPage<T extends PageEntry>(
     start: number,
     query: ArticleQuery,
     select: Select<T>,
+    throughStory: boolean,
 ) {
     const limit = articlePageSize(query);
+    const story = throughStory && storyIds?.[start];
     const entries: T[] = [];
     let end = start;
     while (end < ids.length) {
@@ -62,6 +64,9 @@ function readPage<T extends PageEntry>(
             select(query, batch).map((entry) => [entry.id, entry]),
         );
         for (const id of batch) {
+            if (story && storyIds?.[end] !== story) {
+                return { entries, end };
+            }
             // Advance past articles that no longer match without counting them.
             end++;
             const entry = matches.get(id);
@@ -190,7 +195,13 @@ export class ArticleSnapshots {
                 ? this.resume(userId, request)
                 : this.open(request, order, select);
         const positions = { ids, storyIds };
-        const { entries, end } = readPage(positions, start, query, select);
+        const { entries, end } = readPage(
+            positions,
+            start,
+            query,
+            select,
+            "cursor" in request && request.through === "story",
+        );
         const { anchorId, ...filters } = query;
         const reference =
             key ??
@@ -200,6 +211,7 @@ export class ArticleSnapshots {
         const storyId = anchorIndex !== null && storyIds?.[start + anchorIndex];
         const lead = storyId ? ids.indexOf(storyId) : -1;
         const more = end < ids.length;
+        const last = entries.at(-1)?.storyId;
         // A Balanced delivery can push stories from the middle of the loaded
         // list onto a later page. Only the complete orders tell us what left.
         let removedIds: number[] | undefined;
@@ -213,6 +225,9 @@ export class ArticleSnapshots {
             query,
             entries,
             nextCursor: more ? cursor(end) : null,
+            ...(more &&
+                last &&
+                last === storyIds?.[end] && { continuesStory: true as const }),
             ...(lead >= 0 &&
                 lead < start && { storyStartCursor: cursor(lead) }),
             anchorIndex,

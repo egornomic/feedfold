@@ -39,3 +39,24 @@ export function seedReaderBacklog(
   database.feeds.updateFeed(1, feed.id, { paused: true });
   return { feed, articles, sourceId, refresh };
 }
+
+export function seedCommitGroups(database: AppDatabase, sizes: number[]) {
+  const projects = sizes.flatMap((count, index) => Array<string>(count).fill(`project-${index}`));
+  const { feed, articles, sourceId, refresh } = seedReaderBacklog(
+    database,
+    "Changes",
+    projects.length,
+  );
+  database.feeds.completeSourceRefresh(sourceId, {
+    ...refresh,
+    parsed: {
+      title: feed.title,
+      siteUrl: null,
+      articles: articles.map((article, index) => ({
+        ...article,
+        url: `https://github.com/example/${projects[index]}/commit/${index}`,
+      })),
+    },
+  });
+  return feed;
+}

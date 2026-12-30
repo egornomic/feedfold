@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { seedCommitGroups, seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
   bottom,
   browser,
@@ -601,6 +601,34 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("finishes a split group without loading unrelated stories and skips once per keypress", async () => {
+    const feed = seedCommitGroups(database, [101, 2, 2]);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${feed.id}/unread`);
+      await page.getByRole("heading", { name: /101 commits/ }).waitFor();
+      expect(await page.locator(".virtual-article-row").first().getAttribute("aria-setsize")).toBe(
+        "101",
+      );
+      await page.keyboard.press("j");
+      await page.getByRole("button", { name: "Skip 100 commits" }).waitFor();
+      await page.keyboard.down("Shift");
+      await page.keyboard.down("j");
+      const current = page.getByRole("heading", { name: /Changes 0101/ });
+      await expect
+        .poll(() => current.evaluate((heading) => document.activeElement === heading))
+        .toBe(true);
+      await page.keyboard.down("j");
+      await page.keyboard.up("j");
+      await page.keyboard.up("Shift");
+      await page.keyboard.press("k");
+      await page.getByRole("heading", { name: /Changes 0100/ }).waitFor();
+      await expect.poll(() => database.feeds.getFeed(1, feed.id)?.unreadCount).toBe(3);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("marks only the rest of the group as read when skipping and still allows going back", async () => {
     const sample = seedReaderBacklog(database, "Project updates", 9);
     const titles = [
@@ -769,8 +797,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await bottom(page);
         const markGroup = page.getByRole("button", { name: "Mark group as read" });
         await page.getByRole("heading", { name: /6 commits/ }).waitFor();
-        await markGroup.click();
+        await markGroup.press("Enter");
         await expect.poll(remaining).toBe(99);
+        expect(
+          await page
+            .getByRole("button", { name: "All read" })
+            .evaluate((button) => button === document.activeElement),
+        ).toBe(true);
         await page.getByRole("button", { name: `Mark ${name} 0104 as read` }).waitFor();
         await page
           .getByRole("button", { name: "Mark loaded articles as read", exact: true })

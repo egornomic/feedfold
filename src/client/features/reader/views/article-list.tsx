@@ -210,8 +210,8 @@ function StoryHeading({
                 aria-label={action}
                 title={action}
                 aria-describedby={`story-title-${story.articles[0]?.id}`}
-                disabled={read}
-                onClick={() => onMarkRead(story.articles)}
+                aria-disabled={read}
+                onClick={read ? undefined : () => onMarkRead(story.articles)}
             >
                 <CheckCheck aria-hidden="true" size={16} />
                 <span>{action}</span>
@@ -479,13 +479,10 @@ export function ArticleList({
                                 first={index === 0}
                             />
                         )}
-                        <span
-                            className="article-list-copy"
-                            dir={story?.source ? undefined : "auto"}
-                        >
+                        <span className="article-list-copy">
                             <span
                                 className="article-list-title"
-                                dir={story?.source ? "auto" : undefined}
+                                dir="auto"
                                 id={
                                     startsStory
                                         ? `story-title-${article.id}`

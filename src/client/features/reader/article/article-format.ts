@@ -61,7 +61,7 @@ function storyKind(rows: Article[]): StoryGroup["kind"] {
 
 // Only adjacent articles share a heading. New deliveries are appended after
 // the current reading sequence, even if they cover an earlier story.
-export function storyGroups(articles: Article[], hasMore: boolean) {
+export function storyGroups(articles: Article[]) {
     const groups = new Map<number, StoryGroup>();
     for (const [index, first] of articles.entries()) {
         const { storyId } = first;
@@ -72,7 +72,7 @@ export function storyGroups(articles: Article[], hasMore: boolean) {
         while (articles[end]?.storyId === storyId) {
             end++;
         }
-        if (end === index + 1 || (hasMore && end === articles.length)) {
+        if (end === index + 1) {
             continue;
         }
         const rows = articles.slice(index, end);

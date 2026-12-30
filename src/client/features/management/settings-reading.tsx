@@ -26,9 +26,10 @@ export function ReadingSettingsSection({
                         <strong>Ordering</strong>
                         <p>
                             Chronological sorts articles by date within each
-                            folder. Balanced gives each feed a turn and groups
-                            related unread articles. Magazine prioritizes fresh
-                            stories. Grouped previews two stories per feed.
+                            folder. Balanced mixes feeds and groups related
+                            articles in Unread. In Magazine, it also considers
+                            freshness and what you’ve read. In Grouped, it
+                            previews up to two stories per feed.
                         </p>
                     </label>
                     <DropdownSelect
@@ -48,7 +49,8 @@ export function ReadingSettingsSection({
                         <strong>Direction</strong>
                         <p>
                             Choose whether newer or older articles appear first
-                            within each feed.
+                            within each feed. X posts in a group always appear
+                            oldest first.
                         </p>
                     </label>
                     <DropdownSelect

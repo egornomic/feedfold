@@ -173,10 +173,7 @@ export function useArticleQueue({
             !changingCounters,
     });
 
-    const stories = useMemo(
-        () => storyGroups(articles, pages.hasNextPage),
-        [articles, pages.hasNextPage],
-    );
+    const stories = useMemo(() => storyGroups(articles), [articles]);
     const activeArticleIndex = useMemo(
         () => articles.findIndex(({ id }) => id === route.routedArticleId),
         [articles, route.routedArticleId],
@@ -375,22 +372,7 @@ export function useArticleQueue({
         showToast,
     ]);
 
-    const lastPage = pages.data?.pages.at(-1);
-    const nextCursor = lastPage?.nextCursor ?? null;
-    // Load through the end of a story before offering group actions.
-    const { fetchNextPage } = pages;
-    const continueStory =
-        pages.isEnabled &&
-        !pages.isFetching &&
-        !pages.isError &&
-        nextCursor &&
-        lastPage?.articles.at(-1)?.storyId;
-    useEffect(() => {
-        if (continueStory) {
-            void fetchNextPage({ cancelRefetch: false });
-        }
-    }, [continueStory, fetchNextPage]);
-
+    const nextCursor = pages.data?.pages.at(-1)?.nextCursor ?? null;
     async function loadMoreArticles() {
         const options = { cancelRefetch: false };
         try {

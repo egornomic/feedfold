@@ -372,7 +372,12 @@ export function ReaderWorkspace({
                                     bootstrap.settings.singleKeyShortcuts
                                 }
                                 onOpen={articleActions.openArticle}
-                                onSkipGroup={articleActions.skipGroup}
+                                hasNext={
+                                    queue.activeArticleIndex + 1 <
+                                        queue.articles.length ||
+                                    !!queue.nextCursor
+                                }
+                                onAdvance={articleActions.moveArticle}
                                 onPrevious={() =>
                                     articleActions.moveArticle(-1)
                                 }
