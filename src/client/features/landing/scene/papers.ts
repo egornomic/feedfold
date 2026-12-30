@@ -6,13 +6,7 @@ import {
     type Point,
     randomStream,
 } from "./drawing";
-import {
-    type GlyphAtlas,
-    type Headline,
-    padding,
-    stamp,
-    typeset,
-} from "./glyphs";
+import { type Headline, padding, stamp, typeface, typeset } from "./glyphs";
 import { interruptions } from "./interruptions";
 import { Newsprint } from "./newsprint";
 
@@ -219,10 +213,7 @@ export class Papers {
     private nextLetter = 0;
     private previous = -Infinity;
 
-    constructor(
-        private readonly g: Geometry,
-        private readonly glyphs: GlyphAtlas,
-    ) {
+    constructor(private readonly g: Geometry) {
         const unit = Math.min(g.w * 0.26, Math.max(156, 205 * g.s));
         this.interval = Math.max(0.9, (1280 * g.s) / g.w);
         // Distant scraps cross the sky more slowly than the ones in front.
@@ -341,7 +332,7 @@ export class Papers {
         ) {
             let left = -width / 2;
             while (left < width / 2) {
-                const face = this.glyphs.face(rand() < 0.35, rand() < 0.82);
+                const face = typeface(rand() < 0.35, rand() < 0.82);
                 const headline = typeset(this.nextText(group), face, size);
                 const origin = left + headline.length / 2;
                 for (const piece of headline.line) {

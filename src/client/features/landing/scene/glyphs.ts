@@ -53,18 +53,17 @@ function cast(bold: boolean, serif: boolean) {
     return face;
 }
 
-export class GlyphAtlas {
-    private readonly roman = cast(false, true);
-    private readonly bold = cast(true, true);
-    private readonly sans = cast(false, false);
-    private readonly heavy = cast(true, false);
+// Prepare the type when the cover loads, before React lays out the page.
+const roman = cast(false, true);
+const boldRoman = cast(true, true);
+const sans = cast(false, false);
+const boldSans = cast(true, false);
 
-    face(bold: boolean, serif: boolean) {
-        if (bold) {
-            return serif ? this.bold : this.heavy;
-        }
-        return serif ? this.roman : this.sans;
+export function typeface(bold: boolean, serif: boolean) {
+    if (serif) {
+        return bold ? boldRoman : roman;
     }
+    return bold ? boldSans : sans;
 }
 
 // Project the ink box onto the normal to the cloth. A narrow "i" and

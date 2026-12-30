@@ -12,11 +12,11 @@ import {
 } from "./drawing";
 import {
     type Glyph,
-    type GlyphAtlas,
     type Headline,
     inkDepth,
     padding,
     stamp,
+    typeface,
     typeset,
 } from "./glyphs";
 import { interruptions } from "./interruptions";
@@ -167,9 +167,8 @@ export class Rain {
         private readonly sky: Poster,
         water: Water,
         unread: readonly number[],
-        private readonly glyphs: GlyphAtlas,
     ) {
-        this.papers = new Papers(g, glyphs);
+        this.papers = new Papers(g);
         this.letters = new Letters(g, water);
         this.unread = unread;
         const { w, x, R, s, portrait } = g;
@@ -197,7 +196,7 @@ export class Rain {
                 edge,
                 background,
                 size,
-                face: glyphs.face(bold, i % 2 === 0),
+                face: typeface(bold, i % 2 === 0),
                 speed: (33 + this.random() * 29) * s,
                 opacity: 0.66 + this.random() * 0.32,
                 fall: 0,
@@ -248,9 +247,9 @@ export class Rain {
             const px = ((i * 0.618 + this.random() / count) % 1) * w;
             const end = Math.abs(px - x) < R ? g.heightAt(px) : g.floor;
             const depth = this.random();
-            const glyph = glyphs
-                .face(false, true)
-                .get(chars.charAt(Math.floor(this.random() * chars.length)));
+            const glyph = typeface(false, true).get(
+                chars.charAt(Math.floor(this.random() * chars.length)),
+            );
             if (!glyph) {
                 continue;
             }
@@ -351,7 +350,7 @@ export class Rain {
     }
 
     note(x: number, y: number) {
-        const glyph = this.glyphs.face(true, true).get("♪");
+        const glyph = typeface(true, true).get("♪");
         if (glyph) {
             this.letters.release({
                 glyph,

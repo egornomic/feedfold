@@ -17,7 +17,6 @@ import {
     tau,
 } from "./drawing";
 import { listenToGestures } from "./gestures";
-import { GlyphAtlas } from "./glyphs";
 import { annotations } from "./notes";
 import { Poster, PosterImage } from "./poster";
 import { Rain, type Strip } from "./rain";
@@ -70,7 +69,6 @@ export function mountScene(
         still();
     }, actions.uncover);
     const audio = new SceneAudio(actions.mute);
-    const glyphs = new GlyphAtlas();
     const printing = matchMedia("print");
     const fields = Object.keys(initial) as (keyof SceneState)[];
     let state = initial;
@@ -142,7 +140,7 @@ export function mountScene(
         }
         umbrella = new Umbrella(g);
         water = new Water(g, poster, reader);
-        rain = new Rain(g, c, poster, water, state.progress.unread, glyphs);
+        rain = new Rain(g, c, poster, water, state.progress.unread);
         birds = new Birds(g);
         change = null;
         ribbon.hidden = true;
@@ -321,7 +319,7 @@ export function mountScene(
     }
 
     resize();
-    draw();
+    still();
     for (const area of [copy, element(".landing-footer")]) {
         area.addEventListener(
             "pointerdown",
