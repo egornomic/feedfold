@@ -7,7 +7,7 @@ import type {
 } from "../shared/types.js";
 import { xFeedUrl } from "../shared/x.js";
 import { ApplicationApiError } from "./errors.js";
-import type { ParsedFeed } from "./features/shared.js";
+import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
 import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { parseAndNormalizeFeed } from "./feed-parser.js";
 import { PublicNetworkError } from "./public-network.js";
@@ -47,22 +47,56 @@ export class FeedDiscoveryError extends Error {
     }
 }
 
+function previewEntries(articles: ParsedArticle[]) {
+    const samples = [];
+    // The timeline is newest first. Show one opening post per thread,
+    // ordered by its latest update, even if a mirror omitted the root.
+    const groups = Map.groupBy(articles, (post, i) => post.xThreadId ?? i);
+    for (const posts of groups.values()) {
+        const opening = posts.at(-1);
+        if (!opening) {
+            continue;
+        }
+        const { title, url, author, summary, imageUrl, xPostKind } = opening;
+        samples.push({
+            title,
+            url,
+            author,
+            publishedAt: posts[0]?.publishedAt ?? opening.publishedAt,
+            summary,
+            imageUrl,
+            ...(xPostKind && { xPostKind }),
+            ...(posts.length > 1 && { xThreadSize: posts.length }),
+        });
+        if (samples.length === FEED_PREVIEW_ARTICLE_LIMIT) {
+            break;
+        }
+    }
+    return { totalArticles: articles.length, articles: samples };
+}
+
 function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
+    const { title, siteUrl, articles } = parsed;
+    if (!xFeedUrl(feedUrl)) {
+        return { feedUrl, title, siteUrl, ...previewEntries(articles) };
+    }
+
+    // Send at most one preview page per choice. Toggling a category should
+    // never require another trip to the mirrors.
+    const kinds = Object.groupBy(articles, ({ xPostKind }) =>
+        xPostKind === "reply" || xPostKind === "repost"
+            ? xPostKind
+            : "original",
+    );
     return {
         feedUrl,
-        title: parsed.title,
-        siteUrl: parsed.siteUrl,
-        totalArticles: parsed.articles.length,
-        articles: parsed.articles
-            .slice(0, FEED_PREVIEW_ARTICLE_LIMIT)
-            .map((article) => ({
-                title: article.title,
-                url: article.url,
-                author: article.author,
-                publishedAt: article.publishedAt,
-                summary: article.summary,
-                imageUrl: article.imageUrl,
-            })),
+        title,
+        siteUrl,
+        ...previewEntries(kinds.original ?? []),
+        xExtras: {
+            replies: previewEntries(kinds.reply ?? []),
+            retweets: previewEntries(kinds.repost ?? []),
+        },
     };
 }
 
@@ -166,17 +200,21 @@ export async function discoverFeed(
     timeoutMs = 15_000,
     fetcher: typeof fetchFeed = fetchFeed,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
+    xPreview?: (
+        feedUrl: string,
+        load: () => Promise<ParsedFeed>,
+    ) => Promise<ParsedFeed>,
 ): Promise<FeedDiscoveryResult> {
     const input = new URL(inputUrl).toString();
     const xUrl = xFeedUrl(input, nitterBaseUrls());
     if (xUrl) {
         try {
+            const load = () =>
+                fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound);
+            const parsed = await (xPreview ? xPreview(xUrl, load) : load());
             return {
                 kind: "published",
-                preview: preview(
-                    await fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound),
-                    xUrl,
-                ),
+                preview: preview(parsed, xUrl),
             };
         } catch (error) {
             if (error instanceof XFeedError) {

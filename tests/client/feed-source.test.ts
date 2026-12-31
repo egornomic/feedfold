@@ -40,6 +40,8 @@ describe("add feed source input", () => {
     ["telegram", "t.me/s/example/?before=123", "example"],
     ["x", "https://x.com/banteg?s=21", "@banteg"],
     ["x", "x.com/banteg/", "banteg"],
+    ["x", "https://twitter.com/banteg/with_replies", "@banteg"],
+    ["x", "x.com/banteg/with_replies/rss", "banteg"],
   ] as const)("resolves %s links like handles: %s", (source, link, handle) => {
     expect(feedSourceUrl(source, link)).toBe(feedSourceUrl(source, handle));
   });

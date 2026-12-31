@@ -1,10 +1,26 @@
 const X_HOST = "x.com";
+const X_HOSTS = new Set([
+    X_HOST,
+    "www.x.com",
+    "twitter.com",
+    "www.twitter.com",
+]);
 const X_USERNAME = /^[a-zA-Z0-9_]{1,15}$/;
-const X_TIMELINE_TABS = new Set(["media", "search", "with_replies"]);
+const X_TIMELINE_TABS = new Set(["media", "search"]);
 const STATUS_ID = /^\d{1,30}$/;
 const ANCHOR = /<a\b[^>]*\bhref=(['"])(.*?)\1[^>]*>[\s\S]*?<\/a>/gi;
 
 export type XPostKind = "post" | "self-reply" | "reply" | "repost";
+
+export interface XPostOptions {
+    includeReplies: boolean;
+    includeRetweets: boolean;
+}
+
+export const DEFAULT_X_POSTS: XPostOptions = {
+    includeReplies: false,
+    includeRetweets: false,
+};
 
 export function xFeedUrl(
     value: string,
@@ -22,7 +38,7 @@ export function xFeedUrl(
         return null;
     }
     if (
-        url.host !== X_HOST &&
+        !X_HOSTS.has(url.host) &&
         !instanceUrls.some((base) => new URL(base).host === url.host)
     ) {
         return null;
@@ -35,6 +51,11 @@ export function xFeedUrl(
     if (parts.length > 1 && parts.at(-1) === "rss") {
         parts.pop();
     }
+    // Both profile tabs are inputs to one timeline. Each subscription
+    // chooses which posts to keep, independently of the pasted link.
+    if (parts[1] === "with_replies" && parts.length === 2) {
+        parts.pop();
+    }
     if (
         parts.length !== 1 &&
         !(parts.length === 2 && X_TIMELINE_TABS.has(parts[1] ?? ""))
@@ -45,6 +66,9 @@ export function xFeedUrl(
     url.host = X_HOST;
     url.port = "";
     url.pathname = `/${parts.join("/")}/rss`;
+    if (parts.length === 1) {
+        url.search = "";
+    }
     url.hash = "";
     return url.toString();
 }

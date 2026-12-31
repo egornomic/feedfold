@@ -2118,6 +2118,11 @@ const migrations: Migration[] = [
     {
         sql: "ALTER TABLE settings ADD COLUMN group_related_articles INTEGER NOT NULL DEFAULT 1;",
     },
+    {
+        sql: `ALTER TABLE feeds ADD COLUMN x_replies INTEGER NOT NULL DEFAULT 0;
+              ALTER TABLE feeds ADD COLUMN x_retweets INTEGER NOT NULL DEFAULT 0;
+              ALTER TABLE articles ADD COLUMN x_thread_id TEXT;`,
+    },
 ];
 
 export function migrateDatabase(

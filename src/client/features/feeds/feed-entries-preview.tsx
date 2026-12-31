@@ -36,19 +36,24 @@ export function FeedPreviewSkeleton({ web }: { web: boolean }) {
 export function FeedEntriesPreview({
     articles,
     totalEntries,
-    emptyMessage = "This feed has no entries to preview.",
+    xPosts = false,
+    emptyMessage = xPosts
+        ? "No recent posts match these choices."
+        : "This feed has no entries to preview.",
 }: {
     articles: FeedPreviewArticle[];
     totalEntries: number;
+    xPosts?: boolean;
     emptyMessage?: string;
 }) {
     return (
         <>
             <div className="feed-preview-list-heading">
-                <h4>Recent entries</h4>
-                <span>
-                    {totalEntries} {totalEntries === 1 ? "entry" : "entries"} in
-                    this feed
+                <h4>{xPosts ? "Recent posts" : "Recent entries"}</h4>
+                <span aria-live="polite">
+                    {xPosts
+                        ? `${totalEntries} matching ${totalEntries === 1 ? "post" : "posts"}`
+                        : `${totalEntries} ${totalEntries === 1 ? "entry" : "entries"} in this feed`}
                 </span>
             </div>
             {articles.length > 0 ? (
@@ -57,8 +62,17 @@ export function FeedEntriesPreview({
                         const title =
                             article.title ||
                             article.summary ||
-                            "Untitled entry";
+                            (xPosts && article.imageUrl
+                                ? "Image post"
+                                : "Untitled entry");
                         const summary = article.summary.trim();
+                        const label = article.xThreadSize
+                            ? `${article.xThreadSize} posts`
+                            : article.xPostKind === "reply"
+                              ? "Reply"
+                              : article.xPostKind === "repost"
+                                ? "Retweet"
+                                : null;
 
                         return (
                             <li
@@ -108,8 +122,18 @@ export function FeedEntriesPreview({
                                             </span>
                                         </strong>
                                     )}
-                                    {article.author || article.publishedAt ? (
+                                    {label ||
+                                    article.author ||
+                                    article.publishedAt ? (
                                         <div className="feed-preview-article-meta">
+                                            {label && (
+                                                <span>
+                                                    {label}
+                                                    {(article.author ||
+                                                        article.publishedAt) &&
+                                                        " ·"}
+                                                </span>
+                                            )}
                                             {article.author ? (
                                                 <bdi>{article.author}</bdi>
                                             ) : null}

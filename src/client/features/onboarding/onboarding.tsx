@@ -19,21 +19,22 @@ import type {
     Rule,
     SessionUser,
 } from "../../../shared/types.js";
+import { DEFAULT_X_POSTS, xFeedUrl } from "../../../shared/x.js";
 import { api, errorMessage } from "../../api/api.js";
 import { httpRequest } from "../../api/http-request.js";
 import { readerKeys, youtubeQuery } from "../../api/query.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
 import { feedHost } from "../feeds/feed-format.js";
-import { feedSourceUrl } from "../feeds/feed-source.js";
+import { feedSourceKey, feedSourceUrl } from "../feeds/feed-source.js";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
 import { folderPathLabel } from "../feeds/folder-hierarchy.js";
+import { XPostChoices } from "../feeds/x-post-choices.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { useReaderData } from "../reader/reader-data.js";
 import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
 import {
     HIDE_SHORTS_RULE,
-    onboardingFeedKey,
     onboardingSource,
     saveOnboardingSource,
 } from "./onboarding-state.js";
@@ -93,6 +94,7 @@ export default function Onboarding({
         x: "",
     });
     const [expanded, setExpanded] = useState(false);
+    const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
     const [notice, setNotice] = useState(() => {
         if (!youtubeResult) {
             return "";
@@ -109,6 +111,9 @@ export default function Onboarding({
     const inputRef = useRef<HTMLInputElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const address = addresses[source];
+    const addingX =
+        source === "x" ||
+        (source === "rss" && !!xFeedUrl(feedSourceUrl(source, address)));
     const { addressLabel, heading } = onboardingSources[source];
     const SourceIcon =
         ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === source)
@@ -118,10 +123,7 @@ export default function Onboarding({
     const feeds = bootstrap.data?.feeds ?? [];
     const folders = bootstrap.data?.folders ?? [];
     const subscriptions = useMemo(
-        () =>
-            new Map(
-                feeds.map((feed) => [onboardingFeedKey(feed.feedUrl), feed]),
-            ),
+        () => new Map(feeds.map((feed) => [feedSourceKey(feed.feedUrl), feed])),
         [feeds],
     );
     const youtube = useQuery({
@@ -192,17 +194,20 @@ export default function Onboarding({
         );
     }
 
-    function add({
+    async function add({
         title,
         feedUrl,
         siteUrl,
     }: Pick<Feed, "title" | "feedUrl" | "siteUrl">) {
-        return mutations.createFeed({
+        const feed = await mutations.createFeed({
             sourceKind: "published",
             title,
             feedUrl,
             siteUrl,
+            ...(addingX && xFeedUrl(feedUrl) && { xPosts }),
         });
+        setXPosts(DEFAULT_X_POSTS);
+        return feed;
     }
 
     async function addAddress() {
@@ -214,7 +219,7 @@ export default function Onboarding({
             );
         }
         const existing = subscriptions.get(
-            onboardingFeedKey(result.preview.feedUrl),
+            feedSourceKey(result.preview.feedUrl),
         );
         if (existing) {
             setNotice(`${existing.title} is already in your feeds.`);
@@ -226,7 +231,7 @@ export default function Onboarding({
     }
 
     function remove(feed: Feed, fromList = false) {
-        perform(onboardingFeedKey(feed.feedUrl), async () => {
+        perform(feedSourceKey(feed.feedUrl), async () => {
             await mutations.deleteFeed(feed.id);
             if (feeds.length === 1) {
                 setExpanded(false);
@@ -260,7 +265,7 @@ export default function Onboarding({
     }
 
     function renderSuggestion(item: Suggestion) {
-        const key = onboardingFeedKey(item.feedUrl);
+        const key = feedSourceKey(item.feedUrl);
         const feed = subscriptions.get(key);
         const working = busy === key;
         function toggle() {
@@ -466,6 +471,13 @@ export default function Onboarding({
                         ),
                     )}
                 </div>
+                {addingX && (
+                    <XPostChoices
+                        value={xPosts}
+                        disabled={disabled}
+                        onChange={setXPosts}
+                    />
+                )}
                 {failed.length > 0 && (
                     <details className="onboarding-failures">
                         <summary>

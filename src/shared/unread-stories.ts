@@ -21,6 +21,7 @@ export interface StoryHeadline {
     hasMedia: boolean | number;
     xPostKind?: XPostKind | null;
     xQuotedId?: string | null;
+    xThreadId?: string | null;
 }
 
 // Keep short names and version numbers. A description can be a sponsorship,
@@ -111,6 +112,7 @@ function xPostGroups(entries: QueueEntry[], headlines: Map<number, Headline>) {
                 Number(BigInt(a.id) - BigInt(b.id)),
         );
         const byPost = new Map<string, QueueEntry[]>();
+        const threads = new Map<string, QueueEntry[]>();
         let latest: QueueEntry[] = [];
         for (const { row, item, id } of timeline) {
             // Quotes identify an exact post. Self-replies identify only the
@@ -119,13 +121,18 @@ function xPostGroups(entries: QueueEntry[], headlines: Map<number, Headline>) {
                 ? byPost.get(item.xQuotedId)
                 : undefined;
             const last = latest.at(-1);
-            if (quoted && acceptsPost(quoted, row)) {
+            if (item.xThreadId) {
+                // A verified conversation can span days and unrelated posts.
+                latest = threads.get(item.xThreadId) ?? [];
+                threads.set(item.xThreadId, latest);
+            } else if (quoted && acceptsPost(quoted, row)) {
                 latest = quoted;
             } else if (
                 !acceptsPost(latest, row) ||
                 (last &&
-                    row.sortAt - last.sortAt > MINUTE &&
-                    item.xPostKind !== "self-reply")
+                    item.xPostKind !== "self-reply" &&
+                    (headlines.get(last.id)?.xThreadId ||
+                        row.sortAt - last.sortAt > MINUTE))
             ) {
                 latest = [];
             }

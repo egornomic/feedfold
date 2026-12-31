@@ -33,6 +33,7 @@ export interface ParsedArticle {
     media?: ArticleMedia | null;
     xPostKind?: XPostKind;
     xQuotedId?: string | null;
+    xThreadId?: string | null;
     feedContentHtml: string | null;
 }
 

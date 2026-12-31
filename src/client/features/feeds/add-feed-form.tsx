@@ -21,6 +21,10 @@ import {
     useState,
 } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
+import {
+    INITIAL_ARTICLE_LIMIT,
+    selectedPreview,
+} from "../../../shared/feed-preview";
 import type {
     Feed,
     FeedPreview,
@@ -28,6 +32,7 @@ import type {
     WebFeedAnalysis,
     WebPageFeedDiscovery,
 } from "../../../shared/types";
+import { DEFAULT_X_POSTS } from "../../../shared/x";
 import { api, errorMessage } from "../../api/api";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { DropdownSelect } from "../../ui/dropdown";
@@ -37,10 +42,11 @@ import {
     FeedPreviewSkeleton,
 } from "./feed-entries-preview";
 import { feedHost } from "./feed-format";
-import { feedSourceUrl } from "./feed-source";
+import { feedSourceKey, feedSourceUrl } from "./feed-source";
 import { ADD_FEED_SOURCE_OPTIONS } from "./feed-source-options";
 import { folderPathLabel } from "./folder-hierarchy";
 import { WebFeedSetup } from "./web-feed-setup";
+import { XPostChoices } from "./x-post-choices";
 import "./add-feed-form.css";
 
 const ADD_FEED_INPUTS: Record<
@@ -286,6 +292,7 @@ export function AddFeedForm({
         x: "",
     });
     const [title, setTitle] = useState("");
+    const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
     const [folderId, setFolderId] = useState<number | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -315,10 +322,15 @@ export function AddFeedForm({
               : stage.kind === "web-offer"
                 ? stage.webPage.pageUrl
                 : undefined;
+    const sourceKey = currentSourceUrl && feedSourceKey(currentSourceUrl);
     const existingFeed =
-        !saving && currentSourceUrl
-            ? feeds.find((feed) => feed.feedUrl === currentSourceUrl)
+        !saving && sourceKey
+            ? feeds.find((feed) => feedSourceKey(feed.feedUrl) === sourceKey)
             : undefined;
+    const preview =
+        stage.kind === "published-review"
+            ? selectedPreview(stage.preview, existingFeed?.xPosts ?? xPosts)
+            : null;
     const loading = stage.kind === "finding" || stage.kind === "analyzing";
 
     useLayoutEffect(() => {
@@ -354,6 +366,7 @@ export function AddFeedForm({
                         preview: result.preview,
                     });
                     setTitle(result.preview.title);
+                    setXPosts(DEFAULT_X_POSTS);
                 } else {
                     setStage({
                         kind: "web-offer",
@@ -407,6 +420,7 @@ export function AddFeedForm({
                       title: title.trim() || stage.preview.title,
                       feedUrl: stage.preview.feedUrl,
                       siteUrl: stage.preview.siteUrl,
+                      ...(stage.preview.xExtras && { xPosts }),
                       folderId,
                       sourceKind: "published" as const,
                   }
@@ -528,7 +542,7 @@ export function AddFeedForm({
                     </p>
                     <FeedPreviewSkeleton web={stage.kind === "analyzing"} />
                 </div>
-            ) : stage.kind === "published-review" ? (
+            ) : stage.kind === "published-review" && preview ? (
                 <form
                     className="add-feed-stage feed-confirmation-form"
                     onSubmit={(event) => void save(event)}
@@ -542,8 +556,9 @@ export function AddFeedForm({
                                 This feed is ready
                             </h2>
                             <p>
-                                Check the recent entries, then choose its name
-                                and folder.
+                                {stage.preview.xExtras
+                                    ? `Start with up to ${INITIAL_ARTICLE_LIMIT} matching posts, plus earlier posts in those threads.`
+                                    : "Check the recent entries, then choose its name and folder."}
                             </p>
                         </div>
                         <button
@@ -596,25 +611,37 @@ export function AddFeedForm({
                                             {feedHost(stage.preview.feedUrl)}
                                         </span>
                                     )}
-                                    <span aria-hidden="true">·</span>
-                                    <a
-                                        href={stage.preview.feedUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        Open feed source
-                                        <ExternalLink
-                                            aria-hidden="true"
-                                            size={12}
-                                        />
-                                    </a>
+                                    {!stage.preview.xExtras && (
+                                        <>
+                                            <span aria-hidden="true">·</span>
+                                            <a
+                                                href={stage.preview.feedUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                            >
+                                                Open feed source
+                                                <ExternalLink
+                                                    aria-hidden="true"
+                                                    size={12}
+                                                />
+                                            </a>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         </div>
 
+                        {stage.preview.xExtras && !existingFeed && (
+                            <XPostChoices
+                                value={xPosts}
+                                disabled={saving}
+                                onChange={setXPosts}
+                            />
+                        )}
                         <FeedEntriesPreview
-                            articles={stage.preview.articles}
-                            totalEntries={stage.preview.totalArticles}
+                            articles={preview.articles}
+                            totalEntries={preview.totalArticles}
+                            xPosts={!!stage.preview.xExtras}
                         />
 
                         <FeedConfirmationBar

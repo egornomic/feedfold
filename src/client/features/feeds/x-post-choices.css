@@ -1,0 +1,29 @@
+.x-post-choices {
+    min-width: 0;
+    margin: var(--space-16) 0 0;
+    padding: 0;
+    border: 0;
+    color: var(--text);
+    font-size: var(--type-supporting);
+}
+
+.x-post-choices legend {
+    margin-bottom: var(--space-4);
+    padding: 0;
+    color: var(--muted);
+}
+
+.x-post-choices button {
+    display: flex;
+    width: 100%;
+    min-height: var(--control-size-touch);
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-weight: var(--weight-medium);
+    text-align: start;
+}

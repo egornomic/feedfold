@@ -371,7 +371,7 @@ export default defineConfig(({ command, mode }) => ({
                         },
                         {
                             name: "reader-data",
-                            test: /features\/(reader\/reader-data|feeds\/(feed-favicon|feed-source-options|folder-hierarchy|feed-format))\./,
+                            test: /shared\/(telegram|x)\.ts$|features\/(reader\/reader-data|feeds\/(feed-favicon|feed-source-options|folder-hierarchy|feed-format))\./,
                         },
                         {
                             name: "swipe",

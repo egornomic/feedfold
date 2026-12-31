@@ -29,6 +29,7 @@ import type {
     Folder as FolderType,
     WebFeedAnalysis,
 } from "../../../shared/types";
+import type { XPostOptions } from "../../../shared/x";
 import { api, errorMessage } from "../../api/api";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
@@ -38,6 +39,7 @@ import { FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import type { ManagementRequest } from "../feeds/feed-management";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
+import { XPostChoices } from "../feeds/x-post-choices";
 import { inheritedOrderOptions } from "../reader/ordering-options";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { UnreadIndicator } from "../reader/unread-indicator";
@@ -117,7 +119,7 @@ function FeedSettingsPanel({
     });
     const details = detailsQuery.data ?? feed;
     const loading = detailsQuery.isPending;
-    const [busy, setBusy] = useState<"pause" | "refresh" | "order" | null>(
+    const [busy, setBusy] = useState<"pause" | "refresh" | "settings" | null>(
         null,
     );
     const [actionError, setError] = useState<string | null>(null);
@@ -126,19 +128,24 @@ function FeedSettingsPanel({
         (detailsQuery.error ? errorMessage(detailsQuery.error) : null);
 
     const updateFeed = async (
-        input: { paused: boolean } | { sortDirection: Feed["sortDirection"] },
+        input:
+            | { paused: boolean }
+            | { sortDirection: Feed["sortDirection"] }
+            | { xPosts: XPostOptions },
     ) => {
-        setBusy("paused" in input ? "pause" : "order");
+        setBusy("paused" in input ? "pause" : "settings");
         setError(null);
         try {
             const updated = await mutations.updateFeed(details.id, input);
             client.setQueryData(["reader", "feed", feed.id], updated);
             showToast(
-                "sortDirection" in input
-                    ? "Direction saved"
-                    : updated.paused
-                      ? `Paused ${updated.title}`
-                      : `Resumed ${updated.title}`,
+                "xPosts" in input
+                    ? "Post preferences saved"
+                    : "sortDirection" in input
+                      ? "Direction saved"
+                      : updated.paused
+                        ? `Paused ${updated.title}`
+                        : `Resumed ${updated.title}`,
             );
         } catch (caught) {
             setError(errorMessage(caught));
@@ -200,6 +207,14 @@ function FeedSettingsPanel({
                     />
                 </div>
 
+                {details.xPosts && (
+                    <XPostChoices
+                        editing
+                        value={details.xPosts}
+                        disabled={busy !== null || loading}
+                        onChange={(xPosts) => void updateFeed({ xPosts })}
+                    />
+                )}
                 <dl className="feed-settings-list">
                     <div>
                         <dt>Direction</dt>
@@ -251,23 +266,28 @@ function FeedSettingsPanel({
                             )}
                         </dd>
                     </div>
-                    <div>
-                        <dt>
-                            {details.sourceKind === "web"
-                                ? "Page URL"
-                                : "Feed URL"}
-                        </dt>
-                        <dd>
-                            <a
-                                href={details.feedUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                            >
-                                {details.feedUrl}
-                                <ExternalLink aria-hidden="true" size={14} />
-                            </a>
-                        </dd>
-                    </div>
+                    {!details.xPosts && (
+                        <div>
+                            <dt>
+                                {details.sourceKind === "web"
+                                    ? "Page URL"
+                                    : "Feed URL"}
+                            </dt>
+                            <dd>
+                                <a
+                                    href={details.feedUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    {details.feedUrl}
+                                    <ExternalLink
+                                        aria-hidden="true"
+                                        size={14}
+                                    />
+                                </a>
+                            </dd>
+                        </div>
+                    )}
                     <div>
                         <dt>Subscribed</dt>
                         <dd>{formatDate(details.createdAt)}</dd>

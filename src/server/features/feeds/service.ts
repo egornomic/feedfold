@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
-import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
+import type {
+    FeedUpdateInput,
+    PublishedFeedInput,
+} from "../../../shared/api/inputs.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { InvalidRequestError, OperationForbiddenError } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
@@ -18,6 +21,10 @@ import type { FeedRepository } from "./repository.js";
 
 export class FeedService {
     private readonly ingestion: FeedIngestionService;
+    private readonly xPreviews = new Map<
+        number,
+        { feedUrl: string; parsed: ParsedFeed; expiresAt: number }
+    >();
     readonly polling: FeedPollingPolicy;
 
     constructor(
@@ -88,21 +95,50 @@ export class FeedService {
         return this.quotas.runOutbound(task);
     }
 
-    createFeed(
+    // Two consecutive requests for the same X profile can return different
+    // timelines. Keep the last preview per reader briefly for the first import.
+    async previewXFeed(
         userId: number,
-        input: {
-            feedUrl: string;
-            title?: string;
-            siteUrl?: string | null;
-            folderId?: number | null;
-            paused?: boolean;
-        },
-    ): Feed {
+        feedUrl: string,
+        load: () => Promise<ParsedFeed>,
+    ) {
+        const shared = this.repository.publishedSnapshot(feedUrl);
+        if (shared) {
+            return shared;
+        }
+        const parsed = await load();
+        const oldest = this.xPreviews.keys().next().value;
+        if (oldest !== undefined && this.xPreviews.size >= 8) {
+            this.xPreviews.delete(oldest);
+        }
+        this.xPreviews.set(userId, {
+            feedUrl,
+            parsed,
+            expiresAt: Date.now() + 2 * 60_000,
+        });
+        return parsed;
+    }
+
+    createFeed(userId: number, input: PublishedFeedInput): Feed {
         return this.sqlite.transaction(() => {
             this.assertCanCreateFeed(userId);
             const { id, sourceId } = this.repository.createFeed(userId, input);
             if (!input.paused) {
-                this.ingestion.deliverSnapshot(userId, id, sourceId);
+                const preview = this.xPreviews.get(userId);
+                if (
+                    preview?.feedUrl === input.feedUrl &&
+                    preview.expiresAt > Date.now() &&
+                    !this.repository.hasSnapshot(sourceId)
+                ) {
+                    this.ingestion.completeRefresh(sourceId, {
+                        parsed: preview.parsed,
+                        httpStatus: 200,
+                        etag: null,
+                    });
+                } else {
+                    this.ingestion.deliverSnapshot(userId, id, sourceId);
+                }
+                this.xPreviews.delete(userId);
             }
             const feed = this.repository.getFeed(userId, id);
             assert(feed, "The new feed is missing");
