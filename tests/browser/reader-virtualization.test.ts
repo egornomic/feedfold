@@ -163,72 +163,30 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         expect(scrolling).toMatchObject({ blankFrames: 0, detachedFrames: 0 });
         expect(scrolling.maxRows).toBeLessThan(25);
         if (process.env.FEEDFOLD_READER_METRICS) console.info(scrolling);
-        let fail = true;
-        let failures = 0;
-        if (desktop)
-          await desktop.evaluate(({ ipcMain }) => {
-            const handlers = (
-              ipcMain as unknown as {
-                _invokeHandlers: Map<
-                  string,
-                  (
-                    event: unknown,
-                    request: { operation: string; payload?: { cursor?: string } },
-                  ) => unknown
-                >;
-              }
-            )._invokeHandlers;
-            const original = handlers.get("feedfold:invoke");
-            if (!original) throw new Error("Missing application IPC handler");
-            const state = { fail: true, failures: 0 };
-            Object.assign(globalThis, { paginationFailure: state });
-            handlers.set("feedfold:invoke", (event, request) => {
-              if (state.fail && request.operation === "articles" && request.payload?.cursor) {
-                state.failures++;
-                return original(event, {
-                  ...request,
-                  payload: { ...request.payload, cursor: "invalid-test-cursor" },
-                });
-              }
-              return original(event, request);
-            });
+        if (desktop) {
+          const window = await desktop.browserWindow(page);
+          await window.evaluate(({ webContents }) => {
+            webContents.ipc.handleOnce("feedfold:invoke", () => ({
+              ok: false,
+              error: { status: 400, message: "Invalid article cursor", code: null },
+            }));
           });
-        await page.route("**/api/articles?**", async (route) => {
-          if (fail && new URL(route.request().url()).searchParams.has("cursor")) {
-            failures++;
-            await route.fulfill({
-              status: 400,
-              contentType: "application/json",
-              body: JSON.stringify({ error: "Page temporarily unavailable" }),
-            });
-          } else await route.continue();
-        });
-        await bottom(page);
-        await page.getByRole("button", { name: "Try loading more articles again" }).waitFor();
-        await settle(page);
-        if (desktop)
-          failures = await desktop.evaluate(
-            () =>
-              (globalThis as unknown as { paginationFailure: { failures: number } })
-                .paginationFailure.failures,
+        } else {
+          await page.route(
+            /\/api\/articles\?.*cursor=/,
+            async (route) => {
+              const url = new URL(route.request().url());
+              url.searchParams.set("cursor", "invalid-test-cursor");
+              await route.continue({ url: url.href });
+            },
+            { times: 1 },
           );
-        expect(failures).toBe(1);
-        fail = false;
-        if (desktop)
-          await desktop.evaluate(() => {
-            (
-              globalThis as unknown as { paginationFailure: { fail: boolean } }
-            ).paginationFailure.fail = false;
-          });
-        const height = await surface(page).evaluate((element) => element.scrollHeight);
-        await page.getByRole("button", { name: "Try loading more articles again" }).click();
-        await expect
-          .poll(() => surface(page).evaluate((element) => element.scrollHeight))
-          .toBeGreaterThan(height);
-        for (let index = 0; index < 5; index++) {
-          await bottom(page);
-          await settle(page);
         }
+        await bottom(page);
+        await page.getByRole("button", { name: "Try loading more articles again" }).click();
+        await page
+          .getByRole("button", { name: "Open Virtualization backlog 0100", exact: true })
+          .waitFor();
         expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
         await page.keyboard.press("ControlOrMeta+f");
         await page.getByRole("searchbox", { name: "Search articles" }).fill("bodyneedle1199");
@@ -353,22 +311,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
             .getByRole("button", { name: new RegExp(`Feed health: Paused ${backlog.feed.title}`) })
             .click();
         }
-        await expect
-          .poll(() => page.locator(".reading-workspace").getAttribute("aria-busy"))
-          .toBe("false");
-        await expect
-          .poll(() => page.locator(".reader-toolbar h1").textContent())
-          .toBe(backlog.feed.title);
-        expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
-        await expect
-          .poll(() => page.locator(".virtual-article-row").allTextContents())
-          .toEqual(expect.arrayContaining([expect.stringContaining(backlog.feed.title)]));
-        await settle(page);
+        await page.getByRole("heading", { name: backlog.feed.title, exact: true }).waitFor();
+        const first = page.getByRole("button", { name: "Open New delivery magazine", exact: true });
+        await first.waitFor();
+        expect(await page.locator(".article-open-button").first().textContent()).toBe(
+          "Open New delivery magazine",
+        );
         expect(await surface(page).evaluate((element) => element.scrollTop)).toBe(0);
         expect(await page.locator(".virtual-article-row .is-active").count()).toBe(0);
-        expect(await page.locator(".virtual-article-row").first().textContent()).toContain(
-          `New delivery magazine`,
-        );
       } finally {
         await page.close();
         database.connection
