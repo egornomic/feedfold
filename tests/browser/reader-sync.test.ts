@@ -899,21 +899,17 @@ describe("reader state across devices and tabs", () => {
 
   it("keeps the open story together when a new delivery replaces the grouped preview", async () => {
     const folder = database.folders.createFolder(1, { name: "Reports" });
-    const sample = seedReaderBacklog(database, "Updates", 3);
-    database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
     const titles = [
       "Tesla and SpaceX end merger talks",
       "Tesla, SpaceX call off merger talks",
       "Weekly roundup",
     ];
-    database.feeds.completeSourceRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: sample.articles.map((row, i) => ({ ...row, title: titles[i] ?? row.title })),
-      },
-    });
+    const sample = seedReaderBacklog(
+      database,
+      "Updates",
+      titles.map((title) => ({ title })),
+    );
+    database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
     const page = await open("grouped");
     try {
       const connected = page.waitForResponse(/\/api\/refresh\/events/);

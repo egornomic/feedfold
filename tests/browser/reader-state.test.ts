@@ -486,28 +486,23 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   });
 
   it("keeps every video's complete title in the queue and when jumping within a group", async () => {
-    const sample = seedReaderBacklog(database, "Squash", 3);
     const titles = ["Court 1", "Court 2", "Court 3"].map(
       (court) => `${court} | Open | Polish Squash Tour Open - Legionowo`,
     );
-    database.feeds.completeSourceRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: sample.articles.map((article, index) => ({
-          ...article,
-          title: titles[index] ?? article.title,
-          media: {
-            type: "video" as const,
-            provider: "youtube" as const,
-            embedUrl: `${origin}player`,
-            thumbnailUrl: `${origin}delayed-image.svg`,
-            viewCount: null,
-          },
-        })),
-      },
-    });
+    const sample = seedReaderBacklog(
+      database,
+      "Squash",
+      titles.map((title) => ({
+        title,
+        media: {
+          type: "video" as const,
+          provider: "youtube" as const,
+          embedUrl: `${origin}player`,
+          thumbnailUrl: `${origin}delayed-image.svg`,
+          viewCount: null,
+        },
+      })),
+    );
     const page = await open("magazine");
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
@@ -547,26 +542,17 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
 
   it("previews a long X thread across pages and skips beyond the visible posts", async () => {
     const posts = Array.from({ length: 117 }, (_, i) => `Update ${i + 1}`);
-    const sample = seedReaderBacklog(database, "Thread", posts.length + 1);
-    database.feeds.completeSourceRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: sample.articles.map((article, i) => {
-          const number = posts.length - i;
-          return number
-            ? {
-                ...article,
-                url: `https://x.com/writer/status/${number}`,
-                xPostKind: "post" as const,
-                title: "",
-                summary: posts[number - 1] ?? "",
-              }
-            : { ...article, title: "Next story" };
-        }),
-      },
-    });
+    const sample = seedReaderBacklog(database, "Thread", [
+      ...posts
+        .map((summary, index) => ({
+          url: `https://x.com/writer/status/${index + 1}`,
+          xPostKind: "post" as const,
+          title: "",
+          summary,
+        }))
+        .reverse(),
+      { title: "Next story" },
+    ]);
     const unread = () =>
       database.articles
         .listArticlePage(1, { state: "unread", feedId: sample.feed.id })
@@ -630,7 +616,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   });
 
   it("marks only the rest of the group as read when skipping and still allows going back", async () => {
-    const sample = seedReaderBacklog(database, "Project updates", 9);
     const titles = [
       "Improve scrolling",
       "Update the icons",
@@ -641,20 +626,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       "Add a shortcut",
       "Review the release",
     ];
-    database.feeds.completeSourceRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: sample.articles.map((article, index) => ({
-          ...article,
-          title: titles[index] ?? "Release notes",
-          url: titles[index]
-            ? `https://github.com/example/project/commit/abc${index}`
-            : article.url,
-        })),
-      },
-    });
+    const sample = seedReaderBacklog(database, "Project updates", [
+      ...titles.map((title, index) => ({
+        title,
+        url: `https://github.com/example/project/commit/abc${index}`,
+      })),
+      { title: "Release notes" },
+    ]);
     const remaining = () =>
       database.articles
         .listArticlePage(1, {
@@ -722,20 +700,12 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
 
   it("expands related headlines without reading them and opens the complete grouped feed", async () => {
     const folder = database.folders.createFolder(1, { name: "Development" });
-    const sample = seedReaderBacklog(database, "Project previews", 5);
+    const sample = seedReaderBacklog(database, "Project previews", [
+      ...[1, 2, 3].map((i) => ({ url: `https://github.com/example/project/commit/change${i}` })),
+      {},
+      {},
+    ]);
     database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
-    database.feeds.completeSourceRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: sample.articles.map((article, index) =>
-          index < 3
-            ? { ...article, url: `https://github.com/example/project/commit/change${index}` }
-            : article,
-        ),
-      },
-    });
     const [lead, member, last, next, extra] = sample.articles.map((item) => item.title);
     const page = await open("grouped");
     const titles = () => page.locator(".article-list-title").allTextContents();
@@ -776,19 +746,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     "keeps a group together across pages and marks only its members as read in %s",
     async (mode) => {
       const name = `Project history in ${mode}`;
-      const sample = seedReaderBacklog(database, name, 105);
-      database.feeds.completeSourceRefresh(sample.sourceId, {
-        ...sample.refresh,
-        parsed: {
-          title: sample.feed.title,
-          siteUrl: null,
-          articles: sample.articles.map((article, i) =>
-            i >= 98 && i < 104
-              ? { ...article, url: `https://github.com/example/project/commit/abc${i}` }
-              : article,
-          ),
-        },
-      });
+      const sample = seedReaderBacklog(
+        database,
+        name,
+        Array.from({ length: 105 }, (_, i) =>
+          i >= 98 && i < 104 ? { url: `https://github.com/example/project/commit/abc${i}` } : {},
+        ),
+      );
       const remaining = () => database.feeds.getFeed(1, sample.feed.id)?.unreadCount;
       const page = await open(mode);
       try {
