@@ -116,13 +116,25 @@ interface ReadingPosition {
     full: boolean;
     block: number;
     offset: number;
+    atEnd?: boolean;
 }
 
 function createReadingProgress(storage: Storage, key: string) {
     const read = (): ReadingPosition[] =>
         JSON.parse(storage.getItem(key) ?? "[]");
     return {
-        get: (id: number) => read().find((item) => item.id === id),
+        get(id: number): ReadingPosition | undefined {
+            const resume = window.history.state?.[key];
+            return resume?.id === id
+                ? resume
+                : read().find((item) => item.id === id);
+        },
+        resumeAfterUpdate(position: ReadingPosition | null) {
+            window.history.replaceState(
+                { ...window.history.state, [key]: position },
+                "",
+            );
+        },
         save(id: number, position: Omit<ReadingPosition, "id"> | null) {
             const recent = read().filter((item) => item.id !== id);
             if (position) {

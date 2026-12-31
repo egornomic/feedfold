@@ -180,17 +180,20 @@ try {
     const previousWorker = await readFile(join(old, "dist/client/sw.js"));
     const workerChanged = !worker.equals(previousWorker);
     if (workerChanged) {
-        // Observe navigation from outside the document that the update replaces.
-        await Promise.all([
-            page.waitForEvent("load"),
-            page.evaluate(async () => {
-                await (await navigator.serviceWorker.ready).update();
-            }),
-        ]);
-    } else {
-        // A server-only change leaves the cached client in place.
-        await page.reload();
+        await page.evaluate(async () => {
+            const changed = new Promise((resolve) =>
+                navigator.serviceWorker.addEventListener(
+                    "controllerchange",
+                    resolve,
+                    { once: true },
+                ),
+            );
+            await (await navigator.serviceWorker.ready).update();
+            await changed;
+        });
     }
+    // The running release stays open until the reader chooses to reload.
+    await page.reload();
     assert.equal(
         await page.locator('script[type="module"]').getAttribute("src"),
         script,
