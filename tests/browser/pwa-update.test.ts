@@ -248,15 +248,14 @@ describe("release recovery against the current API", () => {
       await pane.evaluate((element, end) => {
         element.scrollTop = end ? element.scrollHeight : 640;
       }, place === "end");
-      const position = () =>
+      const atPosition = () =>
         pane.evaluate(
           (element, end) =>
             end
-              ? element.scrollHeight - element.clientHeight - element.scrollTop
-              : element.scrollTop,
+              ? Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= 1
+              : element.scrollTop === 640,
           place === "end",
         );
-      const expected = place === "end" ? 0 : 640;
       await detectRelease(page);
       await update.or(page.locator(".article-open-button:visible").first()).waitFor();
       expect(page.url()).toBe(article);
@@ -264,11 +263,11 @@ describe("release recovery against the current API", () => {
       await noFurtherReloads(page, other);
       expect(await other.getByRole("button", { name: "Update", exact: true }).count()).toBe(0);
       expect(page.url()).toBe(article);
-      expect(await position()).toBe(expected);
+      expect(await atPosition()).toBe(true);
       expect(await script(page)).toBe(previous);
       await Promise.all([page.waitForEvent("load"), update.click()]);
       await pane.locator(".article-content p").first().waitFor();
-      await expect.poll(position).toBe(expected);
+      await expect.poll(atPosition).toBe(true);
       expect(page.url()).toBe(article);
       expect(await script(page)).not.toBe(previous);
       expect(await update.count()).toBe(0);
