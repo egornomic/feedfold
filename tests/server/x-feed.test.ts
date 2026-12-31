@@ -13,7 +13,7 @@ import { fetchXFeed, xContentHtml } from "../../src/server/x-feed.js";
 import { XMediaService } from "../../src/server/x-media.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
-import { completeFeedRefresh } from "../helpers/feeds.js";
+import { completeFeedRefresh, previewFeed } from "../helpers/feeds.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -56,14 +56,6 @@ async function openReaders(count: number) {
 async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) {
   const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
   completeFeedRefresh(db.feeds, feedId, { httpStatus: 200, etag: null, parsed });
-}
-
-async function previewProfile(db: AppDatabase, userId: number, address = FEED_URL) {
-  const result = await discoverFeed(address, 2_000, fetch, undefined, (url, load) =>
-    db.feeds.previewSubscription(userId, url, load),
-  );
-  if (result.kind !== "published") throw new Error("Missing X preview");
-  return result.preview;
 }
 
 function readerWithRefresh() {
@@ -606,11 +598,11 @@ describe("X subscriptions and Balanced Unread", () => {
     });
     vi.stubEnv("NITTER_BASE_URLS", origin);
     const db = await openReaders(8);
-    const first = await previewProfile(db, 1);
+    const first = await previewFeed(db.feeds, 1, FEED_URL);
     expect(first.articles.map((post) => post.url)).toEqual([link(1)]);
     latest = item(2, 60);
-    for (let reader = 2; reader <= 8; reader++) await previewProfile(db, reader);
-    const repeated = await previewProfile(db, 8);
+    for (let reader = 2; reader <= 8; reader++) await previewFeed(db.feeds, reader, FEED_URL);
+    const repeated = await previewFeed(db.feeds, 8, FEED_URL);
     expect(repeated.articles.map((post) => post.url)).toEqual([link(2)]);
 
     db.feeds.createFeed(1, { feedUrl: first.feedUrl });
@@ -647,7 +639,7 @@ describe("X subscriptions and Balanced Unread", () => {
     });
     vi.stubEnv("NITTER_BASE_URLS", origin);
     const db = await openReaders(4);
-    const preview = await previewProfile(db, 1, `${origin}/banteg/with_replies/rss`);
+    const preview = await previewFeed(db.feeds, 1, `${origin}/banteg/with_replies/rss`);
     expect(preview.feedUrl).toBe(FEED_URL);
     expect(preview.totalArticles).toBe(3);
     expect(preview.articles.map((post) => post.url)).toEqual([link(3), link(2), link(1)]);
@@ -679,7 +671,7 @@ describe("X subscriptions and Balanced Unread", () => {
       return db.feeds.sourceIdForFeed(feed.id);
     });
     expect(new Set(feeds).size).toBe(1);
-    expect(await previewProfile(db, 2)).toEqual(preview);
+    expect(await previewFeed(db.feeds, 2, FEED_URL)).toEqual(preview);
     expect(timelines).toEqual(["/banteg/with_replies/rss", "/banteg/rss"]);
   });
 
@@ -743,7 +735,7 @@ describe("X subscriptions and Balanced Unread", () => {
     expect(latest(3).map((post) => post.url)).toEqual(
       recent.slice(0, 10).map((_, i) => link(20 - i)),
     );
-    const preview = selectedPreview(await previewProfile(db, 2), { xPosts });
+    const preview = selectedPreview(await previewFeed(db.feeds, 2, FEED_URL), { xPosts });
     expect(preview.articles.map((article) => article.url)).toEqual(firstThree);
     expect(preview.articles[1]?.publishedAt).toBe("2025-06-29T00:00:00.000Z");
   });
@@ -906,7 +898,7 @@ describe("X subscriptions and Balanced Unread", () => {
     // Keep the thread for a new reader until it leaves the timeline.
     const preview = async () => {
       await refresh();
-      return previewProfile(db, 1);
+      return previewFeed(db.feeds, 1, FEED_URL);
     };
     entries = updates.slice(0, 5);
     // Both the conversation page and the timeline stop at post five.

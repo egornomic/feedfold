@@ -1,9 +1,22 @@
 import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
 import type { FeedService } from "../../src/server/features/feeds/service.js";
+import { discoverFeed } from "../../src/server/feed-discovery.js";
 
-export function youtubeUploads(...paths: string[]) {
+export async function previewFeed(feeds: FeedService, userId: number, address: string) {
+  const result = await discoverFeed(address, 2_000, fetch, undefined, (url, load) =>
+    feeds.previewSubscription(userId, url, load),
+  );
+  if (result.kind !== "published") throw new Error("Missing published feed preview");
+  return result.preview;
+}
+
+export function refreshYouTube(
+  feeds: FeedService,
+  feed: { id: number; title: string },
+  ...paths: string[]
+) {
   const newest = Date.now();
-  return paths.map((path, index) => {
+  const articles = paths.map((path, index) => {
     const url = `https://www.youtube.com/${path}`;
     return {
       externalId: path,
@@ -16,6 +29,11 @@ export function youtubeUploads(...paths: string[]) {
       feedContentHtml: null,
       media: youtubeMediaFromUrl(url),
     };
+  });
+  return completeFeedRefresh(feeds, feed.id, {
+    httpStatus: 200,
+    etag: null,
+    parsed: { title: feed.title, siteUrl: null, articles },
   });
 }
 

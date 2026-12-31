@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
 import type { BootstrapData } from "../../../shared/types";
-import { youtubeQuery } from "../../api/query";
-import { isDesktopApp } from "../../platform/desktop";
+import { useYouTube } from "../../api/use-youtube";
 import { AddFeedForm } from "../feeds/add-feed-form";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { PageHeader } from "./shared";
@@ -11,8 +9,8 @@ import { ConnectYouTube } from "./youtube";
 import "./add-feed.css";
 
 function YouTubeSyncSuggestion({ userId }: { userId: string }) {
-    const { data: status } = useQuery(youtubeQuery(userId));
-    if (!status?.available || status.connected) {
+    const { status, connect } = useYouTube(userId);
+    if (!status.data?.available || status.data.connected) {
         return null;
     }
     return (
@@ -23,7 +21,7 @@ function YouTubeSyncSuggestion({ userId }: { userId: string }) {
                     Sync your YouTube subscriptions daily with read-only access.
                 </p>
             </div>
-            <ConnectYouTube userId={userId} secondary />
+            <ConnectYouTube onConnect={connect} secondary />
         </aside>
     );
 }
@@ -69,12 +67,7 @@ export default function AddFeedPage({
                 initialSourceUrl={initialSourceUrl}
                 mutations={mutations}
                 onCancel={onBack}
-                youtubeSuggestion={
-                    !isDesktopApp() &&
-                    import.meta.env.VITE_FEEDFOLD_DEMO !== "true" && (
-                        <YouTubeSyncSuggestion userId={userId} />
-                    )
-                }
+                youtubeSuggestion={<YouTubeSyncSuggestion userId={userId} />}
                 onSaved={(feed) => {
                     showToast(`Subscribed to ${feed.title}`);
                     onBack();

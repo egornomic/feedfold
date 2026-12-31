@@ -19,7 +19,7 @@ import {
 } from "../../src/shared/ai-prompts.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
 import { createTestApp } from "../helpers/app.js";
-import { completeFeedRefresh, youtubeUploads } from "../helpers/feeds.js";
+import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
 
 const directories: string[] = [];
 
@@ -70,11 +70,7 @@ describe("database migrations", () => {
         feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample",
         includeShorts: true,
       });
-      completeFeedRefresh(database.feeds, feed.id, {
-        httpStatus: 200,
-        etag: null,
-        parsed: { title: "Channel", siteUrl: null, articles: youtubeUploads("shorts/clip") },
-      });
+      refreshYouTube(database.feeds, feed, "shorts/clip");
       const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
       expect(visible()).toHaveLength(0);
       database.rules.deleteRule(1, 2);

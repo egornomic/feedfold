@@ -28,6 +28,13 @@
     justify-content: flex-end;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    .youtube-connect-dialog[data-open],
+    .dialog-backdrop:has(~ .youtube-connect-dialog)[data-open] {
+        transition-duration: 200ms;
+    }
+}
+
 .management-dialog.is-wide {
     width: min(980px, calc(100vw - 28px));
 }

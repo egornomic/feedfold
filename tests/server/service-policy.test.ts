@@ -109,14 +109,14 @@ describe("service policy", () => {
     }
   });
 
-  it("removes a daily quota without disabling other server limits", () => {
-    const database = new AppDatabase(":memory:", 20, serverPolicy({ feedDiscoveriesPerDay: null }));
-    try {
-      for (let i = 0; i < 101; i++) database.quotas.consume("feed_discovery", 1);
-      expect(database.bootstrap.getBootstrap(1).capabilities.manualRefresh).toBe(false);
-    } finally {
-      database.close();
-    }
+  it("allows unlimited feed discovery while enforcing the daily web analysis limit", () => {
+    const policy = serverPolicy({ feedDiscoveriesPerDay: null, webAnalysesPerDay: 1 });
+    const database = new AppDatabase(":memory:", 20, policy);
+    cleanups.push(() => database.close());
+    for (let i = 0; i < 101; i++) database.quotas.consume("feed_discovery", 1);
+    database.quotas.consume("web_analysis", 1);
+    expect(() => database.quotas.consume("web_analysis", 1)).toThrow("web-page analysis limit");
+    expect(database.bootstrap.getBootstrap(1).capabilities.manualRefresh).toBe(false);
   });
 
   it("keeps inactive desktop subscriptions scheduled", () => {

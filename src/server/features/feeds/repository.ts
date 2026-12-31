@@ -10,7 +10,7 @@ import type {
     FeedPollIntervalMinutes,
     WebFeedConfig,
 } from "../../../shared/types.js";
-import { isYouTubeChannelFeed } from "../../../shared/youtube.js";
+import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { accountActivityCutoff } from "../../account-activity.js";
 import { publicXLinks, xSubscription } from "../../x-links.js";
 import { articleCounts, type FeedCounts } from "../articles/counts.js";
@@ -47,7 +47,7 @@ function youtubeShorts(
     feedUrl: string,
     input: Pick<NewSubscription, "includeShorts" | "importedFrom">,
 ) {
-    if (input.importedFrom === "opml" || !isYouTubeChannelFeed(feedUrl)) {
+    if (input.importedFrom === "opml" || !youtubeFeedChannelId(feedUrl)) {
         return null;
     }
     if (input.importedFrom === "youtube") {

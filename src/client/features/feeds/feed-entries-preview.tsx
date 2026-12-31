@@ -1,6 +1,14 @@
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
-import type { FeedPreview, FeedPreviewArticle } from "../../../shared/types";
+import {
+    type FeedChoices,
+    selectedPreview,
+} from "../../../shared/feed-preview";
+import type {
+    FeedPreview,
+    FeedPreviewArticle,
+    WebFeedCandidate,
+} from "../../../shared/types";
 import { articleImageUrl } from "../reader/article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../reader/article/article-thumbnail-placeholder";
 import { xPostLabel } from "./feed-format";
@@ -135,33 +143,39 @@ function PreviewEntry({
     );
 }
 
-export function FeedEntriesPreview({
-    articles,
-    totalEntries,
-    preview,
-    emptyMessage = "This feed has no entries to preview.",
-}: {
-    articles: FeedPreviewArticle[];
-    totalEntries: number;
-    preview?: FeedPreview;
-    emptyMessage?: string;
-}) {
+export function FeedEntriesPreview(
+    props:
+        | { preview: FeedPreview; choices: FeedChoices }
+        | { candidate: WebFeedCandidate },
+) {
+    const preview = "preview" in props ? props.preview : null;
+    const { articles, totalArticles: total } =
+        "candidate" in props
+            ? {
+                  articles: props.candidate.articles,
+                  totalArticles: props.candidate.itemCount,
+              }
+            : selectedPreview(props.preview, props.choices);
+    let emptyMessage: string;
     let kind: PreviewKind;
     let count: string;
     if (preview?.shorts) {
         kind = "videos";
         const uploads = preview.totalArticles + preview.shorts.totalArticles;
-        count = `${totalEntries} of ${uploads} ${uploads === 1 ? "upload" : "uploads"}`;
+        count = `${total} of ${uploads} ${uploads === 1 ? "upload" : "uploads"}`;
         emptyMessage = uploads
             ? "All recent uploads are Shorts. You can still subscribe to get the next regular video."
             : "This channel has no recent uploads.";
     } else if (preview?.xExtras) {
         kind = "posts";
-        count = `${totalEntries} matching ${totalEntries === 1 ? "post" : "posts"}`;
+        count = `${total} matching ${total === 1 ? "post" : "posts"}`;
         emptyMessage = "No recent posts match these choices.";
     } else {
         kind = "entries";
-        count = `${totalEntries} ${totalEntries === 1 ? "entry" : "entries"} in this feed`;
+        emptyMessage = preview
+            ? "This feed has no entries to preview."
+            : "This group has no entries that can be previewed.";
+        count = `${total} ${total === 1 ? "entry" : "entries"} in this feed`;
     }
     return (
         <>

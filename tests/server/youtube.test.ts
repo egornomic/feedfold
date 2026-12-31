@@ -4,26 +4,25 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { text } from "node:stream/consumers";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
-import { Client, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { HIDE_SHORTS_RULE } from "../../src/client/features/onboarding/onboarding-state.js";
 import { createApp } from "../../src/server/app.js";
-import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { youtubeConfiguration } from "../../src/server/features/youtube/config.js";
-import { digest, YouTubeTokenCipher } from "../../src/server/features/youtube/crypto.js";
-import { YouTubeService } from "../../src/server/features/youtube/service.js";
+import { digest } from "../../src/server/features/youtube/crypto.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { inputs } from "../../src/shared/api/inputs.js";
-import { completeFeedRefresh, youtubeUploads } from "../helpers/feeds.js";
+import { selectedPreview } from "../../src/shared/feed-preview.js";
+import type { Rule } from "../../src/shared/types.js";
+import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
+import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -32,7 +31,6 @@ afterEach(() => {
 const first = { id: `UC${"a".repeat(22)}`, title: "First channel" };
 const second = { id: `UC${"b".repeat(22)}`, title: "Second channel" };
 const third = { id: `UC${"c".repeat(22)}`, title: "Third channel" };
-const refreshToken = "test-refresh-token";
 const url = (id: string) => `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`;
 
 describe("YouTube configuration", () => {
@@ -81,32 +79,13 @@ function setup(limit: number | null = null, origin = "http://localhost:45173") {
     maxFeedsPerAccount: limit,
   });
   cleanups.push(() => database.close());
-  const key = randomBytes(32);
-  const cipher = new YouTubeTokenCipher(key);
   const refresh = new FeedRefreshService(
     database.feeds,
     new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1000),
   );
-  const service = new YouTubeService(database, refresh, {
-    clientId: "test-client",
-    clientSecret: "test-secret",
-    encryptionKey: key,
-    redirectUri: `${origin}/api/youtube/callback`,
-  });
-  const connect = (userId: number) =>
-    database.connection
-      .prepare(
-        `INSERT INTO youtube_connections (user_id, channel_id, channel_title, refresh_token, next_sync_at) VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(
-        userId,
-        first.id,
-        first.title,
-        cipher.encrypt(userId, refreshToken),
-        new Date().toISOString(),
-      );
-  connect(1);
-  return { database, service, cipher, connect };
+  const youtube = createTestYouTube(database, refresh, origin);
+  youtube.connect(1);
+  return { database, ...youtube };
 }
 
 describe("individual YouTube channels", () => {
@@ -118,29 +97,39 @@ describe("individual YouTube channels", () => {
     const feedUrl = url(first.id);
     const input = inputs.createFeed.parse({ sourceKind: "published", feedUrl });
     const feed = database.feeds.createFeed(1, input);
-    const refresh = (...paths: string[]) =>
-      completeFeedRefresh(database.feeds, feed.id, {
-        httpStatus: 200,
-        etag: null,
-        parsed: { title: first.title, siteUrl: null, articles: youtubeUploads(...paths) },
-      });
+    const refresh = (...paths: string[]) => refreshYouTube(database.feeds, feed, ...paths);
     const titles = (userId: number) =>
       database.articles.listArticlePage(userId, { state: "all" }).articles.map((a) => a.title);
     const videos = Array.from({ length: 11 }, (_, i) => `video${i}`);
-    refresh("shorts/one", "shorts/two", ...videos.map((name) => `watch?v=${name}`));
+    const uploads = [
+      "shorts/one",
+      "watch?v=video0",
+      "shorts/two",
+      ...videos.slice(1).map((name) => `watch?v=${name}`),
+    ];
+    refresh(...uploads);
+    const preview = await previewFeed(database.feeds, 2, feedUrl);
+    const all = database.feeds.createFeed(2, { feedUrl, includeShorts: true });
     expect(feed.includeShorts).toBe(false);
     expect(titles(1)).toEqual(videos.slice(0, 10));
-    database.feeds.createFeed(2, { feedUrl, includeShorts: true });
-    expect(titles(2)).toEqual(["one", "two", ...videos.slice(0, 8)]);
+    expect(titles(2)).toEqual(["one", "video0", "two", ...videos.slice(1, 8)]);
+    for (const [userId, channel] of [
+      [1, feed],
+      [2, all],
+    ] as const) {
+      const selected = selectedPreview(preview, channel);
+      expect(selected.totalArticles).toBe(channel.includeShorts ? 13 : 11);
+      expect(selected.articles.map((item) => item.title)).toEqual(titles(userId).slice(0, 3));
+    }
 
     database.feeds.updateFeed(1, feed.id, { includeShorts: true });
-    refresh("shorts/three", "shorts/two", "shorts/one");
+    refresh("shorts/three", ...uploads);
     expect(titles(1)).toEqual(["three", ...videos.slice(0, 10)]);
     const short = database.articles.listArticlePage(1, { state: "all" }).articles[0];
     if (!short) throw new Error("Missing new Short");
     database.articles.updateArticleState(1, short.id, { isSaved: true, isRead: true });
     database.feeds.updateFeed(1, feed.id, { includeShorts: false });
-    refresh("shorts/four", "watch?v=latest", "shorts/three");
+    refresh("shorts/four", "watch?v=latest", "shorts/three", ...uploads);
     expect(titles(1)).toEqual(["latest", "three", ...videos.slice(0, 10)]);
     expect(titles(2)).toContain("four");
     expect(database.articles.getArticle(1, short.id)).toMatchObject({
@@ -151,6 +140,8 @@ describe("individual YouTube channels", () => {
 
   it("respects channel choices over setup and folder defaults while applying personal rules", () => {
     const { database, service } = setup();
+    const preview = (rule: Rule) =>
+      database.rules.previewRule(1, { ...rule, ruleId: rule.id }).matches.map((item) => item.title);
     const folder = database.folders.createFolder(1, { name: "YouTube" });
     const setupRule = database.rules.createRule(1, HIDE_SHORTS_RULE);
     const feed = database.feeds.createFeed(1, {
@@ -158,19 +149,20 @@ describe("individual YouTube channels", () => {
       folderId: folder.id,
       includeShorts: true,
     });
-    completeFeedRefresh(database.feeds, feed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed: { title: first.title, siteUrl: null, articles: youtubeUploads("shorts/one") },
-    });
+    refreshYouTube(database.feeds, feed, "shorts/one");
     const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
     expect(visible()).toHaveLength(1);
     service.createShortsRule(1);
     service.reconcile(1, [first]);
+    database.rules.updateRule(1, setupRule.id, { enabled: false });
+    database.rules.updateRule(1, setupRule.id, { name: "Skip short clips", enabled: true });
     expect(visible()).toHaveLength(1);
-    expect(database.rules.listRules(1).map((rule) => rule.matchedCount)).toEqual([0, 0]);
+    const defaults = database.rules.listRules(1);
+    expect(defaults.map((rule) => rule.matchedCount)).toEqual([0, 0]);
+    for (const rule of defaults) expect(preview(rule)).toHaveLength(rule.matchedCount);
     const { shortsDefault, ...personal } = HIDE_SHORTS_RULE;
     const rule = database.rules.createRule(1, personal);
+    expect(preview(rule)).toEqual(["one"]);
     expect(visible()).toHaveLength(0);
     database.rules.deleteRule(1, rule.id);
     expect(visible()).toHaveLength(1);
@@ -187,25 +179,25 @@ describe("YouTube subscription sync", () => {
     const [synced] = database.feeds.listFeeds(1);
     if (!synced) throw new Error("Missing synced feed");
     database.feeds.updateFeed(1, synced.id, { title: "Renamed channel" });
-    const imported = database.feeds.createFeed(1, {
-      feedUrl: url(second.id),
-      importedFrom: "opml",
-    });
-    for (const feed of [synced, imported]) {
-      completeFeedRefresh(database.feeds, feed.id, {
-        httpStatus: 200,
-        etag: null,
-        parsed: {
-          title: feed.title,
-          siteUrl: null,
-          articles: youtubeUploads(`shorts/clip${feed.id}`),
-        },
-      });
+    const imported = database.opml.import(
+      1,
+      `<opml version="2.0"><body>
+      <outline text="${second.title}" xmlUrl="${url(second.id)}"/>
+    </body></opml>`,
+    );
+    expect(imported.imported).toBe(1);
+    for (const feed of database.feeds.listFeeds(1)) {
+      refreshYouTube(database.feeds, feed, `shorts/clip${feed.id}`, `watch?v=video${feed.id}`);
     }
-    const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
-    expect(visible().map((article) => article.feedId)).toEqual([synced.id]);
+    const titles = () =>
+      database.articles
+        .listArticlePage(1, { state: "all" })
+        .articles.map((a) => a.title)
+        .sort();
+    const videos = [`video${synced.id}`, `video${imported.feedIds[0]}`];
+    expect(titles()).toEqual([`clip${synced.id}`, ...videos]);
     service.createShortsRule(1);
-    expect(visible()).toHaveLength(0);
+    expect(titles()).toEqual(videos);
   });
 
   it("hides Shorts only in the YouTube folder without creating duplicate rules", () => {
@@ -214,16 +206,13 @@ describe("YouTube subscription sync", () => {
     const feed = database.feeds.listFeeds(1)[0];
     if (!feed) throw new Error("Missing synced feed");
     const outside = database.feeds.createFeed(1, { feedUrl: "https://example.com/feed" });
-    for (const feedId of [feed.id, outside.id]) {
-      completeFeedRefresh(database.feeds, feedId, {
-        httpStatus: 200,
-        etag: null,
-        parsed: {
-          title: "Videos",
-          siteUrl: null,
-          articles: youtubeUploads(`shorts/short123${feedId}`, `watch?v=video123${feedId}`),
-        },
-      });
+    for (const source of [feed, outside]) {
+      refreshYouTube(
+        database.feeds,
+        source,
+        `shorts/short123${source.id}`,
+        `watch?v=video123${source.id}`,
+      );
     }
     expect(database.articles.listArticlePage(1, { state: "all" }).articles).toHaveLength(4);
     service.createShortsRule(1);
@@ -383,10 +372,13 @@ describe("YouTube subscription sync", () => {
   });
 
   it("requires an active connection before adding any feeds", () => {
-    const { database, service } = setup();
+    const { database, service, connect } = setup();
     database.connection.prepare("DELETE FROM youtube_connections WHERE user_id = 1").run();
     expect(() => service.reconcile(1, [first])).toThrow("Connect YouTube first");
     expect(database.feeds.listFeeds(1)).toHaveLength(0);
+    connect(1);
+    service.reconcile(1, [first]);
+    expect(database.feeds.listFeeds(1).map((feed) => feed.feedUrl)).toEqual([url(first.id)]);
   });
 
   it("decrypts tokens only for their owner and rejects modified tokens", () => {
@@ -427,40 +419,15 @@ describe("YouTube subscription sync", () => {
 });
 
 describe("YouTube data retention", () => {
-  beforeAll(async () => {
-    // Send revocation requests to a local provider for this suite only.
-    const provider = createServer(async (request, response) => {
-      const body = new URLSearchParams(await text(request));
-      if (
-        request.method === "POST" &&
-        request.url === "/revoke" &&
-        body.get("token") === refreshToken
-      ) {
-        response.end("{}");
-      } else {
-        response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }));
-      }
-    });
-    await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
-    const previous = getGlobalDispatcher();
-    const client = new Client(`http://127.0.0.1:${(provider.address() as AddressInfo).port}`);
-    setGlobalDispatcher(client);
-    return async () => {
-      setGlobalDispatcher(previous);
-      await client.close();
-      await provider[Symbol.asyncDispose]();
-    };
-  });
+  beforeAll(startRevocationProvider);
 
   it("keeps the connection, feeds and Shorts rule when revocation fails", async () => {
-    const { database, service, cipher } = setup();
+    const { database, service, connect } = setup();
     service.reconcile(1, [first]);
     service.createShortsRule(1);
     const feeds = database.feeds.listFeeds(1);
     const rules = database.rules.listRules(1);
-    database.connection
-      .prepare("UPDATE youtube_connections SET refresh_token = ? WHERE user_id = 1")
-      .run(cipher.encrypt(1, "rejected-token"));
+    connect(1, "rejected-token");
 
     await expect(service.disconnect(1, true)).rejects.toMatchObject({ status: 502 });
     expect(service.status(1)).toMatchObject({ connected: true, feedCount: 1 });
@@ -557,27 +524,7 @@ describe("YouTube data retention", () => {
       const feed = database.feeds.listFeeds(1)[0];
       if (!feed) throw new Error("Missing synced feed");
       const ordinary = database.feeds.createFeed(1, { feedUrl: "https://example.com/feed" });
-      completeFeedRefresh(database.feeds, feed.id, {
-        httpStatus: 200,
-        etag: null,
-        parsed: {
-          title: "Videos",
-          siteUrl: null,
-          articles: [
-            {
-              externalId: "video123",
-              title: "Saved video",
-              url: "https://www.youtube.com/watch?v=video123",
-              author: null,
-              publishedAt: null,
-              summary: "",
-              imageUrl: null,
-              feedContentHtml: null,
-              media: youtubeMediaFromUrl("https://www.youtube.com/watch?v=video123"),
-            },
-          ],
-        },
-      });
+      refreshYouTube(database.feeds, feed, "watch?v=video123");
       const article = database.articles.listArticlePage(1, { state: "all" }).articles[0];
       if (!article) throw new Error("Missing video");
       database.articles.updateArticleState(1, article.id, { isRead: true, isSaved: true });

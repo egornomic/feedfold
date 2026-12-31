@@ -1,7 +1,10 @@
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
 import { telegramChannelName } from "../../../shared/telegram.js";
 import { xTimeline } from "../../../shared/x.js";
-import { isYouTubeChannelFeed } from "../../../shared/youtube.js";
+import {
+    youtubeChannelFeedUrl,
+    youtubeFeedChannelId,
+} from "../../../shared/youtube.js";
 
 const youtubeHosts = new Set([
     "youtube.com",
@@ -53,9 +56,9 @@ export function feedSourceUrl(
     if (sourceType === "youtube") {
         const base = "https://www.youtube.com";
         if (link && youtubeHosts.has(link.host)) {
-            if (isYouTubeChannelFeed(link.href)) {
-                const id = link.searchParams.get("channel_id");
-                return `${base}/feeds/videos.xml?channel_id=${encodeURIComponent(id ?? "")}`;
+            const channelId = youtubeFeedChannelId(link);
+            if (channelId) {
+                return youtubeChannelFeedUrl(channelId);
             }
             const channel = link.pathname.match(
                 /^\/(?:@[^/@]+|(?:channel|user|c)\/[^/]+)(?=\/|$)/,

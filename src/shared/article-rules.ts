@@ -75,10 +75,11 @@ export function assertRuleAction(
     }
 }
 
-export function ruleBehaviorChanged(rule: Rule, input: Partial<Rule>): boolean {
-    const next = { ...rule, ...input };
+export function ruleDefinitionChanged(
+    rule: Rule,
+    next: Criteria & Pick<Rule, "action" | "feedId" | "folderId">,
+): boolean {
     return (
-        next.enabled !== rule.enabled ||
         next.action !== rule.action ||
         next.feedId !== rule.feedId ||
         next.folderId !== rule.folderId ||

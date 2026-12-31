@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
-import type { YouTubeStatus } from "../../../shared/youtube.js";
+import {
+    type YouTubeStatus,
+    youtubeChannelFeedUrl,
+} from "../../../shared/youtube.js";
 import type { AppDatabase } from "../../database.js";
 import { ApplicationApiError } from "../../errors.js";
 import type { FeedRefreshService } from "../refresh/service.js";
@@ -14,8 +17,7 @@ import {
 const HOUR = 3_600_000;
 const timestamp = (offset = 0): string =>
     new Date(Date.now() + offset).toISOString();
-const feedUrl = (id: string): string =>
-    `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`;
+
 interface Connection {
     user_id: number;
     channel_id: string;
@@ -238,19 +240,15 @@ export class YouTubeService {
             if (existing) {
                 return;
             }
-            const rule = this.database.rules.createRule(userId, {
+            this.database.rules.createRule(userId, {
                 name: "Hide YouTube Shorts",
                 shortsDefault: true,
+                youtubeGenerated: true,
                 folderId,
                 conditions: [{ field: "media", pattern: "short" }],
                 conditionOperator: "and",
                 action: "hide",
             });
-            this.database.connection
-                .prepare(
-                    "UPDATE rules SET youtube_generated = 1 WHERE id = ? AND user_id = ?",
-                )
-                .run(rule.id, userId);
         })();
     }
 
@@ -278,7 +276,7 @@ export class YouTubeService {
                     .map((feed) => [feed.feedUrl, feed]),
             );
             const missing = channels.filter(
-                (channel) => !existing.has(feedUrl(channel.id)),
+                (channel) => !existing.has(youtubeChannelFeedUrl(channel.id)),
             );
             const limit = this.database.servicePolicy.maxFeedsPerAccount;
             if (limit !== null && existing.size + missing.length > limit) {
@@ -299,7 +297,7 @@ export class YouTubeService {
                 DO UPDATE SET feed_id = excluded.feed_id
             `);
             for (const channel of channels) {
-                const url = feedUrl(channel.id);
+                const url = youtubeChannelFeedUrl(channel.id);
                 const feed =
                     existing.get(url) ??
                     this.database.feeds.createFeed(userId, {

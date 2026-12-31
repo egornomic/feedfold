@@ -1,9 +1,9 @@
 import type { BrowserContextOptions, Locator, Page, Route } from "playwright-core";
 import { expect, it, onTestFinished } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
-import { completeFeedRefresh, youtubeUploads } from "../helpers/feeds.js";
+import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
-import { browser, database, origin } from "./reader-browser-fixture.js";
+import { browser, database, holdResponse, origin } from "./reader-browser-fixture.js";
 
 async function openVisitor(options: BrowserContextOptions = {}) {
   const visitor = await browser.newContext({ baseURL: origin, ...options });
@@ -371,15 +371,7 @@ it("previews regular videos first and saves the Shorts choice for one channel", 
   const feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample";
   const title = "Workshop";
   const feed = database.feeds.createFeed(1, { title, feedUrl });
-  completeFeedRefresh(database.feeds, feed.id, {
-    httpStatus: 200,
-    etag: null,
-    parsed: {
-      title,
-      siteUrl: null,
-      articles: youtubeUploads("shorts/Clip", "watch?v=Tutorial", "shorts/Outtake"),
-    },
-  });
+  refreshYouTube(database.feeds, feed, "shorts/Clip", "watch?v=Tutorial", "shorts/Outtake");
   await register(page, "channel-reader");
   await button("Skip for now").click();
   await button("Add subscription or folder").click();
@@ -399,9 +391,15 @@ it("previews regular videos first and saves the Shorts choice for one channel", 
   await button("Add YouTube feed").click();
   await button("Manage Workshop").click();
   await page.getByRole("menuitem", { name: "Feed settings" }).click();
+  await expect.poll(() => shorts.isEnabled()).toBe(true);
   expect(await shorts.isChecked()).toBe(true);
+  const saving = holdResponse(/^\/api\/feeds\/\d+$/);
   await shorts.press("Space");
-  await expect.poll(() => shorts.isChecked()).toBe(false);
+  expect(await saving.ready).toBe(200);
+  await expect.poll(() => shorts.isDisabled()).toBe(true);
+  expect(await shorts.isChecked()).toBe(false);
+  saving.release();
+  await expect.poll(() => shorts.isEnabled()).toBe(true);
   const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
   expect(data.feeds[0]).toMatchObject({ includeShorts: false, totalCount: 3 });
 }, 20_000);

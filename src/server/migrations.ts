@@ -2194,20 +2194,7 @@ const migrations: Migration[] = [
             UNION ALL
             SELECT min(id) FROM media_rules WHERE folder_id IS NULL
               AND name = 'Hide YouTube Shorts' AND pattern = 'youtube short' GROUP BY user_id
-        );
-
-        -- A channel's own choice overrides both defaults. Synced channels
-        -- follow the folder rule instead of the onboarding default.
-        CREATE TRIGGER respect_channel_shorts BEFORE INSERT ON article_rule_matches
-        WHEN EXISTS (
-            SELECT 1 FROM rules JOIN feeds ON feeds.id = NEW.feed_id
-            WHERE rules.id = NEW.rule_id AND rules.shorts_default
-              AND feeds.youtube_shorts IS NOT NULL
-              AND (rules.folder_id IS NULL OR feeds.youtube_shorts <> 'sync')
-        )
-        BEGIN
-            SELECT RAISE(IGNORE);
-        END;`,
+        );`,
     },
 ];
 

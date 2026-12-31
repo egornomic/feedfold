@@ -14,9 +14,11 @@ export function byNewestEntry(a: FeedEntryDate, b: FeedEntryDate): number {
     );
 }
 
+export type FeedChoices = Pick<Feed, "xPosts" | "includeShorts">;
+
 export function selectedPreview(
     preview: FeedPreview,
-    { xPosts, includeShorts }: Pick<Feed, "xPosts" | "includeShorts">,
+    { xPosts, includeShorts }: FeedChoices,
 ): FeedPreviewEntries {
     const { xExtras, shorts } = preview;
     const sections: FeedPreviewEntries[] = [preview];

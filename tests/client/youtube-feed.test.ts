@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isYouTubeChannelFeed } from "../../src/shared/youtube.js";
+import { youtubeFeedChannelId } from "../../src/shared/youtube.js";
 
 describe("YouTube sync suggestion eligibility", () => {
   it("offers sync for channel feeds from either YouTube host", () => {
@@ -14,6 +14,6 @@ describe("YouTube sync suggestion eligibility", () => {
       "https://www.youtube.com/feeds/videos.xml?channel_id=",
       "https://www.youtube.com/@kurzgesagt",
     ];
-    expect(sources.filter(isYouTubeChannelFeed)).toEqual(channels);
+    expect(sources.filter(youtubeFeedChannelId)).toEqual(channels);
   });
 });

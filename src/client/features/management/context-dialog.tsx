@@ -160,7 +160,9 @@ function FeedSettingsPanel({
         },
     });
     const disabled = loading || action.isPending;
-    const busy = action.isPending ? action.variables : null;
+    const busy = action.isPending ? action.variables : undefined;
+    const { includeShorts, xPosts } =
+        typeof busy === "object" ? { ...details, ...busy } : details;
     const error = action.error ?? detailsQuery.error;
     const status = visibleFeedStatus(details);
     const statusLabel =
@@ -202,20 +204,20 @@ function FeedSettingsPanel({
                     />
                 </div>
 
-                {details.includeShorts !== undefined && (
+                {includeShorts !== undefined && (
                     <ShortsChoice
                         editing
-                        value={details.includeShorts}
+                        value={includeShorts}
                         disabled={disabled}
                         onChange={(includeShorts) =>
                             action.mutate({ includeShorts })
                         }
                     />
                 )}
-                {details.xPosts && (
+                {xPosts && (
                     <XPostChoices
                         editing
-                        value={details.xPosts}
+                        value={xPosts}
                         disabled={disabled}
                         onChange={(xPosts) => action.mutate({ xPosts })}
                     />

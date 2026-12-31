@@ -22,10 +22,7 @@ import {
 } from "react";
 import type { FeedInput } from "../../../shared/api/inputs";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
-import {
-    INITIAL_ARTICLE_LIMIT,
-    selectedPreview,
-} from "../../../shared/feed-preview";
+import { INITIAL_ARTICLE_LIMIT } from "../../../shared/feed-preview";
 import type {
     Feed,
     FeedPreview,
@@ -292,9 +289,6 @@ export function AddFeedForm({
         const key = feedSourceKey(currentSourceUrl);
         return feeds.find((feed) => feedSourceKey(feed.feedUrl) === key);
     }, [feeds, currentSourceUrl, saving]);
-    const entries =
-        published &&
-        selectedPreview(published, existingFeed ?? { xPosts, includeShorts });
     const loading = stage.kind === "finding" || stage.kind === "analyzing";
 
     useLayoutEffect(() => {
@@ -532,7 +526,7 @@ export function AddFeedForm({
                     </p>
                     <FeedPreviewSkeleton web={stage.kind === "analyzing"} />
                 </div>
-            ) : published && entries ? (
+            ) : published ? (
                 <form
                     className="add-feed-stage"
                     onSubmit={(event) => void save(event)}
@@ -616,9 +610,8 @@ export function AddFeedForm({
                             />
                         )}
                         <FeedEntriesPreview
-                            articles={entries.articles}
-                            totalEntries={entries.totalArticles}
                             preview={published}
+                            choices={existingFeed ?? { xPosts, includeShorts }}
                         />
 
                         {confirmation}
@@ -770,7 +763,7 @@ export function AddFeedForm({
                         }}
                     >
                         <label className="field">
-                            <span>{inputConfig.label}</span>
+                            <span id="feed-url-label">{inputConfig.label}</span>
                             <span className="feed-source-input">
                                 <input
                                     ref={addressInputRef}
@@ -787,6 +780,7 @@ export function AddFeedForm({
                                     autoCapitalize="none"
                                     autoCorrect="off"
                                     spellCheck={false}
+                                    aria-labelledby="feed-url-label"
                                     aria-invalid={error ? true : undefined}
                                     aria-describedby={
                                         error

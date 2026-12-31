@@ -6,7 +6,7 @@ import type {
     FeedPreview,
     FeedPreviewEntries,
 } from "../shared/types.js";
-import { isYouTubeChannelFeed } from "../shared/youtube.js";
+import { youtubeFeedChannelId } from "../shared/youtube.js";
 import { ApplicationApiError } from "./errors.js";
 import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
 import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
@@ -85,7 +85,7 @@ function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
     const title = publicXLinks(parsed.title);
     const siteUrl = publicXLinks(parsed.siteUrl);
     const { articles } = parsed;
-    if (isYouTubeChannelFeed(feedUrl)) {
+    if (youtubeFeedChannelId(feedUrl)) {
         const { video, short } = Object.groupBy(articles, ({ media }) =>
             media?.type === "short" ? "short" : "video",
         );
@@ -150,10 +150,9 @@ function resolvedHttpUrl(value: string, baseUrl: string): string | null {
 async function fetchSource(
     url: string,
     signal: AbortSignal,
-    required: boolean,
     fetcher: typeof fetchFeed,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T>,
-): Promise<{ source: string; url: string; contentType: string | null } | null> {
+) {
     let response: Response;
     try {
         response = await runOutbound(() =>
@@ -171,49 +170,28 @@ async function fetchSource(
             );
         }
         if (error instanceof PublicNetworkError) {
-            if (required) {
-                throw new FeedDiscoveryError(error.message, error.kind);
-            }
-            return null;
+            throw new FeedDiscoveryError(error.message, error.kind);
         }
-        if (required) {
-            throw new FeedDiscoveryError(
-                "Could not reach this address. Check it, then try again.",
-                "network",
-            );
-        }
-        return null;
+        throw new FeedDiscoveryError(
+            "Could not reach this address. Check it, then try again.",
+            "network",
+        );
     }
     if (!response.ok) {
         await response.body?.cancel();
-        if (required) {
-            const inaccessible =
-                response.status === 401 || response.status === 403;
-            throw new FeedDiscoveryError(
-                inaccessible
-                    ? "This page is not public. Use a page that does not require sign-in."
-                    : `This address returned HTTP ${response.status}.`,
-                inaccessible ? "inaccessible" : "http",
-            );
-        }
-        return null;
+        const inaccessible = response.status === 401 || response.status === 403;
+        throw new FeedDiscoveryError(
+            inaccessible
+                ? "This page is not public. Use a page that does not require sign-in."
+                : `This address returned HTTP ${response.status}.`,
+            inaccessible ? "inaccessible" : "http",
+        );
     }
-    try {
-        return {
-            source: await readFeedResponse(response),
-            url: response.url || url,
-            contentType: response.headers.get("content-type"),
-        };
-    } catch (error) {
-        if (
-            !required &&
-            error instanceof ApplicationApiError &&
-            error.code === "unsupported_content"
-        ) {
-            return null;
-        }
-        throw error;
-    }
+    return {
+        source: await readFeedResponse(response),
+        url: response.url || url,
+        contentType: response.headers.get("content-type"),
+    };
 }
 
 export async function discoverFeed(
@@ -245,16 +223,8 @@ export async function discoverFeed(
         }
     }
     const signal = AbortSignal.timeout(timeoutMs);
-    async function loadSource(url: string) {
-        const page = await fetchSource(url, signal, true, fetcher, runOutbound);
-        if (!page) {
-            throw new FeedDiscoveryError(
-                "Could not load this address. Check it, then try again.",
-                "network",
-            );
-        }
-        return page;
-    }
+    const loadSource = (url: string) =>
+        fetchSource(url, signal, fetcher, runOutbound);
 
     async function channel(url: string): Promise<FeedDiscoveryResult> {
         const parsed = await loadPreview(url, async () => {
@@ -270,7 +240,7 @@ export async function discoverFeed(
         });
         return { kind: "published", preview: preview(parsed, url) };
     }
-    if (isYouTubeChannelFeed(input.href)) {
+    if (youtubeFeedChannelId(input)) {
         return channel(input.href);
     }
     const telegram = telegramChannelUrls(input.href);
@@ -347,29 +317,32 @@ export async function discoverFeed(
     }
 
     for (const candidate of candidates) {
-        if (isYouTubeChannelFeed(candidate)) {
-            try {
+        const channelId = youtubeFeedChannelId(candidate);
+        try {
+            if (channelId) {
                 return await channel(candidate);
-            } catch (error) {
-                if (error instanceof FeedDiscoveryError) {
-                    continue;
-                }
-                throw error;
             }
-        }
-        const result = await fetchSource(
-            candidate,
-            signal,
-            false,
-            fetcher,
-            runOutbound,
-        );
-        if (!result) {
-            continue;
-        }
-        const found = parsePreview(result.source, result.url);
-        if (found) {
-            return { kind: "published", preview: found };
+            const result = await loadSource(candidate);
+            const found = parsePreview(result.source, result.url);
+            if (found) {
+                return { kind: "published", preview: found };
+            }
+        } catch (error) {
+            // A broken alternate link should not mask the next usable feed.
+            if (
+                error instanceof FeedDiscoveryError &&
+                (channelId || error.kind !== "timeout")
+            ) {
+                continue;
+            }
+            if (
+                !channelId &&
+                error instanceof ApplicationApiError &&
+                error.code === "unsupported_content"
+            ) {
+                continue;
+            }
+            throw error;
         }
     }
 

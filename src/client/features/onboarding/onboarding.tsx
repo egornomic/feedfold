@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     ArrowRight,
     Check,
@@ -20,9 +20,10 @@ import type {
     SessionUser,
 } from "../../../shared/types.js";
 import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
-import { isYouTubeChannelFeed } from "../../../shared/youtube.js";
+import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { api, errorMessage } from "../../api/api.js";
-import { connectYouTube, readerKeys, youtubeQuery } from "../../api/query.js";
+import { readerKeys } from "../../api/query.js";
+import { useYouTube } from "../../api/use-youtube.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
@@ -127,10 +128,10 @@ export default function Onboarding({
         () => new Map(feeds.map((feed) => [feedSourceKey(feed.feedUrl), feed])),
         [feeds],
     );
-    const youtube = useQuery({
-        ...youtubeQuery(user.id),
-        enabled: source === "youtube",
-    });
+    const { status: youtube, connect } = useYouTube(
+        user.id,
+        source === "youtube",
+    );
     const defaultRule = useDefaultShortsRule(user.id, rules.data);
     const request = useMutation({
         mutationFn: ({ run }: { key: string; run: () => Promise<unknown> }) =>
@@ -192,7 +193,7 @@ export default function Onboarding({
             siteUrl,
             ...(addingX && xTimeline(feedUrl) && { xPosts }),
             ...(source === "youtube" &&
-                isYouTubeChannelFeed(feedUrl) && { includeShorts }),
+                youtubeFeedChannelId(feedUrl) && { includeShorts }),
         });
         setXPosts(DEFAULT_X_POSTS);
         setIncludeShorts(false);
@@ -536,10 +537,7 @@ export default function Onboarding({
                                         title="Connect YouTube to sync subscriptions daily with read-only access"
                                         onClick={() =>
                                             perform("youtube", () =>
-                                                connectYouTube(
-                                                    user.id,
-                                                    !includeShorts,
-                                                ),
+                                                connect(!includeShorts),
                                             )
                                         }
                                     >

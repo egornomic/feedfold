@@ -17,10 +17,8 @@ import {
     articleMatchesState,
     groupsByFeed,
 } from "../../shared/types.js";
-import type { YouTubeStatus } from "../../shared/youtube.js";
 import { ApiError, api } from "../api/api.js";
 import type { ReaderDataInvalidation } from "./api-client.js";
-import { httpRequest } from "./http-request.js";
 
 export function expiredArticlePage(error: unknown) {
     return (
@@ -434,23 +432,4 @@ export function invalidateArticleSummaries(
             void client.invalidateQueries(request);
         }
     }
-}
-
-export const youtubeQuery = (userId: string) =>
-    queryOptions({
-        queryKey: ["youtube", userId],
-        queryFn: ({ signal }) =>
-            httpRequest<YouTubeStatus>("/api/youtube", {
-                headers: { "X-Feedfold-Account": userId },
-                signal,
-            }),
-    });
-
-export async function connectYouTube(userId: string, filterShorts: boolean) {
-    const { url } = await httpRequest<{ url: string }>("/api/youtube/connect", {
-        method: "POST",
-        headers: { "X-Feedfold-Account": userId },
-        body: JSON.stringify({ filterShorts }),
-    });
-    window.location.assign(url);
 }

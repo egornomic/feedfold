@@ -6,7 +6,7 @@ import {
     assertRuleAction,
     previewRule,
     type RuleArticle,
-    ruleBehaviorChanged,
+    ruleDefinitionChanged,
     ruleMatcher,
 } from "../../../shared/article-rules.js";
 import type { Article, Rule, RuleCondition } from "../../../shared/types.js";
@@ -25,6 +25,13 @@ const ruleColumns = `id, name, feed_id AS feedId, folder_id AS folderId,
 const rulesWithCounts = `SELECT ${ruleColumns},
     (SELECT COUNT(DISTINCT article_id) FROM article_rule_matches WHERE rule_id = rules.id) AS matchedCount
     FROM rules WHERE user_id = ?`;
+
+// Individual channel choices override both defaults. Synced channels follow
+// the folder default. Personal rules apply to every feed in their scope.
+const ruleAppliesToFeed = `rules.user_id = feeds.user_id AND (
+    NOT rules.shorts_default OR feeds.youtube_shorts IS NULL
+    OR (feeds.youtube_shorts = 'sync' AND rules.folder_id IS NOT NULL)
+)`;
 
 type RuleRow = Omit<Rule, "conditions" | "enabled" | "matchedCount"> & {
     conditionsJson: string;
@@ -141,6 +148,12 @@ export class RuleRepository {
     ) {
         const filters = ["feeds.user_id = ?"];
         const values = [userId];
+        if (input.ruleId !== undefined) {
+            filters.push(
+                `EXISTS (SELECT 1 FROM rules WHERE id = ? AND ${ruleAppliesToFeed})`,
+            );
+            values.push(input.ruleId);
+        }
         if (input.feedId !== null) {
             filters.push("feeds.id = ?");
             values.push(input.feedId);
@@ -191,7 +204,10 @@ export class RuleRepository {
         >;
     }
 
-    createRule(userId: number, input: RuleInput): Rule {
+    createRule(
+        userId: number,
+        input: RuleInput & { youtubeGenerated?: true },
+    ): Rule {
         return this.sqlite.transaction(() => {
             this.assertRuleScope(userId, input.feedId, input.folderId);
             assertRuleAction(input, InvalidRequestError);
@@ -200,8 +216,8 @@ export class RuleRepository {
                 .prepare(
                     `INSERT INTO rules (
            user_id, name, feed_id, folder_id, conditions_json, condition_operator, action, enabled,
-           shorts_default, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           shorts_default, youtube_generated, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 )
                 .run(
                     userId,
@@ -213,6 +229,7 @@ export class RuleRepository {
                     input.action,
                     (input.enabled ?? true) ? 1 : 0,
                     input.shortsDefault ? 1 : 0,
+                    input.youtubeGenerated ? 1 : 0,
                     timestamp,
                     timestamp,
                 );
@@ -235,10 +252,7 @@ export class RuleRepository {
                 return null;
             }
             const next = { ...existing, ...input };
-            const customized = ruleBehaviorChanged(existing, {
-                ...input,
-                enabled: existing.enabled,
-            });
+            const customized = ruleDefinitionChanged(existing, next);
             this.assertRuleScope(userId, next.feedId, next.folderId);
             assertRuleAction(next, InvalidRequestError);
             this.sqlite
@@ -331,6 +345,8 @@ export class RuleRepository {
         const { rule, matches, markRead } = this.ruleForMatching(ruleId);
         const articles = this.ruleArticles(rule.userId, {
             ...rule,
+            // The library migration rebuilds matches before channel choices exist.
+            ...(mode !== "matchesOnly" && { ruleId }),
             feedId: feedId ?? rule.feedId,
         });
         // Finish reading before writing on the same connection. Keep only matching IDs.
@@ -418,7 +434,7 @@ export class RuleRepository {
             `SELECT rules.id, feeds.id AS feedId, feeds.folder_id AS folderId,
                     previous.rule_id IS NOT NULL AS matched
              FROM rules
-             JOIN feeds ON feeds.user_id = rules.user_id
+             JOIN feeds ON ${ruleAppliesToFeed}
              JOIN feed_articles ON feed_articles.feed_id = feeds.id
              LEFT JOIN article_rule_matches previous ON previous.feed_id = feeds.id
                  AND previous.article_id = feed_articles.article_id AND previous.rule_id = rules.id

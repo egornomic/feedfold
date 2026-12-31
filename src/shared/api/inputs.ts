@@ -234,6 +234,7 @@ export const inputs = {
         })
         .required()
         .extend({
+            ruleId: resourceId.exactOptional(),
             cursor: z
                 .object({ feedId: resourceId, articleId: resourceId })
                 .strict()

@@ -31,7 +31,7 @@ export const desktopAppPath = process.env.FEEDFOLD_DESKTOP_TEST_APP;
 export let desktop: ElectronApplication | undefined;
 let directory: string;
 export let database: AppDatabase;
-let server: Awaited<ReturnType<typeof createTestApp>>;
+export let server: Awaited<ReturnType<typeof createTestApp>>;
 let vite: ViteDevServer;
 export let browser: Browser;
 export let context: BrowserContext;
@@ -51,8 +51,7 @@ async function startApi(port: number, youtube = false) {
   server = await createTestApp(
     database,
     new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 4 }),
-    undefined,
-    youtube ? origin : undefined,
+    youtube ? { youtubeOrigin: origin } : {},
   );
   holdResponse = installResponseDelay(server.app);
   server.app.get("/delayed-image.svg", async (_request, reply) => {

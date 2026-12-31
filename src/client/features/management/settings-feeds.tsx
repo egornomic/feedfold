@@ -6,7 +6,6 @@ import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
 } from "../../../shared/types";
-import { isDesktopApp } from "../../platform/desktop";
 import { DropdownSelect } from "../../ui/dropdown";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import type { SettingsPreferencesProps } from "./settings";
@@ -29,7 +28,6 @@ export function FeedSettingsSection({
     mutations: ReaderDataMutations;
     showToast: (message: string) => void;
 }) {
-    const desktopApp = isDesktopApp();
     return (
         <>
             <SettingsSection title="Refresh">
@@ -85,9 +83,7 @@ export function FeedSettingsSection({
                 </div>
             </SettingsSection>
 
-            {!desktopApp && import.meta.env.VITE_FEEDFOLD_DEMO !== "true" ? (
-                <YouTubeSettings userId={userId} />
-            ) : null}
+            <YouTubeSettings userId={userId} />
 
             <SettingsSection title="Subscriptions">
                 <div className="setting-row">

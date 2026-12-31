@@ -96,7 +96,7 @@ beforeAll(async () => {
   if (!owner) throw new Error("Missing reader account");
   const auth = new AuthService(database.auth, 20, { registrationMode: "invite", maxAccounts: 2 });
   inviteCode = auth.createInvitation(owner.user.id).code;
-  server = await createTestApp(database, auth, deployed);
+  server = await createTestApp(database, auth, { staticDir: deployed });
   delayResponse = installResponseDelay(server.app);
   origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   browser = await launchBrowser();
