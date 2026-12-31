@@ -1,4 +1,5 @@
 import { ExternalLink } from "lucide-react";
+import type { ReactNode } from "react";
 import type { FeedPreviewArticle } from "../../../shared/types";
 import { articleImageUrl } from "../reader/article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../reader/article/article-thumbnail-placeholder";
@@ -34,6 +35,102 @@ export function FeedPreviewSkeleton({ web }: { web: boolean }) {
     );
 }
 
+export function FeedLink({
+    href,
+    children = href,
+    className,
+    iconSize = 12,
+}: {
+    href: string;
+    children?: ReactNode;
+    className?: string;
+    iconSize?: number;
+}) {
+    return (
+        <a className={className} href={href} target="_blank" rel="noreferrer">
+            {children}
+            <ExternalLink aria-hidden="true" size={iconSize} />
+        </a>
+    );
+}
+
+const previewDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function PreviewEntry({
+    article,
+    xPosts,
+}: {
+    article: FeedPreviewArticle;
+    xPosts: boolean;
+}) {
+    const { imageUrl, url, author, publishedAt } = article;
+    const title =
+        article.title ||
+        article.summary ||
+        (xPosts && imageUrl ? "Image post" : "Untitled entry");
+    const heading = (
+        <span dir="auto" title={title}>
+            {title}
+        </span>
+    );
+    const summary = article.summary.trim();
+    const label = article.xThreadSize
+        ? `${article.xThreadSize} posts`
+        : xPostLabel(article.xPostKind);
+    return (
+        <li className="feed-preview-article">
+            {imageUrl ? (
+                <img
+                    className="feed-preview-article-image"
+                    src={articleImageUrl(imageUrl)}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                />
+            ) : (
+                <span className="feed-preview-article-image" aria-hidden="true">
+                    <ArticleThumbnailPlaceholder />
+                </span>
+            )}
+            <div>
+                {url ? (
+                    <FeedLink className="feed-preview-article-title" href={url}>
+                        {heading}
+                    </FeedLink>
+                ) : (
+                    <strong className="feed-preview-article-title">
+                        {heading}
+                    </strong>
+                )}
+                {(label || author || publishedAt) && (
+                    <div className="feed-preview-article-meta">
+                        {label && (
+                            <span>
+                                {label}
+                                {(author || publishedAt) && " ·"}
+                            </span>
+                        )}
+                        {author && <bdi>{author}</bdi>}
+                        {author && publishedAt && (
+                            <span aria-hidden="true">·</span>
+                        )}
+                        {publishedAt && (
+                            <time dateTime={publishedAt}>
+                                {previewDate.format(new Date(publishedAt))}
+                            </time>
+                        )}
+                    </div>
+                )}
+                {summary && summary !== title.trim() && (
+                    <p dir="auto" title={summary}>
+                        {summary}
+                    </p>
+                )}
+            </div>
+        </li>
+    );
+}
+
 export function FeedEntriesPreview({
     articles,
     totalEntries,
@@ -59,114 +156,13 @@ export function FeedEntriesPreview({
             </div>
             {articles.length > 0 ? (
                 <ol className="feed-preview-articles">
-                    {articles.map((article) => {
-                        const title =
-                            article.title ||
-                            article.summary ||
-                            (xPosts && article.imageUrl
-                                ? "Image post"
-                                : "Untitled entry");
-                        const summary = article.summary.trim();
-                        const label = article.xThreadSize
-                            ? `${article.xThreadSize} posts`
-                            : xPostLabel(article.xPostKind);
-
-                        return (
-                            <li
-                                className="feed-preview-article"
-                                key={
-                                    `${article.url ?? ""}\u0000` +
-                                    `${article.publishedAt ?? ""}\u0000` +
-                                    `${article.title}`
-                                }
-                            >
-                                {article.imageUrl ? (
-                                    <img
-                                        className="feed-preview-article-image"
-                                        src={articleImageUrl(article.imageUrl)}
-                                        alt=""
-                                        loading="lazy"
-                                        referrerPolicy="no-referrer"
-                                    />
-                                ) : (
-                                    <span
-                                        className="feed-preview-article-image"
-                                        aria-hidden="true"
-                                    >
-                                        <ArticleThumbnailPlaceholder />
-                                    </span>
-                                )}
-                                <div>
-                                    {article.url ? (
-                                        <a
-                                            className="feed-preview-article-title"
-                                            href={article.url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                        >
-                                            <span dir="auto" title={title}>
-                                                {title}
-                                            </span>
-                                            <ExternalLink
-                                                aria-hidden="true"
-                                                size={12}
-                                            />
-                                        </a>
-                                    ) : (
-                                        <strong className="feed-preview-article-title">
-                                            <span dir="auto" title={title}>
-                                                {title}
-                                            </span>
-                                        </strong>
-                                    )}
-                                    {label ||
-                                    article.author ||
-                                    article.publishedAt ? (
-                                        <div className="feed-preview-article-meta">
-                                            {label && (
-                                                <span>
-                                                    {label}
-                                                    {(article.author ||
-                                                        article.publishedAt) &&
-                                                        " ·"}
-                                                </span>
-                                            )}
-                                            {article.author ? (
-                                                <bdi>{article.author}</bdi>
-                                            ) : null}
-                                            {article.author &&
-                                            article.publishedAt ? (
-                                                <span aria-hidden="true">
-                                                    ·
-                                                </span>
-                                            ) : null}
-                                            {article.publishedAt ? (
-                                                <time
-                                                    dateTime={
-                                                        article.publishedAt
-                                                    }
-                                                >
-                                                    {new Intl.DateTimeFormat(
-                                                        undefined,
-                                                        { dateStyle: "medium" },
-                                                    ).format(
-                                                        new Date(
-                                                            article.publishedAt,
-                                                        ),
-                                                    )}
-                                                </time>
-                                            ) : null}
-                                        </div>
-                                    ) : null}
-                                    {summary && summary !== title.trim() ? (
-                                        <p dir="auto" title={summary}>
-                                            {summary}
-                                        </p>
-                                    ) : null}
-                                </div>
-                            </li>
-                        );
-                    })}
+                    {articles.map((article) => (
+                        <PreviewEntry
+                            key={`${article.url ?? ""}\u0000${article.publishedAt ?? ""}\u0000${article.title}`}
+                            article={article}
+                            xPosts={xPosts}
+                        />
+                    ))}
                 </ol>
             ) : (
                 <p className="feed-preview-empty">{emptyMessage}</p>

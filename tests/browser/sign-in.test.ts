@@ -422,6 +422,11 @@ it("previews an X thread once and saves the chosen posts for this subscription",
     totalCount: 3,
     xPosts: { includeReplies: true, includeRetweets: true },
   });
+
+  await page.goto(`/feeds/add/${encodeURIComponent("https://xcopy.uk/updates/rss")}`);
+  await page.getByText("4 matching posts").waitFor();
+  await page.getByText("You already follow this source as Updates.").waitFor();
+  expect(await button("Already added").isDisabled()).toBe(true);
 }, 20_000);
 
 it.each(["Skip for now", "Escape"])(

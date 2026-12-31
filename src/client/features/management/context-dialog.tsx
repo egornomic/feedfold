@@ -1,9 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle,
     Check,
     CheckCircle2,
-    ExternalLink,
     Folder,
     LoaderCircle,
     MousePointer2,
@@ -35,7 +34,7 @@ import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatNumber } from "../../ui/number-format";
-import { FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
+import { FeedLink, FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import type { ManagementRequest } from "../feeds/feed-management";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
@@ -113,60 +112,49 @@ function FeedSettingsPanel({
     showToast: (message: string) => void;
 }) {
     const client = useQueryClient();
+    const queryKey = ["reader", "feed", feed.id];
     const detailsQuery = useQuery({
-        queryKey: ["reader", "feed", feed.id],
+        queryKey,
         queryFn: () => api.feed(feed.id),
     });
     const details = detailsQuery.data ?? feed;
     const loading = detailsQuery.isPending;
-    const [busy, setBusy] = useState<"pause" | "refresh" | "settings" | null>(
-        null,
-    );
-    const [actionError, setError] = useState<string | null>(null);
-    const error =
-        actionError ??
-        (detailsQuery.error ? errorMessage(detailsQuery.error) : null);
+    const action = useMutation({
+        mutationFn: async (
+            change:
+                | "refresh"
+                | "togglePause"
+                | { sortDirection: Feed["sortDirection"] }
+                | { xPosts: XPostOptions },
+        ) => {
+            if (change === "refresh") {
+                await onRefresh(details.id);
+                await detailsQuery.refetch();
+                return;
+            }
 
-    const updateFeed = async (
-        input:
-            | { paused: boolean }
-            | { sortDirection: Feed["sortDirection"] }
-            | { xPosts: XPostOptions },
-    ) => {
-        setBusy("paused" in input ? "pause" : "settings");
-        setError(null);
-        try {
+            const input =
+                change === "togglePause" ? { paused: !details.paused } : change;
             const updated = await mutations.updateFeed(details.id, input);
-            client.setQueryData(["reader", "feed", feed.id], updated);
-            showToast(
-                "xPosts" in input
-                    ? "Post preferences saved"
-                    : "sortDirection" in input
-                      ? "Direction saved"
-                      : updated.paused
+            client.setQueryData(queryKey, updated);
+            if ("paused" in input) {
+                showToast(
+                    updated.paused
                         ? `Paused ${updated.title}`
                         : `Resumed ${updated.title}`,
-            );
-        } catch (caught) {
-            setError(errorMessage(caught));
-        } finally {
-            setBusy(null);
-        }
-    };
-
-    const refresh = async () => {
-        setBusy("refresh");
-        setError(null);
-        try {
-            await onRefresh(details.id);
-            await detailsQuery.refetch();
-        } catch (caught) {
-            setError(errorMessage(caught));
-        } finally {
-            setBusy(null);
-        }
-    };
-
+                );
+            } else {
+                showToast(
+                    "xPosts" in input
+                        ? "Post preferences saved"
+                        : "Direction saved",
+                );
+            }
+        },
+    });
+    const disabled = loading || action.isPending;
+    const busy = action.isPending ? action.variables : null;
+    const error = action.error ?? detailsQuery.error;
     const status = visibleFeedStatus(details);
     const statusLabel =
         status !== "needs_attention"
@@ -211,8 +199,8 @@ function FeedSettingsPanel({
                     <XPostChoices
                         editing
                         value={details.xPosts}
-                        disabled={busy !== null || loading}
-                        onChange={(xPosts) => void updateFeed({ xPosts })}
+                        disabled={disabled}
+                        onChange={(xPosts) => action.mutate({ xPosts })}
                     />
                 )}
                 <dl className="feed-settings-list">
@@ -221,7 +209,7 @@ function FeedSettingsPanel({
                         <dd>
                             <DropdownSelect
                                 ariaLabel="Direction"
-                                disabled={busy !== null || loading}
+                                disabled={disabled}
                                 value={details.sortDirection ?? ""}
                                 options={
                                     inheritedOrderOptions(
@@ -231,7 +219,7 @@ function FeedSettingsPanel({
                                     ).direction
                                 }
                                 onChange={(value) =>
-                                    void updateFeed({
+                                    action.mutate({
                                         sortDirection:
                                             value === "oldest" ||
                                             value === "newest"
@@ -250,17 +238,10 @@ function FeedSettingsPanel({
                         </dt>
                         <dd>
                             {details.siteUrl ? (
-                                <a
+                                <FeedLink
                                     href={details.siteUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    {details.siteUrl}
-                                    <ExternalLink
-                                        aria-hidden="true"
-                                        size={14}
-                                    />
-                                </a>
+                                    iconSize={14}
+                                />
                             ) : (
                                 <span className="muted">Not provided</span>
                             )}
@@ -274,17 +255,10 @@ function FeedSettingsPanel({
                                     : "Feed URL"}
                             </dt>
                             <dd>
-                                <a
+                                <FeedLink
                                     href={details.feedUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    {details.feedUrl}
-                                    <ExternalLink
-                                        aria-hidden="true"
-                                        size={14}
-                                    />
-                                </a>
+                                    iconSize={14}
+                                />
                             </dd>
                         </div>
                     )}
@@ -339,7 +313,7 @@ function FeedSettingsPanel({
                 {details.lastError ? (
                     <DialogError message={details.lastError} />
                 ) : null}
-                {error ? <DialogError message={error} /> : null}
+                {error ? <DialogError message={errorMessage(error)} /> : null}
             </div>
             <footer className="management-dialog-footer">
                 <div>
@@ -347,10 +321,8 @@ function FeedSettingsPanel({
                         <button
                             className="secondary-button"
                             type="button"
-                            disabled={
-                                busy !== null || loading || details.paused
-                            }
-                            onClick={() => void refresh()}
+                            disabled={disabled || details.paused}
+                            onClick={() => action.mutate("refresh")}
                         >
                             {busy === "refresh" ? (
                                 <LoaderCircle
@@ -367,12 +339,10 @@ function FeedSettingsPanel({
                     <button
                         className="secondary-button"
                         type="button"
-                        disabled={busy !== null || loading}
-                        onClick={() =>
-                            void updateFeed({ paused: !details.paused })
-                        }
+                        disabled={disabled}
+                        onClick={() => action.mutate("togglePause")}
                     >
-                        {busy === "pause" ? (
+                        {busy === "togglePause" ? (
                             <LoaderCircle
                                 className="spin"
                                 aria-hidden="true"
