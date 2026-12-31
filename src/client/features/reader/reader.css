@@ -934,6 +934,11 @@ img.article-card-image[data-status="loaded"] {
     list-style: none;
 }
 
+/* Keep focus below a two-line header. Expanded post lists scroll independently. */
+.article-swipe-layer:has(.article-group ol:focus-within) {
+    scroll-padding-top: calc(2 * var(--control-size));
+}
+
 .article-group li > * {
     display: grid;
     grid-template-columns: var(--space-16) minmax(0, 1fr);
@@ -941,7 +946,7 @@ img.article-card-image[data-status="loaded"] {
     gap: var(--space-8);
     width: 100%;
     min-height: var(--control-size);
-    scroll-margin-block: var(--space-64);
+    scroll-margin-block: var(--space-4);
     padding: var(--space-8);
     border: 0;
     border-radius: var(--radius-md);
