@@ -6,10 +6,10 @@ import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
+import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { TelegramMediaService } from "../../src/server/features/feeds/telegram/media.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
-import { TelegramMediaService } from "../../src/server/telegram-media.js";
 import type { TelegramArticleMedia } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 

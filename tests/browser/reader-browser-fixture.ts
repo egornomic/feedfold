@@ -14,7 +14,7 @@ import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { registerFiles } from "../../src/server/static-files.js";
+import { registerFiles } from "../../src/server/http/static-files.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { launchBrowser } from "./diagnostics.js";

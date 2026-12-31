@@ -13,26 +13,26 @@ import {
     normalizeFeedPollInterval,
 } from "../shared/types.js";
 import { xPostId, xTimeline } from "../shared/x.js";
+import { youtubeMediaFromUrl } from "../shared/youtube.js";
 import {
     cleanArticleHtml,
     removeGeneratedArticleQuoteMarkers,
     removeStoredSrcsetsWithFallback,
-} from "./article-html.js";
-import { firstSafeImageUrl } from "./article-image.js";
-import { youtubeMediaFromUrl } from "./article-media.js";
+} from "./content/html.js";
+import { firstSafeImageUrl } from "./content/images.js";
+import { publicXLinks, xContentUrl, xSubscription } from "./content/x-links.js";
 import {
     pollIntervalForPosts,
     staggeredPollAt,
 } from "./features/feeds/schedule.js";
+import { removeTelegramFeedImages } from "./features/feeds/telegram/feed.js";
+import { xContentHtml, xPostKind, xQuotedId } from "./features/feeds/x/feed.js";
 import { RuleRepository } from "./features/rules/repository.js";
 import {
     accountLibrary,
     articleSearchTriggers,
     incompleteSnapshot,
 } from "./migrations/account-library.js";
-import { removeTelegramFeedImages } from "./telegram-feed.js";
-import { xContentHtml, xPostKind, xQuotedId } from "./x-feed.js";
-import { publicXLinks, xContentUrl, xSubscription } from "./x-links.js";
 
 interface Migration {
     sql: string | ((webFeedPollIntervalMinutes: number) => string);

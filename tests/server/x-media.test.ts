@@ -6,10 +6,14 @@ import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
+import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import {
+  parseXPostMedia,
+  XMediaService,
+  xSyndicationToken,
+} from "../../src/server/features/feeds/x/media.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
-import { parseXPostMedia, XMediaService, xSyndicationToken } from "../../src/server/x-media.js";
 import type { XArticleMedia } from "../../src/shared/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 

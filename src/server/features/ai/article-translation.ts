@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { extractHttpLinks } from "../../../shared/article-links.js";
 import type { AiArticleSourceKind } from "../../../shared/types.js";
-import type { AiArticleRecord } from "../shared.js";
 import { AiError } from "./errors.js";
+import type { AiArticleRecord } from "./records.js";
 
 export const ARTICLE_TRANSLATION_PROMPT_VERSION = 2;
 export const ARTICLE_TRANSLATION_MAX_OUTPUT_TOKENS = 32_000;

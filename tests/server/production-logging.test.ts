@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { productionListenMessage, productionLogger } from "../../src/server/logging.js";
+import { productionListenMessage, productionLogger } from "../../src/server/http/logging.js";
 import { createTestApp } from "../helpers/app.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];

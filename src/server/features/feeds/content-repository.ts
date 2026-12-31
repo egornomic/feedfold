@@ -6,8 +6,9 @@ import {
 import { POSTING_GAP_LIMIT } from "../../../shared/posting-frequency.js";
 import type { FeedEntryDate, FeedSourceKind } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
-import { now, type ParsedFeed, type Row } from "../shared.js";
+import { now, type Row } from "../../sqlite.js";
 import type { SourceSubscription } from "./repository.js";
+import type { ParsedFeed } from "./types.js";
 
 const currentEntries = `FROM source_entries entry
     JOIN articles ON articles.id = entry.article_id

@@ -7,8 +7,8 @@ import {
     OperationForbiddenError,
 } from "./errors.js";
 import { AiError } from "./features/ai/errors.js";
+import { FeedDiscoveryError } from "./features/feeds/discovery.js";
 import { WebFeedError } from "./features/feeds/web/error.js";
-import { FeedDiscoveryError } from "./feed-discovery.js";
 import { QuotaExceededError } from "./quota.js";
 
 export interface ApplicationErrorResponse {

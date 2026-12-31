@@ -4,9 +4,9 @@ import { createApp } from "../../src/server/app.js";
 import type { AppDatabase } from "../../src/server/database.js";
 import type { AuthService } from "../../src/server/features/auth/service.js";
 import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
+import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import type { fetchFeed } from "../../src/server/feed-http.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import type { fetchPublic } from "../../src/server/network/public.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { createTestYouTube } from "./youtube.js";
 
@@ -30,7 +30,7 @@ export async function registerReader(app: FastifyInstance, username = "reader") 
 type TestAppOptions = Pick<
   Parameters<typeof createApp>[0],
   "staticDir" | "demoDir" | "publicOrigin" | "logger"
-> & { youtubeOrigin?: string; fetchSource?: typeof fetchFeed };
+> & { youtubeOrigin?: string; fetchSource?: typeof fetchPublic };
 
 export async function createTestApp(
   database: AppDatabase,

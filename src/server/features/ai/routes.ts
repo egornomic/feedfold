@@ -1,7 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { inputs } from "../../../shared/api/inputs.js";
-import { browserDeviceId, recentAuthRoute, type UserId } from "../routes.js";
+import {
+    browserDeviceId,
+    recentAuthRoute,
+    type UserId,
+} from "../../http/routes.js";
 import type { AiService } from "./service.js";
 
 const aiFeatureParams = z.object({ feature: inputs.aiFeature });

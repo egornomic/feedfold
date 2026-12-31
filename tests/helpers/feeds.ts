@@ -1,6 +1,6 @@
-import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
+import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
 import type { FeedService } from "../../src/server/features/feeds/service.js";
-import { discoverFeed } from "../../src/server/feed-discovery.js";
+import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 
 export async function previewFeed(feeds: FeedService, userId: number, address: string) {
   const result = await discoverFeed(address, 2_000, fetch, undefined, (url, load) =>

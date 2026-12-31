@@ -14,7 +14,7 @@ import {
     PublicNetworkError,
     publicProxyUrl,
     resolvePublicAddress,
-} from "../../../public-network.js";
+} from "../../../network/public.js";
 import { QuotaExceededError, type QuotaService } from "../../../quota.js";
 import {
     FeedRequestDeferred,

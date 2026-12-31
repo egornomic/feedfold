@@ -1,8 +1,11 @@
 import type Sqlite from "better-sqlite3";
 import type { QuotaService } from "../../quota.js";
 import type { RuleRepository } from "../rules/repository.js";
-import type { ExtractionJob, ExtractionOutcome } from "../shared.js";
-import type { ExtractionRepository } from "./repository.js";
+import type {
+    ExtractionJob,
+    ExtractionOutcome,
+    ExtractionRepository,
+} from "./repository.js";
 
 export const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
 

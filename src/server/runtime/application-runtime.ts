@@ -4,19 +4,19 @@ import { AppDatabase, WORKER_LEASE_MS } from "../database.js";
 import type { CredentialCipherLike } from "../features/ai/credential-cipher.js";
 import { AiService } from "../features/ai/service.js";
 import { ExtractionQueue } from "../features/extraction/queue.js";
+import { DefaultFeedSourceLoader } from "../features/feeds/source-loader.js";
+import { TelegramMediaService } from "../features/feeds/telegram/media.js";
 import {
     WebFeedService,
     type WebFeedServiceOptions,
 } from "../features/feeds/web/service.js";
+import { XMediaService } from "../features/feeds/x/media.js";
 import { FeedRefreshService } from "../features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../feed-source-loader.js";
-import { closePublicNetwork } from "../public-network.js";
+import { closePublicNetwork } from "../network/public.js";
 import {
     DEFAULT_SERVER_POLICY,
     type ServicePolicy,
 } from "../service-policy.js";
-import { TelegramMediaService } from "../telegram-media.js";
-import { XMediaService } from "../x-media.js";
 import { RUNTIME_CONFIGURATION } from "./configuration.js";
 
 export interface ApplicationServicesOptions {

@@ -2,12 +2,12 @@ import { generateOpml, type Opml, parseOpml } from "feedsmith";
 import { inputs } from "../../../shared/api/inputs.js";
 import { feedSourceKey } from "../../../shared/feed-identity.js";
 import type { ImportResult } from "../../../shared/types.js";
-import type { QuotaService } from "../../quota.js";
 import {
     nitterTimelineUrl,
     publicXLinks,
     xSubscription,
-} from "../../x-links.js";
+} from "../../content/x-links.js";
+import type { QuotaService } from "../../quota.js";
 import { type FeedService, publishedFeedUrl } from "../feeds/service.js";
 import type { FolderService } from "../folders/service.js";
 

@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import parseSrcset from "parse-srcset";
 import sanitizeHtml from "sanitize-html";
-import { markFootnotes } from "./article-footnotes.js";
+import { markFootnotes } from "./footnotes.js";
 import { publicXLinks } from "./x-links.js";
 
 const TABLE_SCROLL_CLASS = "article-table-scroll";

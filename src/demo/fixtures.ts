@@ -1,4 +1,3 @@
-import { youtubeMediaFromUrl } from "../server/article-media.js";
 import { assert } from "../shared/assert.js";
 import {
     type AiSettings,
@@ -9,6 +8,7 @@ import {
     type Folder,
     type Rule,
 } from "../shared/types.js";
+import { youtubeMediaFromUrl } from "../shared/youtube.js";
 
 export interface DemoData {
     articles: Article[];

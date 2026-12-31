@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { type AtomFeed, parseFeed } from "feedsmith";
 import { DomUtils, parseDocument } from "htmlparser2";
-import sanitizeHtml from "sanitize-html";
-import { removeMarginToggles } from "./article-html.js";
-import { firstSafeImageUrl } from "./article-image.js";
-import { youtubeMediaFromUrl } from "./article-media.js";
-import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
+import { youtubeMediaFromUrl } from "../../../shared/youtube.js";
+import { removeMarginToggles } from "../../content/html.js";
+import { firstSafeImageUrl } from "../../content/images.js";
+import { plainText } from "../../content/text.js";
+import type { ParsedArticle, ParsedFeed } from "./types.js";
 
 function url(value: string | undefined, baseUrl: string): string | null {
     return value ? (URL.parse(value, baseUrl)?.href ?? null) : null;
@@ -14,26 +14,6 @@ function url(value: string | undefined, baseUrl: string): string | null {
 function date(value: string): string | null {
     const timestamp = Date.parse(value);
     return Number.isNaN(timestamp) ? null : new Date(timestamp).toISOString();
-}
-
-export function plainText(value: string | null): string {
-    if (!value) {
-        return "";
-    }
-    return sanitizeHtml(
-        value
-            .replace(/<br\b[^>]*>/gi, "\n")
-            .replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr)>/gi, "\n\n"),
-        { allowedTags: [], allowedAttributes: {} },
-    )
-
-        .replaceAll("&lt;", "<")
-        .replaceAll("&gt;", ">")
-        .replaceAll("&quot;", '"')
-        .replaceAll("&#39;", "'")
-        .replaceAll("&amp;", "&")
-        .replace(/\s+/g, " ")
-        .trim();
 }
 
 export function feedSummary(html: string | null): string {

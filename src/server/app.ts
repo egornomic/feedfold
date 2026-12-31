@@ -21,7 +21,6 @@ import {
     ApplicationService,
     type ApplicationServices,
 } from "./application-service.js";
-import { compressResponse } from "./compression.js";
 import { aiRoutes } from "./features/ai/routes.js";
 import { articleRoutes } from "./features/articles/routes.js";
 import { authRoutes, limited } from "./features/auth/routes.js";
@@ -31,14 +30,15 @@ import { feedRoutes } from "./features/feeds/routes.js";
 import { folderRoutes } from "./features/folders/routes.js";
 import { opmlRoutes } from "./features/opml/routes.js";
 import { refreshRoutes } from "./features/refresh/routes.js";
-import { browserDeviceId } from "./features/routes.js";
 import { ruleRoutes } from "./features/rules/routes.js";
 import { settingsRoutes } from "./features/settings/routes.js";
 import { youtubeRoutes } from "./features/youtube/routes.js";
 import type { YouTubeService } from "./features/youtube/service.js";
-import { registerOperationalLogging } from "./logging.js";
-import { responsePolicies } from "./response-policy.js";
-import { registerFiles, sendFile } from "./static-files.js";
+import { compressResponse } from "./http/compression.js";
+import { registerOperationalLogging } from "./http/logging.js";
+import { responsePolicies } from "./http/response-policy.js";
+import { browserDeviceId } from "./http/routes.js";
+import { registerFiles, sendFile } from "./http/static-files.js";
 
 interface AppServices extends ApplicationServices {
     authService: AuthService;

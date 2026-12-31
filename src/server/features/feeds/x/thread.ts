@@ -1,8 +1,9 @@
 import { JSDOM } from "jsdom";
-import { xPostId } from "../shared/x.js";
-import { BoundedMap } from "./bounded-map.js";
-import { type fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
-import { QuotaExceededError } from "./quota.js";
+import { xPostId } from "../../../../shared/x.js";
+import { BoundedMap } from "../../../bounded-map.js";
+import type { fetchPublic } from "../../../network/public.js";
+import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
+import { QuotaExceededError } from "../../../quota.js";
 
 // Nitter shows minutes on the page and whole seconds in RSS. X IDs
 // encode milliseconds, so even posts in the same second stay in order.
@@ -163,7 +164,7 @@ async function fetchPage(
     instance: string,
     account: string,
     postId: string,
-    fetcher: typeof fetchFeed,
+    fetcher: typeof fetchPublic,
     signal: AbortSignal,
 ) {
     const url = `${instance}/${account}/status/${postId}`;
@@ -212,7 +213,7 @@ export async function fetchXThread(
     account: string,
     postId: string,
     instances: string[],
-    fetcher: typeof fetchFeed,
+    fetcher: typeof fetchPublic,
     signal: AbortSignal,
 ) {
     for (const instance of instances) {

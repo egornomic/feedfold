@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
-import { discoverFeed } from "../../src/server/feed-discovery.js";
+import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
 import { xTimeline } from "../../src/shared/x.js";
 
 const cleanups: Array<() => Promise<void>> = [];

@@ -1,27 +1,28 @@
 import { JSDOM } from "jsdom";
-import { extractHttpLinks } from "../shared/article-links.js";
+import { extractHttpLinks } from "../../../../shared/article-links.js";
 import {
     byNewestEntry,
     INITIAL_ARTICLE_LIMIT,
-} from "../shared/feed-preview.js";
-import type { FeedErrorKind } from "../shared/types.js";
-import { type XPostKind, xPostId, xTimeline } from "../shared/x.js";
-import { firstSafeImageUrl } from "./article-image.js";
-import { youtubeVideoId } from "./article-media.js";
-import { ApplicationApiError } from "./errors.js";
-import { FeedRequestDeferred } from "./features/feeds/polling-policy.js";
-import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
-import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
-import { feedSummary, parseAndNormalizeFeed } from "./feed-parser.js";
-import { QuotaExceededError } from "./quota.js";
+} from "../../../../shared/feed-preview.js";
+import type { FeedErrorKind } from "../../../../shared/types.js";
+import { type XPostKind, xPostId, xTimeline } from "../../../../shared/x.js";
+import { youtubeVideoId } from "../../../../shared/youtube.js";
+import { firstSafeImageUrl } from "../../../content/images.js";
 import {
     nitterConfig,
     nitterTimelineUrl,
     publicXLinks,
     RSS_ONLY,
     xContentUrl,
-} from "./x-links.js";
-import { fetchXThread, xPublishedAt } from "./x-thread.js";
+} from "../../../content/x-links.js";
+import { ApplicationApiError } from "../../../errors.js";
+import { fetchPublic } from "../../../network/public.js";
+import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
+import { QuotaExceededError } from "../../../quota.js";
+import { feedSummary, parseAndNormalizeFeed } from "../parser.js";
+import { FeedRequestDeferred } from "../polling-policy.js";
+import type { ParsedArticle, ParsedFeed } from "../types.js";
+import { fetchXThread, xPublishedAt } from "./thread.js";
 
 function mirroredVideo(href: string) {
     const url = URL.parse(href);
@@ -246,7 +247,7 @@ function parseTimeline(
 async function fetchTimeline(
     feedUrl: string,
     timeoutMs: number,
-    fetcher: typeof fetchFeed,
+    fetcher: typeof fetchPublic,
     baseUrls: string[],
     bodies: PostBodies,
 ): Promise<ParsedFeed> {
@@ -404,7 +405,7 @@ async function completeThreads(
     posts: Map<string, ParsedArticle>,
     account: string,
     baseUrls: string[],
-    fetcher: typeof fetchFeed,
+    fetcher: typeof fetchPublic,
     timeoutMs: number,
 ) {
     const candidates = threadCandidates(posts.values());
@@ -454,11 +455,11 @@ async function completeThreads(
 export async function fetchXFeed(
     feedUrl: string,
     timeoutMs = 15_000,
-    fetcher: typeof fetchFeed = fetchFeed,
+    fetcher: typeof fetchPublic = fetchPublic,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
     baseUrls = nitterConfig().urls,
 ): Promise<ParsedFeed> {
-    const request: typeof fetchFeed = (url, options) =>
+    const request: typeof fetchPublic = (url, options) =>
         runOutbound(() => fetcher(url, options));
     const account = new URL(feedUrl).pathname.match(/^\/(\w+)\/rss$/)?.[1];
     const bodies: PostBodies = new Map();

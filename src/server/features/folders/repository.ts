@@ -4,7 +4,9 @@ import type { FolderInput } from "../../../shared/api/inputs.js";
 import { validFolderParent } from "../../../shared/folder-tree.js";
 import type { Folder } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
-import { folderBranchSql, now, visibleClause } from "../shared.js";
+import { now } from "../../sqlite.js";
+import { visibleClause } from "../rules/visibility.js";
+import { folderBranchSql } from "./branch.js";
 
 type FolderDetails = Omit<Folder, "unreadCount">;
 const folderColumns =

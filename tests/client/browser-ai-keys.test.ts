@@ -14,9 +14,9 @@ import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { AiService } from "../../src/server/features/ai/service.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
+import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { productionLogger } from "../../src/server/logging.js";
+import { productionLogger } from "../../src/server/http/logging.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 

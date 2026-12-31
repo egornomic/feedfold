@@ -4,7 +4,7 @@ import { createApp } from "./app.js";
 import { AuthService } from "./features/auth/service.js";
 import { youtubeConfiguration } from "./features/youtube/config.js";
 import { YouTubeService } from "./features/youtube/service.js";
-import { productionListenMessage, productionLogger } from "./logging.js";
+import { productionListenMessage, productionLogger } from "./http/logging.js";
 import { createApplicationRuntime } from "./runtime/application-runtime.js";
 import { RUNTIME_CONFIGURATION } from "./runtime/configuration.js";
 import {

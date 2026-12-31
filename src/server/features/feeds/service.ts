@@ -4,6 +4,7 @@ import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
 import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { BoundedMap } from "../../bounded-map.js";
+import { xSubscription } from "../../content/x-links.js";
 import {
     ApplicationApiError,
     InvalidRequestError,
@@ -11,11 +12,9 @@ import {
 } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
 import type { ServicePolicy } from "../../service-policy.js";
-import { xSubscription } from "../../x-links.js";
 import type { FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { RuleRepository } from "../rules/repository.js";
-import type { ParsedFeed, RefreshCandidate } from "../shared.js";
 import {
     FeedIngestionService,
     type SuccessfulFeedRefresh,
@@ -26,6 +25,7 @@ import type {
     NewSubscription,
     WebSubscription,
 } from "./repository.js";
+import type { ParsedFeed, RefreshCandidate } from "./types.js";
 
 export function publishedFeedUrl(value: string) {
     const url = new URL(value);

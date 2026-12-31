@@ -6,9 +6,9 @@ import { vi } from "vitest";
 import { ApplicationApi } from "../../src/server/application-api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { ApplicationApiError } from "../../src/server/errors.js";
+import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import type { fetchFeed } from "../../src/server/feed-http.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import type { fetchPublic } from "../../src/server/network/public.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/operations.js";
 import type { DesktopResponse, FeedfoldDesktopBridge } from "../../src/shared/desktop.js";
@@ -19,7 +19,7 @@ import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
 export function readerFixture(
   path = "/articles/unread",
   count = 10,
-  fetchSource: typeof fetchFeed = async () => new Response(null, { status: 304 }),
+  fetchSource: typeof fetchPublic = async () => new Response(null, { status: 304 }),
 ) {
   const database = new AppDatabase(":memory:");
   for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);

@@ -1,5 +1,5 @@
 import type { AppDatabase } from "../../src/server/database.js";
-import type { ParsedArticle } from "../../src/server/features/shared.js";
+import type { ParsedArticle } from "../../src/server/features/feeds/types.js";
 import type { Article, Feed, Folder } from "../../src/shared/types.js";
 
 export function folder(id: number, name: string, parentId: number | null = null): Folder {

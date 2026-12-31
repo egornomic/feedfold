@@ -1,5 +1,21 @@
 import type Sqlite from "better-sqlite3";
-import type { ExtractionJob, ExtractionOutcome } from "../shared.js";
+
+export interface ExtractionRecord {
+    id: number;
+    url: string | null;
+}
+
+export interface ExtractionJob extends ExtractionRecord {
+    attempt: number;
+}
+
+export type ExtractionOutcome = {
+    contentHtml: string | null;
+    imageUrl: string | null;
+    contentSource: "article" | null;
+    status: "complete" | "failed";
+    error: string | null;
+};
 
 export class ExtractionRepository {
     constructor(

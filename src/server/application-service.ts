@@ -6,16 +6,16 @@ import type { AppDatabase } from "./database.js";
 import { ApplicationApiError, requireResource } from "./errors.js";
 import type { AiService } from "./features/ai/service.js";
 import type { ExtractionQueue } from "./features/extraction/queue.js";
+import { discoverFeed } from "./features/feeds/discovery.js";
 import {
     FeedSubscriptionService,
     WebFeedUnavailableError,
 } from "./features/feeds/subscription-service.js";
+import type { TelegramMediaService } from "./features/feeds/telegram/media.js";
 import type { WebFeedService } from "./features/feeds/web/service.js";
+import type { XMediaService } from "./features/feeds/x/media.js";
 import type { FeedRefreshService } from "./features/refresh/service.js";
-import { discoverFeed } from "./feed-discovery.js";
 import { QuotaExceededError } from "./quota.js";
-import type { TelegramMediaService } from "./telegram-media.js";
-import type { XMediaService } from "./x-media.js";
 
 export interface ApplicationServices {
     database: AppDatabase;

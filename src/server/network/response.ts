@@ -1,4 +1,5 @@
-import { ApplicationApiError } from "./errors.js";
+import manifest from "../../../package.json" with { type: "json" };
+import { ApplicationApiError } from "../errors.js";
 
 export async function readResponseText(
     response: Response,
@@ -36,4 +37,14 @@ export async function readResponseText(
     } finally {
         reader.releaseLock();
     }
+}
+
+export const USER_AGENT = `feedfold/${manifest.version} (+self-hosted feed reader)`;
+
+export function readFeedResponse(response: Response): Promise<string> {
+    return readResponseText(
+        response,
+        10 * 1024 * 1024,
+        "The source is larger than the 10 MiB feed limit.",
+    );
 }

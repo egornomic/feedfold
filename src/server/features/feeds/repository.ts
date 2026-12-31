@@ -12,25 +12,24 @@ import type {
 } from "../../../shared/types.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { accountActivityCutoff } from "../../account-activity.js";
-import { publicXLinks, xSubscription } from "../../x-links.js";
+import { publicXLinks, xSubscription } from "../../content/x-links.js";
+import { now, toBoolean } from "../../sqlite.js";
 import { articleCounts, type FeedCounts } from "../articles/counts.js";
+import { parseArticleMedia } from "../articles/records.js";
 import type { FolderRepository } from "../folders/repository.js";
-import {
-    type FeedRecord,
-    now,
-    type ParsedArticle,
-    type ParsedFeed,
-    parseArticleMedia,
-    type RefreshCandidate,
-    toBoolean,
-    WEB_FEED_POLL_INTERVAL_MINUTES,
-} from "../shared.js";
 import { FeedPollingPolicy } from "./polling-policy.js";
 import {
     failureRetryAt,
     sourcePollInterval,
     staggeredPollAt,
+    WEB_FEED_POLL_INTERVAL_MINUTES,
 } from "./schedule.js";
+import type {
+    FeedRecord,
+    ParsedArticle,
+    ParsedFeed,
+    RefreshCandidate,
+} from "./types.js";
 
 export type NewSubscription = PublishedFeedInput & {
     importedFrom?: "opml" | "youtube";

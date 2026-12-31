@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
+import type {
+  FeedSourceLoader,
+  LoadedFeedSource,
+} from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import type { FeedSourceLoader, LoadedFeedSource } from "../../src/server/feed-source-loader.js";
 
 const TEST_USER_ID = 1;
 const cleanups: Array<() => Promise<void> | void> = [];

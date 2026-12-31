@@ -1,22 +1,20 @@
-import type { FeedErrorKind } from "../shared/types.js";
-import { ApplicationApiError } from "./errors.js";
+import type { FeedErrorKind } from "../../../shared/types.js";
+import { nitterConfig, xSubscription } from "../../content/x-links.js";
+import { ApplicationApiError } from "../../errors.js";
+import { fetchPublic } from "../../network/public.js";
+import { readFeedResponse, USER_AGENT } from "../../network/response.js";
+import { parseAndNormalizeFeed } from "./parser.js";
 import {
     FeedRequestDeferred,
     type FeedRequestPolicy,
-} from "./features/feeds/polling-policy.js";
-import {
-    WebFeedError,
-    type WebFeedService,
-} from "./features/feeds/web/service.js";
-import type { FeedRecord, ParsedFeed } from "./features/shared.js";
-import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
-import { parseAndNormalizeFeed } from "./feed-parser.js";
+} from "./polling-policy.js";
 import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
-} from "./telegram-feed.js";
-import { fetchXFeed, XFeedError } from "./x-feed.js";
-import { nitterConfig, xSubscription } from "./x-links.js";
+} from "./telegram/feed.js";
+import type { FeedRecord, ParsedFeed } from "./types.js";
+import { WebFeedError, type WebFeedService } from "./web/service.js";
+import { fetchXFeed, XFeedError } from "./x/feed.js";
 
 export interface LoadedFeedSource {
     httpStatus: number | null;
@@ -95,7 +93,7 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
         private readonly runOutbound: <T>(task: () => Promise<T>) => Promise<T>,
         private readonly timeoutMs = 15_000,
         private readonly webFeedService?: WebFeedService,
-        private readonly feedFetcher: typeof fetchFeed = fetchFeed,
+        private readonly feedFetcher: typeof fetchPublic = fetchPublic,
     ) {
         nitterConfig();
     }

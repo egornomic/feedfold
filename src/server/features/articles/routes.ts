@@ -5,10 +5,10 @@ import { z } from "zod";
 import { inputs } from "../../../shared/api/inputs.js";
 import type { ApiInput } from "../../../shared/api/operations.js";
 import type { ApplicationService } from "../../application-service.js";
+import { idParams, missing, type UserId } from "../../http/routes.js";
 import { QuotaExceededError } from "../../quota.js";
-import type { XMediaService } from "../../x-media.js";
 import type { AiService } from "../ai/service.js";
-import { idParams, missing, type UserId } from "../routes.js";
+import type { XMediaService } from "../feeds/x/media.js";
 import type { ArticleRepository } from "./repository.js";
 
 export async function articleRoutes(

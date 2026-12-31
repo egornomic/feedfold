@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanArticleHtml } from "../../src/server/article-html.js";
+import { cleanArticleHtml } from "../../src/server/content/html.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
   database,

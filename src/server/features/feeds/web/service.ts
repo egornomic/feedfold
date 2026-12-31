@@ -6,8 +6,8 @@ import type {
 } from "../../../../shared/types.js";
 import { BoundedMap } from "../../../bounded-map.js";
 import type { QuotaService } from "../../../quota.js";
-import type { ParsedFeed } from "../../shared.js";
 import type { FeedRequestPolicy } from "../polling-policy.js";
+import type { ParsedFeed } from "../types.js";
 import {
     WebFeedBrowserLoader,
     type WebFeedBrowserLoaderOptions,

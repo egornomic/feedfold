@@ -3,7 +3,7 @@ import {
   parseAndNormalizeTelegramFeed,
   parseTelegramPostMedia,
   telegramChannelUrls,
-} from "../../src/server/telegram-feed.js";
+} from "../../src/server/features/feeds/telegram/feed.js";
 import { telegramPostIdentity } from "../../src/shared/telegram.js";
 
 describe("Telegram feed normalization", () => {

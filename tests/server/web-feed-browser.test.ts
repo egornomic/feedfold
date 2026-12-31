@@ -4,7 +4,7 @@ import { type Browser, chromium } from "playwright-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { type WebFeedError, WebFeedService } from "../../src/server/features/feeds/web/service.js";
-import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/public-network.js";
+import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/network/public.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/types.js";
 

@@ -15,11 +15,6 @@ import type {
     ArticleAiTranslation,
 } from "../../../shared/types.js";
 import type { AppDatabase } from "../../database.js";
-import type {
-    AiArticleRecord,
-    StoredArticleAiSummary,
-    StoredArticleAiTranslation,
-} from "../shared.js";
 import {
     ARTICLE_GROUNDED_MAX_OUTPUT_TOKENS,
     ARTICLE_SUMMARY_MAX_OUTPUT_TOKENS,
@@ -38,6 +33,11 @@ import {
 import type { CredentialCipherLike } from "./credential-cipher.js";
 import { AiError } from "./errors.js";
 import { createAiProviders } from "./providers.js";
+import type {
+    AiArticleRecord,
+    StoredArticleAiSummary,
+    StoredArticleAiTranslation,
+} from "./records.js";
 import type { AiGenerationResult, AiProviderAdapter } from "./types.js";
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;

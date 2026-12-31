@@ -1,12 +1,12 @@
 import type { ApiInput } from "../../../shared/api/operations.js";
 import type { RefreshResult } from "../../../shared/types.js";
+import { FeedRequestDeferred } from "../feeds/polling-policy.js";
+import type { FeedService } from "../feeds/service.js";
 import {
     FeedSourceError,
     type FeedSourceLoader,
-} from "../../feed-source-loader.js";
-import { FeedRequestDeferred } from "../feeds/polling-policy.js";
-import type { FeedService } from "../feeds/service.js";
-import type { FeedRecord } from "../shared.js";
+} from "../feeds/source-loader.js";
+import type { FeedRecord } from "../feeds/types.js";
 
 interface RefreshJob {
     refreshId: string;

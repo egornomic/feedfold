@@ -6,6 +6,8 @@ import {
 } from "../../../shared/posting-frequency.js";
 import type { FeedPollIntervalMinutes } from "../../../shared/types.js";
 
+export const WEB_FEED_POLL_INTERVAL_MINUTES = 180;
+
 const MINUTE_MS = 60_000;
 
 export function staggeredPollAt(

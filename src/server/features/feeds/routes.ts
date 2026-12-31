@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { inputs } from "../../../shared/api/inputs.js";
 import type { ApplicationService } from "../../application-service.js";
-import { idParams, missing, type UserId } from "../routes.js";
+import { idParams, missing, type UserId } from "../../http/routes.js";
 import type { FeedService } from "./service.js";
 import { WebFeedError, type WebFeedService } from "./web/service.js";
 

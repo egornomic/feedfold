@@ -1,10 +1,11 @@
-import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
-import type { QuotaService } from "./quota.js";
+import { fetchPublic } from "../../../network/public.js";
+import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
+import type { QuotaService } from "../../../quota.js";
 import {
     parseTelegramPostMedia,
     type TelegramPostMedia,
     telegramPostEmbedUrl,
-} from "./telegram-feed.js";
+} from "./feed.js";
 
 const CACHE_TTL_MS = 60_000;
 
@@ -18,7 +19,7 @@ export class TelegramMediaService {
 
     constructor(
         private readonly timeoutMs = 15_000,
-        private readonly fetcher: typeof fetchFeed = fetchFeed,
+        private readonly fetcher: typeof fetchPublic = fetchPublic,
         private readonly quotas?: QuotaService,
     ) {}
 

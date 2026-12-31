@@ -1,5 +1,5 @@
-import { NITTER_HOSTS, xTimeline } from "../shared/x.js";
-import type { ParsedArticle } from "./features/shared.js";
+import { NITTER_HOSTS, xTimeline } from "../../shared/x.js";
+import type { ParsedArticle } from "../features/feeds/types.js";
 
 // These mirrors serve RSS but ask for human verification on status pages.
 export const RSS_ONLY = [

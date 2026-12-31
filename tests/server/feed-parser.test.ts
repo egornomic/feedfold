@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAndNormalizeFeed } from "../../src/server/feed-parser.js";
+import { parseAndNormalizeFeed } from "../../src/server/features/feeds/parser.js";
 
 describe("feed normalization", () => {
   it("keeps a titleless post intact when selecting a smaller thumbnail", () => {

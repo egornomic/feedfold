@@ -26,18 +26,13 @@ import {
 } from "../../../shared/types.js";
 import type { StoryHeadline } from "../../../shared/unread-stories.js";
 import { ApplicationApiError } from "../../errors.js";
+import { now, type Row, toBoolean } from "../../sqlite.js";
+import { articleSummaryColumns } from "../ai/records.js";
 import { recentSourcePosts } from "../feeds/schedule.js";
-import {
-    articleSummaryColumns,
-    folderBranchSql,
-    hiddenRuleIds,
-    mapArticle,
-    now,
-    type Row,
-    toBoolean,
-    visibleClause,
-} from "../shared.js";
+import { folderBranchSql } from "../folders/branch.js";
+import { hiddenRuleIds, visibleClause } from "../rules/visibility.js";
 import { articleCounts } from "./counts.js";
+import { mapArticle } from "./records.js";
 
 const firstMembership = `SELECT feed_id FROM feed_articles JOIN feeds ON feeds.id = feed_articles.feed_id
     WHERE feed_articles.user_id = library.user_id AND article_id = library.article_id

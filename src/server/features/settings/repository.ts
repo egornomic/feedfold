@@ -1,6 +1,6 @@
 import type Sqlite from "better-sqlite3";
 import type { AiCustomPrompt, AppSettings } from "../../../shared/types.js";
-import { type Row, toBoolean } from "../shared.js";
+import { type Row, toBoolean } from "../../sqlite.js";
 
 export class SettingsRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}

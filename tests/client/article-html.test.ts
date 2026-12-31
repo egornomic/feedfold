@@ -3,7 +3,7 @@ import { act, createElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ArticleHtml } from "../../src/client/features/reader/article/article-html.js";
-import { cleanArticleHtml } from "../../src/server/article-html.js";
+import { cleanArticleHtml } from "../../src/server/content/html.js";
 import { waitFor } from "./react-harness.js";
 
 describe("article HTML", () => {

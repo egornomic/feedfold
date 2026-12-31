@@ -1,13 +1,12 @@
 import { Readability } from "@mozilla/readability";
 import { JSDOM, VirtualConsole } from "jsdom";
 import sanitizeHtml from "sanitize-html";
-import { articleSerializer } from "../../article-footnotes.js";
-import { cleanArticleHtml } from "../../article-html.js";
-import { firstSafeImageUrl } from "../../article-image.js";
-import { USER_AGENT } from "../../feed-http.js";
-import { readResponseText } from "../../http-response.js";
-import { fetchPublic } from "../../public-network.js";
-import type { ExtractionOutcome, ExtractionRecord } from "../shared.js";
+import { articleSerializer } from "../../content/footnotes.js";
+import { cleanArticleHtml } from "../../content/html.js";
+import { firstSafeImageUrl } from "../../content/images.js";
+import { fetchPublic } from "../../network/public.js";
+import { readResponseText, USER_AGENT } from "../../network/response.js";
+import type { ExtractionOutcome, ExtractionRecord } from "./repository.js";
 import {
     type ExtractionService,
     MAX_EXTRACTED_ARTICLE_BYTES,

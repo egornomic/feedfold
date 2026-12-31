@@ -1,12 +1,12 @@
 import type Sqlite from "better-sqlite3";
-import { cleanArticleHtml } from "../../article-html.js";
-import type { LoadedFeedSource } from "../../feed-source-loader.js";
+import { cleanArticleHtml } from "../../content/html.js";
+import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
-import { publicArticleFields, publicXLinks } from "../../x-links.js";
+import { now } from "../../sqlite.js";
 import type { RuleRepository } from "../rules/repository.js";
-import { now } from "../shared.js";
 import { FeedContentRepository } from "./content-repository.js";
 import type { FeedRepository, SourceSubscription } from "./repository.js";
+import type { LoadedFeedSource } from "./source-loader.js";
 
 export interface SuccessfulFeedRefresh extends LoadedFeedSource {
     httpStatus: number;

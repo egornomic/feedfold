@@ -6,8 +6,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { authInputs } from "../../../shared/api/auth-inputs.js";
 import { OperationForbiddenError } from "../../errors.js";
+import { publicRoute, recentAuthRoute } from "../../http/routes.js";
 import { QuotaExceededError } from "../../quota.js";
-import { publicRoute, recentAuthRoute } from "../routes.js";
 import {
     type AuthService,
     type LoginSession,

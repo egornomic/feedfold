@@ -1,9 +1,9 @@
 import { JSDOM } from "jsdom";
-import { xPostId } from "../shared/x.js";
-import { readFeedResponse, USER_AGENT } from "./feed-http.js";
-import { fetchPublic } from "./public-network.js";
-import { QuotaExceededError, type QuotaService } from "./quota.js";
-import { nitterConfig, xContentUrl } from "./x-links.js";
+import { xPostId } from "../../../../shared/x.js";
+import { nitterConfig, xContentUrl } from "../../../content/x-links.js";
+import { fetchPublic } from "../../../network/public.js";
+import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
+import { QuotaExceededError, type QuotaService } from "../../../quota.js";
 
 const CACHE_TTL_MS = 60_000;
 
@@ -17,11 +17,6 @@ interface CachedXMedia {
     expiresAt: number;
     media: XPostMedia;
 }
-
-type PublicFetcher = (
-    value: string,
-    options?: RequestInit,
-) => Promise<Response>;
 
 export interface XVideoResponse {
     response: Response;
@@ -174,7 +169,7 @@ export class XMediaService {
 
     constructor(
         private readonly timeoutMs = 15_000,
-        private readonly fetcher: PublicFetcher = fetchPublic,
+        private readonly fetcher: typeof fetchPublic = fetchPublic,
         private readonly quotas?: QuotaService,
     ) {}
 

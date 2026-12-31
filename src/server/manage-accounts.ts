@@ -6,7 +6,7 @@ import { isValidUsername } from "../shared/auth.js";
 import { AppDatabase } from "./database.js";
 import { setInvitationOwner } from "./features/auth/repository.js";
 import { AuthService } from "./features/auth/service.js";
-import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./features/shared.js";
+import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./features/feeds/schedule.js";
 import { migrateDatabase } from "./migrations.js";
 
 const USAGE =

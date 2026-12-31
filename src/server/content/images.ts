@@ -4,7 +4,7 @@ import {
     THUMBNAIL_HEIGHT,
     THUMBNAIL_WIDTH,
     thumbnailWidth,
-} from "../shared/thumbnail.js";
+} from "../../shared/thumbnail.js";
 
 function safeHttpUrl(value: string, baseUrl?: string): string | null {
     try {

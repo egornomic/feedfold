@@ -1,23 +1,27 @@
 import { JSDOM } from "jsdom";
-import { FEED_PREVIEW_ARTICLE_LIMIT } from "../shared/feed-preview.js";
+import { FEED_PREVIEW_ARTICLE_LIMIT } from "../../../shared/feed-preview.js";
 import type {
     FeedDiscoveryResult,
     FeedErrorKind,
     FeedPreview,
     FeedPreviewEntries,
-} from "../shared/types.js";
-import { youtubeFeedChannelId } from "../shared/youtube.js";
-import { ApplicationApiError } from "./errors.js";
-import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
-import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
-import { parseAndNormalizeFeed } from "./feed-parser.js";
-import { PublicNetworkError } from "./public-network.js";
+} from "../../../shared/types.js";
+import { youtubeFeedChannelId } from "../../../shared/youtube.js";
+import {
+    publicArticleFields,
+    publicXLinks,
+    xSubscription,
+} from "../../content/x-links.js";
+import { ApplicationApiError } from "../../errors.js";
+import { fetchPublic, PublicNetworkError } from "../../network/public.js";
+import { readFeedResponse, USER_AGENT } from "../../network/response.js";
+import { parseAndNormalizeFeed } from "./parser.js";
 import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
-} from "./telegram-feed.js";
-import { fetchXFeed, XFeedError } from "./x-feed.js";
-import { publicArticleFields, publicXLinks, xSubscription } from "./x-links.js";
+} from "./telegram/feed.js";
+import type { ParsedArticle, ParsedFeed } from "./types.js";
+import { fetchXFeed, XFeedError } from "./x/feed.js";
 
 const FEED_ACCEPT =
     "application/atom+xml,application/rss+xml,application/" +
@@ -150,7 +154,7 @@ function resolvedHttpUrl(value: string, baseUrl: string): string | null {
 async function fetchSource(
     url: string,
     signal: AbortSignal,
-    fetcher: typeof fetchFeed,
+    fetcher: typeof fetchPublic,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T>,
 ) {
     let response: Response;
@@ -197,7 +201,7 @@ async function fetchSource(
 export async function discoverFeed(
     inputUrl: string,
     timeoutMs = 15_000,
-    fetcher: typeof fetchFeed = fetchFeed,
+    fetcher: typeof fetchPublic = fetchPublic,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
     loadPreview: (
         feedUrl: string,

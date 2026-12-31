@@ -383,7 +383,7 @@ export async function publicProxyUrl(): Promise<string> {
 
 export async function fetchPublic(
     value: string,
-    options: RequestInit = {},
+    options: RequestInit,
 ): Promise<Response> {
     const url = publicHttpUrl(value);
     await resolvePublicAddress(url.hostname);

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { inputs } from "../../../shared/api/inputs.js";
-import { idParams, missing, type UserId } from "../routes.js";
+import { idParams, missing, type UserId } from "../../http/routes.js";
 import type { RuleRepository } from "./repository.js";
 
 export async function ruleRoutes(

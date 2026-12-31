@@ -2,10 +2,10 @@ import { JSDOM } from "jsdom";
 import {
     telegramChannelName,
     telegramPostIdentity,
-} from "../shared/telegram.js";
-import { firstSafeImageUrl } from "./article-image.js";
-import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
-import { plainText } from "./feed-parser.js";
+} from "../../../../shared/telegram.js";
+import { firstSafeImageUrl } from "../../../content/images.js";
+import { plainText } from "../../../content/text.js";
+import type { ParsedArticle, ParsedFeed } from "../types.js";
 
 const TELEGRAM_HOST = "t.me";
 const POST_ID = /^\d+$/;

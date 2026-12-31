@@ -2,8 +2,8 @@ import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createTestApp, registerReader } from "../helpers/app.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>

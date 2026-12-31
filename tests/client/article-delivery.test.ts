@@ -1,6 +1,6 @@
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import type { ParsedFeed } from "../../src/server/features/shared.js";
+import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";

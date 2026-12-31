@@ -8,15 +8,15 @@ import { JSDOM } from "jsdom";
 import katex from "katex";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/server/app.js";
-import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { ExtractionQueue, extractArticle } from "../../src/server/features/extraction/queue.js";
+import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import type { ParsedFeed } from "../../src/server/features/shared.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
+import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];

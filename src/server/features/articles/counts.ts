@@ -1,6 +1,6 @@
 import type Sqlite from "better-sqlite3";
 import type { Feed } from "../../../shared/types.js";
-import { visibleClause } from "../shared.js";
+import { visibleClause } from "../rules/visibility.js";
 
 type SubscriptionCounts = Pick<Feed, "totalCount" | "unreadCount">;
 export type FeedCounts = ReadonlyMap<number, SubscriptionCounts>;

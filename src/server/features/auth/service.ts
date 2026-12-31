@@ -24,6 +24,7 @@ import {
     accountActivityTouchBefore,
 } from "../../account-activity.js";
 import { ApplicationApiError, OperationForbiddenError } from "../../errors.js";
+import { now } from "../../sqlite.js";
 import { hashPassword, needsRehash, verifyPassword } from "./password.js";
 import type {
     AuthRepository,
@@ -81,10 +82,6 @@ const DEFAULT_RATE_LIMITS: AuthRateLimitOptions = {
 
 function tokenHash(token: string): string {
     return createHash("sha256").update(token).digest("base64url");
-}
-
-function now(): string {
-    return new Date().toISOString();
 }
 
 function lastSignInMethodError(): ApplicationApiError {

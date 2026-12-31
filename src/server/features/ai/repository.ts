@@ -6,18 +6,17 @@ import type {
     AiProvider,
     AiUsage,
 } from "../../../shared/types.js";
-import { publicXLinks } from "../../x-links.js";
+import { publicXLinks } from "../../content/x-links.js";
+import { now, type Row } from "../../sqlite.js";
+import { parseArticleMedia } from "../articles/records.js";
 import {
     type AiArticleRecord,
     articleSummaryColumns,
     mapStoredArticleAiSummary,
     mapStoredArticleAiTranslation,
-    now,
-    parseArticleMedia,
-    type Row,
     type StoredArticleAiSummary,
     type StoredArticleAiTranslation,
-} from "../shared.js";
+} from "./records.js";
 
 // Publish a result only if this reader still owns the same revision.
 const ownedRevision = `FROM library_articles JOIN articles ON articles.id = library_articles.article_id

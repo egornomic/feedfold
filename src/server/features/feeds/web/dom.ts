@@ -7,8 +7,8 @@ import type {
     WebFeedField,
     WebFeedSelectors,
 } from "../../../../shared/types.js";
-import { imageThumbnailUrl } from "../../../article-image.js";
-import type { ParsedArticle } from "../../shared.js";
+import { imageThumbnailUrl } from "../../../content/images.js";
+import type { ParsedArticle } from "../types.js";
 import { WebFeedError } from "./error.js";
 
 const MAX_MATCHED_ITEMS = 2_000;
