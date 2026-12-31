@@ -15,7 +15,23 @@ import {
     type SuccessfulFeedRefresh,
 } from "./ingestion-service.js";
 import { FeedPollingPolicy } from "./polling-policy.js";
-import type { FeedRepository, NewSubscription } from "./repository.js";
+import type {
+    FeedRepository,
+    NewSubscription,
+    WebSubscription,
+} from "./repository.js";
+
+function webSelection(
+    config: WebFeedConfig,
+    parsed: ParsedFeed,
+): WebFeedConfig {
+    if (parsed.articles.length === 0) {
+        throw new InvalidRequestError(
+            "This selection does not match any entries. Choose another entry group.",
+        );
+    }
+    return { ...config, pageUrl: new URL(config.pageUrl).href };
+}
 
 export class FeedService {
     private readonly ingestion: FeedIngestionService;
@@ -140,32 +156,9 @@ export class FeedService {
         })();
     }
 
-    createWebFeed(
-        userId: number,
-        input: {
-            title: string;
-            pageUrl: string;
-            folderId: number | null;
-            config: WebFeedConfig;
-            parsed: ParsedFeed;
-        },
-    ): Feed {
+    createWebFeed(userId: number, input: WebSubscription): Feed {
         this.folders.assertFolderExists(userId, input.folderId);
-        if (input.parsed.articles.length === 0) {
-            throw new Error(
-                "This selection does not match any entries. Choose another entry group.",
-            );
-        }
-        const pageUrl = new URL(input.pageUrl).toString();
-        const config = {
-            ...input.config,
-            pageUrl: new URL(input.config.pageUrl).toString(),
-        };
-        if (config.pageUrl !== pageUrl) {
-            throw new Error(
-                "This selection belongs to another page. Reload the page and choose again.",
-            );
-        }
+        const config = webSelection(input.config, input.parsed);
 
         // Serialize the lookup and creation of a shared page selection.
         return this.sqlite
@@ -199,19 +192,11 @@ export class FeedService {
             return null;
         }
         if (existing.sourceKind !== "web") {
-            throw new Error(
+            throw new InvalidRequestError(
                 "Choose a web feed before editing a page selection.",
             );
         }
-        if (parsed.articles.length === 0) {
-            throw new Error(
-                "This selection does not match any entries. Choose another entry group.",
-            );
-        }
-        const config = {
-            ...configInput,
-            pageUrl: new URL(configInput.pageUrl).toString(),
-        };
+        const config = webSelection(configInput, parsed);
 
         return this.sqlite
             .transaction(() => {
@@ -244,17 +229,19 @@ export class FeedService {
             }
             if (
                 input.feedUrl !== undefined &&
-                new URL(input.feedUrl).href !== existing.feedUrl &&
-                this.sqlite
-                    .prepare(
-                        "SELECT 1 FROM youtube_feeds WHERE user_id = ? AND feed_id = ?",
-                    )
-                    .get(userId, id)
+                new URL(input.feedUrl).href !== existing.feedUrl
             ) {
-                throw new InvalidRequestError(
-                    "A synced YouTube feed must keep its channel URL. Add " +
-                        "a separate feed for another source.",
-                );
+                if (existing.sourceKind === "web") {
+                    throw new InvalidRequestError(
+                        "To change a web feed URL, edit its page selection.",
+                    );
+                }
+                if (this.repository.isSyncedChannel(userId, id)) {
+                    throw new InvalidRequestError(
+                        "A synced YouTube feed must keep its channel URL. Add " +
+                            "a separate feed for another source.",
+                    );
+                }
             }
             const resumedSource = this.repository.updateFeed(
                 userId,

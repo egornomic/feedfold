@@ -91,7 +91,6 @@ describe("feed subscription workflow", () => {
     for (let index = 0; index < 2; index += 1) {
       database.feeds.createWebFeed(1, {
         title: "Updates",
-        pageUrl: config(index).pageUrl,
         folderId: null,
         config: config(index),
         parsed: {
@@ -112,16 +111,23 @@ describe("feed subscription workflow", () => {
         },
       });
     }
-    const subscribe = (index: number) =>
+    const subscribe = (index: number, selection = config(index)) =>
       fetch(`${address}/api/feeds`, {
         method: "POST",
         headers: { cookie, "content-type": "application/json" },
         body: JSON.stringify({
           sourceKind: "web",
           feedUrl: config(index).pageUrl,
-          webConfig: config(index),
+          webConfig: selection,
         }),
       });
+    const stale = await subscribe(2, config(1));
+    expect(stale.status).toBe(400);
+    expect(await stale.json()).toEqual({
+      error: "This selection belongs to another page. Reload the page and choose again.",
+    });
+    expect(pageLoads).toBe(0);
+
     const third = await subscribe(2);
     expect(third.status).toBe(200);
     expect(((await third.json()) as Feed).sourceKind).toBe("web");

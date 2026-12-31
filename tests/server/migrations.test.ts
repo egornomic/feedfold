@@ -1272,7 +1272,6 @@ describe("database migrations", () => {
       expect(() =>
         database.feeds.createWebFeed(2, {
           title: "Same releases",
-          pageUrl,
           folderId: null,
           config,
           parsed,

@@ -25,7 +25,6 @@ const entry = (title: string) => ({
 it("keeps a manually selected group when retrying a failed web feed repair", async () => {
   const feed = database.feeds.createWebFeed(1, {
     title: "Changed page",
-    pageUrl,
     folderId: null,
     config: { pageUrl, selectors: selectors(".old") },
     parsed: {

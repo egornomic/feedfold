@@ -71,7 +71,6 @@ describe("web feed persistence", () => {
       };
       const queued = database.feeds.createWebFeed(TEST_USER_ID, {
         title: parsed.title,
-        pageUrl,
         config: config(pageUrl),
         folderId: null,
         parsed,
@@ -110,7 +109,6 @@ describe("web feed persistence", () => {
         const pageUrl = `https://example.test/updates/${index}`;
         return {
           title: "Updates",
-          pageUrl,
           folderId: null,
           config: config(pageUrl),
           parsed: {
@@ -157,7 +155,6 @@ describe("web feed persistence", () => {
     try {
       const feed = database.feeds.createWebFeed(1, {
         title: parsed.title,
-        pageUrl,
         folderId: null,
         config: config(pageUrl),
         parsed,
@@ -187,7 +184,6 @@ describe("web feed persistence", () => {
       });
       const feed = database.feeds.createWebFeed(TEST_USER_ID, {
         title: "Updates",
-        pageUrl,
         folderId: null,
         config: config(pageUrl),
         parsed: { title: "Updates", siteUrl: pageUrl, articles: initialArticles },
@@ -237,7 +233,6 @@ describe("web feed persistence", () => {
         const parsed = { title: "News", siteUrl: pageUrl, articles: [item] };
         const input = {
           title: "Updates",
-          pageUrl,
           config: config(pageUrl),
           folderId: null,
           parsed,
@@ -335,7 +330,6 @@ describe("web feed persistence", () => {
       };
       const feed = database.feeds.createWebFeed(TEST_USER_ID, {
         title: "Tracked releases",
-        pageUrl,
         folderId: folder.id,
         config: config(pageUrl),
         parsed: initial,
@@ -539,7 +533,6 @@ describe("web feed persistence", () => {
     const database = new AppDatabase(path);
     const webFeed = database.feeds.createWebFeed(TEST_USER_ID, {
       title: "Publications",
-      pageUrl,
       folderId: null,
       config: config(pageUrl),
       parsed: {
@@ -591,7 +584,6 @@ describe("web feed persistence", () => {
       expect(() =>
         database.feeds.createWebFeed(TEST_USER_ID, {
           title: "Jobs",
-          pageUrl,
           folderId: null,
           config: config(pageUrl),
           parsed: { title: "Jobs", siteUrl: pageUrl, articles: [] },

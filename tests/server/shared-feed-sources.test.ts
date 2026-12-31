@@ -513,14 +513,12 @@ describe("shared feed sources", () => {
     };
     database.feeds.createWebFeed(firstUser.id, {
       title: "First selection",
-      pageUrl,
       folderId: null,
       config,
       parsed,
     });
     database.feeds.createWebFeed(secondUser.id, {
       title: "Second selection",
-      pageUrl,
       folderId: null,
       config,
       parsed,
@@ -531,7 +529,6 @@ describe("shared feed sources", () => {
 
     database.feeds.createWebFeed(firstUser.id, {
       title: "Different selection",
-      pageUrl,
       folderId: null,
       config: { ...config, selectors: { ...config.selectors, item: "li.release" } },
       parsed,

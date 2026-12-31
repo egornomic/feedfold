@@ -818,7 +818,6 @@ describe("publisher policy at the actual request destination", () => {
       const initial = await web.extract(config);
       const feed = app.database.feeds.createWebFeed(1, {
         title: "News",
-        pageUrl: config.pageUrl,
         folderId: null,
         config,
         parsed: initial.parsed,

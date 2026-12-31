@@ -130,7 +130,6 @@ if (!existsSync(path)) {
                     feed = database.feeds.createWebFeed(userId, {
                         title,
                         folderId,
-                        pageUrl: siteUrl,
                         parsed,
                         config: {
                             pageUrl: siteUrl,

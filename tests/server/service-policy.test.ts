@@ -298,7 +298,6 @@ describe("service policy", () => {
       expect(() =>
         serverDatabase.feeds.createWebFeed(1, {
           title: "Web over limit",
-          pageUrl: "https://publisher.example.test/releases",
           folderId: null,
           config: {
             pageUrl: "https://publisher.example.test/releases",

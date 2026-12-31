@@ -43,6 +43,13 @@ export type NewSubscription = PublishedFeedInput & {
     importedFrom?: "opml" | "youtube";
 };
 
+export interface WebSubscription {
+    title: string;
+    folderId: number | null;
+    config: WebFeedConfig;
+    parsed: ParsedFeed;
+}
+
 function youtubeShorts(
     feedUrl: string,
     input: Pick<NewSubscription, "includeShorts" | "importedFrom">,
@@ -222,6 +229,16 @@ export class FeedRepository {
         return { id: Number(result.lastInsertRowid), sourceId: source.id };
     }
 
+    isSyncedChannel(userId: number, feedId: number): boolean {
+        return (
+            this.sqlite
+                .prepare(
+                    "SELECT 1 FROM youtube_feeds WHERE user_id = ? AND feed_id = ?",
+                )
+                .get(userId, feedId) !== undefined
+        );
+    }
+
     updateFeed(
         userId: number,
         existing: Feed,
@@ -232,11 +249,6 @@ export class FeedRepository {
         const feedUrl = input.feedUrl
             ? sourceUrl(input.feedUrl, existing.sourceKind)
             : existing.feedUrl;
-        if (existing.sourceKind === "web" && feedUrl !== existing.feedUrl) {
-            throw new Error(
-                "To change a web feed URL, edit its page selection.",
-            );
-        }
         const oldSourceId = this.sourceIdForFeed(id);
         const newSource =
             existing.sourceKind === "published" && feedUrl !== existing.feedUrl
@@ -495,12 +507,7 @@ export class FeedRepository {
 
     createWebFeedRecord(
         userId: number,
-        input: {
-            title: string;
-            folderId: number | null;
-            config: WebFeedConfig;
-            parsed: ParsedFeed;
-        },
+        input: WebSubscription,
     ): { id: number; sourceId: number } {
         const timestamp = now();
         const sourceId = this.ensureWebFeedSource(

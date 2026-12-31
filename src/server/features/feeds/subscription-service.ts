@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { FeedInput } from "../../../shared/api/inputs.js";
 import type { Feed } from "../../../shared/types.js";
-import { ApplicationApiError } from "../../errors.js";
+import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
 import type { FeedRefreshService } from "../refresh/service.js";
 import type { FeedService } from "./service.js";
 import type { WebFeedService } from "./web/service.js";
@@ -42,6 +42,14 @@ export class FeedSubscriptionService {
             return refreshing;
         }
 
+        if (
+            new URL(input.feedUrl).href !==
+            new URL(input.webConfig.pageUrl).href
+        ) {
+            throw new InvalidRequestError(
+                "This selection belongs to another page. Reload the page and choose again.",
+            );
+        }
         this.feeds.assertCanCreateFeed(userId, "web");
         if (!this.webFeeds) {
             throw new WebFeedUnavailableError();
@@ -49,7 +57,6 @@ export class FeedSubscriptionService {
         const extracted = await this.webFeeds.extract(input.webConfig);
         return this.feeds.createWebFeed(userId, {
             title: input.title ?? extracted.parsed.title,
-            pageUrl: input.feedUrl,
             folderId: input.folderId ?? null,
             config: input.webConfig,
             parsed: extracted.parsed,

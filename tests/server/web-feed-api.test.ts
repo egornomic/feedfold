@@ -264,6 +264,18 @@ describe("authenticated web-feed API", () => {
     });
     expect(directDeliveryCounts).toEqual([3]);
 
+    const invalidEdit = await request(readerCookie, {
+      method: "PATCH",
+      url: `/api/feeds/${created.id}`,
+      payload: { feedUrl: `${pageUrl}/other`, title: "Wrong page" },
+    });
+    expect(invalidEdit.statusCode).toBe(400);
+    expect(invalidEdit.json()).toEqual({
+      error: "To change a web feed URL, edit its page selection.",
+    });
+    expect(database.feeds.getFeed(1, created.id)).toEqual(created);
+    expect(directDeliveryCounts).toEqual([3]);
+
     const listArticles = async (): Promise<Article[]> => {
       const response = await request(readerCookie, {
         method: "GET",
