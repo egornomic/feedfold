@@ -19,7 +19,7 @@ import type {
     Rule,
     SessionUser,
 } from "../../../shared/types.js";
-import { DEFAULT_X_POSTS, xFeedUrl } from "../../../shared/x.js";
+import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
 import { api, errorMessage } from "../../api/api.js";
 import { httpRequest } from "../../api/http-request.js";
 import { readerKeys, youtubeQuery } from "../../api/query.js";
@@ -113,7 +113,7 @@ export default function Onboarding({
     const address = addresses[source];
     const addingX =
         source === "x" ||
-        (source === "rss" && !!xFeedUrl(feedSourceUrl(source, address)));
+        (source === "rss" && !!xTimeline(feedSourceUrl(source, address)));
     const { addressLabel, heading } = onboardingSources[source];
     const SourceIcon =
         ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === source)
@@ -204,7 +204,7 @@ export default function Onboarding({
             title,
             feedUrl,
             siteUrl,
-            ...(addingX && xFeedUrl(feedUrl) && { xPosts }),
+            ...(addingX && xTimeline(feedUrl) && { xPosts }),
         });
         setXPosts(DEFAULT_X_POSTS);
         return feed;

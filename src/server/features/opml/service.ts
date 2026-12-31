@@ -1,12 +1,11 @@
 import { generateOpml, type Opml, parseOpml } from "feedsmith";
 import { inputs } from "../../../shared/api/inputs.js";
 import type { ImportResult } from "../../../shared/types.js";
-import { xFeedUrl, xProfileUrl } from "../../../shared/x.js";
 import type { QuotaService } from "../../quota.js";
 import {
-    nitterBaseUrls,
     nitterTimelineUrl,
     publicXLinks,
+    xSubscription,
 } from "../../x-links.js";
 import type { FeedService } from "../feeds/service.js";
 import type { FolderService } from "../folders/service.js";
@@ -42,11 +41,12 @@ export class OpmlService {
             failed: [],
             feedIds: [],
         };
-        const instances = nitterBaseUrls();
         const existingUrls = new Set(
             this.feeds
                 .listOpmlFeeds(userId)
-                .map(({ feedUrl }) => xFeedUrl(feedUrl, instances) ?? feedUrl),
+                .map(
+                    ({ feedUrl }) => xSubscription(feedUrl)?.feedUrl ?? feedUrl,
+                ),
         );
         const folders = this.folders.listOpmlFolders(userId);
         const visit = (
@@ -82,8 +82,7 @@ export class OpmlService {
                             );
                         }
                         const feedUrl =
-                            xFeedUrl(parsed.toString(), instances) ??
-                            parsed.toString();
+                            xSubscription(parsed)?.feedUrl ?? parsed.href;
                         if (existingUrls.has(feedUrl)) {
                             result.duplicates += 1;
                         } else {
@@ -155,10 +154,9 @@ export class OpmlService {
             return created;
         };
 
-        const instances = nitterBaseUrls();
         for (const feed of feeds) {
-            const xUrl = xFeedUrl(feed.feedUrl, instances);
-            const profile = xUrl && xProfileUrl(xUrl);
+            const timeline = xSubscription(feed.feedUrl);
+            const profile = timeline?.profileUrl;
             const siteUrl = profile ?? feed.siteUrl;
             const title =
                 profile && feed.title === feed.feedUrl ? profile : feed.title;
@@ -166,8 +164,8 @@ export class OpmlService {
                 text: title,
                 title,
                 type: "rss",
-                xmlUrl: xUrl
-                    ? nitterTimelineUrl(xUrl, instances[0])
+                xmlUrl: timeline
+                    ? nitterTimelineUrl(timeline.feedUrl)
                     : publicXLinks(feed.feedUrl),
                 ...(siteUrl ? { htmlUrl: siteUrl } : {}),
             });

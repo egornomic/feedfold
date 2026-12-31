@@ -1,49 +1,59 @@
-import { NITTER_HOSTS } from "../shared/x.js";
+import { NITTER_HOSTS, xTimeline } from "../shared/x.js";
 import type { ParsedArticle } from "./features/shared.js";
 
 // These mirrors serve RSS but ask for human verification on status pages.
-export const RSS_ONLY: [string, ...string[]] = [
+export const RSS_ONLY = [
     "https://nitter.netbub.com",
     "https://shitter.privacy2026.st",
 ];
-const DEFAULT_NITTER_BASE_URLS: [string, ...string[]] = [
-    ...RSS_ONLY,
-    "https://xcopy.uk",
-];
 
-export function nitterBaseUrls(
-    value = process.env.NITTER_BASE_URLS,
-): [string, ...string[]] {
-    if (!value?.trim()) {
-        return [...DEFAULT_NITTER_BASE_URLS];
+function instanceOrigin(value: string) {
+    const url = URL.parse(value.trim());
+    if (
+        !url ||
+        !["http:", "https:"].includes(url.protocol) ||
+        url.username ||
+        url.password ||
+        url.pathname !== "/" ||
+        url.search ||
+        url.hash
+    ) {
+        throw new Error(
+            "NITTER_BASE_URLS must contain comma-separated HTTP(S) origins without paths or credentials.",
+        );
     }
-    return [
-        ...new Set(
-            value.split(",").map((entry) => {
-                const message =
-                    "NITTER_BASE_URLS must contain comma-separated " +
-                    "HTTP(S) origins without paths or credentials.";
-                if (!URL.canParse(entry.trim())) {
-                    throw new Error(message);
-                }
-                const url = new URL(entry.trim());
-                if (
-                    !["http:", "https:"].includes(url.protocol) ||
-                    url.username ||
-                    url.password ||
-                    url.pathname !== "/" ||
-                    url.search ||
-                    url.hash
-                ) {
-                    throw new Error(message);
-                }
-                return url.origin;
-            }),
-        ),
-    ] as [string, ...string[]];
+    return url.origin;
 }
 
-export function nitterTimelineUrl(feedUrl: string, baseUrl: string): string {
+function readInstances(config: string | undefined) {
+    const urls = config?.trim()
+        ? [...new Set(config.split(",").map(instanceOrigin))]
+        : [...RSS_ONLY, "https://xcopy.uk"];
+    const hosts = new Set(NITTER_HOSTS);
+    for (const url of urls) {
+        hosts.add(new URL(url).host);
+    }
+    return { config, urls, hosts };
+}
+
+let instances: ReturnType<typeof readInstances> | undefined;
+
+export function nitterConfig() {
+    const config = process.env.NITTER_BASE_URLS;
+    if (!instances || instances.config !== config) {
+        instances = readInstances(config);
+    }
+    return instances;
+}
+
+export function xSubscription(value: string | URL) {
+    return xTimeline(value, nitterConfig().hosts);
+}
+
+export function nitterTimelineUrl(
+    feedUrl: string,
+    baseUrl = nitterConfig().urls[0],
+): string {
     const url = new URL(feedUrl);
     return new URL(`${url.pathname}${url.search}`, baseUrl).toString();
 }
@@ -77,20 +87,6 @@ function xLinkTarget(path: string) {
     );
 }
 
-let configured: string | undefined;
-let hosts = NITTER_HOSTS;
-function isMirror(host: string) {
-    const current = process.env.NITTER_BASE_URLS;
-    if (current !== configured) {
-        configured = current;
-        hosts = new Set([
-            ...NITTER_HOSTS,
-            ...nitterBaseUrls().map((base) => new URL(base).host),
-        ]);
-    }
-    return hosts.has(host);
-}
-
 // Keep links in captions, summaries and copied text consistent with the
 // addresses in anchors. Leave unrelated domains and descriptive labels alone.
 export function publicXLinks(value: string, instanceHost?: string): string;
@@ -103,10 +99,8 @@ export function publicXLinks(value: string | null, instanceHost?: string) {
         value?.replace(
             /(?<![\w./@-])((?:https?:)?\/\/)?((?:[\w-]+\.)+[\w-]+(?::\d+)?|[\w-]+:\d+)(\/[^\s"'<>`]*)?/gi,
             (token, prefix, host: string, path = "") => {
-                if (
-                    host.toLowerCase() !== instanceHost &&
-                    !isMirror(host.toLowerCase())
-                ) {
+                const name = host.toLowerCase();
+                if (name !== instanceHost && !nitterConfig().hosts.has(name)) {
                     return token;
                 }
                 const target = xLinkTarget(path);
@@ -124,16 +118,18 @@ export function xContentUrl(value: string | null, instanceUrl: string) {
     if (!url) {
         return value;
     }
-    if (url.host !== new URL(instanceUrl).host && !isMirror(url.host)) {
+    if (
+        url.host !== new URL(instanceUrl).host &&
+        !nitterConfig().hosts.has(url.host)
+    ) {
         return url.href;
     }
     return xLinkTarget(url.pathname + url.search + url.hash);
 }
 
 // Ordinary feeds can also link to a post, or quote the URL in their text.
-export function publicArticle(article: ParsedArticle): ParsedArticle {
+export function publicArticleFields(article: ParsedArticle) {
     return {
-        ...article,
         title: publicXLinks(article.title),
         url: publicXLinks(article.url),
         author: publicXLinks(article.author),

@@ -10,9 +10,8 @@ import type {
     FeedPollIntervalMinutes,
     WebFeedConfig,
 } from "../../../shared/types.js";
-import { xFeedUrl, xProfileUrl } from "../../../shared/x.js";
 import { accountActivityCutoff } from "../../account-activity.js";
-import { nitterBaseUrls, publicXLinks } from "../../x-links.js";
+import { publicXLinks, xSubscription } from "../../x-links.js";
 import { articleCounts, type FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import {
@@ -29,6 +28,13 @@ import {
     sourcePollInterval,
     staggeredPollAt,
 } from "./schedule.js";
+
+function sourceUrl(value: string, kind: Feed["sourceKind"]) {
+    const url = new URL(value);
+    return kind === "published"
+        ? (xSubscription(url)?.feedUrl ?? url.href)
+        : url.href;
+}
 
 type FeedRow = Omit<
     Feed,
@@ -113,18 +119,18 @@ export class FeedRepository {
          ORDER BY feeds.title COLLATE NOCASE`,
             )
             .all(...(feedId === undefined ? [userId] : [userId, feedId]));
-        const instances = nitterBaseUrls();
         return rows.map(({ xReplies, xRetweets, ...row }) => {
             // Two old sources can refer to the same X account. Keep both
             // histories even if only one can own the canonical source URL.
-            const xUrl =
-                row.sourceKind === "published" &&
-                xFeedUrl(row.feedUrl, instances);
+            const timeline =
+                row.sourceKind === "published"
+                    ? xSubscription(row.feedUrl)
+                    : null;
             return {
                 ...row,
-                feedUrl: xUrl || publicXLinks(row.feedUrl),
-                ...(xUrl && {
-                    siteUrl: row.siteUrl ?? xProfileUrl(xUrl),
+                feedUrl: timeline?.feedUrl ?? publicXLinks(row.feedUrl),
+                ...(timeline && {
+                    siteUrl: row.siteUrl ?? timeline.profileUrl,
                     xPosts: {
                         includeReplies: toBoolean(xReplies),
                         includeRetweets: toBoolean(xRetweets),
@@ -167,9 +173,7 @@ export class FeedRepository {
     ): { id: number; sourceId: number } {
         this.folders.assertFolderExists(userId, input.folderId);
         const timestamp = now();
-        const feedUrl =
-            xFeedUrl(input.feedUrl, nitterBaseUrls()) ??
-            new URL(input.feedUrl).toString();
+        const feedUrl = sourceUrl(input.feedUrl, "published");
         const source = this.publishedSource(feedUrl, userId);
         const result = this.sqlite
             .prepare(
@@ -201,9 +205,7 @@ export class FeedRepository {
         const { id } = existing;
         this.folders.assertFolderExists(userId, input.folderId);
         const feedUrl = input.feedUrl
-            ? ((existing.sourceKind === "published"
-                  ? xFeedUrl(input.feedUrl, nitterBaseUrls())
-                  : null) ?? new URL(input.feedUrl).toString())
+            ? sourceUrl(input.feedUrl, existing.sourceKind)
             : existing.feedUrl;
         if (existing.sourceKind === "web" && feedUrl !== existing.feedUrl) {
             throw new Error(

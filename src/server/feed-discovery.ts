@@ -4,8 +4,8 @@ import type {
     FeedDiscoveryResult,
     FeedErrorKind,
     FeedPreview,
+    FeedPreviewEntries,
 } from "../shared/types.js";
-import { xFeedUrl } from "../shared/x.js";
 import { ApplicationApiError } from "./errors.js";
 import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
 import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
@@ -16,7 +16,7 @@ import {
     telegramChannelUrls,
 } from "./telegram-feed.js";
 import { fetchXFeed, XFeedError } from "./x-feed.js";
-import { nitterBaseUrls, publicArticle, publicXLinks } from "./x-links.js";
+import { publicArticleFields, publicXLinks, xSubscription } from "./x-links.js";
 
 const FEED_ACCEPT =
     "application/atom+xml,application/rss+xml,application/" +
@@ -48,30 +48,31 @@ export class FeedDiscoveryError extends Error {
     }
 }
 
-function previewEntries(articles: ParsedArticle[]) {
-    const samples = [];
+function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
+    const samples: FeedPreviewEntries["articles"] = [];
     // The timeline is newest first. Show one opening post per thread,
     // ordered by its latest update, even if a mirror omitted the root.
-    const groups = Map.groupBy(articles, (post, i) => post.xThreadId ?? i);
-    for (const posts of groups.values()) {
-        const opening = posts.at(-1);
-        if (!opening) {
+    const shown = new Set<string>();
+    for (const latest of articles) {
+        const id = latest.xThreadId;
+        if (id && shown.has(id)) {
             continue;
         }
-        const { title, url, author, summary, imageUrl, xPostKind } =
-            publicArticle(opening);
+        if (id) {
+            shown.add(id);
+        }
+        const thread = id
+            ? articles.filter((post) => post.xThreadId === id)
+            : null;
+        const opening = thread?.at(-1) ?? latest;
         samples.push({
-            title,
-            url,
-            author,
-            publishedAt: posts[0]?.publishedAt ?? opening.publishedAt,
-            summary,
-            imageUrl,
-            ...(xPostKind && { xPostKind }),
+            ...publicArticleFields(opening),
+            publishedAt: latest.publishedAt ?? opening.publishedAt,
+            ...(opening.xPostKind && { xPostKind: opening.xPostKind }),
             ...(opening.xRepostSortAt && {
                 xRepostSortAt: opening.xRepostSortAt,
             }),
-            ...(posts.length > 1 && { xThreadSize: posts.length }),
+            ...(thread && thread.length > 1 && { xThreadSize: thread.length }),
         });
         if (samples.length === FEED_PREVIEW_ARTICLE_LIMIT) {
             break;
@@ -84,7 +85,7 @@ function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
     const title = publicXLinks(parsed.title);
     const siteUrl = publicXLinks(parsed.siteUrl);
     const { articles } = parsed;
-    const xUrl = xFeedUrl(feedUrl, nitterBaseUrls());
+    const xUrl = xSubscription(feedUrl)?.feedUrl;
     if (!xUrl) {
         return { feedUrl, title, siteUrl, ...previewEntries(articles) };
     }
@@ -213,8 +214,8 @@ export async function discoverFeed(
         load: () => Promise<ParsedFeed>,
     ) => Promise<ParsedFeed>,
 ): Promise<FeedDiscoveryResult> {
-    const input = new URL(inputUrl).toString();
-    const xUrl = xFeedUrl(input, nitterBaseUrls());
+    const input = new URL(inputUrl);
+    const xUrl = xSubscription(input)?.feedUrl;
     if (xUrl) {
         try {
             const load = () =>
@@ -231,11 +232,10 @@ export async function discoverFeed(
             throw error;
         }
     }
-    const url = input;
-    const telegram = telegramChannelUrls(url);
+    const telegram = telegramChannelUrls(input.href);
     const signal = AbortSignal.timeout(timeoutMs);
     const page = await fetchSource(
-        telegram?.previewUrl ?? url,
+        telegram?.previewUrl ?? input.href,
         signal,
         true,
         fetcher,
@@ -281,6 +281,7 @@ export async function discoverFeed(
         candidates.push(value);
     };
     const dom = new JSDOM(page.source, { url: page.url });
+    const title = dom.window.document.title.trim();
     try {
         for (const link of dom.window.document.querySelectorAll<HTMLLinkElement>(
             'link[rel~="alternate"][href]',
@@ -352,17 +353,9 @@ export async function discoverFeed(
         );
     }
 
-    const htmlPage = new JSDOM(page.source, { url: page.url });
-    try {
-        return {
-            kind: "web_page",
-            pageUrl: page.url,
-            title:
-                htmlPage.window.document.title.trim() ||
-                new URL(page.url).hostname.replace(/^www\./, "") ||
-                page.url,
-        };
-    } finally {
-        htmlPage.window.close();
-    }
+    return {
+        kind: "web_page",
+        pageUrl: page.url,
+        title: title || pageFeed.hostname.replace(/^www\./, "") || page.url,
+    };
 }

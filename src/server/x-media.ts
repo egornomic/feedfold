@@ -3,7 +3,7 @@ import { xPostId } from "../shared/x.js";
 import { readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { fetchPublic } from "./public-network.js";
 import { QuotaExceededError, type QuotaService } from "./quota.js";
-import { nitterBaseUrls, xContentUrl } from "./x-links.js";
+import { nitterConfig, xContentUrl } from "./x-links.js";
 
 const CACHE_TTL_MS = 60_000;
 
@@ -187,7 +187,7 @@ export class XMediaService {
         const apiUrl =
             `https://cdn.syndication.twimg.com/tweet-result?id=${postId}` +
             `&lang=en&token=${token}`;
-        for (const instance of [null, ...nitterBaseUrls()]) {
+        for (const instance of [null, ...nitterConfig().urls]) {
             const url = instance ? `${instance}/i/status/${postId}` : apiUrl;
             const fetchMedia = async () => {
                 const response = await this.fetcher(url, {

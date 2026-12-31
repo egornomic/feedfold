@@ -12,7 +12,7 @@ import {
     type FeedPollIntervalMinutes,
     normalizeFeedPollInterval,
 } from "../shared/types.js";
-import { xFeedUrl, xPostId } from "../shared/x.js";
+import { xPostId, xTimeline } from "../shared/x.js";
 import {
     cleanArticleHtml,
     removeGeneratedArticleQuoteMarkers,
@@ -32,7 +32,7 @@ import {
 } from "./migrations/account-library.js";
 import { removeTelegramFeedImages } from "./telegram-feed.js";
 import { xContentHtml, xPostKind, xQuotedId } from "./x-feed.js";
-import { nitterBaseUrls, publicXLinks, xContentUrl } from "./x-links.js";
+import { publicXLinks, xContentUrl, xSubscription } from "./x-links.js";
 
 interface Migration {
     sql: string | ((webFeedPollIntervalMinutes: number) => string);
@@ -1483,9 +1483,7 @@ const migrations: Migration[] = [
         WHERE id = ?
       `);
             for (const source of sources) {
-                const feedUrl = xFeedUrl(source.feedUrl, [
-                    "https://nitter.net",
-                ]);
+                const feedUrl = xTimeline(source.feedUrl)?.feedUrl;
                 if (
                     !feedUrl ||
                     new URL(source.feedUrl).hostname !== "nitter.net"
@@ -1538,7 +1536,7 @@ const migrations: Migration[] = [
         UPDATE articles SET image_url = ?, feed_content_html = ?, content_html = ? WHERE id = ?
       `);
             for (const article of articles) {
-                if (!xFeedUrl(article.feedUrl)) {
+                if (!xTimeline(article.feedUrl)) {
                     continue;
                 }
                 update.run(
@@ -2130,10 +2128,9 @@ const migrations: Migration[] = [
             // A refresh won't repair older posts that have left the timeline.
             // Change only the displayed addresses. Keep article IDs, reading
             // history, saved translations and the publisher's entry IDs intact.
-            const instances = nitterBaseUrls();
             database.function(
                 "x_subscription_url",
-                (url: string) => xFeedUrl(url, instances) ?? url,
+                (url: string) => xSubscription(url)?.feedUrl ?? url,
             );
             database.function(
                 "public_x_links",

@@ -1,6 +1,6 @@
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
 import { telegramChannelName } from "../../../shared/telegram.js";
-import { xFeedUrl, xProfileUrl } from "../../../shared/x.js";
+import { xTimeline } from "../../../shared/x.js";
 import { isYouTubeChannelFeed } from "../../../shared/youtube.js";
 
 const youtubeHosts = new Set([
@@ -14,7 +14,7 @@ export function feedSourceKey(url: string): string {
     if (channel) {
         return `https://t.me/${channel.toLowerCase()}`;
     }
-    return xFeedUrl(url)?.toLowerCase() ?? url;
+    return xTimeline(url)?.feedUrl.toLowerCase() ?? url;
 }
 
 function websiteUrl(value: string) {
@@ -44,7 +44,7 @@ export function feedSourceUrl(
     const value = input.trim();
     if (sourceType === "rss") {
         const url = websiteUrl(value);
-        return xProfileUrl(url) ?? url;
+        return xTimeline(url)?.profileUrl ?? url;
     }
 
     const link = sourceLink(value);
@@ -80,11 +80,11 @@ export function feedSourceUrl(
         throw new Error("Enter a public Telegram channel URL or @handle.");
     }
 
-    const profile = xProfileUrl(
-        link?.href ?? `https://x.com/${encodeURIComponent(handle)}`,
+    const timeline = xTimeline(
+        link ?? `https://x.com/${encodeURIComponent(handle)}`,
     );
-    if (profile && /^\/\w+$/.test(new URL(profile).pathname)) {
-        return profile;
+    if (timeline && !timeline.tab) {
+        return timeline.profileUrl;
     }
     throw new Error("Enter an X profile URL or @handle.");
 }

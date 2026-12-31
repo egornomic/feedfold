@@ -3,7 +3,7 @@ import { INITIAL_ARTICLE_LIMIT } from "../../../shared/feed-preview.js";
 import { cleanArticleHtml } from "../../article-html.js";
 import type { LoadedFeedSource } from "../../feed-source-loader.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
-import { publicArticle, publicXLinks } from "../../x-links.js";
+import { publicArticleFields, publicXLinks } from "../../x-links.js";
 import type { RuleRepository } from "../rules/repository.js";
 import { now } from "../shared.js";
 import { FeedContentRepository } from "./content-repository.js";
@@ -91,7 +91,8 @@ export class FeedIngestionService {
                   title: publicXLinks(input.parsed.title),
                   siteUrl: publicXLinks(input.parsed.siteUrl),
                   articles: input.parsed.articles.map((article) => ({
-                      ...publicArticle(article),
+                      ...article,
+                      ...publicArticleFields(article),
                       feedContentHtml: article.feedContentHtml
                           ? cleanArticleHtml(
                                 article.feedContentHtml,

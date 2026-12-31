@@ -10,9 +10,10 @@ import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js"
 import { QuotaExceededError } from "../../src/server/quota.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { fetchXFeed, xContentHtml } from "../../src/server/x-feed.js";
+import { xSubscription } from "../../src/server/x-links.js";
 import { XMediaService } from "../../src/server/x-media.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
-import { xFeedUrl, xVideoPostIds } from "../../src/shared/x.js";
+import { xVideoPostIds } from "../../src/shared/x.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -320,11 +321,11 @@ describe("X RSS instances", () => {
   });
 
   it("accepts new instance hosts and rejects invalid origins before loading feeds", () => {
-    const bases = ["https://first.example", "https://second.example"];
-    expect(xFeedUrl("https://second.example/banteg/media?filter=videos", bases)).toBe(
+    vi.stubEnv("NITTER_BASE_URLS", "https://first.example,https://second.example");
+    expect(xSubscription("https://second.example/banteg/media?filter=videos")?.feedUrl).toBe(
       "https://x.com/banteg/media/rss?filter=videos",
     );
-    expect(xFeedUrl("https://unrelated.example/banteg", bases)).toBeNull();
+    expect(xSubscription("https://unrelated.example/banteg")).toBeNull();
     for (const invalid of [
       "https://first.example,not-a-url",
       "https://first.example/private/path",

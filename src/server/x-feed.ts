@@ -5,7 +5,7 @@ import {
     INITIAL_ARTICLE_LIMIT,
 } from "../shared/feed-preview.js";
 import type { FeedErrorKind } from "../shared/types.js";
-import { type XPostKind, xPostId, xProfileUrl } from "../shared/x.js";
+import { type XPostKind, xPostId, xTimeline } from "../shared/x.js";
 import { firstSafeImageUrl } from "./article-image.js";
 import { youtubeVideoId } from "./article-media.js";
 import { ApplicationApiError } from "./errors.js";
@@ -15,7 +15,7 @@ import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { feedSummary, parseAndNormalizeFeed } from "./feed-parser.js";
 import { QuotaExceededError } from "./quota.js";
 import {
-    nitterBaseUrls,
+    nitterConfig,
     nitterTimelineUrl,
     publicXLinks,
     RSS_ONLY,
@@ -220,7 +220,8 @@ async function fetchTimeline(
                 title: publicXLinks(parsedFeed.title, host),
                 siteUrl:
                     xContentUrl(parsedFeed.siteUrl, instanceUrl) ??
-                    xProfileUrl(feedUrl),
+                    xTimeline(feedUrl)?.profileUrl ??
+                    null,
                 articles: parsedFeed.articles.map((article) => {
                     // Some mirrors omit the GUID, leaving an instance-specific link.
                     const url = xContentUrl(article.url, instanceUrl);
@@ -427,7 +428,7 @@ export async function fetchXFeed(
     timeoutMs = 15_000,
     fetcher: typeof fetchFeed = fetchFeed,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
-    baseUrls = nitterBaseUrls(),
+    baseUrls = nitterConfig().urls,
 ): Promise<ParsedFeed> {
     const request: typeof fetchFeed = (url, options) =>
         runOutbound(() => fetcher(url, options));

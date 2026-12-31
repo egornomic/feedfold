@@ -31,7 +31,7 @@ import type {
     WebFeedAnalysis,
     WebPageFeedDiscovery,
 } from "../../../shared/types";
-import { DEFAULT_X_POSTS, xProfileUrl } from "../../../shared/x";
+import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x";
 import { api, errorMessage } from "../../api/api";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { DropdownSelect } from "../../ui/dropdown";
@@ -353,7 +353,9 @@ export function AddFeedForm({
             try {
                 const result = await mutateRequest(() => api.discoverFeed(url));
                 if (result.kind === "published") {
-                    const profile = xProfileUrl(result.preview.feedUrl);
+                    const profile = xTimeline(
+                        result.preview.feedUrl,
+                    )?.profileUrl;
                     if (profile) {
                         setSourceInputs((current) => ({
                             ...current,
