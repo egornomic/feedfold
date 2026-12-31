@@ -75,7 +75,7 @@ async function createOwner(
             );
         }
         setInvitationOwner(database.connection, session.user.publicId);
-        auth.endSession(session.token);
+        auth.sessions.end(session.token);
         console.log(
             `Owner created: ${username}` +
                 "\nPassword: " +

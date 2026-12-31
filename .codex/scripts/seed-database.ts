@@ -199,7 +199,7 @@ if (!existsSync(path)) {
             publish(log.id, archive);
             database.feeds.updateFeed(userId, log.id, { paused: true });
         })();
-        auth.endSession(session.token);
+        auth.sessions.end(session.token);
     } finally {
         database.close();
     }

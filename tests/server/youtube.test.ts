@@ -284,7 +284,7 @@ describe("YouTube subscription sync", () => {
       const response = await responsePromise;
       expect(response.status()).toBe(303);
       expect(response.headers().location).toBe("/settings/feeds?youtube=cancelled");
-      expect(auth.userForToken(session.token)?.id).toBe(session.user.id);
+      expect(auth.sessions.verify(session.token)?.user?.id).toBe(session.user.id);
     } finally {
       await browser.close();
       await new Promise<void>((resolve, reject) =>
@@ -403,7 +403,7 @@ describe("YouTube subscription sync", () => {
     const session = await auth.register("youtube-reader", "test-password-long");
     if (!session) throw new Error("Registration failed");
     // The authorized user id comes from the same session lookup used by HTTP authentication.
-    const user = auth.userForToken(session.token);
+    const user = auth.sessions.verify(session.token)?.user;
     if (!user) throw new Error("Session not found");
     const authorization = new URL(service.authorize(user.id, session.token));
     const state = authorization.searchParams.get("state") as string;
@@ -765,7 +765,7 @@ describe("YouTube HTTP account boundaries", () => {
         headers: { cookie },
       });
       expect(response.statusCode).toBe(204);
-      expect(auth.userForToken(session.token)).toBeNull();
+      expect(auth.sessions.verify(session.token)).toBeNull();
       expect(service.status(1)).toMatchObject({ connected: false, feedCount: 0 });
       expect(database.feeds.listFeeds(1)).toHaveLength(0);
       expect(database.connection.pragma("foreign_key_check")).toEqual([]);

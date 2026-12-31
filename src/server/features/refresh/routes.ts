@@ -40,7 +40,7 @@ export async function refreshRoutes(
         });
         let closed = false;
         const sessionActive = () =>
-            authService.userForToken(token)?.id === accountId;
+            authService.sessions.verify(token)?.user?.id === accountId;
         const unsubscribe = readers.subscribe(
             accountId,
             (sourceReaderId, change) => {

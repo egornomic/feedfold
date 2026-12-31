@@ -8,6 +8,7 @@ import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
 import type { QuotaService } from "../../quota.js";
 import type { RequestLimits } from "../../request-limits.js";
 import { InvitationRepository } from "./invitation-repository.js";
+import { type NewPasskey, PasskeyRepository } from "./passkey-repository.js";
 
 const LEGACY_OWNER = "__legacy_owner__";
 
@@ -35,35 +36,6 @@ export interface AuthenticatedSession {
     user: StoredUser;
 }
 
-export interface StoredPasskey {
-    id: string;
-    name: string;
-    userId: number;
-    username: string;
-    publicKey: Buffer;
-    counter: number;
-    deviceType: string;
-    backedUp: boolean;
-    transports: string[];
-    createdAt: string;
-    lastUsedAt: string | null;
-}
-
-export interface StoredAuthChallenge {
-    idHash: string;
-    challenge: string;
-    kind:
-        | "passkey-registration"
-        | "passkey-authentication"
-        | "step-up-authentication";
-    userId: number | null;
-    sessionHash: string | null;
-    operationIdHash: string | null;
-    origin: string;
-    rpId: string;
-    expiresAt: string;
-}
-
 export interface StoredPendingRegistration {
     inviteHash: string | null;
     idHash: string;
@@ -85,7 +57,21 @@ export interface StoredAuthOperation {
     expiresAt: string;
 }
 
-export type StoredRegistrationResult =
+export type Signup =
+    | { kind: "password"; username: string; webauthnUserId: Buffer }
+    | { kind: "passkey"; idHash: string; passkey: NewPasskey };
+
+interface Registration {
+    signup: Signup;
+    passwordHash: string;
+    publicId: string;
+    pollIntervalMinutes: number;
+    session: StoredSession;
+    maxAccounts: number;
+    inviteHash: string | null;
+}
+
+type StoredRegistrationResult =
     | { status: "created"; user: StoredUser }
     | { status: "unavailable" }
     | { status: "invite-unavailable" };
@@ -103,12 +89,14 @@ function booleanRow<T extends { hasPassword: number }>(
 
 export class AuthRepository {
     readonly invitations: InvitationRepository;
+    readonly passkeys: PasskeyRepository;
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly quotas: QuotaService,
         readonly requestLimits: RequestLimits,
     ) {
         this.invitations = new InvitationRepository(sqlite);
+        this.passkeys = new PasskeyRepository(sqlite);
     }
 
     authHashSecret(): Buffer {
@@ -147,15 +135,21 @@ export class AuthRepository {
     }
 
     private createUser(
-        username: string,
-        passwordHash: string,
-        hasPassword: boolean,
-        passwordEnrolledAt: string | null,
-        publicId: string,
-        webauthnUserId: Buffer,
-        pollIntervalMinutes: number,
-        at: string,
+        {
+            username,
+            webauthnUserId,
+        }: Pick<StoredUser, "username" | "webauthnUserId">,
+        {
+            signup,
+            passwordHash,
+            publicId,
+            pollIntervalMinutes,
+            session,
+        }: Registration,
     ): StoredUser {
+        const at = session.createdAt;
+        const hasPassword = signup.kind === "password";
+        const passwordEnrolledAt = hasPassword ? at : null;
         const legacy = this.sqlite
             .prepare("SELECT id FROM users WHERE username = ? COLLATE NOCASE")
             .get(LEGACY_OWNER) as { id: number } | undefined;
@@ -230,52 +224,62 @@ export class AuthRepository {
         };
     }
 
+    private usernameTaken(username: string) {
+        return !!this.sqlite
+            .prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE")
+            .get(username);
+    }
+
+    // Recheck the invitation and account limits under the write lock. Passkey
+    // verification and password hashing both happen before this transaction.
     registerUserWithSession(
-        username: string,
-        passwordHash: string,
-        publicId: string,
-        webauthnUserId: Buffer,
-        defaultPollIntervalMinutes: number,
-        session: StoredSession,
-        maxAccounts: number,
-        inviteHash: string | null,
+        registration: Registration,
     ): StoredRegistrationResult {
-        const register = this.sqlite.transaction(() => {
-            if (
-                inviteHash &&
-                !this.invitations.available(inviteHash, session.createdAt)
-            ) {
-                return { status: "invite-unavailable" } as const;
-            }
-            this.quotas.assertCanRegisterAccount();
-            if (!this.registrationAvailable(maxAccounts)) {
-                return { status: "unavailable" } as const;
-            }
-            if (
-                this.sqlite
-                    .prepare(
-                        "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE",
-                    )
-                    .get(username)
-            ) {
-                return { status: "unavailable" } as const;
-            }
-            const user = this.createUser(
-                username,
-                passwordHash,
-                true,
-                session.createdAt,
-                publicId,
-                webauthnUserId,
-                defaultPollIntervalMinutes,
-                session.createdAt,
-            );
-            this.invitations.redeem(inviteHash, user.publicId);
-            this.insertSession(user.id, session);
-            this.quotas.assertGlobalStorage();
-            return { status: "created", user } as const;
-        });
+        const { inviteHash, session, signup, maxAccounts } = registration;
+        const register = this.sqlite.transaction(
+            (): StoredRegistrationResult => {
+                if (
+                    inviteHash &&
+                    !this.invitations.available(inviteHash, session.createdAt)
+                ) {
+                    return { status: "invite-unavailable" };
+                }
+                this.quotas.assertCanRegisterAccount();
+                const account =
+                    signup.kind === "passkey"
+                        ? this.consumeRegistration(
+                              signup.idHash,
+                              session.createdAt,
+                          )
+                        : signup;
+                if (
+                    !account ||
+                    !this.registrationAvailable(maxAccounts) ||
+                    this.usernameTaken(account.username) ||
+                    (signup.kind === "passkey" &&
+                        this.passkeys.exists(signup.passkey.id))
+                ) {
+                    return { status: "unavailable" };
+                }
+                const user = this.createUser(account, registration);
+                if (signup.kind === "passkey") {
+                    this.passkeys.insert(user.id, signup.passkey);
+                }
+                this.invitations.redeem(inviteHash, user.publicId);
+                this.insertSession(user.id, session);
+                this.quotas.assertGlobalStorage();
+                return { status: "created", user };
+            },
+        );
         return register.immediate();
+    }
+
+    private consumeRegistration(idHash: string, at: string) {
+        const pending = this.pendingRegistration(idHash, at);
+        this.sqlite
+            .prepare("DELETE FROM pending_registrations WHERE id_hash = ?")
+            .run(idHash);
+        return pending;
     }
 
     storePendingRegistration(
@@ -297,15 +301,9 @@ export class AuthRepository {
                     "DELETE FROM pending_registrations WHERE expires_at <= ?",
                 )
                 .run(new Date().toISOString());
-            if (!this.registrationAvailable(maxAccounts)) {
-                return "unavailable";
-            }
             if (
-                this.sqlite
-                    .prepare(
-                        "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE",
-                    )
-                    .get(pending.username)
+                !this.registrationAvailable(maxAccounts) ||
+                this.usernameTaken(pending.username)
             ) {
                 return "unavailable";
             }
@@ -347,73 +345,19 @@ export class AuthRepository {
         );
     }
 
-    completePendingRegistration(
-        idHash: string,
-        passwordHash: string,
-        publicId: string,
-        passkey: Omit<StoredPasskey, "userId" | "username">,
-        defaultPollIntervalMinutes: number,
-        session: StoredSession,
-        maxAccounts: number,
-        inviteHash: string | null,
-        at: string,
-    ): StoredRegistrationResult {
-        const complete = this.sqlite.transaction(() => {
-            if (inviteHash && !this.invitations.available(inviteHash, at)) {
-                return { status: "invite-unavailable" } as const;
-            }
-            this.quotas.assertCanRegisterAccount();
-            const pending = this.pendingRegistration(idHash, at);
-            this.sqlite
-                .prepare("DELETE FROM pending_registrations WHERE id_hash = ?")
-                .run(idHash);
-            if (!pending || !this.registrationAvailable(maxAccounts)) {
-                return { status: "unavailable" } as const;
-            }
-            if (
-                this.sqlite
-                    .prepare(
-                        "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE",
-                    )
-                    .get(pending.username) ||
-                this.sqlite
-                    .prepare("SELECT 1 FROM passkeys WHERE id = ?")
-                    .get(passkey.id)
-            ) {
-                return { status: "unavailable" } as const;
-            }
-            const user = this.createUser(
-                pending.username,
-                passwordHash,
-                false,
-                null,
-                publicId,
-                pending.webauthnUserId,
-                defaultPollIntervalMinutes,
-                at,
-            );
-            this.insertPasskey({
-                ...passkey,
-                userId: user.id,
-                username: user.username,
-            });
-            this.invitations.redeem(inviteHash, user.publicId);
-            this.insertSession(user.id, session);
-            this.quotas.assertGlobalStorage();
-            return { status: "created", user } as const;
-        });
-        return complete.immediate();
-    }
-
-    findEnabledUser(username: string): StoredUser | null {
+    findEnabledUser(identifier: string | number): StoredUser | null {
+        const condition =
+            typeof identifier === "string"
+                ? "username = ? COLLATE NOCASE"
+                : "id = ?";
         const row = this.sqlite
             .prepare(
                 `SELECT id, public_id AS publicId, username, password_hash AS passwordHash,
                 has_password AS hasPassword, password_enrolled_at AS passwordEnrolledAt,
                 webauthn_user_id AS webauthnUserId
-         FROM users WHERE username = ? COLLATE NOCASE AND enabled = 1`,
+         FROM users WHERE ${condition} AND enabled = 1`,
             )
-            .get(username) as
+            .get(identifier) as
             | (Omit<StoredUser, "hasPassword"> & { hasPassword: number })
             | undefined;
         return row ? booleanRow(row) : null;
@@ -564,194 +508,6 @@ export class AuthRepository {
                 "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
             )
             .run(passwordHash, at, userId);
-    }
-
-    passkeysForUser(userId: number): StoredPasskey[] {
-        const rows = this.sqlite
-            .prepare(
-                `SELECT passkeys.id, passkeys.name, passkeys.user_id AS userId, users.username,
-                passkeys.public_key AS publicKey, passkeys.counter,
-                passkeys.device_type AS deviceType,
-                passkeys.backed_up AS backedUp, passkeys.transports_json AS transportsJson,
-                passkeys.created_at AS createdAt, passkeys.last_used_at AS lastUsedAt
-         FROM passkeys JOIN users ON users.id = passkeys.user_id
-         WHERE passkeys.user_id = ? ORDER BY passkeys.created_at DESC`,
-            )
-            .all(userId) as Array<
-            Omit<StoredPasskey, "backedUp" | "transports"> & {
-                backedUp: number;
-                transportsJson: string;
-            }
-        >;
-        return rows.map(({ backedUp, transportsJson, ...row }) => ({
-            ...row,
-            backedUp: backedUp === 1,
-            transports: JSON.parse(transportsJson) as string[],
-        }));
-    }
-
-    passkeyById(id: string): StoredPasskey | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT passkeys.id, passkeys.name, passkeys.user_id AS userId, users.username,
-                passkeys.public_key AS publicKey, passkeys.counter,
-                passkeys.device_type AS deviceType,
-                passkeys.backed_up AS backedUp, passkeys.transports_json AS transportsJson,
-                passkeys.created_at AS createdAt, passkeys.last_used_at AS lastUsedAt
-         FROM passkeys JOIN users ON users.id = passkeys.user_id
-         WHERE passkeys.id = ? AND users.enabled = 1`,
-            )
-            .get(id) as
-            | (Omit<StoredPasskey, "backedUp" | "transports"> & {
-                  backedUp: number;
-                  transportsJson: string;
-              })
-            | undefined;
-        if (!row) {
-            return null;
-        }
-        const { backedUp, transportsJson, ...passkey } = row;
-        return {
-            ...passkey,
-            backedUp: backedUp === 1,
-            transports: JSON.parse(transportsJson) as string[],
-        };
-    }
-
-    insertPasskey(passkey: StoredPasskey): void {
-        this.sqlite
-            .prepare(
-                `INSERT INTO passkeys (
-           id, name, user_id, public_key, counter, device_type, backed_up, transports_json,
-           created_at, last_used_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            )
-            .run(
-                passkey.id,
-                passkey.name,
-                passkey.userId,
-                passkey.publicKey,
-                passkey.counter,
-                passkey.deviceType,
-                passkey.backedUp ? 1 : 0,
-                JSON.stringify(passkey.transports),
-                passkey.createdAt,
-                passkey.lastUsedAt,
-            );
-    }
-
-    renamePasskey(userId: number, id: string, name: string): boolean {
-        return (
-            this.sqlite
-                .prepare(
-                    "UPDATE passkeys SET name = ? WHERE user_id = ? AND id = ?",
-                )
-                .run(name, userId, id).changes > 0
-        );
-    }
-
-    updatePasskeyUse(
-        id: string,
-        counter: number,
-        deviceType: string,
-        backedUp: boolean,
-        at: string,
-    ): void {
-        this.sqlite
-            .prepare(
-                `UPDATE passkeys SET counter = ?, device_type = ?, backed_up = ?, last_used_at = ?
-         WHERE id = ?`,
-            )
-            .run(counter, deviceType, backedUp ? 1 : 0, at, id);
-    }
-
-    deletePasskey(
-        userId: number,
-        id: string,
-    ): "deleted" | "missing" | "last-sign-in-method" {
-        return this.sqlite.transaction(() => {
-            const passkey = this.sqlite
-                .prepare("SELECT 1 FROM passkeys WHERE user_id = ? AND id = ?")
-                .get(userId, id);
-            if (!passkey) {
-                return "missing" as const;
-            }
-            const otherSignInMethods = this.sqlite
-                .prepare(
-                    `SELECT (SELECT has_password FROM users WHERE id = ?)
-                + (SELECT COUNT(*) FROM passkeys WHERE user_id = ? AND id <> ?)`,
-                )
-                .pluck()
-                .get(userId, userId, id) as number;
-            if (otherSignInMethods === 0) {
-                return "last-sign-in-method" as const;
-            }
-            this.sqlite
-                .prepare("DELETE FROM passkeys WHERE user_id = ? AND id = ?")
-                .run(userId, id);
-            return "deleted" as const;
-        })();
-    }
-
-    userWithPasskeys(userId: number): StoredUser | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT id, public_id AS publicId, username, password_hash AS passwordHash,
-                has_password AS hasPassword, password_enrolled_at AS passwordEnrolledAt,
-                webauthn_user_id AS webauthnUserId
-         FROM users WHERE id = ? AND enabled = 1`,
-            )
-            .get(userId) as
-            | (Omit<StoredUser, "hasPassword"> & { hasPassword: number })
-            | undefined;
-        return row ? booleanRow(row) : null;
-    }
-
-    storeChallenge(challenge: StoredAuthChallenge): void {
-        this.sqlite.transaction(() => {
-            this.sqlite
-                .prepare("DELETE FROM auth_challenges WHERE expires_at <= ?")
-                .run(new Date().toISOString());
-            this.sqlite
-                .prepare(
-                    `INSERT INTO auth_challenges (
-             id_hash, challenge, kind, user_id, session_hash, operation_id_hash,
-             origin, rp_id, expires_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                )
-                .run(
-                    challenge.idHash,
-                    challenge.challenge,
-                    challenge.kind,
-                    challenge.userId,
-                    challenge.sessionHash,
-                    challenge.operationIdHash,
-                    challenge.origin,
-                    challenge.rpId,
-                    challenge.expiresAt,
-                );
-        })();
-    }
-
-    consumeChallenge(
-        idHash: string,
-        kind: StoredAuthChallenge["kind"],
-        at: string,
-    ): StoredAuthChallenge | null {
-        return this.sqlite.transaction(() => {
-            const row = this.sqlite
-                .prepare(
-                    `SELECT id_hash AS idHash, challenge, kind, user_id AS userId,
-                  session_hash AS sessionHash, operation_id_hash AS operationIdHash,
-                  origin, rp_id AS rpId, expires_at AS expiresAt
-           FROM auth_challenges WHERE id_hash = ? AND kind = ? AND expires_at > ?`,
-                )
-                .get(idHash, kind, at) as StoredAuthChallenge | undefined;
-            this.sqlite
-                .prepare("DELETE FROM auth_challenges WHERE id_hash = ?")
-                .run(idHash);
-            return row ?? null;
-        })();
     }
 
     storeAuthOperation(operation: StoredAuthOperation): void {

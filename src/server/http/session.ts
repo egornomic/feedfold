@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { SESSION_SECONDS } from "../features/auth/service.js";
+import { SESSION_SECONDS } from "../features/auth/sessions.js";
 
 const SESSION_COOKIE = "feedfold_session";
 

@@ -24,13 +24,13 @@ describe("account activity", () => {
 
       expect(lastActiveAt()).toBe("2026-09-01T10:00:00.000Z");
       vi.setSystemTime(new Date("2026-09-01T10:04:00.000Z"));
-      expect(auth.userForToken(session.token)).toEqual(session.user);
+      expect(auth.sessions.verify(session.token)?.user).toEqual(session.user);
       expect(lastActiveAt()).toBe("2026-09-01T10:00:00.000Z");
 
       vi.setSystemTime(new Date("2026-09-01T10:06:00.000Z"));
-      expect(auth.userForToken(session.token)).toEqual(session.user);
+      expect(auth.sessions.verify(session.token)?.user).toEqual(session.user);
       expect(lastActiveAt()).toBe("2026-09-01T10:06:00.000Z");
-      auth.endSession(session.token);
+      auth.sessions.end(session.token);
       expect(lastActiveAt()).toBe("2026-09-01T10:06:00.000Z");
     } finally {
       database.close();

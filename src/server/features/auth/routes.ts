@@ -20,7 +20,8 @@ import {
     sessionToken,
 } from "../../http/session.js";
 import { QuotaExceededError } from "../../quota.js";
-import type { AuthService, LoginSession } from "./service.js";
+import type { AuthService } from "./service.js";
+import type { LoginSession } from "./sessions.js";
 
 const {
     loginCredentials,
@@ -84,7 +85,11 @@ export async function authRoutes(
     },
 ): Promise<void> {
     const sessionData = (user: LoginSession["user"]) => ({
-        user: authService.publicUser(user),
+        user: {
+            id: user.publicId,
+            username: user.username,
+            hasPassword: user.hasPassword,
+        },
         readerVersion: readerVersion(user.id),
     });
 
@@ -260,9 +265,9 @@ export async function authRoutes(
     });
 
     app.get("/api/auth/session", publicRoute, async (request, reply) => {
-        const user = authService.userForToken(
+        const user = authService.sessions.verify(
             sessionToken(request.headers.cookie),
-        );
+        )?.user;
         if (!user) {
             return reply.code(401).send({ error: "Sign in to continue." });
         }
@@ -272,7 +277,7 @@ export async function authRoutes(
     app.post("/api/auth/logout", async (request, reply) => {
         const { user, token } = session(request);
         beforeLogout(user.id, browserDeviceId(request));
-        authService.endSession(token);
+        authService.sessions.end(token);
         return reply
             .header(
                 "Set-Cookie",
@@ -290,7 +295,7 @@ export async function authRoutes(
         }
         const body = stepUpPassword.parse(request.body);
         if (
-            !(await authService.stepUpWithPassword(
+            !(await authService.sessions.stepUpWithPassword(
                 token,
                 body.operationId,
                 body.password,
@@ -317,7 +322,7 @@ export async function authRoutes(
                 .code(400)
                 .send({ error: "Passkeys require HTTPS or localhost." });
         }
-        const result = await authService.stepUpPasskeyOptions(
+        const result = await authService.passkeys.stepUpOptions(
             token,
             body.operationId,
             context,
@@ -335,7 +340,7 @@ export async function authRoutes(
         const body = passkeyCeremony.parse(request.body);
         try {
             if (
-                !(await authService.verifyStepUpPasskey(
+                !(await authService.passkeys.verifyStepUp(
                     token,
                     body.ceremonyId,
                     body.response as unknown as AuthenticationResponseJSON,
@@ -387,7 +392,7 @@ export async function authRoutes(
     app.get("/api/auth/passkeys", async (request) => {
         const { user } = session(request);
         return {
-            passkeys: authService.passkeys(user.id),
+            passkeys: authService.passkeys.list(user.id),
             hasPassword: user.hasPassword,
         };
     });
@@ -403,7 +408,7 @@ export async function authRoutes(
                     .code(400)
                     .send({ error: "Passkeys require HTTPS or localhost." });
             }
-            const result = await authService.passkeyRegistrationOptions(
+            const result = await authService.passkeys.registrationOptions(
                 user.id,
                 context,
             );
@@ -418,7 +423,7 @@ export async function authRoutes(
         const { user } = session(request);
         const body = passkeyCeremony.parse(request.body);
         try {
-            const passkey = await authService.verifyPasskeyRegistration(
+            const passkey = await authService.passkeys.register(
                 user.id,
                 body.ceremonyId,
                 body.response as unknown as RegistrationResponseJSON,
@@ -438,7 +443,7 @@ export async function authRoutes(
         const { user } = session(request);
         const id = passkeyId.parse((request.params as { id?: unknown }).id);
         const body = passkeyRename.parse(request.body);
-        const passkey = authService.renamePasskey(user.id, id, body.name);
+        const passkey = authService.passkeys.rename(user.id, id, body.name);
         return passkey
             ? { passkey }
             : reply.code(404).send({ error: "That passkey no longer exists." });
@@ -450,7 +455,7 @@ export async function authRoutes(
         async (request, reply) => {
             const { user } = session(request);
             const id = passkeyId.parse((request.params as { id?: unknown }).id);
-            if (!authService.deletePasskey(user.id, id)) {
+            if (!authService.passkeys.delete(user.id, id)) {
                 return reply
                     .code(404)
                     .send({ error: "That passkey no longer exists." });
@@ -476,7 +481,7 @@ export async function authRoutes(
                     .code(400)
                     .send({ error: "Passkeys require HTTPS or localhost." });
             }
-            return authService.passkeyAuthenticationOptions(context);
+            return authService.passkeys.authenticationOptions(context);
         },
     );
 
@@ -490,7 +495,7 @@ export async function authRoutes(
             return rateLimited;
         }
         try {
-            const session = await authService.verifyPasskeyAuthentication(
+            const session = await authService.passkeys.authenticate(
                 body.ceremonyId,
                 body.response as unknown as AuthenticationResponseJSON,
             );

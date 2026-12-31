@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { AuthService, LoginSession } from "../features/auth/service.js";
+import type { AuthService } from "../features/auth/service.js";
+import type { LoginSession } from "../features/auth/sessions.js";
 import type { ReaderChanges } from "../reader-changes.js";
 import { limited, publicOrigin, sessionToken } from "./session.js";
 
@@ -46,10 +47,11 @@ export function registerAccess(
             return;
         }
         const token = sessionToken(request.headers.cookie);
-        const user = auth.userForToken(token);
-        if (!token || !user) {
+        const verified = auth.sessions.verify(token);
+        if (!token || !verified) {
             return reply.code(401).send({ error: "Sign in to continue." });
         }
+        const { user } = verified;
         const browserAccount = request.headers["x-feedfold-account"];
         if (browserAccount !== undefined && browserAccount !== user.publicId) {
             return reply.code(401).send({
@@ -63,10 +65,7 @@ export function registerAccess(
         if (access !== "recent-auth") {
             return;
         }
-        const recent = auth.beginSensitiveOperation(token);
-        if (!recent) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const recent = auth.sessions.beginSensitiveOperation(verified);
         if (!recent.required) {
             return;
         }

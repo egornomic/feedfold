@@ -74,7 +74,7 @@ export class AuthLimits {
     }
 
     passkeyAccount(credentialId: string) {
-        const passkey = this.repository.passkeyById(credentialId);
+        const passkey = this.repository.passkeys.find(credentialId);
         return passkey ? this.account(passkey.username) : null;
     }
 
