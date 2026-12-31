@@ -89,8 +89,8 @@ export const browserRequests: {
     updateFeed: ({ id, input }) => patch(`/api/feeds/${id}`, input),
     deleteFeed: ({ id }) => remove(`/api/feeds/${id}`),
     analyzeWebFeed: ({ id }) => post(`/api/feeds/${id}/web-feed/analyze`),
-    updateWebFeedSelection: ({ id, ...body }) =>
-        patch(`/api/feeds/${id}/web-feed`, body),
+    updateWebFeedSelection: ({ id, input }) =>
+        patch(`/api/feeds/${id}/web-feed`, input),
     createFolder: (payload) => post("/api/folders", payload),
     updateFolder: ({ id, input }) => patch(`/api/folders/${id}`, input),
     deleteFolder: ({ id }) => remove(`/api/folders/${id}`),

@@ -242,7 +242,7 @@ export function createApiClient(runtime: ApiRuntime) {
         analyzeWebFeed: (id: number) => request("analyzeWebFeed", { id }),
 
         updateWebFeedSelection: (id: number, config: WebFeedConfig) =>
-            request("updateWebFeedSelection", { id, config }),
+            request("updateWebFeedSelection", { id, input: { config } }),
 
         createFolder: (input: FolderInput) => request("createFolder", input),
 

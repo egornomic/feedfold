@@ -19,6 +19,17 @@ import {
 } from "../service-policy.js";
 import { RUNTIME_CONFIGURATION } from "./configuration.js";
 
+export interface ApplicationServices {
+    database: AppDatabase;
+    extractionQueue: ExtractionQueue;
+    refreshService: FeedRefreshService;
+    webFeedService?: WebFeedService;
+    aiService: AiService;
+    telegramMediaService: TelegramMediaService;
+    xMediaService: XMediaService;
+    feedDiscoveryTimeoutMs?: number;
+}
+
 export interface ApplicationServicesOptions {
     database: AppDatabase;
     credentialCipher: CredentialCipherLike | null;

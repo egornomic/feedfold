@@ -1,7 +1,5 @@
 import type { ServerResponse } from "node:http";
 import type { FastifyInstance } from "fastify";
-import { inputs } from "../../../shared/api/inputs.js";
-import type { ApplicationService } from "../../application-service.js";
 import type { RequestSession } from "../../http/access.js";
 import type { ReaderChanges } from "../../reader-changes.js";
 import type { AuthService } from "../auth/service.js";
@@ -9,12 +7,10 @@ import type { AuthService } from "../auth/service.js";
 export async function refreshRoutes(
     app: FastifyInstance,
     {
-        application,
         readers,
         authService,
         session,
     }: {
-        application: ApplicationService;
         readers: ReaderChanges;
         authService: AuthService;
         session: RequestSession;
@@ -95,11 +91,6 @@ export async function refreshRoutes(
             stream,
             `event: connected\ndata: ${readers.version(accountId)}\n\n`,
         );
-    });
-
-    app.post("/api/refresh", async (request) => {
-        const body = inputs.refresh.parse(request.body ?? {});
-        return application.refresh(session(request).user.id, body.feedIds);
     });
 }
 

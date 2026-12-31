@@ -23,10 +23,6 @@ import { ApplicationApiError } from "../server/errors.js";
 import { createApplicationRuntime } from "../server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../server/service-policy.js";
 import {
-    API_OPERATIONS,
-    type UntrustedApiRequest,
-} from "../shared/api/operations.js";
-import {
     DESKTOP_DATA_CHANGED_CHANNEL,
     type DesktopResponse,
 } from "../shared/desktop.js";
@@ -280,20 +276,7 @@ function notifyRendererDataChanged(): void {
     frame.send(DESKTOP_DATA_CHANGED_CHANNEL);
 }
 
-function validUntrustedApiRequest(
-    value: unknown,
-): value is UntrustedApiRequest {
-    if (!value || typeof value !== "object") {
-        return false;
-    }
-    const operation = (value as { operation?: unknown }).operation;
-    return (
-        typeof operation === "string" &&
-        (API_OPERATIONS as readonly string[]).includes(operation)
-    );
-}
-
-async function invoke(request: UntrustedApiRequest): Promise<DesktopResponse> {
+async function invoke(request: unknown): Promise<DesktopResponse> {
     if (!runtime) {
         return {
             ok: false,
@@ -303,6 +286,11 @@ async function invoke(request: UntrustedApiRequest): Promise<DesktopResponse> {
                 code: null,
             },
         };
+    }
+    if (!runtime.application.validRequest(request)) {
+        return errorResponse(
+            new ApplicationApiError(400, "The desktop request is invalid."),
+        );
     }
     try {
         return { ok: true, value: await runtime.application.invoke(request) };
@@ -565,14 +553,6 @@ if (!hasInstanceLock) {
                             new ApplicationApiError(
                                 403,
                                 "This request is not allowed.",
-                            ),
-                        );
-                    }
-                    if (!validUntrustedApiRequest(request)) {
-                        return errorResponse(
-                            new ApplicationApiError(
-                                400,
-                                "The desktop request is invalid.",
                             ),
                         );
                     }

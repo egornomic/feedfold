@@ -155,7 +155,7 @@ interface ApiOperations {
     deleteFeed: Operation<ResourceId, void>;
     analyzeWebFeed: Operation<ResourceId, WebFeedAnalysis>;
     updateWebFeedSelection: Operation<
-        ResourceId & Input<"updateWebFeedSelection">,
+        ResourceId & { input: Input<"updateWebFeedSelection"> },
         Feed
     >;
     createFolder: Operation<Input<"createFolder">, Folder>;
@@ -195,69 +195,3 @@ export type ApiRequest<K extends ApiOperation = ApiOperation> = {
         ? { payload?: ApiInput<P> }
         : { payload: ApiInput<P> });
 }[K];
-
-/** Only the operation is known until a transport's payload has been validated. */
-export interface UntrustedApiRequest {
-    operation: ApiOperation;
-    payload?: unknown;
-}
-
-export const API_OPERATIONS = [
-    "session",
-    "login",
-    "register",
-    "passkeySignupOptions",
-    "completePasskeySignup",
-    "logout",
-    "authConfig",
-    "invitations",
-    "createInvitation",
-    "revokeInvitation",
-    "changePassword",
-    "removePassword",
-    "deleteAccount",
-    "stepUpPassword",
-    "stepUpPasskeyOptions",
-    "stepUpPasskey",
-    "passkeys",
-    "passkeyRegistrationOptions",
-    "registerPasskey",
-    "renamePasskey",
-    "deletePasskey",
-    "passkeyAuthenticationOptions",
-    "passkeyLogin",
-    "bootstrap",
-    "articles",
-    "article",
-    "telegramArticleMedia",
-    "xArticleMedia",
-    "loadFullContent",
-    "summarizeArticle",
-    "translateArticle",
-    "updateArticleState",
-    "previewMarkRead",
-    "markRead",
-    "refresh",
-    "discoverFeed",
-    "analyzeWebPage",
-    "createFeed",
-    "feed",
-    "updateFeed",
-    "deleteFeed",
-    "analyzeWebFeed",
-    "updateWebFeedSelection",
-    "createFolder",
-    "updateFolder",
-    "deleteFolder",
-    "rules",
-    "previewRule",
-    "createRule",
-    "updateRule",
-    "deleteRule",
-    "updateSettings",
-    "updateAiFeature",
-    "saveAiProviderKey",
-    "deleteAiProviderKey",
-    "importOpml",
-    "exportOpml",
-] as const satisfies readonly ApiOperation[];
