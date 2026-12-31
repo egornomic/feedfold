@@ -915,6 +915,9 @@ describe("reader state across devices and tabs", () => {
       const connected = page.waitForResponse(/\/api\/refresh\/events/);
       await page.goto(`${origin}folders/${folder.id}/unread`);
       await connected;
+      await expect
+        .poll(() => page.locator(".article-list-title").allTextContents())
+        .toEqual([titles[0], titles[2]]);
       await page.getByRole("button", { name: `Open ${titles[0]}` }).click();
       const group = page.getByRole("navigation", { name: "In this group" });
       await group.getByText("1 of 2 articles").waitFor();

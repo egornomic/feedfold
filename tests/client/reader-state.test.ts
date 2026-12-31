@@ -296,12 +296,13 @@ describe("reader state", () => {
       url: "https://x.com/writer/status/2",
     };
     const rows = [first, image];
+    expect(rows.map(articleLabel)).toEqual(["Here are the results", "Image post"]);
     expect(storyGroups([first]).size).toBe(0);
     const group = storyGroups(rows).get(image.id);
     assert(group);
     expect(group.source).toBe("@writer");
     expect(storyLabel(group)).toBe("2 posts");
-    expect(group.articles.map(articleLabel)).toEqual(["Here are the results", "Image post"]);
+    expect(group.articles).toEqual(rows);
   });
 
   it("keeps a partially read group together when the unread list gets a new lead", () => {
@@ -317,6 +318,7 @@ describe("reader state", () => {
       null,
       (row) => row,
     );
+    expect(articles.map((row) => row.storyId)).toEqual([1, 1, 1]);
     const group = storyGroups(articles).get(second.id);
     expect(group?.articles).toMatchObject([
       { id: 1, isRead: true },

@@ -14,6 +14,11 @@ import {
   settle,
 } from "./reader-browser-fixture.js";
 
+async function expectStoryHeading(page: Page, name: string) {
+  const heading = page.getByRole("heading", { name });
+  await expect.poll(() => heading.isVisible()).toBe(true);
+}
+
 async function markOlder(page: Page) {
   await page.getByRole("button", { name: "Mark older articles as read", exact: true }).click();
   await page.getByRole("menuitem", { name: "Older than a day", exact: true }).click();
@@ -506,7 +511,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     const page = await open("magazine");
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await page.getByRole("heading", { name: /3 videos/ }).waitFor();
+      await expectStoryHeading(page, "3 videos");
       expect(await page.locator(".article-list-title").allInnerTexts()).toEqual(titles);
       await page.getByRole("button", { name: `Open ${titles[1]}` }).click();
       const group = page.getByRole("navigation", { name: "In this group" });
@@ -560,6 +565,9 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     const page = await open("magazine");
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      await expect
+        .poll(() => page.locator(".article-list-title").first().innerText())
+        .toBe(posts[0]);
       await page.getByRole("button", { name: "Open Update 1", exact: true }).click();
       const group = page.getByRole("navigation", { name: "In this group" });
       const previews = () => group.getByRole("listitem").allInnerTexts();
@@ -592,7 +600,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     const page = await open("magazine");
     try {
       await page.goto(`${origin}feeds/${feed.id}/unread`);
-      await page.getByRole("heading", { name: /101 commits/ }).waitFor();
+      await expectStoryHeading(page, "101 commits");
       expect(await page.locator(".virtual-article-row").first().getAttribute("aria-setsize")).toBe(
         "101",
       );
@@ -666,8 +674,8 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.getByRole("button", { name: "Next article (J)" }).click();
       await active.filter({ hasText: "Update the icons" }).waitFor();
       const group = page.getByRole("navigation", { name: "In this group" });
-      await group.getByText("2 of 8 commits").waitFor();
-      expect(await group.getByRole("listitem").allInnerTexts()).toEqual(titles);
+      await expect.poll(() => group.getByRole("listitem").allInnerTexts()).toEqual(titles);
+      expect(await group.getByText("2 of 8 commits").isVisible()).toBe(true);
       expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[1]);
       await group.getByRole("button", { name: "Skip 6 commits" }).waitFor();
       await group.getByRole("button", { name: "Update translations" }).click();
@@ -760,7 +768,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await page.getByRole("button", { name: `Open ${name} 0000` }).waitFor();
         await bottom(page);
         const markGroup = page.getByRole("button", { name: "Mark group as read" });
-        await page.getByRole("heading", { name: /6 commits/ }).waitFor();
+        await expectStoryHeading(page, "6 commits");
         await markGroup.press("Enter");
         await expect.poll(remaining).toBe(99);
         expect(
