@@ -37,7 +37,16 @@ it("retries a failed disconnect and keeps the imported channel", withYouTube, as
     .getByRole("status")
     .getByText(/connection cancelled/)
     .waitFor();
+  expect.soft(await section.innerText()).toMatch(/keep your saved articles/i);
   await section.getByRole("button", { name: "Disconnect", exact: true }).click();
+  expect
+    .soft(
+      await section
+        .getByRole("paragraph")
+        .filter({ hasText: /Disconnecting/ })
+        .innerText(),
+    )
+    .toMatch(/keep your saved articles/i);
   await section.getByRole("status").waitFor({ state: "hidden" });
   const keep = section.getByRole("button", { name: "Disconnect and keep channels" });
   await keep.click();

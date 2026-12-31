@@ -18,7 +18,9 @@ export function YouTubeSettings({ userId }: { userId: string }) {
             if (!error) {
                 setConfirmDisconnect(false);
                 setNotice(
-                    `YouTube disconnected. Imported channels and their reading history were ${removeFeeds ? "removed" : "kept"}.`,
+                    removeFeeds
+                        ? "YouTube disconnected. Imported channels removed. You can still read your saved articles."
+                        : "YouTube disconnected. Imported channels and their reading history were kept.",
                 );
             }
         },
@@ -117,8 +119,9 @@ export function YouTubeSettings({ userId }: { userId: string }) {
             <div className="youtube-details">
                 {status?.connected && (
                     <p>
-                        Unsubscribing on YouTube also removes that channel’s
-                        feed, saved articles, and reading history from Feedfold.
+                        If you unsubscribe on YouTube, Feedfold removes the
+                        channel’s feed at the next sync. You keep your saved
+                        articles.
                     </p>
                 )}
                 <a href={appUrl("/privacy")} target="_blank" rel="noreferrer">
@@ -140,10 +143,9 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                         <strong>Remove imported channels too?</strong>
                         <p>
                             Disconnecting stops subscription syncing and revokes
-                            Google access. Keep your imported channels, or
-                            remove them along with saved articles and reading
-                            history. Your subscriptions on YouTube will not
-                            change.
+                            Google access. You keep your saved articles even if
+                            you remove the imported channels. Your subscriptions
+                            on YouTube will not change.
                         </p>
                     </div>
                     <div className="settings-actions">

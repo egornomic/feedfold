@@ -885,8 +885,9 @@ function UnsubscribeForm({
         >
             <div className="management-dialog-body unsubscribe-copy">
                 <p>
-                    Unsubscribing deletes this feed, its stored articles, and
-                    rules that apply only to this feed. This cannot be undone.
+                    Unsubscribing removes this feed and the rules that apply
+                    only to it. You keep your saved articles. You cannot undo
+                    this action.
                 </p>
             </div>
             <div className="management-dialog-footer">

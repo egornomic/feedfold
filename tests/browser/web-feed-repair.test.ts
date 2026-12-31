@@ -174,3 +174,31 @@ it("keeps a manually selected group when retrying a failed web feed repair", asy
     await page.close();
   }
 }, 20000);
+
+it("explains and preserves saved articles when unsubscribing from a feed", async () => {
+  mode = "current";
+  const page = await reader("bookmarks");
+  try {
+    await subscribe(page, "Cards");
+    const {
+      articles: [entry],
+    } = await (await page.request.get("/api/articles?state=all")).json();
+    const saved = await page.request.patch(`/api/articles/${entry.id}/state`, {
+      data: { isSaved: true },
+    });
+    expect(saved.ok()).toBe(true);
+    await page.goto(`${origin}feeds`);
+    await page.getByRole("button", { name: "Changed page actions" }).click();
+    await page.getByRole("menuitem", { name: "Unsubscribe from feed" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    expect.soft(await dialog.innerText()).toMatch(/keep your saved articles/i);
+    await dialog.getByRole("button", { name: "Unsubscribe from feed" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    expect((await (await page.request.get("/api/bootstrap")).json()).feeds).toEqual([]);
+    const { articles } = await (await page.request.get("/api/articles?state=saved")).json();
+    expect(articles).toMatchObject([{ id: entry.id, title: entry.title }]);
+  } finally {
+    await page.close();
+  }
+}, 20000);

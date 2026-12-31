@@ -317,8 +317,15 @@ describe("YouTube subscription sync", () => {
     const nextSync = Date.parse(service.status(1).nextSyncAt as string);
     expect(nextSync - Date.now()).toBeGreaterThan(23 * 60 * 60_000);
     expect(nextSync - Date.now()).toBeLessThanOrEqual(24 * 60 * 60_000);
+    refreshYouTube(database, manual, "watch?v=video123");
+    const [video] = database.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!video) throw new Error("Missing video");
+    database.articles.updateArticleState(1, video.id, { isSaved: true });
     service.reconcile(1, [second]);
     expect(database.feeds.getFeed(1, manual.id)).toBeNull();
+    expect(database.articles.listArticlePage(1, { state: "saved" }).articles).toMatchObject([
+      { id: video.id, isSaved: true },
+    ]);
     expect(database.feeds.getFeed(1, unrelated.id)).not.toBeNull();
     service.reconcile(1, []);
     expect(service.status(1).feedCount).toBe(0);
@@ -532,6 +539,9 @@ describe("YouTube data retention", () => {
       await service.disconnect(1, removeFeeds);
       expect(service.status(1)).toMatchObject({ connected: false, feedCount: 0 });
       expect(database.feeds.getFeed(1, ordinary.id)).not.toBeNull();
+      expect(database.articles.listArticlePage(1, { state: "saved" }).articles).toMatchObject([
+        { id: article.id, isRead: true, isSaved: true },
+      ]);
       if (removeFeeds) {
         expect(database.feeds.getFeed(1, feed.id)).toBeNull();
         expect(database.articles.listArticlePage(1, { state: "all" }).articles).toEqual([]);
