@@ -2115,6 +2115,9 @@ const migrations: Migration[] = [
             `);
         },
     },
+    {
+        sql: "ALTER TABLE settings ADD COLUMN group_related_articles INTEGER NOT NULL DEFAULT 1;",
+    },
 ];
 
 export function migrateDatabase(

@@ -8,6 +8,7 @@ import {
   context,
   database,
   desktopAppPath,
+  holdResponse,
   open,
   origin,
   readerApi,
@@ -17,6 +18,15 @@ import {
 async function expectStoryHeading(page: Page, name: string) {
   const heading = page.getByRole("heading", { name });
   await expect.poll(() => heading.isVisible()).toBe(true);
+}
+
+async function setGrouping(page: Page, enabled: boolean) {
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.getByRole("tab", { name: "Reading", exact: true }).click();
+  const toggle = page.getByRole("switch", { name: "Group related articles" });
+  expect(await toggle.isChecked()).toBe(!enabled);
+  await toggle.press("Space");
+  await expect.poll(() => toggle.isChecked()).toBe(enabled);
 }
 
 async function markOlder(page: Page) {
@@ -485,6 +495,73 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       expect(await confirmOlderRead(page, true)).toBe("Mark 1 article as read?");
       await page.getByText("Marked 1 article as read", { exact: true }).waitFor();
       expect(readTitles()).toEqual(["Target old"]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("uses the chosen feed direction when returning to a cached X thread with grouping off", async () => {
+    const { feed } = seedReaderBacklog(
+      database,
+      "Timeline",
+      [3, 2, 1].map((id) => ({
+        url: `https://x.com/writer/status/${id}`,
+        xPostKind: "post" as const,
+        title: "",
+        summary: `Post ${id}`,
+      })),
+    );
+    const page = await open("magazine");
+    const titles = () => page.locator(".article-list-title").allInnerTexts();
+    try {
+      await page.goto(`${origin}feeds/${feed.id}/unread`);
+      await expect.poll(titles).toEqual(["Post 1", "Post 2", "Post 3"]);
+      await setGrouping(page, false);
+      await page
+        .getByRole("button", { name: /^Saved / })
+        .first()
+        .click();
+      await page.getByRole("heading", { name: "Saved", exact: true }).waitFor();
+      await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
+      await expect.poll(titles).toEqual(["Post 3", "Post 2", "Post 1"]);
+      await page.reload();
+      await expect.poll(titles).toEqual(["Post 3", "Post 2", "Post 1"]);
+    } finally {
+      await page.close();
+      database.settings.updateSettings(1, { groupRelatedArticles: true });
+    }
+  });
+
+  it("stops skipping groups as soon as grouping is turned off, even during a queue reload", async () => {
+    const feed = seedCommitGroups(database, [4]);
+    const page = await open("magazine");
+    const unread = () => database.feeds.getFeed(1, feed.id)?.unreadCount;
+    try {
+      await page.goto(`${origin}feeds/${feed.id}/unread`);
+      await expectStoryHeading(page, "4 commits");
+      await page.keyboard.press("j");
+      const group = page.getByRole("navigation", { name: "In this group" });
+      await group.getByText("1 of 4 commits").waitFor();
+      await expect.poll(unread).toBe(3);
+      await setGrouping(page, false);
+      const reload = holdResponse(/^\/api\/articles\?/);
+      await page.goBack();
+      await page.goBack();
+      await page.getByRole("heading", { name: /Changes 0000/ }).waitFor();
+      await reload.ready;
+      expect(await group.count()).toBe(0);
+      await page.keyboard.press("Shift+j");
+      reload.release();
+      await page.keyboard.press("j");
+      await page.getByRole("heading", { name: /Changes 0001/ }).waitFor();
+      await expect.poll(unread).toBe(2);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Open Changes 0002" }).waitFor();
+      expect(await page.getByRole("button", { name: "Mark group as read" }).count()).toBe(0);
+      await setGrouping(page, true);
+      await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
+      await expectStoryHeading(page, "2 commits");
+      expect(unread()).toBe(2);
     } finally {
       await page.close();
     }

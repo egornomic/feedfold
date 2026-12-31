@@ -34,13 +34,17 @@ const refreshShortcutKeys = new Set(["R", "Shift R"]);
 export function ShortcutReference({
     compact = false,
     manualRefreshEnabled = true,
+    groupRelatedArticles,
 }: {
     compact?: boolean;
     manualRefreshEnabled?: boolean;
+    groupRelatedArticles: boolean;
 }) {
-    const visibleShortcuts = manualRefreshEnabled
-        ? shortcuts
-        : shortcuts.filter(([key]) => !refreshShortcutKeys.has(key));
+    const visibleShortcuts = shortcuts.filter(
+        ([key]) =>
+            (manualRefreshEnabled || !refreshShortcutKeys.has(key)) &&
+            (groupRelatedArticles || key !== "Shift J"),
+    );
     return (
         <div className={`shortcut-reference${compact ? " is-compact" : ""}`}>
             <dl>
@@ -108,12 +112,14 @@ function ShortcutHelp({
     open,
     enabled,
     manualRefreshEnabled,
+    groupRelatedArticles,
     onOpenChange,
     origin,
 }: {
     open: boolean;
     enabled: boolean;
     manualRefreshEnabled: boolean;
+    groupRelatedArticles: boolean;
     onOpenChange: (open: boolean) => void;
     origin?: AnimationOrigin | undefined;
 }) {
@@ -152,7 +158,10 @@ function ShortcutHelp({
                     </span>
                 </div>
             ) : null}
-            <ShortcutReference manualRefreshEnabled={manualRefreshEnabled} />
+            <ShortcutReference
+                manualRefreshEnabled={manualRefreshEnabled}
+                groupRelatedArticles={groupRelatedArticles}
+            />
             <div className="dialog-footer">
                 <p>
                     Single-key shortcuts pause while you type in a form field.

@@ -88,6 +88,7 @@ interface ArticleQueueOptions {
     route: AppRouteController;
     mutationRevision: number;
     enabled: boolean;
+    groupRelatedArticles: boolean;
     readingMode: ReadingMode;
     onReadingModeChange: (mode: ReadingMode) => void;
     showToast: (message: string) => void;
@@ -97,6 +98,7 @@ export function useArticleQueue({
     route,
     mutationRevision,
     enabled,
+    groupRelatedArticles,
     readingMode,
     onReadingModeChange,
     showToast,
@@ -173,7 +175,11 @@ export function useArticleQueue({
             !changingCounters,
     });
 
-    const stories = useMemo(() => storyGroups(articles), [articles]);
+    // A cached group must not accept Shift+J while the new order loads.
+    const stories = useMemo(
+        () => storyGroups(groupRelatedArticles ? articles : []),
+        [articles, groupRelatedArticles],
+    );
     const activeArticleIndex = useMemo(
         () => articles.findIndex(({ id }) => id === route.routedArticleId),
         [articles, route.routedArticleId],

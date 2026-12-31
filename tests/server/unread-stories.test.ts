@@ -43,6 +43,27 @@ function deliver(
 const unread = () => db.articles.listArticlePage(1, { state: "unread" }).articles;
 
 describe("balanced unread stories", () => {
+  it("ranks individual reports against recent reads when grouping is off", () => {
+    const [prior] = deliver("morning", [
+      { title: "NASA releases first images from Nancy Grace Roman Space Telescope", hours: 6 },
+    ]);
+    const [lead] = deliver("science", [
+      { title: "NASA releases images from Nancy Grace Roman Space Telescope" },
+    ]);
+    const [other] = deliver("travel", [{ title: "A weekend on the river", hours: 1 }]);
+    const [related] = deliver("space", [
+      { title: "Nancy Grace Roman Space Telescope images released by NASA", hours: 2 },
+    ]);
+    if (!prior || !lead || !related) throw new Error("Missing telescope reports");
+    db.articles.updateArticleState(1, prior.id, { isRead: true });
+    const grouped = [other, { ...lead, storyId: lead.id }, { ...related, storyId: lead.id }];
+    expect(unread()).toEqual(grouped);
+    db.settings.updateSettings(1, { groupRelatedArticles: false });
+    expect(unread()).toEqual([other, lead, related]);
+    db.settings.updateSettings(1, { groupRelatedArticles: true });
+    expect(unread()).toEqual(grouped);
+  });
+
   it("keeps all coverage across page boundaries, even after reading the lead", () => {
     const [lead] = deliver("news", [{ title: "Tesla and SpaceX end merger talks" }]);
     const [related] = deliver("analysis", [
@@ -302,6 +323,8 @@ describe("balanced unread stories", () => {
       ...broadcasts.map((article) => ({ ...article, storyId: broadcasts[0]?.id })),
       unrelated,
     ]);
+    db.settings.updateSettings(1, { groupRelatedArticles: false });
+    expect(unread()).toEqual([broadcasts[0], unrelated, ...broadcasts.slice(1)]);
   });
 
   it("collects one repository's commit burst without folding releases or the previous day", () => {

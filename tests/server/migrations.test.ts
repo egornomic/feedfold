@@ -1523,6 +1523,7 @@ Return only the summary in plain text.`;
       expect(database.settings.getSettings(2)).toEqual({
         ordering: "balanced",
         sortDirection: "newest",
+        groupRelatedArticles: true,
         pollIntervalMinutes: 30,
         duplicateArticleWindowDays: 7,
         singleKeyShortcuts: true,

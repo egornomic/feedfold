@@ -575,8 +575,14 @@ describe("X posts in Balanced Unread", () => {
     );
     db.settings.updateSettings(1, { sortDirection: "oldest" });
     expect(unread().slice(0, 4)).toEqual(rows.slice(1, 5));
-    db.settings.updateSettings(1, { ordering: "chronological", sortDirection: "newest" });
-    expect(unread()).toEqual(db.articles.listArticlePage(1, { state: "all" }).articles);
+    db.settings.updateSettings(1, { groupRelatedArticles: false, sortDirection: "newest" });
+    const individual = db.articles.listArticlePage(1, { state: "all" }).articles;
+    expect(unread()).toEqual(individual);
+    expect(db.articles.listArticlePage(1, { state: "unread", groupBy: "feed" }).articles).toEqual(
+      individual.slice(0, 2),
+    );
+    db.settings.updateSettings(1, { ordering: "chronological", groupRelatedArticles: true });
+    expect(unread()).toEqual(individual);
   });
 
   it("learns about self-replies on refresh and caps the whole group at 30 minutes", async () => {

@@ -237,6 +237,7 @@ export const inputs = {
         .object({
             ordering: ordering.exactOptional(),
             sortDirection: sortDirection.exactOptional(),
+            groupRelatedArticles: z.boolean().exactOptional(),
             pollIntervalMinutes: z
                 .custom<FeedPollIntervalMinutes>(
                     (value) =>

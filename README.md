@@ -17,7 +17,8 @@ On [feedfold.com](https://feedfold.com/), choose **Sign in → Create account**.
 
 - Add RSS, Atom, or JSON feeds. On sites without feeds, select a list of posts to follow.
 - Hide YouTube Shorts, filter headlines by keyword, or skip just the sponsor paragraph.
-- In **Settings → Reading**, choose **Balanced** to mix sources and group related unread articles. Choose **Chronological** to read by date within each folder.
+- In **Settings → Reading**, choose **Balanced** to mix sources or **Chronological** to read by date within each folder.
+- **Group related articles** is on by default. Turn it off to read articles, videos, X posts, and commits individually while keeping Balanced order.
 - Use **Magazine** for previews or **Grouped** for up to two stories per feed. In **Grouped**, expand **+N related** to see the other headlines or select the feed name to see the full list.
 - Open an article and swipe or press <kbd>J</kbd> or <kbd>K</kbd> to read each item in order. Grouped X posts open oldest first. Select the post count to see all titles.
 - Press <kbd>Shift</kbd>+<kbd>J</kbd> to mark the rest of the group as read and skip to the next story. Press <kbd>W</kbd> for full text or <kbd>S</kbd> to save.

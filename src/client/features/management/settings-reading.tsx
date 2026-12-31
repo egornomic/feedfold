@@ -15,20 +15,58 @@ export function ReadingSettingsSection({
         settings.translationLanguage,
     );
 
+    function readingSwitch(
+        key:
+            | "groupRelatedArticles"
+            | "markReadOnScroll"
+            | "showYouTubeDescriptions"
+            | "singleKeyShortcuts",
+        label: string,
+        description: string,
+        accessibleName = label,
+    ) {
+        const checked = settings[key];
+        return (
+            <div className="setting-row">
+                <div>
+                    <strong>
+                        <label htmlFor={key}>{label}</label>
+                    </strong>
+                    <p id={`${key}-description`}>{description}</p>
+                </div>
+                <button
+                    id={key}
+                    className={`switch ${checked ? "is-on" : ""}`}
+                    type="button"
+                    role="switch"
+                    aria-label={accessibleName}
+                    aria-describedby={`${key}-description`}
+                    aria-checked={checked}
+                    disabled={saving}
+                    onClick={(event) => {
+                        focusAfterSave(event.currentTarget);
+                        void saveSettings({ [key]: !checked });
+                    }}
+                >
+                    <span />
+                </button>
+            </div>
+        );
+    }
+
     return (
         <>
             <SettingsSection
                 title="Reading order"
-                description="Choose defaults for all feeds. You can change both settings for a folder and choose newest or oldest first for a single feed."
+                description="You can change ordering and direction for a folder, or direction for a single feed."
             >
                 <div className="setting-row">
                     <label htmlFor="feed-ordering">
                         <strong>Ordering</strong>
                         <p>
                             Chronological sorts articles by date within each
-                            folder. Balanced mixes feeds and groups related
-                            articles in Unread. In Magazine, it also considers
-                            freshness and what you’ve read. In Grouped, it
+                            folder. Balanced mixes feeds. In Magazine, it also
+                            considers freshness and what you’ve read. Grouped
                             previews up to two stories per feed.
                         </p>
                     </label>
@@ -49,8 +87,7 @@ export function ReadingSettingsSection({
                         <strong>Direction</strong>
                         <p>
                             Choose whether newer or older articles appear first
-                            within each feed. X posts in a group always appear
-                            oldest first.
+                            within each feed.
                         </p>
                     </label>
                     <DropdownSelect
@@ -65,60 +102,27 @@ export function ReadingSettingsSection({
                         }
                     />
                 </div>
+                {readingSwitch(
+                    "groupRelatedArticles",
+                    "Group related articles",
+                    "In Balanced order, keep related articles, videos, X posts, and commits together in Unread. Grouped X posts appear oldest first.",
+                )}
             </SettingsSection>
             <SettingsSection
                 title="Reading behavior"
                 description="These choices apply to every feed and folder."
             >
-                <div className="setting-row">
-                    <div>
-                        <strong>Mark as read on scroll</strong>
-                        <p>
-                            In Magazine view, mark an article as read after you
-                            scroll completely past it.
-                        </p>
-                    </div>
-                    <button
-                        className={`switch ${settings.markReadOnScroll ? "is-on" : ""}`}
-                        type="button"
-                        role="switch"
-                        aria-label="Mark as read on scroll"
-                        aria-checked={settings.markReadOnScroll}
-                        disabled={saving}
-                        onClick={() =>
-                            void saveSettings({
-                                markReadOnScroll: !settings.markReadOnScroll,
-                            })
-                        }
-                    >
-                        <span />
-                    </button>
-                </div>
-                <div className="setting-row">
-                    <div>
-                        <strong>YouTube descriptions</strong>
-                        <p>
-                            Show descriptions from YouTube videos and Shorts in
-                            lists and below the player.
-                        </p>
-                    </div>
-                    <button
-                        className={`switch ${settings.showYouTubeDescriptions ? "is-on" : ""}`}
-                        type="button"
-                        role="switch"
-                        aria-label="Show YouTube descriptions"
-                        aria-checked={settings.showYouTubeDescriptions}
-                        disabled={saving}
-                        onClick={() =>
-                            void saveSettings({
-                                showYouTubeDescriptions:
-                                    !settings.showYouTubeDescriptions,
-                            })
-                        }
-                    >
-                        <span />
-                    </button>
-                </div>
+                {readingSwitch(
+                    "markReadOnScroll",
+                    "Mark as read on scroll",
+                    "In Magazine view, mark an article as read after you scroll completely past it.",
+                )}
+                {readingSwitch(
+                    "showYouTubeDescriptions",
+                    "YouTube descriptions",
+                    "Show descriptions from YouTube videos and Shorts in lists and below the player.",
+                    "Show YouTube descriptions",
+                )}
                 <div className="setting-row">
                     <label htmlFor="translation-language">
                         <strong>Translation language</strong>
@@ -181,32 +185,15 @@ export function ReadingSettingsSection({
                 title="Keyboard"
                 description="Single-key shortcuts pause while you type in a form field."
             >
-                <div className="setting-row">
-                    <div>
-                        <strong>Single-key shortcuts</strong>
-                        <p>
-                            Turn off letter and number shortcuts. Tab navigation
-                            remains available.
-                        </p>
-                    </div>
-                    <button
-                        className={`switch ${settings.singleKeyShortcuts ? "is-on" : ""}`}
-                        type="button"
-                        role="switch"
-                        aria-label="Single-key shortcuts"
-                        aria-checked={settings.singleKeyShortcuts}
-                        disabled={saving}
-                        onClick={() =>
-                            void saveSettings({
-                                singleKeyShortcuts:
-                                    !settings.singleKeyShortcuts,
-                            })
-                        }
-                    >
-                        <span />
-                    </button>
-                </div>
-                <ShortcutReference compact />
+                {readingSwitch(
+                    "singleKeyShortcuts",
+                    "Single-key shortcuts",
+                    "Turn off letter and number shortcuts. Tab navigation remains available.",
+                )}
+                <ShortcutReference
+                    compact
+                    groupRelatedArticles={settings.groupRelatedArticles}
+                />
             </SettingsSection>
         </>
     );

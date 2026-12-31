@@ -197,6 +197,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         route,
         mutationRevision,
         enabled: true,
+        groupRelatedArticles: bootstrap?.settings.groupRelatedArticles === true,
         readingMode,
         onReadingModeChange: setReadingMode,
         showToast,
@@ -795,6 +796,9 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                     open={shortcutHelpOpen}
                     origin={shortcutHelpOrigin}
                     enabled={bootstrap.settings.singleKeyShortcuts}
+                    groupRelatedArticles={
+                        bootstrap.settings.groupRelatedArticles
+                    }
                     manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
                     onOpenChange={setShortcutHelpOpen}
                 />

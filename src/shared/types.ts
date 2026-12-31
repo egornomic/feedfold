@@ -381,6 +381,7 @@ export interface Rule {
 export interface AppSettings {
     ordering: ArticleOrdering;
     sortDirection: SortDirection;
+    groupRelatedArticles: boolean;
     pollIntervalMinutes: number;
     duplicateArticleWindowDays: DuplicateArticleWindowDays;
     singleKeyShortcuts: boolean;

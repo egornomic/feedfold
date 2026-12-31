@@ -434,8 +434,15 @@ export function useArticleEnrichment({
         }
         if (
             settings.ordering !== previous.ordering ||
-            settings.sortDirection !== previous.sortDirection
+            settings.sortDirection !== previous.sortDirection ||
+            settings.groupRelatedArticles !== previous.groupRelatedArticles
         ) {
+            // Reopening a cached view would preserve its old reading sequence
+            // and split newly grouped stories across unrelated articles.
+            void client.resetQueries({
+                queryKey: readerKeys.lists,
+                type: "inactive",
+            });
             void queue.loadArticles();
         }
         const { resetTranslationState, invalidatedSummaryPromptIds } =

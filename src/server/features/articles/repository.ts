@@ -34,6 +34,7 @@ import {
     mapArticle,
     now,
     type Row,
+    toBoolean,
     visibleClause,
 } from "../shared.js";
 import { articleCounts } from "./counts.js";
@@ -255,9 +256,12 @@ export class ArticleRepository {
         }>;
         const defaults = this.sqlite
             .prepare(
-                "SELECT ordering, sort_direction AS sortDirection FROM settings WHERE user_id = ?",
+                `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles
+                 FROM settings WHERE user_id = ?`,
             )
-            .get(userId) as Pick<AppSettings, "ordering" | "sortDirection">;
+            .get(userId) as Pick<AppSettings, "ordering" | "sortDirection"> & {
+            groupRelatedArticles: number;
+        };
         const folders = this.sqlite
             .prepare(
                 "SELECT id, parent_id AS parentId, ordering, sort_direction AS sortDirection FROM folders WHERE user_id = ?",
@@ -292,6 +296,7 @@ export class ArticleRepository {
         return {
             entries,
             direction,
+            groupRelatedArticles: toBoolean(defaults.groupRelatedArticles),
             loadHeadlines: (ids) =>
                 this.sqlite
                     .prepare(`SELECT ${headlineColumns} FROM articles

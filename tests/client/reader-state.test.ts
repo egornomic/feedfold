@@ -83,6 +83,7 @@ function bootstrap(): BootstrapData {
       pollIntervalMinutes: 20,
       ordering: "chronological",
       sortDirection: "newest",
+      groupRelatedArticles: true,
       duplicateArticleWindowDays: 7,
       singleKeyShortcuts: true,
       markReadOnScroll: true,

@@ -307,6 +307,7 @@ type Ranking = {
     read: StoryHeadline[];
     now: number;
     direction: SortDirection;
+    groupRelatedArticles: boolean;
 };
 
 function group(
@@ -316,18 +317,50 @@ function group(
 ) {
     const byFeed = "preview" in options;
     const recent = byFeed ? [] : options.read.map(prepare);
-    const posts = xPostGroups(entries, incoming);
     const match = storyMatcher([
         ...entries.flatMap((row) => incoming.get(row.id) ?? []),
         ...recent,
     ]);
     const history: Index = new Map();
-    const leads: Index = new Map();
-    const commits = new Map<string, Story>();
-    const stories = new Map<number, Story>();
     for (const headline of recent) {
         add(history, headline);
     }
+
+    function priority(row: QueueEntry, index: number) {
+        if (byFeed) {
+            return index;
+        }
+        // Keep a morning's arrivals on equal footing. After that, yield one
+        // place per six hours, retaining the bonus for infrequent publishers.
+        const age =
+            options.direction === "oldest"
+                ? 0
+                : Math.max(
+                      0,
+                      options.now - row.sortAt - row.order.bonus - 8 * HOUR,
+                  );
+        const headline = incoming.get(row.id);
+        const covered =
+            headline && history.size && match(history, headline, true);
+        return (
+            index +
+            Math.min(48, Math.floor(age / (6 * HOUR))) +
+            (covered ? 14 : 0)
+        );
+    }
+
+    if (!byFeed && !options.groupRelatedArticles) {
+        return entries.map((lead, index) => ({
+            lead,
+            members: [],
+            priority: priority(lead, index),
+        }));
+    }
+
+    const posts = xPostGroups(entries, incoming);
+    const leads: Index = new Map();
+    const commits = new Map<string, Story>();
+    const stories = new Map<number, Story>();
 
     function findStory(row: QueueEntry) {
         const headline = incoming.get(row.id);
@@ -362,24 +395,10 @@ function group(
             continue;
         }
         const headline = incoming.get(row.id);
-        // Keep a morning's arrivals on equal footing. After that, yield one
-        // place per six hours, retaining the bonus for infrequent publishers.
-        const age =
-            byFeed || options.direction === "oldest"
-                ? 0
-                : Math.max(
-                      0,
-                      options.now - row.sortAt - row.order.bonus - 8 * HOUR,
-                  );
-        const covered =
-            headline && history.size && match(history, headline, true);
         const story = {
             lead,
             members: timeline?.slice(1) ?? [],
-            priority:
-                stories.size +
-                Math.min(48, Math.floor(age / (6 * HOUR))) +
-                (covered ? 14 : 0),
+            priority: priority(row, stories.size),
         };
         stories.set(lead.id, story);
         // Only leads accept members. A chain of weak matches cannot bridge two stories.
@@ -499,18 +518,21 @@ function rank(pending: Story[]) {
     return result;
 }
 
-export function balanceUnread(
-    rows: QueueEntry[],
-    { loadHeadlines, recentReads, direction }: ReadingOrder,
-) {
+export function balanceUnread(rows: QueueEntry[], order: ReadingOrder) {
     const head = rows.slice(0, QUEUE_LIMIT);
     const ids = head.filter((row) => row.order.balanced).map((row) => row.id);
     if (!ids.length || head.length < 2) {
         return;
     }
-    const stories = group(head, headlines(loadHeadlines(ids)), {
-        ...recentReads(),
-        direction,
+    const history = order.recentReads();
+    const incoming =
+        order.groupRelatedArticles || history.read.length
+            ? order.loadHeadlines(ids)
+            : [];
+    const stories = group(head, headlines(incoming), {
+        ...history,
+        direction: order.direction,
+        groupRelatedArticles: order.groupRelatedArticles,
     });
     rows.splice(0, head.length, ...rank(stories).flatMap(storyRows));
 }

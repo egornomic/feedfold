@@ -267,6 +267,7 @@ export class DemoStore {
         return {
             entries,
             direction,
+            groupRelatedArticles: this.data.settings.groupRelatedArticles,
             loadHeadlines: (ids) => {
                 const selected = new Set(ids);
                 return articles

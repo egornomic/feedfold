@@ -216,6 +216,7 @@ function feedKey(entry: QueueEntry) {
 export interface ReadingOrder {
     entries: QueueEntry[];
     direction: SortDirection;
+    groupRelatedArticles: boolean;
     loadHeadlines: (ids: number[]) => StoryHeadline[];
     recentReads: () => { now: number; read: StoryHeadline[] };
 }
@@ -228,16 +229,16 @@ export function orderedArticleIds(
     const { entries, direction, loadHeadlines } = order;
     const { anchorId, ...filters } = query;
     const grouped = groupsByFeed(query);
-    const load =
-        query.state === "unread" && !query.search ? loadHeadlines : undefined;
+    const unread = query.state === "unread" && !query.search;
+    const groupStories = unread && order.groupRelatedArticles;
     let rows = readingOrder(entries, direction);
     if (query.groupBy) {
         rows = feedHeadlines(
             [...Map.groupBy(rows, feedKey).values()],
             query,
-            load,
+            groupStories ? loadHeadlines : undefined,
         );
-    } else if (load) {
+    } else if (unread) {
         balanceUnread(rows, order);
     }
     const anchor =
@@ -267,7 +268,9 @@ export function orderedArticleIds(
     }
     // Keep only IDs. SQLite article IDs can exceed 32 bits.
     const ids = Float64Array.from(rows, (entry) => entry.id);
-    const lastStory = load ? rows.findLastIndex((row) => row.storyId) : -1;
+    const lastStory = groupStories
+        ? rows.findLastIndex((row) => row.storyId)
+        : -1;
     const storyIds =
         lastStory < 0
             ? undefined
