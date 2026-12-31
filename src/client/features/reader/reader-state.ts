@@ -9,7 +9,7 @@ import {
     groupsByFeed,
 } from "../../../shared/article-query.js";
 import { folderBranchIds } from "../../../shared/folder-tree.js";
-import { changedCustomPromptIds } from "../../../shared/settings.js";
+import { changedSummaryPromptIds } from "../../../shared/settings.js";
 import type {
     AppSettings,
     Article,
@@ -296,23 +296,11 @@ export function articleSettingsInvalidation(
     previous: AppSettings,
     next: AppSettings,
 ): ArticleSettingsInvalidation {
-    const invalidatedSummaryPromptIds = new Set<string | null>();
-    if (previous.summaryPrompt !== next.summaryPrompt) {
-        invalidatedSummaryPromptIds.add(null);
-    }
-
-    for (const id of changedCustomPromptIds(
-        previous.customPrompts,
-        next.customPrompts,
-    )) {
-        invalidatedSummaryPromptIds.add(id);
-    }
-
     return {
         resetTranslationState:
             previous.translationLanguage !== next.translationLanguage ||
             previous.translationPrompt !== next.translationPrompt,
-        invalidatedSummaryPromptIds,
+        invalidatedSummaryPromptIds: changedSummaryPromptIds(previous, next),
     };
 }
 

@@ -2,7 +2,7 @@ import type Sqlite from "better-sqlite3";
 import type { ApiInput } from "../../../shared/api/operations.js";
 import {
     applySettings,
-    changedCustomPromptIds,
+    changedSummaryPromptIds,
     PROMPT_CONFLICT,
 } from "../../../shared/settings.js";
 import type { AiCustomPrompt, AppSettings } from "../../../shared/types.js";
@@ -74,15 +74,9 @@ export class SettingsRepository {
                 throw new ApplicationApiError(409, PROMPT_CONFLICT);
             }
             this.saveSettings(userId, next);
-            if (next.summaryPrompt !== current.summaryPrompt) {
-                this.ai.deleteDefaultArticleSummaries(userId);
-            }
-            this.ai.deleteCustomPromptArticleSummaries(
+            this.ai.deleteArticleSummaries(
                 userId,
-                changedCustomPromptIds(
-                    current.customPrompts,
-                    next.customPrompts,
-                ),
+                changedSummaryPromptIds(current, next),
             );
             if (next.translationPrompt !== current.translationPrompt) {
                 this.ai.deleteArticleTranslations(userId);

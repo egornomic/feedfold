@@ -38,14 +38,24 @@ function applyCustomPromptChanges(
     return [...prompts.values()];
 }
 
-export function changedCustomPromptIds(
-    previous: AiCustomPrompt[],
-    next: AiCustomPrompt[],
+// A null ID identifies the default prompt. Renames keep the saved text.
+export function changedSummaryPromptIds(
+    previous: AppSettings,
+    next: AppSettings,
 ) {
-    const prompts = new Map(next.map(({ id, prompt }) => [id, prompt]));
-    return previous
-        .filter(({ id, prompt }) => prompts.get(id) !== prompt)
-        .map(({ id }) => id);
+    const changed = new Set<string | null>();
+    if (previous.summaryPrompt !== next.summaryPrompt) {
+        changed.add(null);
+    }
+    const prompts = new Map(
+        next.customPrompts.map(({ id, prompt }) => [id, prompt]),
+    );
+    for (const { id, prompt } of previous.customPrompts) {
+        if (prompts.get(id) !== prompt) {
+            changed.add(id);
+        }
+    }
+    return changed;
 }
 
 export function applySettings(

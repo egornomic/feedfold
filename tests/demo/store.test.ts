@@ -97,6 +97,40 @@ describe("static demo data", () => {
     expect(fallback.html).toContain(store.article(id).contentHtml);
   });
 
+  it("keeps a reader's X and YouTube choices after adding feeds and opening them again", () => {
+    const store = new DemoStore(DEMO_NOW);
+    const xPosts = { includeReplies: true, includeRetweets: false };
+    const x = store.invoke("createFeed", {
+      sourceKind: "published",
+      feedUrl: "https://x.com/updates/rss",
+      xPosts,
+    });
+    const youtube = store.invoke("createFeed", {
+      sourceKind: "published",
+      feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q",
+      includeShorts: true,
+    });
+    const saved = store.bootstrap().feeds;
+    expect(saved.find(({ id }) => id === x.id)?.xPosts).toEqual(xPosts);
+    expect(saved.find(({ id }) => id === youtube.id)?.includeShorts).toBe(true);
+    store.invoke("updateFeed", { id: x.id, input: { feedUrl: "https://example.test/rss" } });
+    expect(store.feed(x.id).xPosts).toBeUndefined();
+  });
+
+  it("removes a saved summary when the reader changes its prompt and keeps unrelated summaries", () => {
+    const store = new DemoStore(DEMO_NOW);
+    const [first, second] = store.articles({ state: "all" }).articles;
+    const prompt = store.bootstrap().settings.customPrompts[0];
+    if (!first || !second || !prompt) throw new Error("Missing sample");
+    store.invoke("summarizeArticle", { id: first.id, promptId: null, regenerate: false });
+    store.invoke("summarizeArticle", { id: second.id, promptId: prompt.id, regenerate: false });
+    store.invoke("updateSettings", { summaryPrompt: "Summarize in a sentence." });
+    expect(store.article(first.id).aiSummary).toBeNull();
+    expect(store.article(second.id).aiSummary?.promptId).toBe(prompt.id);
+    store.invoke("updateSettings", { customPromptChanges: [{ remove: prompt }] });
+    expect(store.article(second.id).aiSummary).toBeNull();
+  });
+
   it("records a refresh only for selected active subscriptions", () => {
     const store = new DemoStore(DEMO_NOW);
     store.invoke("updateFeed", { id: 2, input: { paused: true } });

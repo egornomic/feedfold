@@ -42,7 +42,11 @@ import {
     averagePostingGap,
     recentPostTimes,
 } from "../shared/posting-frequency.js";
-import { applySettings, PROMPT_CONFLICT } from "../shared/settings.js";
+import {
+    applySettings,
+    changedSummaryPromptIds,
+    PROMPT_CONFLICT,
+} from "../shared/settings.js";
 import type {
     AiProvider,
     AiSettings,
@@ -55,6 +59,12 @@ import type {
     SessionUser,
     WebFeedAnalysis,
 } from "../shared/types.js";
+import {
+    demoFeedChoices,
+    discoverDemoFeed,
+    sampleEntries,
+    titleFromUrl,
+} from "./feeds.js";
 import {
     createDemoData,
     DEMO_RELEASE_ARTICLE_ID,
@@ -89,20 +99,6 @@ function clone<T>(value: T): T {
 
 function idAfter(items: Array<{ id: number }>): number {
     return Math.max(0, ...items.map((item) => item.id)) + 1;
-}
-
-function titleFromUrl(value: string): string {
-    try {
-        const hostname = new URL(value).hostname.replace(/^www\./, "");
-        const [label = ""] = hostname.split(".");
-        return label
-            .split(/[-_]/)
-            .filter(Boolean)
-            .map((part) => `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`)
-            .join(" ");
-    } catch {
-        return "New feed";
-    }
 }
 
 function accountManagementUnavailable(): never {
@@ -401,14 +397,7 @@ export class DemoStore {
                             image: "img",
                         },
                     },
-                    articles: this.data.articles.slice(0, 3).map((article) => ({
-                        title: article.title,
-                        url: article.url,
-                        author: article.author,
-                        publishedAt: article.publishedAt,
-                        summary: article.summary,
-                        imageUrl: article.imageUrl,
-                    })),
+                    articles: sampleEntries(this.data.articles),
                 },
             ],
             suggestedCandidateIds: [candidateId],
@@ -427,7 +416,22 @@ export class DemoStore {
     updateFeed(id: number, input: FeedUpdateInput): Feed {
         const feed = this.requireFeed(id);
         const previousFolderId = feed.folderId;
-        Object.assign(feed, input);
+        const { xPosts, includeShorts, ...updates } = input;
+        if (updates.feedUrl && updates.feedUrl !== feed.feedUrl) {
+            delete feed.xPosts;
+            delete feed.includeShorts;
+        }
+        Object.assign(feed, updates);
+        if (feed.sourceKind === "published") {
+            Object.assign(
+                feed,
+                demoFeedChoices(feed.feedUrl, {
+                    ...feed,
+                    ...(xPosts && { xPosts }),
+                    ...(includeShorts !== undefined && { includeShorts }),
+                }),
+            );
+        }
         const articles = this.data.articles.filter(
             (article) => article.feedId === id,
         );
@@ -618,26 +622,7 @@ export class DemoStore {
             }
             return { requested: active.length, refreshingFeedIds: [] };
         },
-        discoverFeed: ({ url }) => {
-            const title = titleFromUrl(url);
-            return {
-                kind: "published",
-                preview: {
-                    feedUrl: url,
-                    title,
-                    siteUrl: url,
-                    totalArticles: 3,
-                    articles: this.data.articles.slice(0, 3).map((article) => ({
-                        title: article.title,
-                        url: article.url,
-                        author: article.author,
-                        publishedAt: article.publishedAt,
-                        summary: article.summary,
-                        imageUrl: article.imageUrl,
-                    })),
-                },
-            };
-        },
+        discoverFeed: ({ url }) => discoverDemoFeed(url, this.data.articles),
         analyzeWebPage: ({ url }) => this.analyzeWebPage(url),
         createFeed: (input) => {
             const now = new Date().toISOString();
@@ -653,6 +638,8 @@ export class DemoStore {
                 feedUrl: input.feedUrl,
                 siteUrl: input.siteUrl ?? null,
                 sourceKind: input.sourceKind,
+                ...(input.sourceKind === "published" &&
+                    demoFeedChoices(input.feedUrl, input)),
                 lastErrorKind: null,
                 lastMatchCount: input.sourceKind === "web" ? 3 : null,
                 createdAt: now,
@@ -817,6 +804,15 @@ export class DemoStore {
             const next = applySettings(this.data.settings, input);
             if (!next) {
                 throw new Error(PROMPT_CONFLICT);
+            }
+            const changed = changedSummaryPromptIds(this.data.settings, next);
+            for (const article of this.data.articles) {
+                if (
+                    article.aiSummary &&
+                    changed.has(article.aiSummary.promptId)
+                ) {
+                    article.aiSummary = null;
+                }
             }
             this.data.settings = next;
             return clone(next);

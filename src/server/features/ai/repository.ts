@@ -149,22 +149,13 @@ export class AiRepository {
             .run(userId, deviceId);
     }
 
-    deleteDefaultArticleSummaries(userId: number): void {
-        this.sqlite
-            .prepare(
-                `DELETE FROM article_ai_summaries
-         WHERE prompt_id IS NULL AND user_id = ?`,
-            )
-            .run(userId);
-    }
-
-    deleteCustomPromptArticleSummaries(
+    deleteArticleSummaries(
         userId: number,
-        promptIds: Iterable<string>,
+        promptIds: Iterable<string | null>,
     ): void {
         const deleteSummaries = this.sqlite.prepare(
             `DELETE FROM article_ai_summaries
-       WHERE prompt_id = ? AND user_id = ?`,
+       WHERE prompt_id IS ? AND user_id = ?`,
         );
         for (const promptId of promptIds) {
             deleteSummaries.run(promptId, userId);
