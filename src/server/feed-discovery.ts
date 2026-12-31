@@ -52,18 +52,16 @@ function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
     const samples: FeedPreviewEntries["articles"] = [];
     // The timeline is newest first. Show one opening post per thread,
     // ordered by its latest update, even if a mirror omitted the root.
-    const shown = new Set<string>();
+    let threads: Map<ParsedArticle["xThreadId"], ParsedArticle[]> | undefined;
     for (const latest of articles) {
-        const id = latest.xThreadId;
-        if (id && shown.has(id)) {
-            continue;
+        let thread: ParsedArticle[] | undefined;
+        if (latest.xThreadId) {
+            threads ??= Map.groupBy(articles, (post) => post.xThreadId);
+            thread = threads.get(latest.xThreadId);
+            if (thread?.[0] !== latest) {
+                continue;
+            }
         }
-        if (id) {
-            shown.add(id);
-        }
-        const thread = id
-            ? articles.filter((post) => post.xThreadId === id)
-            : null;
         const opening = thread?.at(-1) ?? latest;
         samples.push({
             ...publicArticleFields(opening),

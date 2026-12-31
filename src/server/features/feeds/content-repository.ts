@@ -1,5 +1,8 @@
 import type Sqlite from "better-sqlite3";
-import { byNewestEntry } from "../../../shared/feed-preview.js";
+import {
+    byNewestEntry,
+    INITIAL_ARTICLE_LIMIT,
+} from "../../../shared/feed-preview.js";
 import { POSTING_GAP_LIMIT } from "../../../shared/posting-frequency.js";
 import type { FeedEntryDate, FeedSourceKind } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
@@ -34,6 +37,8 @@ const unfinishedThread = `articles.x_thread_id IS NOT NULL AND articles.x_thread
 
 const eligibleEntries = `WHERE ${matchesSubscription} AND ((${eligiblePost}) OR (${unfinishedThread}))`;
 
+type SnapshotEntry = FeedEntryDate & { externalId: string };
+
 export class FeedContentRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
 
@@ -47,11 +52,9 @@ export class FeedContentRepository {
         const retainedThreads = new Set<string>();
         // An external ID identifies one public article within a source.
         // For repeated entries keep the last content at the first position.
-        const items = [
-            ...new Map(
-                parsed.articles.map((item) => [item.externalId, item]),
-            ).values(),
-        ];
+        const items = new Map(
+            parsed.articles.map((item) => [item.externalId, item]),
+        );
         const additions = [];
         const edits = [];
         const { sourceKind, lastSuccessAt } = this.sqlite
@@ -75,7 +78,7 @@ export class FeedContentRepository {
         const addPost = this.sqlite.prepare(
             "INSERT OR IGNORE INTO source_posts(source_id, posted_at) VALUES (?, ?)",
         );
-        for (const article of items) {
+        for (const article of items.values()) {
             const existing = findExisting.get(sourceId, article.externalId) as
                 | Row
                 | undefined;
@@ -202,20 +205,15 @@ export class FeedContentRepository {
         // Keep verified parts in the shared preview and initial delivery
         // while the timeline still refers to a thread, even if a later
         // conversation page ends early.
-        const entries: (FeedEntryDate & { externalId: string })[] = items;
+        const entries: SnapshotEntry[] = [...items.values()];
         if (retainedThreads.size) {
             const previous = this.sqlite
-                .prepare<
-                    [number, string],
-                    {
-                        id: number;
-                        externalId: string;
-                        publishedAt: string;
-                    }
-                >(`SELECT articles.id, external_id AS externalId, published_at AS publishedAt
+                .prepare<[number, string], SnapshotEntry & { id: number }>(
+                    `SELECT articles.id, external_id AS externalId, published_at AS publishedAt
                 FROM source_entries JOIN articles ON articles.id = source_entries.article_id
                 WHERE source_entries.source_id = ?
-                  AND x_thread_id IN (SELECT value FROM json_each(?))`)
+                  AND x_thread_id IN (SELECT value FROM json_each(?))`,
+                )
                 .all(sourceId, JSON.stringify([...retainedThreads]));
             for (const post of previous) {
                 if (!idsByExternalId.has(post.externalId)) {
@@ -264,7 +262,7 @@ export class FeedContentRepository {
         return changedArticleIds;
     }
 
-    initialArticleIds(feedId: number, limit: number): number[] {
+    initialArticleIds(feedId: number): number[] {
         const entries = this.sqlite
             .prepare<
                 { feedId: number; limit: number },
@@ -278,7 +276,7 @@ export class FeedContentRepository {
             ${currentEntries} ${eligibleEntries}
               AND (entry.position < @limit OR articles.x_post_kind IS NOT NULL)
             ORDER BY entry.position`)
-            .all({ feedId, limit });
+            .all({ feedId, limit: INITIAL_ARTICLE_LIMIT });
 
         // Never permanently skip the beginning of a selected thread. If the
         // status page was unavailable, keep the RSS chain back to the first
@@ -289,7 +287,7 @@ export class FeedContentRepository {
         for (const { id, kind, thread } of entries) {
             const own = kind === "post" || kind === "self-reply";
             if (
-                initial.length >= limit &&
+                initial.length >= INITIAL_ARTICLE_LIMIT &&
                 !(thread && threads.has(thread)) &&
                 !(needsParent && own)
             ) {

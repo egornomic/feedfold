@@ -74,14 +74,11 @@ function youtubeMirrors(feed: ParsedFeed): Set<string> {
     return mirrors;
 }
 
-export function xContentHtml(
-    html: string | null,
+function postContent(
+    html: string,
     instanceUrl: string,
     mirrors?: ReadonlySet<string>,
-): string | null {
-    if (!html) {
-        return html;
-    }
+) {
     const fragment = JSDOM.fragment(html);
     const host = new URL(instanceUrl).host;
     const body = fragment.ownerDocument.createElement("div");
@@ -115,7 +112,16 @@ export function xContentHtml(
             }
         }
     }
-    return publicXLinks(body.innerHTML, host);
+    const feedContentHtml = publicXLinks(body.innerHTML, host);
+    return {
+        feedContentHtml,
+        summary: feedSummary(feedContentHtml),
+        xQuotedId: quoteId(body),
+    };
+}
+
+export function xContentHtml(html: string | null, instanceUrl: string) {
+    return html ? postContent(html, instanceUrl).feedContentHtml : html;
 }
 
 function bareQuote(html: string | null) {
@@ -145,11 +151,12 @@ export function xPostKind(
 }
 
 export function xQuotedId(html: string | null): string | null {
-    if (!html?.includes("<blockquote")) {
-        return null;
-    }
+    return html?.includes("<blockquote") ? quoteId(JSDOM.fragment(html)) : null;
+}
+
+function quoteId(body: ParentNode) {
     // A quoted post can contain both ordinary status links and another quote.
-    const quote = JSDOM.fragment(html).querySelector("blockquote");
+    const quote = body.querySelector("blockquote");
     return xPostId(
         quote
             ?.querySelector(":scope > footer > cite > a[href]")
@@ -170,11 +177,78 @@ export class XFeedError extends Error {
 
 const NOTICE = "RSS contains a notice instead of X posts.";
 
+type PostBodies = Map<string, ReturnType<typeof postContent>>;
+
+function parseTimeline(
+    source: string,
+    feedUrl: string,
+    baseUrl: string,
+    responseUrl: string,
+    bodies: PostBodies,
+): ParsedFeed {
+    const feed = parseAndNormalizeFeed(source, feedUrl);
+    const instanceUrl =
+        feed.siteUrl && new URL(feed.siteUrl).host === new URL(baseUrl).host
+            ? baseUrl
+            : responseUrl || baseUrl;
+    const host = new URL(instanceUrl).host;
+    feed.title = publicXLinks(feed.title, host);
+    feed.siteUrl =
+        xContentUrl(feed.siteUrl, instanceUrl) ??
+        xTimeline(feedUrl)?.profileUrl ??
+        null;
+
+    // The two timelines often repeat the same body. Relative links and
+    // mirrored videos depend on the source, so only reuse matching markup.
+    const mirrors = youtubeMirrors(feed);
+    const context = JSON.stringify([instanceUrl, ...mirrors]);
+    function content(html: string) {
+        const key = context + html;
+        let body = bodies.get(key);
+        if (!body) {
+            body = postContent(html, instanceUrl, mirrors);
+            bodies.set(key, body);
+        }
+        return body;
+    }
+
+    for (const post of feed.articles) {
+        // Some mirrors omit the GUID, leaving an instance-specific link.
+        post.url = xContentUrl(post.url, instanceUrl);
+        const id = xPostId(post.url);
+        if (!id) {
+            throw new Error(NOTICE);
+        }
+        post.externalId = id;
+        if (post.publishedAt) {
+            post.publishedAt = xPublishedAt(id, post.publishedAt);
+        }
+        const body = post.feedContentHtml
+            ? content(post.feedContentHtml)
+            : null;
+        post.feedContentHtml = body?.feedContentHtml ?? post.feedContentHtml;
+        post.xQuotedId = body?.xQuotedId ?? null;
+        post.summary = body?.feedContentHtml
+            ? body.summary
+            : publicXLinks(post.summary, host);
+        post.xPostKind = xPostKind(
+            feedUrl,
+            post.url,
+            post.title,
+            post.feedContentHtml,
+        );
+        post.title = "";
+        post.imageUrl = xContentUrl(post.imageUrl, instanceUrl);
+    }
+    return feed;
+}
+
 async function fetchTimeline(
     feedUrl: string,
     timeoutMs: number,
     fetcher: typeof fetchFeed,
     baseUrls: string[],
+    bodies: PostBodies,
 ): Promise<ParsedFeed> {
     const failures = new Set<string>();
     let kind: FeedErrorKind = "network";
@@ -207,56 +281,13 @@ async function fetchTimeline(
             }
             const source = await readFeedResponse(response);
             kind = "parse";
-            const parsedFeed = parseAndNormalizeFeed(source, feedUrl);
-            const instanceUrl =
-                parsedFeed.siteUrl &&
-                new URL(parsedFeed.siteUrl).host === new URL(baseUrl).host
-                    ? baseUrl
-                    : response.url || baseUrl;
-            const mirrors = youtubeMirrors(parsedFeed);
-            const host = new URL(instanceUrl).host;
-            return {
-                ...parsedFeed,
-                title: publicXLinks(parsedFeed.title, host),
-                siteUrl:
-                    xContentUrl(parsedFeed.siteUrl, instanceUrl) ??
-                    xTimeline(feedUrl)?.profileUrl ??
-                    null,
-                articles: parsedFeed.articles.map((article) => {
-                    // Some mirrors omit the GUID, leaving an instance-specific link.
-                    const url = xContentUrl(article.url, instanceUrl);
-                    const externalId = xPostId(url);
-                    if (!externalId) {
-                        throw new Error(NOTICE);
-                    }
-                    const feedContentHtml = xContentHtml(
-                        article.feedContentHtml,
-                        instanceUrl,
-                        mirrors,
-                    );
-                    return {
-                        ...article,
-                        externalId,
-                        publishedAt:
-                            article.publishedAt &&
-                            xPublishedAt(externalId, article.publishedAt),
-                        xPostKind: xPostKind(
-                            feedUrl,
-                            url,
-                            article.title,
-                            feedContentHtml,
-                        ),
-                        xQuotedId: xQuotedId(feedContentHtml),
-                        title: "",
-                        url,
-                        imageUrl: xContentUrl(article.imageUrl, instanceUrl),
-                        summary: feedContentHtml
-                            ? feedSummary(feedContentHtml)
-                            : publicXLinks(article.summary, host),
-                        feedContentHtml,
-                    };
-                }),
-            };
+            return parseTimeline(
+                source,
+                feedUrl,
+                baseUrl,
+                response.url,
+                bodies,
+            );
         } catch (error) {
             if (error instanceof QuotaExceededError) {
                 throw error;
@@ -275,8 +306,6 @@ async function fetchTimeline(
             }
             if (signal.aborted) {
                 kind = "timeout";
-            }
-            if (kind === "timeout") {
                 failures.add("Request timed out.");
             } else if (status && status >= 400) {
                 failures.add(`HTTP ${status}.`);
@@ -341,16 +370,10 @@ function orderRetweets(articles: ParsedArticle[]) {
     }
 }
 
-async function completeThreads(
-    posts: Map<string, ParsedArticle>,
-    account: string,
-    baseUrls: string[],
-    fetcher: typeof fetchFeed,
-    timeoutMs: number,
-) {
+function threadCandidates(posts: Iterable<ParsedArticle>) {
     // A series of self-replies can span hours. Check its last post and
     // quotes with no text first. Nitter drops reply labels on bare quotes.
-    const recent = [...posts.values()]
+    const recent = [...posts]
         .filter(
             (post) =>
                 post.publishedAt &&
@@ -368,13 +391,23 @@ async function completeThreads(
             post.xPostKind === "post" &&
                 post !== recent[INITIAL_ARTICLE_LIMIT - 1],
         );
-    const candidates = recent
+    return recent
         .filter(
             (post, index) =>
                 post.xPostKind === "repost" ||
                 recent[index - 1]?.xPostKind !== "self-reply",
         )
         .sort((a, b) => priority(a) - priority(b));
+}
+
+async function completeThreads(
+    posts: Map<string, ParsedArticle>,
+    account: string,
+    baseUrls: string[],
+    fetcher: typeof fetchFeed,
+    timeoutMs: number,
+) {
+    const candidates = threadCandidates(posts.values());
     const signal = AbortSignal.timeout(Math.min(timeoutMs, 5_000));
     const threads = [];
     // Share one deadline across the timeline, with at most three pages
@@ -403,17 +436,12 @@ async function completeThreads(
         for (const post of thread.posts) {
             let article = posts.get(post.externalId);
             if (!article) {
-                const feedContentHtml = xContentHtml(
-                    post.feedContentHtml,
-                    thread.instance,
-                );
+                const body = postContent(post.feedContentHtml, thread.instance);
                 article = {
                     ...post,
+                    ...body,
                     title: "",
-                    summary: feedSummary(feedContentHtml),
-                    feedContentHtml,
-                    imageUrl: firstSafeImageUrl(feedContentHtml, post.url),
-                    xQuotedId: xQuotedId(feedContentHtml),
+                    imageUrl: firstSafeImageUrl(body.feedContentHtml, post.url),
                 };
                 posts.set(post.externalId, article);
             }
@@ -433,30 +461,29 @@ export async function fetchXFeed(
     const request: typeof fetchFeed = (url, options) =>
         runOutbound(() => fetcher(url, options));
     const account = new URL(feedUrl).pathname.match(/^\/(\w+)\/rss$/)?.[1];
+    const bodies: PostBodies = new Map();
+    const load = (url: string) =>
+        fetchTimeline(url, timeoutMs, request, baseUrls, bodies);
     if (!account) {
-        return fetchTimeline(feedUrl, timeoutMs, request, baseUrls);
+        return load(feedUrl);
     }
-    // Neither tab is a superset. A mirror may omit self-replies from both,
-    // or serve a pinned original only on the standard timeline.
-    const feeds: ParsedFeed[] = [];
+
+    // Neither tab is a superset. Read them in sequence to respect Retry-After.
+    const posts = new Map<string, ParsedArticle>();
+    let primary: ParsedFeed | undefined;
     let failure: unknown;
-    // Finish the first request before the second so we respect Retry-After.
     for (const url of [`https://x.com/${account}/with_replies/rss`, feedUrl]) {
+        let feed: ParsedFeed;
         try {
-            feeds.push(await fetchTimeline(url, timeoutMs, request, baseUrls));
+            feed = await load(url);
         } catch (error) {
             if (error instanceof QuotaExceededError) {
                 throw error;
             }
             failure ??= error;
+            continue;
         }
-    }
-    const primary = feeds[0];
-    if (!primary) {
-        throw failure;
-    }
-    const posts = new Map<string, ParsedArticle>();
-    for (const feed of feeds) {
+        primary ??= feed;
         orderRetweets(feed.articles);
         for (const post of feed.articles) {
             const previous = posts.get(post.externalId);
@@ -467,6 +494,9 @@ export async function fetchXFeed(
                 posts.set(post.externalId, post);
             }
         }
+    }
+    if (!primary) {
+        throw failure;
     }
     const mirrors = baseUrls.filter((base) => !RSS_ONLY.includes(base));
     await completeThreads(posts, account, mirrors, request, timeoutMs);

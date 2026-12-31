@@ -1,5 +1,4 @@
 import type Sqlite from "better-sqlite3";
-import { INITIAL_ARTICLE_LIMIT } from "../../../shared/feed-preview.js";
 import { cleanArticleHtml } from "../../article-html.js";
 import type { LoadedFeedSource } from "../../feed-source-loader.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
@@ -48,7 +47,7 @@ export class FeedIngestionService {
         const { userId, feedId, initialized } = subscription;
         const initialIds = initialized
             ? undefined
-            : this.content.initialArticleIds(feedId, INITIAL_ARTICLE_LIMIT);
+            : this.content.initialArticleIds(feedId);
         const linked = this.content.linkExisting(subscription, initialIds);
         let added: number[] = [];
         try {

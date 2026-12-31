@@ -78,6 +78,7 @@ function parseXThread(source: string, account: string, requestedId: string) {
     }
     // Only the contiguous same-author chain through #m belongs to this post.
     // The replies section and nested quotes can also contain the author's posts.
+    const username = account.toLowerCase();
     const posts = [];
     let found = false;
     for (const item of thread.querySelectorAll(
@@ -93,13 +94,11 @@ function parseXThread(source: string, account: string, requestedId: string) {
             ?.querySelector(":scope > .replying-to a")
             ?.textContent?.slice(1);
         const main = item.parentElement?.id === "m";
-        const toOther =
-            replyTo && replyTo.toLowerCase() !== account.toLowerCase();
+        const toOther = replyTo && replyTo.toLowerCase() !== username;
         if (
             !body ||
             !id ||
-            !author ||
-            author.toLowerCase() !== account.toLowerCase() ||
+            author?.toLowerCase() !== username ||
             (!main && toOther)
         ) {
             if (found) {
