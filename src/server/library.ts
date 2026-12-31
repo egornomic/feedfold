@@ -7,7 +7,6 @@ import type {
 } from "../shared/api/operations.js";
 import { ApplicationApiError, requireResource } from "./errors.js";
 import { FeedSubscriptionService } from "./features/feeds/subscription-service.js";
-import { QuotaExceededError } from "./quota.js";
 import type { ApplicationServices } from "./runtime/application-runtime.js";
 
 export interface Reader {
@@ -187,19 +186,9 @@ export function libraryOperations(services: ApplicationServices) {
 
         exportOpml: ({ userId }) => opml.export(userId),
         importOpml: change(inputs.importOpml, (userId, input) => {
-            try {
-                const { feedIds, ...result } = opml.import(userId, input.opml);
-                refreshService.request(feedIds);
-                return result;
-            } catch (error) {
-                if (error instanceof QuotaExceededError) {
-                    throw error;
-                }
-                throw new ApplicationApiError(
-                    400,
-                    error instanceof Error ? error.message : String(error),
-                );
-            }
+            const { feedIds, ...result } = opml.import(userId, input.opml);
+            refreshService.request(feedIds);
+            return result;
         }),
     } satisfies Partial<Operations>;
 }

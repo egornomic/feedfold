@@ -2,7 +2,6 @@ import { JSDOM } from "jsdom";
 import { FEED_PREVIEW_ARTICLE_LIMIT } from "../../../shared/feed-preview.js";
 import type {
     FeedDiscoveryResult,
-    FeedErrorKind,
     FeedPreview,
     FeedPreviewEntries,
 } from "../../../shared/types.js";
@@ -15,13 +14,14 @@ import {
 import { ApplicationApiError } from "../../errors.js";
 import { fetchPublic, PublicNetworkError } from "../../network/public.js";
 import { readFeedResponse, USER_AGENT } from "../../network/response.js";
+import { FeedReadError, feedHttpError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
 import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram/feed.js";
 import type { ParsedArticle, ParsedFeed } from "./types.js";
-import { fetchXFeed, XFeedError } from "./x/feed.js";
+import { fetchXFeed } from "./x/feed.js";
 
 const FEED_ACCEPT =
     "application/atom+xml,application/rss+xml,application/" +
@@ -42,16 +42,6 @@ const COMMON_FEED_PATHS = [
     "/atom.xml",
     "/index.xml",
 ];
-
-export class FeedDiscoveryError extends Error {
-    constructor(
-        message: string,
-        readonly kind: FeedErrorKind,
-    ) {
-        super(message);
-        this.name = "FeedDiscoveryError";
-    }
-}
 
 function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
     const samples: FeedPreviewEntries["articles"] = [];
@@ -166,15 +156,15 @@ async function fetchSource(
             });
         } catch (error) {
             if (signal.aborted) {
-                throw new FeedDiscoveryError(
+                throw new FeedReadError(
                     "This address did not respond in time. Try again.",
                     "timeout",
                 );
             }
             if (error instanceof PublicNetworkError) {
-                throw new FeedDiscoveryError(error.message, error.kind);
+                throw new FeedReadError(error.message, error.kind);
             }
-            throw new FeedDiscoveryError(
+            throw new FeedReadError(
                 "Could not reach this address. Check it, then try again.",
                 "network",
             );
@@ -182,13 +172,7 @@ async function fetchSource(
     });
     if (!response.ok) {
         await response.body?.cancel();
-        const inaccessible = response.status === 401 || response.status === 403;
-        throw new FeedDiscoveryError(
-            inaccessible
-                ? "This page is not public. Use a page that does not require sign-in."
-                : `This address returned HTTP ${response.status}.`,
-            inaccessible ? "inaccessible" : "http",
-        );
+        throw feedHttpError(response.status);
     }
     return {
         source: await readFeedResponse(response),
@@ -210,20 +194,10 @@ export async function discoverFeed(
     const input = new URL(inputUrl);
     const xUrl = xSubscription(input)?.feedUrl;
     if (xUrl) {
-        try {
-            const parsed = await loadPreview(xUrl, () =>
-                fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound),
-            );
-            return {
-                kind: "published",
-                preview: preview(parsed, xUrl),
-            };
-        } catch (error) {
-            if (error instanceof XFeedError) {
-                throw new FeedDiscoveryError(error.message, error.kind);
-            }
-            throw error;
-        }
+        const parsed = await loadPreview(xUrl, () =>
+            fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound),
+        );
+        return { kind: "published", preview: preview(parsed, xUrl) };
     }
     const signal = AbortSignal.timeout(timeoutMs);
     const loadSource = (url: string) =>
@@ -235,7 +209,7 @@ export async function discoverFeed(
             try {
                 return parseAndNormalizeFeed(page.source, url);
             } catch {
-                throw new FeedDiscoveryError(
+                throw new FeedReadError(
                     "Could not read the YouTube channel feed.",
                     "parse",
                 );
@@ -261,7 +235,7 @@ export async function discoverFeed(
                 ),
             };
         } catch {
-            throw new FeedDiscoveryError(
+            throw new FeedReadError(
                 "Could not read a public Telegram channel at this address.",
                 "parse",
             );
@@ -333,7 +307,7 @@ export async function discoverFeed(
         } catch (error) {
             // A broken alternate link should not mask the next usable feed.
             if (
-                error instanceof FeedDiscoveryError &&
+                error instanceof FeedReadError &&
                 (channelId || error.kind !== "timeout")
             ) {
                 continue;
@@ -361,7 +335,7 @@ export async function discoverFeed(
             contentType === "application/octet-stream") &&
             /<!doctype\s+html|<html[\s>]|<body[\s>]/i.test(page.source));
     if (!isHtml) {
-        throw new FeedDiscoveryError(
+        throw new FeedReadError(
             "This address is not an HTML page, RSS feed, Atom feed, or JSON Feed.",
             "unsupported_content",
         );

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type Sqlite from "better-sqlite3";
+import { ApplicationApiError } from "./errors.js";
 import type { ServicePolicy } from "./service-policy.js";
 
 type DailyResource =
@@ -17,12 +18,9 @@ const LEASE_MS = 120_000;
 const FIRST_WAIT_STEP_MS = 25;
 const MAX_WAIT_STEP_MS = 500;
 
-export class QuotaExceededError extends Error {
-    readonly code = "quota_exceeded";
-    readonly statusCode = 429;
-
+export class QuotaExceededError extends ApplicationApiError {
     constructor(message: string) {
-        super(message);
+        super(429, message, "quota_exceeded");
         this.name = "QuotaExceededError";
     }
 }

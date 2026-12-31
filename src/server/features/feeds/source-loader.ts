@@ -1,8 +1,7 @@
-import type { FeedErrorKind } from "../../../shared/types.js";
 import { nitterConfig, xSubscription } from "../../content/x-links.js";
-import { ApplicationApiError } from "../../errors.js";
 import { fetchPublic } from "../../network/public.js";
 import { readFeedResponse, USER_AGENT } from "../../network/response.js";
+import { FeedReadError, feedHttpError, feedReadError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
 import {
     FeedRequestDeferred,
@@ -13,8 +12,8 @@ import {
     telegramChannelUrls,
 } from "./telegram/feed.js";
 import type { FeedRecord, ParsedFeed } from "./types.js";
-import { WebFeedError, type WebFeedService } from "./web/service.js";
-import { fetchXFeed, XFeedError } from "./x/feed.js";
+import type { WebFeedService } from "./web/service.js";
+import { fetchXFeed } from "./x/feed.js";
 
 export interface LoadedFeedSource {
     httpStatus: number | null;
@@ -28,64 +27,6 @@ export interface FeedSourceLoader {
         feed: FeedRecord,
         policy: FeedRequestPolicy,
     ): Promise<LoadedFeedSource>;
-}
-
-export class FeedSourceError extends Error {
-    constructor(
-        message: string,
-        readonly failure: {
-            httpStatus: number | null;
-            errorKind: FeedErrorKind;
-        },
-        options?: ErrorOptions,
-    ) {
-        super(message, options);
-        this.name = "FeedSourceError";
-    }
-}
-
-class FeedHttpError extends Error {
-    readonly kind: FeedErrorKind;
-
-    constructor(readonly status: number) {
-        super(`The feed returned HTTP ${status}.`);
-        this.kind = status === 401 || status === 403 ? "inaccessible" : "http";
-    }
-}
-
-function failureDetails(
-    error: unknown,
-    sourceKind: FeedRecord["sourceKind"],
-    httpStatus: number | null,
-): {
-    httpStatus: number | null;
-    errorKind: FeedErrorKind;
-} {
-    if (sourceKind === "web" && error instanceof WebFeedError) {
-        return {
-            httpStatus: error.httpStatus ?? httpStatus,
-            errorKind: error.kind,
-        };
-    }
-    if (error instanceof FeedHttpError || error instanceof XFeedError) {
-        return { httpStatus: error.status, errorKind: error.kind };
-    }
-    if (
-        error instanceof ApplicationApiError &&
-        error.code === "unsupported_content"
-    ) {
-        return { httpStatus, errorKind: "unsupported_content" };
-    }
-    if (
-        error instanceof DOMException &&
-        (error.name === "TimeoutError" || error.name === "AbortError")
-    ) {
-        return { httpStatus, errorKind: "timeout" };
-    }
-    return {
-        httpStatus,
-        errorKind: httpStatus === null ? "network" : "parse",
-    };
 }
 
 export class DefaultFeedSourceLoader implements FeedSourceLoader {
@@ -106,7 +47,7 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
         try {
             if (feed.sourceKind === "web") {
                 if (!this.webFeedService) {
-                    throw new WebFeedError(
+                    throw new FeedReadError(
                         "Web feed loading is unavailable. Check the server's Chromium setup.",
                         "unsupported_content",
                     );
@@ -168,7 +109,7 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
             }
             if (!response.ok) {
                 await response.body?.cancel();
-                throw new FeedHttpError(httpStatus);
+                throw feedHttpError(httpStatus);
             }
 
             const source = await readFeedResponse(response);
@@ -180,15 +121,7 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
             if (error instanceof FeedRequestDeferred) {
                 throw error;
             }
-            const failure = failureDetails(error, feed.sourceKind, httpStatus);
-            throw new FeedSourceError(
-                (error instanceof Error ? error.message : String(error)).slice(
-                    0,
-                    500,
-                ),
-                failure,
-                { cause: error },
-            );
+            throw feedReadError(error, httpStatus);
         }
     }
 

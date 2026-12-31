@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { ApiInput } from "../../shared/api/operations.js";
-import { WebFeedError } from "../features/feeds/web/error.js";
+import { FeedReadError } from "../features/feeds/error.js";
 import { bootstrap, libraryOperations, type Reader } from "../library.js";
 import type { ApplicationServices } from "../runtime/application-runtime.js";
 import { browserDeviceId, idParams, missing, type UserId } from "./routes.js";
@@ -119,11 +119,9 @@ export async function libraryRoutes(
                 );
                 return reply.type("text/html; charset=utf-8").send(snapshot);
             } catch (error) {
-                if (error instanceof WebFeedError) {
+                if (error instanceof FeedReadError) {
                     return reply.code(404).send({
-                        error:
-                            "This page preview has expired. Reload the page, " +
-                            "then choose the entries again.",
+                        error: error.message,
                         code: error.kind,
                     });
                 }

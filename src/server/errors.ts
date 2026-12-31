@@ -19,18 +19,16 @@ export function requireResource<T>(
     return value;
 }
 
-export class InvalidRequestError extends Error {
+export class InvalidRequestError extends ApplicationApiError {
     constructor(message: string) {
-        super(message);
+        super(400, message);
         this.name = "InvalidRequestError";
     }
 }
 
-export class OperationForbiddenError extends Error {
-    readonly statusCode = 403;
-
+export class OperationForbiddenError extends ApplicationApiError {
     constructor(message: string) {
-        super(message);
+        super(403, message);
         this.name = "OperationForbiddenError";
     }
 }

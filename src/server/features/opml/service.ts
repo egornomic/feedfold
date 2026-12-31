@@ -7,11 +7,22 @@ import {
     publicXLinks,
     xSubscription,
 } from "../../content/x-links.js";
+import { InvalidRequestError } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
 import { type FeedService, publishedFeedUrl } from "../feeds/service.js";
 import type { FolderRepository } from "../folders/repository.js";
 
 type ParsedOutline = Opml.Outline<string>;
+
+function readOutlines(source: string): ParsedOutline[] {
+    try {
+        return parseOpml(source).body?.outlines ?? [];
+    } catch (error) {
+        throw new InvalidRequestError(
+            error instanceof Error ? error.message : "Invalid OPML format",
+        );
+    }
+}
 
 export interface OpmlImportOutcome extends ImportResult {
     feedIds: number[];
@@ -25,8 +36,7 @@ export class OpmlService {
     ) {}
 
     import(userId: number, source: string): OpmlImportOutcome {
-        const document = parseOpml(source);
-        const outlines = document.body?.outlines ?? [];
+        const outlines = readOutlines(source);
         const countFeeds = (items: ParsedOutline[]): number =>
             items.reduce(
                 (count, outline) =>

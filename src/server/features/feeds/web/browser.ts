@@ -16,11 +16,11 @@ import {
     resolvePublicAddress,
 } from "../../../network/public.js";
 import { QuotaExceededError, type QuotaService } from "../../../quota.js";
+import { FeedReadError } from "../error.js";
 import {
     FeedRequestDeferred,
     type FeedRequestPolicy,
 } from "../polling-policy.js";
-import { WebFeedError } from "./error.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_SETTLE_QUIET_MS = 500;
@@ -77,19 +77,19 @@ function pageUrl(value: string): URL {
     try {
         url = new URL(value);
     } catch {
-        throw new WebFeedError(
+        throw new FeedReadError(
             "Enter a valid public page URL.",
             "inaccessible",
         );
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-        throw new WebFeedError(
+        throw new FeedReadError(
             "Enter a public URL that begins with http:// or https://.",
             "inaccessible",
         );
     }
     if (url.username || url.password) {
-        throw new WebFeedError(
+        throw new FeedReadError(
             "Remove the username and password from this URL. Web feeds only support public pages.",
             "inaccessible",
         );
@@ -117,7 +117,7 @@ async function assertPublicPageUrl(
             .then(() => undefined)
             .catch((error: unknown) => {
                 if (error instanceof PublicNetworkError) {
-                    throw new WebFeedError(error.message, error.kind);
+                    throw new FeedReadError(error.message, error.kind);
                 }
                 throw error;
             });
@@ -143,7 +143,7 @@ async function readPageText(page: Page, status: number) {
         "complete the security check",
     ];
     if (challenges.some((phrase) => pageText.includes(phrase))) {
-        throw new WebFeedError(
+        throw new FeedReadError(
             "This page requires a CAPTCHA or bot check that " +
                 "feedfold cannot complete. Choose another page.",
             "access_blocked",
@@ -160,31 +160,31 @@ async function readPageText(page: Page, status: number) {
 
 export function webFeedContentRequestError(
     loaded: LoadedWebFeedPage,
-): WebFeedError | null {
+): FeedReadError | null {
     const failure = loaded.contentRequestFailure;
     if (!failure) {
         return null;
     }
     if (failure.kind === "http" && failure.httpStatus !== null) {
-        return new WebFeedError(
+        return new FeedReadError(
             "This page could not finish loading its entries because one " +
                 `request returned HTTP ${failure.httpStatus}. Try again.`,
             "http",
             failure.httpStatus,
         );
     }
-    return new WebFeedError(
+    return new FeedReadError(
         "This page could not finish loading its entries because one request failed. Try again.",
         "network",
     );
 }
 
-function browserFailure(error: unknown): WebFeedError {
-    if (error instanceof WebFeedError) {
+function browserFailure(error: unknown): FeedReadError {
+    if (error instanceof FeedReadError) {
         return error;
     }
     if (error instanceof playwrightErrors.TimeoutError) {
-        return new WebFeedError(
+        return new FeedReadError(
             "This page took too long to load. Try again.",
             "timeout",
             null,
@@ -200,14 +200,14 @@ function browserFailure(error: unknown): WebFeedError {
             message,
         )
     ) {
-        return new WebFeedError(
+        return new FeedReadError(
             "This feedfold server cannot load JavaScript pages. Check the server's Chromium setup.",
             "unsupported_content",
             null,
             { cause: error },
         );
     }
-    return new WebFeedError(
+    return new FeedReadError(
         "Could not load this page. Check the address, then try again.",
         "network",
         null,
@@ -301,7 +301,7 @@ export class WebFeedBrowserLoader {
                     () => true,
                     (error: unknown) => {
                         if (
-                            error instanceof WebFeedError &&
+                            error instanceof FeedReadError &&
                             error.kind === "inaccessible"
                         ) {
                             return false;
@@ -336,7 +336,7 @@ export class WebFeedBrowserLoader {
 
     async #browser(): Promise<Browser> {
         if (this.#closed) {
-            throw new WebFeedError(
+            throw new FeedReadError(
                 "Web feed loading stopped. Try again.",
                 "network",
             );
@@ -450,7 +450,7 @@ export class WebFeedBrowserLoader {
                     transferredResourceBytes > this.#maxResourceBytes &&
                     !fatalError
                 ) {
-                    fatalError = new WebFeedError(
+                    fatalError = new FeedReadError(
                         "This page loads too much data to become a " +
                             "reliable web feed. Choose another page.",
                         "unsupported_content",
@@ -487,7 +487,7 @@ export class WebFeedBrowserLoader {
                     declaredResourceBytes > this.#maxResourceBytes &&
                     !fatalError
                 ) {
-                    fatalError = new WebFeedError(
+                    fatalError = new FeedReadError(
                         "This page loads too much data to become a " +
                             "reliable web feed. Choose another page.",
                         "unsupported_content",
@@ -498,7 +498,7 @@ export class WebFeedBrowserLoader {
             await context.route("**/*", async (route) => {
                 requestCount += 1;
                 if (requestCount > this.#maxRequests) {
-                    fatalError ??= new WebFeedError(
+                    fatalError ??= new FeedReadError(
                         "This page makes too many requests to become a " +
                             "reliable web feed. Choose another page.",
                         "unsupported_content",
@@ -619,28 +619,28 @@ export class WebFeedBrowserLoader {
                 throw fatalError;
             }
             if (!response) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "Could not load this page. Check the address, then try again.",
                     "network",
                 );
             }
             const status = response.status();
             if (status === 401 || status === 407) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page is not public. Use a page that does not require sign-in.",
                     "inaccessible",
                     status,
                 );
             }
             if (status === 403 || status === 429) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page blocked automated loading. Choose another page, or try again later.",
                     "access_blocked",
                     status,
                 );
             }
             if (status >= 400) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     `This page returned HTTP ${status}. Try again later.`,
                     "http",
                     status,
@@ -656,14 +656,14 @@ export class WebFeedBrowserLoader {
                 contentType !== "text/html" &&
                 contentType !== "application/xhtml+xml"
             ) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This URL does not return an HTML page. Choose a website page instead.",
                     "unsupported_content",
                     status,
                 );
             }
             if (/attachment/i.test(headers["content-disposition"] ?? "")) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This URL starts a download. Choose an HTML page instead.",
                     "unsupported_content",
                     status,
@@ -674,7 +674,7 @@ export class WebFeedBrowserLoader {
                 Number.isFinite(declaredDocumentBytes) &&
                 declaredDocumentBytes > this.#maxDocumentBytes
             ) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page is too large to become a reliable web feed. Choose another page.",
                     "unsupported_content",
                     status,
@@ -888,7 +888,7 @@ export class WebFeedBrowserLoader {
                 },
             );
             if (settled === "timeout") {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page's JavaScript did not finish in time. Try again.",
                     "javascript_timeout",
                     status,
@@ -900,7 +900,7 @@ export class WebFeedBrowserLoader {
             const { title, hasText } = await readPageText(page, status);
             const initialElementCount = await page.locator("*").count();
             if (initialElementCount > this.#maxElements) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page has too many elements to become a reliable " +
                         "web feed. Choose another page.",
                     "unsupported_content",
@@ -1086,7 +1086,7 @@ export class WebFeedBrowserLoader {
             });
             const elementCount = await page.locator("*").count();
             if (elementCount > this.#maxElements) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page has too many elements to become a reliable " +
                         "web feed. Choose another page.",
                     "unsupported_content",
@@ -1095,7 +1095,7 @@ export class WebFeedBrowserLoader {
             }
             const html = await page.content();
             if (Buffer.byteLength(html, "utf8") > this.#maxDocumentBytes) {
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page is too large to become a reliable web feed. Choose another page.",
                     "unsupported_content",
                     status,
@@ -1103,14 +1103,14 @@ export class WebFeedBrowserLoader {
             }
             if (!hasText) {
                 if (!domContentLoaded) {
-                    throw new WebFeedError(
+                    throw new FeedReadError(
                         "This page did not finish loading before feedfold " +
                             "could read it. Try again.",
                         "javascript_timeout",
                         status,
                     );
                 }
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page did not contain readable entries. Choose another page.",
                     "unsupported_content",
                     status,

@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import { type Browser, chromium } from "playwright-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { type WebFeedError, WebFeedService } from "../../src/server/features/feeds/web/service.js";
+import type { FeedReadError } from "../../src/server/features/feeds/error.js";
+import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/network/public.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/types.js";
@@ -245,7 +246,7 @@ describe("web-feed browser loading and network security", () => {
 
     await expect(service.analyze("owner", "http://127.0.0.1/private")).rejects.toMatchObject({
       kind: "inaccessible",
-    } satisfies Partial<WebFeedError>);
+    } satisfies Partial<FeedReadError>);
     expect(launched).toBe(false);
   });
 

@@ -19,6 +19,7 @@ import { ApplicationApiError } from "../../../errors.js";
 import { fetchPublic } from "../../../network/public.js";
 import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
 import { QuotaExceededError } from "../../../quota.js";
+import { FeedReadError } from "../error.js";
 import { feedSummary, parseAndNormalizeFeed } from "../parser.js";
 import { FeedRequestDeferred } from "../polling-policy.js";
 import type { ParsedArticle, ParsedFeed } from "../types.js";
@@ -165,17 +166,6 @@ function quoteId(body: ParentNode) {
     );
 }
 
-export class XFeedError extends Error {
-    constructor(
-        message: string,
-        readonly kind: FeedErrorKind,
-        readonly status: number | null,
-    ) {
-        super(message);
-        this.name = "XFeedError";
-    }
-}
-
 const NOTICE = "RSS contains a notice instead of X posts.";
 
 type PostBodies = Map<string, ReturnType<typeof postContent>>;
@@ -320,7 +310,7 @@ async function fetchTimeline(
     if (deferred) {
         throw deferred;
     }
-    throw new XFeedError(
+    throw new FeedReadError(
         ["Could not load posts from X.", ...failures, "Try again later."].join(
             " ",
         ),

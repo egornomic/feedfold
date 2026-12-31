@@ -314,7 +314,7 @@ describe("AI article summaries", () => {
       service.summarizeArticle(readerId, articleId, null, false, credential),
     ).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
-      statusCode: 422,
+      status: 422,
       message: "Add a Google Gemini API key in Settings to summarize YouTube videos.",
     });
     expect(requests).toHaveLength(0);
@@ -796,7 +796,7 @@ describe("AI article summaries", () => {
         false,
         credential,
       ),
-    ).rejects.toMatchObject({ code: "CUSTOM_PROMPT_NOT_FOUND", statusCode: 404 });
+    ).rejects.toMatchObject({ code: "CUSTOM_PROMPT_NOT_FOUND", status: 404 });
   });
 
   it.each(["default", "custom", "deleted", "translation"] as const)(
@@ -833,7 +833,7 @@ describe("AI article summaries", () => {
             : { edit: custom, name: custom.name, prompt: "List only future dates." },
         ],
       });
-      await expect(pending).rejects.toMatchObject({ statusCode: 409 });
+      await expect(pending).rejects.toMatchObject({ status: 409 });
       expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toBeNull();
       expect(database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")).toBeNull();
     },
@@ -867,7 +867,7 @@ describe("AI article summaries", () => {
       });
       const current = run();
       await Promise.all([
-        expect(previous).rejects.toMatchObject({ code: "ARTICLE_CHANGED", statusCode: 409 }),
+        expect(previous).rejects.toMatchObject({ code: "ARTICLE_CHANGED", status: 409 }),
         expect(current).resolves.toMatchObject({
           sourceKind: action === "translation" ? "feed" : "full",
         }),
@@ -951,20 +951,20 @@ describe("AI article summaries", () => {
 
     await expect(service.summarizeArticle(readerId, articleId, null)).rejects.toMatchObject({
       code: "AI_NOT_CONFIGURED",
-      statusCode: 422,
+      status: 422,
     });
     await expect(service.translateArticle(readerId, articleId, "feed")).rejects.toMatchObject({
       code: "AI_NOT_CONFIGURED",
-      statusCode: 422,
+      status: 422,
     });
     service.setFeatureSetting(readerId, "article_summary", "anthropic");
     await expect(service.summarizeArticle(readerId, articleId, null)).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
-      statusCode: 422,
+      status: 422,
     });
     await expect(service.translateArticle(readerId, articleId, "feed")).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
-      statusCode: 422,
+      status: 422,
     });
   });
 });

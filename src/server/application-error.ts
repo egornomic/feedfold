@@ -1,15 +1,8 @@
 import { SqliteError } from "better-sqlite3";
 import { ZodError } from "zod";
 import { SnapshotExpired } from "../shared/article-page.js";
-import {
-    ApplicationApiError,
-    InvalidRequestError,
-    OperationForbiddenError,
-} from "./errors.js";
-import { AiError } from "./features/ai/errors.js";
-import { FeedDiscoveryError } from "./features/feeds/discovery.js";
-import { WebFeedError } from "./features/feeds/web/error.js";
-import { QuotaExceededError } from "./quota.js";
+import { ApplicationApiError } from "./errors.js";
+import { FeedReadError } from "./features/feeds/error.js";
 
 export interface ApplicationErrorResponse {
     status: number;
@@ -31,33 +24,13 @@ export function applicationError(
             code: error.code,
         };
     }
-    if (error instanceof AiError || error instanceof QuotaExceededError) {
-        return {
-            status: error.statusCode,
-            message: error.message,
-            code: error.code,
-        };
-    }
-    if (error instanceof WebFeedError || error instanceof FeedDiscoveryError) {
+    if (error instanceof FeedReadError) {
         return { status: 422, message: error.message, code: error.kind };
     }
     if (error instanceof ZodError) {
         return {
             status: 400,
             message: error.issues[0]?.message ?? "The request is invalid.",
-            code: null,
-        };
-    }
-    if (
-        error instanceof InvalidRequestError ||
-        error instanceof OperationForbiddenError
-    ) {
-        return {
-            status:
-                error instanceof OperationForbiddenError
-                    ? error.statusCode
-                    : 400,
-            message: error.message,
             code: null,
         };
     }

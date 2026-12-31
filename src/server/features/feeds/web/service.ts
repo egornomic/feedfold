@@ -6,6 +6,7 @@ import type {
 } from "../../../../shared/types.js";
 import { BoundedMap } from "../../../bounded-map.js";
 import type { QuotaService } from "../../../quota.js";
+import { FeedReadError } from "../error.js";
 import type { FeedRequestPolicy } from "../polling-policy.js";
 import type { ParsedFeed } from "../types.js";
 import {
@@ -18,10 +19,7 @@ import {
     extractWebFeedSelection,
     suggestedWebFeedCandidateIds,
 } from "./dom.js";
-import { WebFeedError } from "./error.js";
 import { createWebFeedSnapshot } from "./snapshot.js";
-
-export { WebFeedError } from "./error.js";
 
 const DEFAULT_SNAPSHOT_TTL_MS = 15 * 60 * 1_000;
 const MAX_SNAPSHOTS = 100;
@@ -107,14 +105,14 @@ export class WebFeedService {
                     throw loadingError;
                 }
                 if (!loaded.domContentLoaded) {
-                    throw new WebFeedError(
+                    throw new FeedReadError(
                         "This page did not finish loading before feedfold " +
                             "could find its entries. Try again.",
                         "javascript_timeout",
                         loaded.httpStatus,
                     );
                 }
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "feedfold could not find a repeated group of linked " +
                         "entries on this page. Choose another page.",
                     "unsupported_content",
@@ -166,14 +164,14 @@ export class WebFeedService {
                     throw loadingError;
                 }
                 if (!loaded.domContentLoaded) {
-                    throw new WebFeedError(
+                    throw new FeedReadError(
                         "This page did not finish loading before feedfold " +
                             "could apply the saved selection. Try again.",
                         "javascript_timeout",
                         loaded.httpStatus,
                     );
                 }
-                throw new WebFeedError(
+                throw new FeedReadError(
                     "This page has changed, so the saved selection no " +
                         "longer finds entries. Edit the page selection to " +
                         "repair the feed.",
@@ -204,7 +202,7 @@ export class WebFeedService {
         this.#pruneSnapshots();
         const snapshot = this.#snapshots.get(snapshotId);
         if (!snapshot || snapshot.userId !== userId) {
-            throw new WebFeedError(
+            throw new FeedReadError(
                 "This page preview has expired. Reload the page, then choose the entries again.",
                 "inaccessible",
             );

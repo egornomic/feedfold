@@ -1,10 +1,8 @@
 import type { RefreshResult } from "../../../shared/types.js";
 import type { AppDatabase } from "../../database.js";
+import { feedReadError } from "../feeds/error.js";
 import { FeedRequestDeferred } from "../feeds/polling-policy.js";
-import {
-    FeedSourceError,
-    type FeedSourceLoader,
-} from "../feeds/source-loader.js";
+import type { FeedSourceLoader } from "../feeds/source-loader.js";
 import type { FeedRecord } from "../feeds/types.js";
 
 interface RefreshJob {
@@ -141,22 +139,11 @@ export class FeedRefreshService {
                 }
                 return;
             }
-            const failure =
-                error instanceof FeedSourceError
-                    ? error.failure
-                    : {
-                          httpStatus,
-                          errorKind:
-                              httpStatus === null
-                                  ? ("network" as const)
-                                  : ("parse" as const),
-                      };
+            const failure = feedReadError(error, httpStatus);
             sources.markFeedFailure(feed.id, {
-                ...failure,
-                error: (error instanceof Error
-                    ? error.message
-                    : String(error)
-                ).slice(0, 500),
+                httpStatus: failure.httpStatus,
+                errorKind: failure.kind,
+                error: failure.message.slice(0, 500),
                 refreshId,
             });
         } finally {

@@ -7,8 +7,8 @@ import type {
     WebFeedSelectors,
 } from "../../../../shared/types.js";
 import { imageThumbnailUrl } from "../../../content/images.js";
+import { FeedReadError } from "../error.js";
 import type { ParsedArticle } from "../types.js";
-import { WebFeedError } from "./error.js";
 import { webSelectionId } from "./selection.js";
 
 const MAX_MATCHED_ITEMS = 2_000;
@@ -249,14 +249,14 @@ export function extractWebFeedSelection(
     try {
         items = [...document.querySelectorAll(selectors.item)];
     } catch {
-        throw new WebFeedError(
+        throw new FeedReadError(
             "This page has changed, so the saved selection is no longer " +
                 "valid. Edit the page selection to repair the feed.",
             "selection_broken",
         );
     }
     if (items.length > MAX_MATCHED_ITEMS) {
-        throw new WebFeedError(
+        throw new FeedReadError(
             "This selection matches too many page elements. Choose a smaller entry group.",
             "unsupported_content",
         );
@@ -277,7 +277,7 @@ export function extractWebFeedSelection(
             summaryElement = selectedElement(item, selectors.summary);
             imageElement = selectedElement(item, selectors.image);
         } catch {
-            throw new WebFeedError(
+            throw new FeedReadError(
                 "This page has changed, so the saved selection is no " +
                     "longer valid. Edit the page selection to repair the feed.",
                 "selection_broken",
