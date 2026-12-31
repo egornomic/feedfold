@@ -445,7 +445,7 @@ export interface ArticlePage {
     articles: Article[];
     nextCursor: string | null;
     anchorIndex: number | null;
-    // Earlier members of a linked story that started before this page.
+    // Earlier members of the first story on a page opened by link.
     storyStartCursor?: string;
     // The last story crosses this page boundary.
     continuesStory?: true;

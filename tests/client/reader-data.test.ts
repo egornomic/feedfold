@@ -93,6 +93,27 @@ describe("reader query coordination", () => {
     },
   );
 
+  it("keeps the whole preceding group reachable after reloading a linked article", async () => {
+    const fixture = await dataFixture(0);
+    const { client, database, queries } = fixture;
+    try {
+      const feed = seedCommitGroups(database, [3, 2, 2]);
+      const list = { state: "unread", feedId: feed.id } as const;
+      const { articles } = database.articles.listArticlePage(1, list);
+      const anchor = articles[3];
+      if (!anchor) throw new Error("Missing first commit of the second project");
+      const { pages } = await client.fetchInfiniteQuery(
+        queries.articlePagesQuery({ ...list, limit: 4, anchorId: anchor.id }),
+      );
+      expect(pages[0]?.articles.map((row) => row.title)).toEqual(
+        articles.slice(0, 5).map((row) => row.title),
+      );
+      expect(pages[0]?.anchorIndex).toBe(3);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("still picks up changes to a previous feed after clearing a saved summary", async () => {
     const fixture = await dataFixture();
     const { client, database, feed, queries } = fixture;

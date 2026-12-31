@@ -216,8 +216,9 @@ export class ArticleSnapshots {
             (ids.length ? this.store(userId, filters, positions, start) : null);
         const cursor = (offset: number) =>
             `${reference}.${offset.toString(16).padStart(8, "0")}`;
-        const storyId = anchorIndex !== null && storyIds?.[start + anchorIndex];
-        const lead = storyId ? ids.indexOf(storyId) : -1;
+        // A linked page can start partway through an earlier story.
+        const firstStory = anchorIndex !== null && storyIds?.[start];
+        const lead = firstStory ? ids.indexOf(firstStory) : -1;
         const more = end < ids.length;
         const last = entries.at(-1)?.storyId;
         // A Balanced delivery can push stories from the middle of the loaded
