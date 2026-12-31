@@ -1,4 +1,4 @@
-const MINIMUM_SWIPE_DISTANCE = 64;
+export const MINIMUM_SWIPE_DISTANCE = 64;
 const MINIMUM_INTENT_DISTANCE = 10;
 const HORIZONTAL_DOMINANCE = 1.25;
 const MOMENTUM_DECELERATION_RATE = 0.99;
@@ -13,13 +13,6 @@ interface ArticleSwipeGesture {
     endX: number;
     endY: number;
     horizontalVelocity: number;
-}
-
-interface ArticleSwipeDownGesture {
-    startX: number;
-    startY: number;
-    endX: number;
-    endY: number;
 }
 
 export function articleSwipeDirection({
@@ -70,17 +63,17 @@ export function articleSwipeIntent(
     return "pending";
 }
 
-export function articleSwipeDownAction({
-    startX,
-    startY,
-    endX,
-    endY,
-}: ArticleSwipeDownGesture): boolean {
-    const horizontalDistance = endX - startX;
-    const verticalDistance = endY - startY;
+export function articlePullOffset(dx: number, dy: number): number {
+    if (dy <= 0 || articleSwipeIntent(dx, dy) !== "vertical") {
+        return 0;
+    }
+    if (dy <= MINIMUM_SWIPE_DISTANCE) {
+        return dy;
+    }
+    const extra = dy - MINIMUM_SWIPE_DISTANCE;
     return (
-        verticalDistance >= MINIMUM_SWIPE_DISTANCE &&
-        verticalDistance >= Math.abs(horizontalDistance) * HORIZONTAL_DOMINANCE
+        MINIMUM_SWIPE_DISTANCE +
+        articleSwipeOffset(extra, MINIMUM_SWIPE_DISTANCE, false)
     );
 }
 
