@@ -195,14 +195,14 @@ try {
         await mkdir(image);
         await run("ditto", [app, join(image, `${name}.app`)]);
         await symlink("/Applications", join(image, "Applications"));
-        await run("hdiutil", [
+        await run("diskutil", [
+            "image",
             "create",
-            "-ov",
-            "-format",
+            "from",
+            "--format",
             "UDZO",
-            "-volname",
+            "--volumeName",
             name,
-            "-srcfolder",
             image,
             `${base}.dmg`,
         ]);

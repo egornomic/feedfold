@@ -10,8 +10,10 @@ import {
     type PreviewServer,
     type ViteDevServer,
 } from "vite";
-import katexRanges from "./src/client/fonts/katex-ranges.json";
-import { socialUrlMetadata } from "./src/shared/social-metadata";
+import katexRanges from "./src/client/fonts/katex-ranges.json" with {
+    type: "json",
+};
+import { socialUrlMetadata } from "./src/shared/social-metadata.ts";
 
 const apiOrigin =
     process.env.FEEDFOLD_DEV_API_ORIGIN ?? "http://127.0.0.1:43001";
