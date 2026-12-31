@@ -32,13 +32,6 @@ import {
     staggeredPollAt,
 } from "./schedule.js";
 
-function sourceUrl(value: string, kind: Feed["sourceKind"]) {
-    const url = new URL(value);
-    return kind === "published"
-        ? (xSubscription(url)?.feedUrl ?? url.href)
-        : url.href;
-}
-
 export type NewSubscription = PublishedFeedInput & {
     importedFrom?: "opml" | "youtube";
 };
@@ -95,6 +88,16 @@ export class FeedRepository {
 
     listFeeds(userId: number, counts?: FeedCounts): Feed[] {
         return this.selectFeeds(userId, undefined, counts);
+    }
+
+    publishedSubscriptions(userId: number) {
+        return this.sqlite
+            .prepare<[number], { id: number; feedUrl: string }>(
+                "SELECT feeds.id, feed_sources.feed_url AS feedUrl FROM feeds " +
+                    "JOIN feed_sources ON feed_sources.id = feeds.source_id " +
+                    "WHERE feeds.user_id = ? AND feed_sources.source_kind = 'published' ORDER BY feeds.id DESC",
+            )
+            .all(userId);
     }
 
     countFeeds(userId: number, sourceKind?: Feed["sourceKind"]): number {
@@ -204,7 +207,7 @@ export class FeedRepository {
     ): { id: number; sourceId: number } {
         this.folders.assertFolderExists(userId, input.folderId);
         const timestamp = now();
-        const feedUrl = sourceUrl(input.feedUrl, "published");
+        const { feedUrl } = input;
         const source = this.publishedSource(feedUrl, userId);
         const result = this.sqlite
             .prepare(
@@ -246,9 +249,7 @@ export class FeedRepository {
     ): number | null {
         const { id } = existing;
         this.folders.assertFolderExists(userId, input.folderId);
-        const feedUrl = input.feedUrl
-            ? sourceUrl(input.feedUrl, existing.sourceKind)
-            : existing.feedUrl;
+        const feedUrl = input.feedUrl ?? existing.feedUrl;
         const oldSourceId = this.sourceIdForFeed(id);
         const newSource =
             existing.sourceKind === "published" && feedUrl !== existing.feedUrl

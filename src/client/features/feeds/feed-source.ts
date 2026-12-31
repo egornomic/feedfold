@@ -12,14 +12,6 @@ const youtubeHosts = new Set([
     "m.youtube.com",
 ]);
 
-export function feedSourceKey(url: string): string {
-    const channel = telegramChannelName(url);
-    if (channel) {
-        return `https://t.me/${channel.toLowerCase()}`;
-    }
-    return xTimeline(url)?.feedUrl.toLowerCase() ?? url;
-}
-
 function websiteUrl(value: string) {
     return /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
 }

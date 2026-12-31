@@ -270,16 +270,22 @@ export class YouTubeService {
                     this.database.feeds.deleteFeed(userId, item.feed_id);
                 }
             }
-            const existing = new Map(
-                this.database.feeds
-                    .listFeeds(userId)
-                    .map((feed) => [feed.feedUrl, feed]),
-            );
+            const existing = this.database.feeds.publishedFeedIds(userId);
+            // Keep the managed record if the reader already had several
+            // spellings of a channel. Each subscription has its own history.
+            for (const { channel_id, feed_id } of managed) {
+                if (wanted.has(channel_id)) {
+                    existing.set(youtubeChannelFeedUrl(channel_id), feed_id);
+                }
+            }
             const missing = channels.filter(
                 (channel) => !existing.has(youtubeChannelFeedUrl(channel.id)),
             );
-            const limit = this.database.servicePolicy.maxFeedsPerAccount;
-            if (limit !== null && existing.size + missing.length > limit) {
+            const limit = this.database.feeds.exceededFeedLimit(
+                userId,
+                missing.length,
+            );
+            if (limit !== null) {
                 throw new ApplicationApiError(
                     409,
                     `Your YouTube subscriptions would exceed the ${limit}` +
@@ -298,7 +304,7 @@ export class YouTubeService {
             `);
             for (const channel of channels) {
                 const url = youtubeChannelFeedUrl(channel.id);
-                const feed =
+                const feedId =
                     existing.get(url) ??
                     this.database.feeds.createFeed(userId, {
                         importedFrom: "youtube",
@@ -306,8 +312,8 @@ export class YouTubeService {
                         title: channel.title,
                         siteUrl: `https://www.youtube.com/channel/${channel.id}`,
                         folderId,
-                    });
-                track.run(userId, channel.id, feed.id);
+                    }).id;
+                track.run(userId, channel.id, feedId);
             }
             this.database.connection
                 .prepare(

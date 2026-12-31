@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
 import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
+import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { BoundedMap } from "../../bounded-map.js";
-import { InvalidRequestError, OperationForbiddenError } from "../../errors.js";
+import {
+    ApplicationApiError,
+    InvalidRequestError,
+    OperationForbiddenError,
+} from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
 import type { ServicePolicy } from "../../service-policy.js";
+import { xSubscription } from "../../x-links.js";
 import type { FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { RuleRepository } from "../rules/repository.js";
@@ -20,6 +26,11 @@ import type {
     NewSubscription,
     WebSubscription,
 } from "./repository.js";
+
+export function publishedFeedUrl(value: string) {
+    const url = new URL(value);
+    return xSubscription(url)?.feedUrl ?? url.href;
+}
 
 function webSelection(
     config: WebFeedConfig,
@@ -66,12 +77,38 @@ export class FeedService {
         return this.repository.getFeed(userId, id);
     }
 
+    publishedFeedIds(userId: number): Map<string, number> {
+        return new Map(
+            this.repository
+                .publishedSubscriptions(userId)
+                .map(({ id, feedUrl }) => [
+                    feedSourceKey(publishedFeedUrl(feedUrl)),
+                    id,
+                ]),
+        );
+    }
+
+    private assertNewChannel(userId: number, feedUrl: string) {
+        const key = channelKey(feedUrl);
+        if (key && this.publishedFeedIds(userId).has(key)) {
+            throw new ApplicationApiError(409, "This item already exists.");
+        }
+    }
+
+    exceededFeedLimit(userId: number, additions: number): number | null {
+        const limit = this.servicePolicy.maxFeedsPerAccount;
+        return limit !== null &&
+            this.repository.countFeeds(userId) + additions > limit
+            ? limit
+            : null;
+    }
+
     assertCanCreateFeed(
         userId: number,
         sourceKind: Feed["sourceKind"] = "published",
     ): void {
-        const limit = this.servicePolicy.maxFeedsPerAccount;
-        if (limit !== null && this.repository.countFeeds(userId) >= limit) {
+        const limit = this.exceededFeedLimit(userId, 1);
+        if (limit !== null) {
             throw new InvalidRequestError(
                 `This account can subscribe to up to ${limit} feeds.`,
             );
@@ -132,11 +169,19 @@ export class FeedService {
     createFeed(userId: number, input: NewSubscription): Feed {
         return this.sqlite.transaction(() => {
             this.assertCanCreateFeed(userId);
-            const { id, sourceId } = this.repository.createFeed(userId, input);
+            const feedUrl = publishedFeedUrl(input.feedUrl);
+            // Imports and sync already compare the entire batch in one pass.
+            if (!input.importedFrom) {
+                this.assertNewChannel(userId, feedUrl);
+            }
+            const { id, sourceId } = this.repository.createFeed(userId, {
+                ...input,
+                feedUrl,
+            });
             if (!input.paused) {
                 const preview = this.previews.get(userId);
                 if (
-                    preview?.feedUrl === input.feedUrl &&
+                    preview?.feedUrl === feedUrl &&
                     preview.expiresAt > Date.now() &&
                     !this.repository.hasSnapshot(sourceId)
                 ) {
@@ -217,6 +262,32 @@ export class FeedService {
             .immediate();
     }
 
+    private updatedUrl(userId: number, feed: Feed, address?: string): string {
+        if (address === undefined) {
+            return feed.feedUrl;
+        }
+        if (feed.sourceKind === "web") {
+            if (new URL(address).href !== feed.feedUrl) {
+                throw new InvalidRequestError(
+                    "To change a web feed URL, edit its page selection.",
+                );
+            }
+            return feed.feedUrl;
+        }
+        const url = publishedFeedUrl(address);
+        if (feedSourceKey(url) === feedSourceKey(feed.feedUrl)) {
+            return feed.feedUrl;
+        }
+        if (this.repository.isSyncedChannel(userId, feed.id)) {
+            throw new InvalidRequestError(
+                "A synced YouTube feed must keep its channel URL. Add " +
+                    "a separate feed for another source.",
+            );
+        }
+        this.assertNewChannel(userId, url);
+        return url;
+    }
+
     updateFeed(
         userId: number,
         id: number,
@@ -227,27 +298,11 @@ export class FeedService {
             if (!existing) {
                 return null;
             }
-            if (
-                input.feedUrl !== undefined &&
-                new URL(input.feedUrl).href !== existing.feedUrl
-            ) {
-                if (existing.sourceKind === "web") {
-                    throw new InvalidRequestError(
-                        "To change a web feed URL, edit its page selection.",
-                    );
-                }
-                if (this.repository.isSyncedChannel(userId, id)) {
-                    throw new InvalidRequestError(
-                        "A synced YouTube feed must keep its channel URL. Add " +
-                            "a separate feed for another source.",
-                    );
-                }
-            }
-            const resumedSource = this.repository.updateFeed(
-                userId,
-                existing,
-                input,
-            );
+            const feedUrl = this.updatedUrl(userId, existing, input.feedUrl);
+            const resumedSource = this.repository.updateFeed(userId, existing, {
+                ...input,
+                feedUrl,
+            });
             if (
                 input.folderId !== undefined &&
                 input.folderId !== existing.folderId

@@ -22,6 +22,7 @@ import {
 } from "react";
 import type { FeedInput } from "../../../shared/api/inputs";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
+import { feedSourceKey } from "../../../shared/feed-identity.js";
 import { INITIAL_ARTICLE_LIMIT } from "../../../shared/feed-preview";
 import type {
     Feed,
@@ -42,7 +43,7 @@ import {
     FeedPreviewSkeleton,
 } from "./feed-entries-preview";
 import { feedHost } from "./feed-format";
-import { feedSourceKey, feedSourceUrl } from "./feed-source";
+import { feedSourceUrl } from "./feed-source";
 import { ADD_FEED_SOURCE_OPTIONS } from "./feed-source-options";
 import { folderPathLabel } from "./folder-hierarchy";
 import { WebFeedSetup } from "./web-feed-setup";

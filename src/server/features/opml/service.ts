@@ -1,5 +1,6 @@
 import { generateOpml, type Opml, parseOpml } from "feedsmith";
 import { inputs } from "../../../shared/api/inputs.js";
+import { feedSourceKey } from "../../../shared/feed-identity.js";
 import type { ImportResult } from "../../../shared/types.js";
 import type { QuotaService } from "../../quota.js";
 import {
@@ -7,7 +8,7 @@ import {
     publicXLinks,
     xSubscription,
 } from "../../x-links.js";
-import type { FeedService } from "../feeds/service.js";
+import { type FeedService, publishedFeedUrl } from "../feeds/service.js";
 import type { FolderService } from "../folders/service.js";
 
 type ParsedOutline = Opml.Outline<string>;
@@ -41,13 +42,7 @@ export class OpmlService {
             failed: [],
             feedIds: [],
         };
-        const existingUrls = new Set(
-            this.feeds
-                .listOpmlFeeds(userId)
-                .map(
-                    ({ feedUrl }) => xSubscription(feedUrl)?.feedUrl ?? feedUrl,
-                ),
-        );
+        const subscriptions = this.feeds.publishedFeedIds(userId);
         const folders = this.folders.listOpmlFolders(userId);
         const visit = (
             outlines: ParsedOutline[],
@@ -81,9 +76,9 @@ export class OpmlService {
                                 "The feed URL must begin with http:// or https://.",
                             );
                         }
-                        const feedUrl =
-                            xSubscription(parsed)?.feedUrl ?? parsed.href;
-                        if (existingUrls.has(feedUrl)) {
+                        const feedUrl = publishedFeedUrl(parsed.href);
+                        const key = feedSourceKey(feedUrl);
+                        if (subscriptions.has(key)) {
                             result.duplicates += 1;
                         } else {
                             const feed = this.feeds.createFeed(userId, {
@@ -97,7 +92,7 @@ export class OpmlService {
                                     : null,
                                 folderId: parentId,
                             });
-                            existingUrls.add(feedUrl);
+                            subscriptions.set(key, feed.id);
                             result.imported += 1;
                             result.feedIds.push(feed.id);
                         }

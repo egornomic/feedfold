@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
+import { feedSourceKey } from "../../../shared/feed-identity.js";
 import type {
     Feed,
     ImportResult,
@@ -28,7 +29,7 @@ import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
 import { feedHost } from "../feeds/feed-format.js";
-import { feedSourceKey, feedSourceUrl } from "../feeds/feed-source.js";
+import { feedSourceUrl } from "../feeds/feed-source.js";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
 import { folderPathLabel } from "../feeds/folder-hierarchy.js";
 import { AccountBrand } from "../landing/entry-motion";
