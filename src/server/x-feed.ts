@@ -16,16 +16,12 @@ import { feedSummary, parseAndNormalizeFeed } from "./feed-parser.js";
 import { QuotaExceededError } from "./quota.js";
 import {
     nitterBaseUrls,
+    nitterTimelineUrl,
     publicXLinks,
     RSS_ONLY,
     xContentUrl,
 } from "./x-links.js";
 import { fetchXThread, xPublishedAt } from "./x-thread.js";
-
-function nitterTimelineUrl(feedUrl: string, baseUrl: string): string {
-    const url = new URL(feedUrl);
-    return new URL(`${url.pathname}${url.search}`, baseUrl).toString();
-}
 
 function mirroredVideo(href: string) {
     const url = URL.parse(href);

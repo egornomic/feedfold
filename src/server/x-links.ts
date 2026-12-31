@@ -43,6 +43,11 @@ export function nitterBaseUrls(
     ] as [string, ...string[]];
 }
 
+export function nitterTimelineUrl(feedUrl: string, baseUrl: string): string {
+    const url = new URL(feedUrl);
+    return new URL(`${url.pathname}${url.search}`, baseUrl).toString();
+}
+
 function xLinkTarget(path: string) {
     // Nitter proxies both media and ordinary links shortened by X.
     if (path.startsWith("/t.co/")) {

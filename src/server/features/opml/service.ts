@@ -3,7 +3,11 @@ import { inputs } from "../../../shared/api/inputs.js";
 import type { ImportResult } from "../../../shared/types.js";
 import { xFeedUrl, xProfileUrl } from "../../../shared/x.js";
 import type { QuotaService } from "../../quota.js";
-import { nitterBaseUrls, publicXLinks } from "../../x-links.js";
+import {
+    nitterBaseUrls,
+    nitterTimelineUrl,
+    publicXLinks,
+} from "../../x-links.js";
 import type { FeedService } from "../feeds/service.js";
 import type { FolderService } from "../folders/service.js";
 
@@ -151,17 +155,20 @@ export class OpmlService {
             return created;
         };
 
+        const instances = nitterBaseUrls();
         for (const feed of feeds) {
-            const url = publicXLinks(feed.feedUrl);
-            const profile = xProfileUrl(url);
-            const siteUrl = feed.siteUrl ?? profile;
+            const xUrl = xFeedUrl(feed.feedUrl, instances);
+            const profile = xUrl && xProfileUrl(xUrl);
+            const siteUrl = profile ?? feed.siteUrl;
             const title =
                 profile && feed.title === feed.feedUrl ? profile : feed.title;
             children(feed.folderId).push({
                 text: title,
                 title,
                 type: "rss",
-                xmlUrl: profile ?? url,
+                xmlUrl: xUrl
+                    ? nitterTimelineUrl(xUrl, instances[0])
+                    : publicXLinks(feed.feedUrl),
                 ...(siteUrl ? { htmlUrl: siteUrl } : {}),
             });
         }

@@ -334,7 +334,8 @@ describe("X RSS instances", () => {
     }
   });
 
-  it("uses a working X profile for imported names, website links and OPML round trips", () => {
+  it("exports an RSS feed for other readers and keeps the X profile for names and website links", () => {
+    vi.stubEnv("NITTER_BASE_URLS", "https://first.example,https://second.example");
     const db = new AppDatabase(":memory:");
     const copy = new AppDatabase(":memory:");
     cleanups.push(
@@ -358,7 +359,8 @@ describe("X RSS instances", () => {
     });
     const opml = db.opml.export(1);
     const outline = JSDOM.fragment(opml).querySelector("outline");
-    for (const field of ["text", "title", "xmlUrl", "htmlUrl"]) {
+    expect(outline?.getAttribute("xmlUrl")).toBe("https://first.example/OpenAI/rss");
+    for (const field of ["text", "title", "htmlUrl"]) {
       expect(outline?.getAttribute(field)).toBe(profile);
     }
     expect(copy.opml.import(1, opml)).toMatchObject({ imported: 1, duplicates: 0 });
@@ -518,7 +520,7 @@ describe("X RSS instances", () => {
       isSaved: true,
     });
     const exported = database.opml.export(1);
-    expect(exported).toContain('xmlUrl="https://x.com/banteg"');
+    expect(exported).toContain(`xmlUrl="${replacement}/banteg/rss"`);
     expect(exported).toContain('htmlUrl="https://x.com/banteg"');
     expect(database.opml.import(1, exported)).toMatchObject({ imported: 0, duplicates: 1 });
   });
