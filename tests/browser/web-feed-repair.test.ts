@@ -22,7 +22,7 @@ const entry = (title: string) => ({
   imageUrl: null,
 });
 
-it("recovers from a failed page reload and a failed save while repairing a web feed", async () => {
+it("keeps a manually selected group when retrying a failed web feed repair", async () => {
   const feed = database.feeds.createWebFeed(1, {
     title: "Changed page",
     pageUrl,
@@ -57,6 +57,14 @@ it("recovers from a failed page reload and a failed save while repairing a web f
     messageToken: "token",
     candidates: [
       {
+        id: "releases",
+        label: "Releases",
+        itemCount: 2,
+        availableFields: ["title", "link"],
+        config: { pageUrl, selectors: selectors(".release") },
+        articles: [entry("Alpha"), entry("Beta")],
+      },
+      {
         id: "cards",
         label: "Cards",
         itemCount: 2,
@@ -70,8 +78,8 @@ it("recovers from a failed page reload and a failed save while repairing a web f
     savedSelectionMatched: false,
   };
   let pageLoads = false;
-  const saves: Array<"fail" | "pass"> = ["fail", "pass"];
   const page = await context.newPage();
+  await page.setViewportSize({ width: 390, height: 844 });
   page.setDefaultTimeout(3000);
   try {
     await page.route(`**/api/feeds/${feed.id}/web-feed/analyze`, (route) =>
@@ -79,10 +87,15 @@ it("recovers from a failed page reload and a failed save while repairing a web f
         ? route.fulfill({ json: analysis })
         : route.fulfill({ status: 500, json: { error: "The page could not be loaded" } }),
     );
-    await page.route(`**/api/feeds/${feed.id}/web-feed`, (route) =>
-      saves.shift() === "fail"
-        ? route.fulfill({ status: 500, json: { error: "The selection could not be saved" } })
-        : route.fulfill({ json: { ...feed, lastErrorKind: null } }),
+    const selection = `**/api/feeds/${feed.id}/web-feed`;
+    await page.route(selection, (route) =>
+      route.fulfill({ json: { ...feed, lastErrorKind: null } }),
+    );
+    await page.route(
+      selection,
+      (route) =>
+        route.fulfill({ status: 500, json: { error: "The selection could not be saved" } }),
+      { times: 1 },
     );
     await page.goto(`${origin}feeds`);
     await page.getByRole("button", { name: "Repair", exact: true }).click();
@@ -97,14 +110,20 @@ it("recovers from a failed page reload and a failed save while repairing a web f
     await dialog.getByText(/This page has changed/).waitFor();
     expect(await dialog.getByText("The page could not be loaded", { exact: true }).count()).toBe(0);
 
+    await dialog.getByText("Choose a different group").click();
+    await dialog.getByRole("button", { name: /Cards Recommended/, pressed: true }).waitFor();
+    await dialog.getByText(/Other groups/).click();
+    await dialog.getByRole("button", { name: /Releases/ }).click();
     await save.click();
     await dialog.getByText("The selection could not be saved", { exact: true }).waitFor();
-    expect(await save.isEnabled()).toBe(true);
 
+    const retry = page.waitForRequest(selection);
     await save.click();
+    expect((await retry).postDataJSON()).toEqual({
+      config: { pageUrl, selectors: selectors(".release") },
+    });
     await page.getByText("Page selection updated for Changed page", { exact: true }).waitFor();
     await dialog.waitFor({ state: "hidden" });
-    expect(saves).toHaveLength(0);
   } finally {
     await page.close();
   }

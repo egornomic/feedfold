@@ -28,7 +28,7 @@ let browser: Browser;
 let context: BrowserContext;
 let origin: string;
 let backlog: ReturnType<typeof seedReaderBacklog>;
-const providerDelays = new Map<string, number>();
+let pendingSummary: Promise<void> | undefined;
 
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "feedfold-ai-actions-"));
@@ -46,8 +46,13 @@ beforeAll(async () => {
         : task.startsWith("Summarize")
           ? "Summary"
           : task;
-      await new Promise((resolve) => setTimeout(resolve, providerDelays.get(name) ?? 300));
-      const text = input.includes("Corrected article text") ? "Corrected result" : `${name} result`;
+      if (name === "Summary") await pendingSummary;
+      const full = input.includes("Corrected article text");
+      let text = full ? "Corrected result" : `${name} result`;
+      if (input.startsWith("Target language:")) {
+        const french = full ? "Texte complet" : "Actualités";
+        text = JSON.stringify({ 0: input.includes("Polish") ? "Wiadomości" : french });
+      }
       response.setHeader("content-type", "application/json");
       response.end(
         JSON.stringify({
@@ -82,7 +87,11 @@ beforeAll(async () => {
     data: { username: "ai-reader", password: "reader-password" },
   });
   expect(registered.status()).toBe(201);
-  backlog = seedReaderBacklog(database, "AI actions", 20);
+  backlog = seedReaderBacklog(
+    database,
+    "AI actions",
+    Array.from({ length: 12 }, () => ({ feedContentHtml: "<p>Daily news.</p>" })),
+  );
   database.settings.updateSettings(1, {
     singleKeyShortcuts: true,
     customPromptChanges: replacePrompts(database, 1, [
@@ -148,50 +157,19 @@ async function reloadArticle(page: Page, id: number) {
   await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
-it("keeps a fact-check result after the article reloads", async () => {
-  const page = await openArticle(1);
-  try {
-    await runAction(page, "Summarize");
-    await panel(page).getByText("Summary result").waitFor();
-    await runAction(page, "Fact-check");
-    await panel(page).getByText("Fact-check result").waitFor();
-    await reloadArticle(page, 2);
-    expect(await shownResult(page)).toEqual({
-      heading: "Fact-check",
-      text: "Fact-check result",
-    });
-  } finally {
-    await page.close();
-  }
-}, 30_000);
-
-it("keeps the summary chosen again after another action replaced the saved result", async () => {
-  const page = await openArticle(2);
-  try {
-    await runAction(page, "Summarize");
-    await panel(page).getByText("Summary result").waitFor();
-    await runAction(page, "Key ideas");
-    await panel(page).getByText("Key ideas. result").waitFor();
-    await runAction(page, "Summarize");
-    await panel(page).getByText("Summary result").waitFor();
-    await reloadArticle(page, 3);
-    expect(await shownResult(page)).toEqual({ heading: "Summary", text: "Summary result" });
-  } finally {
-    await page.close();
-  }
-}, 30_000);
-
 it("switches to another action while the first one is still running", async () => {
-  providerDelays.set("Summary", 1500);
+  const delay = Promise.withResolvers<void>();
+  pendingSummary = delay.promise;
   const page = await openArticle(3);
   try {
     await runAction(page, "Summarize");
     await panel(page).getByText("Generating summary").waitFor();
     await runAction(page, "Fact-check");
-    await panel(page).getByText("Running Fact-check").waitFor();
     await panel(page).getByText("Fact-check result").waitFor();
     // The slower summary finishes after the fact-check and must not take its place.
-    await page.waitForResponse((response) => response.url().endsWith("/api/articles/4/summary"));
+    const summary = page.waitForResponse("/api/articles/4/summary");
+    delay.resolve();
+    await (await summary).finished();
     await page.evaluate(() => new Promise(requestAnimationFrame));
     expect(await shownResult(page)).toEqual({
       heading: "Fact-check",
@@ -201,12 +179,13 @@ it("switches to another action while the first one is still running", async () =
     await panel(page).getByText("Summary result").waitFor();
     expect(await panel(page).locator("h3").textContent()).toBe("Summary");
   } finally {
-    providerDelays.clear();
+    delay.resolve();
+    pendingSummary = undefined;
     await page.close();
   }
 }, 30_000);
 
-it("shows the updated summary after switching away from it and back", async () => {
+it("keeps the updated summary after switching actions and reloading the article", async () => {
   const id = 5;
   saveSummary(database, 1, id);
   const page = await openArticle(id - 1);
@@ -217,8 +196,11 @@ it("shows the updated summary after switching away from it and back", async () =
     await panel(page).getByText("Summary result").waitFor();
     await runAction(page, "Fact-check");
     await panel(page).getByText("Fact-check result").waitFor();
+    await reloadArticle(page, id);
+    expect(await shownResult(page)).toEqual({ heading: "Fact-check", text: "Fact-check result" });
     await runAction(page, "Summarize");
-    await panel(page).locator("h3", { hasText: "Summary" }).waitFor();
+    await panel(page).getByText("Summary result").waitFor();
+    await reloadArticle(page, id);
     expect(await shownResult(page)).toEqual({ heading: "Summary", text: "Summary result" });
   } finally {
     await page.close();
@@ -250,6 +232,66 @@ it("uses the current prompt after an edit in another tab without losing other re
   }
 }, 30_000);
 
+function loadFullArticle(id: number) {
+  database.extractions.requestExtraction(1, id);
+  const job = database.extractions.claimExtraction(id);
+  if (!job) throw new Error("Missing extraction request");
+  database.extractions.completeExtraction(job, {
+    contentHtml: "<p>Corrected article text.</p>",
+    contentSource: "article",
+    status: "complete",
+    error: null,
+    imageUrl: null,
+  });
+}
+
+it.each(["language", "content"])(
+  "ignores the old translation while translating a change in %s",
+  async (change) => {
+    const id = change === "language" ? 2 : 3;
+    const previous = database.settings.getSettings(1).translationLanguage;
+    database.settings.updateSettings(1, { translationLanguage: "French" });
+    if (change === "content") loadFullArticle(id);
+    const page = await openArticle(id - 1);
+    const endpoint = `/api/articles/${id}/translation`;
+    const first = holdResponse(endpoint);
+    try {
+      await page.keyboard.press("t");
+      expect(await first.ready).toBe(200);
+      if (change === "language") {
+        await context.request.patch("/api/settings", { data: { translationLanguage: "Polish" } });
+        await page
+          .getByRole("button", { name: /Translate to Polish/ })
+          .first()
+          .waitFor();
+      } else {
+        await page.keyboard.press("w");
+        await page.getByText("Corrected article text.", { exact: true }).waitFor();
+      }
+
+      const second = holdResponse(endpoint);
+      await page.keyboard.press("t");
+      expect(await second.ready).toBe(200);
+      const old = page.waitForResponse(endpoint);
+      first.release();
+      await (await old).finished();
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      expect(await page.getByText("Actualités", { exact: true }).isVisible()).toBe(false);
+
+      second.release();
+      const translated = page.locator(".article-translation");
+      await translated.waitFor();
+      expect(await translated.innerText()).toBe(
+        change === "language" ? "Wiadomości" : "Texte complet",
+      );
+    } finally {
+      await page.close();
+      database.settings.updateSettings(1, { translationLanguage: previous });
+    }
+  },
+  30_000,
+);
+
 it("keeps the result for the full article when the feed summary arrives last", async () => {
   const id = 7;
   const page = await openArticle(id - 1);
@@ -259,16 +301,7 @@ it("keeps the result for the full article when the feed summary arrives last", a
     await runAction(page, "Summarize");
     expect(await pending.ready).toBe(200);
     expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("feed");
-    database.extractions.requestExtraction(1, id);
-    const job = database.extractions.claimExtraction(id);
-    if (!job) throw new Error("Missing extraction request");
-    database.extractions.completeExtraction(job, {
-      contentHtml: "<p>Corrected article text.</p>",
-      contentSource: "article",
-      status: "complete",
-      error: null,
-      imageUrl: null,
-    });
+    loadFullArticle(id);
     await reloadArticle(page, id);
     await panel(page).getByText("This summary is out of date").waitFor();
     await runAction(page, "Summarize");

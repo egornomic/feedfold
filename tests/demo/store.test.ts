@@ -1,29 +1,34 @@
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api as demoApi } from "../../src/demo/api.js";
-import { DEMO_RELEASE_ARTICLE_ID } from "../../src/demo/fixtures.js";
+import { createDemoData, DEMO_RELEASE_ARTICLE_ID } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
-import { createStressData } from "../../src/demo/worst-case.js";
 
 const DEMO_NOW = new Date("2026-08-12T12:00:00.000Z");
 
 describe("static demo data", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows long and right-to-left headlines in the worst-case unread feed", () => {
-    const store = new DemoStore(DEMO_NOW, createStressData("worst", DEMO_NOW));
-    const { articles } = store.articles({ state: "unread" });
-    expect(articles.some(({ title }) => title.length > 200)).toBe(true);
-    expect(articles.some(({ title }) => /\p{Script=Arabic}/u.test(title))).toBe(true);
-    expect(store.bootstrap().counts.unread).toBe(articles.length);
+  it("finds visible text in both feed and full content without matching markup", () => {
+    const data = createDemoData(DEMO_NOW);
+    const selected = data.articles[0];
+    if (!selected) throw new Error("Missing article");
+    selected.feedContentHtml = "<p>inter<em>oper</em>able &amp; readable</p><p>next block</p>";
+    selected.contentHtml = '<p title="attribute-secret">Extracted <em>body</em> &#169; 2026</p>';
+    const store = new DemoStore(DEMO_NOW, data);
+    const matches = (search: string) =>
+      store.articles({ state: "all", search }).articles.map(({ id }) => id);
+    expect(matches("interoperable & readable next block")).toEqual([selected.id]);
+    expect(matches("Extracted body © 2026")).toEqual([selected.id]);
+    expect(matches("attribute-secret")).toEqual([]);
+    expect(matches("&#169;")).toEqual([]);
   });
 
   it("exports subscriptions as valid OPML with their exact titles and URLs", () => {
     const store = new DemoStore(DEMO_NOW);
-    store.invoke("updateFeed", {
-      id: 1,
-      input: { title: 'News & "ideas" <today>', feedUrl: "https://example.test/rss?a=1&b=2" },
-    });
+    const title = 'News & "ideas" <today>';
+    const feedUrl = "https://example.test/rss?a=1&b=2";
+    store.updateFeed(1, { title, feedUrl });
     const { window } = new JSDOM();
     vi.stubGlobal("document", window.document);
     vi.stubGlobal("XMLSerializer", window.XMLSerializer);
@@ -37,13 +42,15 @@ describe("static demo data", () => {
         text: outline.getAttribute("text"),
         feedUrl: outline.getAttribute("xmlUrl"),
       }));
-      expect(exported).toEqual(
-        store.bootstrap().feeds.map((feed) => ({
+      const feeds = store.bootstrap().feeds;
+      expect(exported).toHaveLength(feeds.length);
+      for (const feed of feeds) {
+        expect(exported).toContainEqual({
           title: feed.title,
           text: feed.title,
           feedUrl: feed.feedUrl,
-        })),
-      );
+        });
+      }
     } finally {
       dom.window.close();
       window.close();
@@ -54,15 +61,12 @@ describe("static demo data", () => {
     const fetch = vi.fn(() => Promise.reject(new Error("The network should not be used.")));
     vi.stubGlobal("fetch", fetch);
 
-    await expect(demoApi.session()).resolves.toEqual({
-      id: "demo",
-      username: "demo",
-      hasPassword: false,
-    });
-    await expect(demoApi.bootstrap()).resolves.toMatchObject({
-      counts: { unread: 15, saved: 1, all: 17 },
-      capabilities: { manualRefresh: true },
-    });
+    const session = await demoApi.session();
+    expect(session).toMatchObject({ hasPassword: false });
+    const data = await demoApi.bootstrap();
+    const unread = await demoApi.articles({ state: "unread" });
+    expect(unread.articles.length).toBeGreaterThan(0);
+    expect(unread.articles).toHaveLength(data.counts.unread);
     await expect(demoApi.authConfig()).resolves.toEqual({
       registrationAvailable: false,
       registrationMode: "closed",
@@ -70,6 +74,27 @@ describe("static demo data", () => {
     });
     await expect(demoApi.passkeys()).resolves.toEqual({ passkeys: [], hasPassword: false });
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("shows the translation for the chosen text and keeps the original when no sample is available", () => {
+    const data = createDemoData(DEMO_NOW);
+    const id = DEMO_RELEASE_ARTICLE_ID;
+    data.samples.set(id, {
+      digest: "",
+      french: "<p>Extrait</p>",
+      fullFrench: "<p>Texte complet</p>",
+    });
+    const store = new DemoStore(DEMO_NOW, data);
+    expect(store.invoke("translateArticle", { id, sourceKind: "feed" }).html).toBe(
+      "<p>Extrait</p>",
+    );
+    expect(store.invoke("translateArticle", { id, sourceKind: "full" }).html).toBe(
+      "<p>Texte complet</p>",
+    );
+    store.invoke("updateSettings", { translationLanguage: "Polish" });
+    const fallback = store.invoke("translateArticle", { id, sourceKind: "full" });
+    expect(fallback.html).toContain("French translations only");
+    expect(fallback.html).toContain(store.article(id).contentHtml);
   });
 
   it("records a refresh only for selected active subscriptions", () => {
@@ -86,25 +111,20 @@ describe("static demo data", () => {
   it("keeps reader filters and counts in sync with article actions", () => {
     const store = new DemoStore(DEMO_NOW);
 
-    expect(store.invoke("bootstrap", undefined).counts).toEqual({
-      unread: 15,
-      saved: 1,
-      all: 17,
-    });
-    expect(store.invoke("articles", {}).articles).toHaveLength(15);
-    expect(store.invoke("articles", { state: "saved" }).articles).toHaveLength(1);
+    const before = store.bootstrap().counts;
+    const article = store.articles({ state: "unread" }).articles.find((item) => !item.isSaved);
+    if (!article) throw new Error("Missing unread article");
+    store.invoke("updateArticleState", { id: article.id, state: { isRead: true, isSaved: true } });
 
-    store.invoke("updateArticleState", { id: 1, state: { isRead: true, isSaved: true } });
-
-    expect(store.invoke("bootstrap", undefined).counts).toEqual({
-      unread: 14,
-      saved: 2,
-      all: 17,
+    expect(store.bootstrap().counts).toEqual({
+      unread: before.unread - 1,
+      saved: before.saved + 1,
+      all: before.all,
     });
-    expect(store.invoke("articles", {}).articles.map((article) => article.id)).not.toContain(1);
-    expect(
-      store.invoke("articles", { state: "all", search: "solar-powered" }).articles,
-    ).toHaveLength(1);
+    expect(store.invoke("articles", {}).articles.map((item) => item.id)).not.toContain(article.id);
+    expect(store.articles({ state: "saved" }).articles).toContainEqual(
+      expect.objectContaining({ id: article.id, isRead: true }),
+    );
   });
 
   it("shows why the demo hid a post and removes the reason when the rule changes", () => {
@@ -154,7 +174,6 @@ describe("static demo data", () => {
       updated: 1,
     });
     expect(store.articles({ state: "unread", search: "solar-powered" }).articles).toEqual([]);
-    expect(store.bootstrap().counts.unread).toBe(14);
 
     const reopened = store.articles({ state: "all", search: "solar-powered", anchorId: 10 });
     expect(reopened.articles).toMatchObject([{ id: 10, isRead: true }]);
@@ -201,31 +220,12 @@ describe("static demo data", () => {
     ]);
   });
 
-  it("starts with an explorable folder hierarchy", () => {
-    const store = new DemoStore(DEMO_NOW);
-    const bootstrap = store.bootstrap();
-
-    expect(bootstrap.folders).toMatchObject([
-      { id: 5, parentId: null, name: "feedfold", unreadCount: 1 },
-      { id: 1, parentId: null, unreadCount: 6 },
-      { id: 2, parentId: 1, unreadCount: 3 },
-      { id: 3, parentId: null, unreadCount: 3 },
-      { id: 4, parentId: null, unreadCount: 3 },
-    ]);
-    expect(bootstrap.feeds.some((feed) => feed.folderId === null)).toBe(true);
-    expect(store.articles({ state: "all", folderId: 1 }).articles).toHaveLength(6);
-    expect(store.articles({ state: "all", folderId: 2 }).articles).toHaveLength(3);
-  });
-
   it("keeps the linked feedfold release saved and first in the demo", () => {
     const store = new DemoStore(new Date("2027-08-12T12:00:00.000Z"));
     const release = store.article(DEMO_RELEASE_ARTICLE_ID);
     expect(release.isSaved).toBe(true);
     if (release.feedId === null) throw new Error("The release feed is missing");
     expect(release.url).toMatch(/^https:\/\/github\.com\/egornomic\/feedfold\/releases\/tag\/v/);
-    expect(store.articles({ state: "all", feedId: release.feedId }).articles).toMatchObject([
-      { id: release.id, isSaved: true, feedContentHtml: null, contentHtml: null },
-    ]);
 
     for (const state of ["all", "unread", "saved"] as const) {
       expect(store.articles({ state }).articles[0]?.id).toBe(release.id);

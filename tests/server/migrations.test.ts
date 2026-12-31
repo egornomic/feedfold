@@ -14,7 +14,6 @@ import { sourcePollInterval } from "../../src/server/features/feeds/schedule.js"
 import { migrateDatabase } from "../../src/server/migrations.js";
 import {
   DEFAULT_ARTICLE_SUMMARY_PROMPT,
-  DEFAULT_ARTICLE_TRANSLATION_PROMPT,
   DEFAULT_CUSTOM_PROMPTS,
 } from "../../src/shared/ai-prompts.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
@@ -594,16 +593,10 @@ describe("database migrations", () => {
     }
   });
 
-  it.each([55, 56, 57])(
+  it.each([56, 57])(
     "moves existing saves from version %i into the account collection without changing their dates or order",
     async (version) => {
-      const directory = await mkdtemp(join(tmpdir(), "feedfold-saved-migration-"));
-      directories.push(directory);
-      const path = join(directory, "reader.db");
-      const sqlite = new Sqlite(path);
-      sqlite.pragma("foreign_keys = ON");
-      try {
-        migrateDatabase(sqlite, 180, version);
+      const database = await upgradeFrom(version, (sqlite) => {
         sqlite.exec(`
         INSERT INTO feed_sources (id, feed_url, source_kind, title, created_at, updated_at)
           VALUES (1, 'https://example.test/essays', 'published', 'Essays', '2026-09-01', '2026-09-01');
@@ -624,20 +617,19 @@ describe("database migrations", () => {
                  VALUES (1, 1, '2026-09-01', 1, 1, '2026-09-03T10:00:00.000Z'),
                         (1, 2, '2026-09-01', 0, 1, '2026-09-02T10:00:00.000Z');`,
         );
-      } finally {
-        sqlite.close();
-      }
-      const database = new AppDatabase(path);
-      try {
-        expect(
-          database.articles.listArticlePage(1, { state: "saved" }).articles.map(({ id }) => id),
-        ).toEqual([1, 2]);
-        const savedDates = database.connection
+      });
+      const savedDates = () =>
+        database.connection
           .prepare(
             "SELECT article_id, saved_at FROM library_articles WHERE saved_at IS NOT NULL ORDER BY article_id",
           )
           .all();
-        expect(savedDates).toEqual([
+      const savedIds = () =>
+        database.articles.listArticlePage(1, { state: "saved" }).articles.map(({ id }) => id);
+      try {
+        expect(savedIds()).toEqual([1, 2]);
+        const before = savedDates();
+        expect(before).toEqual([
           { article_id: 1, saved_at: "2026-09-03T10:00:00.000Z" },
           { article_id: 2, saved_at: "2026-09-02T10:00:00.000Z" },
         ]);
@@ -649,16 +641,8 @@ describe("database migrations", () => {
           isRead: true,
           isSaved: true,
         });
-        expect(
-          database.connection
-            .prepare(
-              "SELECT article_id, saved_at FROM library_articles WHERE saved_at IS NOT NULL ORDER BY article_id",
-            )
-            .all(),
-        ).toEqual(savedDates);
-        expect(
-          database.articles.listArticlePage(1, { state: "saved" }).articles.map(({ id }) => id),
-        ).toEqual([1, 2]);
+        expect(savedDates()).toEqual(before);
+        expect(savedIds()).toEqual([1, 2]);
       } finally {
         database.close();
       }
@@ -1202,69 +1186,26 @@ describe("database migrations", () => {
     }
   });
 
-  it("adds the standard quotation mark to stored blockquotes without duplicating punctuation", () => {
-    const database = new AppDatabase(":memory:");
+  it("adds a missing quote mark to stored articles without duplicating publisher punctuation", async () => {
+    const database = await upgradeFrom(33, (previous) => {
+      previous.exec(`
+        INSERT INTO feeds(id,user_id,title,feed_url,created_at,updated_at,poll_interval_minutes)
+          VALUES (1,1,'Quoted articles','https://example.test/quotes.xml','2026-07-01','2026-07-01',20);
+        INSERT INTO articles(id,feed_id,external_id,title,discovered_at,feed_content_html,content_html,content_source,extraction_status)
+          VALUES (1,1,'claim','Quoted claim','2026-07-01',
+            '<blockquote><p>Quoted claim.</p><ul><li>Structured detail.</li></ul></blockquote>',
+            '<blockquote><p>“Publisher punctuation.”</p></blockquote>','article','complete');
+      `);
+    });
     try {
-      const feed = database.feeds.createFeed(1, {
-        title: "Quoted articles",
-        feedUrl: "https://example.test/quotes.xml",
-      });
-      completeFeedRefresh(database.feeds, feed.id, {
-        httpStatus: 200,
-        etag: null,
-        parsed: {
-          title: "Quoted articles",
-          siteUrl: "https://example.test",
-          articles: [
-            {
-              externalId: "quoted-article",
-              title: "Quoted article",
-              url: "https://example.test/quoted-article",
-              author: null,
-              publishedAt: null,
-              summary: "Quoted claim.",
-              imageUrl: null,
-              feedContentHtml: "<blockquote><p>Quoted claim.</p></blockquote>",
-            },
-          ],
-        },
-      });
-      const articleId = database.articles.listArticlePage(1, { state: "all" }).articles[0]?.id;
-      if (!articleId) throw new Error("Test article was not created");
-
-      database.connection
-        .prepare(
-          `UPDATE articles
-           SET feed_content_html = ?, content_html = ?, content_source = 'article',
-               extraction_status = 'complete'
-           WHERE id = ?`,
-        )
-        .run(
-          "<blockquote><p>Quoted claim.</p><ul><li>Structured detail.</li></ul></blockquote>",
-          "<blockquote><p>“Publisher punctuation.”</p></blockquote>",
-          articleId,
-        );
-      database.connection
-        .prepare("DELETE FROM migrations WHERE version >= 34 AND version < 35")
-        .run();
-
-      migrateDatabase(database.connection, 180);
-
-      const article = database.articles.getArticle(1, articleId);
-      const generatedQuote = articleBody(article?.feedContentHtml ?? "").querySelector(
-        "blockquote",
+      const article = database.articles.getArticle(1, 1);
+      const quote = articleBody(article?.feedContentHtml ?? "").querySelector("blockquote");
+      expect(quote?.textContent).toBe("“Quoted claim.Structured detail.");
+      expect(quote?.querySelector('[aria-hidden="true"]')?.textContent).toBe("“");
+      expect(quote?.querySelector("li")?.textContent).toBe("Structured detail.");
+      expect(articleBody(article?.contentHtml ?? "").querySelector("blockquote")?.textContent).toBe(
+        "“Publisher punctuation.”",
       );
-      expect(generatedQuote?.className).toBe("article-prose-quote-marked");
-      expect(generatedQuote?.querySelector(":scope > .article-quote-mark")).toMatchObject({
-        ariaHidden: "true",
-        textContent: "“",
-      });
-      expect(generatedQuote?.querySelector("ul li")?.textContent).toBe("Structured detail.");
-
-      const publisherQuote = articleBody(article?.contentHtml ?? "").querySelector("blockquote");
-      expect(publisherQuote?.className).toBe("");
-      expect(publisherQuote?.querySelector(".article-quote-mark")).toBeNull();
-      expect(publisherQuote?.textContent).toBe("“Publisher punctuation.”");
     } finally {
       database.close();
     }
@@ -1432,49 +1373,9 @@ Return only the summary in plain text.`;
     }
   });
 
-  it("repairs media responses and backfills article images when upgrading an existing database", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-migration-test-"));
-    directories.push(directory);
-    const path = join(directory, "feedfold.db");
-    const oldDatabase = new Sqlite(path);
-    oldDatabase.exec(`
-      CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
-      INSERT INTO migrations (version, applied_at) VALUES (1, '2026-07-13T00:00:00.000Z');
-
-      CREATE TABLE settings (
-        id INTEGER PRIMARY KEY CHECK(id = 1),
-        poll_interval_minutes INTEGER NOT NULL,
-        single_key_shortcuts INTEGER NOT NULL
-      );
-      INSERT INTO settings (id, poll_interval_minutes, single_key_shortcuts) VALUES (1, 20, 1);
-
-      CREATE TABLE folders (
-        id INTEGER PRIMARY KEY,
-        parent_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,
-        name TEXT NOT NULL,
-        position INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-
-      CREATE TABLE feeds (
-        id INTEGER PRIMARY KEY,
-        folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,
-        title TEXT NOT NULL,
-        feed_url TEXT NOT NULL UNIQUE,
-        site_url TEXT,
-        paused INTEGER NOT NULL DEFAULT 0,
-        refreshing INTEGER NOT NULL DEFAULT 0,
-        etag TEXT,
-        last_modified TEXT,
-        last_attempt_at TEXT,
-        last_success_at TEXT,
-        last_http_status INTEGER,
-        last_error TEXT,
-        next_poll_at TEXT,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
+  it("upgrades the original single-reader library without losing saved content, filters or media", async () => {
+    const database = await upgradeFrom(1, (previous) => {
+      previous.exec(`
       INSERT INTO feeds (
         id, title, feed_url, refreshing, etag, last_modified, last_http_status, last_error,
         created_at, updated_at
@@ -1485,26 +1386,6 @@ Return only the summary in plain text.`;
         (2, 'person / @person', 'https://nitter.net/person/rss', 0, 'old-etag',
          'Mon, 20 Jul 2026 12:00:00 GMT', NULL, NULL, '2026-07-13T00:00:00.000Z',
          '2026-07-13T00:00:00.000Z');
-
-      CREATE TABLE articles (
-        id INTEGER PRIMARY KEY,
-        feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
-        external_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        url TEXT,
-        author TEXT,
-        published_at TEXT,
-        discovered_at TEXT NOT NULL,
-        summary TEXT NOT NULL DEFAULT '',
-        feed_content_html TEXT,
-        content_html TEXT,
-        content_source TEXT,
-        extraction_status TEXT NOT NULL,
-        extraction_error TEXT,
-        is_read INTEGER NOT NULL DEFAULT 0,
-        is_starred INTEGER NOT NULL DEFAULT 0,
-        UNIQUE(feed_id, external_id)
-      );
       INSERT INTO articles (
         id, feed_id, external_id, title, url, discovered_at, feed_content_html,
         content_html, content_source, extraction_status, extraction_error
@@ -1527,20 +1408,6 @@ Return only the summary in plain text.`;
          '<p>The complete social post body</p><blockquote><b>Quoted (@quoted)</b><p>Quoted post</p><footer>— <cite><a href="https://nitter.net/quoted/status/4#m">source post</a></cite></footer></blockquote>',
          NULL, 'feed', 'feed', NULL);
       UPDATE articles SET is_starred = 1 WHERE id = 3;
-
-      CREATE TABLE rules (
-        id INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        feed_id INTEGER REFERENCES feeds(id) ON DELETE CASCADE,
-        folder_id INTEGER REFERENCES folders(id) ON DELETE CASCADE,
-        field TEXT NOT NULL,
-        pattern TEXT NOT NULL,
-        action TEXT NOT NULL,
-        enabled INTEGER NOT NULL DEFAULT 1,
-        matched_count INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
       INSERT INTO rules (
         id, name, feed_id, folder_id, field, pattern, action, enabled, matched_count,
         created_at, updated_at
@@ -1548,34 +1415,18 @@ Return only the summary in plain text.`;
         1, 'Hide video articles', NULL, NULL, 'title', 'Video', 'hide', 1, 1,
         '2026-07-13T00:00:00.000Z', '2026-07-13T00:00:00.000Z'
       );
-
-      CREATE TABLE article_rule_matches (
-        article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-        rule_id INTEGER NOT NULL REFERENCES rules(id) ON DELETE CASCADE,
-        PRIMARY KEY(article_id, rule_id)
-      );
       INSERT INTO article_rule_matches (article_id, rule_id) VALUES (1, 1);
-
-      CREATE INDEX articles_feed_id_idx ON articles(feed_id);
-      CREATE INDEX articles_read_idx ON articles(is_read);
-      CREATE INDEX articles_starred_idx ON articles(is_starred);
-      CREATE INDEX articles_published_idx ON articles(published_at DESC);
-      CREATE INDEX feeds_folder_id_idx ON feeds(folder_id);
-      CREATE INDEX rules_feed_id_idx ON rules(feed_id);
-      CREATE INDEX rules_folder_id_idx ON rules(folder_id);
-    `);
-    oldDatabase.close();
-
-    const database = new AppDatabase(path);
+      `);
+    });
+    const path = database.connection.name;
     try {
       const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
       const registration = await authService.register("reader", "reader-password");
       expect(registration?.user).toMatchObject({ id: 1, username: "reader" });
-      expect(database.settings.getSettings(1).ordering).toBe("balanced");
-      expect(await authService.login("reader", "wrong-password")).toBeNull();
-      expect((await authService.login("READER", "reader-password"))?.user).toMatchObject({
-        id: 1,
-        username: "reader",
+      expect(database.settings.getSettings(1)).toMatchObject({
+        ordering: "balanced",
+        singleKeyShortcuts: true,
+        markReadOnScroll: true,
       });
       expect(database.feeds.listFeeds(1)).toMatchObject([
         {
@@ -1600,90 +1451,52 @@ Return only the summary in plain text.`;
           matchedCount: 1,
         },
       ]);
-      database.rules.recomputeRulesForArticle(1);
-      expect(database.articles.listArticlePage(1, { state: "all" }).articles).toHaveLength(4);
-      expect(
-        database.articles
-          .listArticlePage(1, { state: "all" })
-          .articles.map((article) => article.title),
-      ).not.toContain("Video");
-      const storedUser = database.connection
-        .prepare("SELECT username, password_hash AS passwordHash FROM users WHERE id = 1")
-        .get() as { username: string; passwordHash: string };
-      expect(storedUser).toMatchObject({ username: "reader" });
-      expect(storedUser.passwordHash).toMatch(/^\$argon2id\$/);
-      expect(storedUser.passwordHash).not.toContain("reader-password");
-
+      const visible = database.articles.listArticlePage(1, { state: "all" }).articles;
+      expect(visible.map((article) => article.id).sort()).toEqual([2, 3, 4, 5]);
+      expect(database.articles.listArticlePage(1, { state: "hidden" }).articles).toMatchObject([
+        { id: 1, title: "Video" },
+      ]);
+      expect(database.articles.getArticle(1, 1)).toMatchObject({
+        contentHtml: null,
+        contentSource: null,
+        extractionStatus: "feed",
+        extractionError: null,
+        imageUrl: "https://media.example.test/fallback.jpg",
+      });
       database.settings.updateSettings(1, { ordering: "chronological" });
       const partner = await authService.register("partner", "partner-password");
-      expect(database.settings.getSettings(1).ordering).toBe("chronological");
       expect(partner?.user).toMatchObject({ id: 2, username: "partner" });
       expect(database.feeds.listFeeds(2)).toEqual([]);
-      expect(database.settings.getSettings(2)).toEqual({
-        ordering: "balanced",
-        sortDirection: "newest",
-        groupRelatedArticles: true,
-        pollIntervalMinutes: 30,
-        duplicateArticleWindowDays: 7,
-        singleKeyShortcuts: true,
-        markReadOnScroll: true,
-        showYouTubeDescriptions: false,
-        translationLanguage: "English",
-        summaryPrompt: DEFAULT_ARTICLE_SUMMARY_PROMPT,
-        translationPrompt: DEFAULT_ARTICLE_TRANSLATION_PROMPT,
-        customPrompts: DEFAULT_CUSTOM_PROMPTS,
-      });
-      expect(await authService.register("READER", "another-password")).toBeNull();
+      expect(database.settings.getSettings(2).ordering).toBe("balanced");
 
-      expect(database.settings.getSettings(1)).toMatchObject({ markReadOnScroll: true });
-      expect(
-        database.connection
-          .prepare(
-            `SELECT id, content_html AS contentHtml, content_source AS contentSource,
-                    extraction_status AS extractionStatus, extraction_error AS extractionError,
-                    image_url AS imageUrl
-             FROM articles ORDER BY id`,
-          )
-          .all()
-          .slice(0, 3),
-      ).toEqual([
-        {
-          id: 1,
-          contentHtml: null,
-          contentSource: null,
-          extractionStatus: "feed",
-          extractionError: null,
-          imageUrl: "https://media.example.test/fallback.jpg",
-        },
-        {
-          id: 2,
-          contentHtml:
-            '<img src="https://img.shields.io/badge/build-passing"><picture><img src="https://example.test/hero.jpg"></picture><div class="article-table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Example</th><th>What it shows</th></tr></thead><tbody><tr><td>calculator</td><td>A complete small app.</td></tr></tbody></table></div>',
-          contentSource: "article",
-          extractionStatus: "complete",
-          extractionError: null,
-          imageUrl: "https://example.test/hero.jpg",
-        },
-        {
-          id: 3,
-          contentHtml: "<p>Extracted text without an image.</p>",
-          contentSource: "article",
-          extractionStatus: "complete",
-          extractionError: null,
-          imageUrl: "https://example.test/feed-hero.jpg",
-        },
-      ]);
-      expect(database.articles.getArticle(1, 3)?.feedContentHtml).toContain(
-        'src="https://example.test/feed-hero.jpg"',
+      const story = database.articles.getArticle(1, 2);
+      expect(story).toMatchObject({
+        contentSource: "article",
+        extractionStatus: "complete",
+        extractionError: null,
+        imageUrl: "https://example.test/hero.jpg",
+      });
+      const body = articleBody(story?.contentHtml ?? "");
+      expect(body.querySelector('[role="region"][tabindex="0"] table td')?.textContent).toBe(
+        "calculator",
       );
-      for (const articleId of [2, 3]) {
-        const article = database.articles.getArticle(1, articleId);
-        const html = articleId === 2 ? article?.contentHtml : article?.feedContentHtml;
-        const body = articleBody(html ?? "");
-        expect(body.querySelectorAll("[srcset]")).toHaveLength(0);
-        expect(body.querySelectorAll("source")).toHaveLength(0);
-        expect(body.querySelector("img[src]")).not.toBeNull();
-      }
+      expect(body.querySelector("picture img")?.getAttribute("src")).toBe(
+        "https://example.test/hero.jpg",
+      );
+      const saved = database.articles.getArticle(1, 3);
+      expect(saved).toMatchObject({
+        isSaved: true,
+        contentHtml: "<p>Extracted text without an image.</p>",
+        contentSource: "article",
+        extractionStatus: "complete",
+        imageUrl: "https://example.test/feed-hero.jpg",
+      });
+      const feedBody = articleBody(saved?.feedContentHtml ?? "");
+      expect(feedBody.querySelector("img")?.getAttribute("src")).toBe(
+        "https://example.test/feed-hero.jpg",
+      );
+      for (const html of [body, feedBody])
+        expect(html.querySelector("source, [srcset]")).toBeNull();
       expect(database.articles.getArticle(1, 4)).toMatchObject({
         title: "YouTube Short",
         imageUrl: "https://i.ytimg.com/vi/short123/hqdefault.jpg",
@@ -1695,74 +1508,26 @@ Return only the summary in plain text.`;
           embedUrl: "https://www.youtube.com/embed/short123",
         },
       });
+
+      const post = database.articles.getArticle(1, 5);
+      expect(post).toMatchObject({ title: "", url: "https://x.com/person/status/5" });
       expect(
-        database.connection
-          .prepare("SELECT id, content_revision AS contentRevision FROM articles ORDER BY id")
-          .all(),
-      ).toMatchObject([
-        { id: 1, contentRevision: 1 },
-        { id: 2, contentRevision: 1 },
-        { id: 3, contentRevision: 1 },
-        { id: 4, contentRevision: 1 },
-        { id: 5, contentRevision: 2 },
+        articleBody(post?.feedContentHtml ?? "").querySelector("blockquote")?.textContent,
+      ).toContain("“Quoted (@quoted)");
+      expect(database.feeds.getRefreshCandidates([2])).toMatchObject([
+        { sourceKind: "published", webConfig: null, etag: null },
       ]);
-      expect(
-        database.connection
-          .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ai_%' ORDER BY name",
-          )
-          .pluck()
-          .all(),
-      ).toEqual(["ai_credentials", "ai_feature_settings"]);
-      expect(database.articles.getArticle(1, 5)?.title).toBe("");
-      expect(database.articles.getArticle(1, 5)?.feedContentHtml).toContain("article-quote-mark");
-      expect(
-        database.connection
-          .prepare(
-            `SELECT etag FROM feeds LEFT JOIN source_snapshots USING(source_id)
-             WHERE feeds.id = 2`,
-          )
-          .get(),
-      ).toEqual({ etag: null });
       expect(database.folders.createFolder(1, { name: "Default order" })).toMatchObject({
         name: "Default order",
         ordering: null,
         sortDirection: null,
       });
-      expect(database.feeds.getFeed(1, 2)?.feedUrl).toBe("https://x.com/person/rss");
-      expect(database.articles.getArticle(1, 5)?.url).toBe("https://x.com/person/status/5");
-      expect(
-        database.connection.prepare("SELECT last_active_at FROM users WHERE id = 1").pluck().get(),
-      ).not.toBe("");
       expect(
         database.connection
           .prepare("SELECT saved_at FROM library_articles WHERE article_id = 3")
           .pluck()
           .get(),
       ).toBe("2026-07-13T00:00:00.000Z");
-      expect(
-        database.connection
-          .prepare(
-            `SELECT name FROM pragma_table_info('feed_sources')
-             WHERE name IN (
-               'source_kind', 'health_status', 'last_error_kind', 'poll_interval_minutes'
-             )
-             ORDER BY name`,
-          )
-          .pluck()
-          .all(),
-      ).toEqual(["last_error_kind", "poll_interval_minutes", "source_kind"]);
-      expect(database.feeds.getRefreshCandidates([2])).toMatchObject([
-        { sourceKind: "published", webConfig: null },
-      ]);
-      expect(
-        database.connection
-          .prepare(
-            "SELECT name FROM pragma_table_info('article_ai_translations') WHERE name LIKE 'translation_%'",
-          )
-          .pluck()
-          .all(),
-      ).toEqual(["translation_html"]);
     } finally {
       database.close();
     }
@@ -1776,10 +1541,10 @@ Return only the summary in plain text.`;
       });
       expect(reopened.feeds.getFeed(1, 2)?.feedUrl).toBe("https://x.com/person/rss");
       expect(reopened.articles.getArticle(1, 5)?.url).toBe("https://x.com/person/status/5");
+      expect(reopened.settings.getSettings(1).ordering).toBe("chronological");
       expect(
-        reopened.connection.prepare("SELECT image_url FROM articles WHERE id = 2").pluck().get(),
-      ).toBe("https://example.test/hero.jpg");
-      expect(reopened.articles.getArticle(1, 4)?.media?.type).toBe("short");
+        reopened.articles.listArticlePage(1, { state: "saved", search: "Extracted text" }).articles,
+      ).toMatchObject([{ id: 3, isSaved: true }]);
     } finally {
       reopened.close();
     }

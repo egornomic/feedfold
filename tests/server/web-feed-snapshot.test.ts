@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, onTestFinished } from "vitest";
 import {
   parseWebFeedSelectionMessage,
   webFeedHighlightMessage,
@@ -44,41 +44,63 @@ describe("web-feed snapshot sanitization", () => {
 
     const html = createWebFeedSnapshot(source.window.document, candidates, token);
 
-    expect(html).not.toContain("window.compromised");
-    expect(html).not.toContain("/one.jpg");
-    expect(html).not.toMatch(/<link\b/i);
-    expect(html).not.toMatch(/<iframe\b/i);
-    expect(html).not.toMatch(/<form[^>]+action=/i);
-    expect(html).not.toMatch(/<a[^>]+href=/i);
-    expect(html).toContain("style-src 'unsafe-inline'; img-src data: blob:; font-src data:");
-
     const preview = new JSDOM(html, {
       runScripts: "dangerously",
       url: "https://preview.invalid/",
     });
-    const messages: unknown[] = [];
-    preview.window.addEventListener("message", (event) => messages.push(event.data));
-    const firstSelectable = preview.window.document.querySelector<HTMLElement>(
-      "[data-feedfold-candidates]",
+    onTestFinished(() => {
+      preview.window.close();
+      source.window.close();
+    });
+    const { document } = preview.window;
+    expect(preview.window.compromised).toBeUndefined();
+    expect(
+      document.querySelector(
+        'link, iframe, meta[http-equiv="refresh"], form[action], a[href], [ping], [onload], [srcset]',
+      ),
+    ).toBeNull();
+    expect(document.querySelector('img[src]:not([src^="data:"])')).toBeNull();
+    const policy = document.querySelector<HTMLMetaElement>(
+      'meta[http-equiv="Content-Security-Policy"]',
     );
-    expect(firstSelectable?.getAttribute("aria-label")).toContain("One");
-    firstSelectable?.click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(policy?.content.split(";").map((directive) => directive.trim())).toEqual(
+      expect.arrayContaining([
+        "default-src 'none'",
+        "img-src data: blob:",
+        "font-src data:",
+        "style-src 'unsafe-inline'",
+        "connect-src 'none'",
+        "form-action 'none'",
+      ]),
+    );
 
+    const nextMessage = () =>
+      new Promise<unknown>((resolve) =>
+        preview.window.addEventListener("message", (event) => resolve(event.data), { once: true }),
+      );
+    const firstSelectable = document.querySelector<HTMLButtonElement>('button[aria-label*="One"]');
+    assert(firstSelectable);
     const candidateIds = new Set(candidates.map(({ candidate }) => candidate.id));
-    expect(parseWebFeedSelectionMessage(messages.at(-1), token, candidateIds)).toEqual({
+    const selected = nextMessage();
+    firstSelectable.click();
+    const message = await selected;
+    expect(parseWebFeedSelectionMessage(message, token, candidateIds)).toEqual({
       kind: "select",
       candidateId: firstCandidate.candidate.id,
     });
-    expect(firstSelectable?.getAttribute("aria-pressed")).toBe("true");
+    expect(parseWebFeedSelectionMessage(message, "new-snapshot", candidateIds)).toBeNull();
+    expect(parseWebFeedSelectionMessage(message, token, new Set(["different-group"]))).toBeNull();
+    const highlight = webFeedHighlightMessage(token, firstCandidate.candidate.id);
+    expect(parseWebFeedSelectionMessage(highlight, token, candidateIds)).toBeNull();
+    expect(firstSelectable.ariaPressed).toBe("true");
 
+    const cleared = nextMessage();
     preview.window.dispatchEvent(new preview.window.KeyboardEvent("keydown", { key: "Escape" }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(parseWebFeedSelectionMessage(messages.at(-1), token, candidateIds)).toEqual({
+    expect(parseWebFeedSelectionMessage(await cleared, token, candidateIds)).toEqual({
       kind: "select",
       candidateId: null,
     });
-    expect(firstSelectable?.getAttribute("aria-pressed")).toBe("false");
+    expect(firstSelectable.ariaPressed).toBe("false");
 
     for (const candidateId of [firstCandidate.candidate.id, null]) {
       preview.window.dispatchEvent(
@@ -87,9 +109,7 @@ describe("web-feed snapshot sanitization", () => {
           data: webFeedHighlightMessage(token, candidateId),
         }),
       );
-      expect(firstSelectable?.getAttribute("aria-pressed")).toBe(String(candidateId !== null));
+      expect(firstSelectable.ariaPressed).toBe(String(candidateId !== null));
     }
-    preview.window.close();
-    source.window.close();
   });
 });

@@ -5,15 +5,9 @@ import {
 } from "../../src/client/features/navigation/drawer-swipe.js";
 
 describe("navigation drawer swipe", () => {
-  it("follows a leftward drag from the open position exactly", () => {
+  it("tracks the drag from the current position and stops at the closed edge", () => {
     expect(drawerSwipeOffset(0, -90, 300)).toBe(-90);
-  });
-
-  it("continues from where a drawer still sliding open was caught", () => {
     expect(drawerSwipeOffset(-120, 40, 300)).toBe(-80);
-  });
-
-  it("never travels past fully closed", () => {
     expect(drawerSwipeOffset(0, -500, 300)).toBe(-300);
   });
 

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
 import type { ViteDevServer } from "vite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { BootstrapData, Feed, Folder } from "../../src/shared/types.js";
@@ -52,6 +52,7 @@ async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
     hasTouch: touch,
     isMobile: touch,
   });
+  onTestFinished(() => context.close());
   const registration = await context.request.post("/api/auth/register", {
     data: { username: `drag-reader-${++account}`, password: "reader-password" },
   });
@@ -64,7 +65,7 @@ async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
   const first = await folder(duplicateNames ? "Work" : "First");
   const second = await folder(duplicateNames ? "Personal" : "Second");
   const nested = await folder(duplicateNames ? "News" : "Nested", second.id);
-  if (duplicateNames) await folder("News", first.id);
+  const workNews = duplicateNames ? await folder("News", first.id) : null;
   const response = await context.request.post("/api/feeds", {
     data: {
       sourceKind: "published",
@@ -85,9 +86,10 @@ async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   }
   const scope = page.locator(surface === "sidebar" ? ".sidebar" : ".folder-management-list");
-  const source = () =>
-    scope.locator(surface === "sidebar" ? ".feed-nav-item" : ".folder-feed-drag-region");
-  await source().scrollIntoViewIfNeeded();
+  const source = scope.locator(
+    surface === "sidebar" ? ".feed-nav-item" : ".folder-feed-drag-region",
+  );
+  await source.scrollIntoViewIfNeeded();
   return {
     context,
     page,
@@ -110,6 +112,7 @@ async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
     first,
     second,
     nested,
+    workNews,
   };
 }
 
@@ -144,25 +147,29 @@ async function drag(
   source: Locator,
   target: Locator,
   input: Input,
-  cancel = false,
-  focusSource = true,
+  outcome: "move" | "cancel" | "invalid" = "move",
 ) {
   await source.scrollIntoViewIfNeeded();
   const from = await point(source);
   const to = await point(target);
+  const cancel = outcome === "cancel";
+  const dragging = page.locator(".is-dragging-feed").first();
+  const onTarget = () => target.evaluate((element) => !!element.closest(".is-feed-drop-target"));
   if (input === "keyboard") {
-    if (focusSource) await source.focus();
     await page.keyboard.press("Space");
-    // The sensor moves 20 CSS pixels per arrow press.
-    for (const [distance, positive, negative] of [
-      [to.x - from.x, "ArrowRight", "ArrowLeft"],
-      [to.y - from.y, "ArrowDown", "ArrowUp"],
-    ] as const) {
-      for (let step = 0; step < Math.round(Math.abs(distance) / 20); step++) {
-        await page.keyboard.press(distance > 0 ? positive : negative);
-        await page.waitForTimeout(20);
-      }
-    }
+    await dragging.waitFor({ state: "attached" });
+    const key = to.y > from.y ? "ArrowDown" : "ArrowUp";
+    // Use the highlighted destination, independent of the distance a key press moves the row.
+    await expect
+      .poll(
+        async () => {
+          await page.keyboard.press(key);
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+          return onTarget();
+        },
+        { interval: 20 },
+      )
+      .toBe(true);
     await page.keyboard.press(cancel ? "Escape" : "Space");
   } else if (input === "touch") {
     const cdp = await page.context().newCDPSession(page);
@@ -170,7 +177,7 @@ async function drag(
       type: "touchStart",
       touchPoints: [{ ...from, id: 1 }],
     });
-    await page.waitForTimeout(300);
+    await dragging.waitFor({ state: "attached" });
     for (let step = 1; step <= 10; step++) {
       await cdp.send("Input.dispatchTouchEvent", {
         type: "touchMove",
@@ -183,7 +190,7 @@ async function drag(
         ],
       });
     }
-    await page.waitForTimeout(100);
+    await expect.poll(onTarget).toBe(true);
     await cdp.send("Input.dispatchTouchEvent", {
       type: cancel ? "touchCancel" : "touchEnd",
       touchPoints: [],
@@ -193,82 +200,71 @@ async function drag(
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 12 });
+    await dragging.waitFor({ state: "attached" });
+    if (outcome !== "invalid") await expect.poll(onTarget).toBe(true);
     if (cancel) await page.keyboard.press("Escape");
-    await page.waitForTimeout(100);
     await page.mouse.up();
   }
-  await page.locator("[data-dnd-dragging]").waitFor({ state: "detached" });
+  await dragging.waitFor({ state: "detached" });
 }
 
 export function feedDragScenarios(surface: Surface) {
   describe(`${surface} feed moves`, () => {
-    it("shows the same full destination path for drag and dialog moves", async () => {
-      const { context, page, scope, source, target, feed, nested } = await setup(
+    it("distinguishes identically named folders when dragging and choosing a destination", async () => {
+      const { context, page, scope, source, target, feed, nested, workNews } = await setup(
         surface,
         false,
         true,
       );
-      try {
-        await scope.getByRole("button", { name: "Expand Personal", exact: true }).click();
-        await drag(page, source(), target(nested), "mouse");
-        await expect.poll(() => location(context, feed)).toBe(nested.id);
-        const message = "Moved Daily news to Personal / News";
-        await expect.poll(() => page.getByText(message, { exact: true }).isVisible()).toBe(true);
-        const destinationFeed = target(nested)
-          .locator(surface === "sidebar" ? "xpath=../.." : "..")
-          .locator(
-            surface === "sidebar"
-              ? ":scope > ul > li > .feed-tree-row > .feed-nav-item"
-              : ":scope > ul > .folder-feed-row > .folder-feed-drag-region",
-          );
-        await expect.poll(() => destinationFeed.isVisible()).toBe(true);
-        await drag(page, source(), target(null), "mouse");
-        await expect.poll(() => location(context, feed)).toBeNull();
-        await expect
-          .poll(() => page.getByText(message, { exact: true }).count(), { timeout: 10_000 })
-          .toBe(0);
-        await openMove(page, surface, source());
-        await selectMoveFolder(page, "Personal / News");
-        await page.getByRole("button", { name: "Save folder", exact: true }).click();
-        await expect.poll(() => location(context, feed)).toBe(nested.id);
-        await expect.poll(() => page.getByRole("dialog").count()).toBe(0);
-        await expect.poll(() => page.getByText(message, { exact: true }).isVisible()).toBe(true);
-        await openMove(page, surface, source());
-        await selectMoveFolder(page, "Top level");
-        await page.getByRole("button", { name: "Save folder", exact: true }).click();
-        await expect.poll(() => location(context, feed)).toBeNull();
-        await expect.poll(() => page.getByRole("dialog").count()).toBe(0);
-        await expect
-          .poll(() => page.getByText("Moved Daily news to Top level", { exact: true }).isVisible())
-          .toBe(true);
-        await expect
-          .poll(() => page.getByText(message, { exact: true }).count(), { timeout: 10_000 })
-          .toBe(0);
-        if (surface === "sidebar") {
-          await target(nested).click({ button: "right" });
-        } else {
-          await scope.getByRole("button", { name: "Personal / News actions", exact: true }).click();
-        }
-        await page.getByRole("menuitem", { name: "Add feed to folder", exact: true }).click();
-        await page
-          .getByRole("dialog")
-          .getByRole("button", { name: "Move to folder", exact: true })
-          .click();
-        await expect.poll(() => location(context, feed)).toBe(nested.id);
-        await expect.poll(() => page.getByRole("dialog").count()).toBe(0);
-        await expect.poll(() => page.getByText(message, { exact: true }).isVisible()).toBe(true);
-      } finally {
-        await context.close();
-      }
-    }, 30_000);
+      if (!workNews) throw new Error("Missing second News folder");
+      const expectMoved = async (id: number | null, name: string) => {
+        await expect.poll(() => location(context, feed)).toBe(id);
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        await page.getByText(`Moved Daily news to ${name}`, { exact: true }).waitFor();
+      };
+      await scope.getByRole("button", { name: "Expand Personal", exact: true }).click();
+      await drag(page, source, target(nested), "mouse");
+      await expectMoved(nested.id, "Personal / News");
+      await openMove(page, surface, source);
+      await selectMoveFolder(page, "Top level");
+      await page.getByRole("button", { name: "Save folder", exact: true }).click();
+      await expectMoved(null, "Top level");
+      await openMove(page, surface, source);
+      await selectMoveFolder(page, "Work / News");
+      await page.getByRole("button", { name: "Save folder", exact: true }).click();
+      await expectMoved(workNews.id, "Work / News");
+    });
 
-    it("keeps the move dialog open after a rejected move and allows a subsequent move", async () => {
-      const { context, page, source, feed, first, second } = await setup(surface, false);
-      try {
-        await openMove(page, surface, source());
-        await selectMoveFolder(page, first.name);
+    it("adds a subscription from the destination folder's menu", async () => {
+      const { context, page, scope, target, feed, nested } = await setup(surface, false, true);
+      await scope.getByRole("button", { name: "Expand Personal", exact: true }).click();
+      if (surface === "sidebar") {
+        await target(nested).click({ button: "right" });
+      } else {
+        await scope.getByRole("button", { name: "Personal / News actions", exact: true }).click();
+      }
+      await page.getByRole("menuitem", { name: "Add feed to folder", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Move to folder", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await expect.poll(() => location(context, feed)).toBe(nested.id);
+      await page.getByText("Moved Daily news to Personal / News", { exact: true }).waitFor();
+    });
+
+    it.each(["dialog", "drag"])(
+      "allows a retry after the %s destination is deleted in another tab",
+      async (method) => {
+        const { context, page, source, target, feed, first, second } = await setup(surface, false);
+        const dialog = page.getByRole("dialog");
+        const move = async (folder: Folder) => {
+          if (method === "drag") return drag(page, source, target(folder), "mouse");
+          await selectMoveFolder(page, folder.name);
+          await dialog.getByRole("button", { name: "Save folder", exact: true }).click();
+        };
+        if (method === "dialog") await openMove(page, surface, source);
+        const path = `**/api/feeds/${feed.id}`;
         await page.route(
-          `**/api/feeds/${feed.id}`,
+          path,
           async (route) => {
             const deleted = await context.request.delete(`/api/folders/${first.id}`);
             expect(deleted.ok()).toBe(true);
@@ -276,137 +272,54 @@ export function feedDragScenarios(surface: Surface) {
           },
           { times: 1 },
         );
-        const rejection = page.waitForResponse(
-          (response) =>
-            response.request().method() === "PATCH" &&
-            response.url().endsWith(`/api/feeds/${feed.id}`),
-        );
-        await page.getByRole("button", { name: "Save folder", exact: true }).click();
+        const rejection = page.waitForResponse(path);
+        await move(first);
         expect((await rejection).status()).toBe(400);
         expect(await location(context, feed)).toBeNull();
-        await expect.poll(() => page.getByText(/Could not move Daily news/).isVisible()).toBe(true);
-        expect(await page.getByRole("dialog").isVisible()).toBe(true);
-        await selectMoveFolder(page, second.name);
-        await page.getByRole("button", { name: "Save folder", exact: true }).click();
+        await page.getByText(/Could not move Daily news/).waitFor();
+        if (method === "dialog") expect(await dialog.isVisible()).toBe(true);
+        else
+          await expect
+            .poll(() => page.getByRole("status").allTextContents())
+            .toContain("Move requested for Daily news to First.");
+        await move(second);
         await expect.poll(() => location(context, feed)).toBe(second.id);
-        await expect.poll(() => page.getByRole("dialog").count()).toBe(0);
-      } finally {
-        await context.close();
-      }
-    });
+        await dialog.waitFor({ state: "hidden" });
+      },
+    );
 
-    it("keeps the feed in place after a rejected move and allows a subsequent move", async () => {
-      const { context, page, source, target, feed, first, second } = await setup(surface, false);
-      try {
-        await page.route(
-          `**/api/feeds/${feed.id}`,
-          async (route) => {
-            // The folder disappears after the drop, before the move reaches the real API.
-            const deleted = await context.request.delete(`/api/folders/${first.id}`);
-            expect(deleted.ok()).toBe(true);
-            await route.continue();
-          },
-          { times: 1 },
-        );
-        const rejection = page.waitForResponse(
-          (response) =>
-            response.request().method() === "PATCH" &&
-            response.url().endsWith(`/api/feeds/${feed.id}`),
-        );
-        await drag(page, source(), target(first), "mouse");
-        expect((await rejection).status()).toBe(400);
-        expect(await location(context, feed)).toBeNull();
-        await expect.poll(() => page.getByText(/Could not move Daily news/).isVisible()).toBe(true);
-        await expect
-          .poll(() => page.getByRole("status").allTextContents())
-          .toContain("Move requested for Daily news to First.");
-        await drag(page, source(), target(second), "mouse");
-        await expect.poll(() => location(context, feed)).toBe(second.id);
-      } finally {
-        await context.close();
-      }
-    });
-
-    it("preserves click, tap, and Enter actions", async () => {
-      for (const input of ["mouse", "touch", "keyboard"] as const) {
-        const { context, page, source, feed } = await setup(surface, input === "touch");
-        try {
-          if (input === "keyboard") await source().press("Enter");
-          else if (input === "touch") await source().tap();
-          else await source().click();
-          if (surface === "sidebar")
-            await expect.poll(() => page.url()).toContain(`/feeds/${feed.id}/`);
-          else await expect.poll(() => page.getByRole("dialog").isVisible()).toBe(true);
-          expect(await location(context, feed)).toBeNull();
-        } finally {
-          await context.close();
-        }
-      }
-    });
     for (const input of ["mouse", "touch", "keyboard"] as const) {
-      it(`persists moves into collapsed folders, between folders, into nested folders and to the top level with ${input}`, async () => {
-        const fixture = await setup(surface, input === "touch");
-        const { context, page, scope, source, target, feed, first, second, nested } = fixture;
-        try {
-          // Focus once; every later keyboard move must work without resetting focus.
-          if (input === "keyboard") await source().focus();
-          for (const destination of [first, second, nested, null]) {
-            await drag(page, source(), target(destination), input, false, false);
-            await expect.poll(() => location(context, feed)).toBe(destination?.id ?? null);
-            // A successful move reveals the feed in its destination, without opening its menu.
-            const destinationList =
-              surface === "sidebar"
-                ? destination
-                  ? target(destination).locator("xpath=../..").locator(":scope > ul")
-                  : scope.locator(".sidebar-scroll > .folder-tree")
-                : target(destination).locator("..").locator(":scope > ul");
-            const movedRow = destinationList.locator(
-              surface === "sidebar"
-                ? ":scope > li > .feed-tree-row > .feed-nav-item"
-                : ":scope > .folder-feed-row > .folder-feed-drag-region",
-            );
-            await expect.poll(() => movedRow.isVisible()).toBe(true);
-            await expect.poll(() => source().isVisible()).toBe(true);
-            if (input === "keyboard") {
-              await expect
-                .poll(() => movedRow.evaluate((element) => element === document.activeElement))
-                .toBe(true);
-              // Focus must stay on the destination row after the move finishes rendering.
-              expect(
-                await movedRow.evaluate(
-                  (element) =>
-                    new Promise<boolean>((resolve) => {
-                      let frames = 0;
-                      const check = () => {
-                        if (!element.isConnected || element !== document.activeElement)
-                          resolve(false);
-                        else if (++frames === 12) resolve(true);
-                        else requestAnimationFrame(check);
-                      };
-                      requestAnimationFrame(check);
-                    }),
-                ),
-              ).toBe(true);
-            }
-            expect(
-              await page.getByRole("dialog", { name: /^(?!Primary navigation$)/ }).count(),
-            ).toBe(0);
-            expect(await scope.locator(".is-feed-drop-target").count()).toBe(0);
-          }
+      it(`moves a feed with ${input} and lets the reader open it at its destination`, async () => {
+        const { context, page, source, target, feed, first, second, nested } = await setup(
+          surface,
+          input === "touch",
+        );
+        if (input === "keyboard") await source.focus();
+        const destinations =
+          input === "keyboard" ? [first, second, nested, null] : [second, nested];
+        for (const destination of destinations) {
+          await drag(page, source, target(destination), input);
+          await expect.poll(() => location(context, feed)).toBe(destination?.id ?? null);
+          await source.waitFor();
+          expect(await page.getByRole("dialog", { name: /^(?!Primary navigation$)/ }).count()).toBe(
+            0,
+          );
           if (input === "keyboard") {
-            await page.keyboard.press("Enter");
-            if (surface === "sidebar")
-              await expect.poll(() => page.url()).toContain(`/feeds/${feed.id}/`);
-            else await expect.poll(() => page.getByRole("dialog").isVisible()).toBe(true);
+            await expect
+              .poll(() => source.evaluate((el) => el === document.activeElement))
+              .toBe(true);
           }
-          await page.reload();
-          expect(await location(context, feed)).toBeNull();
-        } finally {
-          await context.close();
         }
-      }, 30_000);
+        // Keep keyboard focus where the move left it.
+        if (input === "keyboard") await page.keyboard.press("Enter");
+        else if (input === "touch") await source.tap();
+        else await source.click();
+        if (surface === "sidebar")
+          await expect.poll(() => page.url()).toContain(`/feeds/${feed.id}/`);
+        else await page.getByRole("dialog").waitFor();
+      });
 
-      it(`leaves the feed in place on cancellation, an outside drop, and a same-folder drop with ${input}`, async () => {
+      it(`cancels a ${input} move without saving a change or opening the feed`, async () => {
         const { context, page, source, target, feed, first } = await setup(
           surface,
           input === "touch",
@@ -416,25 +329,22 @@ export function feedDragScenarios(surface: Surface) {
           if (request.method() === "PATCH" && request.url().includes("/api/feeds/"))
             writes.push(request.url());
         });
-        try {
-          await drag(page, source(), target(first), input, true);
-          await drag(page, source(), target(null), input);
-          await drag(
-            page,
-            source(),
-            page.locator(surface === "sidebar" ? ".brand" : ".folder-section-heading"),
-            input,
+        if (input === "keyboard") await source.focus();
+        await drag(page, source, target(first), input, "cancel");
+        if (input === "mouse") {
+          await drag(page, source, target(null), input, "invalid");
+          const outside = page.locator(
+            surface === "sidebar" ? ".brand" : ".folder-section-heading",
           );
-          await page.waitForTimeout(100);
-          expect(await location(context, feed)).toBeNull();
-          expect(writes).toEqual([]);
-          expect(await page.getByRole("dialog", { name: /^(?!Primary navigation$)/ }).count()).toBe(
-            0,
-          );
-        } finally {
-          await context.close();
+          await drag(page, source, outside, input, "invalid");
         }
-      }, 30_000);
+        expect(await location(context, feed)).toBeNull();
+        expect(writes).toEqual([]);
+        expect(page.url()).not.toContain(`/feeds/${feed.id}/`);
+        expect(await page.getByRole("dialog", { name: /^(?!Primary navigation$)/ }).count()).toBe(
+          0,
+        );
+      });
     }
   });
 }

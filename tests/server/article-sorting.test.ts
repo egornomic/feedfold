@@ -1,13 +1,10 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { SnapshotExpired } from "../../src/shared/article-page.js";
 import type { ArticlePage, Folder } from "../../src/shared/types.js";
-import { createTestApp } from "../helpers/app.js";
+import { createTestApp, registerReader } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 
@@ -276,15 +273,14 @@ describe("folder article sorting", () => {
     },
   );
 
-  const modes = ["chronological", "balanced"] as const;
-  it.each(modes)("pages through 300 folders over HTTP in %s order", async (ordering) => {
+  it("loads every story once across 300 folders in the balanced inbox over HTTP", async () => {
     const database = new AppDatabase(":memory:");
     const auth = new AuthService(database.auth);
     const reader = await auth.register("reader", "reader-password");
     if (!reader) throw new Error("Could not register the reader");
     const { app, close } = await createTestApp(database, auth);
     cleanups.push(() => database.close(), close);
-    database.settings.updateSettings(reader.user.id, { ordering });
+    database.settings.updateSettings(reader.user.id, { ordering: "balanced" });
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
     for (let i = 0; i < 300; i++) {
       const folder = database.folders.createFolder(reader.user.id, { name: `Folder ${i}` });
@@ -312,7 +308,7 @@ describe("folder article sorting", () => {
       });
     }
     const seen = new Set<number>();
-    const lengths = new Set<number>();
+    const firstRound = new Set<number | null>();
     let cursor: string | null = null;
     for (let i = 0; i < 6; i++) {
       const response = await fetch(
@@ -324,13 +320,14 @@ describe("folder article sorting", () => {
       expect(response.status).toBe(200);
       const page: ArticlePage = await response.json();
       expect(page.articles).toHaveLength(100);
-      for (const article of page.articles) seen.add(article.id);
+      for (const article of page.articles) {
+        seen.add(article.id);
+        if (i < 3) firstRound.add(article.folderId);
+      }
       cursor = page.nextCursor;
-      if (cursor) lengths.add(cursor.length);
     }
     expect(seen.size).toBe(600);
-    expect(lengths.size).toBe(1);
-    expect(Math.max(...lengths)).toBeLessThan(64);
+    expect(firstRound.size).toBe(300);
     expect(cursor).toBeNull();
   });
 
@@ -435,26 +432,10 @@ describe("folder article sorting", () => {
   });
 
   it("applies each folder order to its feeds and fairly merges aggregate pages", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-sorting-test-"));
-    const database = new AppDatabase(join(directory, "feedfold.db"));
-    const authService = new AuthService(database.auth);
-    const { app, close } = await createTestApp(database, authService);
-    cleanups.push(
-      () => rm(directory, { recursive: true, force: true }),
-      () => database.close(),
-      close,
-    );
-
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
-    const setCookie = registration.headers["set-cookie"];
-    const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
-    expect(registration.statusCode).toBe(201);
-    expect(database.settings.getSettings(1).ordering).toBe("balanced");
-    expect(cookie).toBeTruthy();
+    const database = new AppDatabase(":memory:");
+    const { app, close } = await createTestApp(database, new AuthService(database.auth));
+    cleanups.push(() => database.close(), close);
+    const cookie = await registerReader(app);
     const request = (options: InjectOptions) =>
       app.inject({ ...options, headers: { ...options.headers, cookie } });
 

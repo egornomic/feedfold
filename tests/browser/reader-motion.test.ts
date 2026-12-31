@@ -548,7 +548,7 @@ it("keeps retargeted video-control drags on the current article", async () => {
 it("swipes across an article image without opening it and still opens the image on a tap", async () => {
   const { page, touchContext, touch, title, settled } = await openTouchReader(0);
   try {
-    const image = page.locator("[data-image-lightbox-trigger]").first();
+    const image = page.getByRole("button", { name: "Enlarge image: Delayed landscape" });
     await image.scrollIntoViewIfNeeded();
     const bounds = await image.boundingBox();
     if (!bounds) throw new Error("Expected a visible article image");
@@ -561,33 +561,53 @@ it("swipes across an article image without opening it and still opens the image 
     await touch("touchEnd");
     await expect.poll(title).toContain("0001");
     await settled();
-    expect(await page.locator(".image-lightbox").count()).toBe(0);
+    const viewer = page.getByRole("dialog", { name: "Image preview" });
+    expect(await viewer.isVisible()).toBe(false);
     await page.keyboard.press("k");
     await expect.poll(title).toContain("0000");
     await image.tap();
-    await page.locator(".image-lightbox").waitFor();
-    const preview = page.locator(".image-lightbox-stage img");
-    expect(await preview.evaluate((element) => getComputedStyle(element).cursor)).toBe("zoom-out");
-    await preview.tap();
-    await page.locator(".image-lightbox").waitFor({ state: "detached" });
+    await viewer.getByRole("img", { name: "Delayed landscape" }).tap();
+    await viewer.waitFor({ state: "hidden" });
+  } finally {
+    await touchContext.close();
+  }
+});
+
+it("keeps the same part of a photo under the fingers when panning at maximum zoom", async () => {
+  const { page, touchContext, session } = await openTouchReader(0, "reduce");
+  try {
+    await page.getByRole("button", { name: "Enlarge image: Delayed landscape" }).tap();
+    const viewer = page.getByRole("dialog", { name: "Image preview" });
+    const image = viewer.getByRole("img");
+    const bounds = () =>
+      image.evaluate((img) => {
+        const { x, y, width } = img.getBoundingClientRect();
+        return { x, y, width };
+      });
+    await image.evaluate((img: HTMLImageElement) => img.decode());
+    const fit = await bounds();
+    const pinch = (type: "touchStart" | "touchMove", distance: number, x = 195, y = 422) =>
+      session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: [
+          { x: x - distance / 2, y, id: 1 },
+          { x: x + distance / 2, y, id: 2 },
+        ],
+      });
+    await pinch("touchStart", 50);
+    await pinch("touchMove", 100);
+    await expect.poll(async () => (await bounds()).width).toBeCloseTo(fit.width * 2, 0);
+    await pinch("touchMove", 230);
+    await expect.poll(async () => (await bounds()).width).toBeCloseTo(fit.width * 4, 0);
+    const before = await bounds();
+    await pinch("touchMove", 260, 165, 402);
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const after = await bounds();
+    expect(after.width).toBeCloseTo(before.width, 0);
+    expect(after.x).toBeCloseTo(before.x - 30, 0);
+    expect(after.y).toBeCloseTo(before.y - 20, 0);
     await image.tap();
-    await page.locator(".image-lightbox").waitFor();
-    await preview.evaluate((element) => (element as HTMLImageElement).decode());
-    await expect
-      .poll(() =>
-        page
-          .locator(".image-lightbox")
-          .evaluate((element) => element.contains(document.activeElement)),
-      )
-      .toBe(true);
-    await page.keyboard.press("+");
-    await page.locator(".image-lightbox-stage img.is-zoomed").waitFor();
-    await preview.click();
-    await page.locator(".image-lightbox").waitFor({ state: "detached" });
-    await image.tap();
-    await page.locator(".image-lightbox").waitFor();
-    await page.keyboard.press("Escape");
-    await page.locator(".image-lightbox").waitFor({ state: "detached" });
+    await viewer.waitFor({ state: "hidden" });
   } finally {
     await touchContext.close();
   }

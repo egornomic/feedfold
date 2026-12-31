@@ -17,8 +17,7 @@ import {
 } from "../../src/server/runtime/application-runtime.js";
 import { RUNTIME_CONFIGURATION } from "../../src/server/runtime/configuration.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
-import type { ApiInput, ApiOperation, ApiOutput } from "../../src/shared/api/operations.js";
-import type { ArticlePage, BootstrapData, Folder, Rule } from "../../src/shared/types.js";
+import { registerReader } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -46,49 +45,43 @@ function applicationServices(
   return runtime.services;
 }
 
-async function transportClient(transport: "web" | "desktop", services: ApplicationApiServices) {
-  const database = services.database;
-  const application = new ApplicationApi(services);
-  const app = await createApp({ ...services, authService: new AuthService(database.auth) });
-  cleanups.push(() => app.close());
-  const registration = await app.inject({
-    method: "POST",
-    url: "/api/auth/register",
-    payload: { username: "contract-reader", password: "reader-password" },
+async function webRequest(services: ApplicationApiServices) {
+  const app = await createApp({
+    ...services,
+    authService: new AuthService(services.database.auth),
   });
-  expect(registration.statusCode).toBe(201);
+  cleanups.push(() => app.close());
+  const cookie = await registerReader(app, "contract-reader");
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
-  const setCookie = registration.headers["set-cookie"];
-  const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
-  const browserRequest = createBrowserRequest(
-    async <T>(path: string, init?: RequestInit): Promise<T> => {
-      const headers = new Headers(init?.headers);
-      headers.set("cookie", cookie ?? "");
-      if (init?.body) headers.set("content-type", "application/json");
-      const response = await fetch(origin + path, { ...init, headers });
-      if (!response.ok) {
-        const error = (await response.json()) as { error: string; code?: string };
-        throw new ApiError(error.error, response.status, error.code);
-      }
-      return response.status === 204 ? (undefined as T) : response.json();
-    },
-  );
-  const request: ApiRuntime["request"] = async <K extends ApiOperation>(
-    operation: K,
-    payload: ApiInput<K>,
-    options?: Parameters<ApiRuntime["request"]>[2],
-  ) => {
-    if (transport === "web") return browserRequest<K>(operation, payload, options);
+  return createBrowserRequest(async <T>(path: string, init?: RequestInit): Promise<T> => {
+    const headers = new Headers(init?.headers);
+    headers.set("cookie", cookie);
+    if (init?.body) headers.set("content-type", "application/json");
+    const response = await fetch(origin + path, { ...init, headers });
+    if (!response.ok) {
+      const error = (await response.json()) as { error: string; code?: string };
+      throw new ApiError(error.error, response.status, error.code);
+    }
+    return response.status === 204 ? (undefined as T) : response.json();
+  });
+}
+
+function desktopRequest(services: ApplicationApiServices): ApiRuntime["request"] {
+  const application = new ApplicationApi(services);
+  return async (operation, payload) => {
     try {
-      return (await application.invoke({ operation, payload })) as ApiOutput<K>;
+      return await application.invoke({ operation, payload });
     } catch (error) {
       const known = applicationError(error);
       if (known) throw new ApiError(known.message, known.status, known.code);
       throw error;
     }
   };
+}
+
+async function transportClient(transport: "web" | "desktop", services: ApplicationApiServices) {
   return createApiClient({
-    request,
+    request: transport === "web" ? await webRequest(services) : desktopRequest(services),
     subscribeReaderDataInvalidations: () => () => {},
     exportOpml: async () => {},
   });
@@ -98,14 +91,14 @@ describe("local application API", () => {
   it("preserves omitted folder fields, rejects undefined edits, and clears an explicit parent", async () => {
     const services = applicationServices();
     const application = new ApplicationApi(services);
-    const parent = (await application.invoke({
+    const parent = await application.invoke({
       operation: "createFolder",
       payload: { name: "Reading" },
-    })) as Folder;
-    const child = (await application.invoke({
+    });
+    const child = await application.invoke({
       operation: "createFolder",
       payload: { name: "News", parentId: parent.id },
-    })) as Folder;
+    });
 
     await expect(
       application.invoke({
@@ -139,10 +132,10 @@ describe("local application API", () => {
     services.refreshService.subscribe(1, () => {
       observedNames.push(database.bootstrap.getBootstrap(1).folders.map(({ name }) => name));
     });
-    const folder = (await application.invoke({
+    const folder = await application.invoke({
       operation: "createFolder",
       payload: { name: "Reading" },
-    })) as Folder;
+    });
     expect(observedNames).toEqual([["Reading"]]);
     await expect(
       application.invoke({
@@ -160,33 +153,35 @@ describe("local application API", () => {
     expect(observedNames).toEqual([["Reading"], ["News"], []]);
   });
 
-  it("starts with no subscriptions and stays empty after reopening", async () => {
+  it("starts with no subscriptions and keeps the library empty on restart", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-default-feed-"));
     cleanups.push(() => rm(directory, { recursive: true, force: true }));
     const path = join(directory, "feedfold.db");
-    const application = new ApplicationApi(applicationServices({ databasePath: path }));
+    for (const launch of ["first launch", "restart"]) {
+      const runtime = createApplicationRuntime({
+        servicePolicy: DESKTOP_POLICY,
+        databasePath: path,
+        configuration: RUNTIME_CONFIGURATION,
+        credentialCipher: null,
+      });
+      try {
+        const application = new ApplicationApi(runtime.services);
+        expect((await application.invoke({ operation: "bootstrap" })).feeds, launch).toEqual([]);
+      } finally {
+        await runtime.close();
+      }
+    }
+  });
+
+  it("records local activity and exports subscriptions without signing in", async () => {
+    const services = applicationServices();
+    const { database } = services;
+    const application = new ApplicationApi(services);
+
     expect(await application.invoke({ operation: "authConfig" })).toMatchObject({
       registrationAvailable: false,
       passkeysAvailable: false,
     });
-    expect(await application.invoke({ operation: "login" })).toMatchObject({
-      user: { id: "local", hasPassword: false },
-    });
-    const bootstrap = (await application.invoke({ operation: "bootstrap" })) as BootstrapData;
-    expect(bootstrap.feeds).toEqual([]);
-    const restarted = new ApplicationApi(applicationServices({ databasePath: path }));
-    expect(((await restarted.invoke({ operation: "bootstrap" })) as BootstrapData).feeds).toEqual(
-      [],
-    );
-  });
-
-  it("runs the reading workflow for one local user without an account session", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-application-api-test-"));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
-    const services = applicationServices({ databasePath: join(directory, "feedfold.db") });
-    const { database } = services;
-    const application = new ApplicationApi(services);
-
     database.connection
       .prepare("UPDATE users SET last_active_at = '2000-01-01T00:00:00.000Z' WHERE id = 1")
       .run();
@@ -197,65 +192,17 @@ describe("local application API", () => {
       database.connection.prepare("SELECT last_active_at FROM users WHERE id = 1").pluck().get(),
     ).not.toBe("2000-01-01T00:00:00.000Z");
 
-    const folder = (await application.invoke({
-      operation: "createFolder",
-      payload: { name: "Local reading", parentId: null, sortDirection: "newest" },
-    })) as Folder;
-    const feed = database.feeds.createFeed(1, {
-      title: "Desktop feed",
-      feedUrl: "https://example.test/feed.xml",
-      folderId: folder.id,
-    });
-    completeFeedRefresh(database.feeds, feed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed: {
-        title: feed.title,
-        siteUrl: "https://example.test/",
-        articles: [
-          {
-            externalId: "local-story",
-            title: "Local story",
-            url: "https://example.test/story",
-            author: "Writer",
-            publishedAt: "2026-08-03T10:00:00.000Z",
-            summary: "Saved on this Mac.",
-            feedContentHtml: null,
-            imageUrl: null,
-            media: null,
-          },
-        ],
-      },
-    });
-
-    const rule = (await application.invoke({
-      operation: "createRule",
+    await application.invoke({
+      operation: "createFeed",
       payload: {
-        name: "Read local stories",
-        feedId: feed.id,
-        folderId: null,
-        conditions: [{ field: "title", pattern: "Local" }],
-        conditionOperator: "and",
-        action: "mark_read",
-        enabled: true,
+        sourceKind: "published",
+        title: "Desktop feed",
+        feedUrl: "https://example.test/feed.xml",
+        paused: true,
       },
-    })) as Rule;
-    expect(rule.matchedCount).toBe(1);
-
-    const page = (await application.invoke({
-      operation: "articles",
-      payload: { state: "read", feedId: feed.id },
-    })) as ArticlePage;
-    expect(page.articles).toHaveLength(1);
-    expect(page.articles[0]).toMatchObject({ title: "Local story", isRead: true });
-
-    const bootstrap = (await application.invoke({ operation: "bootstrap" })) as BootstrapData;
-    expect(bootstrap.folders).toContainEqual(folder);
-    expect(bootstrap.feeds).toHaveLength(1);
-    expect(bootstrap.counts.all).toBe(1);
-
+    });
     const opml = await application.invoke({ operation: "exportOpml" });
-    expect(opml).toEqual(expect.stringContaining("https://example.test/feed.xml"));
+    expect(opml).toContain('xmlUrl="https://example.test/feed.xml"');
   });
 
   it.each(["web", "desktop"] as const)(
@@ -277,7 +224,9 @@ describe("local application API", () => {
       expect(await client.updateFolder(folder.id, { position: 42 })).toMatchObject({
         position: 42,
       });
-      await expect(client.updateFolder(folder.id, { position: -1 })).rejects.toThrow();
+      await expect(client.updateFolder(folder.id, { position: -1 })).rejects.toMatchObject({
+        status: 400,
+      });
       expect((await client.bootstrap()).folders.find(({ id }) => id === folder.id)?.position).toBe(
         42,
       );
@@ -332,8 +281,11 @@ describe("local application API", () => {
       expect(await client.updateArticleState(article.id, { isSaved: true })).toMatchObject({
         isSaved: true,
       });
-      await expect(client.updateArticleState(article.id, {})).rejects.toThrow();
+      await expect(client.updateArticleState(article.id, {})).rejects.toMatchObject({
+        status: 400,
+      });
       expect((await client.article(article.id)).isSaved).toBe(true);
+      expect((await client.bootstrap()).counts).toEqual({ all: 3, unread: 3, saved: 1 });
 
       const criteria = {
         feedId: feed.id,
@@ -358,9 +310,8 @@ describe("local application API", () => {
       await expect(client.updateRule(rule.id, { folderId: folder.id })).rejects.toThrow(
         "Choose either one feed or one folder for this rule.",
       );
-      expect(await client.updateSettings({ pollIntervalMinutes: 10 })).toMatchObject({
-        pollIntervalMinutes: 10,
-      });
+      await client.updateSettings({ pollIntervalMinutes: 10 });
+      expect((await client.bootstrap()).settings.pollIntervalMinutes).toBe(10);
     },
   );
   it.each(["web", "desktop"] as const)(
@@ -405,11 +356,11 @@ describe("local application API", () => {
         (await client.articles({ state: "all", feedId: feed.id })).articles.map(
           (article) => article.title,
         );
-      expect(await titles()).toEqual(expect.arrayContaining(["Alpha", "Beta", "Gamma"]));
+      expect((await titles()).sort()).toEqual(["Alpha", "Beta", "Gamma"]);
       expect((await client.analyzeWebFeed(feed.id)).savedSelectionMatched).toBe(true);
       updated = true;
       await client.updateWebFeedSelection(feed.id, candidate.config);
-      expect(await titles()).toEqual(expect.arrayContaining(["Alpha", "Beta", "Gamma", "Delta"]));
+      expect((await titles()).sort()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]);
       await expect(client.analyzeWebFeed(999_999)).rejects.toMatchObject({ status: 404 });
       await expect(client.updateWebFeedSelection(999_999, candidate.config)).rejects.toMatchObject({
         status: 404,

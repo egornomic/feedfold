@@ -182,6 +182,34 @@ it("shows a failed sign-in and signs in after a retry", async () => {
   await page.locator(".reader-toolbar").waitFor();
 });
 
+it("discards a draft after session expiry and restores the sidebar preference on sign-in", async () => {
+  const { page, visitor, button } = await openVisitor();
+  page.setDefaultTimeout(5000);
+  const credentials = { username: "virtual-reader", password: "reader-password" };
+  await visitor.request.post("/api/auth/login", { data: credentials });
+  await page.goto("/feeds");
+  await button("Hide sidebar").click();
+  await page.getByRole("tab", { name: /Folders/ }).click();
+  await button("Add folder").click();
+  const draft = page.getByLabel("Folder name");
+  await draft.fill("Private draft");
+  await visitor.clearCookies();
+  const rejected = page.waitForResponse("**/api/folders");
+  await button("Create folder").click();
+  expect((await rejected).status()).toBe(401);
+
+  await page.getByLabel("Username").fill(credentials.username);
+  expect(await draft.isVisible()).toBe(false);
+  await page.getByLabel("Password", { exact: true }).fill(credentials.password);
+  await button("Sign in").click();
+  await button("Show sidebar").waitFor();
+  expect(await page.getByRole("dialog").isVisible()).toBe(false);
+  await page.getByRole("tab", { name: /Folders/ }).click();
+  expect(await page.getByText("Private draft").isVisible()).toBe(false);
+  await button("Add folder").click();
+  expect(await draft.inputValue()).toBe("");
+});
+
 it("keeps a reader link and username when switching account forms, but clears the password", async () => {
   const { page, button } = await openVisitor();
   page.setDefaultTimeout(5000);

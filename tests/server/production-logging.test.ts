@@ -1,13 +1,9 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { productionListenMessage, productionLogger } from "../../src/server/logging.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { createTestApp } from "../helpers/app.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -20,30 +16,13 @@ describe("production logging", () => {
     let output = "";
     const database = new AppDatabase(":memory:");
     const authService = new AuthService(database.auth);
-    const extractionQueue = new ExtractionQueue(database.extractions, 1, 1_000);
-    const refreshService = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
-      1,
-    );
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue,
-        refreshService,
-      }),
-      authService,
+    const { app, close } = await createTestApp(database, authService, {
       logger: productionLogger({ write: (line) => (output += line) }),
     });
     app.post("/audit/error", async () => {
       throw new Error("PRIVATE_ERROR https://private.example/article?token=ERROR_TOKEN");
     });
-    cleanups.push(
-      () => app.close(),
-      () => Promise.all([refreshService.stop(), extractionQueue.stop()]).then(() => undefined),
-      () => database.close(),
-    );
+    cleanups.push(() => database.close(), close);
 
     await app.listen({
       host: "127.0.0.1",

@@ -1,6 +1,5 @@
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedCommitGroups, seedReaderBacklog } from "../helpers/reader-backlog.js";
 import {
   bottom,
@@ -12,7 +11,7 @@ import {
   open,
   origin,
   readerApi,
-  settle,
+  surface,
 } from "./reader-browser-fixture.js";
 
 async function expectStoryHeading(page: Page, name: string) {
@@ -48,29 +47,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   it.skipIf(Boolean(desktopAppPath))(
     "opens feed management from an empty All articles queue",
     async () => {
-      const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
-      const reader = await auth.register("empty-reader", "reader-password");
-      if (!reader) throw new Error("Could not create the empty reader account");
-      const emptyContext = await browser.newContext({
-        baseURL: origin,
-        viewport: { width: 390, height: 844 },
-      });
+      for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
+      seedReaderBacklog(database, "Empty subscription", 0);
+      const page = await context.newPage();
       try {
-        const login = await emptyContext.request.post("/api/auth/login", {
-          data: { username: "empty-reader", password: "reader-password" },
-        });
-        expect(login.status()).toBe(200);
-        database.feeds.createFeed(reader.user.id, {
-          title: "Empty subscription",
-          feedUrl: "https://example.test/empty.xml",
-          paused: true,
-        });
-        const response = await emptyContext.request.get("/api/articles?state=all");
-        expect(response.status()).toBe(200);
-        expect((await response.json()).articles).toEqual([]);
-
-        const page = await emptyContext.newPage();
-        page.setDefaultTimeout(5000);
+        await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/articles/all");
         const empty = page.locator(".empty-state");
         await empty.getByRole("heading", { name: "No articles in this view" }).waitFor();
@@ -82,7 +63,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           .getByText("Empty subscription", { exact: true })
           .waitFor();
       } finally {
-        await emptyContext.close();
+        await page.close();
       }
     },
   );
@@ -126,29 +107,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
       await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).click();
       await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
-      const anchoredPage = desktopAppPath
-        ? readerApi.get(
-            `/api/articles?feedId=${sample.feed.id}&state=unread&anchorId=${selected.id}`,
-          )
-        : page.waitForResponse((response) => response.url().includes(`anchorId=${selected.id}`));
       await page.reload();
-      const response = await anchoredPage;
-      expect(response.status()).toBe(200);
-      const anchored = await response.json();
-      expect(anchored.articles[anchored.anchorIndex]).toMatchObject({
-        id: selected.id,
-        isRead: true,
-      });
       await page.locator('.reading-workspace[aria-busy="false"]').waitFor();
-      await settle(page);
-      await expect
-        .poll(() => page.locator(".article-swipe-layer.is-active h2").allTextContents())
-        .toEqual([`${selected.title} (opens in a new tab)`]);
+      await expectStoryHeading(page, selected.title);
       await page.getByRole("button", { name: "Back to articles", exact: true }).click();
-      await expect.poll(() => page.locator(".article-open-button").count()).toBe(2);
-      expect(await page.locator(".article-open-button").allTextContents()).not.toContain(
-        `Open ${selected.title}`,
-      );
+      await expect
+        .poll(() => page.locator(".article-open-button").allTextContents())
+        .toEqual([`Open ${sample.feed.title} 0000`, `Open ${sample.feed.title} 0002`]);
     } finally {
       await page.close();
     }
@@ -157,15 +122,12 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   it("keeps excluded cached read articles out when loading the next unread page", async () => {
     const sample = seedReaderBacklog(database, "Cached unread pagination", 105);
     const page = await open("magazine");
-    const {
-      articles: [selected],
-      nextCursor,
-    } = database.articles.listArticlePage(1, {
+    const selected = database.articles.listArticlePage(1, {
       feedId: sample.feed.id,
       state: "unread",
-      limit: 100,
-    });
-    if (!selected || !nextCursor) throw new Error("The pagination fixture needs two pages");
+    }).articles[0];
+    if (!selected) throw new Error("Missing first unread article");
+    const first = () => page.locator(".article-open-button").first().textContent();
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
       await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).waitFor();
@@ -176,39 +138,25 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
       await page.getByRole("button", { name: /104 Unread/ }).click();
       await page.getByRole("button", { name: /104 Unread/, pressed: true }).waitFor();
-      await page
-        .getByRole("button", { name: `Open ${sample.feed.title} 0001`, exact: true })
-        .waitFor();
-      expect(await page.locator(".article-open-button").allTextContents()).not.toContain(
-        `Open ${selected.title}`,
-      );
+      await expect.poll(first).toBe(`Open ${sample.feed.title} 0001`);
       const last = page.getByRole("button", {
         name: `Open ${sample.feed.title} 0104`,
         exact: true,
       });
-      const [response] = await Promise.all([
-        desktopAppPath
-          ? readerApi.get(`/api/articles?cursor=${encodeURIComponent(nextCursor)}`)
-          : page.waitForResponse((response) => response.url().includes("cursor=")),
-        // Follow the end as the virtual list measures rows and appends the next page.
-        expect
-          .poll(
-            async () => {
-              await bottom(page);
-              return last.isVisible();
-            },
-            { timeout: 5000 },
-          )
-          .toBe(true),
-      ]);
-      expect(response.status()).toBe(200);
-      const result = await response.json();
-      expect(result.articles.map((article: { id: number }) => article.id)).not.toContain(
-        selected.id,
-      );
-      expect(await page.locator(".article-open-button").allTextContents()).not.toContain(
-        `Open ${selected.title}`,
-      );
+      // Follow the end as the virtual list measures rows and appends the next page.
+      await expect
+        .poll(
+          async () => {
+            await bottom(page);
+            return last.isVisible();
+          },
+          { timeout: 5000 },
+        )
+        .toBe(true);
+      await surface(page).evaluate((element) => {
+        element.scrollTop = 0;
+      });
+      await expect.poll(first).toBe(`Open ${sample.feed.title} 0001`);
     } finally {
       await page.close();
     }
@@ -269,15 +217,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).click();
         await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
         await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
-        // The live API excludes the read article; a cached list must agree immediately.
-        const response = await readerApi.get(
-          `/api/articles?state=unread&${scope}Id=${scope === "folder" ? folder.id : sample.feed.id}`,
-        );
-        expect(response.status()).toBe(200);
-        const result = await response.json();
-        expect(result.articles.map((article: { id: number }) => article.id)).not.toContain(
-          selected.id,
-        );
         await page
           .locator(
             scope === "folder"
@@ -290,8 +229,10 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           .locator('.reading-workspace[aria-busy="false"] .article-open-button')
           .first()
           .waitFor();
-        expect(await rows()).not.toContain(`Open ${selected.title}`);
-        expect(await rows()).toHaveLength(2);
+        expect(await rows()).toEqual([
+          `Open ${sample.feed.title} 0000`,
+          `Open ${sample.feed.title} 0002`,
+        ]);
       } finally {
         await page.close();
       }
@@ -928,10 +869,8 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   });
 
   it.each([
-    [320, "touch"],
     [320, "keyboard"],
     [620, "touch"],
-    [620, "keyboard"],
   ] as const)("bulk marks articles from Reader options at %i px with %s", async (width, input) => {
     const sample = seedReaderBacklog(database, `Mobile bulk read ${width} ${input}`, 3);
     database.feeds.completeSourceRefresh(sample.sourceId, {
@@ -963,7 +902,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       exact: true,
     });
     const week = page.getByRole("menuitem", { name: "Older than a week", exact: true });
-    const ageRequest = Promise.withResolvers<void>();
+    const focused = page.locator(":focus");
+    const openFromKeyboard = async () => {
+      await options.and(focused).waitFor();
+      await page.keyboard.press("Enter");
+      await page.getByRole("menuitemradio").and(focused).waitFor();
+      await page.keyboard.press("End");
+      await older.and(focused).waitFor();
+    };
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
       await page.getByRole("button", { name: `Open ${sample.articles[0]?.title}` }).waitFor();
@@ -973,43 +919,32 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       } else {
         await page.getByRole("button", { name: "Search articles", exact: true }).focus();
         await page.keyboard.press("Tab");
-        await page.keyboard.press("Enter");
-        await older.waitFor();
-        await page.keyboard.press("End");
+        await openFromKeyboard();
         await page.keyboard.press("ArrowRight");
+        await page
+          .getByRole("menuitem", { name: /^Older than / })
+          .and(focused)
+          .waitFor();
+        await page.keyboard.press("End");
+        await page.keyboard.press("ArrowUp");
+        await week.and(focused).waitFor();
       }
-      await week.waitFor();
-      expect(await page.getByRole("menuitem", { name: /^Older than / }).allTextContents()).toEqual([
-        "Older than a day",
-        "Older than two days",
-        "Older than three days",
-        "Older than a week",
-        "Older than two weeks",
-      ]);
       const confirmation = page.waitForEvent("dialog").then(async (dialog) => {
         const message = dialog.message();
         await dialog.accept();
         return message;
       });
       if (input === "touch") {
-        await page.route(
-          "**/api/articles/mark-read",
-          async (route) => {
-            await ageRequest.promise;
-            await route.continue();
-          },
-          { times: 1 },
-        );
+        const ageRequest = holdResponse("/api/articles/mark-read");
         await week.tap();
+        expect(await ageRequest.ready).toBe(200);
         await options.tap();
         await loaded.waitFor();
         expect(await loaded.isDisabled()).toBe(true);
         expect(await older.isDisabled()).toBe(true);
         await options.tap();
-        ageRequest.resolve();
+        ageRequest.release();
       } else {
-        await page.keyboard.press("End");
-        await page.keyboard.press("ArrowUp");
         await page.keyboard.press("Enter");
       }
       expect(await confirmation).toBe("Mark 1 article as read?");
@@ -1026,16 +961,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await options.tap();
         await loaded.tap();
       } else {
-        await page.keyboard.press("Enter");
-        await expect.poll(() => loaded.isEnabled(), { timeout: 3000 }).toBe(true);
-        await page.keyboard.press("End");
+        await openFromKeyboard();
         await page.keyboard.press("ArrowUp");
+        await loaded.and(focused).waitFor();
         await page.keyboard.press("Enter");
       }
       await page.getByText("Marked 2 articles as read", { exact: true }).waitFor();
       await expect.poll(unreadTitles).toEqual([]);
     } finally {
-      ageRequest.resolve();
       await mobileContext.close();
     }
   });

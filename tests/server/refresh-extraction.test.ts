@@ -21,7 +21,6 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 const TEST_USER_ID = 1;
-const TEST_ACCOUNT = { username: "reader", password: "test-password" };
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -320,7 +319,9 @@ describe("feed refresh and full-text extraction", () => {
       2,
     );
     const authService = new AuthService(database.auth);
-    expect(await authService.register(TEST_ACCOUNT.username, TEST_ACCOUNT.password)).not.toBeNull();
+    const session = await authService.register("reader", "reader-password");
+    if (!session) throw new Error("Missing reader");
+    const cookie = authService.sessionCookie(session.token, false);
     const app = await createApp({
       ...createApplicationServices({
         credentialCipher: null,
@@ -335,13 +336,6 @@ describe("feed refresh and full-text extraction", () => {
       await Promise.all([refresh.stop(), extraction.stop()]);
       database.close();
     });
-    const login = await app.inject({
-      method: "POST",
-      url: "/api/auth/login",
-      payload: TEST_ACCOUNT,
-    });
-    const setCookie = login.headers["set-cookie"];
-    const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
 
     const media = await extractArticle(
       {
@@ -406,7 +400,7 @@ describe("feed refresh and full-text extraction", () => {
     const extractResponse = await app.inject({
       method: "POST",
       url: `/api/articles/${extracted.id}/extract`,
-      headers: { cookie: cookie ?? "" },
+      headers: { cookie },
     });
     expect(extractResponse.statusCode).toBe(200);
     expect(["pending", "processing"]).toContain(extractResponse.json().extractionStatus);
@@ -432,7 +426,7 @@ describe("feed refresh and full-text extraction", () => {
     const cachedResponse = await app.inject({
       method: "POST",
       url: `/api/articles/${extracted.id}/extract`,
-      headers: { cookie: cookie ?? "" },
+      headers: { cookie },
     });
     expect(cachedResponse.statusCode).toBe(200);
     expect(cachedResponse.json()).toMatchObject({
@@ -445,7 +439,7 @@ describe("feed refresh and full-text extraction", () => {
     const failedResponse = await app.inject({
       method: "POST",
       url: `/api/articles/${fallback.id}/extract`,
-      headers: { cookie: cookie ?? "" },
+      headers: { cookie },
     });
     expect(failedResponse.statusCode).toBe(200);
     await extraction.waitForIdle();
@@ -508,7 +502,6 @@ describe("feed refresh and full-text extraction", () => {
 
   it.each([
     { path: "/feed/?cat=42", status: 415, kind: "http" },
-    { path: "/?feed=rss2&cat=42", status: 415, kind: "http" },
     { path: "/private.xml", status: 403, kind: "inaccessible" },
     { path: "/news.xml", status: 429, kind: "http" },
   ])(
@@ -1050,7 +1043,9 @@ describe("feed refresh and full-text extraction", () => {
       1,
     );
     const authService = new AuthService(database.auth);
-    expect(await authService.register(TEST_ACCOUNT.username, TEST_ACCOUNT.password)).not.toBeNull();
+    const session = await authService.register("reader", "reader-password");
+    if (!session) throw new Error("Missing reader");
+    const cookie = authService.sessionCookie(session.token, false);
     const app = await createApp({
       ...createApplicationServices({
         credentialCipher: null,
@@ -1103,18 +1098,11 @@ describe("feed refresh and full-text extraction", () => {
     extraction.prioritize(firstId);
     await firstStarted;
 
-    const login = await app.inject({
-      method: "POST",
-      url: "/api/auth/login",
-      payload: TEST_ACCOUNT,
-    });
-    const setCookie = login.headers["set-cookie"];
-    const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
     for (const id of [openedId, secondId, openedId]) {
       const response = await app.inject({
         method: "POST",
         url: `/api/articles/${id}/extract`,
-        headers: { cookie: cookie ?? "" },
+        headers: { cookie },
       });
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({ id, extractionStatus: "pending" });

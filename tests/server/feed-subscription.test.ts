@@ -13,6 +13,7 @@ import { createApplicationServices } from "../../src/server/runtime/application-
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { FeedInput } from "../../src/shared/api/inputs.js";
 import type { Feed } from "../../src/shared/types.js";
+import { registerReader } from "../helpers/app.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -198,14 +199,7 @@ describe("feed subscription workflow", () => {
       const application = new ApplicationApi(services);
       const app = await createApp({ ...services, authService: new AuthService(database.auth) });
       cleanups.push(() => app.close());
-      const registration = await app.inject({
-        method: "POST",
-        url: "/api/auth/register",
-        payload: { username: "subscriber", password: "reader-password" },
-      });
-      expect(registration.statusCode).toBe(201);
-      const setCookie = registration.headers["set-cookie"];
-      const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
+      const cookie = await registerReader(app, "subscriber");
       const createFeed = async (input: FeedInput): Promise<Feed> => {
         if (transport === "desktop") {
           return (await application.invoke({ operation: "createFeed", payload: input })) as Feed;

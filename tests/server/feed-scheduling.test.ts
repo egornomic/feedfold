@@ -44,19 +44,12 @@ describe("adaptive feed scheduling", () => {
     [4_320, 360],
     [10_079, 360],
     [10_080, 720],
-    [43_200, 720],
   ] as const)(
     "refreshes a feed posting every %i minutes at a %i-minute interval",
     (gap, interval) => {
       expect(pollIntervalForPosts([earlier(gap), completedAt], 30, completedAt)).toBe(interval);
     },
   );
-
-  it("keeps a monthly feed at 12 hours when its next monthly post arrives", () => {
-    const oldPosts = [earlier(86_400), earlier(43_200)];
-    expect(pollIntervalForPosts(oldPosts, 720, completedAt)).toBe(720);
-    expect(pollIntervalForPosts([...oldPosts, completedAt], 720, completedAt)).toBe(720);
-  });
 
   it("learns from the last ten posting gaps rather than all historical posts", () => {
     const dailyPosts = Array.from({ length: 11 }, (_, index) => earlier(index * 1_440));
@@ -83,17 +76,20 @@ describe("adaptive feed scheduling", () => {
   it("keeps the starting interval without history and slows an isolated old post", () => {
     expect(pollIntervalForPosts([], 30, completedAt)).toBe(30);
     expect(pollIntervalForPosts([completedAt], 180, completedAt)).toBe(180);
-    expect(pollIntervalForPosts([earlier(30 * 1_440)], 30, completedAt)).toBe(720);
+    const monthly = [earlier(43_200)];
+    expect(pollIntervalForPosts(monthly, 30, completedAt)).toBe(720);
+    expect(pollIntervalForPosts([...monthly, completedAt], 720, completedAt)).toBe(720);
   });
 
   it("starts a changed feed URL with a fresh schedule", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(completed);
     const database = new AppDatabase(":memory:");
     try {
       database.settings.updateSettings(1, { pollIntervalMinutes: 180 });
       const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/old.xml" });
-      database.connection
-        .prepare("UPDATE feed_sources SET poll_interval_minutes = 5 WHERE id = ?")
-        .run(database.feeds.sourceIdForFeed(feed.id));
+      refresh(database, feed.id, [article("one", earlier(5)), article("two", completedAt)]);
+      expect(database.feeds.getFeed(1, feed.id)?.pollIntervalMinutes).toBe(5);
       expect(
         database.feeds.updateFeed(1, feed.id, { feedUrl: "https://example.test/new.xml" }),
       ).toMatchObject({ pollIntervalMinutes: 180 });

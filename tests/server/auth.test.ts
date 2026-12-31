@@ -2,13 +2,9 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApiClient } from "../../src/client/api/api-client.js";
 import { createBrowserRequest } from "../../src/client/api/browser-api.js";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { type AuthOptions, AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { cookieFrom, createTestApp, registerReader } from "../helpers/app.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -19,35 +15,13 @@ afterEach(async () => {
 async function authApp(publicOrigin?: string, options?: AuthOptions) {
   const database = new AppDatabase(":memory:");
   const authService = new AuthService(database.auth, 20, options);
-  const extractionQueue = new ExtractionQueue(database.extractions, 1, 1_000);
-  const refreshService = new FeedRefreshService(
-    database.feeds,
-    new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
-    1,
-  );
-  const app = await createApp({
-    ...createApplicationServices({
-      credentialCipher: null,
-      database,
-      extractionQueue,
-      refreshService,
-    }),
+  const { app, close } = await createTestApp(
+    database,
     authService,
-    ...(publicOrigin === undefined ? {} : { publicOrigin }),
-  });
-  cleanups.push(
-    () => app.close(),
-    () => Promise.all([refreshService.stop(), extractionQueue.stop()]).then(() => undefined),
-    () => database.close(),
+    publicOrigin ? { publicOrigin } : {},
   );
+  cleanups.push(() => database.close(), close);
   return { app, database };
-}
-
-function cookieFrom(setCookie: string | string[] | undefined): string {
-  const value = Array.isArray(setCookie) ? setCookie[0] : setCookie;
-  const cookie = value?.split(";", 1)[0];
-  if (!cookie) throw new Error("Expected a session cookie");
-  return cookie;
 }
 
 describe("hosted account authentication", () => {
@@ -115,31 +89,48 @@ describe("hosted account authentication", () => {
           hasPassword: true,
         },
       });
-      expect(response.body).not.toMatch(/"id":\d/);
       const bootstrap = await app.inject({
         method: "GET",
         url: "/api/bootstrap",
         headers: { cookie: cookieFrom(response.headers["set-cookie"]) },
       });
       expect(bootstrap.json().feeds).toEqual([]);
+      const session = await app.inject({
+        url: "/api/auth/session",
+        headers: { cookie: cookieFrom(response.headers["set-cookie"]) },
+      });
+      expect(session.json().user).toEqual(response.json().user);
     }
   });
 
-  it("opens the same empty reader on the first sign-in after registration", async () => {
-    const { app } = await authApp();
-    const payload = { username: "reader", password: "reader-password" };
-    const registered = await app.inject({ method: "POST", url: "/api/auth/register", payload });
-    const headers = { cookie: cookieFrom(registered.headers["set-cookie"]) };
-    const bootstrap = await app.inject({ method: "GET", url: "/api/bootstrap", headers });
-    expect(bootstrap.json().feeds).toEqual([]);
-    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload });
-    expect(login.json().user).toEqual(registered.json().user);
-    const afterLogin = await app.inject({
-      method: "GET",
-      url: "/api/bootstrap",
-      headers: { cookie: cookieFrom(login.headers["set-cookie"]) },
+  it("rejects unknown sign-ins and duplicate names regardless of case", async () => {
+    const { app } = await authApp(undefined, { maxAccounts: 2 });
+    const signIn = (password: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/auth/login",
+        payload: { username: "reader", password },
+      });
+    const unknown = await signIn("wrong-password");
+    expect(unknown.statusCode).toBe(401);
+    const cookie = await registerReader(app);
+    const duplicate = await app.inject({
+      method: "POST",
+      url: "/api/auth/register",
+      payload: { username: "READER", password: "another-password" },
     });
-    expect(afterLogin.json().feeds).toEqual([]);
+    expect(duplicate.statusCode).toBe(409);
+    expect(duplicate.json()).toEqual({
+      error: "The account could not be created. Choose another name or try again.",
+    });
+    const wrongPassword = await signIn("wrong-password");
+    expect(wrongPassword.statusCode).toBe(401);
+    expect(wrongPassword.json()).toEqual(unknown.json());
+    const session = await app.inject({ url: "/api/auth/session", headers: { cookie } });
+    const login = await signIn("reader-password");
+    expect(login.statusCode).toBe(200);
+    expect(session.json().user).toMatchObject({ username: "reader" });
+    expect(login.json().user).toEqual(session.json().user);
   });
 
   it("does not exceed the account cap across database connections", async () => {

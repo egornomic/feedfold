@@ -21,6 +21,7 @@ import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import type { Rule } from "../../src/shared/types.js";
+import { cookieFrom } from "../helpers/app.js";
 import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
 import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
 
@@ -275,7 +276,9 @@ describe("YouTube subscription sync", () => {
         const response = await fetch("/api/youtube/connect", { method: "POST" });
         return response.json() as Promise<{ url: string }>;
       });
-      const state = new URL(authorization.url).searchParams.get("state");
+      const params = new URL(authorization.url).searchParams;
+      expect(params.get("redirect_uri")).toBe("http://localhost:45173/api/youtube/callback");
+      const state = params.get("state");
       await page.goto(`${external}/health`);
       const responsePromise = page.waitForResponse((response) =>
         response.url().includes("/api/youtube/callback"),
@@ -295,6 +298,7 @@ describe("YouTube subscription sync", () => {
       await app.close();
       await services.refreshService.stop();
       await services.extractionQueue.stop();
+      await services.webFeedService.close();
     }
   });
 
@@ -748,7 +752,7 @@ describe("YouTube HTTP account boundaries", () => {
       .run();
     const services = createApplicationServices({ database, credentialCipher: null });
     const app = await createApp({ ...services, authService: auth, youtubeService: service });
-    const cookie = auth.sessionCookie(session.token, false).split(";", 1)[0];
+    const cookie = cookieFrom(auth.sessionCookie(session.token, false));
     try {
       const response = await app.inject({
         method: "DELETE",
@@ -768,135 +772,101 @@ describe("YouTube HTTP account boundaries", () => {
     }
   });
 
-  it.each(["http://localhost:45173", "https://feedfold.com"])(
-    "protects account boundaries and handles OAuth returns for %s",
-    async (origin) => {
-      const { database, service } = setup(null, origin);
-      database.connection
-        .prepare("UPDATE youtube_connections SET next_sync_at = '2100-01-01'")
-        .run();
-      const auth = new AuthService(database.auth, 20, { maxAccounts: 2, registrationMode: "open" });
-      const firstSession = await auth.register("first-reader", "test-password-long");
-      const secondSession = await auth.register("second-reader", "test-password-long");
-      if (!firstSession || !secondSession) throw new Error("Registration failed");
-      database.connection.prepare("UPDATE sessions SET recent_auth_at = '2000-01-01'").run();
-      const services = createApplicationServices({ database, credentialCipher: null });
-      const app = await createApp({
-        ...services,
-        authService: auth,
-        youtubeService: service,
-        publicOrigin: origin,
-      });
-      const cookie = auth.sessionCookie(firstSession.token, false).split(";", 1)[0];
-      const otherCookie = auth.sessionCookie(secondSession.token, false).split(";", 1)[0];
-      try {
-        expect((await app.inject({ url: "/api/youtube" })).statusCode).toBe(401);
-        expect(
-          (
-            await app.inject({
-              method: "POST",
-              url: "/api/youtube/connect",
-              headers: { cookie, origin: "https://another-site.example" },
-            })
-          ).statusCode,
-        ).toBe(403);
-        expect(
-          (
-            await app.inject({
-              url: "/api/youtube",
-              headers: { cookie, "x-feedfold-account": secondSession.user.id },
-            })
-          ).statusCode,
-        ).toBe(401);
-        const response = await app.inject({
-          method: "POST",
-          url: "/api/youtube/connect",
-          headers: { cookie, origin },
-        });
-        expect(response.statusCode).toBe(200);
-        const authorization = new URL(response.json<{ url: string }>().url);
-        expect(authorization.searchParams.get("redirect_uri")).toBe(
-          `${origin}/api/youtube/callback`,
-        );
-        const state = authorization.searchParams.get("state");
-        const otherCallback = await app.inject({
-          url: `/api/youtube/callback?state=${state}&error=access_denied`,
-          headers: { cookie: otherCookie },
-        });
-        expect(otherCallback.headers.location).toBe("/settings/feeds?youtube=failed");
-        const cancelled = await app.inject({
-          url: `/api/youtube/callback?state=${state}&error=access_denied`,
-          headers: { cookie },
-        });
-        expect(cancelled.headers.location).toBe("/settings/feeds?youtube=cancelled");
-        expect(cancelled.headers["referrer-policy"]).toBe("no-referrer");
-        expect(cancelled.headers["cache-control"]).toBe("no-store");
-        const replayed = await app.inject({
-          url: `/api/youtube/callback?state=${state}&error=access_denied`,
-          headers: { cookie },
-        });
-        expect(replayed.headers.location).toBe("/settings/feeds?youtube=failed");
-
-        let pendingState: string | null = null;
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const allowed = await app.inject({
+  it("isolates OAuth returns and connection limits by account on the public site", async () => {
+    const origin = "https://feedfold.com";
+    const { database, service } = setup(null, origin);
+    database.connection.prepare("UPDATE youtube_connections SET next_sync_at = '2100-01-01'").run();
+    const auth = new AuthService(database.auth, 20, { maxAccounts: 2, registrationMode: "open" });
+    const firstSession = await auth.register("first-reader", "test-password-long");
+    const secondSession = await auth.register("second-reader", "test-password-long");
+    if (!firstSession || !secondSession) throw new Error("Registration failed");
+    database.connection.prepare("UPDATE sessions SET recent_auth_at = '2000-01-01'").run();
+    const services = createApplicationServices({ database, credentialCipher: null });
+    const app = await createApp({
+      ...services,
+      authService: auth,
+      youtubeService: service,
+      publicOrigin: origin,
+    });
+    const cookie = cookieFrom(auth.sessionCookie(firstSession.token, false));
+    const otherCookie = cookieFrom(auth.sessionCookie(secondSession.token, false));
+    try {
+      expect((await app.inject({ url: "/api/youtube" })).statusCode).toBe(401);
+      expect(
+        (
+          await app.inject({
             method: "POST",
             url: "/api/youtube/connect",
-            headers: { cookie, origin },
-          });
-          expect(allowed.statusCode).toBe(200);
-          pendingState = new URL(allowed.json<{ url: string }>().url).searchParams.get("state");
-        }
-        const newSession = await auth.login("first-reader", "test-password-long");
-        if (!newSession) throw new Error("Login failed");
-        const throttled = await app.inject({
-          method: "POST",
-          url: "/api/youtube/connect",
-          headers: {
-            cookie: auth.sessionCookie(newSession.token, false).split(";", 1)[0],
-            origin,
-          },
-        });
-        expect(throttled.statusCode).toBe(429);
-        expect(Number(throttled.headers["retry-after"])).toBeGreaterThan(0);
-        expect(Number(throttled.headers["retry-after"])).toBeLessThanOrEqual(600);
-        const otherConnect = await app.inject({
-          method: "POST",
-          url: "/api/youtube/connect",
-          headers: { cookie: otherCookie, origin },
-        });
-        expect(otherConnect.statusCode).toBe(200);
-        const pendingCallback = await app.inject({
-          url: `/api/youtube/callback?state=${pendingState}&error=access_denied`,
+            headers: { cookie, origin: "https://another-site.example" },
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await app.inject({
+            url: "/api/youtube",
+            headers: { cookie, "x-feedfold-account": secondSession.user.id },
+          })
+        ).statusCode,
+      ).toBe(401);
+      const connect = (cookie: string) =>
+        app.inject({ method: "POST", url: "/api/youtube/connect", headers: { cookie, origin } });
+      const response = await connect(cookie);
+      expect(response.statusCode).toBe(200);
+      const authorization = new URL(response.json<{ url: string }>().url);
+      expect(authorization.searchParams.get("redirect_uri")).toBe(`${origin}/api/youtube/callback`);
+      const state = authorization.searchParams.get("state");
+      const cancel = (cookie: string, value: string | null) =>
+        app.inject({
+          url: `/api/youtube/callback?state=${value}&error=access_denied`,
           headers: { cookie },
         });
-        expect(pendingCallback.headers.location).toBe("/settings/feeds?youtube=cancelled");
-        database.connection.prepare("UPDATE auth_rate_limits SET reset_at = 0").run();
-        const afterCooldown = await app.inject({
-          method: "POST",
-          url: "/api/youtube/connect",
-          headers: { cookie, origin },
-        });
-        expect(afterCooldown.statusCode).toBe(200);
-        const missingChoice = await app.inject({
-          method: "DELETE",
-          url: "/api/youtube",
-          headers: { cookie: otherCookie, origin },
-        });
-        expect(missingChoice.statusCode).toBe(400);
-        const disconnected = await app.inject({
-          method: "DELETE",
-          url: "/api/youtube",
-          headers: { cookie: otherCookie, origin },
-          payload: { removeFeeds: true },
-        });
-        expect(disconnected.statusCode).toBe(204);
-      } finally {
-        await app.close();
-        await services.refreshService.stop();
-        await services.extractionQueue.stop();
-        await services.webFeedService.close();
+      const otherCallback = await cancel(otherCookie, state);
+      expect(otherCallback.headers.location).toBe("/settings/feeds?youtube=failed");
+      const cancelled = await cancel(cookie, state);
+      expect(cancelled.headers.location).toBe("/settings/feeds?youtube=cancelled");
+      expect(cancelled.headers["referrer-policy"]).toBe("no-referrer");
+      expect(cancelled.headers["cache-control"]).toBe("no-store");
+      const replayed = await cancel(cookie, state);
+      expect(replayed.headers.location).toBe("/settings/feeds?youtube=failed");
+
+      let pendingState: string | null = null;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const allowed = await connect(cookie);
+        expect(allowed.statusCode).toBe(200);
+        pendingState = new URL(allowed.json<{ url: string }>().url).searchParams.get("state");
       }
-    },
-  );
+      const newSession = await auth.login("first-reader", "test-password-long");
+      if (!newSession) throw new Error("Login failed");
+      const throttled = await connect(cookieFrom(auth.sessionCookie(newSession.token, false)));
+      expect(throttled.statusCode).toBe(429);
+      expect(Number(throttled.headers["retry-after"])).toBeGreaterThan(0);
+      expect(Number(throttled.headers["retry-after"])).toBeLessThanOrEqual(600);
+      const otherConnect = await connect(otherCookie);
+      expect(otherConnect.statusCode).toBe(200);
+      const pendingCallback = await cancel(cookie, pendingState);
+      expect(pendingCallback.headers.location).toBe("/settings/feeds?youtube=cancelled");
+      database.connection.prepare("UPDATE auth_rate_limits SET reset_at = 0").run();
+      const afterCooldown = await connect(cookie);
+      expect(afterCooldown.statusCode).toBe(200);
+      const missingChoice = await app.inject({
+        method: "DELETE",
+        url: "/api/youtube",
+        headers: { cookie: otherCookie, origin },
+      });
+      expect(missingChoice.statusCode).toBe(400);
+      const disconnected = await app.inject({
+        method: "DELETE",
+        url: "/api/youtube",
+        headers: { cookie: otherCookie, origin },
+        payload: { removeFeeds: true },
+      });
+      expect(disconnected.statusCode).toBe(204);
+    } finally {
+      await app.close();
+      await services.refreshService.stop();
+      await services.extractionQueue.stop();
+      await services.webFeedService.close();
+    }
+  });
 });

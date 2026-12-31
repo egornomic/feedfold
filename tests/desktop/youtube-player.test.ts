@@ -1,64 +1,36 @@
 import { describe, expect, it } from "vitest";
-import {
-  YOUTUBE_EMBED_REFERRER,
-  youtubeEmbedRequestHeaders,
-} from "../../src/desktop/youtube-player.js";
+import { youtubeEmbedRequestHeaders } from "../../src/desktop/youtube-player.js";
+
+const embed = {
+  url: "https://www.youtube.com/embed/video-id?autoplay=1",
+  resourceType: "subFrame",
+  webContentsId: 7,
+  requestHeaders: { Accept: "text/html" },
+};
 
 describe("desktop YouTube player requests", () => {
-  it("identifies Feedfold when a YouTube iframe has no HTTP referrer", () => {
-    const headers = { Accept: "text/html" };
+  it("identifies Feedfold when a player has no web referrer, without duplicating headers", () => {
+    const referrer = "https://github.com/egornomic/feedfold/";
+    expect(youtubeEmbedRequestHeaders(embed, 7)).toEqual({
+      Accept: "text/html",
+      Referer: referrer,
+    });
     expect(
-      youtubeEmbedRequestHeaders(
-        {
-          url: "https://www.youtube.com/embed/video-id",
-          resourceType: "subFrame",
-          webContentsId: 7,
-          requestHeaders: headers,
-        },
-        7,
-      ),
-    ).toEqual({ Accept: "text/html", Referer: YOUTUBE_EMBED_REFERRER });
+      youtubeEmbedRequestHeaders({ ...embed, requestHeaders: { referer: "feedfold://app/" } }, 7),
+    ).toEqual({ referer: referrer });
   });
 
-  it("replaces a custom-scheme referrer without duplicating its header casing", () => {
-    expect(
-      youtubeEmbedRequestHeaders(
-        {
-          url: "https://www.youtube.com/embed/video-id?autoplay=1",
-          resourceType: "subFrame",
-          webContentsId: 7,
-          requestHeaders: { referer: "feedfold://app/" },
-        },
-        7,
-      ),
-    ).toEqual({ referer: YOUTUBE_EMBED_REFERRER });
-  });
-
-  it("does not rewrite normal web referrers or unrelated requests", () => {
-    const webHeaders = { Referer: "https://reader.example/" };
-    expect(
-      youtubeEmbedRequestHeaders(
-        {
-          url: "https://www.youtube.com/embed/video-id",
-          resourceType: "subFrame",
-          webContentsId: 7,
-          requestHeaders: webHeaders,
-        },
-        7,
-      ),
-    ).toBe(webHeaders);
-
-    const unrelatedHeaders = {};
-    expect(
-      youtubeEmbedRequestHeaders(
-        {
-          url: "https://www.youtube.com/watch?v=video-id",
-          resourceType: "mainFrame",
-          webContentsId: 7,
-          requestHeaders: unrelatedHeaders,
-        },
-        7,
-      ),
-    ).toBe(unrelatedHeaders);
+  it("leaves existing web referrers and requests outside the reader's YouTube player alone", () => {
+    for (const request of [
+      { ...embed, requestHeaders: { Referer: "https://reader.example/" } },
+      { ...embed, webContentsId: 8 },
+      { ...embed, resourceType: "mainFrame" },
+      { ...embed, url: "https://www.youtube.com/watch?v=video-id" },
+      { ...embed, url: "https://other.example/embed/video-id" },
+      { ...embed, url: "http://www.youtube.com/embed/video-id" },
+    ]) {
+      const original = { ...request.requestHeaders };
+      expect(youtubeEmbedRequestHeaders(request, 7)).toEqual(original);
+    }
   });
 });

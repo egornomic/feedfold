@@ -138,72 +138,50 @@ native dev
     expect(cleanedAgain.querySelectorAll("figure.article-quote")).toHaveLength(1);
   });
 
-  it("applies one quotation-mark treatment to prose, callouts, and structured quotes", () => {
-    const html = cleanArticleHtml(
-      `<blockquote>
-         <p>Beginning July 20, Claude Fable 5 will be included in all Max and Team Premium plans, at 50% of limits.</p>
-         <p>Pro and Team Standard users will continue to have access to Fable via usage credits, and will receive a one-time $100 credit.</p>
-       </blockquote>
-       <blockquote><p><strong>Abstract:</strong> This quotation starts with a former callout keyword.</p></blockquote>
-       <blockquote><p>Under the new terms:</p><ul><li>Structured quotation item</li></ul></blockquote>
-       <blockquote><p>[!TIP] Run <code>native check</code> before building.</p></blockquote>
-       <blockquote><p>“This publisher already included an opening quote.”</p></blockquote>
-       <blockquote>&quot;We are honored to share this update.&quot;</blockquote>
-       <blockquote><p>„Ten wydawca również dodał znak otwierający.”</p></blockquote>
-       <blockquote><p>Final quotation.</p></blockquote>`,
-    );
-    const body = articleBody(html);
-    const quotes = body.querySelectorAll("blockquote");
-
-    expect(quotes).toHaveLength(8);
-    expect([...quotes].map((quote) => quote.className)).toEqual([
-      "article-prose-quote-marked",
-      "article-prose-quote-marked",
-      "article-prose-quote-marked",
-      "article-prose-quote-marked",
-      "",
-      "",
-      "",
-      "article-prose-quote-marked",
+  it("marks prose, callouts and structured quotations once without changing their content", () => {
+    const source = `<blockquote><p>First paragraph.</p><p>Second paragraph.</p></blockquote>
+      <blockquote><p><strong>Abstract:</strong> A finding.</p></blockquote>
+      <blockquote><p>Next steps:</p><ul><li>Review</li></ul></blockquote>
+      <blockquote><p>[!TIP] Run <code>native check</code>.</p></blockquote>`;
+    const html = cleanArticleHtml(source);
+    const quotes = [...articleBody(cleanArticleHtml(html)).querySelectorAll("blockquote")];
+    expect(quotes.map((quote) => quote.textContent)).toEqual([
+      "“First paragraph.Second paragraph.",
+      "“Abstract: A finding.",
+      "“Next steps:Review",
+      "“[!TIP] Run native check.",
     ]);
-    expect(body.querySelectorAll("blockquote > .article-quote-mark")).toHaveLength(5);
-    for (const marker of body.querySelectorAll("blockquote > .article-quote-mark")) {
-      expect(marker).toMatchObject({ ariaHidden: "true", textContent: "“" });
+    for (const quote of quotes) {
+      expect(quote.querySelector('[aria-hidden="true"]')?.textContent).toBe("“");
     }
-    expect(quotes[1]?.textContent).toContain("Abstract: This quotation");
-    expect(quotes[2]?.querySelector("ul li")?.textContent).toBe("Structured quotation item");
-    expect(quotes[4]?.textContent).toContain("“This publisher already included");
-    expect(quotes[6]?.textContent).toContain("„Ten wydawca również dodał");
-
-    expect(cleanArticleHtml(html)).toBe(html);
+    expect(quotes[2]?.querySelector("ul li")?.textContent).toBe("Review");
+    expect(quotes[3]?.querySelector("code")?.textContent).toBe("native check");
   });
 
-  it.each(["「余白が大事だ。」", "‘A quiet hour.’", "”En läsare.”"])(
-    "keeps the publisher’s quotation marks around %s",
-    (quote) => {
-      const body = articleBody(cleanArticleHtml(`<blockquote><p>${quote}</p></blockquote>`));
-      expect(body.querySelector("blockquote")?.textContent).toBe(quote);
-    },
-  );
+  it("leaves publisher quotation marks intact across languages", () => {
+    const quotes = [
+      "“A finding.”",
+      "„Wynik.”",
+      "「余白が大事だ。」",
+      "‘A quiet hour.’",
+      "”En läsare.”",
+    ];
+    const body = articleBody(
+      cleanArticleHtml(quotes.map((text) => `<blockquote><p>${text}</p></blockquote>`).join("")),
+    );
+    expect([...body.querySelectorAll("blockquote")].map((quote) => quote.textContent)).toEqual(
+      quotes,
+    );
+  });
 
-  it("applies the same quotation treatment to Telegram blockquotes", () => {
-    const source = `<blockquote>Средняя продолжительность жизни российского военного на поле боя сейчас — <b>от 20 до 30 минут.</b><br><br><b>20–30 минут.</b> Это потому что ИИ-дроны стали специализированными машинами.</blockquote>
-      <blockquote>&quot;Противники США, включая <b>как минимум Россию,</b> имеют возможности компрометировать инфраструктуру&quot;.</blockquote>
-      <blockquote><b>Note:</b> This remains a callout.</blockquote>`;
-    const telegramUrl = "https://t.me/ToBeOr_Official/21389";
-    const html = cleanArticleHtml(source, telegramUrl);
-    const body = articleBody(html);
+  it("keeps Telegram formatting and skips an opening mark on quoted text", () => {
+    const source = `<blockquote>Поездка занимает <b>20 минут.</b></blockquote>
+      <blockquote>&quot;Маршрут <b>открыт.</b>&quot;</blockquote>`;
+    const body = articleBody(cleanArticleHtml(source, "https://t.me/Example_Channel/42"));
     const quotes = body.querySelectorAll("blockquote");
-
-    expect([...quotes].map((quote) => quote.className)).toEqual([
-      "article-prose-quote-marked",
-      "",
-      "article-prose-quote-marked",
-    ]);
-    expect(body.querySelectorAll("blockquote > .article-quote-mark")).toHaveLength(2);
-    expect(quotes[0]?.querySelector("b")?.textContent).toBe("от 20 до 30 минут.");
-    expect(cleanArticleHtml(html, telegramUrl)).toBe(html);
-    expect(cleanArticleHtml(source, "https://example.test/article")).toBe(html);
+    expect(quotes[0]?.textContent).toBe("“Поездка занимает 20 минут.");
+    expect(quotes[0]?.querySelector("b")?.textContent).toBe("20 минут.");
+    expect(quotes[1]?.textContent).toBe('"Маршрут открыт."');
   });
 
   it("applies the same quotation treatment to Nitter quoted posts", () => {
@@ -223,7 +201,6 @@ native dev
     const html = cleanArticleHtml(source, nitterUrl);
     const quote = articleBody(html).querySelector("blockquote");
 
-    expect(quote?.className).toBe("article-prose-quote-marked");
     expect(quote?.querySelector(":scope > .article-quote-mark")).toMatchObject({
       ariaHidden: "true",
       textContent: "“",

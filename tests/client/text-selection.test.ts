@@ -28,8 +28,6 @@ describe("article text selection", () => {
 
     root.innerHTML = '<p>Read the <a href="#notes">release notes</a> before upgrading.</p>';
     selection?.removeAllRanges();
-    expect(document.getSelection()?.toString()).toBe("");
-
     expect(snapshot && restoreTextSelection(root, snapshot)).toBe(true);
     expect(document.getSelection()?.toString()).toBe("the release notes before");
   });

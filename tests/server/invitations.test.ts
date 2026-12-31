@@ -3,17 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { setInvitationOwner } from "../../src/server/features/auth/repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DEFAULT_SERVER_POLICY, registrationMode } from "../../src/server/service-policy.js";
 import type { InvitationOverview, RegistrationMode } from "../../src/shared/types.js";
-import { enableVirtualPasskeys } from "../helpers/passkeys.js";
+import { createTestApp } from "../helpers/app.js";
+import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -45,29 +41,12 @@ async function fixture() {
           registrationGlobal: { attempts, windowMs: 60_000 },
         },
       });
-      const extractionQueue = new ExtractionQueue(database.extractions, 1, 1_000);
-      const refreshService = new FeedRefreshService(
-        database.feeds,
-        new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
-        1,
-      );
-      const app = await createApp({
-        ...createApplicationServices({
-          credentialCipher: null,
-          database,
-          extractionQueue,
-          refreshService,
-        }),
-        authService: auth,
-      });
+      const { app, close } = await createTestApp(database, auth);
+      cleanups.push(close);
       const origin = (await app.listen({ host: "127.0.0.1", port: 0 })).replace(
         "127.0.0.1",
         "localhost",
       );
-      cleanups.push(async () => {
-        await app.close();
-        await Promise.all([extractionQueue.stop(), refreshService.stop()]);
-      });
       const request = async (method: string, route: string, body?: unknown, cookie?: string) => {
         const response = await fetch(`${origin}${route}`, {
           method,
@@ -115,19 +94,15 @@ describe("invitation registration through HTTP", () => {
       const page = await browser.newPage();
       await enableVirtualPasskeys(page);
       await page.goto(`${api.origin}/health`);
-      const completion = await page.evaluate(async (inviteCode) => {
-        const response = await fetch("/api/auth/register/passkey/options", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: "passkey-friend", inviteCode }),
-        });
-        const pending = await response.json();
-        if (!response.ok) throw new Error(JSON.stringify(pending));
-        const credential = (await navigator.credentials.create({
-          publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(pending.options),
-        })) as PublicKeyCredential;
-        return { registrationId: pending.registrationId, response: credential.toJSON() };
-      }, issued.body.code);
+      const pending = await api.request("POST", "/api/auth/register/passkey/options", {
+        username: "passkey-friend",
+        inviteCode: issued.body.code,
+      });
+      expect(pending.status).toBe(200);
+      const completion = {
+        registrationId: pending.body.registrationId,
+        response: await createPasskey(page, pending.body.options),
+      };
       let completionServer = api;
       if (change === "revoked")
         expect(

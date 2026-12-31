@@ -1,3 +1,4 @@
+import type { ServerResponse } from "node:http";
 import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -13,6 +14,7 @@ import {
   holdResponse,
   open,
   origin,
+  server,
 } from "./reader-browser-fixture.js";
 
 async function otherDevice(): Promise<BrowserContext> {
@@ -611,7 +613,7 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
-  it("loads the requested feed during sign-in checks and waits for confirmation to show it", async () => {
+  it("hides preloaded articles until sign-in and catches edits made during the check", async () => {
     const { feed } = seedReaderBacklog(database, "Returning reader", 3);
     const page = await openFeed(context, feed.id);
     const gate = Promise.withResolvers<void>();
@@ -620,51 +622,60 @@ describe("reader state across devices and tabs", () => {
         await gate.promise;
         await route.continue();
       });
-      const requests: string[] = [];
-      page.on("request", (request) => {
-        const path = new URL(request.url()).pathname;
-        if (["/api/bootstrap", "/api/articles", "/api/rules"].includes(path)) requests.push(path);
-      });
+      const bootstrap = page.waitForResponse("**/api/bootstrap");
       const articles = page.waitForResponse((response) =>
         response.url().includes("/api/articles?"),
       );
-      const connected = page.waitForResponse("**/api/refresh/events?*");
       await page.reload({ waitUntil: "domcontentloaded" });
       expect((await (await articles).json()).articles[0].feedId).toBe(feed.id);
+      await (await bootstrap).finished();
+      const renamed = await context.request.patch(`/api/feeds/${feed.id}`, {
+        data: { title: "Renamed during sign-in" },
+      });
+      expect(renamed.ok()).toBe(true);
       expect(await page.locator(".virtual-article-row").count()).toBe(0);
       gate.resolve();
-      await connected;
       await page.getByText("Returning reader 0000", { exact: true }).waitFor();
-      expect(requests.sort()).toEqual(["/api/articles", "/api/bootstrap", "/api/rules"]);
+      await page.getByRole("heading", { name: "Renamed during sign-in" }).first().waitFor();
     } finally {
       gate.resolve();
       await page.close();
     }
   });
 
-  it("catches up with changes made while the session check is pending", async () => {
-    const { feed } = seedReaderBacklog(database, "Initial name", 3);
-    const page = await openFeed(context, feed.id);
-    const gate = Promise.withResolvers<void>();
-    try {
-      await page.route("**/api/auth/session", async (route) => {
-        await gate.promise;
-        await route.continue();
-      });
-      const bootstrap = page.waitForResponse("**/api/bootstrap");
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await (await bootstrap).finished();
-      const renamed = await context.request.patch(`/api/feeds/${feed.id}`, {
-        data: { title: "Renamed during startup" },
-      });
-      expect(renamed.ok()).toBe(true);
-      gate.resolve();
-      await page.getByRole("heading", { name: "Renamed during startup" }).first().waitFor();
-    } finally {
-      gate.resolve();
-      await page.close();
-    }
-  });
+  it.each(["before subscribing", "while subscribed"])(
+    "catches a feed rename %s when startup data arrives late",
+    async (timing) => {
+      const { feed } = seedReaderBacklog(database, "Initial name", 3);
+      const page = await openFeed(context, feed.id);
+      const initial = holdResponse("/api/bootstrap");
+      const subscribe = Promise.withResolvers<void>();
+      try {
+        await page.route("**/api/refresh/events?*", async (route) => {
+          await subscribe.promise;
+          await route.continue();
+        });
+        const connected = page.waitForResponse("**/api/refresh/events?*");
+        await page.reload({ waitUntil: "domcontentloaded" });
+        expect(await initial.ready).toBe(200);
+        if (timing === "while subscribed") {
+          subscribe.resolve();
+          await connected;
+        }
+        const renamed = await context.request.patch(`/api/feeds/${feed.id}`, {
+          data: { title: "Renamed during startup" },
+        });
+        expect(renamed.ok()).toBe(true);
+        subscribe.resolve();
+        await connected;
+        initial.release();
+        await page.getByRole("heading", { name: "Renamed during startup" }).first().waitFor();
+      } finally {
+        subscribe.resolve();
+        await page.close();
+      }
+    },
+  );
 
   it("discards the previous account's feed when another account signs in between visits", async () => {
     const device = await otherDevice();
@@ -711,6 +722,9 @@ describe("reader state across devices and tabs", () => {
       ).toBe(200);
       await page
         .getByRole("button", { name: `Mark ${first.title} as unread`, exact: true })
+        .waitFor();
+      await page
+        .getByRole("button", { name: `Remove ${first.title} from Saved`, exact: true })
         .waitFor();
       await expect.poll(() => unreadCount(page).then(Number)).toBe(before - 1);
 
@@ -1101,6 +1115,26 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it("recovers a change missed between two live connections", async () => {
+    const { feed } = seedReaderBacklog(database, "Before disconnect", 2);
+    const stream = Promise.withResolvers<ServerResponse>();
+    server.app.server.on("request", (request, response) => {
+      if (request.url?.startsWith("/api/refresh/events?")) stream.resolve(response);
+    });
+    const page = await openFeed(context, feed.id);
+    try {
+      const offline = page.waitForResponse("**/api/bootstrap");
+      const reconnected = page.waitForResponse("**/api/refresh/events?*");
+      (await stream.promise).end();
+      await (await offline).finished();
+      database.feeds.updateFeed(1, feed.id, { title: "Changed offline" });
+      await reconnected;
+      await page.getByRole("heading", { name: "Changed offline" }).first().waitFor();
+    } finally {
+      await page.close();
+    }
+  }, 15_000);
+
   it("keeps receiving changes after the event stream is briefly unavailable", async () => {
     const sample = seedReaderBacklog(database, "Before the outage", 2);
     const device = await otherDevice();
@@ -1171,7 +1205,7 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
-  it("moves an existing Expanded account to Magazine and keeps its list filters", async () => {
+  it("moves an Expanded account to Magazine and keeps its filters and appearance", async () => {
     const device = await otherDevice();
     const page = await openFeed(device, backlog.feed.id);
     try {
@@ -1180,6 +1214,8 @@ describe("reader state across devices and tabs", () => {
         if (!key) throw new Error("Missing account preferences");
         const prefix = key.slice(0, -"show-unread-counts".length);
         localStorage.setItem(`${prefix}reading-mode`, "expanded");
+        localStorage.setItem(`${prefix}theme`, "light");
+        localStorage.setItem(`${prefix}color-palette-light`, "sand");
         localStorage.setItem(`${prefix}article-filter-expanded`, "unread");
         localStorage.setItem(`${prefix}article-filter-magazine`, "all");
         localStorage.setItem(`${prefix}article-filter-grouped`, "unread");
@@ -1201,6 +1237,7 @@ describe("reader state across devices and tabs", () => {
       await page.getByRole("button", { name: /Unread/, pressed: true }).waitFor();
       await page.reload();
       await page.getByRole("button", { name: "Grouped view", pressed: true }).waitFor();
+      expect(await page.locator("html").getAttribute("data-palette")).toBe("sand");
     } finally {
       await device.close();
     }

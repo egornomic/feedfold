@@ -17,3 +17,13 @@ export async function enableVirtualPasskeys(page: Page) {
   await addAuthenticator("internal");
   return addAuthenticator;
 }
+
+export function createPasskey(page: Page, options: PublicKeyCredentialCreationOptionsJSON) {
+  return page.evaluate(async (options) => {
+    const credential = await navigator.credentials.create({
+      publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+    });
+    if (!(credential instanceof PublicKeyCredential)) throw new Error("Passkey creation failed");
+    return credential.toJSON();
+  }, options);
+}

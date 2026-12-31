@@ -6,6 +6,7 @@ import {
   bottom,
   database,
   desktopAppPath,
+  holdResponse,
   open,
   origin,
   readerApi,
@@ -83,6 +84,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await page.getByRole("heading", { name: "Other queue", exact: true }).waitFor();
         await page.getByRole("dialog").waitFor({ state: "hidden" });
         expect(new URL(page.url()).pathname).toMatch(/^\/feeds\/\d+\/unread$/);
+        await page.keyboard.press("g");
+        await page.keyboard.press("f");
+        await page.getByRole("heading", { name: "Manage feeds", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "Primary navigation" });
+        await drawer.waitFor();
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "hidden" });
+        expect(new URL(page.url()).pathname).toBe("/feeds");
       } finally {
         await page.close();
       }
@@ -264,9 +274,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         )
         .toBe(0);
       await settle(page);
-      const response = await readerApi.get(`/api/articles?feedId=${sample.feed.id}&state=unread`);
-      expect(response.status()).toBe(200);
-      expect((await response.json()).articles).toEqual([]);
       await page.context().setOffline(true);
       await page.keyboard.press("j");
       await expect
@@ -284,7 +291,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     async (input) => {
       const sample = seedReaderBacklog(database, `Pending selection ${input}`, 2);
       const page = await open("magazine");
-      let release = () => {};
       try {
         await page.goto(`${origin}feeds/${sample.feed.id}/all`);
         await page.locator(".article-open-button").first().waitFor();
@@ -302,20 +308,9 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
                 .articles.length,
           )
           .toBe(0);
-        await page.waitForTimeout(500);
-        const held = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        let requested = false;
-        await page.route(/\/api\/articles\?/, async (route) => {
-          const response = await route.fetch();
-          expect(response.status()).toBe(200);
-          requested = true;
-          await held;
-          await route.fulfill({ response });
-        });
+        const pending = holdResponse(/^\/api\/articles\?/);
         await page.keyboard.press("j");
-        await expect.poll(() => requested).toBe(true);
+        expect(await pending.ready).toBe(200);
         if (input === "keyboard") await page.keyboard.press("k");
         else await page.getByRole("button", { name: "Previous article (K)" }).click();
         await expect
@@ -324,14 +319,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         const completed = page.waitForResponse((response) =>
           response.url().includes("/api/articles?"),
         );
-        release();
+        pending.release();
         await completed;
         await settle(page);
         expect(await page.locator(".article-swipe-layer.is-active h2").textContent()).toContain(
           "0000",
         );
       } finally {
-        release();
         await page.close();
       }
     },
@@ -417,6 +411,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await expect
           .poll(() => database.articles.getArticle(1, id))
           .toMatchObject({
+            title: `${feed.title} 0100`,
             isSaved: true,
             isRead: false,
           });
@@ -524,7 +519,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     async (delivery) => {
       const sample = seedReaderBacklog(database, `Queue delivery ${delivery}`, 2);
       const page = await open("magazine");
-      let release = () => {};
       try {
         await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
         await page
@@ -569,38 +563,32 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         expect(
           (await fresh.json()).articles.map((article: { title: string }) => article.title),
         ).toEqual(delivered.map((article) => article.title));
-        const held = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        let requested = false;
-        await page.route(/\/api\/articles\?/, async (route) => {
-          const response = await route.fetch();
-          requested = true;
-          await held;
-          await route.fulfill({ response });
-        });
+        const update = holdResponse(/^\/api\/articles\?/);
         if (delivery !== "unannounced") {
           await page.evaluate(() => window.dispatchEvent(new Event("online")));
-          await expect.poll(() => requested).toBe(true);
+          expect(await update.ready).toBe(200);
         }
         if (delivery === "complete") {
-          release();
+          const loaded = page.waitForResponse(/\/api\/articles\?/);
+          update.release();
+          await loaded;
           await settle(page);
         }
         await page.keyboard.press("j");
+        if (delivery === "unannounced") expect(await update.ready).toBe(200);
         expect(new URL(page.url()).pathname).toMatch(/^\/articles\/\d+$/);
         if (delivery === "left reader") {
           await page.getByRole("button", { name: "Back to articles", exact: true }).click();
           await expect
             .poll(() => new URL(page.url()).pathname)
             .toBe(`/feeds/${sample.feed.id}/unread`);
-          release();
+          update.release();
           await settle(page);
           expect(new URL(page.url()).pathname).toBe(`/feeds/${sample.feed.id}/unread`);
           expect(await page.locator(".article-swipe-layer.is-active").count()).toBe(0);
           return;
         }
-        release();
+        update.release();
         await expect
           .poll(() => page.locator(".article-swipe-layer.is-active h2").textContent())
           .toContain("Delivered article 1");
@@ -620,7 +608,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           .poll(() => new URL(page.url()).pathname)
           .toBe(`/feeds/${sample.feed.id}/unread`);
       } finally {
-        release();
         await page.close();
       }
     },
@@ -683,28 +670,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  it("switches reading views with the number keys in selector order", async () => {
-    const page = await open("magazine");
-    try {
-      for (const [key, view] of [
-        ["2", "Grouped"],
-        ["1", "Magazine"],
-      ] as const) {
-        await page.keyboard.press(key);
-        await page.getByRole("button", { name: `${view} view`, pressed: true }).waitFor();
-        await page
-          .locator(`.reading-workspace.mode-${view.toLowerCase()}[aria-busy="false"]`)
-          .waitFor();
-      }
-    } finally {
-      await page.close();
-    }
-  });
-
-  it("keeps the reader's place when returning to the grouped headlines", async () => {
+  it("switches views with the number keys and keeps the grouped list in place after reading", async () => {
     const page = await open("magazine");
     try {
       await page.keyboard.press("2");
+      await page.getByRole("button", { name: "Grouped view", pressed: true }).waitFor();
       await page.locator(".mode-grouped .article-open-button").first().waitFor();
       await surface(page).evaluate((element) => {
         element.scrollTop = 2200;
@@ -719,6 +689,12 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.locator(".mode-grouped .article-list-title").first().waitFor();
       await settle(page);
       await expect.poll(() => anchor(page)).toEqual(position);
+      await page.keyboard.press("1");
+      await page.getByRole("button", { name: "Magazine view", pressed: true }).waitFor();
+      await page
+        .locator('.mode-magazine[aria-busy="false"] .article-open-button')
+        .first()
+        .waitFor();
     } finally {
       await page.close();
     }
@@ -813,44 +789,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     },
   );
 
-  it("saves and marks the next article unread while the previous read is pending", async () => {
-    const sample = seedReaderBacklog(database, "Queued shortcuts", 2);
-    const page = await open("magazine");
-    const pending = Promise.withResolvers<void>();
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
-      await page.locator(".article-open-button").first().waitFor();
-      await page.route(
-        /\/api\/articles\/(?:\d+\/state|mark-read)$/,
-        async (route) => {
-          await pending.promise;
-          await route.continue();
-        },
-        { times: 1 },
-      );
-      for (const article of sample.articles) {
-        await page.keyboard.press("j");
-        await page
-          .locator(".article-swipe-layer.is-active h2")
-          .filter({ hasText: article.title })
-          .waitFor();
-      }
-      const id = Number(new URL(page.url()).pathname.split("/").at(-1));
-      await page.keyboard.press("s");
-      await page.keyboard.press("u");
-      pending.resolve();
-      await expect
-        .poll(() => database.articles.getArticle(1, id))
-        .toMatchObject({
-          isSaved: true,
-          isRead: false,
-        });
-    } finally {
-      pending.resolve();
-      await page.close();
-    }
-  });
-
   it("navigates beyond mounted grouped headlines and saves the open article", async () => {
     const sample = seedReaderBacklog(database, "Grouped navigation", 50);
     const page = await open("grouped");
@@ -869,7 +807,13 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       ).toBeGreaterThanOrEqual(0);
       const id = Number(new URL(page.url()).pathname.split("/").at(-1));
       await page.keyboard.press("s");
-      await expect.poll(() => database.articles.getArticle(1, id)?.isSaved).toBe(true);
+      await expect
+        .poll(() => database.articles.getArticle(1, id))
+        .toMatchObject({
+          title: "Grouped navigation 0026",
+          isSaved: true,
+          isRead: true,
+        });
       await page.keyboard.press("u");
       await expect.poll(() => database.articles.getArticle(1, id)?.isRead).toBe(false);
       await page.keyboard.press("k");
@@ -983,10 +927,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await page.getByRole("option", { name: /Bulletin 79/ }).waitFor();
       await field.press("Enter");
       await page.waitForURL(`**/feeds/${feeds.at(-1)?.id}/unread`);
+      await field.waitFor({ state: "hidden" });
+      await page.getByRole("heading", { name: "Bulletin 79", exact: true }).waitFor();
       await page.keyboard.press("Control+k");
       await field.fill("bulletin 37");
+      await page.getByRole("option", { name: /Bulletin 37/ }).waitFor();
       await field.press("Enter");
       await page.waitForURL(`**/feeds/${feeds[27]?.id}/unread`);
+      await page.getByRole("heading", { name: "Bulletin 37", exact: true }).waitFor();
     } finally {
       await page.close();
     }

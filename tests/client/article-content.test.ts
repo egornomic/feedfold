@@ -6,85 +6,48 @@ import {
   shouldShowArticleDescription,
 } from "../../src/client/features/reader/article/article-content.js";
 import type { Article } from "../../src/shared/types.js";
-
-function linkedArticle(): Article {
-  return {
-    id: 1,
-    feedId: 1,
-    feedTitle: "Linked feed",
-    feedSourceKind: "published",
-    folderId: null,
-    title: "Commentary about an external post",
-    url: "https://external.example/post",
-    author: "Feed author",
-    publishedAt: null,
-    discoveredAt: "2026-07-17T00:00:00.000Z",
-    summary: "Feed summary",
-    imageUrl: null,
-    media: null,
-    feedContentHtml: "<p>Complete commentary supplied by the feed.</p>",
-    contentHtml: "<p>Text extracted from the external post.</p>",
-    contentSource: "article",
-    contentRevision: 1,
-    extractionStatus: "complete",
-    extractionError: null,
-    aiSummary: null,
-    isRead: false,
-    isSaved: false,
-  };
-}
+import { readerArticle } from "../helpers/reader-backlog.js";
 
 describe("article content source selection", () => {
-  it("switches between the feed article and cached publisher content", () => {
-    const article = linkedArticle();
+  const article = readerArticle({
+    summary: "Feed summary",
+    feedContentHtml: "<p>Commentary from the feed.</p>",
+  });
+  const downloaded: Article = {
+    ...article,
+    contentHtml: "<p>Publisher text.</p>",
+    contentSource: "article",
+    extractionStatus: "complete",
+  };
 
-    expect(articleContentView(article, false)).toBe("feed");
-    expect(articleContentView(article, true)).toBe("full");
-    expect(fullContentToggleAction(article, false)).toBe("show");
-    expect(fullContentToggleAction(article, true)).toBe("hide");
+  it("switches the translation source and the available action with the text on screen", () => {
+    expect(articleContentView(downloaded, false)).toBe("feed");
+    expect(articleTranslationSourceKind(downloaded, false)).toBe("feed");
+    expect(fullContentToggleAction(downloaded, false)).toBe("show");
+
+    expect(articleContentView(downloaded, true)).toBe("full");
+    expect(articleTranslationSourceKind(downloaded, true)).toBe("full");
+    expect(fullContentToggleAction(downloaded, true)).toBe("hide");
   });
 
-  it("keeps extraction progress and failure distinct from the feed fallback", () => {
-    const article = linkedArticle();
+  it("waits for a download in progress and offers a retry after failure", () => {
+    const loading = { ...article, extractionStatus: "processing" } as const;
+    expect(articleContentView(loading, true)).toBe("loading");
+    expect(fullContentToggleAction(loading, true)).toBe("wait");
+    expect(articleTranslationSourceKind(loading, true)).toBe("feed");
 
-    expect(
-      articleContentView({ ...article, contentHtml: null, extractionStatus: "processing" }, true),
-    ).toBe("loading");
-    expect(
-      articleContentView({ ...article, contentHtml: null, extractionStatus: "failed" }, true),
-    ).toBe("failed");
-    expect(
-      fullContentToggleAction(
-        { ...article, contentHtml: null, extractionStatus: "processing" },
-        true,
-      ),
-    ).toBe("wait");
-    expect(
-      fullContentToggleAction({ ...article, contentHtml: null, extractionStatus: "failed" }, true),
-    ).toBe("load");
+    const failed = { ...article, extractionStatus: "failed" } as const;
+    expect(articleContentView(failed, true)).toBe("failed");
+    expect(fullContentToggleAction(failed, true)).toBe("load");
   });
 
-  it("translates the article text currently shown in the reader", () => {
-    const article = linkedArticle();
-
-    expect(articleTranslationSourceKind(article, false)).toBe("feed");
-    expect(articleTranslationSourceKind(article, true)).toBe("full");
-    expect(
-      articleTranslationSourceKind(
-        { ...article, contentHtml: null, extractionStatus: "processing" },
-        true,
-      ),
-    ).toBe("feed");
-    expect(
-      articleTranslationSourceKind(
-        { ...article, contentHtml: null, feedContentHtml: null, extractionStatus: "feed" },
-        false,
-      ),
-    ).toBe("excerpt");
+  it("translates the excerpt when the feed provides only a summary", () => {
+    const excerpt = readerArticle({ summary: "Feed summary" });
+    expect(articleContentView(excerpt, false)).toBe("summary");
+    expect(articleTranslationSourceKind(excerpt, false)).toBe("excerpt");
   });
 
   it("hides only YouTube descriptions when the preference is off", () => {
-    const article = linkedArticle();
     const youtubeArticle: Article = {
       ...article,
       media: {
