@@ -258,7 +258,8 @@ describe("release recovery against the current API", () => {
         );
       const expected = place === "end" ? 0 : 640;
       await detectRelease(page);
-      await update.waitFor();
+      await update.or(page.locator(".article-open-button:visible").first()).waitFor();
+      expect(page.url()).toBe(article);
       await other.getByRole("button", { name: "Dismiss update" }).click();
       await noFurtherReloads(page, other);
       expect(await other.getByRole("button", { name: "Update", exact: true }).count()).toBe(0);
