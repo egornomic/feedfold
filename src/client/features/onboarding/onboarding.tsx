@@ -24,7 +24,11 @@ import type {
     SessionUser,
 } from "../../../shared/types.js";
 import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
-import { youtubeFeedChannelId } from "../../../shared/youtube.js";
+import {
+    hideShortsRule,
+    isShortsRule,
+    youtubeFeedChannelId,
+} from "../../../shared/youtube.js";
 import { api } from "../../api/api.js";
 import { errorMessage } from "../../api/api-contract.js";
 import { folderTree } from "../../library/folders.js";
@@ -39,26 +43,14 @@ import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { useYouTube } from "../youtube/use-youtube.js";
 import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
-import {
-    HIDE_SHORTS_RULE,
-    onboardingSource,
-    saveOnboardingSource,
-} from "./onboarding-state.js";
+import { onboardingSource, saveOnboardingSource } from "./onboarding-state.js";
 import "./onboarding.css";
-
-const isShortsRule = (rule: Rule) =>
-    rule.action === "hide" &&
-    rule.feedId === null &&
-    rule.folderId === null &&
-    rule.conditions.length === 1 &&
-    rule.conditions[0]?.field === "media" &&
-    rule.conditions[0].pattern === "youtube short";
 
 function useDefaultShortsRule(userId: string, rules: Rule[] | undefined) {
     const client = useQueryClient();
     const defaultRule = useMutation({
         mutationKey: ["onboarding-default-rule", userId],
-        mutationFn: () => api.createRule(HIDE_SHORTS_RULE),
+        mutationFn: () => api.createRule(hideShortsRule(null)),
         onSuccess: (rule) => {
             client.setQueryData(
                 readerKeys.rules,
@@ -69,7 +61,7 @@ function useDefaultShortsRule(userId: string, rules: Rule[] | undefined) {
     useEffect(() => {
         if (
             rules &&
-            !rules.some(isShortsRule) &&
+            !rules.some((rule) => isShortsRule(rule, null)) &&
             defaultRule.isIdle &&
             client.isMutating({
                 mutationKey: ["onboarding-default-rule", userId],

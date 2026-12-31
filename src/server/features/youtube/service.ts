@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
 import {
+    hideShortsRule,
+    isShortsRule,
+    UNAVAILABLE_YOUTUBE,
     type YouTubeStatus,
     youtubeChannelFeedUrl,
 } from "../../../shared/youtube.js";
@@ -8,29 +11,12 @@ import { ApplicationApiError } from "../../errors.js";
 import type { ReaderChanges } from "../../reader-changes.js";
 import type { YouTubeConfig } from "./config.js";
 import { digest, YouTubeTokenCipher } from "./crypto.js";
-import {
-    YOUTUBE_SCOPE,
-    type YouTubeChannel,
-    YouTubeGoogleClient,
-} from "./google.js";
+import { type YouTubeChannel, YouTubeGoogleClient } from "./google.js";
 
-const HOUR = 3_600_000;
-const timestamp = (offset = 0): string =>
-    new Date(Date.now() + offset).toISOString();
-
-interface Connection {
-    user_id: number;
-    channel_id: string;
-    channel_title: string;
-    refresh_token: string;
-    last_sync_at: string | null;
-    next_sync_at: string;
-    last_attempt_at: string | null;
-    error: string | null;
-}
+import { YouTubeRepository } from "./repository.js";
 
 export class YouTubeService {
-    private readonly cipher: YouTubeTokenCipher;
+    private readonly repository: YouTubeRepository;
     private readonly google: YouTubeGoogleClient;
     private readonly active = new Map<number, Promise<unknown>>();
     private timer: NodeJS.Timeout | undefined;
@@ -48,36 +34,23 @@ export class YouTubeService {
             | "feeds"
         >,
         private readonly readers: ReaderChanges,
-        private readonly config: YouTubeConfig,
+        config: YouTubeConfig,
     ) {
-        this.cipher = new YouTubeTokenCipher(config.encryptionKey);
-        this.google = new YouTubeGoogleClient(config, (task) =>
+        const { encryptionKey, ...google } = config;
+        this.repository = new YouTubeRepository(
+            database.connection,
+            new YouTubeTokenCipher(encryptionKey),
+        );
+        this.google = new YouTubeGoogleClient(google, (task) =>
             database.quotas.runOutbound(task),
         );
     }
 
-    private connection(userId: number): Connection | undefined {
-        return this.database.connection
-            .prepare("SELECT * FROM youtube_connections WHERE user_id = ?")
-            .get(userId) as Connection | undefined;
-    }
-
     status(userId: number): YouTubeStatus {
-        const connection = this.connection(userId);
-        const count = this.database.connection
-            .prepare(
-                "SELECT count(*) AS total FROM youtube_feeds WHERE user_id = ?",
-            )
-            .get(userId) as { total: number };
-        return {
-            available: true,
-            connected: !!connection,
-            channelTitle: connection?.channel_title ?? null,
-            lastSyncAt: connection?.last_sync_at ?? null,
-            nextSyncAt: connection?.next_sync_at ?? null,
-            feedCount: count.total,
-            error: connection?.error ?? null,
-        };
+        const status = this.repository.status(userId);
+        return status
+            ? { available: true, connected: true, ...status }
+            : { ...UNAVAILABLE_YOUTUBE, available: true };
     }
 
     authorize(
@@ -87,38 +60,14 @@ export class YouTubeService {
     ): string {
         const state = randomBytes(32).toString("base64url");
         const verifier = randomBytes(32).toString("base64url");
-        this.database.connection
-            .prepare(
-                "DELETE FROM youtube_oauth_states WHERE expires_at <= ? OR user_id = ?",
-            )
-            .run(timestamp(), userId);
-        this.database.connection
-            .prepare(
-                "INSERT INTO youtube_oauth_states (state_hash, user_id, " +
-                    "session_hash, verifier, expires_at, filter_shorts) " +
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-            )
-            .run(
-                digest(state),
-                userId,
-                digest(sessionToken),
-                this.cipher.encrypt(userId, verifier),
-                timestamp(10 * 60_000),
-                Number(filterShorts),
-            );
-        const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-        url.search = new URLSearchParams({
-            client_id: this.config.clientId,
-            redirect_uri: this.config.redirectUri,
-            response_type: "code",
-            scope: YOUTUBE_SCOPE,
-            access_type: "offline",
-            prompt: "consent",
+        this.repository.storeState(
+            userId,
+            sessionToken,
             state,
-            code_challenge: digest(verifier),
-            code_challenge_method: "S256",
-        }).toString();
-        return url.href;
+            verifier,
+            filterShorts,
+        );
+        return this.google.authorizationUrl(state, digest(verifier));
     }
 
     consumeConnectionAttempt(userId: number): number | null {
@@ -133,23 +82,14 @@ export class YouTubeService {
         sessionToken: string,
         state: string,
     ): { verifier: string; filterShorts: boolean } {
-        const row = this.database.connection
-            .prepare(`DELETE FROM youtube_oauth_states
-      WHERE state_hash = ? AND user_id = ? AND session_hash = ? AND expires_at > ?
-      RETURNING verifier, filter_shorts`)
-            .get(digest(state), userId, digest(sessionToken), timestamp()) as
-            | { verifier: string; filter_shorts: number }
-            | undefined;
+        const row = this.repository.consumeState(userId, sessionToken, state);
         if (!row) {
             throw new ApplicationApiError(
                 400,
                 "This YouTube connection request expired. Connect again from Settings.",
             );
         }
-        return {
-            verifier: this.cipher.decrypt(userId, row.verifier),
-            filterShorts: row.filter_shorts === 1,
-        };
+        return row;
     }
 
     private async exclusive<T>(
@@ -185,40 +125,18 @@ export class YouTubeService {
     ): Promise<void> {
         await this.exclusive(userId, async () => {
             const tokens = await this.google.exchange(code, verifier);
-            if (
-                !tokens.refresh_token ||
-                !tokens.scope?.split(" ").includes(YOUTUBE_SCOPE)
-            ) {
-                throw new ApplicationApiError(
-                    400,
-                    "Allow read-only YouTube access to connect your subscriptions.",
-                );
-            }
-            const channel = await this.google.channel(tokens.access_token);
-            const previous = this.connection(userId);
-            if (previous && previous.channel_id !== channel.id) {
-                throw new ApplicationApiError(
-                    409,
-                    "Disconnect the current YouTube channel before connecting a different one.",
-                );
-            }
-            this.database.connection
-                .prepare(`INSERT INTO youtube_connections
-        (user_id, channel_id, channel_title, refresh_token, next_sync_at) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET channel_title = excluded.channel_title,
-        refresh_token = excluded.refresh_token, next_sync_at = excluded.next_sync_at,
-        error = NULL`)
-                .run(
+            const channel = await this.google.channel(tokens.accessToken);
+            this.database.connection.transaction(() => {
+                this.repository.saveConnection(
                     userId,
-                    channel.id,
-                    channel.title,
-                    this.cipher.encrypt(userId, tokens.refresh_token),
-                    timestamp(),
+                    channel,
+                    tokens.refreshToken,
                 );
-            if (filterShorts) {
-                this.createShortsRule(userId);
-            }
-            await this.performSync(userId, tokens.access_token);
+                if (filterShorts) {
+                    this.createShortsRule(userId);
+                }
+            })();
+            await this.performSync(userId, tokens.accessToken);
         });
     }
 
@@ -234,125 +152,92 @@ export class YouTubeService {
             const folderId = this.youtubeFolderId(userId);
             const existing = this.database.rules
                 .listRules(userId)
-                .find(
-                    (rule) =>
-                        rule.folderId === folderId &&
-                        rule.action === "hide" &&
-                        rule.enabled &&
-                        rule.conditions.length === 1 &&
-                        rule.conditions[0]?.field === "media" &&
-                        rule.conditions[0]?.pattern === "short",
-                );
-            if (existing) {
-                return;
+                .some((rule) => rule.enabled && isShortsRule(rule, folderId));
+            if (!existing) {
+                this.database.rules.createRule(userId, {
+                    ...hideShortsRule(folderId),
+                    youtubeGenerated: true,
+                });
             }
-            this.database.rules.createRule(userId, {
-                name: "Hide YouTube Shorts",
-                shortsDefault: true,
-                youtubeGenerated: true,
-                folderId,
-                conditions: [{ field: "media", pattern: "short" }],
-                conditionOperator: "and",
-                action: "hide",
-            });
         })();
     }
 
     // Called only with the complete, validated subscription snapshot. All feed
     // changes commit together.
     reconcile(userId: number, channels: YouTubeChannel[]): void {
-        this.database.connection.transaction(() => {
-            if (!this.connection(userId)) {
-                throw new ApplicationApiError(409, "Connect YouTube first.");
-            }
-            const wanted = new Set(channels.map((channel) => channel.id));
-            const managed = this.database.connection
-                .prepare(
-                    "SELECT channel_id, feed_id FROM youtube_feeds WHERE user_id = ?",
-                )
-                .all(userId) as Array<{ channel_id: string; feed_id: number }>;
-            for (const item of managed) {
-                if (!wanted.has(item.channel_id)) {
-                    this.database.feeds.deleteFeed(userId, item.feed_id);
-                }
-            }
-            const existing = this.database.feeds.publishedFeedIds(userId);
-            // Keep the managed record if the reader already had several
-            // spellings of a channel. Each subscription has its own history.
-            for (const { channel_id, feed_id } of managed) {
-                if (wanted.has(channel_id)) {
-                    existing.set(youtubeChannelFeedUrl(channel_id), feed_id);
-                }
-            }
-            const missing = channels.filter(
-                (channel) => !existing.has(youtubeChannelFeedUrl(channel.id)),
-            );
-            const limit = this.database.feeds.exceededFeedLimit(
-                userId,
-                missing.length,
-            );
-            if (limit !== null) {
-                throw new ApplicationApiError(
-                    409,
-                    `Your YouTube subscriptions would exceed the ${limit}` +
-                        "-feed account limit. Remove some subscriptions " +
-                        "before the next automatic sync. Your feeds have not " +
-                        "changed.",
+        this.database.connection
+            .transaction(() => {
+                const pending = new Map(
+                    channels.map((channel) => [channel.id, channel]),
                 );
-            }
-            const folderId =
-                missing.length > 0 ? this.youtubeFolderId(userId) : null;
-            const track = this.database.connection.prepare(`
-                INSERT INTO youtube_feeds (user_id, channel_id, feed_id)
-                VALUES (?, ?, ?)
-                ON CONFLICT(user_id, channel_id)
-                DO UPDATE SET feed_id = excluded.feed_id
-            `);
-            for (const channel of channels) {
-                const url = youtubeChannelFeedUrl(channel.id);
-                const feedId =
-                    existing.get(url) ??
-                    this.database.feeds.createFeed(userId, {
-                        importedFrom: "youtube",
-                        feedUrl: url,
-                        title: channel.title,
-                        siteUrl: `https://www.youtube.com/channel/${channel.id}`,
-                        folderId,
-                    }).id;
-                track.run(userId, channel.id, feedId);
-            }
-            this.database.connection
-                .prepare(
-                    "UPDATE youtube_connections SET last_sync_at = ?, " +
-                        "next_sync_at = ?, error = NULL WHERE user_id = ?",
-                )
-                .run(timestamp(), timestamp(24 * HOUR), userId);
-        })();
+                const managed = this.repository.managedFeeds(userId);
+                for (const { channelId, feedId } of managed) {
+                    if (!pending.delete(channelId)) {
+                        this.database.feeds.deleteFeed(userId, feedId);
+                    }
+                }
+
+                const added = this.subscribe(userId, pending);
+                this.repository.finishSync(userId, added);
+            })
+            .immediate();
         this.readers.publish(userId);
+    }
+
+    private subscribe(userId: number, pending: Map<string, YouTubeChannel>) {
+        // Only new channels need matching. Never replace a managed feed
+        // with a different spelling of the same URL and lose its history.
+        const added = new Map<string, number>();
+        if (!pending.size) {
+            return added;
+        }
+        const existing = this.database.feeds.publishedFeedIds(userId);
+        const missing = [];
+        for (const channel of pending.values()) {
+            const feedUrl = youtubeChannelFeedUrl(channel.id);
+            const feedId = existing.get(feedUrl);
+            if (feedId === undefined) {
+                missing.push({ channel, feedUrl });
+            } else {
+                added.set(channel.id, feedId);
+            }
+        }
+        const limit = this.database.feeds.exceededFeedLimit(
+            userId,
+            missing.length,
+        );
+        if (limit !== null) {
+            throw new ApplicationApiError(
+                409,
+                `Your YouTube subscriptions would exceed the ${limit}` +
+                    "-feed account limit. Remove some subscriptions " +
+                    "before the next automatic sync. Your feeds have not " +
+                    "changed.",
+            );
+        }
+        const folderId =
+            missing.length > 0 ? this.youtubeFolderId(userId) : null;
+        for (const { channel, feedUrl } of missing) {
+            const feed = this.database.feeds.createFeed(userId, {
+                importedFrom: "youtube",
+                feedUrl,
+                title: channel.title,
+                siteUrl: `https://www.youtube.com/channel/${channel.id}`,
+                folderId,
+            });
+            added.set(channel.id, feed.id);
+        }
+        return added;
     }
 
     private async performSync(
         userId: number,
         accessToken?: string,
     ): Promise<void> {
-        const connection = this.connection(userId);
-        if (!connection) {
-            throw new ApplicationApiError(409, "Connect YouTube first.");
-        }
-        this.database.connection
-            .prepare(
-                "UPDATE youtube_connections SET last_attempt_at = ?, " +
-                    "next_sync_at = ? WHERE user_id = ?",
-            )
-            .run(timestamp(), timestamp(HOUR), userId);
         try {
+            const refreshToken = this.repository.startSync(userId);
             const token =
-                accessToken ??
-                (
-                    await this.google.refresh(
-                        this.cipher.decrypt(userId, connection.refresh_token),
-                    )
-                ).access_token;
+                accessToken ?? (await this.google.refresh(refreshToken));
             this.reconcile(userId, await this.google.subscriptions(token));
         } catch (error) {
             const message =
@@ -360,11 +245,7 @@ export class YouTubeService {
                     ? error.message
                     : "YouTube sync could not finish. Your feeds have not " +
                       "changed. Try again later.";
-            this.database.connection
-                .prepare(
-                    "UPDATE youtube_connections SET error = ? WHERE user_id = ?",
-                )
-                .run(message, userId);
+            this.repository.syncFailed(userId, message);
             throw new ApplicationApiError(
                 error instanceof ApplicationApiError ? error.status : 502,
                 message,
@@ -375,40 +256,21 @@ export class YouTubeService {
     private removeConnection(userId: number, removeFeeds: boolean): void {
         this.database.connection.transaction(() => {
             if (removeFeeds) {
-                const feeds = this.database.connection
-                    .prepare(
-                        "SELECT feed_id FROM youtube_feeds WHERE user_id = ?",
-                    )
-                    .all(userId) as Array<{ feed_id: number }>;
-                for (const feed of feeds) {
-                    this.database.feeds.deleteFeed(userId, feed.feed_id);
+                for (const { feedId } of this.repository.managedFeeds(userId)) {
+                    this.database.feeds.deleteFeed(userId, feedId);
                 }
-                const rules = this.database.connection
-                    .prepare(
-                        "SELECT id FROM rules WHERE user_id = ? AND youtube_generated = 1",
-                    )
-                    .all(userId) as Array<{ id: number }>;
-                for (const rule of rules) {
-                    this.database.rules.deleteRule(userId, rule.id);
-                }
+                this.database.rules.deleteYouTubeRules(userId);
             }
-            this.database.connection
-                .prepare("DELETE FROM youtube_connections WHERE user_id = ?")
-                .run(userId);
-            this.database.connection
-                .prepare("DELETE FROM youtube_oauth_states WHERE user_id = ?")
-                .run(userId);
+            this.repository.removeConnection(userId);
         })();
         this.readers.publish(userId);
     }
 
     async disconnect(userId: number, removeFeeds: boolean): Promise<void> {
         await this.exclusive(userId, async () => {
-            const connection = this.connection(userId);
-            if (connection) {
-                await this.google.revoke(
-                    this.cipher.decrypt(userId, connection.refresh_token),
-                );
+            const token = this.repository.refreshToken(userId);
+            if (token) {
+                await this.google.revoke(token);
             }
             this.removeConnection(userId, removeFeeds);
         });
@@ -429,22 +291,12 @@ export class YouTubeService {
     }
 
     private async syncDue(): Promise<void> {
-        this.database.connection
-            .prepare("DELETE FROM youtube_oauth_states WHERE expires_at <= ?")
-            .run(timestamp());
-        const users = this.database.connection
-            .prepare(`SELECT connection.user_id FROM youtube_connections connection
-      JOIN users ON users.id = connection.user_id WHERE connection.next_sync_at <= ?
-      AND users.enabled = 1`)
-            .all(timestamp()) as Array<{ user_id: number }>;
-        for (const user of users) {
+        for (const userId of this.repository.dueAccounts()) {
             if (this.stopped) {
                 break;
             }
             try {
-                await this.exclusive(user.user_id, () =>
-                    this.performSync(user.user_id),
-                );
+                await this.exclusive(userId, () => this.performSync(userId));
             } catch {
                 /* Status contains the recovery message; retry on the next scheduled attempt. */
             }

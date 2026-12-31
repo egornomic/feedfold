@@ -1,17 +1,7 @@
 import { ApiError } from "../../client/api/api-contract.js";
 import { httpRequest as liveHttpRequest } from "../../client/api/http-request.js";
-import type { YouTubeStatus } from "../../shared/youtube.js";
+import { UNAVAILABLE_YOUTUBE } from "../../shared/youtube.js";
 import { selectedDataMode } from "./modes.js";
-
-const UNAVAILABLE_YOUTUBE: YouTubeStatus = {
-    available: false,
-    connected: false,
-    channelTitle: null,
-    lastSyncAt: null,
-    nextSyncAt: null,
-    feedCount: 0,
-    error: null,
-};
 
 export async function httpRequest<T>(
     path: string,

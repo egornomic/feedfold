@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { YouTubeStatus } from "../../../shared/youtube.js";
+import { UNAVAILABLE_YOUTUBE } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";
 import type { RequestSession } from "../../http/access.js";
 import { secureRequest, sessionCookie } from "../../http/session.js";
@@ -11,16 +11,6 @@ const callback = z.object({
     code: z.string().max(4096).optional(),
     error: z.string().max(200).optional(),
 });
-export const unavailableYouTube: YouTubeStatus = {
-    available: false,
-    connected: false,
-    channelTitle: null,
-    lastSyncAt: null,
-    nextSyncAt: null,
-    feedCount: 0,
-    error: null,
-};
-
 export async function youtubeRoutes(
     app: FastifyInstance,
     options: {
@@ -42,7 +32,7 @@ export async function youtubeRoutes(
         "/api/youtube",
         async (request) =>
             options.youtube?.status(options.session(request).user.id) ??
-            unavailableYouTube,
+            UNAVAILABLE_YOUTUBE,
     );
     app.post("/api/youtube/connect", async (request, reply) => {
         const youtube = service();

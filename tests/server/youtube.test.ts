@@ -7,7 +7,6 @@ import { join } from "node:path";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { HIDE_SHORTS_RULE } from "../../src/client/features/onboarding/onboarding-state.js";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -20,6 +19,7 @@ import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import type { Rule } from "../../src/shared/types.js";
+import { hideShortsRule } from "../../src/shared/youtube.js";
 import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
 import { cookieFrom } from "../helpers/session.js";
 import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
@@ -139,7 +139,7 @@ describe("individual YouTube channels", () => {
     const preview = (rule: Rule) =>
       database.rules.previewRule(1, { ...rule, ruleId: rule.id }).matches.map((item) => item.title);
     const folder = database.folders.createFolder(1, { name: "YouTube" });
-    const setupRule = database.rules.createRule(1, HIDE_SHORTS_RULE);
+    const setupRule = database.rules.createRule(1, hideShortsRule(null));
     const feed = database.feeds.createFeed(1, {
       feedUrl: url(first.id),
       folderId: folder.id,
@@ -156,7 +156,7 @@ describe("individual YouTube channels", () => {
     const defaults = database.rules.listRules(1);
     expect(defaults.map((rule) => rule.matchedCount)).toEqual([0, 0]);
     for (const rule of defaults) expect(preview(rule)).toHaveLength(rule.matchedCount);
-    const { shortsDefault, ...personal } = HIDE_SHORTS_RULE;
+    const { shortsDefault, ...personal } = hideShortsRule(null);
     const rule = database.rules.createRule(1, personal);
     expect(preview(rule)).toEqual(["one"]);
     expect(visible()).toHaveLength(0);
@@ -170,7 +170,7 @@ describe("individual YouTube channels", () => {
 describe("YouTube subscription sync", () => {
   it("uses the connection's Shorts choice without changing the default for OPML imports", () => {
     const { database, service } = setup();
-    database.rules.createRule(1, HIDE_SHORTS_RULE);
+    database.rules.createRule(1, hideShortsRule(null));
     service.reconcile(1, [first]);
     const [synced] = database.feeds.listFeeds(1);
     if (!synced) throw new Error("Missing synced feed");

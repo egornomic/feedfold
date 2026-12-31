@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ApplicationApiError } from "../../errors.js";
 import type { YouTubeConfig } from "./config.js";
 
-export const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
 const channelId = z.string().regex(/^UC[\w-]{22}$/);
 const tokenResponse = z.object({
     access_token: z.string().min(1),
@@ -31,7 +31,7 @@ export interface YouTubeChannel {
     title: string;
 }
 
-export class GoogleAccessExpired extends ApplicationApiError {
+class GoogleAccessExpired extends ApplicationApiError {
     constructor() {
         super(409, "Google access expired. Reconnect YouTube to resume sync.");
     }
@@ -39,11 +39,25 @@ export class GoogleAccessExpired extends ApplicationApiError {
 
 export class YouTubeGoogleClient {
     constructor(
-        private readonly config: YouTubeConfig,
-        private readonly runOutbound: <T>(
-            task: () => Promise<T>,
-        ) => Promise<T> = (task) => task(),
+        private readonly config: Omit<YouTubeConfig, "encryptionKey">,
+        private readonly runOutbound: <T>(task: () => Promise<T>) => Promise<T>,
     ) {}
+
+    authorizationUrl(state: string, challenge: string): string {
+        const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+        url.search = new URLSearchParams({
+            client_id: this.config.clientId,
+            redirect_uri: this.config.redirectUri,
+            response_type: "code",
+            scope: YOUTUBE_SCOPE,
+            access_type: "offline",
+            prompt: "consent",
+            state,
+            code_challenge: challenge,
+            code_challenge_method: "S256",
+        }).toString();
+        return url.href;
+    }
 
     private async request(url: string, init: RequestInit): Promise<Response> {
         return this.runOutbound(() =>
@@ -80,20 +94,34 @@ export class YouTubeGoogleClient {
         return tokenResponse.parse(await response.json());
     }
 
-    exchange(code: string, verifier: string) {
-        return this.token({
+    async exchange(code: string, verifier: string) {
+        const tokens = await this.token({
             grant_type: "authorization_code",
             code,
             code_verifier: verifier,
             redirect_uri: this.config.redirectUri,
         });
+        if (
+            !tokens.refresh_token ||
+            !tokens.scope?.split(" ").includes(YOUTUBE_SCOPE)
+        ) {
+            throw new ApplicationApiError(
+                400,
+                "Allow read-only YouTube access to connect your subscriptions.",
+            );
+        }
+        return {
+            accessToken: tokens.access_token,
+            refreshToken: tokens.refresh_token,
+        };
     }
 
-    refresh(refreshToken: string) {
-        return this.token({
+    async refresh(refreshToken: string): Promise<string> {
+        const tokens = await this.token({
             grant_type: "refresh_token",
             refresh_token: refreshToken,
         });
+        return tokens.access_token;
     }
 
     private async get(

@@ -286,6 +286,14 @@ export class RuleRepository {
         );
     }
 
+    deleteYouTubeRules(userId: number): void {
+        this.sqlite
+            .prepare(
+                "DELETE FROM rules WHERE user_id = ? AND youtube_generated = 1",
+            )
+            .run(userId);
+    }
+
     private assertRuleScope(
         userId: number,
         feedId: number | null | undefined,
