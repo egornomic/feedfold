@@ -16,7 +16,8 @@ import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram-feed.js";
-import { fetchXFeed, nitterBaseUrls, XFeedError } from "./x-feed.js";
+import { fetchXFeed, XFeedError } from "./x-feed.js";
+import { nitterBaseUrls } from "./x-links.js";
 
 export interface LoadedFeedSource {
     httpStatus: number | null;

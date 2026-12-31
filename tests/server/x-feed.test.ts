@@ -9,7 +9,7 @@ import { discoverFeed } from "../../src/server/feed-discovery.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { QuotaExceededError } from "../../src/server/quota.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import { fetchXFeed, nitterBaseUrls, xContentHtml } from "../../src/server/x-feed.js";
+import { fetchXFeed, xContentHtml } from "../../src/server/x-feed.js";
 import { XMediaService } from "../../src/server/x-media.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import { xFeedUrl, xVideoPostIds } from "../../src/shared/x.js";
@@ -35,6 +35,20 @@ async function serve(handler: RequestListener): Promise<string> {
       }),
   );
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+function readerWithRefresh() {
+  const database = new AppDatabase(":memory:");
+  const refresh = new FeedRefreshService(
+    database.feeds,
+    new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 500, undefined, fetch),
+    1,
+  );
+  cleanups.push(
+    () => database.close(),
+    () => refresh.stop(),
+  );
+  return { database, refresh };
 }
 
 function rss(origin: string, ids = [POST_ID]): string {
@@ -235,6 +249,10 @@ describe("X RSS instances", () => {
        <a href="${original}">@Ikebillion_</a>
        <a href="/i/broadcasts/2WXdApvVgOEQlK">nitter.xitter.cc/i/broadcasts/2WXdApv…</a>
        <a href="/i/article/2061907337154367865">Read the article</a>
+       <a href="https://xcopy.uk/naval/status/1002103360646823936#m">nitter.jaydenha.uk/naval/status/100…</a>
+       <a href="http://nitter.mizuki.st/search?f=tweets&amp;q=%23Minecraft">#Minecraft</a>
+       <a href="https://shitter.privacy2026.st/t.co/0FclKpOmKl">fortinet.com/resources/cybe…</a>
+       <a href="https://docs.example/nitter.net/help">Mirror guide</a>
        <a href="https://example.com">https://example.com</a>
        <a href="${original}">https://example.com/another-page</a>`,
       "https://nitter.xitter.cc",
@@ -253,6 +271,13 @@ describe("X RSS instances", () => {
         { href: canonical, text: "@Ikebillion_" },
         { href: "https://x.com/i/broadcasts/2WXdApvVgOEQlK", text: "x.com/i/broadcasts/2WXdApv…" },
         { href: "https://x.com/i/article/2061907337154367865", text: "Read the article" },
+        {
+          href: "https://x.com/naval/status/1002103360646823936#m",
+          text: "x.com/naval/status/100…",
+        },
+        { href: "https://x.com/search?q=%23Minecraft", text: "#Minecraft" },
+        { href: "https://t.co/0FclKpOmKl", text: "fortinet.com/resources/cybe…" },
+        { href: "https://docs.example/nitter.net/help", text: "Mirror guide" },
         { href: "https://example.com/", text: "https://example.com" },
         { href: canonical, text: "https://example.com/another-page" },
       ]);
@@ -294,17 +319,53 @@ describe("X RSS instances", () => {
     }
   });
 
-  it("uses the configured order and accepts new instance hosts without frontend configuration", () => {
-    const bases = nitterBaseUrls(
-      " https://first.example/ ,https://second.example,https://first.example ",
-    );
-    expect(bases).toEqual(["https://first.example", "https://second.example"]);
+  it("accepts new instance hosts and rejects invalid origins before loading feeds", () => {
+    const bases = ["https://first.example", "https://second.example"];
     expect(xFeedUrl("https://second.example/banteg/media?filter=videos", bases)).toBe(
       "https://x.com/banteg/media/rss?filter=videos",
     );
     expect(xFeedUrl("https://unrelated.example/banteg", bases)).toBeNull();
-    expect(() => nitterBaseUrls("https://first.example,not-a-url")).toThrow("NITTER_BASE_URLS");
-    expect(() => nitterBaseUrls("https://first.example/private/path")).toThrow("NITTER_BASE_URLS");
+    for (const invalid of [
+      "https://first.example,not-a-url",
+      "https://first.example/private/path",
+    ]) {
+      vi.stubEnv("NITTER_BASE_URLS", invalid);
+      expect(() => new DefaultFeedSourceLoader((task) => task())).toThrow("NITTER_BASE_URLS");
+    }
+  });
+
+  it("uses a working X profile for imported names, website links and OPML round trips", () => {
+    const db = new AppDatabase(":memory:");
+    const copy = new AppDatabase(":memory:");
+    cleanups.push(
+      () => db.close(),
+      () => copy.close(),
+    );
+    const imported = db.opml.import(
+      1,
+      `<opml version="2.0"><body>
+      <outline text="https://nitter.netbub.com/OpenAI/rss"
+        xmlUrl="https://nitter.meowing.monster/OpenAI/with_replies/rss"
+        htmlUrl="https://nitter.net/OpenAI"/>
+      </body></opml>`,
+    );
+    const profile = "https://x.com/OpenAI";
+    expect(imported.imported).toBe(1);
+    expect(db.feeds.getFeed(1, imported.feedIds[0] ?? 0)).toMatchObject({
+      title: profile,
+      siteUrl: profile,
+      xPosts: { includeReplies: false, includeRetweets: false },
+    });
+    const opml = db.opml.export(1);
+    const outline = JSDOM.fragment(opml).querySelector("outline");
+    for (const field of ["text", "title", "xmlUrl", "htmlUrl"]) {
+      expect(outline?.getAttribute(field)).toBe(profile);
+    }
+    expect(copy.opml.import(1, opml)).toMatchObject({ imported: 1, duplicates: 0 });
+    expect(copy.feeds.listOpmlFeeds(1)).toEqual([
+      { title: profile, siteUrl: profile, feedUrl: `${profile}/rss`, folderId: null },
+    ]);
+    expect(db.opml.import(1, opml)).toMatchObject({ imported: 0, duplicates: 1 });
   });
 
   it("discovers posts through the third instance after a rate limit and an HTML challenge", async () => {
@@ -324,7 +385,8 @@ describe("X RSS instances", () => {
       requests.push(`working:${request.url}`);
       response.writeHead(200, { "Content-Type": "application/rss+xml" }).end(rss(working));
     });
-    vi.stubEnv("NITTER_BASE_URLS", [limited, challenge, working].join(","));
+    // Whitespace, trailing slashes and duplicate hosts must not generate extra attempts.
+    vi.stubEnv("NITTER_BASE_URLS", ` ${limited}/ ,${challenge},${limited},${working} `);
 
     await expect(
       discoverFeed(`${limited}/banteg/media?filter=videos`, 500, fetch),
@@ -376,21 +438,7 @@ describe("X RSS instances", () => {
       response.writeHead(403).end("RSS feed is disabled"),
     );
     vi.stubEnv("NITTER_BASE_URLS", [notice, disabled].join(","));
-    const database = new AppDatabase(":memory:");
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        500,
-        undefined,
-        fetch,
-      ),
-      1,
-    );
-    cleanups.push(
-      () => database.close(),
-      () => refresh.stop(),
-    );
+    const { database, refresh } = readerWithRefresh();
     const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
     refresh.request([feed.id]);
     await refresh.waitForIdle();
@@ -400,9 +448,11 @@ describe("X RSS instances", () => {
       lastErrorKind: "access_blocked",
       totalCount: 0,
     });
-    expect(database.feeds.getFeed(1, feed.id)?.lastError).toContain(
-      "RSS contains a notice instead of X posts",
-    );
+    const error = database.feeds.getFeed(1, feed.id)?.lastError;
+    expect(error).toContain("RSS contains a notice instead of X posts");
+    expect(error).toContain("HTTP 403");
+    expect(error).not.toContain(new URL(notice).host);
+    expect(error).not.toContain(new URL(disabled).host);
   });
 
   it("keeps article identities and read/saved state through fallback and instance-list changes", async () => {
@@ -426,21 +476,7 @@ describe("X RSS instances", () => {
       response.end(rss(replacement, [POST_ID, "2095678312773554534", "2095678312773554535"]));
     });
     vi.stubEnv("NITTER_BASE_URLS", [primary, fallback].join(","));
-    const database = new AppDatabase(":memory:");
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        500,
-        undefined,
-        fetch,
-      ),
-      1,
-    );
-    cleanups.push(
-      () => database.close(),
-      () => refresh.stop(),
-    );
+    const { database, refresh } = readerWithRefresh();
     const feed = database.feeds.createFeed(1, { feedUrl: `${primary}/banteg/rss` });
     refresh.request([feed.id]);
     await refresh.waitForIdle();
@@ -482,7 +518,8 @@ describe("X RSS instances", () => {
       isSaved: true,
     });
     const exported = database.opml.export(1);
-    expect(exported).toContain(`${replacement}/banteg/rss`);
+    expect(exported).toContain('xmlUrl="https://x.com/banteg"');
+    expect(exported).toContain('htmlUrl="https://x.com/banteg"');
     expect(database.opml.import(1, exported)).toMatchObject({ imported: 0, duplicates: 1 });
   });
 
@@ -622,19 +659,25 @@ describe("X subscriptions and Balanced Unread", () => {
     expect(shared).toEqual(result);
   });
 
-  it("keeps the surviving timeline when one feed is unavailable", async () => {
-    let failed = "/banteg/rss";
-    const origin = await serve((req, res) => {
-      if (req.url === failed) res.writeHead(403).end();
-      else if (req.url?.endsWith("/rss"))
-        res.end(channel(item(1, 0), item(2, 20, "R to @banteg: ")));
-      else res.end("<title>Prove you are human</title>");
-    });
-    for (failed of ["/banteg/rss", "/banteg/with_replies/rss"]) {
-      const feed = await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]);
-      expect(feed.articles.map((post) => post.url)).toEqual([link(2), link(1)]);
-    }
-  });
+  it.each(["/banteg/rss", "/banteg/with_replies/rss"])(
+    "delivers the thread when %s is unavailable",
+    async (failed) => {
+      const origin = await serve((req, res) => {
+        if (req.url === failed) res.writeHead(403).end();
+        else if (req.url?.endsWith("/rss"))
+          res.end(channel(item(1, 0), item(2, 20, "R to @banteg: ")));
+        else res.end("<title>Prove you are human</title>");
+      });
+      vi.stubEnv("NITTER_BASE_URLS", origin);
+      const { database, refresh } = readerWithRefresh();
+      const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
+      refresh.request([feed.id]);
+      await refresh.waitForIdle();
+      expect(database.feeds.getFeed(1, feed.id)?.lastError).toBeNull();
+      const { articles } = database.articles.listArticlePage(1, { state: "all" });
+      expect(articles.map((post) => post.url)).toEqual([link(2), link(1)]);
+    },
+  );
 
   it("applies changed choices to future arrivals without replaying old replies or losing saved posts", async () => {
     const initial = item(1, 0);

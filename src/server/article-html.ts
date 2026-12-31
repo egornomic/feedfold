@@ -2,6 +2,7 @@ import { JSDOM } from "jsdom";
 import parseSrcset from "parse-srcset";
 import sanitizeHtml from "sanitize-html";
 import { markFootnotes } from "./article-footnotes.js";
+import { publicXLinks } from "./x-links.js";
 
 const TABLE_SCROLL_CLASS = "article-table-scroll";
 const QUOTE_FIGURE_CLASS = "article-quote";
@@ -191,7 +192,7 @@ export function removeGeneratedArticleQuoteMarkers(html: string): string {
 
 function absoluteUrl(value: string, baseUrl: string): string {
     try {
-        return new URL(value, baseUrl).toString();
+        return publicXLinks(new URL(value, baseUrl).toString());
     } catch {
         return value;
     }
@@ -299,7 +300,9 @@ export function cleanArticleHtml(html: string, baseUrl?: string): string {
         : undefined;
     const sanitized = sanitizeHtml(
         prepareArticleHtml(
-            removeGeneratedArticleQuoteMarkers(removeMarginToggles(html)),
+            removeGeneratedArticleQuoteMarkers(
+                removeMarginToggles(publicXLinks(html)),
+            ),
             baseUrl,
         ),
         {

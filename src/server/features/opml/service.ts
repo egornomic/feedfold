@@ -1,9 +1,9 @@
 import { generateOpml, type Opml, parseOpml } from "feedsmith";
 import { inputs } from "../../../shared/api/inputs.js";
 import type { ImportResult } from "../../../shared/types.js";
-import { xFeedUrl } from "../../../shared/x.js";
+import { xFeedUrl, xProfileUrl } from "../../../shared/x.js";
 import type { QuotaService } from "../../quota.js";
-import { nitterBaseUrls, nitterTimelineUrl } from "../../x-feed.js";
+import { nitterBaseUrls, publicXLinks } from "../../x-links.js";
 import type { FeedService } from "../feeds/service.js";
 import type { FolderService } from "../folders/service.js";
 
@@ -38,17 +38,29 @@ export class OpmlService {
             failed: [],
             feedIds: [],
         };
-        const existingUrls = new Set(
-            this.feeds.listOpmlFeeds(userId).map((feed) => feed.feedUrl),
-        );
-
-        const folders = this.folders.listOpmlFolders(userId);
         const instances = nitterBaseUrls();
+        const existingUrls = new Set(
+            this.feeds
+                .listOpmlFeeds(userId)
+                .map(({ feedUrl }) => xFeedUrl(feedUrl, instances) ?? feedUrl),
+        );
+        const folders = this.folders.listOpmlFolders(userId);
         const visit = (
             outlines: ParsedOutline[],
             parentId: number | null,
         ): void => {
             for (const outline of outlines) {
+                // Earlier exports can also use a URL for a feed or folder name.
+                for (const key of [
+                    "text",
+                    "title",
+                    "xmlUrl",
+                    "htmlUrl",
+                ] as const) {
+                    if (outline[key]) {
+                        outline[key] = publicXLinks(outline[key]);
+                    }
+                }
                 if (outline.xmlUrl) {
                     const title =
                         outline.title?.trim() ||
@@ -140,14 +152,17 @@ export class OpmlService {
         };
 
         for (const feed of feeds) {
+            const url = publicXLinks(feed.feedUrl);
+            const profile = xProfileUrl(url);
+            const siteUrl = feed.siteUrl ?? profile;
+            const title =
+                profile && feed.title === feed.feedUrl ? profile : feed.title;
             children(feed.folderId).push({
-                text: feed.title,
-                title: feed.title,
+                text: title,
+                title,
                 type: "rss",
-                xmlUrl: xFeedUrl(feed.feedUrl)
-                    ? nitterTimelineUrl(feed.feedUrl, nitterBaseUrls()[0])
-                    : feed.feedUrl,
-                ...(feed.siteUrl ? { htmlUrl: feed.siteUrl } : {}),
+                xmlUrl: profile ?? url,
+                ...(siteUrl ? { htmlUrl: siteUrl } : {}),
             });
         }
 

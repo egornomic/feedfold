@@ -3,7 +3,7 @@ import { xPostId } from "../shared/x.js";
 import { readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { fetchPublic } from "./public-network.js";
 import { QuotaExceededError, type QuotaService } from "./quota.js";
-import { nitterBaseUrls, xContentUrl } from "./x-feed.js";
+import { nitterBaseUrls, xContentUrl } from "./x-links.js";
 
 const CACHE_TTL_MS = 60_000;
 

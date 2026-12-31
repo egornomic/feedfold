@@ -1,6 +1,6 @@
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
 import { telegramChannelName } from "../../../shared/telegram.js";
-import { xFeedUrl } from "../../../shared/x.js";
+import { xFeedUrl, xProfileUrl } from "../../../shared/x.js";
 import { isYouTubeChannelFeed } from "../../../shared/youtube.js";
 
 const youtubeHosts = new Set([
@@ -43,7 +43,8 @@ export function feedSourceUrl(
 ): string {
     const value = input.trim();
     if (sourceType === "rss") {
-        return websiteUrl(value);
+        const url = websiteUrl(value);
+        return xProfileUrl(url) ?? url;
     }
 
     const link = sourceLink(value);
@@ -79,11 +80,11 @@ export function feedSourceUrl(
         throw new Error("Enter a public Telegram channel URL or @handle.");
     }
 
-    const feed = xFeedUrl(
+    const profile = xProfileUrl(
         link?.href ?? `https://x.com/${encodeURIComponent(handle)}`,
     );
-    if (feed && /^\/\w+\/rss$/.test(new URL(feed).pathname)) {
-        return feed.slice(0, -"/rss".length);
+    if (profile && /^\/\w+$/.test(new URL(profile).pathname)) {
+        return profile;
     }
     throw new Error("Enter an X profile URL or @handle.");
 }

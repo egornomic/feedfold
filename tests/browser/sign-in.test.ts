@@ -391,7 +391,13 @@ it("previews an X thread once and saves the chosen posts for this subscription",
   await button("Skip for now").click();
   await button("Add subscription or folder").click();
   await page.getByRole("menuitem", { name: "X profile" }).click();
-  await page.getByRole("textbox", { name: "X profile handle or URL" }).fill("@updates");
+  const address = page.getByRole("textbox", { name: "X profile handle or URL" });
+  await address.fill("https://nitter.netbub.com/updates/with_replies/rss");
+  await button("Preview profile").click();
+  await expectVisible(button("Edit address"));
+  await button("Edit address").click();
+  expect(await address.inputValue()).toBe(siteUrl);
+  await address.fill("@updates");
   await button("Preview profile").click();
   const replies = page.getByRole("switch", { name: "Include replies to other accounts" });
   const retweets = page.getByRole("switch", { name: "Include retweets without commentary" });

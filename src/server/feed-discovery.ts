@@ -15,7 +15,8 @@ import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram-feed.js";
-import { fetchXFeed, nitterBaseUrls, XFeedError } from "./x-feed.js";
+import { fetchXFeed, XFeedError } from "./x-feed.js";
+import { nitterBaseUrls, publicArticle, publicXLinks } from "./x-links.js";
 
 const FEED_ACCEPT =
     "application/atom+xml,application/rss+xml,application/" +
@@ -57,7 +58,8 @@ function previewEntries(articles: ParsedArticle[]) {
         if (!opening) {
             continue;
         }
-        const { title, url, author, summary, imageUrl, xPostKind } = opening;
+        const { title, url, author, summary, imageUrl, xPostKind } =
+            publicArticle(opening);
         samples.push({
             title,
             url,
@@ -76,8 +78,11 @@ function previewEntries(articles: ParsedArticle[]) {
 }
 
 function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
-    const { title, siteUrl, articles } = parsed;
-    if (!xFeedUrl(feedUrl)) {
+    const title = publicXLinks(parsed.title);
+    const siteUrl = publicXLinks(parsed.siteUrl);
+    const { articles } = parsed;
+    const xUrl = xFeedUrl(feedUrl, nitterBaseUrls());
+    if (!xUrl) {
         return { feedUrl, title, siteUrl, ...previewEntries(articles) };
     }
 
@@ -89,7 +94,7 @@ function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
             : "original",
     );
     return {
-        feedUrl,
+        feedUrl: xUrl,
         title,
         siteUrl,
         ...previewEntries(kinds.original ?? []),

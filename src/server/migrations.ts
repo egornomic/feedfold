@@ -31,7 +31,8 @@ import {
     incompleteSnapshot,
 } from "./migrations/account-library.js";
 import { removeTelegramFeedImages } from "./telegram-feed.js";
-import { xContentHtml, xContentUrl, xPostKind, xQuotedId } from "./x-feed.js";
+import { xContentHtml, xPostKind, xQuotedId } from "./x-feed.js";
+import { nitterBaseUrls, publicXLinks, xContentUrl } from "./x-links.js";
 
 interface Migration {
     sql: string | ((webFeedPollIntervalMinutes: number) => string);
@@ -2122,6 +2123,59 @@ const migrations: Migration[] = [
         sql: `ALTER TABLE feeds ADD COLUMN x_replies INTEGER NOT NULL DEFAULT 0;
               ALTER TABLE feeds ADD COLUMN x_retweets INTEGER NOT NULL DEFAULT 0;
               ALTER TABLE articles ADD COLUMN x_thread_id TEXT;`,
+    },
+    {
+        sql: "",
+        after(database) {
+            // A refresh won't repair older posts that have left the timeline.
+            // Change only the displayed addresses. Keep article IDs, reading
+            // history, saved translations and the publisher's entry IDs intact.
+            const instances = nitterBaseUrls();
+            database.function(
+                "x_subscription_url",
+                (url: string) => xFeedUrl(url, instances) ?? url,
+            );
+            database.function(
+                "public_x_links",
+                { deterministic: true },
+                (value: string | null) => publicXLinks(value),
+            );
+            database.exec(`
+                UPDATE OR IGNORE feed_sources SET feed_url = x_subscription_url(feed_url)
+                WHERE source_kind = 'published' AND feed_url IS NOT x_subscription_url(feed_url);
+                UPDATE feed_sources SET last_error = 'Could not load posts from X. Try again later.'
+                WHERE last_error LIKE 'Could not load X RSS from any configured instance.%';
+            `);
+            const fields = {
+                feed_sources: ["title", "site_url", "last_error"],
+                feeds: ["title", "site_url"],
+                folders: ["name"],
+                library_articles: ["saved_feed_title"],
+                articles: [
+                    "url",
+                    "title",
+                    "author",
+                    "summary",
+                    "image_url",
+                    "feed_content_html",
+                    "content_html",
+                    "extraction_error",
+                ],
+                article_ai_summaries: ["summary_text"],
+                article_ai_translations: ["translation_html"],
+            };
+            for (const [table, columns] of Object.entries(fields)) {
+                const updates = columns.map(
+                    (field) => `${field} = public_x_links(${field})`,
+                );
+                const changed = columns.map(
+                    (field) => `${field} IS NOT public_x_links(${field})`,
+                );
+                database.exec(
+                    `UPDATE ${table} SET ${updates.join(", ")} WHERE ${changed.join(" OR ")}`,
+                );
+            }
+        },
     },
 ];
 

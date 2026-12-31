@@ -1,4 +1,5 @@
 import type { ArticleState } from "./types.js";
+import { xProfileUrl } from "./x.js";
 
 export const ACCOUNT_PATHS = ["/login", "/join", "/onboarding"];
 
@@ -138,7 +139,10 @@ export function matchAppRoute(
         try {
             const sourceUrl = decodeURIComponent(segments.slice(2).join("/"));
             if (sourceUrl) {
-                return { kind: "add-feed", sourceUrl };
+                return {
+                    kind: "add-feed",
+                    sourceUrl: xProfileUrl(sourceUrl) ?? sourceUrl,
+                };
             }
         } catch {
             return null;

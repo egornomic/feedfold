@@ -5,6 +5,39 @@ const X_HOSTS = new Set([
     "twitter.com",
     "www.twitter.com",
 ]);
+// Recognize public and former mirrors in pasted links and saved articles.
+// Only the server's configured instances are used to fetch timelines.
+export const NITTER_HOSTS = new Set([
+    "nitter.net",
+    "nitter.xitter.cc",
+    "nitter.jaydenha.uk",
+    "nitter.meowing.monster",
+    "nitter.poast.org",
+    "nitter.privacydev.net",
+    "xcancel.com",
+    "rss.xcancel.com",
+    "shitter.privacy2026.st",
+    "nitter.netbub.com",
+    "nitter.catsarch.com",
+    "nitter.mizuki.st",
+    "nitter.r4fo.com",
+    "nitter.tiekoetter.is",
+    "xnologin.com",
+    "xcopy.uk",
+    "nitter.kareem.st",
+    "nohup.cz",
+    "nitter.click",
+    "shi.meowing.de",
+    "nitter.mie.foundation",
+    "nitter.miningtcup.me",
+    "nitter.femboy.delivery",
+    "nitter.space",
+    "lightbrd.com",
+    "bitter.st",
+    "twit.0r.cx",
+    "xxcancel.com",
+    "twiiit.com",
+]);
 const X_USERNAME = /^[a-zA-Z0-9_]{1,15}$/;
 const X_TIMELINE_TABS = new Set(["media", "search"]);
 const STATUS_ID = /^\d{1,30}$/;
@@ -39,6 +72,7 @@ export function xFeedUrl(
     }
     if (
         !X_HOSTS.has(url.host) &&
+        !NITTER_HOSTS.has(url.host) &&
         !instanceUrls.some((base) => new URL(base).host === url.host)
     ) {
         return null;
@@ -71,6 +105,12 @@ export function xFeedUrl(
     }
     url.hash = "";
     return url.toString();
+}
+
+// The /rss suffix identifies a subscription internally. X only serves
+// the corresponding profile or tab at its public address.
+export function xProfileUrl(value: string): string | null {
+    return xFeedUrl(value)?.replace(/\/rss(?=\?|$)/, "") ?? null;
 }
 
 export function xPostId(value: string | null | undefined): string | null {

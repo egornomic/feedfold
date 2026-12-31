@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { extractHttpLinks } from "../shared/article-links.js";
 import { INITIAL_ARTICLE_LIMIT } from "../shared/feed-preview.js";
 import type { FeedErrorKind } from "../shared/types.js";
-import { type XPostKind, xFeedUrl, xPostId } from "../shared/x.js";
+import { type XPostKind, xPostId, xProfileUrl } from "../shared/x.js";
 import { firstSafeImageUrl } from "./article-image.js";
 import { youtubeVideoId } from "./article-media.js";
 import { ApplicationApiError } from "./errors.js";
@@ -11,89 +11,17 @@ import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
 import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { feedSummary, parseAndNormalizeFeed } from "./feed-parser.js";
 import { QuotaExceededError } from "./quota.js";
+import {
+    nitterBaseUrls,
+    publicXLinks,
+    RSS_ONLY,
+    xContentUrl,
+} from "./x-links.js";
 import { fetchXThread, xPublishedAt } from "./x-thread.js";
 
-// These mirrors serve RSS but ask for human verification on status pages.
-const RSS_ONLY: [string, ...string[]] = [
-    "https://nitter.netbub.com",
-    "https://shitter.privacy2026.st",
-];
-const DEFAULT_NITTER_BASE_URLS: [string, ...string[]] = [
-    ...RSS_ONLY,
-    "https://xcopy.uk",
-];
-
-export function nitterBaseUrls(
-    value = process.env.NITTER_BASE_URLS,
-): [string, ...string[]] {
-    if (!value?.trim()) {
-        return [...DEFAULT_NITTER_BASE_URLS];
-    }
-    return [
-        ...new Set(
-            value.split(",").map((entry) => {
-                const message =
-                    "NITTER_BASE_URLS must contain comma-separated " +
-                    "HTTP(S) origins without paths or credentials.";
-                if (!URL.canParse(entry.trim())) {
-                    throw new Error(message);
-                }
-                const url = new URL(entry.trim());
-                if (
-                    !["http:", "https:"].includes(url.protocol) ||
-                    url.username ||
-                    url.password ||
-                    url.pathname !== "/" ||
-                    url.search ||
-                    url.hash
-                ) {
-                    throw new Error(message);
-                }
-                return url.origin;
-            }),
-        ),
-    ] as [string, ...string[]];
-}
-
-export function nitterTimelineUrl(feedUrl: string, baseUrl: string): string {
+function nitterTimelineUrl(feedUrl: string, baseUrl: string): string {
     const url = new URL(feedUrl);
     return new URL(`${url.pathname}${url.search}`, baseUrl).toString();
-}
-
-export function xContentUrl(
-    value: string | null,
-    instanceUrl: string,
-): string | null {
-    if (!value || !URL.canParse(value, instanceUrl)) {
-        return value;
-    }
-    const url = new URL(value, instanceUrl);
-    if (url.host !== new URL(instanceUrl).host) {
-        return url.toString();
-    }
-    if (url.pathname.startsWith("/pic/")) {
-        const path = decodeURIComponent(url.pathname.slice("/pic/".length));
-        if (
-            /^(?:media|card_img|profile_images|(?:amplify|ext_tw|tweet)_video_thumb)\//.test(
-                path,
-            )
-        ) {
-            return `https://pbs.twimg.com/${path}${url.search}`;
-        }
-        if (/^(?:video|pbs)\.twimg\.com\//.test(path)) {
-            return `https://${path}${url.search}`;
-        }
-        return url.toString();
-    }
-    const canonical = new URL(
-        `${url.pathname}${url.search}${url.hash}`,
-        "https://x.com",
-    );
-    return xPostId(canonical.href) ||
-        xFeedUrl(canonical.href) ||
-        /^\/i\/(?:article|broadcasts)\/[\w-]+$/.test(canonical.pathname)
-        ? canonical.toString()
-        : url.toString();
 }
 
 function mirroredVideo(href: string) {
@@ -186,21 +114,9 @@ export function xContentHtml(
                     video.original.host,
                 );
             }
-        } else if (
-            !element.childElementCount &&
-            href.startsWith("https://x.com/")
-        ) {
-            if (label.startsWith(`${host}/`)) {
-                element.textContent = label.replace(host, "x.com");
-            } else if (
-                URL.canParse(label) &&
-                xContentUrl(label, label) === href
-            ) {
-                element.textContent = href;
-            }
         }
     }
-    return body.innerHTML;
+    return publicXLinks(body.innerHTML, host);
 }
 
 function bareQuote(html: string | null) {
@@ -253,13 +169,15 @@ export class XFeedError extends Error {
     }
 }
 
+const NOTICE = "RSS contains a notice instead of X posts.";
+
 async function fetchTimeline(
     feedUrl: string,
     timeoutMs: number,
     fetcher: typeof fetchFeed,
     baseUrls: string[],
 ): Promise<ParsedFeed> {
-    const failures: string[] = [];
+    const failures = new Set<string>();
     let kind: FeedErrorKind = "network";
     let status: number | null = null;
     let deferred: FeedRequestDeferred | null = null;
@@ -297,17 +215,19 @@ async function fetchTimeline(
                     ? baseUrl
                     : response.url || baseUrl;
             const mirrors = youtubeMirrors(parsedFeed);
+            const host = new URL(instanceUrl).host;
             return {
                 ...parsedFeed,
-                siteUrl: xContentUrl(parsedFeed.siteUrl, instanceUrl),
+                title: publicXLinks(parsedFeed.title, host),
+                siteUrl:
+                    xContentUrl(parsedFeed.siteUrl, instanceUrl) ??
+                    xProfileUrl(feedUrl),
                 articles: parsedFeed.articles.map((article) => {
                     // Some mirrors omit the GUID, leaving an instance-specific link.
                     const url = xContentUrl(article.url, instanceUrl);
                     const externalId = xPostId(url);
                     if (!externalId) {
-                        throw new Error(
-                            "RSS contains a notice instead of X posts",
-                        );
+                        throw new Error(NOTICE);
                     }
                     const feedContentHtml = xContentHtml(
                         article.feedContentHtml,
@@ -332,7 +252,7 @@ async function fetchTimeline(
                         imageUrl: xContentUrl(article.imageUrl, instanceUrl),
                         summary: feedContentHtml
                             ? feedSummary(feedContentHtml)
-                            : article.summary,
+                            : publicXLinks(article.summary, host),
                         feedContentHtml,
                     };
                 }),
@@ -356,22 +276,24 @@ async function fetchTimeline(
             if (signal.aborted) {
                 kind = "timeout";
             }
-            failures.push(
-                `${new URL(baseUrl).host}: ${
-                    signal.aborted
-                        ? "timed out"
-                        : error instanceof Error
-                          ? error.message
-                          : String(error)
-                }`,
-            );
+            if (kind === "timeout") {
+                failures.add("Request timed out.");
+            } else if (status && status >= 400) {
+                failures.add(`HTTP ${status}.`);
+            } else if (error instanceof Error && error.message === NOTICE) {
+                failures.add(NOTICE);
+            } else if (kind === "parse" || kind === "unsupported_content") {
+                failures.add("The response did not contain a valid feed.");
+            }
         }
     }
     if (deferred) {
         throw deferred;
     }
     throw new XFeedError(
-        `Could not load X RSS from any configured instance. ${failures.join("; ")}`,
+        ["Could not load posts from X.", ...failures, "Try again later."].join(
+            " ",
+        ),
         kind,
         status,
     );

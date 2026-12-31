@@ -99,6 +99,13 @@ describe("application routes", () => {
     });
   });
 
+  it("opens a shared X subscription link at its public profile address", () => {
+    const old = encodeURIComponent("https://xcopy.uk/banteg/with_replies/rss");
+    const route = parseAppRoute(`/feeds/add/${old}`, "", BASE_PATH);
+    expect(route).toEqual({ kind: "add-feed", sourceUrl: "https://x.com/banteg" });
+    expect(decodeURIComponent(appRoutePath(route))).toBe("/feeds/add/https://x.com/banteg");
+  });
+
   it("accepts an unescaped feed URL across the remaining path", () => {
     expect(parseAppRoute("/feeds/add/https://example.com/news/feed.xml", "", BASE_PATH)).toEqual({
       kind: "add-feed",

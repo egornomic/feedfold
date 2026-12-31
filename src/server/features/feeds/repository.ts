@@ -10,9 +10,9 @@ import type {
     FeedPollIntervalMinutes,
     WebFeedConfig,
 } from "../../../shared/types.js";
-import { xFeedUrl } from "../../../shared/x.js";
+import { xFeedUrl, xProfileUrl } from "../../../shared/x.js";
 import { accountActivityCutoff } from "../../account-activity.js";
-import { nitterBaseUrls } from "../../x-feed.js";
+import { nitterBaseUrls, publicXLinks } from "../../x-links.js";
 import { articleCounts, type FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import {
@@ -113,20 +113,28 @@ export class FeedRepository {
          ORDER BY feeds.title COLLATE NOCASE`,
             )
             .all(...(feedId === undefined ? [userId] : [userId, feedId]));
-        return rows.map(({ xReplies, xRetweets, ...row }) => ({
-            ...row,
-            ...(row.sourceKind === "published" && xFeedUrl(row.feedUrl)
-                ? {
-                      xPosts: {
-                          includeReplies: toBoolean(xReplies),
-                          includeRetweets: toBoolean(xRetweets),
-                      },
-                  }
-                : {}),
-            paused: toBoolean(row.paused),
-            refreshing: toBoolean(row.refreshing),
-            ...(counts.get(row.id) ?? { unreadCount: 0, totalCount: 0 }),
-        }));
+        const instances = nitterBaseUrls();
+        return rows.map(({ xReplies, xRetweets, ...row }) => {
+            // Two old sources can refer to the same X account. Keep both
+            // histories even if only one can own the canonical source URL.
+            const xUrl =
+                row.sourceKind === "published" &&
+                xFeedUrl(row.feedUrl, instances);
+            return {
+                ...row,
+                feedUrl: xUrl || publicXLinks(row.feedUrl),
+                ...(xUrl && {
+                    siteUrl: row.siteUrl ?? xProfileUrl(xUrl),
+                    xPosts: {
+                        includeReplies: toBoolean(xReplies),
+                        includeRetweets: toBoolean(xRetweets),
+                    },
+                }),
+                paused: toBoolean(row.paused),
+                refreshing: toBoolean(row.refreshing),
+                ...(counts.get(row.id) ?? { unreadCount: 0, totalCount: 0 }),
+            };
+        });
     }
 
     getFeed(userId: number, id: number): Feed | null {
@@ -174,8 +182,8 @@ export class FeedRepository {
                 userId,
                 source.id,
                 input.folderId ?? null,
-                input.title?.trim() || source.title,
-                input.siteUrl ?? null,
+                publicXLinks(input.title?.trim() || source.title),
+                publicXLinks(input.siteUrl ?? null),
                 input.paused ? 1 : 0,
                 timestamp,
                 timestamp,
@@ -249,7 +257,7 @@ export class FeedRepository {
             )
             .run(
                 sourceId,
-                title,
+                publicXLinks(title),
                 input.folderId === undefined
                     ? existing.folderId
                     : input.folderId,
@@ -266,7 +274,7 @@ export class FeedRepository {
         if (input.siteUrl !== undefined || sourceChanged) {
             this.sqlite
                 .prepare("UPDATE feeds SET site_url = ? WHERE id = ?")
-                .run(input.siteUrl ?? null, id);
+                .run(publicXLinks(input.siteUrl ?? null), id);
         }
         if (sourceChanged) {
             this.resetSubscription(id);
