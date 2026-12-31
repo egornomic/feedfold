@@ -62,14 +62,16 @@ export function feedStatusLabel(feed: Feed, status: VisibleFeedStatus): string {
     return "Refresh failed";
 }
 
+export interface FeedFilters {
+    query: string;
+    type: FeedTypeFilter;
+    status: FeedStatusFilter;
+}
+
 export function filterFeeds(
     feeds: Feed[],
     folderLabel: (id: number | null) => string,
-    {
-        query,
-        type,
-        status,
-    }: { query: string; type: FeedTypeFilter; status: FeedStatusFilter },
+    { query, type, status }: FeedFilters,
 ): Feed[] {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     return feeds.filter((feed) => {

@@ -8,10 +8,11 @@ import {
     Settings,
     Trash2,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { FeedSourceKind } from "../../../shared/types";
 import type { ManagementRequest } from "../../session/interface";
 import { useInterfaceState } from "../../session/provider";
-import { MenuItem } from "../../ui/menu";
+import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter } from "../../ui/motion";
 
 function ActionItem({
@@ -115,5 +116,52 @@ export function FolderActionMenuItems({ folderId }: { folderId: number }) {
                 label="Delete folder"
             />
         </>
+    );
+}
+
+export function AnchoredPopover({
+    label,
+    triggerClassName,
+    triggerContent,
+    variant,
+    managementTarget,
+    children,
+}: {
+    label: string;
+    triggerClassName: string;
+    triggerContent: ReactNode;
+    variant: "actions" | "transfer";
+    managementTarget?: { kind: "feed" | "folder"; id: number };
+    children: ReactNode;
+}) {
+    return (
+        <Menu.Root modal={false}>
+            <Menu.Trigger
+                className={triggerClassName}
+                aria-label={label}
+                data-management-feed-id={
+                    managementTarget?.kind === "feed"
+                        ? managementTarget.id
+                        : undefined
+                }
+                data-management-folder-id={
+                    managementTarget?.kind === "folder"
+                        ? managementTarget.id
+                        : undefined
+                }
+            >
+                {triggerContent}
+            </Menu.Trigger>
+            <MenuPopup
+                className={
+                    "management-actions-popover dropdown-menu-surface" +
+                    `${variant === "actions" ? " context-action-menu" : " feed-transfer-popover"}`
+                }
+                aria-label={label}
+                keepMounted={variant === "transfer"}
+            >
+                {children}
+            </MenuPopup>
+        </Menu.Root>
     );
 }

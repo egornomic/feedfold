@@ -1,11 +1,7 @@
 import {
     AlertTriangle,
-    ChevronDown,
-    ChevronRight,
     CornerDownRight,
-    Ellipsis,
     ExternalLink,
-    Folder,
     Inbox,
     ListFilter,
     LogOut,
@@ -20,24 +16,15 @@ import {
     X,
 } from "lucide-react";
 import {
-    memo,
     startTransition,
     useCallback,
     useEffect,
     useLayoutEffect,
-    useMemo,
     useState,
 } from "react";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
 import type { ArticleState } from "../../../shared/article-query";
-import { folderPath } from "../../../shared/folder-tree";
-import type {
-    BootstrapData,
-    Feed,
-    Folder as FolderType,
-    SessionUser,
-} from "../../../shared/types";
-import { type FolderBranch, folderTree } from "../../library/folders";
+import type { BootstrapData, Feed, SessionUser } from "../../../shared/types";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
 import {
     useInterfaceState,
@@ -45,23 +32,19 @@ import {
 } from "../../session/provider";
 import { BrandIdentity } from "../../ui/brand";
 import { IconButton, Kbd } from "../../ui/controls";
-import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
-import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 import {
     FeedDragProvider,
-    type FeedDragState,
     useFeedDrag,
-    useFeedDraggable,
     useFeedDropTarget,
 } from "../feeds/feed-drag";
-import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
-import {
-    FeedActionMenuItems,
-    FolderActionMenuItems,
-} from "../feeds/feed-management";
-import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options";
+import { visibleFeedStatus } from "../feeds/feed-filters";
 import { useDrawerSwipe } from "./drawer-swipe";
 import { jumpShortcut } from "./jump";
+import {
+    SidebarContextMenu,
+    type SidebarContextMenuState,
+} from "./sidebar-menu";
+import { type ScopeButton, SidebarTree } from "./sidebar-tree";
 
 interface SidebarProps {
     compact: boolean;
@@ -75,11 +58,7 @@ interface SidebarProps {
     selectedFeedId: number | null;
     selectedFolderId: number | null;
     currentView: AppView;
-    scopeButton: (
-        feedId: number | null,
-        folderId: number | null,
-        state?: ArticleState,
-    ) => React.ButtonHTMLAttributes<HTMLButtonElement>;
+    scopeButton: ScopeButton;
     onAddFeed: () => void;
     onAddSubscription: (sourceType: AddFeedSourceType) => void;
     onNavigate: (view: AppView) => void;
@@ -87,23 +66,6 @@ interface SidebarProps {
     onRefresh: () => void;
     onLogout: () => Promise<void>;
 }
-
-type SidebarContextMenuState =
-    | { kind: "add"; trigger: HTMLButtonElement; left: number; top: number }
-    | {
-          kind: "feed";
-          feed: Feed;
-          trigger: HTMLButtonElement;
-          left: number;
-          top: number;
-      }
-    | {
-          kind: "folder";
-          folder: FolderType;
-          trigger: HTMLButtonElement;
-          left: number;
-          top: number;
-      };
 
 export function Sidebar(props: SidebarProps) {
     return (
@@ -154,52 +116,20 @@ function SidebarContent({
         startTransition(() => setTreeReady(true));
     }, []);
 
-    const tree = useMemo(
-        () => folderTree(bootstrap.folders, bootstrap.feeds),
-        [bootstrap.folders, bootstrap.feeds],
-    );
-    const feedDrag = useFeedDrag();
-    const { draggedFeed } = feedDrag;
+    const { draggedFeed } = useFeedDrag();
     const hasFeedErrors = bootstrap.feeds.some(
         (feed) => visibleFeedStatus(feed) === "needs_attention",
     );
     const refreshing = bootstrap.feeds.some((feed) => feed.refreshing);
-    const selectedFolderPathIds = useMemo(() => {
-        const folderId =
-            selectedFolderId ??
-            bootstrap.feeds.find((feed) => feed.id === selectedFeedId)
-                ?.folderId ??
-            null;
-        return new Set(
-            folderPath(folderId, bootstrap.folders).map((folder) => folder.id),
-        );
-    }, [bootstrap.folders, bootstrap.feeds, selectedFeedId, selectedFolderId]);
-
     const closeContextMenu = useCallback(() => {
         contextMenu?.trigger.focus();
         setContextMenu(null);
     }, [contextMenu]);
 
-    const openFeedMenu = useCallback(
-        (feed: Feed, trigger: HTMLButtonElement, left: number, top: number) => {
-            trigger.focus();
-            setContextMenu({ kind: "feed", feed, trigger, left, top });
-        },
-        [],
-    );
-
-    const openFolderMenu = useCallback(
-        (
-            folder: FolderType,
-            trigger: HTMLButtonElement,
-            left: number,
-            top: number,
-        ) => {
-            trigger.focus();
-            setContextMenu({ kind: "folder", folder, trigger, left, top });
-        },
-        [],
-    );
+    const openMenu = useCallback((menu: SidebarContextMenuState) => {
+        menu.trigger.focus();
+        setContextMenu(menu);
+    }, []);
 
     const drawerSwipe = useDrawerSwipe(drawerOpen, !draggedFeed, onClose);
     const { drawerRef } = drawerSwipe;
@@ -441,37 +371,14 @@ function SidebarContent({
                                 Add your first feed
                             </button>
                         ) : (
-                            <ul className="folder-tree">
-                                {tree.roots.map((branch) => (
-                                    <SidebarFolder
-                                        key={branch.folder.id}
-                                        branch={branch}
-                                        selectedFeedId={selectedFeedId}
-                                        selectedFolderId={selectedFolderId}
-                                        selectedFolderPathIds={
-                                            selectedFolderPathIds
-                                        }
-                                        currentView={currentView}
-                                        feedDrag={feedDrag}
-                                        scopeButton={scopeButton}
-                                        onOpenFeedMenu={openFeedMenu}
-                                        onOpenFolderMenu={openFolderMenu}
-                                    />
-                                ))}
-                                {tree.topLevel.feeds.map((feed) => (
-                                    <SidebarFeed
-                                        key={feed.id}
-                                        feed={feed}
-                                        selected={
-                                            currentView === "reader" &&
-                                            selectedFeedId === feed.id
-                                        }
-                                        feedDrag={feedDrag}
-                                        scopeButton={scopeButton}
-                                        onOpenMenu={openFeedMenu}
-                                    />
-                                ))}
-                            </ul>
+                            <SidebarTree
+                                bootstrap={bootstrap}
+                                currentView={currentView}
+                                selectedFeedId={selectedFeedId}
+                                selectedFolderId={selectedFolderId}
+                                scopeButton={scopeButton}
+                                onOpenMenu={openMenu}
+                            />
                         )}
                     </div>
                 </nav>
@@ -591,386 +498,3 @@ function SidebarContent({
         </>
     );
 }
-
-function SidebarContextMenu({
-    state,
-    onClose,
-    onAddSubscription,
-    onAddFolder,
-}: {
-    state: SidebarContextMenuState;
-    onAddSubscription: (sourceType: AddFeedSourceType) => void;
-    onAddFolder: (origin: AnimationOrigin) => void;
-    onClose: () => void;
-}) {
-    return (
-        <Menu.Root
-            defaultOpen
-            modal={false}
-            onOpenChange={(open) => {
-                if (!open) {
-                    onClose();
-                }
-            }}
-        >
-            <MenuPopup
-                id={state.kind === "add" ? "sidebar-add-menu" : undefined}
-                className="sidebar-context-menu context-action-menu"
-                aria-label={
-                    state.kind === "add"
-                        ? "Add subscription or folder"
-                        : `${state.kind === "feed" ? state.feed.title : state.folder.name} actions`
-                }
-                finalFocus={() => state.trigger}
-                onFocus={(event) => {
-                    if (event.target === event.currentTarget) {
-                        event.currentTarget
-                            .querySelector<HTMLButtonElement>(
-                                "button:not(:disabled)",
-                            )
-                            ?.focus();
-                    }
-                }}
-                onKeyDown={(event) => {
-                    if (event.key === "Tab") {
-                        event.preventDefault();
-                        onClose();
-                    }
-                }}
-                positioner={{
-                    anchor: {
-                        getBoundingClientRect: () =>
-                            new DOMRect(state.left, state.top, 0, 0),
-                    },
-                    align: "start",
-                    sideOffset: 0,
-                }}
-                onContextMenu={(event) => event.preventDefault()}
-            >
-                {state.kind === "add" ? (
-                    <>
-                        {ADD_FEED_SOURCE_OPTIONS.map(
-                            ({ value, label, icon: Icon }) => (
-                                <MenuItem
-                                    key={value}
-                                    onClick={() => onAddSubscription(value)}
-                                >
-                                    <Icon aria-hidden="true" size={16} />
-                                    {label}
-                                </MenuItem>
-                            ),
-                        )}
-                        <hr className="context-menu-separator" />
-                        <MenuItem
-                            onClick={(event) =>
-                                onAddFolder(triggerCenter(event.currentTarget))
-                            }
-                        >
-                            <Folder aria-hidden="true" size={16} />
-                            New folder
-                        </MenuItem>
-                    </>
-                ) : state.kind === "feed" ? (
-                    <FeedActionMenuItems
-                        feedId={state.feed.id}
-                        sourceKind={state.feed.sourceKind}
-                    />
-                ) : (
-                    <FolderActionMenuItems folderId={state.folder.id} />
-                )}
-            </MenuPopup>
-        </Menu.Root>
-    );
-}
-
-const SidebarFolder = memo(function SidebarFolder({
-    branch,
-    selectedFeedId,
-    selectedFolderId,
-    selectedFolderPathIds,
-    currentView,
-    feedDrag,
-    scopeButton,
-    onOpenFeedMenu,
-    onOpenFolderMenu,
-}: {
-    branch: FolderBranch;
-    selectedFeedId: number | null;
-    selectedFolderId: number | null;
-    selectedFolderPathIds: Set<number>;
-    currentView: AppView;
-    feedDrag: FeedDragState;
-    scopeButton: SidebarProps["scopeButton"];
-    onOpenFeedMenu: (
-        feed: Feed,
-        trigger: HTMLButtonElement,
-        left: number,
-        top: number,
-    ) => void;
-    onOpenFolderMenu: (
-        folder: FolderType,
-        trigger: HTMLButtonElement,
-        left: number,
-        top: number,
-    ) => void;
-}) {
-    const { folder, children: childFolders, feeds: childFeeds } = branch;
-    const revealsSelection = selectedFolderPathIds.has(folder.id);
-    const [expanded, setExpanded] = useState(revealsSelection);
-    const hasChildren = childFolders.length > 0 || childFeeds.length > 0;
-    const selectedScope =
-        selectedFeedId !== null
-            ? `feed:${selectedFeedId}`
-            : selectedFolderId !== null
-              ? `folder:${selectedFolderId}`
-              : null;
-    const {
-        ref: dropRef,
-        available: dropAvailable,
-        isDropTarget: dropActive,
-    } = useFeedDropTarget(folder.id, folder.name, () => setExpanded(true));
-
-    useEffect(() => {
-        if (revealsSelection && selectedScope) {
-            setExpanded(true);
-        }
-    }, [revealsSelection, selectedScope]);
-
-    return (
-        <li>
-            <div
-                className={
-                    "tree-row" +
-                    `${dropAvailable ? " is-feed-drop-available" : ""}` +
-                    `${dropActive ? " is-feed-drop-target" : ""}`
-                }
-            >
-                <button
-                    className="tree-toggle"
-                    type="button"
-                    aria-label={`${expanded ? "Collapse" : "Expand"} ${folder.name}`}
-                    aria-expanded={expanded}
-                    onClick={() => setExpanded((current) => !current)}
-                    disabled={!hasChildren}
-                >
-                    {expanded ? (
-                        <ChevronDown aria-hidden="true" size={14} />
-                    ) : (
-                        <ChevronRight aria-hidden="true" size={14} />
-                    )}
-                </button>
-                <button
-                    data-management-folder-id={folder.id}
-                    className="nav-item tree-nav-item"
-                    aria-current={
-                        currentView === "reader" &&
-                        selectedFolderId === folder.id &&
-                        selectedFeedId === null
-                            ? "page"
-                            : undefined
-                    }
-                    type="button"
-                    ref={dropRef}
-                    {...scopeButton(null, folder.id)}
-                    onContextMenu={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        onOpenFolderMenu(
-                            folder,
-                            event.currentTarget,
-                            event.clientX,
-                            event.clientY,
-                        );
-                    }}
-                    onKeyDown={(event) => {
-                        if (
-                            event.key !== "ContextMenu" &&
-                            !(event.shiftKey && event.key === "F10")
-                        ) {
-                            return;
-                        }
-                        event.preventDefault();
-                        const bounds =
-                            event.currentTarget.getBoundingClientRect();
-                        onOpenFolderMenu(
-                            folder,
-                            event.currentTarget,
-                            bounds.left + 24,
-                            bounds.bottom - 4,
-                        );
-                    }}
-                    aria-haspopup="menu"
-                >
-                    <Folder aria-hidden="true" size={15} />
-                    <span className="truncate" dir="auto" title={folder.name}>
-                        {folder.name}
-                    </span>
-                    {folder.unreadCount > 0 ? (
-                        <UnreadIndicator
-                            variant="navigation"
-                            count={folder.unreadCount}
-                        />
-                    ) : null}
-                </button>
-                <button
-                    className="folder-menu-button"
-                    type="button"
-                    aria-label={`Manage ${folder.name}`}
-                    title={`Manage ${folder.name}`}
-                    onClick={(event) => {
-                        const bounds =
-                            event.currentTarget.getBoundingClientRect();
-                        onOpenFolderMenu(
-                            folder,
-                            event.currentTarget,
-                            bounds.right,
-                            bounds.bottom,
-                        );
-                    }}
-                >
-                    <Ellipsis aria-hidden="true" size={15} />
-                </button>
-            </div>
-            {expanded && hasChildren ? (
-                <ul className="folder-tree nested-tree">
-                    {childFolders.map((child) => (
-                        <SidebarFolder
-                            key={child.folder.id}
-                            branch={child}
-                            selectedFeedId={selectedFeedId}
-                            selectedFolderId={selectedFolderId}
-                            selectedFolderPathIds={selectedFolderPathIds}
-                            currentView={currentView}
-                            feedDrag={feedDrag}
-                            scopeButton={scopeButton}
-                            onOpenFeedMenu={onOpenFeedMenu}
-                            onOpenFolderMenu={onOpenFolderMenu}
-                        />
-                    ))}
-                    {childFeeds.map((feed) => (
-                        <SidebarFeed
-                            key={feed.id}
-                            feed={feed}
-                            selected={
-                                currentView === "reader" &&
-                                selectedFeedId === feed.id
-                            }
-                            feedDrag={feedDrag}
-                            scopeButton={scopeButton}
-                            onOpenMenu={onOpenFeedMenu}
-                        />
-                    ))}
-                </ul>
-            ) : null}
-        </li>
-    );
-});
-
-const SidebarFeed = memo(function SidebarFeed({
-    feed,
-    selected,
-    feedDrag,
-    scopeButton,
-    onOpenMenu,
-}: {
-    feed: Feed;
-    selected: boolean;
-    feedDrag: FeedDragState;
-    scopeButton: SidebarProps["scopeButton"];
-    onOpenMenu: (
-        feed: Feed,
-        trigger: HTMLButtonElement,
-        left: number,
-        top: number,
-    ) => void;
-}) {
-    const status = visibleFeedStatus(feed);
-    const healthLabel = FEED_STATUS_LABELS[status];
-    const { ref: dragRef, isDragging: dragging } = useFeedDraggable(feed);
-    const moving = feedDrag.movingFeedId === feed.id;
-
-    return (
-        <li>
-            <div
-                className={
-                    `feed-tree-row${dragging ? " is-dragging" : ""}` +
-                    `${moving ? " is-moving" : ""}`
-                }
-            >
-                <button
-                    data-management-feed-id={feed.id}
-                    className="nav-item feed-nav-item"
-                    aria-current={selected ? "page" : undefined}
-                    aria-haspopup="menu"
-                    aria-busy={moving || undefined}
-                    ref={dragRef}
-                    type="button"
-                    {...scopeButton(feed.id, null)}
-                    onContextMenu={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        onOpenMenu(
-                            feed,
-                            event.currentTarget,
-                            event.clientX,
-                            event.clientY,
-                        );
-                    }}
-                    onKeyDown={(event) => {
-                        if (
-                            event.key !== "ContextMenu" &&
-                            !(event.shiftKey && event.key === "F10")
-                        ) {
-                            return;
-                        }
-                        event.preventDefault();
-                        const bounds =
-                            event.currentTarget.getBoundingClientRect();
-                        onOpenMenu(
-                            feed,
-                            event.currentTarget,
-                            bounds.left + 24,
-                            bounds.bottom - 4,
-                        );
-                    }}
-                >
-                    <span
-                        className={`status-dot ${status}`}
-                        role="img"
-                        aria-label={`Feed health: ${healthLabel}`}
-                        title={
-                            feed.lastError ?? feed.deliveryError ?? healthLabel
-                        }
-                    />
-                    <span className="truncate" dir="auto" title={feed.title}>
-                        {feed.title}
-                    </span>
-                    {feed.unreadCount > 0 ? (
-                        <UnreadIndicator
-                            variant="navigation"
-                            count={feed.unreadCount}
-                        />
-                    ) : null}
-                </button>
-                <button
-                    className="feed-menu-button"
-                    type="button"
-                    aria-label={`Manage ${feed.title}`}
-                    title={`Manage ${feed.title}`}
-                    onClick={(event) => {
-                        const bounds =
-                            event.currentTarget.getBoundingClientRect();
-                        onOpenMenu(
-                            feed,
-                            event.currentTarget,
-                            bounds.right,
-                            bounds.bottom,
-                        );
-                    }}
-                >
-                    <Ellipsis aria-hidden="true" size={15} />
-                </button>
-            </div>
-        </li>
-    );
-});
