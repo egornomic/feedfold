@@ -720,17 +720,28 @@ describe("live API, OPML, and filtering rules", () => {
     ).toBe(401);
   });
 
-  it("uses the folder title and feed URL when OPML omits text labels", () => {
+  it("uses the folder title and feed URL when OPML omits text labels", async () => {
     const database = new AppDatabase(":memory:");
     cleanups.push(() => database.close());
-    const result = database.opml.import(
-      1,
-      `<opml version="2.0"><body>
-        <outline title="News"><outline xmlUrl="https://example.test/feed"/></outline>
-      </body></opml>`,
-    );
-    expect(result.imported).toBe(1);
-    const { feeds, folders } = database.bootstrap.getBootstrap(1);
+    const auth = new AuthService(database.auth);
+    const { username, password } = TEST_ACCOUNTS[0];
+    const session = await auth.register(username, password);
+    assert(session);
+    const server = await createTestApp(database, auth);
+    cleanups.push(() => server.close());
+    const response = await server.app.inject({
+      method: "POST",
+      url: "/api/opml/import",
+      headers: { cookie: `feedfold_session=${session.token}` },
+      payload: {
+        opml: `<opml version="2.0"><body>
+          <outline title="News"><outline xmlUrl="https://example.test/feed"/></outline>
+        </body></opml>`,
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json<ImportResult>().imported).toBe(1);
+    const { feeds, folders } = database.bootstrap.getBootstrap(session.user.id);
     expect(folders).toMatchObject([{ name: "News" }]);
     expect(feeds).toMatchObject([{ title: "https://example.test/feed", folderId: folders[0]?.id }]);
   });
