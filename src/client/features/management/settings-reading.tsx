@@ -2,15 +2,14 @@ import type { ArticleOrdering, SortDirection } from "../../../shared/types";
 import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
 import { directionOptions, orderingOptions } from "../reader/ordering-options";
 import type { SettingsPreferencesProps } from "./settings";
-import { SettingsSection, useFocusAfterSave, useSettingDraft } from "./shared";
+import { SettingsSection, useSettingDraft } from "./shared";
 import { ShortcutReference } from "./shortcut-help";
 
 export function ReadingSettingsSection({
     settings,
-    saving,
+    savingLanguage,
     saveSettings,
-}: SettingsPreferencesProps) {
-    const focusAfterSave = useFocusAfterSave(saving);
+}: SettingsPreferencesProps & { savingLanguage: boolean }) {
     const [translationLanguage, setTranslationLanguage] = useSettingDraft(
         settings.translationLanguage,
     );
@@ -42,11 +41,7 @@ export function ReadingSettingsSection({
                     aria-label={accessibleName}
                     aria-describedby={`${key}-description`}
                     aria-checked={checked}
-                    disabled={saving}
-                    onClick={(event) => {
-                        focusAfterSave(event.currentTarget);
-                        void saveSettings({ [key]: !checked });
-                    }}
+                    onClick={() => saveSettings({ [key]: !checked })}
                 >
                     <span />
                 </button>
@@ -72,11 +67,10 @@ export function ReadingSettingsSection({
                     </label>
                     <DropdownSelect
                         id="feed-ordering"
-                        disabled={saving}
                         value={settings.ordering}
                         options={orderingOptions}
                         onChange={(value) =>
-                            void saveSettings({
+                            saveSettings({
                                 ordering: value as ArticleOrdering,
                             })
                         }
@@ -92,11 +86,10 @@ export function ReadingSettingsSection({
                     </label>
                     <DropdownSelect
                         id="article-direction"
-                        disabled={saving}
                         value={settings.sortDirection}
                         options={directionOptions}
                         onChange={(value) =>
-                            void saveSettings({
+                            saveSettings({
                                 sortDirection: value as SortDirection,
                             })
                         }
@@ -136,11 +129,11 @@ export function ReadingSettingsSection({
                         onSubmit={(event) => {
                             event.preventDefault();
                             const language = translationLanguage.trim();
-                            if (language) {
-                                focusAfterSave(
-                                    event.currentTarget.querySelector("input"),
-                                );
-                                void saveSettings({
+                            if (language && !savingLanguage) {
+                                event.currentTarget
+                                    .querySelector("input")
+                                    ?.focus();
+                                saveSettings({
                                     translationLanguage: language,
                                 });
                             }
@@ -162,14 +155,13 @@ export function ReadingSettingsSection({
                             ]}
                             maxLength={80}
                             required
-                            disabled={saving}
                             onChange={setTranslationLanguage}
                         />
                         <button
                             className="secondary-button"
                             type="submit"
                             disabled={
-                                saving ||
+                                savingLanguage ||
                                 !translationLanguage.trim() ||
                                 translationLanguage.trim() ===
                                     settings.translationLanguage

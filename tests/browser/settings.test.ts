@@ -4,7 +4,7 @@ import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ApiInput } from "../../src/shared/api/operations.js";
 import type { AppSettings, BootstrapData } from "../../src/shared/types.js";
 import { replacePrompts } from "../helpers/prompts.js";
-import { browser, context, database, origin } from "./reader-browser-fixture.js";
+import { browser, context, database, holdResponse, origin } from "./reader-browser-fixture.js";
 
 async function refreshSettings(page: Page, check: (data: BootstrapData) => boolean) {
   const refreshed = page.waitForEvent("requestfinished", async (request) => {
@@ -23,6 +23,40 @@ async function updateSettings(change: ApiInput<"updateSettings">) {
   expect(response.status()).toBe(200);
   return (await response.json()) as AppSettings;
 }
+
+it("keeps reading controls usable and saves the last choice while a previous change is pending", async () => {
+  const page = await context.newPage();
+  page.setDefaultTimeout(3000);
+  try {
+    await page.goto(`${origin}settings/reading`);
+    const grouping = page.getByRole("switch", { name: "Group related articles" });
+    const direction = page.getByRole("combobox", { name: /^Direction/ });
+    await expect.poll(() => grouping.isVisible()).toBe(true);
+    const first = holdResponse("/api/settings");
+    await grouping.press("Space");
+    expect(await first.ready).toBe(200);
+    expect(await direction.isEnabled()).toBe(true);
+    await expect.poll(() => grouping.isChecked()).toBe(false);
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await page.getByRole("option", { name: "Oldest first" }).click();
+    await expect.poll(() => direction.innerText()).toBe("Oldest first");
+    await grouping.press("Space");
+    await expect.poll(() => grouping.isChecked()).toBe(true);
+    first.release();
+    await expect
+      .poll(() => database.settings.getSettings(1))
+      .toMatchObject({
+        groupRelatedArticles: true,
+        sortDirection: "oldest",
+      });
+    await page.reload();
+    expect(await grouping.isChecked()).toBe(true);
+    expect(await direction.innerText()).toBe("Oldest first");
+  } finally {
+    await page.close();
+  }
+});
 
 it.each(["gemini", "openai"] as const)(
   "refreshes untouched AI fields when another tab saves a %s model",

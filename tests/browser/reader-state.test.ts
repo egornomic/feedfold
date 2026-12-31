@@ -543,11 +543,16 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       const group = page.getByRole("navigation", { name: "In this group" });
       await group.getByText("1 of 4 commits").waitFor();
       await expect.poll(unread).toBe(3);
+      const save = holdResponse("/api/settings");
       await setGrouping(page, false);
+      expect(await save.ready).toBe(200);
       const reload = holdResponse(/^\/api\/articles\?/);
       await page.goBack();
       await page.goBack();
       await page.getByRole("heading", { name: /Changes 0000/ }).waitFor();
+      expect(await group.count()).toBe(0);
+      await page.keyboard.press("Shift+j");
+      save.release();
       await reload.ready;
       expect(await group.count()).toBe(0);
       await page.keyboard.press("Shift+j");

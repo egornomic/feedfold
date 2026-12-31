@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle,
     Edit3,
@@ -25,7 +25,7 @@ import type {
     AppSettings,
 } from "../../../shared/types";
 import { ApiError, api, errorMessage } from "../../api/api";
-import { readerKeys } from "../../api/query";
+import { readerKeys, settingsMutation } from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { isDesktopApp } from "../../platform/desktop";
 import { Modal, useDialog } from "../../ui/dialog";
@@ -50,6 +50,10 @@ export function AiSettingsSection({
     runSensitive: SensitiveAction;
 }) {
     const { run: mutateRequest } = useRequestMutation();
+    const { mutateAsync: saveSettings } = useMutation({
+        ...settingsMutation,
+        onSuccess: onSettings,
+    });
     const client = useQueryClient();
     const activeFeature = aiSettings.features.articleSummary;
     const savedProvider = activeFeature?.provider ?? "gemini";
@@ -278,9 +282,7 @@ export function AiSettingsSection({
         setError(null);
         setPromptError(null);
         try {
-            onSettings(
-                await mutateRequest(() => api.updateSettings(promptChanges)),
-            );
+            await saveSettings(promptChanges);
             showToast("Default AI prompts saved");
             promptDialog.close();
         } catch (caught) {
@@ -309,11 +311,7 @@ export function AiSettingsSection({
 
     const changePrompt = async (change: CustomPromptChange) => {
         try {
-            onSettings(
-                await mutateRequest(() =>
-                    api.updateSettings({ customPromptChanges: [change] }),
-                ),
-            );
+            await saveSettings({ customPromptChanges: [change] });
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 409) {
                 await client.invalidateQueries({
