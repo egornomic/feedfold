@@ -2,9 +2,9 @@ import type { ServerResponse } from "node:http";
 import type { FastifyInstance } from "fastify";
 import { inputs } from "../../../shared/api/inputs.js";
 import type { ApplicationService } from "../../application-service.js";
-import type { UserId } from "../../http/routes.js";
+import type { RequestSession } from "../../http/access.js";
 import type { ReaderChanges } from "../../reader-changes.js";
-import { type AuthService, sessionToken } from "../auth/service.js";
+import type { AuthService } from "../auth/service.js";
 
 export async function refreshRoutes(
     app: FastifyInstance,
@@ -12,12 +12,12 @@ export async function refreshRoutes(
         application,
         readers,
         authService,
-        userId,
+        session,
     }: {
         application: ApplicationService;
         readers: ReaderChanges;
         authService: AuthService;
-        userId: UserId;
+        session: RequestSession;
     },
 ): Promise<void> {
     const closeEventStreams = new Set<() => void>();
@@ -29,8 +29,10 @@ export async function refreshRoutes(
     });
 
     app.get("/api/refresh/events", (request, reply) => {
-        const accountId = userId(request);
-        const token = sessionToken(request.headers.cookie);
+        const {
+            user: { id: accountId },
+            token,
+        } = session(request);
         const { reader } = request.query as { reader?: string };
         const stream = reply.raw;
         reply.hijack();
@@ -97,7 +99,7 @@ export async function refreshRoutes(
 
     app.post("/api/refresh", async (request) => {
         const body = inputs.refresh.parse(request.body ?? {});
-        return application.refresh(userId(request), body.feedIds);
+        return application.refresh(session(request).user.id, body.feedIds);
     });
 }
 

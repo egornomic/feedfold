@@ -1,9 +1,9 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { YouTubeStatus } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";
-import { secureRequest } from "../auth/routes.js";
-import { type AuthService, sessionToken } from "../auth/service.js";
+import type { RequestSession } from "../../http/access.js";
+import { secureRequest, sessionCookie } from "../../http/session.js";
 import type { YouTubeService } from "./service.js";
 
 const callback = z.object({
@@ -25,8 +25,7 @@ export async function youtubeRoutes(
     app: FastifyInstance,
     options: {
         youtube: YouTubeService | undefined;
-        userId: (request: FastifyRequest) => number;
-        authService: AuthService;
+        session: RequestSession;
         publicOrigin: string | undefined;
     },
 ): Promise<void> {
@@ -42,12 +41,15 @@ export async function youtubeRoutes(
     app.get(
         "/api/youtube",
         async (request) =>
-            options.youtube?.status(options.userId(request)) ??
+            options.youtube?.status(options.session(request).user.id) ??
             unavailableYouTube,
     );
     app.post("/api/youtube/connect", async (request, reply) => {
         const youtube = service();
-        const userId = options.userId(request);
+        const {
+            user: { id: userId },
+            token,
+        } = options.session(request);
         const { filterShorts } = z
             .object({ filterShorts: z.boolean().default(false) })
             .parse(request.body ?? {});
@@ -57,14 +59,10 @@ export async function youtubeRoutes(
                 error: "Too many YouTube connection attempts. Try again in a few minutes.",
             });
         }
-        const token = sessionToken(request.headers.cookie) as string;
         const url = youtube.authorize(userId, token, filterShorts);
         reply.header(
             "Set-Cookie",
-            options.authService.sessionCookie(
-                token,
-                secureRequest(request, options.publicOrigin),
-            ),
+            sessionCookie(token, secureRequest(request, options.publicOrigin)),
         );
         return { url };
     });
@@ -72,17 +70,18 @@ export async function youtubeRoutes(
         const input = callback.safeParse(request.query);
         let result = "failed";
         if (input.success) {
+            const { user, token } = options.session(request);
             try {
                 const { verifier, filterShorts } = service().consumeState(
-                    options.userId(request),
-                    sessionToken(request.headers.cookie) as string,
+                    user.id,
+                    token,
                     input.data.state,
                 );
                 if (input.data.error) {
                     result = "cancelled";
                 } else if (input.data.code) {
                     await service().connect(
-                        options.userId(request),
+                        user.id,
                         input.data.code,
                         verifier,
                         filterShorts,
@@ -99,7 +98,10 @@ export async function youtubeRoutes(
         const { removeFeeds } = z
             .object({ removeFeeds: z.boolean() })
             .parse(request.body);
-        await service().disconnect(options.userId(request), removeFeeds);
+        await service().disconnect(
+            options.session(request).user.id,
+            removeFeeds,
+        );
         return reply.code(204).send();
     });
 }

@@ -13,6 +13,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { youtubeConfiguration } from "../../src/server/features/youtube/config.js";
 import { digest } from "../../src/server/features/youtube/crypto.js";
+import { sessionCookie } from "../../src/server/http/session.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
@@ -746,7 +747,7 @@ describe("YouTube HTTP account boundaries", () => {
       .run();
     const services = createApplicationServices({ database, credentialCipher: null });
     const app = await createApp({ ...services, authService: auth, youtubeService: service });
-    const cookie = cookieFrom(auth.sessionCookie(session.token, false));
+    const cookie = cookieFrom(sessionCookie(session.token, false));
     try {
       const response = await app.inject({
         method: "DELETE",
@@ -782,8 +783,8 @@ describe("YouTube HTTP account boundaries", () => {
       youtubeService: service,
       publicOrigin: origin,
     });
-    const cookie = cookieFrom(auth.sessionCookie(firstSession.token, false));
-    const otherCookie = cookieFrom(auth.sessionCookie(secondSession.token, false));
+    const cookie = cookieFrom(sessionCookie(firstSession.token, false));
+    const otherCookie = cookieFrom(sessionCookie(secondSession.token, false));
     try {
       expect((await app.inject({ url: "/api/youtube" })).statusCode).toBe(401);
       expect(
@@ -832,7 +833,7 @@ describe("YouTube HTTP account boundaries", () => {
       }
       const newSession = await auth.login("first-reader", "test-password-long");
       if (!newSession) throw new Error("Login failed");
-      const throttled = await connect(cookieFrom(auth.sessionCookie(newSession.token, false)));
+      const throttled = await connect(cookieFrom(sessionCookie(newSession.token, false)));
       expect(throttled.statusCode).toBe(429);
       expect(Number(throttled.headers["retry-after"])).toBeGreaterThan(0);
       expect(Number(throttled.headers["retry-after"])).toBeLessThanOrEqual(600);

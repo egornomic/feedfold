@@ -34,8 +34,7 @@ import type {
     StoredUser,
 } from "./repository.js";
 
-const SESSION_COOKIE = "feedfold_session";
-const SESSION_SECONDS = 60 * 60 * 24 * 30;
+export const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const CHALLENGE_SECONDS = 60 * 5;
 const PENDING_REGISTRATION_SECONDS = 60 * 5;
 export interface LoginSession {
@@ -110,19 +109,6 @@ function authenticatedUser(user: StoredUser): AuthenticatedUser {
         username: user.username,
         hasPassword: user.hasPassword,
     };
-}
-
-export function sessionToken(cookieHeader: string | undefined): string | null {
-    if (!cookieHeader) {
-        return null;
-    }
-    for (const part of cookieHeader.split(";")) {
-        const [name, ...value] = part.trim().split("=");
-        if (name === SESSION_COOKIE) {
-            return value.join("=") || null;
-        }
-    }
-    return null;
 }
 
 export class AuthService {
@@ -954,23 +940,6 @@ export class AuthService {
             tokenHash(ceremonyId),
             kind,
             now(),
-        );
-    }
-
-    sessionCookie(token: string, secure: boolean): string {
-        return (
-            `${SESSION_COOKIE}=` +
-            `${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=` +
-            `${SESSION_SECONDS}; Priority=High` +
-            `${secure ? "; Secure" : ""}`
-        );
-    }
-
-    clearSessionCookie(secure: boolean): string {
-        return (
-            `${SESSION_COOKIE}` +
-            "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Priority=High" +
-            `${secure ? "; Secure" : ""}`
         );
     }
 }

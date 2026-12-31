@@ -6,13 +6,21 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { authInputs } from "../../../shared/api/auth-inputs.js";
 import { OperationForbiddenError } from "../../errors.js";
-import { publicRoute, recentAuthRoute } from "../../http/routes.js";
-import { QuotaExceededError } from "../../quota.js";
+import type { RequestSession } from "../../http/access.js";
 import {
-    type AuthService,
-    type LoginSession,
+    browserDeviceId,
+    publicRoute,
+    recentAuthRoute,
+} from "../../http/routes.js";
+import {
+    limited,
+    publicOrigin,
+    secureRequest,
+    sessionCookie,
     sessionToken,
-} from "./service.js";
+} from "../../http/session.js";
+import { QuotaExceededError } from "../../quota.js";
+import type { AuthService, LoginSession } from "./service.js";
 
 const {
     loginCredentials,
@@ -26,18 +34,6 @@ const {
     passkeyId,
     passkeyRename,
 } = authInputs;
-
-function publicOrigin(
-    request: FastifyRequest,
-    configuredOrigin: string | undefined,
-): URL {
-    if (configuredOrigin) {
-        return new URL(configuredOrigin);
-    }
-    return new URL(
-        `${request.protocol}://${request.headers.host ?? request.hostname}`,
-    );
-}
 
 function passkeysAvailable(origin: URL): boolean {
     return (
@@ -55,25 +51,6 @@ function webAuthnContext(
     return { origin: origin.origin, rpId: origin.hostname };
 }
 
-export function secureRequest(
-    request: FastifyRequest,
-    configuredOrigin: string | undefined,
-): boolean {
-    return publicOrigin(request, configuredOrigin).protocol === "https:";
-}
-
-export function limited(
-    reply: FastifyReply,
-    retryAfter: number | null,
-): FastifyReply | null {
-    if (retryAfter === null) {
-        return null;
-    }
-    return reply.header("Retry-After", retryAfter).code(429).send({
-        error: "Too many attempts. Try again when the cooldown ends.",
-    });
-}
-
 function registrationClosed(
     reply: FastifyReply,
     authService: AuthService,
@@ -88,19 +65,19 @@ function registrationClosed(
               .send({ error: "Account creation is closed on this server." });
 }
 
-function authenticatedUser(request: FastifyRequest, authService: AuthService) {
-    return authService.userForToken(sessionToken(request.headers.cookie));
-}
-
 export async function authRoutes(
     app: FastifyInstance,
     {
         authService,
+        session,
+        beforeLogout,
         configuredOrigin,
         beforeDeleteAccount,
         readerVersion,
     }: {
         authService: AuthService;
+        session: RequestSession;
+        beforeLogout: (id: number, deviceId: string) => void;
         configuredOrigin?: string;
         readerVersion: (id: number) => string;
         beforeDeleteAccount?: (userId: number) => Promise<void>;
@@ -119,7 +96,7 @@ export async function authRoutes(
         return reply
             .header(
                 "Set-Cookie",
-                authService.sessionCookie(
+                sessionCookie(
                     session.token,
                     secureRequest(request, configuredOrigin),
                 ),
@@ -253,19 +230,13 @@ export async function authRoutes(
         },
     );
 
-    app.get("/api/auth/invitations", async (request, reply) => {
-        const user = authenticatedUser(request, authService);
-        if (!user) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+    app.get("/api/auth/invitations", async (request) => {
+        const { user } = session(request);
         return authService.invitations(user.id);
     });
 
     app.post("/api/auth/invitations", async (request, reply) => {
-        const user = authenticatedUser(request, authService);
-        if (!user) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { user } = session(request);
         const body = z
             .object({
                 replaceId: z
@@ -280,10 +251,7 @@ export async function authRoutes(
     });
 
     app.delete("/api/auth/invitations/:id", async (request, reply) => {
-        const user = authenticatedUser(request, authService);
-        if (!user) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { user } = session(request);
         const { id } = z
             .object({ id: z.string().regex(/^[a-f0-9]{32}$/) })
             .parse(request.params);
@@ -292,7 +260,9 @@ export async function authRoutes(
     });
 
     app.get("/api/auth/session", publicRoute, async (request, reply) => {
-        const user = authenticatedUser(request, authService);
+        const user = authService.userForToken(
+            sessionToken(request.headers.cookie),
+        );
         if (!user) {
             return reply.code(401).send({ error: "Sign in to continue." });
         }
@@ -300,23 +270,20 @@ export async function authRoutes(
     });
 
     app.post("/api/auth/logout", async (request, reply) => {
-        authService.endSession(sessionToken(request.headers.cookie));
+        const { user, token } = session(request);
+        beforeLogout(user.id, browserDeviceId(request));
+        authService.endSession(token);
         return reply
             .header(
                 "Set-Cookie",
-                authService.clearSessionCookie(
-                    secureRequest(request, configuredOrigin),
-                ),
+                sessionCookie(null, secureRequest(request, configuredOrigin)),
             )
             .code(204)
             .send();
     });
 
     app.post("/api/auth/step-up/password", async (request, reply) => {
-        const token = sessionToken(request.headers.cookie);
-        if (!token) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { token } = session(request);
         const rateLimited = limited(
             reply,
             authService.consumeStepUpAttempt(token),
@@ -341,10 +308,7 @@ export async function authRoutes(
     });
 
     app.post("/api/auth/step-up/passkey/options", async (request, reply) => {
-        const token = sessionToken(request.headers.cookie);
-        if (!token) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { token } = session(request);
         const rateLimited = limited(
             reply,
             authService.consumeStepUpAttempt(token),
@@ -373,10 +337,7 @@ export async function authRoutes(
     });
 
     app.post("/api/auth/step-up/passkey", async (request, reply) => {
-        const token = sessionToken(request.headers.cookie);
-        if (!token) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { token } = session(request);
         const body = passkeyCeremony.parse(request.body);
         try {
             if (
@@ -398,11 +359,7 @@ export async function authRoutes(
     });
 
     app.put("/api/auth/password", recentAuthRoute, async (request, reply) => {
-        const user = authenticatedUser(request, authService);
-        const token = sessionToken(request.headers.cookie);
-        if (!user || !token) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { user, token } = session(request);
         const body = passwordCredential.parse(request.body);
         await authService.setPassword(user.id, token, body.password);
         return reply.code(204).send();
@@ -412,20 +369,14 @@ export async function authRoutes(
         "/api/auth/password",
         recentAuthRoute,
         async (request, reply) => {
-            const user = authenticatedUser(request, authService);
-            if (!user) {
-                return reply.code(401).send({ error: "Sign in to continue." });
-            }
+            const { user } = session(request);
             await authService.removePassword(user.id);
             return reply.code(204).send();
         },
     );
 
     app.delete("/api/auth/account", recentAuthRoute, async (request, reply) => {
-        const user = authenticatedUser(request, authService);
-        if (!user) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { user } = session(request);
         await beforeDeleteAccount?.(user.id);
         if (!authService.deleteAccount(user.id)) {
             return reply.code(401).send({ error: "Sign in to continue." });
@@ -433,19 +384,14 @@ export async function authRoutes(
         return reply
             .header(
                 "Set-Cookie",
-                authService.clearSessionCookie(
-                    secureRequest(request, configuredOrigin),
-                ),
+                sessionCookie(null, secureRequest(request, configuredOrigin)),
             )
             .code(204)
             .send();
     });
 
-    app.get("/api/auth/passkeys", async (request, reply) => {
-        const user = authenticatedUser(request, authService);
-        if (!user) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+    app.get("/api/auth/passkeys", async (request) => {
+        const { user } = session(request);
         return {
             passkeys: authService.passkeys(user.id),
             hasPassword: user.hasPassword,
@@ -456,10 +402,7 @@ export async function authRoutes(
         "/api/auth/passkeys/options",
         recentAuthRoute,
         async (request, reply) => {
-            const user = authenticatedUser(request, authService);
-            if (!user) {
-                return reply.code(401).send({ error: "Sign in to continue." });
-            }
+            const { user } = session(request);
             const context = webAuthnContext(request, configuredOrigin);
             if (!passkeysAvailable(new URL(context.origin))) {
                 return reply
@@ -478,10 +421,7 @@ export async function authRoutes(
     );
 
     app.post("/api/auth/passkeys", recentAuthRoute, async (request, reply) => {
-        const user = authenticatedUser(request, authService);
-        if (!user) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { user } = session(request);
         const body = passkeyCeremony.parse(request.body);
         try {
             const passkey = await authService.verifyPasskeyRegistration(
@@ -501,10 +441,7 @@ export async function authRoutes(
     });
 
     app.patch("/api/auth/passkeys/:id", async (request, reply) => {
-        const user = authenticatedUser(request, authService);
-        if (!user) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        const { user } = session(request);
         const id = passkeyId.parse((request.params as { id?: unknown }).id);
         const body = passkeyRename.parse(request.body);
         const passkey = authService.renamePasskey(user.id, id, body.name);
@@ -517,10 +454,7 @@ export async function authRoutes(
         "/api/auth/passkeys/:id",
         recentAuthRoute,
         async (request, reply) => {
-            const user = authenticatedUser(request, authService);
-            if (!user) {
-                return reply.code(401).send({ error: "Sign in to continue." });
-            }
+            const { user } = session(request);
             const id = passkeyId.parse((request.params as { id?: unknown }).id);
             if (!authService.deletePasskey(user.id, id)) {
                 return reply

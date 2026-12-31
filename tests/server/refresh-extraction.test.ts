@@ -14,6 +14,7 @@ import { ExtractionQueue, extractArticle } from "../../src/server/features/extra
 import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+import { sessionCookie } from "../../src/server/http/session.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
@@ -321,7 +322,7 @@ describe("feed refresh and full-text extraction", () => {
     const authService = new AuthService(database.auth);
     const session = await authService.register("reader", "reader-password");
     if (!session) throw new Error("Missing reader");
-    const cookie = authService.sessionCookie(session.token, false);
+    const cookie = sessionCookie(session.token, false);
     const app = await createApp({
       ...createApplicationServices({
         credentialCipher: null,
@@ -1045,7 +1046,7 @@ describe("feed refresh and full-text extraction", () => {
     const authService = new AuthService(database.auth);
     const session = await authService.register("reader", "reader-password");
     if (!session) throw new Error("Missing reader");
-    const cookie = authService.sessionCookie(session.token, false);
+    const cookie = sessionCookie(session.token, false);
     const app = await createApp({
       ...createApplicationServices({
         credentialCipher: null,
