@@ -1016,13 +1016,13 @@ export class AuthRepository {
         const reduce = this.sqlite.transaction(() => {
             this.sqlite
                 .prepare(
-                    "UPDATE auth_rate_limits SET attempts = attempts - 1 " +
-                        "WHERE key_hash = ? AND attempts > 1",
+                    "DELETE FROM auth_rate_limits WHERE key_hash = ? AND attempts <= 1",
                 )
                 .run(keyHash);
             this.sqlite
                 .prepare(
-                    "DELETE FROM auth_rate_limits WHERE key_hash = ? AND attempts <= 1",
+                    "UPDATE auth_rate_limits SET attempts = attempts - 1 " +
+                        "WHERE key_hash = ? AND attempts > 1",
                 )
                 .run(keyHash);
         });

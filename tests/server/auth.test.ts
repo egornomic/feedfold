@@ -220,6 +220,27 @@ describe("hosted account authentication", () => {
     ).toBe(204);
   });
 
+  it("retains earlier failures at a shared address after a successful login", async () => {
+    const { app } = await authApp(undefined, {
+      rateLimits: { loginPerIp: { attempts: 2, windowMs: 60_000 } },
+    });
+    await registerReader(app);
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const login = async (username: string, password: string) => {
+      const response = await fetch(`${origin}/api/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      await response.body?.cancel();
+      return response.status;
+    };
+    expect(await login("neighbor", "wrong-password")).toBe(401);
+    expect(await login("reader", "reader-password")).toBe(200);
+    expect(await login("neighbor", "wrong-password")).toBe(401);
+    expect(await login("neighbor", "wrong-password")).toBe(429);
+  });
+
   it("returns an accurate retry window when a login cooldown is active", async () => {
     const { app } = await authApp(undefined, {
       rateLimits: {
