@@ -1,7 +1,3 @@
-import {
-    applyCustomPromptChanges,
-    PROMPT_CONFLICT,
-} from "../shared/ai-prompts.js";
 import type { FeedUpdateInput } from "../shared/api/inputs.js";
 import type {
     ApiInput,
@@ -36,6 +32,7 @@ import {
     averagePostingGap,
     recentPostTimes,
 } from "../shared/posting-frequency.js";
+import { applySettings, PROMPT_CONFLICT } from "../shared/settings.js";
 import {
     type AiProvider,
     type AiSettings,
@@ -812,19 +809,13 @@ export class DemoStore {
             }
             this.data.rules.splice(index, 1);
         },
-        updateSettings: ({ customPromptChanges, ...input }) => {
-            if (customPromptChanges) {
-                const prompts = applyCustomPromptChanges(
-                    this.data.settings.customPrompts,
-                    customPromptChanges,
-                );
-                if (!prompts) {
-                    throw new Error(PROMPT_CONFLICT);
-                }
-                this.data.settings.customPrompts = prompts;
+        updateSettings: (input) => {
+            const next = applySettings(this.data.settings, input);
+            if (!next) {
+                throw new Error(PROMPT_CONFLICT);
             }
-            Object.assign(this.data.settings, input);
-            return clone(this.data.settings);
+            this.data.settings = next;
+            return clone(next);
         },
         updateAiFeature: ({ feature, input }) => {
             if (feature === "article_summary") {

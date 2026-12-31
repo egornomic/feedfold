@@ -1,6 +1,6 @@
-import { changedCustomPromptIds } from "../../../shared/ai-prompts.js";
 import type { ReaderRoute } from "../../../shared/app-routes.js";
 import { folderBranchIds } from "../../../shared/folder-tree.js";
+import { changedCustomPromptIds } from "../../../shared/settings.js";
 import {
     type AppSettings,
     type Article,

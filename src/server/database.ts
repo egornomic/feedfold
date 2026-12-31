@@ -15,11 +15,9 @@ import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./features/feeds/schedule.js";
 import { FeedService } from "./features/feeds/service.js";
 import { FeedSourceRepository } from "./features/feeds/source-repository.js";
 import { FolderRepository } from "./features/folders/repository.js";
-import { FolderService } from "./features/folders/service.js";
 import { OpmlService } from "./features/opml/service.js";
 import { RuleRepository } from "./features/rules/repository.js";
 import { SettingsRepository } from "./features/settings/repository.js";
-import { SettingsService } from "./features/settings/service.js";
 import { migrateDatabase } from "./migrations.js";
 import { QuotaService } from "./quota.js";
 import { ReaderChanges } from "./reader-changes.js";
@@ -40,10 +38,10 @@ export class AppDatabase {
     readonly feeds: FeedService;
     readonly sources: FeedSourceRepository;
     readonly ingestion: FeedIngestionService;
-    readonly folders: FolderService;
+    readonly folders: FolderRepository;
     readonly opml: OpmlService;
     readonly rules: RuleRepository;
-    readonly settings: SettingsService;
+    readonly settings: SettingsRepository;
     readonly servicePolicy: ServicePolicy;
     readonly quotas: QuotaService;
 
@@ -93,14 +91,8 @@ export class AppDatabase {
         this.ai = new AiRepository(this.connection);
         this.articles = new ArticleRepository(this.connection);
         this.rules = new RuleRepository(this.connection);
-        const settingsRepository = new SettingsRepository(this.connection);
-        this.settings = new SettingsService(
-            this.connection,
-            settingsRepository,
-            this.ai,
-        );
-
-        const folderRepository = new FolderRepository(this.connection);
+        this.settings = new SettingsRepository(this.connection, this.ai);
+        this.folders = new FolderRepository(this.connection, this.rules);
         this.sources = new FeedSourceRepository(
             this.connection,
             servicePolicy.accountActivityWindowDays,
@@ -114,22 +106,16 @@ export class AppDatabase {
         );
         const feedRepository = new FeedRepository(
             this.connection,
-            folderRepository,
             this.sources,
         );
         const extractionRepository = new ExtractionRepository(
             this.connection,
             this.workerId,
         );
-        this.folders = new FolderService(
-            this.connection,
-            folderRepository,
-            this.rules,
-        );
         this.feeds = new FeedService(
             this.connection,
             feedRepository,
-            folderRepository,
+            this.folders,
             this.rules,
             servicePolicy,
             this.sources,

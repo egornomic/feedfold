@@ -8,7 +8,6 @@ import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicXLinks, xSubscription } from "../../content/x-links.js";
 import { now, toBoolean } from "../../sqlite.js";
 import { articleCounts, type FeedCounts } from "../articles/counts.js";
-import type { FolderRepository } from "../folders/repository.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./schedule.js";
 import type { FeedSourceRepository } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
@@ -51,7 +50,6 @@ type FeedRow = Omit<
 export class FeedRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
-        private readonly folders: FolderRepository,
         private readonly sources: FeedSourceRepository,
     ) {}
 
@@ -174,7 +172,6 @@ export class FeedRepository {
         userId: number,
         input: NewSubscription,
     ): { id: number; sourceId: number } {
-        this.folders.assertFolderExists(userId, input.folderId);
         const timestamp = now();
         const { feedUrl } = input;
         const source = this.publishedSource(feedUrl, userId);
@@ -217,7 +214,6 @@ export class FeedRepository {
         input: FeedUpdateInput,
     ): number | null {
         const { id } = existing;
-        this.folders.assertFolderExists(userId, input.folderId);
         const feedUrl = input.feedUrl ?? existing.feedUrl;
         const oldSourceId = this.sources.sourceIdForFeed(id);
         const newSource =

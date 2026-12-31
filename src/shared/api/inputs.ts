@@ -4,9 +4,7 @@ import {
     ARTICLE_ORDERINGS,
     ARTICLE_SEARCH_MAX_LENGTH,
     DUPLICATE_ARTICLE_WINDOW_DAYS,
-    type DuplicateArticleWindowDays,
     FEED_POLL_INTERVAL_MINUTES,
-    type FeedPollIntervalMinutes,
     MARK_READ_AGE_DAYS,
     MARK_READ_BATCH_SIZE,
     MAX_ARTICLE_PAGE_SIZE,
@@ -250,24 +248,10 @@ export const inputs = {
             sortDirection: sortDirection.exactOptional(),
             groupRelatedArticles: z.boolean().exactOptional(),
             pollIntervalMinutes: z
-                .custom<FeedPollIntervalMinutes>(
-                    (value) =>
-                        typeof value === "number" &&
-                        FEED_POLL_INTERVAL_MINUTES.includes(
-                            value as FeedPollIntervalMinutes,
-                        ),
-                    "Choose 5, 10, or 30 minutes, or 3, 6, or 12 hours.",
-                )
+                .literal(FEED_POLL_INTERVAL_MINUTES, { error: "number" })
                 .exactOptional(),
             duplicateArticleWindowDays: z
-                .custom<DuplicateArticleWindowDays>(
-                    (value) =>
-                        typeof value === "number" &&
-                        DUPLICATE_ARTICLE_WINDOW_DAYS.includes(
-                            value as DuplicateArticleWindowDays,
-                        ),
-                    "Choose 1, 7, or 30 days.",
-                )
+                .literal(DUPLICATE_ARTICLE_WINDOW_DAYS, { error: "number" })
                 .exactOptional(),
             singleKeyShortcuts: z.boolean().exactOptional(),
             markReadOnScroll: z.boolean().exactOptional(),

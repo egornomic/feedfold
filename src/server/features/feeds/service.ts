@@ -148,6 +148,7 @@ export class FeedService {
     createFeed(userId: number, input: NewSubscription): Feed {
         return this.sqlite.transaction(() => {
             this.assertCanCreateFeed(userId);
+            this.folders.assertFolderExists(userId, input.folderId);
             const feedUrl = publishedFeedUrl(input.feedUrl);
             // Imports and sync already compare the entire batch in one pass.
             if (!input.importedFrom) {
@@ -181,13 +182,13 @@ export class FeedService {
     }
 
     createWebFeed(userId: number, input: WebSubscription): Feed {
-        this.folders.assertFolderExists(userId, input.folderId);
         const config = webSelection(input.config, input.parsed);
 
         // Serialize the lookup and creation of a shared page selection.
         return this.sqlite
             .transaction(() => {
                 this.assertCanCreateFeed(userId, "web");
+                this.folders.assertFolderExists(userId, input.folderId);
                 const { id, sourceId } = this.repository.createWebFeedRecord(
                     userId,
                     { ...input, config },
@@ -278,6 +279,7 @@ export class FeedService {
                 return null;
             }
             const feedUrl = this.updatedUrl(userId, existing, input.feedUrl);
+            this.folders.assertFolderExists(userId, input.folderId);
             const resumedSource = this.repository.updateFeed(userId, existing, {
                 ...input,
                 feedUrl,

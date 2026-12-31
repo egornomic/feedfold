@@ -1,11 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { inputs } from "../../../shared/api/inputs.js";
 import { idParams, missing, type UserId } from "../../http/routes.js";
-import type { FolderService } from "./service.js";
+import type { FolderRepository } from "./repository.js";
 
 export async function folderRoutes(
     app: FastifyInstance,
-    { folders, userId }: { folders: FolderService; userId: UserId },
+    { folders, userId }: { folders: FolderRepository; userId: UserId },
 ): Promise<void> {
     app.post("/api/folders", async (request) => {
         const body = inputs.createFolder.parse(request.body);

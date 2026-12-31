@@ -1,9 +1,20 @@
 import type Sqlite from "better-sqlite3";
+import type { ApiInput } from "../../../shared/api/operations.js";
+import {
+    applySettings,
+    changedCustomPromptIds,
+    PROMPT_CONFLICT,
+} from "../../../shared/settings.js";
 import type { AiCustomPrompt, AppSettings } from "../../../shared/types.js";
+import { ApplicationApiError } from "../../errors.js";
 import { type Row, toBoolean } from "../../sqlite.js";
+import type { AiRepository } from "../ai/repository.js";
 
 export class SettingsRepository {
-    constructor(private readonly sqlite: Sqlite.Database) {}
+    constructor(
+        private readonly sqlite: Sqlite.Database,
+        private readonly ai: AiRepository,
+    ) {}
 
     findSettings(userId: number): AppSettings | null {
         const row = this.sqlite
@@ -44,7 +55,43 @@ export class SettingsRepository {
         };
     }
 
-    saveSettings(userId: number, settings: AppSettings): void {
+    getSettings(userId: number): AppSettings {
+        const settings = this.findSettings(userId);
+        if (!settings) {
+            throw new Error("Account settings not found.");
+        }
+        return settings;
+    }
+
+    updateSettings(
+        userId: number,
+        input: ApiInput<"updateSettings">,
+    ): AppSettings {
+        return this.sqlite.transaction(() => {
+            const current = this.getSettings(userId);
+            const next = applySettings(current, input);
+            if (!next) {
+                throw new ApplicationApiError(409, PROMPT_CONFLICT);
+            }
+            this.saveSettings(userId, next);
+            if (next.summaryPrompt !== current.summaryPrompt) {
+                this.ai.deleteDefaultArticleSummaries(userId);
+            }
+            this.ai.deleteCustomPromptArticleSummaries(
+                userId,
+                changedCustomPromptIds(
+                    current.customPrompts,
+                    next.customPrompts,
+                ),
+            );
+            if (next.translationPrompt !== current.translationPrompt) {
+                this.ai.deleteArticleTranslations(userId);
+            }
+            return next;
+        })();
+    }
+
+    private saveSettings(userId: number, settings: AppSettings): void {
         this.sqlite
             .prepare(
                 `UPDATE settings

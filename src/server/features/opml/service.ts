@@ -9,7 +9,7 @@ import {
 } from "../../content/x-links.js";
 import type { QuotaService } from "../../quota.js";
 import { type FeedService, publishedFeedUrl } from "../feeds/service.js";
-import type { FolderService } from "../folders/service.js";
+import type { FolderRepository } from "../folders/repository.js";
 
 type ParsedOutline = Opml.Outline<string>;
 
@@ -20,7 +20,7 @@ export interface OpmlImportOutcome extends ImportResult {
 export class OpmlService {
     constructor(
         private readonly feeds: FeedService,
-        private readonly folders: FolderService,
+        private readonly folders: FolderRepository,
         private readonly quotas: QuotaService,
     ) {}
 
@@ -43,7 +43,7 @@ export class OpmlService {
             feedIds: [],
         };
         const subscriptions = this.feeds.publishedFeedIds(userId);
-        const folders = this.folders.listOpmlFolders(userId);
+        const folders = this.folders.folderTree(userId);
         const visit = (
             outlines: ParsedOutline[],
             parentId: number | null,
@@ -137,7 +137,7 @@ export class OpmlService {
     }
 
     export(userId: number): string {
-        const folders = this.folders.listOpmlFolders(userId);
+        const folders = this.folders.folderTree(userId);
         const feeds = this.feeds.listOpmlFeeds(userId);
         const outlinesByFolder = new Map<number | null, Opml.Outline<Date>[]>();
         const children = (folderId: number | null): Opml.Outline<Date>[] => {
