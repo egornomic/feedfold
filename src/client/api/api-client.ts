@@ -2,6 +2,7 @@ import type {
     AuthenticationResponseJSON,
     RegistrationResponseJSON,
 } from "@simplewebauthn/browser";
+import type { ArticlePageRequest } from "../../shared/api/inputs.js";
 import type {
     ApiInput,
     ApiOperation,
@@ -12,7 +13,6 @@ import type {
     AiArticleSourceKind,
     AiFeature,
     AiProvider,
-    ArticlePageRequest,
     ImportResult,
     Rule,
     SessionUser,

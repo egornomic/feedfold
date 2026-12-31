@@ -1,11 +1,11 @@
 import type {
     DuplicateArticleWindowDays,
     FeedPollIntervalMinutes,
-} from "../../../shared/types";
+} from "../../../shared/reading-options";
 import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
-} from "../../../shared/types";
+} from "../../../shared/reading-options";
 import { DropdownSelect } from "../../ui/dropdown";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import type { SettingsPreferencesProps } from "./settings";

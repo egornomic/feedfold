@@ -5,7 +5,8 @@ import { createDemoData } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import type { ArticleQuery, RuleCondition } from "../../src/shared/types.js";
+import type { ArticleQuery } from "../../src/shared/api/inputs.js";
+import type { RuleCondition } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 

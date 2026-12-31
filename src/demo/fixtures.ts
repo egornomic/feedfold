@@ -1,12 +1,12 @@
 import { assert } from "../shared/assert.js";
-import {
-    type AiSettings,
-    type AppSettings,
-    type Article,
-    DEFAULT_ARTICLE_ORDERING,
-    type Feed,
-    type Folder,
-    type Rule,
+import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
+import type {
+    AiSettings,
+    AppSettings,
+    Article,
+    Feed,
+    Folder,
+    Rule,
 } from "../shared/types.js";
 import { youtubeMediaFromUrl } from "../shared/youtube.js";
 

@@ -2,7 +2,7 @@ import Sqlite from "better-sqlite3";
 import {
     DEFAULT_ARTICLE_ORDERING,
     normalizeFeedPollInterval,
-} from "../shared/types.js";
+} from "../shared/reading-options.js";
 import { AiRepository } from "./features/ai/repository.js";
 import { ArticleRepository } from "./features/articles/repository.js";
 import { AuthRepository } from "./features/auth/repository.js";

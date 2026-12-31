@@ -1,13 +1,17 @@
-import { orderedArticleIds, type ReadingOrder } from "./article-ordering.js";
+import type {
+    ArticleContinuation,
+    ArticleListRequest,
+    ArticlePageRequest,
+    ArticleQuery,
+} from "./api/inputs.js";
 import {
-    type ArticleContinuation,
-    type ArticleListRequest,
-    type ArticlePageRequest,
-    type ArticleQuery,
-    articlePageSize,
-    groupsByFeed,
-    MAX_ARTICLE_PAGE_SIZE,
-} from "./types.js";
+    type QueueEntry,
+    type ReadingOrder,
+    readingOrder,
+} from "./article-ordering.js";
+import { articlePageSize, groupsByFeed } from "./article-query.js";
+import { MAX_ARTICLE_PAGE_SIZE } from "./reading-options.js";
+import { balanceUnread, feedHeadlines } from "./unread-stories.js";
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
 const MAX_PER_ACCOUNT = 16;
@@ -44,6 +48,76 @@ interface PageEntry {
 }
 
 type Select<T> = (query: ArticleQuery, ids: number[]) => T[];
+
+// Detached saves have no subscription in which to see more.
+function feedKey(entry: QueueEntry) {
+    return entry.feedId ?? -entry.id;
+}
+
+function orderedArticleIds(
+    order: ReadingOrder,
+    query: ArticleQuery,
+    matches: (filter: ArticleQuery, id: number) => boolean,
+) {
+    const { entries, direction, loadHeadlines } = order;
+    const { anchorId, ...filters } = query;
+    const grouped = groupsByFeed(query);
+    const unread = query.state === "unread" && !query.search;
+    const groupStories = unread && order.groupRelatedArticles;
+    let rows = readingOrder(entries, direction);
+    if (query.groupBy) {
+        rows = feedHeadlines(
+            [...Map.groupBy(rows, feedKey).values()],
+            query,
+            groupStories ? loadHeadlines : undefined,
+        );
+    } else if (unread) {
+        balanceUnread(rows, order);
+    }
+    const anchor =
+        anchorId === undefined
+            ? -1
+            : rows.findIndex((entry) => entry.id === anchorId);
+    const limit = articlePageSize(query);
+    const start = Math.max(0, anchor - Math.floor(limit / 2));
+    const end = start + limit;
+    // A linked story outside the filter gets a place on the first page
+    // only. Other feeds retain their usual turns after the linked pair.
+    if (
+        grouped &&
+        anchorId !== undefined &&
+        anchor >= 0 &&
+        end < rows.length &&
+        !matches(filters, anchorId)
+    ) {
+        const shown = new Set(rows.slice(0, end).map(feedKey));
+        const regular = readingOrder(
+            entries.filter((entry) => entry.id !== anchorId),
+            direction,
+        );
+        const feeds = Map.groupBy(rows, feedKey);
+        const order = new Set([...shown, ...regular.map(feedKey)]);
+        rows = [...order].flatMap((key) => feeds.get(key) ?? []);
+    }
+    // Keep only IDs. SQLite article IDs can exceed 32 bits.
+    const ids = Float64Array.from(rows, (entry) => entry.id);
+    const lastStory = groupStories
+        ? rows.findLastIndex((row) => row.storyId)
+        : -1;
+    const storyIds =
+        lastStory < 0
+            ? undefined
+            : Float64Array.from(
+                  rows.slice(0, lastStory + 1),
+                  (row) => row.storyId ?? 0,
+              );
+    return {
+        start,
+        ids,
+        storyIds,
+        anchorIndex: anchor < 0 ? null : anchor - start,
+    };
+}
 
 function readPage<T extends PageEntry>(
     { ids, storyIds }: Positions,

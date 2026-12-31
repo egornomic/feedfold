@@ -1,4 +1,4 @@
-import type { ArticleState } from "./types.js";
+import type { ArticleState } from "./article-query.js";
 import { xTimeline } from "./x.js";
 
 export const ACCOUNT_PATHS = ["/login", "/join", "/onboarding"];

@@ -2,11 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appRoutePath } from "../../../shared/app-routes";
 import {
-    type Article,
-    type BootstrapData,
     MARK_READ_BATCH_SIZE,
     type MarkReadAgeDays,
-} from "../../../shared/types";
+} from "../../../shared/reading-options";
+import type { Article, BootstrapData } from "../../../shared/types";
 import { api, errorMessage } from "../../api/api";
 import {
     type ArticleStateChange,

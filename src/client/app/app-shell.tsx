@@ -18,9 +18,9 @@ import {
     type ReaderRoute,
     routeAfterFeedDeletion,
 } from "../../shared/app-routes";
+import type { ArticleState } from "../../shared/article-query";
 import type {
     Article,
-    ArticleState,
     Feed,
     ReadingMode,
     SessionUser,

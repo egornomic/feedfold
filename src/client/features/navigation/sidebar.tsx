@@ -29,8 +29,8 @@ import {
     useState,
 } from "react";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
+import type { ArticleState } from "../../../shared/article-query";
 import type {
-    ArticleState,
     BootstrapData,
     Feed,
     Folder as FolderType,

@@ -15,7 +15,7 @@ import {
     parseAppRoute,
     type ReaderRoute,
 } from "../../shared/app-routes";
-import type { ArticleState } from "../../shared/types";
+import type { ArticleState } from "../../shared/article-query";
 import type { ArticleFilter } from "../features/reader/reader-preferences";
 
 interface AppHistoryState {

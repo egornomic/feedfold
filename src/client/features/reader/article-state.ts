@@ -1,9 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type {
-    Article,
-    ArticleQuery,
-    BootstrapData,
-} from "../../../shared/types.js";
+import type { ArticleQuery } from "../../../shared/api/inputs.js";
+import type { Article, BootstrapData } from "../../../shared/types.js";
 import {
     type ArticleStateChange,
     type ArticleUpdate,

@@ -1,13 +1,9 @@
-import type { ArticleFilters, ArticleQuery } from "./api/inputs.js";
+import type {
+    ArticleOrdering,
+    DuplicateArticleWindowDays,
+    SortDirection,
+} from "./reading-options.js";
 import type { XPostKind, XPostOptions } from "./x.js";
-
-export type {
-    ArticleContinuation,
-    ArticleFilters,
-    ArticleListRequest,
-    ArticlePageRequest,
-    ArticleQuery,
-} from "./api/inputs.js";
 
 export type RegistrationMode = "closed" | "invite" | "open";
 
@@ -29,12 +25,6 @@ export interface InvitationOverview {
     invitations: InvitationSummary[];
 }
 
-export type ArticleState = ArticleFilters["state"];
-export const ARTICLE_SEARCH_MAX_LENGTH = 300;
-export const ARTICLE_ORDERINGS = ["chronological", "balanced"] as const;
-export type ArticleOrdering = (typeof ARTICLE_ORDERINGS)[number];
-export const DEFAULT_ARTICLE_ORDERING: ArticleOrdering = "balanced";
-export type SortDirection = "newest" | "oldest";
 export type ReadingMode = "magazine" | "grouped";
 type ExtractionStatus =
     "pending" | "processing" | "complete" | "failed" | "feed";
@@ -60,32 +50,6 @@ export interface AiRequestCredential {
 }
 export type AiFeature = "article_summary";
 export type AiArticleSourceKind = "full" | "feed" | "excerpt";
-export const MARK_READ_BATCH_SIZE = 1_000;
-export const MARK_READ_AGE_DAYS = [1, 2, 3, 7, 14] as const;
-export type MarkReadAgeDays = (typeof MARK_READ_AGE_DAYS)[number];
-export const MARK_READ_COUNT_CHANGED =
-    "The number of matching unread articles changed. Try again.";
-
-export function markReadCutoff(days: MarkReadAgeDays): string {
-    return new Date(Date.now() - days * 86_400_000).toISOString();
-}
-
-export const DUPLICATE_ARTICLE_WINDOW_DAYS = [1, 7, 30] as const;
-export type DuplicateArticleWindowDays =
-    (typeof DUPLICATE_ARTICLE_WINDOW_DAYS)[number];
-export const FEED_POLL_INTERVAL_MINUTES = [5, 10, 30, 180, 360, 720] as const;
-export type FeedPollIntervalMinutes =
-    (typeof FEED_POLL_INTERVAL_MINUTES)[number];
-
-export function normalizeFeedPollInterval(
-    minutes: number,
-): FeedPollIntervalMinutes {
-    return (
-        FEED_POLL_INTERVAL_MINUTES.find((interval) => interval >= minutes) ??
-        720
-    );
-}
-
 export interface AiModelOption {
     id: string;
     label: string;
@@ -408,40 +372,6 @@ export interface BootstrapData {
     capabilities: {
         manualRefresh: boolean;
     };
-}
-
-export function articleMatchesState(
-    article: Article,
-    state: ArticleState,
-): boolean {
-    if (state === "hidden") {
-        return Boolean(article.hiddenByRuleIds);
-    }
-    if (state === "unread") {
-        return !article.isRead;
-    }
-    if (state === "read") {
-        return article.isRead;
-    }
-    if (state === "saved") {
-        return article.isSaved;
-    }
-    return true;
-}
-
-export const MAX_ARTICLE_PAGE_SIZE = 500;
-
-// Opening a single feed in Grouped view shows its complete reading queue.
-export function groupsByFeed({ groupBy, feedId }: ArticleQuery) {
-    return groupBy === "feed" && feedId === undefined;
-}
-
-export function articlePageSize({ limit = 200 }: ArticleQuery) {
-    return Math.max(1, Math.min(limit, MAX_ARTICLE_PAGE_SIZE));
-}
-
-export interface OlderArticleQuery extends ArticleFilters {
-    olderThan: string;
 }
 
 export interface ArticlePage {

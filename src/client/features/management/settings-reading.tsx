@@ -1,4 +1,7 @@
-import type { ArticleOrdering, SortDirection } from "../../../shared/types";
+import type {
+    ArticleOrdering,
+    SortDirection,
+} from "../../../shared/reading-options";
 import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
 import { directionOptions, orderingOptions } from "../reader/ordering-options";
 import type { SettingsPreferencesProps } from "./settings";

@@ -1,28 +1,18 @@
-import type { QueueEntry, ReadingOrder } from "./article-ordering.js";
-import {
-    type ArticleQuery,
-    groupsByFeed,
-    type SortDirection,
-} from "./types.js";
-import { type XPostKind, xPostId } from "./x.js";
+import type { ArticleQuery } from "./api/inputs.js";
+import type {
+    QueueEntry,
+    ReadingOrder,
+    StoryHeadline,
+} from "./article-ordering.js";
+import { groupsByFeed } from "./article-query.js";
+import type { SortDirection } from "./reading-options.js";
+import { xPostId } from "./x.js";
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
 const STORY_WINDOW = 48 * HOUR;
 const QUEUE_LIMIT = 1_000;
 const LOOKAHEAD = 16;
-
-export interface StoryHeadline {
-    id: number;
-    sourceId: number;
-    title: string;
-    url: string | null;
-    date: string;
-    hasMedia: boolean | number;
-    xPostKind?: XPostKind | null;
-    xQuotedId?: string | null;
-    xThreadId?: string | null;
-}
 
 // Keep short names and version numbers. A description can be a sponsorship,
 // quoted post or shared channel bio, so only titles enter the index.

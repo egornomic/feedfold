@@ -1,4 +1,10 @@
 import type Sqlite from "better-sqlite3";
+import type {
+    ArticleFilters,
+    ArticlePageRequest,
+    ArticleQuery,
+} from "../../../shared/api/inputs.js";
+import type { StoryHeadline } from "../../../shared/article-ordering.js";
 import {
     articleOrdering,
     type FolderOrder,
@@ -7,24 +13,22 @@ import {
 } from "../../../shared/article-ordering.js";
 import { ArticleSnapshots } from "../../../shared/article-page.js";
 import {
+    MARK_READ_COUNT_CHANGED,
+    markReadCutoff,
+    type OlderArticleQuery,
+} from "../../../shared/article-query.js";
+import {
     articleSearchColumns,
     normalizeSearchText,
 } from "../../../shared/article-search.js";
 import { averagePostingGap } from "../../../shared/posting-frequency.js";
-import {
-    type AppSettings,
-    type Article,
-    type ArticleFilters,
-    type ArticlePage,
-    type ArticlePageRequest,
-    type ArticleQuery,
-    type Feed,
-    MARK_READ_COUNT_CHANGED,
-    type MarkReadAgeDays,
-    markReadCutoff,
-    type OlderArticleQuery,
+import type { MarkReadAgeDays } from "../../../shared/reading-options.js";
+import type {
+    AppSettings,
+    Article,
+    ArticlePage,
+    Feed,
 } from "../../../shared/types.js";
-import type { StoryHeadline } from "../../../shared/unread-stories.js";
 import { ApplicationApiError } from "../../errors.js";
 import { now, type Row, toBoolean } from "../../sqlite.js";
 import { articleSummaryColumns } from "../ai/records.js";

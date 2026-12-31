@@ -8,7 +8,8 @@ import {
     MARK_READ_AGE_DAYS,
     MARK_READ_BATCH_SIZE,
     MAX_ARTICLE_PAGE_SIZE,
-} from "../types.js";
+    SORT_DIRECTIONS,
+} from "../reading-options.js";
 
 export const resourceId = z.number().int().positive();
 const nullableId = resourceId.nullable();
@@ -54,7 +55,7 @@ const xPosts = z.strictObject({
     includeRetweets: z.boolean(),
 });
 const ordering = z.enum(ARTICLE_ORDERINGS);
-const sortDirection = z.enum(["newest", "oldest"]);
+const sortDirection = z.enum(SORT_DIRECTIONS);
 const promptFields = {
     name: z.string().trim().min(1).max(80),
     prompt: z.string().trim().min(1).max(AI_PROMPT_MAX_LENGTH),

@@ -17,12 +17,10 @@ import {
 } from "react";
 import { appRoutePath, type ReaderRoute } from "../../../shared/app-routes";
 import {
-    type Article,
-    type ArticlePage,
     articleMatchesState,
     groupsByFeed,
-    type ReadingMode,
-} from "../../../shared/types";
+} from "../../../shared/article-query";
+import type { Article, ArticlePage, ReadingMode } from "../../../shared/types";
 import { errorMessage } from "../../api/api";
 import {
     articlePagesQuery,

@@ -10,7 +10,8 @@ import {
     Star,
 } from "lucide-react";
 import type { ReaderRoute } from "../../../shared/app-routes";
-import type { ArticleState, ReadingMode } from "../../../shared/types";
+import type { ArticleState } from "../../../shared/article-query";
+import type { ReadingMode } from "../../../shared/types";
 
 export function ArticleContentSkeleton() {
     return (

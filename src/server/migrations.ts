@@ -11,7 +11,7 @@ import { POSTING_GAP_LIMIT } from "../shared/posting-frequency.js";
 import {
     type FeedPollIntervalMinutes,
     normalizeFeedPollInterval,
-} from "../shared/types.js";
+} from "../shared/reading-options.js";
 import { xPostId, xTimeline } from "../shared/x.js";
 import { youtubeMediaFromUrl } from "../shared/youtube.js";
 import {

@@ -4,7 +4,7 @@ import {
     POSTING_GAP_LIMIT,
     recentPostTimes,
 } from "../../../shared/posting-frequency.js";
-import type { FeedPollIntervalMinutes } from "../../../shared/types.js";
+import type { FeedPollIntervalMinutes } from "../../../shared/reading-options.js";
 
 export const WEB_FEED_POLL_INTERVAL_MINUTES = 180;
 

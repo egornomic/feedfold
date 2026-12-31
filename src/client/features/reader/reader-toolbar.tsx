@@ -18,14 +18,13 @@ import {
     useLayoutEffect,
     useRef,
 } from "react";
+import type { ArticleState } from "../../../shared/article-query";
 import {
     ARTICLE_SEARCH_MAX_LENGTH,
-    type ArticleState,
-    type Feed,
     MARK_READ_AGE_DAYS,
     type MarkReadAgeDays,
-    type ReadingMode,
-} from "../../../shared/types";
+} from "../../../shared/reading-options";
+import type { Feed, ReadingMode } from "../../../shared/types";
 import { useInterfaceState } from "../../app/session-state";
 import { IconButton } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";

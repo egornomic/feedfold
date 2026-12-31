@@ -1,4 +1,8 @@
-import type { FeedUpdateInput } from "../shared/api/inputs.js";
+import type {
+    ArticlePageRequest,
+    ArticleQuery,
+    FeedUpdateInput,
+} from "../shared/api/inputs.js";
 import type {
     ApiInput,
     ApiOperation,
@@ -10,6 +14,12 @@ import {
     savedStream,
 } from "../shared/article-ordering.js";
 import { ArticleSnapshots } from "../shared/article-page.js";
+import {
+    articleMatchesState,
+    MARK_READ_COUNT_CHANGED,
+    markReadCutoff,
+    type OlderArticleQuery,
+} from "../shared/article-query.js";
 import {
     assertRuleAction,
     previewRule,
@@ -33,23 +43,17 @@ import {
     recentPostTimes,
 } from "../shared/posting-frequency.js";
 import { applySettings, PROMPT_CONFLICT } from "../shared/settings.js";
-import {
-    type AiProvider,
-    type AiSettings,
-    type Article,
-    type ArticleAiSummary,
-    type ArticlePage,
-    type ArticlePageRequest,
-    type ArticleQuery,
-    articleMatchesState,
-    type Feed,
-    type Folder,
-    MARK_READ_COUNT_CHANGED,
-    markReadCutoff,
-    type OlderArticleQuery,
-    type Rule,
-    type SessionUser,
-    type WebFeedAnalysis,
+import type {
+    AiProvider,
+    AiSettings,
+    Article,
+    ArticleAiSummary,
+    ArticlePage,
+    Feed,
+    Folder,
+    Rule,
+    SessionUser,
+    WebFeedAnalysis,
 } from "../shared/types.js";
 import {
     createDemoData,

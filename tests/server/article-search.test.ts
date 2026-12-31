@@ -10,7 +10,8 @@ import type { ParsedArticle } from "../../src/server/features/feeds/types.js";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
 import { visibleClause } from "../../src/server/features/rules/visibility.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
-import type { ArticlePage, ArticlePageRequest } from "../../src/shared/types.js";
+import type { ArticlePageRequest } from "../../src/shared/api/inputs.js";
+import type { ArticlePage } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 

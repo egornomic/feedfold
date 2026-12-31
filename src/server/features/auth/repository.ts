@@ -5,10 +5,10 @@ import {
     DEFAULT_CUSTOM_PROMPTS,
 } from "../../../shared/ai-prompts.js";
 import { INVITE_EXPIRATION_MS } from "../../../shared/auth.js";
-import {
-    DEFAULT_ARTICLE_ORDERING,
-    type InvitationAllowance,
-    type InvitationSummary,
+import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
+import type {
+    InvitationAllowance,
+    InvitationSummary,
 } from "../../../shared/types.js";
 import type { QuotaService } from "../../quota.js";
 

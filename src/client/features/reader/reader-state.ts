@@ -1,17 +1,21 @@
+import type {
+    ArticleFilters,
+    ArticleQuery,
+} from "../../../shared/api/inputs.js";
 import type { ReaderRoute } from "../../../shared/app-routes.js";
-import { folderBranchIds } from "../../../shared/folder-tree.js";
-import { changedCustomPromptIds } from "../../../shared/settings.js";
 import {
-    type AppSettings,
-    type Article,
-    type ArticleFilters,
-    type ArticlePage,
-    type ArticleQuery,
     type ArticleState,
     articleMatchesState,
-    type BootstrapData,
     groupsByFeed,
-    type ReadingMode,
+} from "../../../shared/article-query.js";
+import { folderBranchIds } from "../../../shared/folder-tree.js";
+import { changedCustomPromptIds } from "../../../shared/settings.js";
+import type {
+    AppSettings,
+    Article,
+    ArticlePage,
+    BootstrapData,
+    ReadingMode,
 } from "../../../shared/types.js";
 
 const FILTER_RULE_NAME_TEXT_LIMIT = 72;

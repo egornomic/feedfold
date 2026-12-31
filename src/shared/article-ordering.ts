@@ -1,18 +1,7 @@
-import {
-    type AppSettings,
-    type ArticleOrdering,
-    type ArticleQuery,
-    articlePageSize,
-    type Feed,
-    type Folder,
-    groupsByFeed,
-    type SortDirection,
-} from "./types.js";
-import {
-    balanceUnread,
-    feedHeadlines,
-    type StoryHeadline,
-} from "./unread-stories.js";
+import type { ArticleQuery } from "./api/inputs.js";
+import type { ArticleOrdering, SortDirection } from "./reading-options.js";
+import type { AppSettings, Feed, Folder } from "./types.js";
+import type { XPostKind } from "./x.js";
 
 type Preferences = Pick<AppSettings, "ordering" | "sortDirection">;
 export type FolderOrder = Pick<Folder, "id" | "parentId" | keyof Preferences>;
@@ -188,7 +177,7 @@ function interleave(streams: QueueEntry[][], direction: SortDirection) {
     return result;
 }
 
-function readingOrder(entries: QueueEntry[], direction: SortDirection) {
+export function readingOrder(entries: QueueEntry[], direction: SortDirection) {
     const groups = Map.groupBy(entries, (entry) => entry.order.group);
     const queues: QueueEntry[][] = [];
     for (const group of groups.values()) {
@@ -208,9 +197,16 @@ function readingOrder(entries: QueueEntry[], direction: SortDirection) {
     return interleave(queues, direction);
 }
 
-// Detached saves have no subscription in which to see more.
-function feedKey(entry: QueueEntry) {
-    return entry.feedId ?? -entry.id;
+export interface StoryHeadline {
+    id: number;
+    sourceId: number;
+    title: string;
+    url: string | null;
+    date: string;
+    hasMedia: boolean | number;
+    xPostKind?: XPostKind | null;
+    xQuotedId?: string | null;
+    xThreadId?: string | null;
 }
 
 export interface ReadingOrder {
@@ -219,69 +215,4 @@ export interface ReadingOrder {
     groupRelatedArticles: boolean;
     loadHeadlines: (ids: number[]) => StoryHeadline[];
     recentReads: () => { now: number; read: StoryHeadline[] };
-}
-
-export function orderedArticleIds(
-    order: ReadingOrder,
-    query: ArticleQuery,
-    matches: (filter: ArticleQuery, id: number) => boolean,
-) {
-    const { entries, direction, loadHeadlines } = order;
-    const { anchorId, ...filters } = query;
-    const grouped = groupsByFeed(query);
-    const unread = query.state === "unread" && !query.search;
-    const groupStories = unread && order.groupRelatedArticles;
-    let rows = readingOrder(entries, direction);
-    if (query.groupBy) {
-        rows = feedHeadlines(
-            [...Map.groupBy(rows, feedKey).values()],
-            query,
-            groupStories ? loadHeadlines : undefined,
-        );
-    } else if (unread) {
-        balanceUnread(rows, order);
-    }
-    const anchor =
-        anchorId === undefined
-            ? -1
-            : rows.findIndex((entry) => entry.id === anchorId);
-    const limit = articlePageSize(query);
-    const start = Math.max(0, anchor - Math.floor(limit / 2));
-    const end = start + limit;
-    // A linked story outside the filter gets a place on the first page
-    // only. Other feeds retain their usual turns after the linked pair.
-    if (
-        grouped &&
-        anchorId !== undefined &&
-        anchor >= 0 &&
-        end < rows.length &&
-        !matches(filters, anchorId)
-    ) {
-        const shown = new Set(rows.slice(0, end).map(feedKey));
-        const regular = readingOrder(
-            entries.filter((entry) => entry.id !== anchorId),
-            direction,
-        );
-        const feeds = Map.groupBy(rows, feedKey);
-        const order = new Set([...shown, ...regular.map(feedKey)]);
-        rows = [...order].flatMap((key) => feeds.get(key) ?? []);
-    }
-    // Keep only IDs. SQLite article IDs can exceed 32 bits.
-    const ids = Float64Array.from(rows, (entry) => entry.id);
-    const lastStory = groupStories
-        ? rows.findLastIndex((row) => row.storyId)
-        : -1;
-    const storyIds =
-        lastStory < 0
-            ? undefined
-            : Float64Array.from(
-                  rows.slice(0, lastStory + 1),
-                  (row) => row.storyId ?? 0,
-              );
-    return {
-        start,
-        ids,
-        storyIds,
-        anchorIndex: anchor < 0 ? null : anchor - start,
-    };
 }

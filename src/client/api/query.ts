@@ -9,14 +9,15 @@ import {
     replaceEqualDeep,
     skipToken,
 } from "@tanstack/react-query";
+import type {
+    ArticlePageRequest,
+    ArticleQuery,
+} from "../../shared/api/inputs.js";
 import {
-    type Article,
-    type ArticlePage,
-    type ArticlePageRequest,
-    type ArticleQuery,
     articleMatchesState,
     groupsByFeed,
-} from "../../shared/types.js";
+} from "../../shared/article-query.js";
+import type { Article, ArticlePage } from "../../shared/types.js";
 import { ApiError, api } from "../api/api.js";
 import type { ReaderDataInvalidation } from "./api-client.js";
 

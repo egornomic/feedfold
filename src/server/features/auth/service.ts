@@ -13,11 +13,11 @@ import {
     INVITE_CODE_LENGTH,
     normalizeInviteCode,
 } from "../../../shared/auth.js";
-import {
-    type InvitationOverview,
-    normalizeFeedPollInterval,
-    type RegistrationMode,
-    type SessionUser,
+import { normalizeFeedPollInterval } from "../../../shared/reading-options.js";
+import type {
+    InvitationOverview,
+    RegistrationMode,
+    SessionUser,
 } from "../../../shared/types.js";
 import {
     accountActivityCutoff,
