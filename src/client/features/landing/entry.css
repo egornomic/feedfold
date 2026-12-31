@@ -368,8 +368,7 @@
             transform: scale(0.97);
             transition-duration: 100ms;
         }
-        .onboarding-count svg,
-        .onboarding-shorts .switch span {
+        .onboarding-count svg {
             transition: transform var(--duration-fast) var(--ease-in-out);
         }
     }
@@ -390,6 +389,10 @@
 
 .entry[data-paused="true"] .spin {
     animation: none;
+}
+
+.entry:where([data-paused="true"]) .switch span {
+    transition: background-color var(--duration-reduced) ease;
 }
 
 :root[data-input-modality="keyboard"] .entry *,

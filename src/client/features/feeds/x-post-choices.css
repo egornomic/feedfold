@@ -14,6 +14,7 @@
 }
 
 .x-post-choices button {
+    --press-transform: none;
     display: flex;
     width: 100%;
     min-height: var(--control-size-touch);
@@ -26,4 +27,34 @@
     color: inherit;
     font-weight: var(--weight-medium);
     text-align: start;
+}
+
+.x-post-choices button[aria-disabled="true"] {
+    cursor: progress;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    :root:not([data-input-modality="keyboard"]) .x-post-choices button {
+        transition: color var(--duration-fast) ease;
+
+        &:hover:not([aria-disabled="true"]) {
+            color: var(--accent);
+        }
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .x-post-choices .switch {
+        transition: transform var(--duration-fast) var(--ease-out);
+    }
+
+    .x-post-choices
+        button:active:not(
+            :focus-visible,
+            [aria-disabled="true"],
+            [data-paused="true"] *
+        )
+        .switch {
+        transform: scale(0.97);
+    }
 }

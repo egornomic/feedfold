@@ -479,6 +479,24 @@ kbd .command-key {
     transform: translateX(16px);
 }
 
+:root[data-input-modality="keyboard"] .switch span {
+    transition: none;
+}
+
+@media (forced-colors: active) {
+    .switch span {
+        background: ButtonText;
+    }
+
+    .switch.is-on::before {
+        background: Highlight;
+    }
+
+    .switch.is-on span {
+        background: HighlightText;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .spin {
         animation: none;

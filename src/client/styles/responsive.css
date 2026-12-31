@@ -210,11 +210,16 @@
 }
 
 [data-sonner-toaster] [data-sonner-toast] {
+    --duration-toast: 200ms;
     translate: 0 0;
     transition:
-        translate var(--duration-surface) var(--ease-out),
-        transform var(--duration-surface) var(--ease-out),
-        opacity var(--duration-surface) var(--ease-out);
+        translate var(--duration-toast) ease,
+        transform var(--duration-toast) ease,
+        opacity var(--duration-toast) ease;
+
+    & > * {
+        transition: opacity var(--duration-toast) ease;
+    }
 }
 
 /* Keep the entrance offset separate from the drag transform. */
@@ -226,8 +231,17 @@
 
 [data-sonner-toaster] [data-sonner-toast][data-swiping="true"] {
     transition:
-        translate var(--duration-surface) var(--ease-out),
-        opacity var(--duration-surface) var(--ease-out);
+        translate var(--duration-toast) ease,
+        opacity var(--duration-toast) ease;
+}
+
+:root[data-input-modality="keyboard"]
+    [data-sonner-toaster]
+    [data-sonner-toast] {
+    &,
+    & > * {
+        transition: none;
+    }
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-removed="true"] {
