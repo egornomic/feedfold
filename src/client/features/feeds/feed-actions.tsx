@@ -9,10 +9,10 @@ import {
 import { type ReactNode, useState } from "react";
 import type { Feed, Folder as FolderType } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { folderOptions } from "../../library/folders";
 import type { LibraryMutations } from "../../library/use-library";
 import { DialogError } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
-import { folderPathLabel } from "./folder-hierarchy";
 
 type MoveFeed = (feed: Feed, folderId: number | null) => Promise<boolean>;
 
@@ -170,13 +170,7 @@ export function MoveFeedForm({
                     ariaLabel="Folder"
                     initialFocus
                     value={folderId === null ? "" : String(folderId)}
-                    options={[
-                        { value: "", label: "Top level" },
-                        ...folders.map((folder) => ({
-                            value: String(folder.id),
-                            label: folderPathLabel(folder.id, folders),
-                        })),
-                    ]}
+                    options={folderOptions(folders, "Top level")}
                     onChange={(value) =>
                         setFolderId(value ? Number(value) : null)
                     }

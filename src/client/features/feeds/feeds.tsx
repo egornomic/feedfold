@@ -14,8 +14,19 @@ import {
     Search,
     X,
 } from "lucide-react";
-import { type ComponentProps, memo, type ReactNode, useState } from "react";
+import {
+    type ComponentProps,
+    memo,
+    type ReactNode,
+    useMemo,
+    useState,
+} from "react";
 import type { BootstrapData, Feed, Folder } from "../../../shared/types";
+import {
+    byFolderName,
+    type FolderBranch,
+    folderTree,
+} from "../../library/folders";
 import { orderingLabels } from "../../library/ordering-options";
 import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
 import type { LibraryMutations } from "../../library/use-library";
@@ -50,11 +61,6 @@ import {
     formatRelativeDate,
 } from "./feed-format";
 import { FeedActionMenuItems, FolderActionMenuItems } from "./feed-management";
-import {
-    folderBranchFeedCount,
-    folderHierarchy,
-    folderPathLabel,
-} from "./folder-hierarchy";
 import { ExportOpmlLink, ImportOpmlButton } from "./opml";
 import "./feeds.css";
 
@@ -173,8 +179,16 @@ function FeedsPageContent({
     const [feedTypeFilter, setFeedTypeFilter] = useState<FeedTypeFilter>("all");
     const [feedStatusFilter, setFeedStatusFilter] =
         useState<FeedStatusFilter>("all");
+    const tree = useMemo(
+        () =>
+            folderTree(
+                bootstrap.folders.toSorted(byFolderName),
+                bootstrap.feeds,
+            ),
+        [bootstrap.folders, bootstrap.feeds],
+    );
     const filteredFeeds = new Set(
-        filterFeeds(bootstrap.feeds, bootstrap.folders, {
+        filterFeeds(bootstrap.feeds, tree.label, {
             query: searchQuery,
             type: feedTypeFilter,
             status: feedStatusFilter,
@@ -190,10 +204,6 @@ function FeedsPageContent({
         (feed) => feed.sourceKind === "published",
     ).length;
     const webFeedCount = bootstrap.feeds.length - publishedFeedCount;
-    const orderedFolders = folderHierarchy(bootstrap.folders);
-    const rootFolders = orderedFolders
-        .filter(({ depth }) => depth === 0)
-        .map(({ folder }) => folder);
     const feedDrag = useFeedDrag();
     const [expandedLocations, setExpandedLocations] = useState<
         Set<FeedDropTarget>
@@ -553,7 +563,9 @@ function FeedsPageContent({
                                         >
                                             <FeedRowContent
                                                 feed={feed}
-                                                folders={bootstrap.folders}
+                                                folderLabel={tree.label(
+                                                    feed.folderId,
+                                                )}
                                                 manualRefreshEnabled={
                                                     bootstrap.capabilities
                                                         .manualRefresh
@@ -638,21 +650,10 @@ function FeedsPageContent({
                             }
                             aria-label="Folders and feeds"
                         >
-                            <FolderBranch
-                                folder={null}
-                                folders={bootstrap.folders}
-                                feeds={bootstrap.feeds}
-                                expandedLocations={expandedLocations}
-                                feedDrag={feedDrag}
-                                onToggle={toggleLocation}
-                                onReveal={revealLocation}
-                            />
-                            {rootFolders.map((folder) => (
-                                <FolderBranch
-                                    key={folder.id}
-                                    folder={folder}
-                                    folders={bootstrap.folders}
-                                    feeds={bootstrap.feeds}
+                            {[tree.topLevel, ...tree.roots].map((branch) => (
+                                <FolderRow
+                                    key={branch.folder?.id ?? "top"}
+                                    branch={branch}
                                     expandedLocations={expandedLocations}
                                     feedDrag={feedDrag}
                                     onToggle={toggleLocation}
@@ -693,13 +694,13 @@ function FeedSourceIcon({
 
 const FeedRowContent = memo(function FeedRowContent({
     feed,
-    folders,
+    folderLabel,
     manualRefreshEnabled,
     onRefresh,
     menu,
 }: {
     feed: Feed;
-    folders: Folder[];
+    folderLabel: string;
     manualRefreshEnabled: boolean;
     onRefresh: (feedId: number) => void;
     menu: Menu.Handle<Feed>;
@@ -735,7 +736,7 @@ const FeedRowContent = memo(function FeedRowContent({
             </div>
             <div className="feed-row-meta">
                 <span className="feed-folder-path" dir="auto">
-                    {folderPathLabel(feed.folderId, folders)}
+                    {folderLabel}
                 </span>
                 <div className="feed-health" data-status={status}>
                     {status !== "healthy" ? (
@@ -903,36 +904,29 @@ function FolderFeedRow({
     );
 }
 
-function FolderBranch({
-    folder,
-    folders,
-    feeds,
+function FolderRow({
+    branch,
     expandedLocations,
     feedDrag,
     onToggle,
     onReveal,
 }: {
-    folder: Folder | null;
-    folders: Folder[];
-    feeds: Feed[];
+    branch: FolderBranch<Folder | null>;
     expandedLocations: ReadonlySet<FeedDropTarget>;
     feedDrag: FeedDragState;
     onToggle: (target: FeedDropTarget) => void;
     onReveal: (target: FeedDropTarget) => void;
 }) {
+    const {
+        folder,
+        children: childFolders,
+        feeds: childFeeds,
+        path,
+        feedCount,
+    } = branch;
     const folderId = folder?.id ?? null;
     const target = feedDropTarget(folderId);
     const topLevel = folder === null;
-    const path = folder ? folderPathLabel(folder.id, folders) : "Top level";
-    const childFolders = folder
-        ? folders
-              .filter((candidate) => candidate.parentId === folder.id)
-              .sort((left, right) => left.name.localeCompare(right.name))
-        : [];
-    const childFeeds = feeds.filter((feed) => feed.folderId === folderId);
-    const feedCount = folder
-        ? folderBranchFeedCount(folder.id, folders, feeds)
-        : childFeeds.length;
     const hasChildren = childFolders.length > 0 || childFeeds.length > 0;
     const expanded = expandedLocations.has(target);
     const {
@@ -1011,11 +1005,9 @@ function FolderBranch({
             {expanded && hasChildren ? (
                 <ul id={branchId} className="folder-management-children">
                     {childFolders.map((childFolder) => (
-                        <FolderBranch
-                            key={childFolder.id}
-                            folder={childFolder}
-                            folders={folders}
-                            feeds={feeds}
+                        <FolderRow
+                            key={childFolder.folder.id}
+                            branch={childFolder}
                             expandedLocations={expandedLocations}
                             feedDrag={feedDrag}
                             onToggle={onToggle}

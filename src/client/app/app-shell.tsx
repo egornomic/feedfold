@@ -26,7 +26,6 @@ import type {
     SessionUser,
 } from "../../shared/types";
 import { errorMessage } from "../api/api-contract";
-import { folderPathLabel } from "../features/feeds/folder-hierarchy";
 import { JumpDialog } from "../features/navigation/jump-dialog";
 import { useAppRoute } from "../features/navigation/route";
 import { Sidebar } from "../features/navigation/sidebar";
@@ -41,6 +40,7 @@ import {
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-draft";
 import { filterRuleName } from "../features/rules/rule-draft";
+import { folderTree } from "../library/folders";
 import { articlePagesQuery } from "../library/queries";
 import {
     counterMutationsForFeed,
@@ -407,10 +407,9 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         async (feed: Feed, folderId: number | null): Promise<boolean> => {
             try {
                 await dataResource.updateFeed(feed.id, { folderId });
-                const destination = folderPathLabel(
-                    folderId,
+                const destination = folderTree(
                     bootstrapRef.current?.folders ?? [],
-                );
+                ).label(folderId);
                 showToast(`Moved ${feed.title} to ${destination}`);
                 return true;
             } catch (error) {

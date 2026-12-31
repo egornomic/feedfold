@@ -1,5 +1,4 @@
-import type { Feed, FeedSourceKind, Folder } from "../../../shared/types.js";
-import { folderHierarchy } from "./folder-hierarchy.js";
+import type { Feed, FeedSourceKind } from "../../../shared/types.js";
 
 export type FeedTypeFilter = "all" | FeedSourceKind;
 export type FeedStatusFilter =
@@ -65,7 +64,7 @@ export function feedStatusLabel(feed: Feed, status: VisibleFeedStatus): string {
 
 export function filterFeeds(
     feeds: Feed[],
-    folders: Folder[],
+    folderLabel: (id: number | null) => string,
     {
         query,
         type,
@@ -73,14 +72,6 @@ export function filterFeeds(
     }: { query: string; type: FeedTypeFilter; status: FeedStatusFilter },
 ): Feed[] {
     const normalizedQuery = query.trim().toLocaleLowerCase();
-    const paths = normalizedQuery
-        ? new Map(
-              folderHierarchy(folders).map(({ folder, path }) => [
-                  folder.id,
-                  path,
-              ]),
-          )
-        : null;
     return feeds.filter((feed) => {
         if (
             (type !== "all" && feed.sourceKind !== type) ||
@@ -88,14 +79,14 @@ export function filterFeeds(
         ) {
             return false;
         }
-        if (!paths) {
+        if (!normalizedQuery) {
             return true;
         }
         return [
             feed.title,
             feed.feedUrl,
             feed.siteUrl,
-            feed.folderId === null ? "Top level" : paths.get(feed.folderId),
+            folderLabel(feed.folderId),
         ]
             .filter(Boolean)
             .join(" ")

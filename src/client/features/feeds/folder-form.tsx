@@ -3,10 +3,10 @@ import { useState } from "react";
 import { folderBranchIds } from "../../../shared/folder-tree";
 import type { BootstrapData, Folder } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { folderOptions } from "../../library/folders";
 import { inheritedOrderOptions } from "../../library/ordering-options";
 import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
-import { folderPathLabel } from "./folder-hierarchy";
 
 export function FolderForm({
     bootstrap,
@@ -40,11 +40,7 @@ export function FolderForm({
     const [saving, setSaving] = useState(false);
     const unavailableParentIds = initial
         ? folderBranchIds(initial.id, folders)
-        : new Set<number>();
-    const availableParents = folders.filter(
-        (folder) => !unavailableParentIds.has(folder.id),
-    );
-
+        : undefined;
     return (
         <form
             className="compact-form"
@@ -85,13 +81,11 @@ export function FolderForm({
                 <DropdownSelect
                     ariaLabel="Parent folder"
                     value={parentId === null ? "" : String(parentId)}
-                    options={[
-                        { value: "", label: "No parent" },
-                        ...availableParents.map((folder) => ({
-                            value: String(folder.id),
-                            label: folderPathLabel(folder.id, folders),
-                        })),
-                    ]}
+                    options={folderOptions(
+                        folders,
+                        "No parent",
+                        unavailableParentIds,
+                    )}
                     onChange={(value) =>
                         setParentId(value ? Number(value) : null)
                     }

@@ -27,6 +27,7 @@ import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { api } from "../../api/api.js";
 import { errorMessage } from "../../api/api-contract.js";
+import { folderTree } from "../../library/folders.js";
 import { readerKeys } from "../../library/queries.js";
 import { useLibrary } from "../../library/use-library.js";
 import { useDelayedPending } from "../../ui/loading.js";
@@ -35,7 +36,6 @@ import { FeedFavicon } from "../feeds/feed-favicon.js";
 import { feedHost } from "../feeds/feed-format.js";
 import { feedSourceUrl } from "../feeds/feed-source.js";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
-import { folderPathLabel } from "../feeds/folder-hierarchy.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { useYouTube } from "../youtube/use-youtube.js";
 import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
@@ -129,6 +129,7 @@ export default function Onboarding({
     const { data: mutations, bootstrap, rules } = useLibrary();
     const feeds = bootstrap.data?.feeds ?? [];
     const folders = bootstrap.data?.folders ?? [];
+    const folderLabel = useMemo(() => folderTree(folders).label, [folders]);
     const subscriptions = useMemo(
         () => new Map(feeds.map((feed) => [subscriptionKey(feed), feed])),
         [feeds],
@@ -340,11 +341,7 @@ export default function Onboarding({
                                     <span>
                                         {feed.folderId !== null && (
                                             <small>
-                                                {folderPathLabel(
-                                                    feed.folderId,
-                                                    folders,
-                                                )}{" "}
-                                                /{" "}
+                                                {folderLabel(feed.folderId)} /{" "}
                                             </small>
                                         )}
                                         {feed.title} <small>{host}</small>

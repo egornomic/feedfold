@@ -3,16 +3,13 @@ import { Check, ChevronDown, Folder, Layers, Rss, Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import type { BootstrapData } from "../../../shared/types";
+import { byFolderName, folderTree } from "../../library/folders";
 import { feedHost } from "../feeds/feed-format";
-import { folderHierarchy } from "../feeds/folder-hierarchy";
 
 type Scopes = Pick<BootstrapData, "feeds" | "folders">;
 
 function scopeOptions({ feeds, folders }: Scopes) {
-    const hierarchy = folderHierarchy(folders);
-    const paths = new Map(
-        hierarchy.map(({ folder, path }) => [folder.id, path]),
-    );
+    const { paths } = folderTree(folders.toSorted(byFolderName));
     const byTitle = Map.groupBy(feeds, (feed) => feed.title);
     const collator = new Intl.Collator(undefined, {
         numeric: true,
@@ -26,8 +23,8 @@ function scopeOptions({ feeds, folders }: Scopes) {
             detail: "",
             search: "",
         },
-        ...hierarchy.map(({ folder, path }) => ({
-            value: `folder:${folder.id}`,
+        ...Array.from(paths, ([id, path]) => ({
+            value: `folder:${id}`,
             label: path,
             icon: Folder,
             detail: "",

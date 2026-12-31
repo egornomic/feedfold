@@ -14,13 +14,13 @@ import {
 import { useRef, useState } from "react";
 import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { folderTree } from "../../library/folders";
 import { PageHeader } from "../../library/page-header";
 import type { LibraryMutations } from "../../library/use-library";
 import { Modal, useDialog } from "../../ui/dialog";
 import { useDelayedPending } from "../../ui/loading";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
-import { folderPathLabel } from "../feeds/folder-hierarchy";
 import type { RuleFormDraft } from "./rule-draft";
 import { filterRuleName } from "./rule-draft";
 import { RuleForm } from "./rule-form";
@@ -35,12 +35,15 @@ import "./rules.css";
 
 const ruleColumns = ["Rule", "Applies to", "Action", "Articles", "Actions"];
 
-function describeRule(rule: Rule, { feeds, folders }: BootstrapData) {
+function describeRule(
+    rule: Rule,
+    titles: Map<number, string>,
+    paths: Map<number, string>,
+) {
     const scope = rule.feedId
-        ? (feeds.find((feed) => feed.id === rule.feedId)?.title ??
-          "Deleted feed")
+        ? (titles.get(rule.feedId) ?? "Deleted feed")
         : rule.folderId
-          ? folderPathLabel(rule.folderId, folders) || "Deleted folder"
+          ? (paths.get(rule.folderId) ?? "Deleted folder")
           : "All feeds";
     const first = rule.conditions[0] as RuleCondition;
     const automatic = rule.name === filterRuleName(first.pattern);
@@ -106,8 +109,12 @@ function RulesPage({
     const showLoading = useDelayedPending(rules === null && !error, "rules");
     const [query, setQuery] = useState("");
     const words = query.trim().toLocaleLowerCase().split(/\s+/);
+    const { paths } = folderTree(bootstrap.folders);
+    const titles = new Map(
+        bootstrap.feeds.map((feed) => [feed.id, feed.title]),
+    );
     const rows = rules
-        ?.map((rule) => describeRule(rule, bootstrap))
+        ?.map((rule) => describeRule(rule, titles, paths))
         .filter(({ rule, scope, action, detail, description }) => {
             const text = [rule.name, scope, action, detail, description]
                 .join(" ")

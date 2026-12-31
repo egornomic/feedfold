@@ -30,12 +30,14 @@ import {
 } from "react";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
 import type { ArticleState } from "../../../shared/article-query";
+import { folderPath } from "../../../shared/folder-tree";
 import type {
     BootstrapData,
     Feed,
     Folder as FolderType,
     SessionUser,
 } from "../../../shared/types";
+import { type FolderBranch, folderTree } from "../../library/folders";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
 import {
     useInterfaceState,
@@ -152,11 +154,9 @@ function SidebarContent({
         startTransition(() => setTreeReady(true));
     }, []);
 
-    const rootFolders = bootstrap.folders.filter(
-        (folder) => folder.parentId === null,
-    );
-    const uncategorized = bootstrap.feeds.filter(
-        (feed) => feed.folderId === null,
+    const tree = useMemo(
+        () => folderTree(bootstrap.folders, bootstrap.feeds),
+        [bootstrap.folders, bootstrap.feeds],
     );
     const feedDrag = useFeedDrag();
     const { draggedFeed } = feedDrag;
@@ -165,21 +165,14 @@ function SidebarContent({
     );
     const refreshing = bootstrap.feeds.some((feed) => feed.refreshing);
     const selectedFolderPathIds = useMemo(() => {
-        const parentIds = new Map(
-            bootstrap.folders.map((folder) => [folder.id, folder.parentId]),
-        );
-        let ancestorId =
+        const folderId =
             selectedFolderId ??
             bootstrap.feeds.find((feed) => feed.id === selectedFeedId)
                 ?.folderId ??
             null;
-        const path = new Set<number>();
-        while (ancestorId !== null) {
-            path.add(ancestorId);
-            ancestorId = parentIds.get(ancestorId) ?? null;
-        }
-
-        return path;
+        return new Set(
+            folderPath(folderId, bootstrap.folders).map((folder) => folder.id),
+        );
     }, [bootstrap.folders, bootstrap.feeds, selectedFeedId, selectedFolderId]);
 
     const closeContextMenu = useCallback(() => {
@@ -449,12 +442,10 @@ function SidebarContent({
                             </button>
                         ) : (
                             <ul className="folder-tree">
-                                {rootFolders.map((folder) => (
+                                {tree.roots.map((branch) => (
                                     <SidebarFolder
-                                        key={folder.id}
-                                        folder={folder}
-                                        folders={bootstrap.folders}
-                                        feeds={bootstrap.feeds}
+                                        key={branch.folder.id}
+                                        branch={branch}
                                         selectedFeedId={selectedFeedId}
                                         selectedFolderId={selectedFolderId}
                                         selectedFolderPathIds={
@@ -467,7 +458,7 @@ function SidebarContent({
                                         onOpenFolderMenu={openFolderMenu}
                                     />
                                 ))}
-                                {uncategorized.map((feed) => (
+                                {tree.topLevel.feeds.map((feed) => (
                                     <SidebarFeed
                                         key={feed.id}
                                         feed={feed}
@@ -692,10 +683,8 @@ function SidebarContextMenu({
     );
 }
 
-const SidebarFolder = memo(function FolderBranch({
-    folder,
-    folders,
-    feeds,
+const SidebarFolder = memo(function SidebarFolder({
+    branch,
     selectedFeedId,
     selectedFolderId,
     selectedFolderPathIds,
@@ -705,9 +694,7 @@ const SidebarFolder = memo(function FolderBranch({
     onOpenFeedMenu,
     onOpenFolderMenu,
 }: {
-    folder: FolderType;
-    folders: FolderType[];
-    feeds: Feed[];
+    branch: FolderBranch;
     selectedFeedId: number | null;
     selectedFolderId: number | null;
     selectedFolderPathIds: Set<number>;
@@ -727,12 +714,9 @@ const SidebarFolder = memo(function FolderBranch({
         top: number,
     ) => void;
 }) {
+    const { folder, children: childFolders, feeds: childFeeds } = branch;
     const revealsSelection = selectedFolderPathIds.has(folder.id);
     const [expanded, setExpanded] = useState(revealsSelection);
-    const childFolders = folders.filter(
-        (candidate) => candidate.parentId === folder.id,
-    );
-    const childFeeds = feeds.filter((feed) => feed.folderId === folder.id);
     const hasChildren = childFolders.length > 0 || childFeeds.length > 0;
     const selectedScope =
         selectedFeedId !== null
@@ -851,10 +835,8 @@ const SidebarFolder = memo(function FolderBranch({
                 <ul className="folder-tree nested-tree">
                     {childFolders.map((child) => (
                         <SidebarFolder
-                            key={child.id}
-                            folder={child}
-                            folders={folders}
-                            feeds={feeds}
+                            key={child.folder.id}
+                            branch={child}
                             selectedFeedId={selectedFeedId}
                             selectedFolderId={selectedFolderId}
                             selectedFolderPathIds={selectedFolderPathIds}

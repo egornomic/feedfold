@@ -38,6 +38,7 @@ import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
+import { folderOptions } from "../../library/folders";
 import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
 import { ShortsChoice, XPostChoices } from "./feed-choices";
@@ -49,7 +50,6 @@ import {
 import { feedHost } from "./feed-format";
 import { feedSourceUrl } from "./feed-source";
 import { ADD_FEED_SOURCE_OPTIONS } from "./feed-source-options";
-import { folderPathLabel } from "./folder-hierarchy";
 import { WebFeedSetup } from "./web-feed-setup";
 import "./add-feed-form.css";
 
@@ -179,13 +179,7 @@ function FeedConfirmationBar({
                         ariaLabel="Folder"
                         value={folderId === null ? "" : String(folderId)}
                         disabled={disabled}
-                        options={[
-                            { value: "", label: "No folder" },
-                            ...folders.map((folder) => ({
-                                value: String(folder.id),
-                                label: folderPathLabel(folder.id, folders),
-                            })),
-                        ]}
+                        options={folderOptions(folders, "No folder")}
                         onChange={(value) =>
                             onFolderChange(value ? Number(value) : null)
                         }

@@ -23,19 +23,11 @@ export function folderBranchIds(
     rootId: number,
     folders: readonly FolderNode[],
 ): Set<number> {
+    const byParent = Map.groupBy(folders, (folder) => folder.parentId);
     const ids = new Set([rootId]);
-    let found = true;
-    while (found) {
-        found = false;
-        for (const folder of folders) {
-            if (
-                folder.parentId !== null &&
-                ids.has(folder.parentId) &&
-                !ids.has(folder.id)
-            ) {
-                ids.add(folder.id);
-                found = true;
-            }
+    for (const id of ids) {
+        for (const child of byParent.get(id) ?? []) {
+            ids.add(child.id);
         }
     }
     return ids;

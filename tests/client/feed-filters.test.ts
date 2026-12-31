@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filterFeeds, visibleFeedStatus } from "../../src/client/features/feeds/feed-filters.js";
+import { folderTree } from "../../src/client/library/folders.js";
 import { feed, folder } from "../helpers/reader-backlog.js";
 
 describe("feed filters", () => {
@@ -28,17 +29,23 @@ describe("feed filters", () => {
     ];
 
     expect(
-      filterFeeds(feeds, [], { query: "", type: "web", status: "needs_attention" }).map(
-        ({ id }) => id,
-      ),
+      filterFeeds(feeds, folderTree([]).label, {
+        query: "",
+        type: "web",
+        status: "needs_attention",
+      }).map(({ id }) => id),
     ).toEqual([3]);
     expect(
-      filterFeeds(feeds, [], { query: "", type: "all", status: "needs_attention" }).map(
-        ({ id }) => id,
-      ),
+      filterFeeds(feeds, folderTree([]).label, {
+        query: "",
+        type: "all",
+        status: "needs_attention",
+      }).map(({ id }) => id),
     ).toEqual([3, 4]);
     expect(
-      filterFeeds(feeds, [], { query: "", type: "published", status: "all" }).map(({ id }) => id),
+      filterFeeds(feeds, folderTree([]).label, { query: "", type: "published", status: "all" }).map(
+        ({ id }) => id,
+      ),
     ).toEqual([1, 4]);
   });
 
@@ -50,14 +57,18 @@ describe("feed filters", () => {
     ];
 
     expect(
-      filterFeeds(feeds, folders, { query: "personal / reading", type: "all", status: "all" }).map(
-        ({ id }) => id,
-      ),
+      filterFeeds(feeds, folderTree(folders).label, {
+        query: "personal / reading",
+        type: "all",
+        status: "all",
+      }).map(({ id }) => id),
     ).toEqual([1]);
     expect(
-      filterFeeds(feeds, folders, { query: "SPECIAL.XML", type: "all", status: "all" }).map(
-        ({ id }) => id,
-      ),
+      filterFeeds(feeds, folderTree(folders).label, {
+        query: "SPECIAL.XML",
+        type: "all",
+        status: "all",
+      }).map(({ id }) => id),
     ).toEqual([2]);
   });
 });
