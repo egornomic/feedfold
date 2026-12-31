@@ -34,7 +34,7 @@ export function Homepage({
         (element: HTMLDivElement) => observeLayout(element, setLayout),
         [],
     );
-    const cover = useQuery(coverScreen);
+    const cover = useQuery({ ...coverScreen, enabled: !!layout });
     const Cover = cover.data?.default;
     const showProgress = useDelayedPending(pending, "login");
     const Icon = showProgress ? LoaderCircle : ArrowRight;

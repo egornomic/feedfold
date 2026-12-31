@@ -340,9 +340,10 @@ export function ReaderToolbar({
                 </fieldset>
                 {!readingArticle ? (
                     <ReaderOptionsMenu
-                        articleState={articleState}
+                        articleState={
+                            showArticleStateSwitcher ? articleState : null
+                        }
                         unreadCount={unreadCount}
-                        showArticleFilters={showArticleStateSwitcher}
                         mode={mode}
                         disabled={markReadPending}
                         onArticleStateChange={onArticleStateChange}
@@ -407,7 +408,6 @@ const READER_OPTIONS_MENU_ID = "reader-options-menu";
 function ReaderOptionsMenu({
     articleState,
     unreadCount,
-    showArticleFilters,
     mode,
     disabled,
     onArticleStateChange,
@@ -415,9 +415,8 @@ function ReaderOptionsMenu({
     onMarkRead,
     onMarkReadByAge,
 }: MarkReadActionProps & {
-    articleState: ArticleState;
+    articleState: "unread" | "all" | null;
     unreadCount: number;
-    showArticleFilters: boolean;
     mode: ReadingMode;
     onArticleStateChange: (state: "unread" | "all") => void;
     onModeChange: (mode: ReadingMode) => void;
@@ -435,7 +434,7 @@ function ReaderOptionsMenu({
                 className="reader-options-menu dropdown-select-menu dropdown-menu-surface"
                 aria-label="Reader options"
             >
-                {showArticleFilters ? (
+                {articleState ? (
                     <Menu.RadioGroup
                         className="dropdown-select-group"
                         value={articleState}

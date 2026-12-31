@@ -35,7 +35,7 @@ if (profile !== "main") {
         "junction",
     );
     if (["desktop", "packaging"].includes(profile)) {
-        // Electron 43 has no lifecycle hook. Its reviewed installer verifies checksums
+        // Electron has no lifecycle hook. Its reviewed installer verifies checksums
         // committed in the exact Electron package before extracting the runtime.
         await run(process.execPath, [join(modules, "electron", "install.js")], {
             env: {

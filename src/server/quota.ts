@@ -10,9 +10,7 @@ type DailyResource =
     | "outbound_request"
     | "web_analysis";
 type ConcurrentResource =
-    | "article_extraction"
-    | "chromium"
-    | "outbound_request";
+    "article_extraction" | "chromium" | "outbound_request";
 
 // Leases only expire to recover slots from crashed processes; running holders keep renewing theirs.
 const LEASE_MS = 120_000;

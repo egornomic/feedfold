@@ -26,9 +26,7 @@ import type {
 } from "./api-contract.js";
 
 export type ReaderDataInvalidation =
-    | "connected"
-    | "change"
-    | ApiInput<"updateArticleState">;
+    "connected" | "change" | ApiInput<"updateArticleState">;
 
 export interface ApiRequestOptions {
     signal?: AbortSignal | null;

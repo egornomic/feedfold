@@ -1,17 +1,15 @@
-// @vitest-environment jsdom
 /// <reference types="vite/client" />
 import { transferableAbortController } from "node:util";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
 import {
   Agent,
   EventSource as HttpEventSource,
   type RequestInit as HttpRequestInit,
   fetch as httpFetch,
 } from "undici";
-import { assert, expect, it } from "vitest";
+import { assert, expect, it, vi } from "vitest";
 import { api } from "../../src/client/api/api.js";
 import { httpRequest } from "../../src/client/api/http-request.js";
 import { createQueryClient } from "../../src/client/api/query.js";
@@ -37,6 +35,7 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
     const browser = new JSDOM('<div id="root"></div>', { url: origin });
     const restore = exposeBrowserGlobals(browser.window);
+    vi.stubGlobal("localStorage", browser.window.localStorage);
     const previousFetch = globalThis.fetch;
     const requests = new Agent();
     let cookie = "";
@@ -73,6 +72,7 @@ it.each(["logout", "account switch", "a failed default Shorts rule"])(
     browser.window.document.documentElement.dataset.inputModality = "keyboard";
     const container = browser.window.document.getElementById("root");
     assert(container);
+    const { createRoot } = await import("react-dom/client");
     const root = createRoot(container);
     const client = createQueryClient();
     let authenticated = false;

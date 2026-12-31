@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.13/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -48,7 +48,7 @@
   },
   "overrides": [
     {
-      "includes": ["tests/**", "**/*.json"],
+      "includes": ["tests/**", "**/*.json", "**/*.yml", "**/*.yaml"],
       "formatter": {
         "indentWidth": 2,
         "lineWidth": 100

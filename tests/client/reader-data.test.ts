@@ -8,7 +8,7 @@ import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
 async function dataFixture(count = 1) {
-  const fixture = readerFixture("/articles/all", count);
+  const fixture: ReturnType<typeof readerFixture> = readerFixture("/articles/all", count);
   const { QueryClientProvider, useInfiniteQuery, useIsMutating } = await import(
     "@tanstack/react-query"
   );
@@ -18,6 +18,7 @@ async function dataFixture(count = 1) {
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 5 } });
   let current: ReturnType<typeof useReaderData> | undefined;
   let titles: string[] = [];
+  // biome-ignore lint/correctness/noComponentHookFactories: Each fixture mounts its own component once.
   function Harness() {
     current = useReaderData();
     const pending = useIsMutating({ mutationKey: queries.counterMutationKey });

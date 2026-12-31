@@ -18,19 +18,15 @@ const platform =
           : "linux64";
 const hashes = {
     "mac-arm64":
-        "cb46a336dbe3d6f1339c5039c3083e4e5dd8e4379710790e34f8f4a865e2452d",
+        "e83e1a940a6cda44cdc72a07c85da0452997723018761cf560de28cb7d3535c7",
     "mac-x64":
-        "608e2b5b1815b45e8bf59c9a381412b62df3ce36f2c182bc04e22fcf04ad53ea",
-    linux64: "3cfc2bd00d1bafcf8a68dc74c9c92bb7150ddc8d26ade948a776316e1cec4f14",
+        "92462e2436870bcefffb92ddcfc02d3f6132cd121761d48aa97819ba984b321a",
+    linux64: "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430",
     "linux-arm64":
-        "b03443e1e1a60d06e07b6cdfe650b8c2bfcbb3db497d2b652f73dc6912f4ae15",
+        "92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9",
 };
-const path =
-    platform === "linux-arm64"
-        ? `dbazure/download/playwright/builds/chromium/${revision}/chromium-headless-shell-linux-arm64.zip`
-        : `builds/cft/${browserVersion}/${platform}/chrome-headless-shell-${platform}.zip`;
 const zip = await verifiedDownload(
-    `https://cdn.playwright.dev/${path}`,
+    `https://cdn.playwright.dev/builds/cft/${browserVersion}/${platform}/chrome-headless-shell-${platform}.zip`,
     hashes[platform],
 );
 const cache =

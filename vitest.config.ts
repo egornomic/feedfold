@@ -43,11 +43,15 @@ export default defineConfig({
         testTimeout: 10_000,
         coverage: {
             provider: "v8",
-            // Measure application logic, including files the tests have not imported yet.
-            // UI rendering and process entry points need separate browser/packaged-app coverage.
+            // Vitest 5 needs explicit patterns for components loaded by client tests.
+            // The standalone browser suites exercise the lazy settings and editor screens.
             include: [
                 "src/client/**/*.ts",
-                "src/client/features/reader/article/ai-markdown.tsx",
+                "src/client/{app,ui}/**/*.tsx",
+                "src/client/features/{auth,landing,navigation,onboarding,reader}/**/*.tsx",
+                "src/client/features/feeds/{feed-*,folder-form}.tsx",
+                "src/client/features/management/{context-dialog,feeds,shared,shortcut-help}.tsx",
+                "src/client/features/rules/rule-presentation.tsx",
                 "src/server/**/*.ts",
                 "src/shared/**/*.ts",
                 "src/demo/store.ts",

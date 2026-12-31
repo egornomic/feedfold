@@ -33,11 +33,7 @@ interface ManagementRoute {
 }
 
 export type SettingsCategory =
-    | "appearance"
-    | "reading"
-    | "feeds"
-    | "ai"
-    | "account";
+    "appearance" | "reading" | "feeds" | "ai" | "account";
 
 interface SettingsRoute {
     kind: "settings";
@@ -45,11 +41,7 @@ interface SettingsRoute {
 }
 
 export type AppRoute =
-    | ReaderRoute
-    | ArticleRoute
-    | AddFeedRoute
-    | ManagementRoute
-    | SettingsRoute;
+    ReaderRoute | ArticleRoute | AddFeedRoute | ManagementRoute | SettingsRoute;
 
 export const DEFAULT_READER_ROUTE: ReaderRoute = {
     kind: "reader",

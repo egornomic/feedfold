@@ -54,6 +54,6 @@ Back up the `feedfold-data` volume before upgrading. It contains your SQLite dat
 
 On Apple silicon, the [macOS app](https://github.com/egornomic/feedfold/releases/latest) runs locally without a server or account.
 
-<!-- macOS release build on Apple silicon with Node.js 24.18.0 and npm 12.1.0
+<!-- macOS release build on Apple silicon with the Node.js and npm versions in package.json
 npm run install:profile -- desktop && npm run build:desktop && npm run install:profile -- packaging && npm run desktop:package
 -->

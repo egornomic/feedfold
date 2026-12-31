@@ -13,19 +13,10 @@ import { MenuItem } from "../../ui/menu";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 
 export type FeedManagementAction =
-    | "settings"
-    | "selection"
-    | "rename"
-    | "move"
-    | "rule"
-    | "unsubscribe";
+    "settings" | "selection" | "rename" | "move" | "rule" | "unsubscribe";
 
 export type FolderManagementAction =
-    | "settings"
-    | "add-feed"
-    | "add-folder"
-    | "rule"
-    | "delete";
+    "settings" | "add-feed" | "add-folder" | "rule" | "delete";
 
 export type FeedActionHandler<T> = (
     feed: T,

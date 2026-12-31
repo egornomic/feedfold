@@ -8,10 +8,7 @@ import etchings from "./illustrations.svg";
 import "./pocket-guide.css";
 
 type EtchingName =
-    | (typeof stories)[number]["etching"]
-    | "cover"
-    | "cut"
-    | "fold";
+    (typeof stories)[number]["etching"] | "cover" | "cut" | "fold";
 
 function Etching({ name }: { name: EtchingName }) {
     return (

@@ -1,7 +1,6 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
     type AuthenticationResponseJSON,
-    type AuthenticatorTransportFuture,
     generateAuthenticationOptions,
     generateRegistrationOptions,
     type RegistrationResponseJSON,
@@ -673,8 +672,7 @@ export class AuthService {
             userVerification: "required",
             allowCredentials: passkeys.map((passkey) => ({
                 id: passkey.id,
-                transports:
-                    passkey.transports as AuthenticatorTransportFuture[],
+                transports: passkey.transports,
             })),
         });
         const ceremonyId = this.storeChallenge(
@@ -781,8 +779,7 @@ export class AuthService {
             attestationType: "none",
             excludeCredentials: passkeys.map((passkey) => ({
                 id: passkey.id,
-                transports:
-                    passkey.transports as AuthenticatorTransportFuture[],
+                transports: passkey.transports,
             })),
             authenticatorSelection: {
                 residentKey: "required",
@@ -868,8 +865,7 @@ export class AuthService {
                 id: passkey.id,
                 publicKey: new Uint8Array(passkey.publicKey),
                 counter: passkey.counter,
-                transports:
-                    passkey.transports as AuthenticatorTransportFuture[],
+                transports: passkey.transports,
             },
             requireUserVerification: true,
         });

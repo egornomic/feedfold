@@ -1,5 +1,4 @@
-import { generateOpml, parseOpml } from "feedsmith";
-import type { Opml } from "feedsmith/types";
+import { generateOpml, type Opml, parseOpml } from "feedsmith";
 import { inputs } from "../../../shared/api/inputs.js";
 import type { ImportResult } from "../../../shared/types.js";
 import { xFeedUrl } from "../../../shared/x.js";
@@ -23,7 +22,7 @@ export class OpmlService {
 
     import(userId: number, source: string): OpmlImportOutcome {
         const document = parseOpml(source);
-        const outlines = (document.body?.outlines ?? []) as ParsedOutline[];
+        const outlines = document.body?.outlines ?? [];
         const countFeeds = (items: ParsedOutline[]): number =>
             items.reduce(
                 (count, outline) =>
@@ -53,7 +52,7 @@ export class OpmlService {
                 if (outline.xmlUrl) {
                     const title =
                         outline.title?.trim() ||
-                        outline.text.trim() ||
+                        outline.text?.trim() ||
                         outline.xmlUrl;
                     try {
                         const value = outline.xmlUrl;
@@ -103,7 +102,7 @@ export class OpmlService {
                 }
 
                 const name =
-                    outline.text.trim() || outline.title?.trim() || "Imported";
+                    outline.text?.trim() || outline.title?.trim() || "Imported";
                 let folder = folders.find(
                     (candidate) =>
                         candidate.name === name &&

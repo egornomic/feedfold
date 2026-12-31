@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { parseFeed } from "feedsmith";
+import { type AtomFeed, parseFeed } from "feedsmith";
 import { DomUtils, parseDocument } from "htmlparser2";
 import sanitizeHtml from "sanitize-html";
 import { removeMarginToggles } from "./article-html.js";
@@ -7,57 +7,12 @@ import { firstSafeImageUrl } from "./article-image.js";
 import { youtubeMediaFromUrl } from "./article-media.js";
 import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
 
-type UnknownRecord = Record<string, unknown>;
-
-function record(value: unknown): UnknownRecord {
-    return value !== null && typeof value === "object"
-        ? (value as UnknownRecord)
-        : {};
+function url(value: string | undefined, baseUrl: string): string | null {
+    return value ? (URL.parse(value, baseUrl)?.href ?? null) : null;
 }
 
-function records(value: unknown): UnknownRecord[] {
-    return Array.isArray(value) ? value.map(record) : [];
-}
-
-function string(value: unknown): string | null {
-    return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function nestedString(value: unknown, key: string): string | null {
-    return string(record(value)[key]);
-}
-
-function firstString(value: unknown): string | null {
-    if (!Array.isArray(value)) {
-        return null;
-    }
-    for (const candidate of value) {
-        const result = string(candidate);
-        if (result) {
-            return result;
-        }
-    }
-    return null;
-}
-
-function url(value: unknown, baseUrl: string): string | null {
-    const candidate = string(value);
-    if (!candidate) {
-        return null;
-    }
-    try {
-        return new URL(candidate, baseUrl).toString();
-    } catch {
-        return null;
-    }
-}
-
-function date(value: unknown): string | null {
-    const candidate = string(value);
-    if (!candidate) {
-        return null;
-    }
-    const timestamp = Date.parse(candidate);
+function date(value: string): string | null {
+    const timestamp = Date.parse(value);
     return Number.isNaN(timestamp) ? null : new Date(timestamp).toISOString();
 }
 
@@ -92,70 +47,60 @@ function fallbackId(parts: Array<string | null>): string {
     );
 }
 
-function authorNames(value: unknown): string | null {
-    const names = records(value)
-        .map((author) => string(author.name))
-        .filter((name): name is string => name !== null);
-    return names.length ? names.join(", ") : null;
+function authorNames(authors: { name?: string }[] = []): string | null {
+    return (
+        authors
+            .map((author) => author.name)
+            .filter(Boolean)
+            .join(", ") || null
+    );
 }
 
-function preferredAtomLink(links: unknown, baseUrl: string): string | null {
-    const candidates = records(links);
+function preferredAtomLink(
+    links: AtomFeed.Link<string | null>[] = [],
+    baseUrl: string,
+): string | null {
     const preferred =
-        candidates.find(
-            (link) =>
-                string(link.rel) === "alternate" &&
-                !string(link.type)?.includes("xml"),
+        links.find(
+            (link) => link.rel === "alternate" && !link.type?.includes("xml"),
         ) ??
-        candidates.find(
-            (link) => !string(link.rel) || string(link.rel) === "alternate",
-        ) ??
-        candidates[0];
-    return preferred ? url(preferred.href, baseUrl) : null;
+        links.find((link) => !link.rel || link.rel === "alternate") ??
+        links[0];
+    return url(preferred?.href, baseUrl);
 }
 
 export function parseAndNormalizeFeed(
     source: string,
     feedUrl: string,
 ): ParsedFeed {
-    const parsed = parseFeed(source);
-    const feed = record(parsed.feed);
-    if (parsed.format === "atom") {
-        const title = string(feed.title) ?? feedUrl;
+    const { format, feed } = parseFeed(source, { parseDateFn: date });
+    if (format === "atom") {
+        const title = feed.title?.value ?? feedUrl;
         const siteUrl = preferredAtomLink(feed.links, feedUrl);
         const feedAuthors = authorNames(feed.authors);
-        const articles = records(feed.entries).map((entry): ParsedArticle => {
+        const articles = (feed.entries ?? []).map((entry): ParsedArticle => {
             const itemUrl = preferredAtomLink(entry.links, siteUrl ?? feedUrl);
-            const publishedAt = date(entry.published) ?? date(entry.updated);
-            const mediaGroup = record(record(entry.media).group);
-            const mediaDescription = nestedString(
-                mediaGroup.description,
-                "value",
-            );
+            const publishedAt = entry.published ?? entry.updated ?? null;
+            const mediaGroup = entry.media?.groups?.[0];
             const feedContentHtml =
-                string(entry.content) ?? string(entry.summary);
+                entry.content?.value ?? entry.summary?.value ?? null;
             const summaryHtml =
-                string(entry.summary) ?? mediaDescription ?? feedContentHtml;
+                entry.summary?.value ??
+                mediaGroup?.description?.value ??
+                feedContentHtml;
             const itemTitle =
-                string(entry.title) ??
-                nestedString(mediaGroup.title, "value") ??
-                "";
-            const thumbnail = records(mediaGroup.thumbnails)[0];
-            const community = record(mediaGroup.community);
-            const views = record(community.statistics).views;
+                entry.title?.value ?? mediaGroup?.title?.value ?? "";
             const media = youtubeMediaFromUrl(itemUrl, {
-                videoId: nestedString(entry.yt, "videoId"),
-                thumbnailUrl: thumbnail
-                    ? url(thumbnail.url, itemUrl ?? siteUrl ?? feedUrl)
-                    : null,
-                viewCount:
-                    typeof views === "number" && Number.isFinite(views)
-                        ? views
-                        : null,
+                videoId: entry.yt?.videoId ?? null,
+                thumbnailUrl: url(
+                    mediaGroup?.thumbnails?.[0]?.url,
+                    itemUrl ?? siteUrl ?? feedUrl,
+                ),
+                viewCount: mediaGroup?.community?.statistics?.views ?? null,
             });
             return {
                 externalId:
-                    string(entry.id) ??
+                    entry.id ??
                     itemUrl ??
                     fallbackId([itemTitle, publishedAt, summaryHtml]),
                 title: itemTitle,
@@ -175,18 +120,18 @@ export function parseAndNormalizeFeed(
         });
         return { title, siteUrl, articles };
     }
-    if (parsed.format === "json") {
-        const title = string(feed.title) ?? feedUrl;
+    if (format === "json") {
+        const title = feed.title ?? feedUrl;
         const siteUrl = url(feed.home_page_url, feedUrl);
         const feedAuthors = authorNames(feed.authors);
-        const articles = records(feed.items).map((item): ParsedArticle => {
+        const articles = (feed.items ?? []).map((item): ParsedArticle => {
             const itemUrl =
                 url(item.url, siteUrl ?? feedUrl) ??
                 url(item.external_url, siteUrl ?? feedUrl);
             const publishedAt =
-                date(item.date_published) ?? date(item.date_modified);
-            const contentText = string(item.content_text);
-            const contentHtml = string(item.content_html);
+                item.date_published ?? item.date_modified ?? null;
+            const contentText = item.content_text;
+            const contentHtml = item.content_html;
             const feedContentHtml =
                 contentHtml ??
                 (contentText
@@ -198,11 +143,11 @@ export function parseAndNormalizeFeed(
                           .replaceAll("'", "&#39;")
                           .replaceAll("\n", "<br>")}</p>`
                     : null);
-            const summary = string(item.summary) ?? contentText ?? contentHtml;
-            const itemTitle = string(item.title) ?? "";
+            const summary = item.summary ?? contentText ?? contentHtml ?? null;
+            const itemTitle = item.title ?? "";
             return {
                 externalId:
-                    string(item.id) ??
+                    item.id ??
                     itemUrl ??
                     fallbackId([itemTitle, publishedAt, summary]),
                 title: itemTitle,
@@ -219,10 +164,9 @@ export function parseAndNormalizeFeed(
         });
         return { title, siteUrl, articles };
     }
-    const isRss = parsed.format === "rss";
-    // Feedsmith 2.9.6 drops singleton hour/day lists. Recover those channel fields
-    // with the existing XML parser; repeated values still come from feedsmith.
-    if (isRss && /<skip(?:Hours|Days)\b/.test(source)) {
+    const rss = format === "rss" ? feed : undefined;
+    // Feedsmith drops single-value skip lists. Read those from the channel.
+    if (rss && /<skip(?:Hours|Days)\b/.test(source)) {
         const document = parseDocument(source, { xmlMode: true });
         const root = DomUtils.getElementsByTagName(
             "rss",
@@ -249,51 +193,37 @@ export function parseAndNormalizeFeed(
                           .filter(Boolean)
                     : undefined;
             };
-            feed.skipHours ??= values("skipHours", "hour")
-                ?.map(Number)
-                .filter(Number.isFinite);
-            feed.skipDays ??= values("skipDays", "day");
+            const hours = values("skipHours", "hour");
+            const days = values("skipDays", "day");
+            if (hours) {
+                rss.skipHours ??= hours.map(Number).filter(Number.isFinite);
+            }
+            if (days) {
+                rss.skipDays ??= days;
+            }
         }
     }
-    const title = string(feed.title) ?? feedUrl;
+    const title = feed.title ?? feedUrl;
     const siteUrl = url(feed.link, feedUrl);
-    const articles = records(feed.items).map((item): ParsedArticle => {
-        const dc = record(item.dc);
-        const content = record(item.content);
+    const articles = (feed.items ?? []).map((item): ParsedArticle => {
         const itemUrl = url(item.link, siteUrl ?? feedUrl);
-        const feedContentHtml =
-            string(content.encoded) ??
-            string(item.description) ??
-            firstString(dc.descriptions) ??
-            string(dc.description);
-        const summaryHtml =
-            string(item.description) ??
-            firstString(dc.descriptions) ??
-            string(dc.description) ??
-            feedContentHtml;
+        const description =
+            item.description ?? item.dc?.descriptions?.[0] ?? null;
+        const feedContentHtml = item.content?.encoded ?? description;
+        const summaryHtml = description ?? feedContentHtml;
         const publishedAt =
-            (isRss ? date(item.pubDate) : null) ??
-            date(firstString(dc.dates)) ??
-            date(dc.date);
-        const itemTitle = string(item.title) ?? "";
-        const authors =
-            isRss && Array.isArray(item.authors) ? item.authors : [];
+            ("pubDate" in item ? item.pubDate : null) ??
+            item.dc?.dates?.[0] ??
+            null;
+        const itemTitle = item.title ?? "";
         const author =
-            authors
-                .map((author) =>
-                    typeof author === "string"
-                        ? string(author)
-                        : nestedString(author, "name"),
-                )
-                .filter((name) => name !== null)
-                .join(", ") ||
-            firstString(dc.creators) ||
-            string(dc.creator);
+            ("authors" in item ? authorNames(item.authors) : null) ??
+            item.dc?.creators?.[0] ??
+            null;
         return {
             externalId:
-                (isRss
-                    ? nestedString(item.guid, "value")
-                    : nestedString(item.rdf, "about")) ??
+                ("guid" in item ? item.guid?.value : null) ??
+                ("rdf" in item ? item.rdf?.about : null) ??
                 itemUrl ??
                 fallbackId([itemTitle, publishedAt, summaryHtml]),
             title: itemTitle,
@@ -312,12 +242,8 @@ export function parseAndNormalizeFeed(
         title,
         siteUrl,
         articles,
-        ...(isRss && typeof feed.ttl === "number" ? { ttl: feed.ttl } : {}),
-        ...(isRss && Array.isArray(feed.skipHours)
-            ? { skipHours: feed.skipHours as number[] }
-            : {}),
-        ...(isRss && Array.isArray(feed.skipDays)
-            ? { skipDays: feed.skipDays as string[] }
-            : {}),
+        ...(rss?.ttl !== undefined ? { ttl: rss.ttl } : {}),
+        ...(rss?.skipHours ? { skipHours: rss.skipHours } : {}),
+        ...(rss?.skipDays ? { skipDays: rss.skipDays } : {}),
     };
 }
