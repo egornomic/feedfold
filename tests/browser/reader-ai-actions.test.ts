@@ -53,13 +53,29 @@ beforeAll(async () => {
         const french = full ? "Texte complet" : "Actualités";
         text = JSON.stringify({ 0: input.includes("Polish") ? "Wiadomości" : french });
       }
+      const content =
+        name === "Fact-check"
+          ? [
+              {
+                type: "output_text",
+                text: `\n${text}`,
+                annotations: [
+                  {
+                    type: "url_citation",
+                    url: "https://news.example.test/report",
+                    title: "Original report",
+                    start_index: 1,
+                    end_index: 1 + text.length,
+                  },
+                ],
+              },
+            ]
+          : [{ type: "output_text", text }];
       response.setHeader("content-type", "application/json");
       response.end(
         JSON.stringify({
           status: "completed",
-          output: [
-            { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
-          ],
+          output: [{ type: "message", role: "assistant", content }],
           usage: { input_tokens: 10, output_tokens: 5 },
         }),
       );
@@ -173,7 +189,7 @@ it("switches to another action while the first one is still running", async () =
     await page.evaluate(() => new Promise(requestAnimationFrame));
     expect(await shownResult(page)).toEqual({
       heading: "Fact-check",
-      text: "Fact-check result",
+      text: expect.stringContaining("Fact-check result"),
     });
     await runAction(page, "Summarize");
     await panel(page).getByText("Summary result").waitFor();
@@ -197,7 +213,13 @@ it("keeps the updated summary after switching actions and reloading the article"
     await runAction(page, "Fact-check");
     await panel(page).getByText("Fact-check result").waitFor();
     await reloadArticle(page, id);
-    expect(await shownResult(page)).toEqual({ heading: "Fact-check", text: "Fact-check result" });
+    expect(await shownResult(page)).toEqual({
+      heading: "Fact-check",
+      text: expect.stringContaining("Fact-check result"),
+    });
+    const citations = panel(page).getByRole("link");
+    expect(await citations.count()).toBe(1);
+    expect(await citations.first().getAttribute("href")).toBe("https://news.example.test/report");
     await runAction(page, "Summarize");
     await panel(page).getByText("Summary result").waitFor();
     await reloadArticle(page, id);

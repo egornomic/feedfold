@@ -146,12 +146,12 @@ async function liveOpenAiProvider(): Promise<{
             content: [
               {
                 type: "output_text",
-                text,
+                text: `\n\n${text} `,
                 annotations: [
                   {
                     type: "url_citation",
-                    start_index: 0,
-                    end_index: text.length,
+                    start_index: 2,
+                    end_index: 2 + text.length,
                     url: "https://search.example.test/release",
                     title: "Release announcement",
                   },
@@ -631,7 +631,7 @@ describe("AI article summaries", () => {
         content: [
           {
             type: "text",
-            text,
+            text: `\n${text}\n`,
             citations: [
               {
                 type: "web_search_result_location",
