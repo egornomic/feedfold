@@ -4,9 +4,10 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { SnapshotExpired } from "../../src/shared/article-page.js";
 import type { ArticlePage, Folder } from "../../src/shared/types.js";
-import { createTestApp, registerReader } from "../helpers/app.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -31,7 +32,7 @@ describe("continuing a reading list", () => {
     db.articles.updateArticleState(1, read.id, { isRead: true });
     db.articles.updateArticleState(1, saved.id, { isSaved: true });
     db.feeds.updateFeed(1, sample.feed.id, { paused: false, sortDirection: "oldest" });
-    db.feeds.completeSourceRefresh(sample.sourceId, {
+    db.ingestion.completeRefresh(sample.sourceId, {
       ...sample.refresh,
       parsed: {
         title: sample.feed.title,
@@ -96,7 +97,7 @@ describe("continuing a reading list", () => {
     const other = db.feeds.createFeed(visitor.user.id, {
       feedUrl: "https://example.test/other.xml",
     });
-    completeFeedRefresh(db.feeds, other.id, {
+    completeFeedRefresh(db, other.id, {
       ...refresh,
       parsed: {
         title: other.title,
@@ -181,7 +182,7 @@ describe("grouped articles", () => {
     const { feed: quiet } = seedReaderBacklog(db, "Quiet", 3);
     db.connection
       .prepare("UPDATE articles SET published_at = '2025-01-01T00:00:00.000Z' WHERE source_id = ?")
-      .run(db.feeds.sourceIdForFeed(quiet.id));
+      .run(db.sources.sourceIdForFeed(quiet.id));
     db.feeds.updateFeed(id, busy.id, { sortDirection: "oldest" });
     const response = await app.inject({
       method: "GET",
@@ -288,7 +289,7 @@ describe("folder article sorting", () => {
         folderId: folder.id,
         feedUrl: `https://example.test/${i}`,
       });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -341,7 +342,7 @@ describe("folder article sorting", () => {
     const child = db.folders.createFolder(user, { name: "Blogs", parentId: parent.id });
     const add = (name: string, folderId: number | null, hoursAgo: number[]) => {
       const feed = db.feeds.createFeed(user, { folderId, feedUrl: `https://example.test/${name}` });
-      completeFeedRefresh(db.feeds, feed.id, {
+      completeFeedRefresh(db, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -493,7 +494,7 @@ describe("folder article sorting", () => {
       title: string,
       articles: Array<{ externalId: string; title: string; publishedAt: string }>,
     ) =>
-      completeFeedRefresh(database.feeds, feedId, {
+      completeFeedRefresh(database, feedId, {
         httpStatus: 200,
         etag: null,
         parsed: {

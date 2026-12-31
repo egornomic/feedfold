@@ -106,7 +106,7 @@ function createDesktopRuntime() {
         },
     });
     const application = new ApplicationApi(shared.services);
-    const unsubscribe = shared.services.refreshService.subscribe(
+    const unsubscribe = shared.services.database.readers.subscribe(
         LOCAL_USER_ID,
         notifyRendererDataChanged,
     );

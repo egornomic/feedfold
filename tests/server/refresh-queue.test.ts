@@ -31,7 +31,7 @@ function heldLoader() {
 function setup(concurrency: number, maxPending?: number) {
   const database = new AppDatabase(":memory:");
   const { loader, loads } = heldLoader();
-  const refresh = new FeedRefreshService(database.feeds, loader, concurrency, maxPending);
+  const refresh = new FeedRefreshService(database, loader, concurrency, maxPending);
   cleanups.push(async () => {
     for (const load of loads) load.finish();
     await refresh.stop();

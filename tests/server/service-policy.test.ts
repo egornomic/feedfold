@@ -13,8 +13,9 @@ import {
   registrationMode,
   serverPolicy,
 } from "../../src/server/service-policy.js";
-import { createTestApp, registerReader } from "../helpers/app.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -74,7 +75,7 @@ describe("service policy", () => {
       database.connection
         .prepare("UPDATE feed_sources SET next_poll_at = '2026-08-01T00:00:00.000Z'")
         .run();
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual(
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual(
         days === 7 ? [] : [feed.id],
       );
     } finally {
@@ -124,7 +125,7 @@ describe("service policy", () => {
         )
         .run(feed.id);
 
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([feed.id]);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([feed.id]);
       expect(database.bootstrap.getBootstrap(1).capabilities.manualRefresh).toBe(true);
     } finally {
       database.close();
@@ -349,9 +350,9 @@ describe("service policy", () => {
     });
     let requests = 0;
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         1_000,
         undefined,
         async () => {
@@ -516,7 +517,7 @@ describe("service policy", () => {
         feedUrl: "https://publisher.example.test/quota.xml",
       });
       expect(
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -543,7 +544,7 @@ describe("service policy", () => {
 
       // A publisher's 304 can still retry an earlier delivery blocked by the quota.
       expect(
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 304,
           etag: null,
         }),
@@ -561,7 +562,7 @@ describe("service policy", () => {
     try {
       const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/news" });
       const publish = (title: string) =>
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -601,7 +602,7 @@ describe("service policy", () => {
         feedUrl: "https://publisher.example.test/bytes.xml",
       });
       expect(
-        completeFeedRefresh(storageDatabase.feeds, feed.id, {
+        completeFeedRefresh(storageDatabase, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {

@@ -80,7 +80,7 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
           feedUrl: feed.feedUrl,
           folderId: folderIds.get(feed.folderId ?? 0) ?? null,
         });
-        completeFeedRefresh(database.feeds, created.id, {
+        completeFeedRefresh(database, created.id, {
           httpStatus: 200,
           etag: null,
           parsed: {

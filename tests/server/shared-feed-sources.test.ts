@@ -32,7 +32,7 @@ function publishSharedArticle(
   title = "Shared article",
   externalId = "shared",
 ): void {
-  completeFeedRefresh(database.feeds, feedId, {
+  completeFeedRefresh(database, feedId, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -91,7 +91,7 @@ describe("shared feed sources", () => {
       feedContentHtml: null,
     });
     const publish = (...articles: ReturnType<typeof post>[]) =>
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: { title: "Channel", siteUrl: feedUrl, articles },
@@ -111,7 +111,7 @@ describe("shared feed sources", () => {
       post("both", "2026-10-02T00:00:00.000Z"),
       post("undated", null),
     );
-    completeFeedRefresh(database.feeds, feed.id, { httpStatus: 304, etag: null });
+    completeFeedRefresh(database, feed.id, { httpStatus: 304, etag: null });
     expect(received(firstUser.id)).toEqual(["undated", "both", "between", "boundary", "initial"]);
     expect(received(secondUser.id)).toEqual(["undated", "both", "initial"]);
   });
@@ -175,9 +175,9 @@ describe("shared feed sources", () => {
     const secondFeed = database.feeds.createFeed(secondUser.id, { feedUrl });
     let requests = 0;
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         1_000,
         undefined,
         async () => {
@@ -336,7 +336,7 @@ describe("shared feed sources", () => {
     expect(articles(firstUser.id)).toMatchObject(unread);
 
     database.feeds.updateFeed(pausedUser.id, paused.id, { paused: false });
-    completeFeedRefresh(database.feeds, active.id, { httpStatus: 304, etag: null });
+    completeFeedRefresh(database, active.id, { httpStatus: 304, etag: null });
     expect(articles(pausedUser.id)).toMatchObject(unread);
     expect(articles(firstUser.id)).toMatchObject(unread);
   });
@@ -378,7 +378,7 @@ describe("shared feed sources", () => {
     });
 
     database.feeds.deleteFeed(fullUser.id, fullFeed.id);
-    completeFeedRefresh(database.feeds, blockedFeed.id, {
+    completeFeedRefresh(database, blockedFeed.id, {
       httpStatus: 304,
       etag: null,
     });
@@ -413,7 +413,7 @@ describe("shared feed sources", () => {
           feedContentHtml: null,
         })),
       };
-      completeFeedRefresh(database.feeds, firstFeed.id, {
+      completeFeedRefresh(database, firstFeed.id, {
         httpStatus: 200,
         etag: null,
         parsed,
@@ -435,7 +435,7 @@ describe("shared feed sources", () => {
       expect(pausedFeed.totalCount).toBe(0);
       expect(database.feeds.subscriptionNeedsRefresh(pausedFeed.id)).toBe(true);
 
-      completeFeedRefresh(database.feeds, firstFeed.id, {
+      completeFeedRefresh(database, firstFeed.id, {
         httpStatus: 304,
         etag: null,
       });
@@ -449,7 +449,7 @@ describe("shared feed sources", () => {
     cleanups.push(() => database.close());
     const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/first.xml" });
     const publish = (name: string, ids: number[]) =>
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {

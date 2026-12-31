@@ -57,8 +57,8 @@ function article(externalId: string, title: string, url: string) {
 describe("web feed persistence", () => {
   it("keeps a saved selection healthy when shutdown cancels its previous refresh", async () => {
     const database = new AppDatabase(":memory:");
-    const loader = new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task));
-    const refresh = new FeedRefreshService(database.feeds, loader, 1);
+    const loader = new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task));
+    const refresh = new FeedRefreshService(database, loader, 1);
     try {
       const active = database.feeds.createFeed(TEST_USER_ID, {
         feedUrl: "https://example.test/active.xml",
@@ -125,8 +125,8 @@ describe("web feed persistence", () => {
         `This account can subscribe to up to ${limit} web feeds.`,
       );
       const shared = database.feeds.createWebFeed(otherReader.user.id, input(0));
-      expect(database.feeds.sourceIdForFeed(shared.id)).toBe(
-        database.feeds.sourceIdForFeed(first.id),
+      expect(database.sources.sourceIdForFeed(shared.id)).toBe(
+        database.sources.sourceIdForFeed(first.id),
       );
       const rss = database.feeds.createFeed(1, { feedUrl: "https://example.test/rss" });
       const changed = input(3);
@@ -162,7 +162,7 @@ describe("web feed persistence", () => {
       const [original] = database.articles.listArticlePage(1, { state: "all" }).articles;
       if (!original) throw new Error("No article delivered");
       for (const imageUrl of [`${pageUrl}/cover.jpg`, `${pageUrl}/new.jpg`, null]) {
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: { ...parsed, articles: [{ ...item, imageUrl }] },
@@ -197,7 +197,7 @@ describe("web feed persistence", () => {
           .sort(),
       ).toEqual(Array.from({ length: 10 }, (_, index) => `Update ${index + 1}`).sort());
 
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -344,7 +344,7 @@ describe("web feed persistence", () => {
         lastMatchCount: 3,
         totalCount: 2,
       });
-      const record = database.feeds.getRefreshCandidates([feed.id])[0];
+      const record = database.sources.getRefreshCandidates([feed.id])[0];
       expect(record).toMatchObject({
         sourceKind: "web",
         feedIds: [feed.id],
@@ -376,7 +376,7 @@ describe("web feed persistence", () => {
         initialArticles[0]?.publishedAt,
       );
 
-      const refreshId = database.feeds.claimRefresh(record.id);
+      const refreshId = database.sources.claimRefresh(record.id);
       if (!refreshId) throw new Error("Missing original refresh");
       const revised: ParsedFeed = {
         title: "Example releases",
@@ -405,7 +405,7 @@ describe("web feed persistence", () => {
         ),
       ).toMatchObject({ lastMatchCount: 2, totalCount: 3, pollIntervalMinutes: 180 });
 
-      expect(database.feeds.getRefreshCandidates([feed.id])[0]).toMatchObject({
+      expect(database.sources.getRefreshCandidates([feed.id])[0]).toMatchObject({
         sourceKind: "web",
         webConfig: config(pageUrl, "article.release"),
         feedIds: [feed.id],
@@ -431,13 +431,13 @@ describe("web feed persistence", () => {
         "https://example.test/releases/two",
       ]);
 
-      failFeedRefresh(database.feeds, feed.id, {
+      failFeedRefresh(database, feed.id, {
         httpStatus: 200,
         error: "Stale selection failed",
         errorKind: "selection_broken",
         refreshId,
       });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -459,8 +459,8 @@ describe("web feed persistence", () => {
           .articles.some(({ url }) => url === "https://example.test/releases/stale"),
       ).toBe(false);
 
-      database.feeds.claimRefresh(database.feeds.sourceIdForFeed(feed.id));
-      failFeedRefresh(database.feeds, feed.id, {
+      database.sources.claimRefresh(database.sources.sourceIdForFeed(feed.id));
+      failFeedRefresh(database, feed.id, {
         httpStatus: null,
         error: "The page could not be reached",
         errorKind: "network",
@@ -470,12 +470,12 @@ describe("web feed persistence", () => {
         lastMatchCount: 2,
         totalCount: 3,
       });
-      database.feeds.claimRefresh(database.feeds.sourceIdForFeed(feed.id));
+      database.sources.claimRefresh(database.sources.sourceIdForFeed(feed.id));
       expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
         refreshing: true,
         lastErrorKind: "network",
       });
-      failFeedRefresh(database.feeds, feed.id, {
+      failFeedRefresh(database, feed.id, {
         httpStatus: 200,
         error: "The saved page selection no longer matches meaningful items",
         errorKind: "selection_broken",
@@ -486,7 +486,7 @@ describe("web feed persistence", () => {
         totalCount: 3,
       });
 
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: revised,
@@ -509,7 +509,7 @@ describe("web feed persistence", () => {
       ).toMatchObject({ title: "Renamed web feed", feedUrl: pageUrl });
       expect(database.feeds.listOpmlFeeds(TEST_USER_ID)).toEqual([]);
 
-      const sourceId = database.feeds.sourceIdForFeed(feed.id);
+      const sourceId = database.sources.sourceIdForFeed(feed.id);
       expect(database.feeds.deleteFeed(TEST_USER_ID, feed.id)).toBe(true);
       expect(database.feeds.getWebFeedConfig(TEST_USER_ID, feed.id)).toBeNull();
       expect(database.articles.getArticle(TEST_USER_ID, first.id)).toMatchObject({
@@ -600,7 +600,7 @@ describe("web feed persistence", () => {
         lastErrorKind: null,
         lastMatchCount: null,
       });
-      expect(database.feeds.getRefreshCandidates([published.id])[0]).toMatchObject({
+      expect(database.sources.getRefreshCandidates([published.id])[0]).toMatchObject({
         sourceKind: "published",
         webConfig: null,
       });

@@ -73,11 +73,7 @@ const authService = new AuthService(
 );
 const youtubeConfig = youtubeConfiguration(process.env, publicOrigin);
 const youtubeService = youtubeConfig
-    ? new YouTubeService(
-          database,
-          runtime.services.refreshService,
-          youtubeConfig,
-      )
+    ? new YouTubeService(database, database.readers, youtubeConfig)
     : undefined;
 const app = await createApp({
     ...(youtubeService ? { youtubeService } : {}),

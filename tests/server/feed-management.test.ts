@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { Feed, Folder, Rule } from "../../src/shared/types.js";
-import { createTestApp, registerReader } from "../helpers/app.js";
+import { createTestApp } from "../helpers/app.js";
+import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 

@@ -91,7 +91,7 @@ export function seedReaderBacklog(
     `https://example.test/${encodeURIComponent(title)}.xml`,
   );
   const refresh = { httpStatus: 200, etag: null };
-  const sourceId = database.feeds.sourceIdForFeed(feed.id);
+  const sourceId = database.sources.sourceIdForFeed(feed.id);
   const length = typeof items === "number" ? items : items.length;
   const articles = Array.from({ length }, (_, index) => ({
     externalId: `article-${index}`,
@@ -104,7 +104,7 @@ export function seedReaderBacklog(
     feedContentHtml: `${index === 0 ? `<img src="${assetOrigin}/delayed-image.svg" alt="Delayed landscape"><video src="${assetOrigin}/test-media/article-video.mp4" controls loop></video>` : ""}<p>Introduction ${index}.</p>${"<p>Reading continuity matters when articles have different heights and content arrives while reading.</p>".repeat((index % 12) + 1)}<p>bodyneedle${index} searchable text.</p>`,
     ...(typeof items === "number" ? undefined : items[index]),
   }));
-  database.feeds.completeSourceRefresh(sourceId, {
+  database.ingestion.completeRefresh(sourceId, {
     ...refresh,
     parsed: { title, siteUrl: null, articles },
   });

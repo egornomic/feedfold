@@ -44,7 +44,7 @@ it("keeps a manually selected group when retrying a failed web feed repair", asy
       ],
     },
   });
-  failFeedRefresh(database.feeds, feed.id, {
+  failFeedRefresh(database, feed.id, {
     httpStatus: 200,
     error: "The saved selection no longer matches",
     errorKind: "selection_broken",

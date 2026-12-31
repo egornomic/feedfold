@@ -399,7 +399,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
   it("confirms only the unread search matches older than the cutoff", async () => {
     const sample = seedReaderBacklog(database, "Filtered bulk read", 3);
     const titles = ["Target old", "Unrelated old", "Target recent"];
-    database.feeds.completeSourceRefresh(sample.sourceId, {
+    database.ingestion.completeRefresh(sample.sourceId, {
       ...sample.refresh,
       parsed: {
         title: sample.feed.title,
@@ -838,7 +838,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
 
   it("removes older articles from the unread queue after a bulk read without reloading", async () => {
     const sample = seedReaderBacklog(database, "Bulk read queue", 3);
-    database.feeds.completeSourceRefresh(sample.sourceId, {
+    database.ingestion.completeRefresh(sample.sourceId, {
       ...sample.refresh,
       parsed: {
         title: sample.feed.title,
@@ -873,7 +873,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     [620, "touch"],
   ] as const)("bulk marks articles from Reader options at %i px with %s", async (width, input) => {
     const sample = seedReaderBacklog(database, `Mobile bulk read ${width} ${input}`, 3);
-    database.feeds.completeSourceRefresh(sample.sourceId, {
+    database.ingestion.completeRefresh(sample.sourceId, {
       ...sample.refresh,
       parsed: {
         title: sample.feed.title,

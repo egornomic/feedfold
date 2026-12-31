@@ -3,19 +3,19 @@ import type { FastifyInstance } from "fastify";
 import { inputs } from "../../../shared/api/inputs.js";
 import type { ApplicationService } from "../../application-service.js";
 import type { UserId } from "../../http/routes.js";
+import type { ReaderChanges } from "../../reader-changes.js";
 import { type AuthService, sessionToken } from "../auth/service.js";
-import type { FeedRefreshService } from "./service.js";
 
 export async function refreshRoutes(
     app: FastifyInstance,
     {
         application,
-        refreshService,
+        readers,
         authService,
         userId,
     }: {
         application: ApplicationService;
-        refreshService: FeedRefreshService;
+        readers: ReaderChanges;
         authService: AuthService;
         userId: UserId;
     },
@@ -43,7 +43,7 @@ export async function refreshRoutes(
         let closed = false;
         const sessionActive = () =>
             authService.userForToken(token)?.id === accountId;
-        const unsubscribe = refreshService.subscribe(
+        const unsubscribe = readers.subscribe(
             accountId,
             (sourceReaderId, change) => {
                 // The reader that made a change has already applied it.
@@ -91,7 +91,7 @@ export async function refreshRoutes(
         stream.once("error", cleanup);
         writeEvent(
             stream,
-            `event: connected\ndata: ${refreshService.readerVersion(accountId)}\n\n`,
+            `event: connected\ndata: ${readers.version(accountId)}\n\n`,
         );
     });
 

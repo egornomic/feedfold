@@ -47,7 +47,7 @@ async function deliverArticle(sample: ReturnType<typeof seedReaderBacklog>, titl
   if (!example) throw new Error("Missing sample article");
   const { feed } = sample;
   database.feeds.updateFeed(1, feed.id, { paused: false });
-  database.feeds.completeSourceRefresh(sample.sourceId, {
+  database.ingestion.completeRefresh(sample.sourceId, {
     ...sample.refresh,
     parsed: {
       title: feed.title,
@@ -871,7 +871,7 @@ describe("reader state across devices and tabs", () => {
         await titles.nth(1).filter({ hasText: original.title }).waitFor();
         const title = "Correction from the publisher";
         database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-        database.feeds.completeSourceRefresh(sample.sourceId, {
+        database.ingestion.completeRefresh(sample.sourceId, {
           ...sample.refresh,
           parsed: {
             title: sample.feed.title,
@@ -1027,7 +1027,7 @@ describe("reader state across devices and tabs", () => {
       }).articles[98];
       if (!neighbor) throw new Error("Missing penultimate article");
       database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-      database.feeds.completeSourceRefresh(sample.sourceId, {
+      database.ingestion.completeRefresh(sample.sourceId, {
         ...sample.refresh,
         parsed: {
           title: sample.feed.title,
@@ -1349,7 +1349,7 @@ describe("reader state across devices and tabs", () => {
       database.feeds.updateFeed(1, first.feed.id, { paused: false });
       const [issue] = first.articles;
       if (!issue) throw new Error("Missing journal issue");
-      database.feeds.completeSourceRefresh(first.sourceId, {
+      database.ingestion.completeRefresh(first.sourceId, {
         ...first.refresh,
         parsed: {
           title: first.feed.title,

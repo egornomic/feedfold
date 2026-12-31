@@ -24,7 +24,7 @@ export function readerFixture(
   const database = new AppDatabase(":memory:");
   for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
   const feed = createReaderFeed(database, "Reading queue", "https://example.test/reading.xml");
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -43,7 +43,7 @@ export function readerFixture(
     },
   });
   const loader = new DefaultFeedSourceLoader(
-    (task) => database.feeds.runOutbound(task),
+    (task) => database.quotas.runOutbound(task),
     1_000,
     undefined,
     fetchSource,
@@ -51,7 +51,7 @@ export function readerFixture(
   const services = createApplicationServices({
     database,
     credentialCipher: null,
-    refreshService: new FeedRefreshService(database.feeds, loader, 1),
+    refreshService: new FeedRefreshService(database, loader, 1),
   });
   const application = new ApplicationApi(services);
   const gates = new Map<
@@ -85,7 +85,7 @@ export function readerFixture(
       }
     },
     exportOpml: async () => ({ ok: true, value: undefined }),
-    onDataChanged: (listener) => services.refreshService.subscribe(1, listener),
+    onDataChanged: (listener) => services.database.readers.subscribe(1, listener),
   };
   const dom = new JSDOM('<div id="app"></div>', {
     pretendToBeVisual: true,

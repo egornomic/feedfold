@@ -277,7 +277,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         database.feeds.updateFeed(1, backlog.feed.id, { paused: false });
         const firstArticle = backlog.articles[0];
         if (!firstArticle) throw new Error("The populated backlog must have an article");
-        database.feeds.completeSourceRefresh(backlog.sourceId, {
+        database.ingestion.completeRefresh(backlog.sourceId, {
           ...backlog.refresh,
           parsed: {
             title: backlog.feed.title,

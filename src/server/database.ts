@@ -9,9 +9,11 @@ import { AuthRepository } from "./features/auth/repository.js";
 import { BootstrapService } from "./features/bootstrap/service.js";
 import { ExtractionRepository } from "./features/extraction/repository.js";
 import { ExtractionService } from "./features/extraction/service.js";
+import { FeedIngestionService } from "./features/feeds/ingestion-service.js";
 import { FeedRepository } from "./features/feeds/repository.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./features/feeds/schedule.js";
 import { FeedService } from "./features/feeds/service.js";
+import { FeedSourceRepository } from "./features/feeds/source-repository.js";
 import { FolderRepository } from "./features/folders/repository.js";
 import { FolderService } from "./features/folders/service.js";
 import { OpmlService } from "./features/opml/service.js";
@@ -20,6 +22,7 @@ import { SettingsRepository } from "./features/settings/repository.js";
 import { SettingsService } from "./features/settings/service.js";
 import { migrateDatabase } from "./migrations.js";
 import { QuotaService } from "./quota.js";
+import { ReaderChanges } from "./reader-changes.js";
 import { DESKTOP_POLICY, type ServicePolicy } from "./service-policy.js";
 
 export const WORKER_LEASE_MS = 120_000;
@@ -27,6 +30,7 @@ export const WORKER_LEASE_MS = 120_000;
 export class AppDatabase {
     private readonly workerId: number;
     readonly connection: Sqlite.Database;
+    readonly readers = new ReaderChanges();
     readonly wasNewDatabase: boolean;
     readonly ai: AiRepository;
     readonly articles: ArticleRepository;
@@ -34,6 +38,8 @@ export class AppDatabase {
     readonly bootstrap: BootstrapService;
     readonly extractions: ExtractionService;
     readonly feeds: FeedService;
+    readonly sources: FeedSourceRepository;
+    readonly ingestion: FeedIngestionService;
     readonly folders: FolderService;
     readonly opml: OpmlService;
     readonly rules: RuleRepository;
@@ -95,11 +101,21 @@ export class AppDatabase {
         );
 
         const folderRepository = new FolderRepository(this.connection);
+        this.sources = new FeedSourceRepository(
+            this.connection,
+            servicePolicy.accountActivityWindowDays,
+            this.workerId,
+        );
+        this.ingestion = new FeedIngestionService(
+            this.connection,
+            this.sources,
+            this.rules,
+            this.quotas,
+        );
         const feedRepository = new FeedRepository(
             this.connection,
             folderRepository,
-            servicePolicy.accountActivityWindowDays,
-            this.workerId,
+            this.sources,
         );
         const extractionRepository = new ExtractionRepository(
             this.connection,
@@ -116,7 +132,8 @@ export class AppDatabase {
             folderRepository,
             this.rules,
             servicePolicy,
-            this.quotas,
+            this.sources,
+            this.ingestion,
         );
         this.auth = new AuthRepository(this.connection, this.quotas);
         this.extractions = new ExtractionService(

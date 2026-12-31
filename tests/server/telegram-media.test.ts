@@ -44,7 +44,7 @@ describe("Telegram article media", () => {
       feedUrl: "https://t.me/Example_Channel",
       title: "Example Channel",
     });
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -69,8 +69,8 @@ describe("Telegram article media", () => {
 
     const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
     const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
+      database,
+      new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task), 1_000),
       1,
     );
     const telegramMedia = new TelegramMediaService(1_000, async () =>

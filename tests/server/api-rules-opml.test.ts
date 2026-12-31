@@ -9,9 +9,10 @@ import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { Article, BootstrapData, ImportResult, Rule } from "../../src/shared/types.js";
-import { createTestApp, registerReader } from "../helpers/app.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
+import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -48,7 +49,7 @@ describe("live API, OPML, and filtering rules", () => {
         title: "Rule save feed",
         feedUrl: "https://rules.example.test/feed",
       });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -171,7 +172,7 @@ describe("live API, OPML, and filtering rules", () => {
       await partner("POST", "/api/feeds", { ...source, title: "Partner copy" })
     ).json();
 
-    completeFeedRefresh(database.feeds, readerFeed.id, {
+    completeFeedRefresh(database, readerFeed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -372,9 +373,9 @@ describe("live API, OPML, and filtering rules", () => {
     const authService = new AuthService(database.auth);
     const extraction = new ExtractionQueue(database.extractions, 2, 2_000, fetch);
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         2_000,
         undefined,
         fetch,

@@ -13,7 +13,7 @@ describe("onboarding Shorts preference", () => {
         feedUrl: "https://example.com/feed.xml",
       });
       const refresh = (entries: Array<[string, string]>) =>
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {

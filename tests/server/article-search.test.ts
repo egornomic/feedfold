@@ -52,7 +52,7 @@ async function reader(path = ":memory:") {
     stranger,
     feed,
     store: (articles: ParsedArticle[], feedId = feed.id) =>
-      completeFeedRefresh(database.feeds, feedId, {
+      completeFeedRefresh(database, feedId, {
         httpStatus: 200,
         etag: null,
         parsed: { title: "Search feed", siteUrl: null, articles },

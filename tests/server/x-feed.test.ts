@@ -55,14 +55,14 @@ async function openReaders(count: number) {
 
 async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) {
   const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
-  completeFeedRefresh(db.feeds, feedId, { httpStatus: 200, etag: null, parsed });
+  completeFeedRefresh(db, feedId, { httpStatus: 200, etag: null, parsed });
 }
 
 function readerWithRefresh() {
   const database = openReader();
   const refresh = new FeedRefreshService(
-    database.feeds,
-    new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 500, undefined, fetch),
+    database,
+    new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task), 500, undefined, fetch),
     1,
   );
   cleanups.push(() => refresh.stop());
@@ -668,7 +668,7 @@ describe("X subscriptions and Balanced Unread", () => {
       expect(selected.articles.map((post) => post.url)).toEqual(expected.slice(0, 3));
       const articles = db.articles.listArticlePage(user, { state: "all" }).articles;
       expect(articles.map((post) => post.url)).toEqual(expected);
-      return db.feeds.sourceIdForFeed(feed.id);
+      return db.sources.sourceIdForFeed(feed.id);
     });
     expect(new Set(feeds).size).toBe(1);
     expect(await previewFeed(db.feeds, 2, FEED_URL)).toEqual(preview);
@@ -849,7 +849,7 @@ describe("X subscriptions and Balanced Unread", () => {
     const db = openReader();
     db.settings.updateSettings(1, { ordering: "balanced" });
     const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
-    completeFeedRefresh(db.feeds, feed.id, { httpStatus: 200, etag: null, parsed });
+    completeFeedRefresh(db, feed.id, { httpStatus: 200, etag: null, parsed });
     const rows = db.articles.listArticlePage(1, { state: "unread" }).articles;
     expect(rows.map((row) => row.url)).toEqual([...ids.map(url), url(unrelated)]);
     expect(rows.slice(0, 12).every((row) => row.storyId === rows[0]?.id)).toBe(true);

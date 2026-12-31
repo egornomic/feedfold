@@ -41,9 +41,9 @@ async function reader(webFeedService?: WebFeedService, maxPending?: number) {
   let database = new AppDatabase(path, 10);
   const service = () =>
     new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         2_000,
         webFeedService,
         fetch,
@@ -133,7 +133,7 @@ describe("publisher-aware polling over HTTP", () => {
       { title: "Replacement", totalCount: 2, refreshing: false },
     ]);
     const active = app.database.feeds.getManualRefreshFeedIds(1);
-    expect(app.database.feeds.getRefreshCandidates(active)).toMatchObject([
+    expect(app.database.sources.getRefreshCandidates(active)).toMatchObject([
       { etag: '"Replacement"' },
     ]);
     expect(app.database.articles.getArticle(1, saved.id)).toMatchObject({
@@ -153,7 +153,7 @@ describe("publisher-aware polling over HTTP", () => {
     const overdue = feeds.createFeed(1, { feedUrl: `${site.origin}/overdue` });
     await app.check([recent.id]);
     at(start + 24 * 60 * minute);
-    const due = feeds.getDueFeedIds();
+    const due = app.database.sources.getDueFeedIds();
     expect(due).toEqual([overdue.id, recent.id]);
     await app.check(due, true);
     expect(site.requests).toEqual(["/recent", "/overdue"]);
@@ -167,7 +167,7 @@ describe("publisher-aware polling over HTTP", () => {
     const second = new AppDatabase(app.database.connection.name);
     cleanups.push(() => second.close());
     const worker = new FeedRefreshService(
-      second.feeds,
+      second,
       new DefaultFeedSourceLoader((task) => task(), 2_000, undefined, fetch),
     );
     cleanups.push(() => worker.stop());
@@ -193,8 +193,8 @@ describe("publisher-aware polling over HTTP", () => {
     await app.check([feed.id]);
     const [article] = app.database.articles.listArticlePage(1, { state: "all" }).articles;
     if (!article) throw new Error("Missing story");
-    const source = feeds.sourceIdForFeed(feed.id);
-    const refresh = feeds.claimRefresh(source);
+    const source = app.database.sources.sourceIdForFeed(feed.id);
+    const refresh = app.database.sources.claimRefresh(source);
     extractions.requestExtraction(1, article.id);
     const job = extractions.claimExtraction(article.id);
     if (!job || !refresh) throw new Error("Missing work");
@@ -206,11 +206,11 @@ describe("publisher-aware polling over HTTP", () => {
     app.database.recoverInterruptedWork();
     at(start + 2 * minute);
     expect(second.recoverInterruptedWork()).toBe(false);
-    expect(second.feeds.claimRefresh(source)).toBeNull();
+    expect(second.sources.claimRefresh(source)).toBeNull();
     at(start + 3 * minute);
     expect(second.recoverInterruptedWork()).toBe(true);
-    expect(second.feeds.claimRefresh(source)).toBeTruthy();
-    expect(feeds.isCurrentRefresh(source, refresh)).toBe(false);
+    expect(second.sources.claimRefresh(source)).toBeTruthy();
+    expect(app.database.sources.isCurrentRefresh(source, refresh)).toBe(false);
     expect(second.extractions.claimExtraction(article.id)).toBeDefined();
     extractions.completeExtraction(job, {
       status: "failed",
@@ -274,7 +274,7 @@ describe("publisher-aware polling over HTTP", () => {
     app.database.feeds.deleteFeed(savedBy, former.id);
 
     const updates: Array<string | undefined> = [];
-    const unsubscribe = app.refresh.subscribe(savedBy, () => {
+    const unsubscribe = app.database.readers.subscribe(savedBy, () => {
       updates.push(app.database.articles.getArticle(savedBy, article.id)?.title);
     });
     await app.check([active.id]);
@@ -373,7 +373,7 @@ describe("publisher-aware polling over HTTP", () => {
     await app.check([feed.id]);
     const returned = app.database.feeds.createFeed(1, { feedUrl: site.origin });
     expect(returned.refreshing).toBe(false);
-    expect(app.database.feeds.getDueFeedIds("2099-01-01")).toContain(returned.id);
+    expect(app.database.sources.getDueFeedIds("2099-01-01")).toContain(returned.id);
   });
 
   it("reloads the full feed after unsubscribe removes all but one saved article", async () => {
@@ -426,7 +426,7 @@ describe("publisher-aware polling over HTTP", () => {
     expect(next - start).toBeLessThan(20 * minute);
     await app.restart();
     at(next);
-    await app.check(app.database.feeds.getDueFeedIds(), true);
+    await app.check(app.database.sources.getDueFeedIds(), true);
     expect(origin.requests).toEqual(["/feed.xml", "/feed.xml"]);
     expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
       totalCount: 2,
@@ -494,7 +494,7 @@ describe("staggering and shared publisher restrictions", () => {
     const feeds = Array.from({ length: 12 }, (_, index) =>
       app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/${index}.xml` }),
     );
-    expect(app.database.feeds.getDueFeedIds()).toHaveLength(12);
+    expect(app.database.sources.getDueFeedIds()).toHaveLength(12);
     await app.check(
       feeds.map(({ id }) => id),
       true,
@@ -587,7 +587,7 @@ describe("staggering and shared publisher restrictions", () => {
       serverPolicy({ outboundRequestsConcurrent: 1 }),
     );
     const refresh = new FeedRefreshService(
-      app.database.feeds,
+      app.database,
       new DefaultFeedSourceLoader((task) => quotas.runOutbound(task), 2_000, undefined, fetch),
       3,
     );
@@ -686,10 +686,10 @@ describe("staggering and shared publisher restrictions", () => {
         lastHttpStatus: 503,
       });
       expect(
-        app.database.feeds.getDueFeedIds(new Date(start + 10 * minute - 1).toISOString()),
+        app.database.sources.getDueFeedIds(new Date(start + 10 * minute - 1).toISOString()),
       ).toEqual([]);
       at(start + 10 * minute);
-      await app.check(app.database.feeds.getDueFeedIds(), true);
+      await app.check(app.database.sources.getDueFeedIds(), true);
       expect(origin.requests).toHaveLength(2);
     },
   );
@@ -959,7 +959,7 @@ describe("publisher policy at the actual request destination", () => {
     await app.restart();
     await app.check([feed.id]);
     expect(origin.requests).toHaveLength(1);
-    expect(app.database.feeds.getDueFeedIds()).toEqual([]);
+    expect(app.database.sources.getDueFeedIds()).toEqual([]);
   });
 });
 
@@ -998,9 +998,9 @@ it("checks a redirect against a cooldown received during the initial request", a
   });
   const app = await reader();
   const refresh = new FeedRefreshService(
-    app.database.feeds,
+    app.database,
     new DefaultFeedSourceLoader(
-      (task) => app.database.feeds.runOutbound(task),
+      (task) => app.database.quotas.runOutbound(task),
       2_000,
       undefined,
       fetch,

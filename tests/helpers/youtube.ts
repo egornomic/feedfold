@@ -4,20 +4,16 @@ import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
 import { Client, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import type { AppDatabase } from "../../src/server/database.js";
-import type { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+
 import { YouTubeTokenCipher } from "../../src/server/features/youtube/crypto.js";
 import { YouTubeService } from "../../src/server/features/youtube/service.js";
 
 const refreshToken = "test-refresh-token";
 
-export function createTestYouTube(
-  database: AppDatabase,
-  refresh: FeedRefreshService,
-  origin: string,
-) {
+export function createTestYouTube(database: AppDatabase, origin: string) {
   const encryptionKey = randomBytes(32);
   const cipher = new YouTubeTokenCipher(encryptionKey);
-  const service = new YouTubeService(database, refresh, {
+  const service = new YouTubeService(database, database.readers, {
     clientId: "test-client",
     clientSecret: randomBytes(32).toString("base64"),
     encryptionKey,

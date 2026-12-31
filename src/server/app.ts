@@ -79,7 +79,7 @@ export async function createApp(
         change?: ApiInput<"updateArticleState">,
     ) => {
         const reader = request.headers["x-feedfold-reader"];
-        services.refreshService.notifyDataChanged(
+        services.database.readers.publish(
             userId(request),
             typeof reader === "string" ? reader : undefined,
             change,
@@ -210,7 +210,7 @@ export async function createApp(
         if (browserAccount && request.method === "GET") {
             reply.header(
                 "X-Feedfold-Reader-Version",
-                services.refreshService.readerVersion(user.id),
+                services.database.readers.version(user.id),
             );
         }
         if (request.method === "POST" && path === "/api/auth/logout") {
@@ -249,8 +249,7 @@ export async function createApp(
         app.addHook("onClose", async () => youtube.stop());
     }
     await app.register(authRoutes, {
-        readerVersion: (id: number) =>
-            services.refreshService.readerVersion(id),
+        readerVersion: (id: number) => services.database.readers.version(id),
         beforeDeleteAccount: async (id: number) => {
             try {
                 await services.youtubeService?.disconnect(id, true);
@@ -298,7 +297,7 @@ export async function createApp(
     await app.register(aiRoutes, { ai, userId });
     await app.register(refreshRoutes, {
         application,
-        refreshService: services.refreshService,
+        readers: services.database.readers,
         authService: services.authService,
         userId,
     });

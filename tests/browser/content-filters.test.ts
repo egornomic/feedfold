@@ -17,7 +17,7 @@ describe("reader content filters", () => {
       .all(
         `${appeal}<p>First line of the report.</p>`,
         `${fullAppeal}<p>Full report.</p>`,
-        database.feeds.sourceIdForFeed(feed.id),
+        database.sources.sourceIdForFeed(feed.id),
       ) as { id: number }[];
     const page = await open("magazine");
     try {
@@ -181,7 +181,7 @@ describe("reader content filters", () => {
         feedContentHtml: "<p>First Cardano update</p><p>Another CARDANO update</p>",
       }));
       database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-      database.feeds.completeSourceRefresh(sample.sourceId, {
+      database.ingestion.completeRefresh(sample.sourceId, {
         ...sample.refresh,
         parsed: { title: sample.feed.title, siteUrl: null, articles: next },
       });

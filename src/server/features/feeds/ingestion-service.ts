@@ -5,8 +5,11 @@ import { QuotaExceededError, type QuotaService } from "../../quota.js";
 import { now } from "../../sqlite.js";
 import type { RuleRepository } from "../rules/repository.js";
 import { FeedContentRepository } from "./content-repository.js";
-import type { FeedRepository, SourceSubscription } from "./repository.js";
 import type { LoadedFeedSource } from "./source-loader.js";
+import type {
+    FeedSourceRepository,
+    SourceSubscription,
+} from "./source-repository.js";
 
 export interface SuccessfulFeedRefresh extends LoadedFeedSource {
     httpStatus: number;
@@ -18,7 +21,7 @@ export class FeedIngestionService {
     private readonly content: FeedContentRepository;
     constructor(
         private readonly sqlite: Sqlite.Database,
-        private readonly feeds: FeedRepository,
+        private readonly sources: FeedSourceRepository,
         private readonly rules: RuleRepository,
         private readonly quotas: QuotaService,
     ) {
@@ -26,13 +29,13 @@ export class FeedIngestionService {
     }
 
     deliverSnapshot(userId: number, feedId: number, sourceId: number): void {
-        if (this.feeds.hasSnapshot(sourceId)) {
+        if (this.sources.hasSnapshot(sourceId)) {
             this.deliver(
                 sourceId,
                 {
                     userId,
                     feedId,
-                    initialized: !this.feeds.subscriptionNeedsRefresh(feedId),
+                    initialized: !this.sources.subscriptionNeedsRefresh(feedId),
                 },
                 new Set(),
             );
@@ -61,14 +64,14 @@ export class FeedIngestionService {
                 if (delivered.length) {
                     this.quotas.assertAccountStorage(userId);
                 }
-                this.feeds.markSubscriptionInitialized(feedId, now());
+                this.sources.markSubscriptionInitialized(feedId, now());
                 return delivered;
             })();
         } catch (error) {
             if (!(error instanceof QuotaExceededError)) {
                 throw error;
             }
-            this.feeds.recordDeliveryError(feedId, error.message);
+            this.sources.recordDeliveryError(feedId, error.message);
         }
         // Changed content is matched for every owner after delivery. Existing
         // readers get the new feed's filters without replaying read actions.
@@ -107,14 +110,14 @@ export class FeedIngestionService {
         return this.sqlite.transaction(() => {
             if (
                 input.refreshId !== undefined &&
-                !this.feeds.isCurrentRefresh(sourceId, input.refreshId)
+                !this.sources.isCurrentRefresh(sourceId, input.refreshId)
             ) {
                 return null;
             }
 
-            const initialRefresh = !this.feeds.hasSnapshot(sourceId);
+            const initialRefresh = !this.sources.hasSnapshot(sourceId);
             if (initialRefresh && input.httpStatus === 304) {
-                this.feeds.markFeedFailure(sourceId, {
+                this.sources.markFeedFailure(sourceId, {
                     httpStatus: 304,
                     errorKind: "http",
                     error: "The publisher reported no change before sending a feed.",
@@ -122,19 +125,19 @@ export class FeedIngestionService {
                 return null;
             }
             if (parsed) {
-                this.feeds.updateFromParsedFeed(sourceId, parsed);
+                this.sources.updateFromParsedFeed(sourceId, parsed);
             }
             const changedArticleIds = parsed
                 ? this.content.storeSnapshot(sourceId, parsed, input.etag)
                 : new Set<number>();
             this.quotas.assertGlobalStorage();
-            this.feeds.completeSuccessfulRefresh(sourceId, {
+            this.sources.completeSuccessfulRefresh(sourceId, {
                 ...input,
                 scheduled: input.scheduled === true || initialRefresh,
             });
             // A refresh commits the snapshot, account deliveries and rule
             // matches together. Each subscriber has its own quota savepoint.
-            for (const subscription of this.feeds.listDeliverableSourceSubscriptions(
+            for (const subscription of this.sources.listDeliverableSourceSubscriptions(
                 sourceId,
             )) {
                 this.deliver(sourceId, subscription, changedArticleIds);

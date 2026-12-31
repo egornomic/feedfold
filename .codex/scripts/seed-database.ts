@@ -101,8 +101,8 @@ if (!existsSync(path)) {
                 )
                 .pluck();
             function publish(feedId: number, parsed: ParsedFeed) {
-                database.feeds.completeSourceRefresh(
-                    database.feeds.sourceIdForFeed(feedId),
+                database.ingestion.completeRefresh(
+                    database.sources.sourceIdForFeed(feedId),
                     {
                         httpStatus: 200,
                         etag: null,
@@ -154,7 +154,7 @@ if (!existsSync(path)) {
                     publish(feed.id, parsed);
                 }
                 feeds.set(source.id, feed.id);
-                const sourceId = database.feeds.sourceIdForFeed(feed.id);
+                const sourceId = database.sources.sourceIdForFeed(feed.id);
                 for (const article of articles) {
                     const id = findArticle.get(sourceId, String(article.id));
                     assert(id);

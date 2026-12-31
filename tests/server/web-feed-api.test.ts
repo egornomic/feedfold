@@ -19,7 +19,7 @@ import type {
   WebFeedAnalysis,
 } from "../../src/shared/types.js";
 
-import { registerReader } from "../helpers/app.js";
+import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -140,9 +140,9 @@ describe("authenticated web-feed API", () => {
     });
     cleanups.push(() => webFeedService.close());
     const refreshService = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         4_000,
         webFeedService,
       ),
@@ -165,7 +165,7 @@ describe("authenticated web-feed API", () => {
     const otherCookie = await registerReader(app, "other-reader");
     const directDeliveryCounts: number[] = [];
     cleanups.push(
-      refreshService.subscribe(1, () => {
+      database.readers.subscribe(1, () => {
         directDeliveryCounts.push(database.bootstrap.getBootstrap(1).counts.unread);
       }),
     );

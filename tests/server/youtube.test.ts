@@ -11,8 +11,6 @@ import { HIDE_SHORTS_RULE } from "../../src/client/features/onboarding/onboardin
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { youtubeConfiguration } from "../../src/server/features/youtube/config.js";
 import { digest } from "../../src/server/features/youtube/crypto.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
@@ -21,8 +19,8 @@ import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import type { Rule } from "../../src/shared/types.js";
-import { cookieFrom } from "../helpers/app.js";
 import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
+import { cookieFrom } from "../helpers/session.js";
 import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
 
 const cleanups: Array<() => void> = [];
@@ -80,11 +78,7 @@ function setup(limit: number | null = null, origin = "http://localhost:45173") {
     maxFeedsPerAccount: limit,
   });
   cleanups.push(() => database.close());
-  const refresh = new FeedRefreshService(
-    database.feeds,
-    new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1000),
-  );
-  const youtube = createTestYouTube(database, refresh, origin);
+  const youtube = createTestYouTube(database, origin);
   youtube.connect(1);
   return { database, ...youtube };
 }
@@ -98,7 +92,7 @@ describe("individual YouTube channels", () => {
     const feedUrl = url(first.id);
     const input = inputs.createFeed.parse({ sourceKind: "published", feedUrl });
     const feed = database.feeds.createFeed(1, input);
-    const refresh = (...paths: string[]) => refreshYouTube(database.feeds, feed, ...paths);
+    const refresh = (...paths: string[]) => refreshYouTube(database, feed, ...paths);
     const titles = (userId: number) =>
       database.articles.listArticlePage(userId, { state: "all" }).articles.map((a) => a.title);
     const videos = Array.from({ length: 11 }, (_, i) => `video${i}`);
@@ -150,7 +144,7 @@ describe("individual YouTube channels", () => {
       folderId: folder.id,
       includeShorts: true,
     });
-    refreshYouTube(database.feeds, feed, "shorts/one");
+    refreshYouTube(database, feed, "shorts/one");
     const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
     expect(visible()).toHaveLength(1);
     service.createShortsRule(1);
@@ -188,7 +182,7 @@ describe("YouTube subscription sync", () => {
     );
     expect(imported.imported).toBe(1);
     for (const feed of database.feeds.listFeeds(1)) {
-      refreshYouTube(database.feeds, feed, `shorts/clip${feed.id}`, `watch?v=video${feed.id}`);
+      refreshYouTube(database, feed, `shorts/clip${feed.id}`, `watch?v=video${feed.id}`);
     }
     const titles = () =>
       database.articles
@@ -209,7 +203,7 @@ describe("YouTube subscription sync", () => {
     const outside = database.feeds.createFeed(1, { feedUrl: "https://example.com/feed" });
     for (const source of [feed, outside]) {
       refreshYouTube(
-        database.feeds,
+        database,
         source,
         `shorts/short123${source.id}`,
         `watch?v=video123${source.id}`,
@@ -528,7 +522,7 @@ describe("YouTube data retention", () => {
       const feed = database.feeds.listFeeds(1)[0];
       if (!feed) throw new Error("Missing synced feed");
       const ordinary = database.feeds.createFeed(1, { feedUrl: "https://example.com/feed" });
-      refreshYouTube(database.feeds, feed, "watch?v=video123");
+      refreshYouTube(database, feed, "watch?v=video123");
       const article = database.articles.listArticlePage(1, { state: "all" }).articles[0];
       if (!article) throw new Error("Missing video");
       database.articles.updateArticleState(1, article.id, { isRead: true, isSaved: true });
@@ -629,7 +623,7 @@ describe("YouTube backup privacy", () => {
         .prepare("INSERT INTO youtube_feeds (user_id,channel_id,feed_id) VALUES (?,?,?)")
         .run(owner.user.id, second.id, paused.id),
     ).toThrow("FOREIGN KEY");
-    completeFeedRefresh(database.feeds, synced.id, {
+    completeFeedRefresh(database, synced.id, {
       httpStatus: 200,
       etag: '"old"',
       parsed: {
@@ -691,8 +685,8 @@ describe("YouTube backup privacy", () => {
       );
       expect(restored.articles.getArticle(neighbor.user.id, video.id)).toBeNull();
       expect(restored.feeds.getFeed(neighbor.user.id, paused.id)?.paused).toBe(true);
-      expect(restored.feeds.getRefreshCandidates([paused.id])).toMatchObject([{ etag: null }]);
-      expect(database.feeds.getRefreshCandidates([synced.id])).toMatchObject([{ etag: '"old"' }]);
+      expect(restored.sources.getRefreshCandidates([paused.id])).toMatchObject([{ etag: null }]);
+      expect(database.sources.getRefreshCandidates([synced.id])).toMatchObject([{ etag: '"old"' }]);
       expect(service.status(owner.user.id).connected).toBe(true);
     } finally {
       restored.close();

@@ -4,7 +4,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
-import { registerReader } from "../helpers/app.js";
+import { registerReader } from "../helpers/session.js";
 import { createTestYouTube } from "../helpers/youtube.js";
 
 const channel = "UCsXVk37bltHxD1rDPwtNM8Q";
@@ -32,8 +32,8 @@ function openReader(limit: number | null = null) {
 
 describe("subscription identity", () => {
   it("adopts a channel added without www even when the account is full", () => {
-    const { database, refreshService } = openReader(1);
-    const { service, connect } = createTestYouTube(database, refreshService, "http://localhost");
+    const { database } = openReader(1);
+    const { service, connect } = createTestYouTube(database, "http://localhost");
     connect(1);
     const original = database.feeds.createFeed(1, {
       feedUrl: alternate,

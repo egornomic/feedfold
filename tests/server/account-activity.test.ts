@@ -45,9 +45,9 @@ describe("account activity", () => {
     if (!first || !second) throw new Error("Test accounts were not created");
     let requests = 0;
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         1_000,
         undefined,
         async () => {
@@ -80,9 +80,9 @@ describe("account activity", () => {
       setActivity.run("2026-08-20T00:00:00.000Z", first.id);
       setActivity.run("2026-08-31T00:00:00.000Z", second.id);
 
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([secondFeed.id]);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([secondFeed.id]);
       database.feeds.updateFeed(second.id, secondFeed.id, { paused: true });
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
 
       database.feeds.updateFeed(second.id, secondFeed.id, { paused: false });
       database.connection
@@ -92,14 +92,14 @@ describe("account activity", () => {
         )
         .run(firstFeed.id);
       setActivity.run("2026-08-25T00:00:00.000Z", second.id);
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
 
       database.auth.touchUserActivity(
         first.id,
         "2026-09-01T00:00:00.000Z",
         "2026-08-31T23:55:00.000Z",
       );
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([firstFeed.id]);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([firstFeed.id]);
 
       setActivity.run("2026-08-20T00:00:00.000Z", first.id);
       expect(refresh.request([firstFeed.id, secondFeed.id]).requested).toBe(1);

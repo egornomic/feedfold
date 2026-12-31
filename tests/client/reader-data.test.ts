@@ -44,7 +44,7 @@ async function dataFixture(count = 1) {
     mount: () =>
       fixture.mount(createElement(QueryClientProvider, { client }, createElement(Harness))),
     deliver(title: string, feed = fixture.feed) {
-      completeFeedRefresh(fixture.database.feeds, feed.id, {
+      completeFeedRefresh(fixture.database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -64,7 +64,7 @@ async function dataFixture(count = 1) {
           ],
         },
       });
-      fixture.services.refreshService.notifyDataChanged(1);
+      fixture.services.database.readers.publish(1);
     },
     async close() {
       await fixture.close();
@@ -362,7 +362,7 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await snapshot.waitForRequest();
       fixture.database.folders.createFolder(1, { name: "Another client" });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await act(async () => snapshot.release());
       await waitFor("new folder", () => folders()?.includes("Another client") === true);
       fixture.database.folders.createFolder(1, { name: "While disconnected" });
@@ -630,7 +630,7 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial settings", () => !!fixture.current.bootstrap.data);
       const snapshot = fixture.hold("bootstrap");
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await snapshot.waitForRequest();
       const settings = fixture.database.settings.updateSettings(1, { singleKeyShortcuts: false });
       await act(async () =>
@@ -665,7 +665,7 @@ describe("reader query coordination", () => {
           feedUrl: "https://example.test/added.xml",
         },
       });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await waitFor(
         "added feed",
         () => fixture.current.bootstrap.data?.feeds.some((feed) => feed.id === added.id) === true,

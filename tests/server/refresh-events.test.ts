@@ -4,7 +4,8 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { createTestApp, registerReader } from "../helpers/app.js";
+import { createTestApp } from "../helpers/app.js";
+import { registerReader } from "../helpers/session.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -78,9 +79,9 @@ describe("feed refresh delivery events", () => {
       folderId: null,
     });
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         1_000,
         undefined,
         async () => feedResponse(),
@@ -94,10 +95,10 @@ describe("feed refresh delivery events", () => {
 
     const firstUserUnreadCounts: number[] = [];
     let secondUserNotifications = 0;
-    refresh.subscribe(firstUser.id, () => {
+    database.readers.subscribe(firstUser.id, () => {
       firstUserUnreadCounts.push(database.bootstrap.getBootstrap(firstUser.id).counts.unread);
     });
-    refresh.subscribe(secondUser.id, () => {
+    database.readers.subscribe(secondUser.id, () => {
       secondUserNotifications += 1;
     });
 

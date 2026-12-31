@@ -4,7 +4,8 @@ import { createApiClient } from "../../src/client/api/api-client.js";
 import { createBrowserRequest } from "../../src/client/api/browser-api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { type AuthOptions, AuthService } from "../../src/server/features/auth/service.js";
-import { cookieFrom, createTestApp, registerReader } from "../helpers/app.js";
+import { createTestApp } from "../helpers/app.js";
+import { cookieFrom, registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 

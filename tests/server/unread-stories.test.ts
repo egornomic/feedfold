@@ -18,7 +18,7 @@ function deliver(
 ) {
   const { id } = createReaderFeed(db, feed, `https://example.test/${feed}.xml`);
   if (folderId) db.feeds.updateFeed(1, id, { folderId });
-  completeFeedRefresh(db.feeds, id, {
+  completeFeedRefresh(db, id, {
     httpStatus: 200,
     etag: null,
     parsed: {

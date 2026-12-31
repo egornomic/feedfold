@@ -60,8 +60,8 @@ describe("browser-held AI keys", () => {
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const extractionQueue = new ExtractionQueue(database.extractions, 1, 1_000);
     const refreshService = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
+      database,
+      new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task), 1_000),
       1,
     );
     let logs = "";
@@ -150,7 +150,7 @@ describe("browser-held AI keys", () => {
         title: "Test",
         feedUrl: "https://example.test/feed",
       });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {

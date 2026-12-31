@@ -5,7 +5,7 @@ import {
 } from "../../../shared/youtube.js";
 import type { AppDatabase } from "../../database.js";
 import { ApplicationApiError } from "../../errors.js";
-import type { FeedRefreshService } from "../refresh/service.js";
+import type { ReaderChanges } from "../../reader-changes.js";
 import type { YouTubeConfig } from "./config.js";
 import { digest, YouTubeTokenCipher } from "./crypto.js";
 import {
@@ -38,8 +38,11 @@ export class YouTubeService {
     private stopped = false;
 
     constructor(
-        private readonly database: AppDatabase,
-        private readonly refresh: FeedRefreshService,
+        private readonly database: Pick<
+            AppDatabase,
+            "connection" | "auth" | "quotas" | "folders" | "rules" | "feeds"
+        >,
+        private readonly readers: ReaderChanges,
         private readonly config: YouTubeConfig,
     ) {
         this.cipher = new YouTubeTokenCipher(config.encryptionKey);
@@ -322,7 +325,7 @@ export class YouTubeService {
                 )
                 .run(timestamp(), timestamp(24 * HOUR), userId);
         })();
-        this.refresh.notifyDataChanged(userId);
+        this.readers.publish(userId);
     }
 
     private async performSync(
@@ -393,7 +396,7 @@ export class YouTubeService {
                 .prepare("DELETE FROM youtube_oauth_states WHERE user_id = ?")
                 .run(userId);
         })();
-        this.refresh.notifyDataChanged(userId);
+        this.readers.publish(userId);
     }
 
     async disconnect(userId: number, removeFeeds: boolean): Promise<void> {

@@ -52,7 +52,7 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
     siteUrl: null,
     articles: ["First essay", "Second essay"].map(essay),
   };
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed,
@@ -72,7 +72,7 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
     articles,
     request,
     deliverAnotherArticle(feedId: number) {
-      completeFeedRefresh(database.feeds, feedId, {
+      completeFeedRefresh(database, feedId, {
         httpStatus: 200,
         etag: null,
         parsed: { ...parsed, articles: [essay("Third essay")] },
@@ -139,7 +139,7 @@ describe("account-owned Saved", () => {
     expect((await request(detail)).status).toBe(404);
 
     database.feeds.updateFeed(stranger.user.id, paused.id, { paused: false });
-    completeFeedRefresh(database.feeds, paused.id, {
+    completeFeedRefresh(database, paused.id, {
       httpStatus: 304,
       etag: null,
     });
@@ -330,7 +330,7 @@ describe("account-owned Saved", () => {
       error: null,
     });
     database.feeds.updateFeed(stranger.user.id, paused.id, { paused: false });
-    completeFeedRefresh(database.feeds, paused.id, {
+    completeFeedRefresh(database, paused.id, {
       httpStatus: 304,
       etag: null,
     });
@@ -354,7 +354,7 @@ describe("account-owned Saved", () => {
     const extra = database.feeds.createFeed(stranger.user.id, {
       feedUrl: "https://example.test/extra",
     });
-    completeFeedRefresh(database.feeds, extra.id, {
+    completeFeedRefresh(database, extra.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -493,7 +493,7 @@ describe("account-owned Saved", () => {
       if (delivery === "refreshed") {
         database.feeds.updateFeed(reader.user.id, returnedFeed.id, { paused: false });
         expect(
-          completeFeedRefresh(database.feeds, returnedFeed.id, {
+          completeFeedRefresh(database, returnedFeed.id, {
             httpStatus: 200,
             etag: null,
             parsed,
@@ -515,7 +515,7 @@ describe("account-owned Saved", () => {
           .all(),
       ).toEqual(originalDates);
       database.feeds.updateFeed(stranger.user.id, otherFeed.id, { paused: false });
-      completeFeedRefresh(database.feeds, otherFeed.id, {
+      completeFeedRefresh(database, otherFeed.id, {
         httpStatus: 304,
         etag: null,
       });
@@ -620,7 +620,7 @@ describe("account-owned Saved", () => {
       counts: { saved: 2, all: 0, unread: 0 },
       feeds: [],
     });
-    expect(database.feeds.getRefreshCandidates([feed.id])).toEqual([]);
+    expect(database.sources.getRefreshCandidates([feed.id])).toEqual([]);
     const firstPage = (await (
       await request("/api/articles?state=saved&limit=1")
     ).json()) as ArticlePage;
@@ -693,7 +693,7 @@ describe("account-owned Saved", () => {
 
   it("marks a large subscription read without losing its saved collection", async () => {
     const { database, reader, feed, request, saved } = await savedReader();
-    const sourceId = database.feeds.sourceIdForFeed(feed.id);
+    const sourceId = database.sources.sourceIdForFeed(feed.id);
     database.connection
       .prepare(`
       WITH RECURSIVE entries(id) AS (
@@ -850,7 +850,7 @@ describe("account-owned Saved", () => {
     database.feeds.deleteFeed(reader.user.id, feed.id);
     // The full account owns both old essays. The publisher now lists only
     // one of them, plus a third item which neither account has room for.
-    completeFeedRefresh(database.feeds, shared.id, {
+    completeFeedRefresh(database, shared.id, {
       httpStatus: 200,
       etag: '"v2"',
       parsed: {
@@ -877,7 +877,7 @@ describe("account-owned Saved", () => {
     expect(
       (await request(`/api/articles/${removed.id}/state`, "PATCH", { isSaved: false })).status,
     ).toBe(200);
-    completeFeedRefresh(database.feeds, shared.id, {
+    completeFeedRefresh(database, shared.id, {
       httpStatus: 304,
       etag: null,
     });

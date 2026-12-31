@@ -65,7 +65,7 @@ describe("server account management", () => {
         title: "Reader feed",
         feedUrl: "https://example.test/feed.xml",
       });
-      database.feeds.claimRefresh(database.feeds.sourceIdForFeed(feed.id));
+      database.sources.claimRefresh(database.sources.sourceIdForFeed(feed.id));
       expect(run("list")).toContain(first.user.publicId);
       run("set-owner", second.user.publicId);
       expect(setup.invitations(first.user.id).allowance.kind).toBe("limited");

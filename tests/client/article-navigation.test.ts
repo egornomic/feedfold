@@ -27,7 +27,7 @@ describe("reader navigation", () => {
         feedUrl: feed.feedUrl,
         title: "Second subscription",
       });
-      completeFeedRefresh(database.feeds, second.id, {
+      completeFeedRefresh(database, second.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -95,7 +95,7 @@ describe("reader navigation", () => {
         const articles = fixture.hold("articles");
         const bootstrap = fixture.hold("bootstrap");
         await act(async () => {
-          fixture.services.refreshService.notifyDataChanged(1);
+          fixture.services.database.readers.publish(1);
           mutation.release();
         });
         await waitFor("bulk read error", () =>
@@ -527,7 +527,7 @@ describe("reader navigation", () => {
       const story = row && database.articles.getArticle(1, row.id);
       if (!story) throw new Error("Missing story");
       expect(story).toMatchObject({ isRead: true, isSaved: false });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {

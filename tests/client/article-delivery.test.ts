@@ -101,10 +101,10 @@ describe("live article delivery", () => {
         }
         const detail = fixture.hold("article");
         const list = fixture.hold("articles", true);
-        await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+        await act(async () => fixture.services.database.readers.publish(1));
         await detail.waitForRequest();
         await list.waitForRequest();
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -148,7 +148,7 @@ describe("live article delivery", () => {
           ?.click();
         // Deliver in the same turn, before the next render can pause the sidebar.
         await pending.waitForRequest();
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -157,7 +157,7 @@ describe("live article delivery", () => {
             articles: [parsedArticle("late", "Late delivery", "2026-09-24T12:00:00.000Z")],
           },
         });
-        fixture.services.refreshService.notifyDataChanged(1);
+        fixture.services.database.readers.publish(1);
       });
       await act(async () => pending.release());
       await waitFor(
@@ -240,7 +240,7 @@ describe("live article delivery", () => {
       expect(database.articles.getArticle(1, story.id)?.isSaved).toBe(true);
 
       database.articles.updateArticleState(1, story.id, { isSaved: false });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await act(async () => pending.release());
       await waitFor("remote removal", () => save()?.ariaPressed === "false");
       expect(database.articles.getArticle(1, story.id)?.isSaved).toBe(false);
@@ -271,7 +271,7 @@ describe("live article delivery", () => {
       const [first] = database.articles.listArticlePage(1, { state: "all" }).articles;
       if (!first) throw new Error("Missing first story");
       database.articles.updateArticleState(1, first.id, { isSaved: true });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -280,7 +280,7 @@ describe("live article delivery", () => {
           articles: [parsedArticle("new", "New story", "2026-09-23T12:00:00.000Z")],
         },
       });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await waitFor("updated headlines", () => headlines()[0] === "New story");
       expect(headlines()).toEqual(["New story", "Article 1"]);
       expect(articleSavedButton(container, "Article 1").getAttribute("aria-pressed")).toBe("true");

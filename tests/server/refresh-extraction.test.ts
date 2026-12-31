@@ -56,9 +56,9 @@ describe("feed refresh and full-text extraction", () => {
     const feedUrl = await listen(server);
     const database = await temporaryDatabase();
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         5_000,
         undefined,
         fetch,
@@ -180,9 +180,9 @@ describe("feed refresh and full-text extraction", () => {
     const feedUrl = await listen(server);
     const database = await temporaryDatabase();
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         2_000,
         undefined,
         fetch,
@@ -309,9 +309,9 @@ describe("feed refresh and full-text extraction", () => {
     const database = await temporaryDatabase();
     const extraction = new ExtractionQueue(database.extractions, 2, 2_000, fetch);
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         2_000,
         undefined,
         fetch,
@@ -525,9 +525,9 @@ describe("feed refresh and full-text extraction", () => {
       const feedUrl = (await listen(server)) + path;
       const database = await temporaryDatabase();
       const refresh = new FeedRefreshService(
-        database.feeds,
+        database,
         new DefaultFeedSourceLoader(
-          (task) => database.feeds.runOutbound(task),
+          (task) => database.quotas.runOutbound(task),
           2_000,
           undefined,
           fetch,
@@ -589,11 +589,11 @@ describe("feed refresh and full-text extraction", () => {
         feedContentHtml: `<p>Readable feed content ${index}</p>`,
       })),
     };
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
     });
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed,
@@ -670,7 +670,7 @@ describe("feed refresh and full-text extraction", () => {
       feedContentHtml: null,
     });
     const refreshFeed = (feedId: number, articles: ParsedFeed["articles"]) =>
-      completeFeedRefresh(database.feeds, feedId, {
+      completeFeedRefresh(database, feedId, {
         httpStatus: 200,
         etag: null,
         parsed: { title: "Feed", siteUrl: "https://example.test", articles },
@@ -786,7 +786,7 @@ describe("feed refresh and full-text extraction", () => {
       feedContentHtml: null,
     });
     const publish = (...ids: string[]) =>
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: { title: "News", siteUrl: null, articles: ids.map(story) },
@@ -796,7 +796,7 @@ describe("feed refresh and full-text extraction", () => {
     publish("original", "duplicate");
     expect(urls()).toEqual(["https://example.test/original"]);
     database.connection.prepare("UPDATE feed_articles SET delivered_at = '2020-01-01'").run();
-    completeFeedRefresh(database.feeds, feed.id, { httpStatus: 304, etag: null });
+    completeFeedRefresh(database, feed.id, { httpStatus: 304, etag: null });
     expect(urls()).toEqual(["https://example.test/original"]);
     publish("duplicate", "next-issue");
     expect(urls()).toEqual(["https://example.test/next-issue", "https://example.test/original"]);
@@ -819,7 +819,7 @@ describe("feed refresh and full-text extraction", () => {
       imageUrl: null,
       feedContentHtml: "<p>Feed summary without an image.</p>",
     };
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: { title: "Feed", siteUrl: "https://example.test", articles: [parsedArticle] },
@@ -838,7 +838,7 @@ describe("feed refresh and full-text extraction", () => {
       error: null,
     });
 
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -874,7 +874,7 @@ describe("feed refresh and full-text extraction", () => {
         imageUrl: null,
         feedContentHtml: "<p>Old feed article.</p>",
       };
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: { title: "Feed", siteUrl: "https://example.test", articles: [article] },
@@ -886,7 +886,7 @@ describe("feed refresh and full-text extraction", () => {
       const job = database.extractions.claimExtraction(articleId);
       if (!job) throw new Error("Missing extraction request");
 
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -950,7 +950,7 @@ describe("feed refresh and full-text extraction", () => {
     const short = youtubeMediaFromUrl("https://www.youtube.com/shorts/short123");
     if (!video || !short) throw new Error("Expected YouTube media metadata");
 
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -1033,9 +1033,9 @@ describe("feed refresh and full-text extraction", () => {
     const database = new AppDatabase(":memory:", 30, serverPolicy({ articleExtractionsPerDay: 3 }));
     const extraction = new ExtractionQueue(database.extractions, 1, 2_000, fetch);
     const refresh = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         2_000,
         undefined,
         fetch,
@@ -1066,7 +1066,7 @@ describe("feed refresh and full-text extraction", () => {
       feedUrl: `${baseUrl}/feed`,
       title: "Priority",
     });
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {

@@ -58,7 +58,7 @@ export class ApplicationService {
             url,
             feedDiscoveryTimeoutMs,
             undefined,
-            (task) => database.feeds.runOutbound(task),
+            (task) => database.quotas.runOutbound(task),
             (feedUrl, load) =>
                 database.feeds.previewSubscription(userId, feedUrl, load),
         );

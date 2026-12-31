@@ -1,3 +1,4 @@
+import type { AppDatabase } from "../../src/server/database.js";
 import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
 import type { FeedService } from "../../src/server/features/feeds/service.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
@@ -11,7 +12,7 @@ export async function previewFeed(feeds: FeedService, userId: number, address: s
 }
 
 export function refreshYouTube(
-  feeds: FeedService,
+  database: AppDatabase,
   feed: { id: number; title: string },
   ...paths: string[]
 ) {
@@ -30,7 +31,7 @@ export function refreshYouTube(
       media: youtubeMediaFromUrl(url),
     };
   });
-  return completeFeedRefresh(feeds, feed.id, {
+  return completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed: { title: feed.title, siteUrl: null, articles },
@@ -38,17 +39,19 @@ export function refreshYouTube(
 }
 
 export function completeFeedRefresh(
-  feeds: FeedService,
+  database: AppDatabase,
   feedId: number,
-  input: Parameters<FeedService["completeSourceRefresh"]>[1],
+  input: Parameters<AppDatabase["ingestion"]["completeRefresh"]>[1],
 ): boolean {
-  return feeds.completeSourceRefresh(feeds.sourceIdForFeed(feedId), input) !== null;
+  return (
+    database.ingestion.completeRefresh(database.sources.sourceIdForFeed(feedId), input) !== null
+  );
 }
 
 export function failFeedRefresh(
-  feeds: FeedService,
+  database: AppDatabase,
   feedId: number,
-  input: Parameters<FeedService["failSourceRefresh"]>[1],
+  input: Parameters<AppDatabase["sources"]["markFeedFailure"]>[1],
 ): void {
-  feeds.failSourceRefresh(feeds.sourceIdForFeed(feedId), input);
+  database.sources.markFeedFailure(database.sources.sourceIdForFeed(feedId), input);
 }

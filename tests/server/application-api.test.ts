@@ -17,8 +17,8 @@ import {
 } from "../../src/server/runtime/application-runtime.js";
 import { RUNTIME_CONFIGURATION } from "../../src/server/runtime/configuration.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
-import { registerReader } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -129,7 +129,7 @@ describe("local application API", () => {
     const { database } = services;
     const application = new ApplicationApi(services);
     const observedNames: string[][] = [];
-    services.refreshService.subscribe(1, () => {
+    services.database.readers.subscribe(1, () => {
       observedNames.push(database.bootstrap.getBootstrap(1).folders.map(({ name }) => name));
     });
     const folder = await application.invoke({
@@ -238,7 +238,7 @@ describe("local application API", () => {
         folderId: folder.id,
       });
       expect(feed).toMatchObject({ paused: false, folderId: folder.id });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {

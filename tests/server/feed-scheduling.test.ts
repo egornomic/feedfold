@@ -23,7 +23,7 @@ const refresh = (
   articles: ReturnType<typeof article>[],
   scheduled = true,
 ) =>
-  completeFeedRefresh(database.feeds, feedId, {
+  completeFeedRefresh(database, feedId, {
     httpStatus: 200,
     etag: null,
     scheduled,
@@ -106,14 +106,14 @@ describe("adaptive feed scheduling", () => {
       const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/news.xml" });
       refresh(database, feed.id, [article("one", earlier(60)), article("two", completedAt)]);
       expect(database.feeds.getFeed(1, feed.id)).toMatchObject({ pollIntervalMinutes: 10 });
-      expect(database.feeds.getDueFeedIds(earlier(-9))).toEqual([]);
+      expect(database.sources.getDueFeedIds(earlier(-9))).toEqual([]);
       const firstDue = database.feeds.getFeed(1, feed.id)?.nextPollAt as string;
       expect(Date.parse(firstDue)).toBeGreaterThanOrEqual(completed + 10 * 60_000);
       expect(Date.parse(firstDue)).toBeLessThan(completed + 20 * 60_000);
-      expect(database.feeds.getDueFeedIds(firstDue)).toEqual([feed.id]);
+      expect(database.sources.getDueFeedIds(firstDue)).toEqual([feed.id]);
 
       vi.setSystemTime(completed + 240 * 60_000);
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 304,
         etag: null,
         scheduled: true,
@@ -145,7 +145,7 @@ describe("adaptive feed scheduling", () => {
       vi.setSystemTime(completed + 240 * 60_000);
       refresh(database, feed.id, [article("three", earlier(-240))], false);
       expect(database.feeds.getFeed(1, feed.id)?.pollIntervalMinutes).toBe(10);
-      failFeedRefresh(database.feeds, feed.id, {
+      failFeedRefresh(database, feed.id, {
         httpStatus: 503,
         error: "Unavailable",
         errorKind: "http",
@@ -172,7 +172,7 @@ describe("adaptive feed scheduling", () => {
       for (let failure = 0; failure < 16; failure += 1) {
         const nextPollAt = Date.parse(database.feeds.getFeed(1, feed.id)?.nextPollAt as string);
         vi.setSystemTime(nextPollAt);
-        failFeedRefresh(database.feeds, feed.id, {
+        failFeedRefresh(database, feed.id, {
           httpStatus: 503,
           error: "Unavailable",
           errorKind: "http",

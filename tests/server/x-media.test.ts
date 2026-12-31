@@ -144,7 +144,7 @@ describe("X article media", () => {
       feedUrl: "https://x.com/marclou/rss",
       title: "Marc Lou / @marclou",
     });
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -169,8 +169,8 @@ describe("X article media", () => {
 
     const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
     const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
+      database,
+      new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task), 1_000),
       1,
     );
     const xMedia = new XMediaService(1_000, async (url, options) => {

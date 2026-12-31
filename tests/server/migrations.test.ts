@@ -69,7 +69,7 @@ describe("database migrations", () => {
         feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample",
         includeShorts: true,
       });
-      refreshYouTube(database.feeds, feed, "shorts/clip");
+      refreshYouTube(database, feed, "shorts/clip");
       const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
       expect(visible()).toHaveLength(0);
       database.rules.deleteRule(1, 2);
@@ -133,7 +133,7 @@ describe("database migrations", () => {
     try {
       database.feeds.updateFeed(1, 2, { paused: false });
       for (const id of [1, 3]) {
-        completeFeedRefresh(database.feeds, id, { httpStatus: 304, etag: null });
+        completeFeedRefresh(database, id, { httpStatus: 304, etag: null });
       }
       expect(database.feeds.listFeeds(1).map(({ totalCount }) => totalCount)).toEqual([1, 1, 1]);
     } finally {
@@ -162,7 +162,7 @@ describe("database migrations", () => {
       `);
     });
     try {
-      completeFeedRefresh(database.feeds, 1, {
+      completeFeedRefresh(database, 1, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -276,8 +276,8 @@ describe("database migrations", () => {
       expect(database.articles.getArticle(2, 1)).toMatchObject({ isRead: false, isSaved: false });
       expect(database.articles.getArticle(1, 4)).toBeNull();
       expect(database.articles.getArticle(1, 5)).toBeNull();
-      expect(database.feeds.getRefreshCandidates([1])).toMatchObject([{ etag: null }]);
-      expect(database.feeds.getRefreshCandidates([2])).toMatchObject([{ etag: "complete" }]);
+      expect(database.sources.getRefreshCandidates([1])).toMatchObject([{ etag: null }]);
+      expect(database.sources.getRefreshCandidates([2])).toMatchObject([{ etag: "complete" }]);
       expect(() =>
         database.connection.exec(`
         INSERT INTO feed_articles(user_id,feed_id,article_id,delivered_at) VALUES (1,3,3,'2026-02-10')
@@ -391,13 +391,13 @@ describe("database migrations", () => {
       expect(database.connection.prepare("SELECT title FROM article_search").pluck().all()).toEqual(
         ["Withdrawn story"],
       );
-      expect(database.feeds.getRefreshCandidates([added.id])).toMatchObject([{ etag: null }]);
+      expect(database.sources.getRefreshCandidates([added.id])).toMatchObject([{ etag: null }]);
       expect(database.feeds.subscriptionNeedsRefresh(added.id)).toBe(true);
       expect(database.feeds.subscriptionNeedsRefresh(2)).toBe(true);
       expect(database.feeds.subscriptionNeedsRefresh(3)).toBe(false);
-      expect(database.feeds.getRefreshCandidates([3])).toMatchObject([{ etag: "empty" }]);
+      expect(database.sources.getRefreshCandidates([3])).toMatchObject([{ etag: "empty" }]);
       expect(
-        completeFeedRefresh(database.feeds, added.id, {
+        completeFeedRefresh(database, added.id, {
           httpStatus: 304,
           etag: "old",
         }),
@@ -407,7 +407,7 @@ describe("database migrations", () => {
         feedUrl: "https://example.test/gone",
       });
       expect(fresh.lastSuccessAt).toBeNull();
-      const policy = database.feeds.polling.forSource(database.feeds.sourceIdForFeed(fresh.id));
+      const policy = database.sources.polling.forSource(database.sources.sourceIdForFeed(fresh.id));
       expect(() => policy.beforeRequest(fresh.feedUrl)).not.toThrow();
     } finally {
       database.close();
@@ -886,7 +886,7 @@ describe("database migrations", () => {
       const { feeds, articles, connection } = database;
       const feed = feeds.createFeed(1, { feedUrl: "https://x.com/NASA/rss" });
       const refresh = (items: { externalId: string; url: string }[]) =>
-        completeFeedRefresh(feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -962,7 +962,7 @@ describe("database migrations", () => {
       const feed = database.feeds.createFeed(1, { feedUrl: "https://x.com/newmichwill/rss" });
       const canonical = "https://x.com/Ikebillion_/status/2095202646969778335#m";
       const original = "https://nitter.xitter.cc/Ikebillion_/status/2095202646969778335#m";
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -1017,7 +1017,7 @@ describe("database migrations", () => {
       const feed = database.feeds.createFeed(1, { feedUrl: "https://x.com/VitalikButerin/rss" });
       const imageUrl =
         "https://nitter.xitter.cc/pic/card_img%2F2095563548252368896%2F8Ls6L-DN%3Fformat%3Dpng%26name%3D386x202";
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -1265,10 +1265,10 @@ describe("database migrations", () => {
       };
       const feed = database.feeds.updateWebFeedSelection(1, 1, config, parsed);
       expect(feed).toMatchObject({ title: "My releases", lastMatchCount: 1, totalCount: 1 });
-      expect(database.feeds.sourceIdForFeed(1)).toBe(1);
+      expect(database.sources.sourceIdForFeed(1)).toBe(1);
       expect(database.feeds.getFeed(2, 2)?.lastMatchCount).toBe(3);
       database.feeds.updateWebFeedSelection(2, 2, config, parsed);
-      expect(database.feeds.sourceIdForFeed(2)).toBe(2);
+      expect(database.sources.sourceIdForFeed(2)).toBe(2);
       expect(() =>
         database.feeds.createWebFeed(2, {
           title: "Same releases",
@@ -1513,7 +1513,7 @@ Return only the summary in plain text.`;
       expect(
         articleBody(post?.feedContentHtml ?? "").querySelector("blockquote")?.textContent,
       ).toContain("“Quoted (@quoted)");
-      expect(database.feeds.getRefreshCandidates([2])).toMatchObject([
+      expect(database.sources.getRefreshCandidates([2])).toMatchObject([
         { sourceKind: "published", webConfig: null, etag: null },
       ]);
       expect(database.folders.createFolder(1, { name: "Default order" })).toMatchObject({

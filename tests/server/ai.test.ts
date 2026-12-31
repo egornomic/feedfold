@@ -65,7 +65,7 @@ function addArticle(database: AppDatabase, userId: number): { feedId: number; ar
       },
     ],
   };
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed,
@@ -83,7 +83,7 @@ function addYouTubeArticle(database: AppDatabase, userId: number): number {
   const videoUrl = "https://www.youtube.com/watch?v=9hE5-98ZeCg";
   const media = youtubeMediaFromUrl(videoUrl);
   if (!media) throw new Error("Test YouTube media could not be created");
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -909,7 +909,7 @@ describe("AI article summaries", () => {
       feedContentHtml:
         "<article><p>The full feed article explains an important result.</p></article>",
     };
-    completeFeedRefresh(database.feeds, feedId, {
+    completeFeedRefresh(database, feedId, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -925,7 +925,7 @@ describe("AI article summaries", () => {
       "<p>Traduction</p>",
     );
 
-    completeFeedRefresh(database.feeds, feedId, {
+    completeFeedRefresh(database, feedId, {
       httpStatus: 200,
       etag: null,
       parsed: {

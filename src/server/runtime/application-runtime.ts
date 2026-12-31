@@ -50,9 +50,9 @@ export function createApplicationServices({
         quotas: database.quotas,
     }),
     refreshService = new FeedRefreshService(
-        database.feeds,
+        database,
         new DefaultFeedSourceLoader(
-            (task) => database.feeds.runOutbound(task),
+            (task) => database.quotas.runOutbound(task),
             configuration.feedFetchTimeoutMs,
             webFeedService,
         ),

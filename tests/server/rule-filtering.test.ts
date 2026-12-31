@@ -48,7 +48,7 @@ function seededDatabase(): {
     feedUrl: "https://outside.example.test/feed",
   });
 
-  completeFeedRefresh(database.feeds, scopedFeed.id, {
+  completeFeedRefresh(database, scopedFeed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -64,7 +64,7 @@ function seededDatabase(): {
       ],
     },
   });
-  completeFeedRefresh(database.feeds, outsideFeed.id, {
+  completeFeedRefresh(database, outsideFeed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -97,7 +97,7 @@ describe("article filtering rules", () => {
       ...article("summary", "Brief", "Editor", new Date().toISOString()),
       summary: "Support   our\nwork",
     };
-    completeFeedRefresh(database.feeds, scopedFeedId, {
+    completeFeedRefresh(database, scopedFeedId, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -236,7 +236,7 @@ describe("article filtering rules", () => {
       action: "mark_read",
     });
 
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {

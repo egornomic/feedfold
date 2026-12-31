@@ -15,7 +15,6 @@ import type { AppDatabase } from "./database.js";
 import { ApplicationApiError, requireResource as notFound } from "./errors.js";
 import type { AiService } from "./features/ai/service.js";
 import type { WebFeedService } from "./features/feeds/web/service.js";
-import type { FeedRefreshService } from "./features/refresh/service.js";
 
 function macOsAuthentication(): never {
     throw new ApplicationApiError(
@@ -44,7 +43,6 @@ export interface ApplicationApiServices extends ApplicationServices {
  * It intentionally has no HTTP, cookies, or account lifecycle.
  */
 export class ApplicationApi {
-    readonly #refreshService: FeedRefreshService;
     readonly #application: ApplicationService;
     readonly #database: AppDatabase;
     readonly #webFeedService: WebFeedService;
@@ -53,7 +51,6 @@ export class ApplicationApi {
 
     constructor(services: ApplicationApiServices) {
         this.#database = services.database;
-        this.#refreshService = services.refreshService;
         this.#application = new ApplicationService(services);
         this.#webFeedService = services.webFeedService;
         this.#ai = services.aiService;
@@ -64,7 +61,7 @@ export class ApplicationApi {
     ): Promise<ApiOutput<K>> {
         const result = await this.#execute(request);
         if (Object.hasOwn(readerMutationRoutes, request.operation)) {
-            this.#refreshService.notifyDataChanged(this.#userId);
+            this.#database.readers.publish(this.#userId);
         }
         return result;
     }

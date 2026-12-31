@@ -10,22 +10,18 @@ import {
     InvalidRequestError,
     OperationForbiddenError,
 } from "../../errors.js";
-import type { QuotaService } from "../../quota.js";
 import type { ServicePolicy } from "../../service-policy.js";
 import type { FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { RuleRepository } from "../rules/repository.js";
-import {
-    FeedIngestionService,
-    type SuccessfulFeedRefresh,
-} from "./ingestion-service.js";
-import { FeedPollingPolicy } from "./polling-policy.js";
+import type { FeedIngestionService } from "./ingestion-service.js";
 import type {
     FeedRepository,
     NewSubscription,
     WebSubscription,
 } from "./repository.js";
-import type { ParsedFeed, RefreshCandidate } from "./types.js";
+import type { FeedSourceRepository } from "./source-repository.js";
+import type { ParsedFeed } from "./types.js";
 
 export function publishedFeedUrl(value: string) {
     const url = new URL(value);
@@ -45,12 +41,10 @@ function webSelection(
 }
 
 export class FeedService {
-    private readonly ingestion: FeedIngestionService;
     private readonly previews = new BoundedMap<
         number,
         { feedUrl: string; parsed: ParsedFeed; expiresAt: number }
     >(8);
-    readonly polling: FeedPollingPolicy;
 
     constructor(
         private readonly sqlite: Sqlite.Database,
@@ -58,16 +52,9 @@ export class FeedService {
         private readonly folders: FolderRepository,
         private readonly rules: RuleRepository,
         private readonly servicePolicy: ServicePolicy,
-        private readonly quotas: QuotaService,
-    ) {
-        this.polling = new FeedPollingPolicy(sqlite);
-        this.ingestion = new FeedIngestionService(
-            sqlite,
-            repository,
-            rules,
-            this.quotas,
-        );
-    }
+        private readonly sources: FeedSourceRepository,
+        private readonly ingestion: FeedIngestionService,
+    ) {}
 
     listFeeds(userId: number, counts?: FeedCounts): Feed[] {
         return this.repository.listFeeds(userId, counts);
@@ -125,10 +112,6 @@ export class FeedService {
         }
     }
 
-    refreshQueueLimit(): number | null {
-        return this.servicePolicy.maxPendingRefreshes;
-    }
-
     getManualRefreshFeedIds(userId: number, requestedIds?: number[]): number[] {
         if (!this.servicePolicy.manualRefresh) {
             throw new OperationForbiddenError("Manual refresh is unavailable.");
@@ -142,10 +125,6 @@ export class FeedService {
         return feeds.map((feed) => feed.id);
     }
 
-    runOutbound<T>(task: () => Promise<T>): Promise<T> {
-        return this.quotas.runOutbound(task);
-    }
-
     // Preview the snapshot the reader will receive. For a new source, keep
     // the timeline briefly so the first import doesn't need a second fetch.
     async previewSubscription(
@@ -153,7 +132,7 @@ export class FeedService {
         feedUrl: string,
         load: () => Promise<ParsedFeed>,
     ) {
-        const shared = this.repository.publishedSnapshot(feedUrl);
+        const shared = this.sources.publishedSnapshot(feedUrl);
         if (shared) {
             return shared;
         }
@@ -183,7 +162,7 @@ export class FeedService {
                 if (
                     preview?.feedUrl === feedUrl &&
                     preview.expiresAt > Date.now() &&
-                    !this.repository.hasSnapshot(sourceId)
+                    !this.sources.hasSnapshot(sourceId)
                 ) {
                     this.ingestion.completeRefresh(sourceId, {
                         parsed: preview.parsed,
@@ -324,57 +303,11 @@ export class FeedService {
         return this.repository.getWebFeedConfig(userId, id);
     }
 
-    getRefreshCandidates(ids: number[]): RefreshCandidate[] {
-        return this.repository.getRefreshCandidates(ids);
-    }
-
-    sourceIdForFeed(feedId: number): number {
-        return this.repository.sourceIdForFeed(feedId);
-    }
-
     subscriptionNeedsRefresh(feedId: number): boolean {
-        return this.repository.subscriptionNeedsRefresh(feedId);
+        return this.sources.subscriptionNeedsRefresh(feedId);
     }
 
-    getDueFeedIds(at?: string): number[] {
-        return this.repository.getDueFeedIds(at);
-    }
-
-    claimRefresh(sourceId: number): string | null {
-        return this.repository.claimRefresh(sourceId);
-    }
-
-    isCurrentRefresh(sourceId: number, refreshId: string): boolean {
-        return this.repository.isCurrentRefresh(sourceId, refreshId);
-    }
-
-    readersForRefresh(
-        sourceId: number,
-        changed: ReadonlySet<number> | null,
-    ): number[] {
-        return this.repository.readersForRefresh(sourceId, changed);
-    }
-
-    completeSourceRefresh(
-        sourceId: number,
-        input: SuccessfulFeedRefresh,
-    ): ReadonlySet<number> | null {
-        return this.ingestion.completeRefresh(sourceId, input);
-    }
-
-    failSourceRefresh(
-        sourceId: number,
-        input: Parameters<FeedRepository["markFeedFailure"]>[1],
-    ): void {
-        this.repository.markFeedFailure(sourceId, input);
-    }
-
-    listOpmlFeeds(userId: number): Array<{
-        title: string;
-        feedUrl: string;
-        siteUrl: string | null;
-        folderId: number | null;
-    }> {
+    listOpmlFeeds(userId: number) {
         return this.repository.listOpmlFeeds(userId);
     }
 }

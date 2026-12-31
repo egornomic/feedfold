@@ -310,7 +310,7 @@ it("saves suggestions from each selected source and resumes setup after a reload
   for (const { suggestions } of Object.values(onboardingSources)) {
     for (const { title, siteUrl, feedUrl } of suggestions) {
       const feed = database.feeds.createFeed(1, { title, siteUrl, feedUrl });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: { title, siteUrl, articles: [] },
@@ -399,7 +399,7 @@ it("previews regular videos first and saves the Shorts choice for one channel", 
   const feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample";
   const title = "Workshop";
   const feed = database.feeds.createFeed(1, { title, feedUrl });
-  refreshYouTube(database.feeds, feed, "shorts/Clip", "watch?v=Tutorial", "shorts/Outtake");
+  refreshYouTube(database, feed, "shorts/Clip", "watch?v=Tutorial", "shorts/Outtake");
   await register(page, "channel-reader");
   await button("Skip for now").click();
   await button("Add subscription or folder").click();
@@ -438,7 +438,7 @@ it("previews an X thread once and saves the chosen posts for this subscription",
   const title = "Updates";
   const feed = database.feeds.createFeed(1, { title, siteUrl, feedUrl: `${siteUrl}/rss` });
   const kinds = ["post", "self-reply", "reply", "repost"] as const;
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {

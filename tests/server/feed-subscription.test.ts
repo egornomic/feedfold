@@ -13,7 +13,7 @@ import { createApplicationServices } from "../../src/server/runtime/application-
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { FeedInput } from "../../src/shared/api/inputs.js";
 import type { Feed } from "../../src/shared/types.js";
-import { registerReader } from "../helpers/app.js";
+import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -48,9 +48,9 @@ describe("feed subscription workflow", () => {
     const webFeedService = new WebFeedService({ allowPrivateNetworks: true, settleQuietMs: 100 });
     cleanups.push(() => webFeedService.close());
     const refreshService = new FeedRefreshService(
-      database.feeds,
+      database,
       new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
+        (task) => database.quotas.runOutbound(task),
         2_000,
         webFeedService,
         fetch,
@@ -185,9 +185,9 @@ describe("feed subscription workflow", () => {
       });
       cleanups.push(() => webFeedService.close());
       const refreshService = new FeedRefreshService(
-        database.feeds,
+        database,
         new DefaultFeedSourceLoader(
-          (task) => database.feeds.runOutbound(task),
+          (task) => database.quotas.runOutbound(task),
           2_000,
           webFeedService,
           fetch,
@@ -277,7 +277,7 @@ describe("feed subscription workflow", () => {
       };
       const deliveredTitles: string[][] = [];
       cleanups.push(
-        refreshService.subscribe(1, () => {
+        database.readers.subscribe(1, () => {
           deliveredTitles.push(
             database.articles
               .listArticlePage(1, { state: "all" })

@@ -553,7 +553,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           publishedAt: new Date(Date.UTC(2026, 9, 4, 12, 0, -index)).toISOString(),
         }));
         database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-        database.feeds.completeSourceRefresh(sample.sourceId, {
+        database.ingestion.completeRefresh(sample.sourceId, {
           ...sample.refresh,
           parsed: { title: sample.feed.title, siteUrl: null, articles: delivered },
         });
