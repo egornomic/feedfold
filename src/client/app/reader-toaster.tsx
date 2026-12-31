@@ -1,5 +1,7 @@
-import type { CSSProperties } from "react";
-import { Toaster } from "sonner";
+import { X } from "lucide-react";
+import { type CSSProperties, useEffect } from "react";
+import { Toaster, toast } from "sonner";
+import { onAppUpdate, reloadForUpdate } from "./updates";
 
 const TOASTER_OFFSET = {
     top: "max(var(--space-16), env(safe-area-inset-top, 0px))",
@@ -27,7 +29,36 @@ const TOAST_STYLE: CSSProperties = {
     fontWeight: "var(--weight-semibold)",
 };
 
+function showUpdate() {
+    const id = "app-update";
+    toast("Update available", {
+        id,
+        duration: Infinity,
+        className: "update-toast",
+        action: (
+            <span className="update-actions">
+                <button
+                    className="primary-button"
+                    type="button"
+                    onClick={reloadForUpdate}
+                >
+                    Update
+                </button>
+                <button
+                    className="icon-button"
+                    type="button"
+                    aria-label="Dismiss update"
+                    onClick={() => toast.dismiss(id)}
+                >
+                    <X size={16} aria-hidden="true" />
+                </button>
+            </span>
+        ),
+    });
+}
+
 export function ReaderToaster() {
+    useEffect(() => onAppUpdate(showUpdate), []);
     return (
         <Toaster
             theme="system"

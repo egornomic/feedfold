@@ -1,6 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import type { Article } from "../../../../shared/types";
 import { useReaderPreferences } from "../../../app/session-state";
+import { BEFORE_UPDATE } from "../../../app/updates";
 import {
     articleContentView,
     fullContentToggleAction,
@@ -63,9 +64,14 @@ export function useReadingProgress(
         let last = pane.scrollTop;
         let resize: ResizeObserver | undefined;
         if (saved && saved.full === full) {
+            if (saved.atEnd !== undefined) {
+                progress.resumeAfterUpdate(null);
+            }
             const restore = () => {
                 const block = blocks(root)[saved.block];
-                if (block) {
+                if (saved.atEnd) {
+                    pane.scrollTop = pane.scrollHeight;
+                } else if (block) {
                     pane.scrollTop = blockTop(block, pane) + saved.offset;
                 } else if (saved.block === -1) {
                     pane.scrollTop = saved.offset;
@@ -78,22 +84,14 @@ export function useReadingProgress(
             resize.observe(root);
         }
 
-        let timer: number | undefined;
-        const save = () => {
-            window.clearTimeout(timer);
-            const top = pane.scrollTop;
-            if (top === last || !pane.clientHeight) {
-                return;
-            }
-            last = top;
-            if (top <= 0 || top + pane.clientHeight >= pane.scrollHeight - 1) {
-                progress.save(id, null);
-                return;
-            }
+        const atEnd = () =>
+            pane.scrollTop > 0 &&
+            pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
+        const position = () => {
             const viewport = pane.getBoundingClientRect();
             const elements = blocks(root);
             let block = -1;
-            let offset = top;
+            let offset = pane.scrollTop;
             // Document order puts a list item or table before its paragraphs.
             // Descend into its first visible child, keeping the parent as fallback.
             for (const [index, element] of elements.entries()) {
@@ -107,7 +105,21 @@ export function useReadingProgress(
                     offset = viewport.top - rect.top;
                 }
             }
-            progress.save(id, { full, block, offset });
+            return { full, block, offset };
+        };
+        // Keep this tab's place for one update, even on the last paragraph.
+        const beforeUpdate = () => {
+            progress.resumeAfterUpdate({ id, ...position(), atEnd: atEnd() });
+        };
+        let timer: number | undefined;
+        const save = () => {
+            window.clearTimeout(timer);
+            const top = pane.scrollTop;
+            if (top === last || !pane.clientHeight) {
+                return;
+            }
+            last = top;
+            progress.save(id, top <= 0 || atEnd() ? null : position());
         };
         const schedule = () => {
             if (pane.scrollTop === last) {
@@ -118,12 +130,14 @@ export function useReadingProgress(
             timer = window.setTimeout(save, 200);
         };
         pane.addEventListener("scroll", schedule);
+        window.addEventListener(BEFORE_UPDATE, beforeUpdate);
         window.addEventListener("pagehide", save);
         document.addEventListener("visibilitychange", save);
         return () => {
             resize?.disconnect();
             save();
             pane.removeEventListener("scroll", schedule);
+            window.removeEventListener(BEFORE_UPDATE, beforeUpdate);
             window.removeEventListener("pagehide", save);
             document.removeEventListener("visibilitychange", save);
         };

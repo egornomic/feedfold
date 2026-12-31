@@ -4,6 +4,7 @@ import "./fonts/plex.css";
 import { assert } from "../shared/assert";
 import { App, startSession } from "./app/app";
 import { ApplicationBoundary } from "./app/application-boundary";
+import { registerUpdates } from "./app/updates";
 import { onPageSwap, skipTransition } from "./features/landing/entry-motion";
 import { isDesktopApp } from "./platform/desktop";
 import "./styles/base.css";
@@ -11,32 +12,9 @@ import "./ui/overlays.css";
 
 if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
     // Registration must not depend on the reader mounting successfully.
-    // The first page may have loaded a lazy screen before the worker took control.
-    // Ask Workbox to cache just the scripts and styles already requested by Vite.
-    if (!navigator.serviceWorker.controller) {
-        navigator.serviceWorker.addEventListener(
-            "controllerchange",
-            () => {
-                const links = document.querySelectorAll<HTMLLinkElement>(
-                    'link[rel="modulepreload"], link[rel="stylesheet"]',
-                );
-                navigator.serviceWorker.controller?.postMessage({
-                    type: "CACHE_URLS",
-                    payload: {
-                        urlsToCache: Array.from(links, (link) => link.href),
-                    },
-                });
-            },
-            { once: true },
-        );
-    }
-    void navigator.serviceWorker
-        .register(`${import.meta.env.BASE_URL}sw.js`, {
-            updateViaCache: "none",
-        })
-        .catch((error) =>
-            console.error("Could not register feedfold updates.", error),
-        );
+    void registerUpdates().catch((error) =>
+        console.error("Could not register feedfold updates.", error),
+    );
 }
 
 const root = document.getElementById("root");

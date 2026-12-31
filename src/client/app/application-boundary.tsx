@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { StartupError } from "../ui/startup";
+import { onAppUpdate } from "./updates";
 
 export class ApplicationBoundary extends Component<
     { children: ReactNode },
@@ -9,6 +10,11 @@ export class ApplicationBoundary extends Component<
 
     static getDerivedStateFromError() {
         return { failed: true };
+    }
+
+    override componentDidCatch() {
+        // A failed reader cannot show the update button.
+        onAppUpdate(() => window.location.reload());
     }
 
     override render() {

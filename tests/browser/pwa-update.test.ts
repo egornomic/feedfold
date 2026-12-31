@@ -77,16 +77,21 @@ beforeAll(async () => {
     `,
     );
   }
-  for (const release of ["crashed", "current"]) {
+  for (const release of ["crashed", "previous", "current"]) {
     await build({
       logLevel: "silent",
       define: { "import.meta.env.DEV": false, "import.meta.env.PROD": true },
       plugins: release === "crashed" ? [previousContract()] : [],
-      build: { outDir: join(directory, release) },
+      build: {
+        outDir: join(directory, release),
+        rolldownOptions: {
+          output: release === "previous" ? { entryFileNames: "assets/previous-[hash].js" } : {},
+        },
+      },
     });
   }
   // Register the assets from all releases before Fastify enumerates its static routes.
-  for (const release of ["current", "crashed", "prompt", "legacy"])
+  for (const release of ["current", "previous", "crashed", "prompt", "legacy"])
     await cp(join(directory, release), deployed, { recursive: true });
   database = new AppDatabase(join(directory, "feedfold.db"));
   const owner = await new AuthService(database.auth).register(
@@ -100,7 +105,11 @@ beforeAll(async () => {
   delayResponse = installResponseDelay(server.app);
   origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   browser = await launchBrowser();
-  seedReaderBacklog(database, "Release backlog", 3);
+  seedReaderBacklog(database, "Release backlog", [
+    {},
+    { feedContentHtml: "<p>Continue reading through the update.</p>".repeat(80) },
+    {},
+  ]);
   database.articles.updateArticleState(1, 1, { isSaved: true });
 }, 60_000);
 
@@ -111,7 +120,7 @@ afterAll(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 }, 30_000);
 
-type Release = "legacy" | "prompt" | "crashed" | "current";
+type Release = "legacy" | "prompt" | "crashed" | "previous" | "current";
 
 async function deploy(release: Release) {
   await cp(join(directory, release), deployed, { recursive: true });
@@ -214,7 +223,63 @@ async function noFurtherReloads(first: Page, ...others: Page[]) {
 }
 
 describe("release recovery against the current API", () => {
-  it("replaces an old cached app after its crash has removed the update button", async () => {
+  it.each(["middle", "end"])(
+    "resumes at the %s of an article only in the tab that chose Update",
+    async (place) => {
+      const { context, page } = await openPage("reader", "previous");
+      onTestFinished(() => {
+        database.articles.updateArticleState(1, 2, { isRead: false });
+      });
+      await page.goto("/articles/unread");
+      await controlled(page);
+      await expectReader(page);
+      const other = await context.newPage();
+      await other.goto("/articles/saved");
+      await expectReader(other, "/articles/saved");
+      const script = (tab: Page) => tab.locator('script[type="module"]').getAttribute("src");
+      const previous = await script(page);
+      const update = page.getByRole("button", { name: "Update", exact: true });
+      expect(await update.count()).toBe(0);
+      await deploy("current");
+      await page.locator(".article-open-button").nth(1).click();
+      const pane = page.locator(".article-swipe-layer.is-active");
+      await pane.locator(".article-content p").first().waitFor();
+      const article = page.url();
+      await pane.evaluate((element, end) => {
+        element.scrollTop = end ? element.scrollHeight : 640;
+      }, place === "end");
+      const position = () =>
+        pane.evaluate(
+          (element, end) =>
+            end
+              ? element.scrollHeight - element.clientHeight - element.scrollTop
+              : element.scrollTop,
+          place === "end",
+        );
+      const expected = place === "end" ? 0 : 640;
+      await detectRelease(page);
+      await update.waitFor();
+      await other.getByRole("button", { name: "Dismiss update" }).click();
+      await noFurtherReloads(page, other);
+      expect(await other.getByRole("button", { name: "Update", exact: true }).count()).toBe(0);
+      expect(page.url()).toBe(article);
+      expect(await position()).toBe(expected);
+      expect(await script(page)).toBe(previous);
+      await Promise.all([page.waitForEvent("load"), update.click()]);
+      await pane.locator(".article-content p").first().waitFor();
+      await expect.poll(position).toBe(expected);
+      expect(page.url()).toBe(article);
+      expect(await script(page)).not.toBe(previous);
+      expect(await update.count()).toBe(0);
+      expect(await script(other)).toBe(previous);
+      await other.reload();
+      await expectReader(other, "/articles/saved");
+      expect(await script(other)).toBe(await script(page));
+    },
+    20_000,
+  );
+
+  it("lets a normal reload replace a crashed cached app that lost its update button", async () => {
     const { context, page } = await openPage("reader", "legacy");
     const crash = "Cannot read properties of undefined (reading 'toLocaleString')";
     expectPageErrors(crash, crash, crash);
@@ -241,7 +306,16 @@ describe("release recovery against the current API", () => {
     await other.goto("/articles/saved", { waitUntil: "domcontentloaded" });
     await controlled(other);
     await deploy("current");
-    await detectRelease(page);
+    await page.evaluate(async () => {
+      const changed = new Promise<void>((resolve) =>
+        navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), {
+          once: true,
+        }),
+      );
+      await (await navigator.serviceWorker.ready).update();
+      await changed;
+    });
+    await Promise.all([page.reload(), other.reload()]);
     await expectReader(page);
     await expectReader(other, "/articles/saved");
     expect(await page.locator('script[type="module"]').getAttribute("src")).not.toBe(cachedScript);
