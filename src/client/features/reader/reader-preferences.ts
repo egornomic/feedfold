@@ -10,6 +10,7 @@ export type ResolvedTheme = Exclude<Theme, "auto">;
 export type ColorPalettes = Record<ResolvedTheme, ColorPalette>;
 export type ArticleFilter = "unread" | "all";
 
+const DEFAULT_THEME = "auto" as const;
 const STARTUP_APPEARANCE_KEY = "feedfold-startup-appearance";
 
 export const ARTICLE_FONT_MIN = 16;
@@ -69,7 +70,7 @@ export function restoreStartupAppearance() {
     const { theme, colorPalettes } = saved
         ? (JSON.parse(saved) as { theme: Theme; colorPalettes: ColorPalettes })
         : {
-              theme: "dark" as const,
+              theme: DEFAULT_THEME,
               colorPalettes: {
                   light: DEFAULT_COLOR_PALETTE,
                   dark: DEFAULT_COLOR_PALETTE,
@@ -196,7 +197,7 @@ function storedPreferences(userId: string, storage: Storage) {
         theme: storedValue<Theme>(
             storage,
             accountStorageKey(userId, "theme"),
-            "dark",
+            DEFAULT_THEME,
         ),
         colorPalettes: {
             light: storedValue<ColorPalette>(
