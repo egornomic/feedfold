@@ -1859,9 +1859,9 @@ img.article-card-image[data-status="loaded"] {
 
 /* Measure both ends so a jump to the bottom reaches the last paragraph. */
 .article-content
-> :is(p, figure, div, ol, ul, blockquote, pre):nth-child(n + 12):nth-last-child(
-    n + 9
-) {
+    > :is(p, figure, div, ol, ul, blockquote, pre):nth-child(
+        n + 12
+    ):nth-last-child(n + 9) {
     content-visibility: auto;
     contain-intrinsic-block-size: auto 5em;
 }

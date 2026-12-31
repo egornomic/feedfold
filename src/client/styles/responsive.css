@@ -113,7 +113,7 @@
 
 /* The page transition already carries the empty reader. */
 :root:is(:active-view-transition, [data-input-modality="keyboard"])
-.inline-state.empty-state {
+    .inline-state.empty-state {
     transition: none;
 }
 
@@ -219,7 +219,7 @@
 
 /* Keep the entrance offset separate from the drag transform. */
 [data-sonner-toaster]
-[data-sonner-toast][data-front="true"][data-mounted="false"] {
+    [data-sonner-toast][data-front="true"][data-mounted="false"] {
     --y: translateY(0);
     translate: 0 100%;
 }

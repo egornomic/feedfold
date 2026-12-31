@@ -3,11 +3,7 @@ import { folderHierarchy } from "./folder-hierarchy.js";
 
 export type FeedTypeFilter = "all" | FeedSourceKind;
 export type FeedStatusFilter =
-    | "all"
-    | "healthy"
-    | "needs_attention"
-    | "paused"
-    | "refreshing";
+    "all" | "healthy" | "needs_attention" | "paused" | "refreshing";
 
 export type VisibleFeedStatus = Exclude<FeedStatusFilter, "all">;
 

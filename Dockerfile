@@ -1,9 +1,10 @@
 FROM \
-node:24.18.0-bookworm-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d \
+node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 \
     AS toolchain
 WORKDIR /app
+COPY package.json ./
 COPY scripts/install-npm.mjs scripts/verified-download.mjs scripts/run-command.mjs ./scripts/
-RUN node scripts/install-npm.mjs && test "$(npm --version)" = 12.1.0 && rm -rf .npm-cache
+RUN node scripts/install-npm.mjs && rm -rf .npm-cache
 
 FROM toolchain AS web
 COPY .npmrc ./

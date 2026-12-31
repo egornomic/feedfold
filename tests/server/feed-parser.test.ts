@@ -83,6 +83,7 @@ describe("feed normalization", () => {
       </feed>`,
       "https://example.test/atom.xml",
     );
+    expect(atom.title).toBe("Atom");
     expect(atom.articles[0]).toMatchObject({
       externalId: "atom-1",
       title: "Atom article",
@@ -119,6 +120,42 @@ describe("feed normalization", () => {
       summary: "First line Second <unsafe> line",
     });
     expect(json.articles[0]?.feedContentHtml).toContain("Second &lt;unsafe&gt; line");
+  });
+
+  it("keeps an Atom excerpt separate from the article body", () => {
+    const feed = parseAndNormalizeFeed(
+      `<feed xmlns="http://www.w3.org/2005/Atom"><title>Posts</title>
+        <entry><title>News</title><summary>Short version</summary>
+          <content type="html">&lt;p&gt;Full story&lt;/p&gt;</content></entry>
+      </feed>`,
+      "https://example.test/atom.xml",
+    );
+    expect(feed.articles[0]).toMatchObject({
+      summary: "Short version",
+      feedContentHtml: "<p>Full story</p>",
+    });
+  });
+
+  it("keeps the RDF identifier and Dublin Core metadata when the link is relative", () => {
+    const feed = parseAndNormalizeFeed(
+      `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+          xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <channel rdf:about="https://example.test/"><title>Posts</title>
+          <link>https://example.test/</link></channel>
+        <item rdf:about="urn:one"><title>Entry</title><link>/one</link>
+          <dc:creator>Ada</dc:creator><dc:date>2026-07-13T12:00:00Z</dc:date>
+          <dc:description>News</dc:description></item>
+      </rdf:RDF>`,
+      "https://example.test/feed.rdf",
+    );
+    expect(feed.articles[0]).toMatchObject({
+      externalId: "urn:one",
+      url: "https://example.test/one",
+      author: "Ada",
+      publishedAt: "2026-07-13T12:00:00.000Z",
+      summary: "News",
+      feedContentHtml: "News",
+    });
   });
 
   it("normalizes playable YouTube videos, thumbnails, and Shorts metadata", () => {

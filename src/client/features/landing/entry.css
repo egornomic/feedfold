@@ -350,11 +350,11 @@
     }
     :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
         :is(a, button):active:not(
-                :disabled,
-                [aria-disabled="true"],
-                .scene-cord,
-                .poster-back
-            ) {
+            :disabled,
+            [aria-disabled="true"],
+            .scene-cord,
+            .poster-back
+        ) {
             opacity: 1;
             transform: var(--press-transform, scale(0.97));
             --press-duration: 100ms;

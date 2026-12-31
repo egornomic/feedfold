@@ -45,7 +45,7 @@ export async function httpRequest<T>(
             !path.startsWith("/api/auth/") &&
             typeof window !== "undefined"
         ) {
-            window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
+            window.dispatchEvent(new window.Event(AUTH_REQUIRED_EVENT));
         }
         throw new ApiError(message, response.status, code, operationId);
     }

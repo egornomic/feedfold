@@ -166,6 +166,7 @@ export function ArticleDocument({
         )?.closest<HTMLElement>(
             ".article-content-layer.is-original .article-content :is(p, div:not(:has(> *)))",
         );
+        // biome-ignore lint/performance/useDomNodeTextContent: Match the selection with the visible line, including line breaks.
         const line = paragraph?.innerText.replace(/\s+/gu, " ").trim();
         setSelectionMenu({
             text,

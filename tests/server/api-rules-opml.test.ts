@@ -720,6 +720,21 @@ describe("live API, OPML, and filtering rules", () => {
     ).toBe(401);
   });
 
+  it("uses the folder title and feed URL when OPML omits text labels", () => {
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    const result = database.opml.import(
+      1,
+      `<opml version="2.0"><body>
+        <outline title="News"><outline xmlUrl="https://example.test/feed"/></outline>
+      </body></opml>`,
+    );
+    expect(result.imported).toBe(1);
+    const { feeds, folders } = database.bootstrap.getBootstrap(1);
+    expect(folders).toMatchObject([{ name: "News" }]);
+    expect(feeds).toMatchObject([{ title: "https://example.test/feed", folderId: folders[0]?.id }]);
+  });
+
   it("keeps usable subscriptions when OPML contains invalid optional website links", () => {
     const database = new AppDatabase(":memory:");
     cleanups.push(() => database.close());

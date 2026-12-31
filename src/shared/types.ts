@@ -20,8 +20,7 @@ export interface InvitationSummary {
 }
 
 export type InvitationAllowance =
-    | { kind: "unlimited" }
-    | { kind: "limited"; remaining: 0 | 1 };
+    { kind: "unlimited" } | { kind: "limited"; remaining: 0 | 1 };
 
 export interface InvitationOverview {
     enabled: boolean;
@@ -37,11 +36,7 @@ export const DEFAULT_ARTICLE_ORDERING: ArticleOrdering = "balanced";
 export type SortDirection = "newest" | "oldest";
 export type ReadingMode = "magazine" | "grouped";
 type ExtractionStatus =
-    | "pending"
-    | "processing"
-    | "complete"
-    | "failed"
-    | "feed";
+    "pending" | "processing" | "complete" | "failed" | "feed";
 export type FeedSourceKind = "published" | "web";
 export type FeedErrorKind =
     | "network"
@@ -54,12 +49,7 @@ export type FeedErrorKind =
     | "unsupported_content"
     | "selection_broken";
 export type RuleField =
-    | "title"
-    | "author"
-    | "summary"
-    | "content"
-    | "media"
-    | "any";
+    "title" | "author" | "summary" | "content" | "media" | "any";
 export type RuleAction = "hide" | "keep" | "mark_read" | "hide_content";
 export type RuleConditionOperator = "and" | "or";
 export type AiProvider = "gemini" | "openai" | "anthropic";
@@ -281,12 +271,7 @@ export interface WebPageFeedDiscovery {
 export type FeedDiscoveryResult = PublishedFeedDiscovery | WebPageFeedDiscovery;
 
 export type WebFeedField =
-    | "title"
-    | "link"
-    | "date"
-    | "author"
-    | "summary"
-    | "image";
+    "title" | "link" | "date" | "author" | "summary" | "image";
 
 export interface WebFeedSelectors {
     item: string;

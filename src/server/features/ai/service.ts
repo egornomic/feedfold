@@ -389,7 +389,7 @@ export class AiService {
         }
         const key = `${userId}:${articleId}:${article.revision}:${customPromptId ?? "default"}:${version}`;
         const running = this.summariesInFlight.get(key);
-        if (running) {
+        if (running !== undefined) {
             return running;
         }
         const summary = this.createArticleSummary(
@@ -432,7 +432,7 @@ export class AiService {
             `${language.toLocaleLowerCase()}:` +
             `${version}`;
         const running = this.translationsInFlight.get(key);
-        if (running) {
+        if (running !== undefined) {
             return running;
         }
         const translation = this.createArticleTranslation(

@@ -49,6 +49,9 @@ const report = {
     skipped: [],
 };
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+const profiles = ["main", "web", "server", "desktop", "packaging"];
+const profilePath = (name) => (name === "main" ? "." : `environments/${name}`);
+
 function save(file) {
     const temporary = `${file}.${process.pid}.tmp`;
     writeFileSync(temporary, `${JSON.stringify(report, null, 2)}\n`);
@@ -133,21 +136,39 @@ function options() {
 }
 
 function toolchain() {
-    const manifest = read("package.json");
+    const node = readFileSync(".node-version", "utf8").trim();
     const npm = execFileSync("npm", ["--version"], { encoding: "utf8" }).trim();
+    // Profiles install separately, but must agree on every shared direct dependency.
+    const versions = new Map();
+    for (const profile of profiles) {
+        const project = read(join(profilePath(profile), "package.json"));
+        if (
+            process.versions.node !== node ||
+            project.engines.node !== node ||
+            project.engines.npm !== npm ||
+            project.packageManager !== `npm@${npm}`
+        ) {
+            throw new Error(
+                `${profile} requires Node ${project.engines.node} and npm ${project.engines.npm}. Check the toolchain pins and worktree setup.`,
+            );
+        }
+        for (const [name, version] of Object.entries({
+            ...project.dependencies,
+            ...project.devDependencies,
+        })) {
+            if (versions.has(name) && versions.get(name) !== version) {
+                throw new Error(
+                    `${profile}: ${name} must be ${versions.get(name)}, found ${version}.`,
+                );
+            }
+            versions.set(name, version);
+        }
+    }
     Object.assign(report.environment, {
         npm,
-        vitest: manifest.devDependencies.vitest,
-        playwright: manifest.dependencies["playwright-core"],
+        vitest: versions.get("vitest"),
+        playwright: versions.get("playwright-core"),
     });
-    if (
-        process.versions.node !== manifest.engines.node ||
-        npm !== manifest.engines.npm
-    ) {
-        throw new Error(
-            `Use Node ${manifest.engines.node} and npm ${manifest.engines.npm}. Run the worktree setup first.`,
-        );
-    }
 }
 
 function plan({ commit, base, changed }, values) {
@@ -207,8 +228,7 @@ function plan({ commit, base, changed }, values) {
 
 async function auditProfiles() {
     // Advisory data can change even when the code does not.
-    for (const profile of ["main", "web", "server", "desktop", "packaging"]) {
-        const path = profile === "main" ? "." : `environments/${profile}`;
+    for (const profile of profiles) {
         await command(
             `Audit ${profile}`,
             "npm",
@@ -216,7 +236,7 @@ async function auditProfiles() {
             "--package-lock-only",
             "--audit-level=high",
             "--prefix",
-            path,
+            profilePath(profile),
         );
     }
 }

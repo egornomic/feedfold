@@ -94,9 +94,7 @@ export type StoredRegistrationResult =
     | { status: "invite-unavailable" };
 
 export type StorePendingRegistrationResult =
-    | "stored"
-    | "unavailable"
-    | "invite-unavailable";
+    "stored" | "unavailable" | "invite-unavailable";
 
 export type CreateInvitationResult =
     | { status: "created"; number: number }
