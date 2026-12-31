@@ -10,8 +10,8 @@ import {
 } from "./types.js";
 import {
     balanceUnread,
-    type LoadHeadlines,
-    unreadFeedStories,
+    feedHeadlines,
+    type StoryHeadline,
 } from "./unread-stories.js";
 
 type Preferences = Pick<AppSettings, "ordering" | "sortDirection">;
@@ -213,55 +213,32 @@ function feedKey(entry: QueueEntry) {
     return entry.feedId ?? -entry.id;
 }
 
-function feedHeadlines(
-    entries: QueueEntry[],
-    query: ArticleQuery,
-    load: LoadHeadlines | undefined,
-) {
-    const feeds = Map.groupBy(entries, feedKey);
-    const preview = groupsByFeed(query);
-    const { anchorId } = query;
-    const stories = load && unreadFeedStories(feeds, load, preview, anchorId);
-    return [...feeds].flatMap(([key, articles]) => {
-        const groups = stories?.get(key);
-        if (!preview) {
-            return groups?.flat() ?? articles;
-        }
-        const headlines = groups ?? articles.map((article) => [article]);
-        const pair = headlines.slice(0, 2);
-        // A direct link occupies one slot with its entire story.
-        if (anchorId !== undefined) {
-            const linked = headlines.find((story) =>
-                story.some((row) => row.id === anchorId),
-            );
-            if (linked && !pair.includes(linked)) {
-                pair[1] = linked;
-            }
-        }
-        return pair.flat();
-    });
-}
-
 export interface ReadingOrder {
     entries: QueueEntry[];
     direction: SortDirection;
-    loadHeadlines: LoadHeadlines;
+    loadHeadlines: (ids: number[]) => StoryHeadline[];
+    recentReads: () => { now: number; read: StoryHeadline[] };
 }
 
 export function orderedArticleIds(
-    { entries, direction, loadHeadlines }: ReadingOrder,
+    order: ReadingOrder,
     query: ArticleQuery,
     matches: (filter: ArticleQuery, id: number) => boolean,
 ) {
+    const { entries, direction, loadHeadlines } = order;
     const { anchorId, ...filters } = query;
     const grouped = groupsByFeed(query);
     const load =
         query.state === "unread" && !query.search ? loadHeadlines : undefined;
     let rows = readingOrder(entries, direction);
     if (query.groupBy) {
-        rows = feedHeadlines(rows, query, load);
+        rows = feedHeadlines(
+            [...Map.groupBy(rows, feedKey).values()],
+            query,
+            load,
+        );
     } else if (load) {
-        balanceUnread(rows, load, direction);
+        balanceUnread(rows, order);
     }
     const anchor =
         anchorId === undefined

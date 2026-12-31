@@ -209,7 +209,7 @@ function StoryHeading({
                 type="button"
                 aria-label={action}
                 title={action}
-                aria-describedby={`story-title-${story.articles[0]?.id}`}
+                aria-describedby={`story-title-${story.lead.id}`}
                 aria-disabled={read}
                 onClick={read ? undefined : () => onMarkRead(story.articles)}
             >
@@ -236,7 +236,7 @@ function RelatedHeadlines({
             type="button"
             className="related-headlines"
             aria-expanded={expanded}
-            aria-describedby={`story-title-${story.articles[0]?.id}`}
+            aria-describedby={`story-title-${story.lead.id}`}
             aria-label={`${expanded ? "Hide" : "Show"} ${count} related ${story.kind}${count === 1 ? "" : "s"}`}
             onClick={onToggle}
         >
@@ -334,24 +334,21 @@ export function ArticleList({
         });
     }
     // Keep every article in the reader queue. Only the overview folds rows.
-    const articles = useMemo(() => {
-        if (!preview) {
-            return queue;
-        }
-        return queue.filter(
-            (article, index) =>
-                !article.storyId ||
-                article.storyId !== queue[index - 1]?.storyId ||
-                expanded.has(article.storyId),
-        );
-    }, [queue, preview, expanded]);
-    const focusLead = focusArticleId
-        ? stories.get(focusArticleId)?.articles[0]
-        : undefined;
-    const focusId =
-        preview && focusLead?.storyId && !expanded.has(focusLead.storyId)
-            ? focusLead.id
-            : focusArticleId;
+    const visibleId = useCallback(
+        (id: number) => {
+            const lead = stories.get(id)?.lead;
+            return preview && lead?.storyId && !expanded.has(lead.storyId)
+                ? lead.id
+                : id;
+        },
+        [preview, stories, expanded],
+    );
+    const articles = useMemo(
+        () =>
+            preview ? queue.filter(({ id }) => visibleId(id) === id) : queue,
+        [preview, queue, visibleId],
+    );
+    const focusId = focusArticleId && visibleId(focusArticleId);
     const heading = grouped && singleFeed ? sharedListHeading(articles) : "";
     const scrollerRef = useMarkReadOnScroll(
         articles,
@@ -364,38 +361,19 @@ export function ArticleList({
         }
     }
 
-    function renderArticle(index: number, article: Article) {
-        const label = articleLabel(article).slice(heading.length);
-        const story = stories.get(article.id);
-        const startsStory = story?.articles[0] === article;
-        const disclosure = preview && startsStory && article.storyId;
-        const related = story && !disclosure;
-        const sameSource = !grouped && story?.source;
-        const previous = articles[index - 1];
-        const startsFeed =
-            previous?.feedId !== article.feedId ||
-            (article.feedId === null &&
-                previous?.feedTitle !== article.feedTitle);
-        const date = article.publishedAt ?? article.discoveredAt;
-        const dateFormat = story?.kind === "post" ? postDate : storyDate;
-        const actions = (
+    function renderActions(article: Article, label: string) {
+        const ReadIcon = article.isRead ? CheckCircle2 : Circle;
+        const state = article.isRead ? "unread" : "read";
+        return (
             <span className="article-card-state-actions">
                 <button
                     className="list-read-button"
                     type="button"
-                    aria-label={
-                        article.isRead
-                            ? `Mark ${label} as unread`
-                            : `Mark ${label} as read`
-                    }
-                    title={article.isRead ? "Mark as unread" : "Mark as read"}
+                    aria-label={`Mark ${label} as ${state}`}
+                    title={`Mark as ${state}`}
                     onClick={() => onToggleRead(article)}
                 >
-                    {article.isRead ? (
-                        <CheckCircle2 aria-hidden="true" size={15} />
-                    ) : (
-                        <Circle aria-hidden="true" size={15} />
-                    )}
+                    <ReadIcon aria-hidden="true" size={15} />
                 </button>
                 <button
                     className={`list-save-button${article.isSaved ? " is-saved" : ""}`}
@@ -417,6 +395,23 @@ export function ArticleList({
                 </button>
             </span>
         );
+    }
+
+    function renderArticle(index: number, article: Article) {
+        const label = articleLabel(article).slice(heading.length);
+        const story = stories.get(article.id);
+        const startsStory = story?.lead === article;
+        const disclosure = preview && startsStory && article.storyId;
+        const related = story && !disclosure;
+        const sameSource = !grouped && story?.source;
+        const previous = articles[index - 1];
+        const startsFeed =
+            previous?.feedId !== article.feedId ||
+            (article.feedId === null &&
+                previous?.feedTitle !== article.feedTitle);
+        const date = article.publishedAt ?? article.discoveredAt;
+        const dateFormat = story?.kind === "post" ? postDate : storyDate;
+        const actions = renderActions(article, label);
         return (
             <>
                 {onOpenFeed && startsFeed && (

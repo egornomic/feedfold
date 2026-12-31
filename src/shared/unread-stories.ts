@@ -1,5 +1,9 @@
-import type { QueueEntry } from "./article-ordering.js";
-import type { SortDirection } from "./types.js";
+import type { QueueEntry, ReadingOrder } from "./article-ordering.js";
+import {
+    type ArticleQuery,
+    groupsByFeed,
+    type SortDirection,
+} from "./types.js";
 import { type XPostKind, xPostId } from "./x.js";
 
 const MINUTE = 60_000;
@@ -18,12 +22,6 @@ export interface StoryHeadline {
     xPostKind?: XPostKind | null;
     xQuotedId?: string | null;
 }
-
-export type LoadHeadlines = (ids: number[]) => {
-    unread: StoryHeadline[];
-    read: StoryHeadline[];
-    now: number;
-};
 
 // Keep short names and version numbers. A description can be a sponsorship,
 // quoted post or shared channel bio, so only titles enter the index.
@@ -258,25 +256,27 @@ function storyMatcher(headlines: Headline[]) {
     }
 
     return (index: Index, a: Headline, read: boolean) => {
-        if (read && a.hasMedia) {
+        if (!a.words.size || (read && a.hasMedia)) {
             return;
         }
-        const candidates = new Map<Headline, number>();
+        // Gather the intersection once, in title order, for every possible match.
+        const candidates = new Map<Headline, string[]>();
         for (const word of a.words) {
             for (const b of index.get(word) ?? []) {
-                candidates.set(b, (candidates.get(b) ?? 0) + 1);
+                const words = candidates.get(b);
+                if (words) {
+                    words.push(word);
+                } else if (Math.abs(a.time - b.time) <= STORY_WINDOW) {
+                    candidates.set(b, [word]);
+                }
             }
         }
         let best: Headline | undefined;
         let highest = 0;
-        for (const [b, shared] of candidates) {
-            if (shared < 2 && (!a.link || a.link !== b.link)) {
+        for (const [b, overlap] of candidates) {
+            if (overlap.length < 2 && (!a.link || a.link !== b.link)) {
                 continue;
             }
-            if (Math.abs(a.time - b.time) > STORY_WINDOW) {
-                continue;
-            }
-            const overlap = [...a.words].filter((word) => b.words.has(word));
             const score = weight(overlap) / Math.sqrt(a.weight * b.weight);
             if (
                 score > highest &&
@@ -303,69 +303,65 @@ function storyRows({ lead, members }: Story) {
     return [lead, ...members].map((row) => ({ ...row, storyId: lead.id }));
 }
 
+type Ranking = {
+    read: StoryHeadline[];
+    now: number;
+    direction: SortDirection;
+};
+
 function group(
     entries: QueueEntry[],
-    unread: StoryHeadline[],
-    options:
-        | { preview: boolean }
-        | { read: StoryHeadline[]; now: number; direction: SortDirection },
+    incoming: Map<number, Headline>,
+    options: { preview: boolean } | Ranking,
 ) {
     const byFeed = "preview" in options;
     const recent = byFeed ? [] : options.read.map(prepare);
-    const incoming = new Map(unread.map((item) => [item.id, prepare(item)]));
     const posts = xPostGroups(entries, incoming);
-    const match = storyMatcher([...incoming.values(), ...recent]);
+    const match = storyMatcher([
+        ...entries.flatMap((row) => incoming.get(row.id) ?? []),
+        ...recent,
+    ]);
     const history: Index = new Map();
     const leads: Index = new Map();
-    const commits = new Map<string, Headline>();
+    const commits = new Map<string, Story>();
     const stories = new Map<number, Story>();
-    let skippedLead = false;
     for (const headline of recent) {
         add(history, headline);
     }
-    for (const lead of entries) {
-        // The first encounter places the group in the queue, but its oldest
-        // member always opens the story, even in a newest-first feed.
-        const timeline = posts.get(lead.id);
-        const first = timeline?.[0] ?? lead;
-        if (timeline && stories.has(first.id)) {
+
+    function findStory(row: QueueEntry) {
+        const headline = incoming.get(row.id);
+        if (!headline) {
+            return;
+        }
+        if (headline.repository) {
+            const story = commits.get(headline.repository);
+            return story &&
+                Math.abs(row.sortAt - story.lead.sortAt) <= 24 * HOUR
+                ? story
+                : undefined;
+        }
+        const lead = match(leads, headline, false);
+        return lead && stories.get(lead.id);
+    }
+
+    let end = entries.length;
+    for (const [index, row] of entries.entries()) {
+        if (index === end) {
+            break;
+        }
+        // Place a thread at the first encounter but open its oldest post.
+        const timeline = posts.get(row.id);
+        const lead = timeline?.[0] ?? row;
+        if (timeline && stories.has(lead.id)) {
             continue;
         }
-        const headline = incoming.get(lead.id);
-        let covered = false;
-        if (headline) {
-            const repo = headline.repository;
-            const previous = repo
-                ? commits.get(repo)
-                : match(leads, headline, false);
-            const story = previous && stories.get(previous.id);
-            if (
-                story &&
-                (!repo ||
-                    Math.abs(lead.sortAt - story.lead.sortAt) <= 24 * HOUR)
-            ) {
-                // A later report may match an omitted lead more closely.
-                // Resolve that feed in full before assigning the report.
-                if (skippedLead) {
-                    return group(entries, unread, { preview: false });
-                }
-                story.members.push(lead);
-                continue;
-            }
-            // Once the preview is full, only collect further coverage of
-            // its two leads. The full feed has no limit.
-            if (byFeed && options.preview && stories.size === 2) {
-                skippedLead = true;
-                continue;
-            }
-            // Only leads can accept members. A chain of weak matches cannot
-            // join two unrelated stories through a third one.
-            if (repo) {
-                commits.set(repo, headline);
-            }
-            add(leads, headline, byFeed);
-            covered = history.size > 0 && !!match(history, headline, true);
+        const existing = findStory(row);
+        if (existing) {
+            existing.members.push(row);
+            continue;
         }
+        const headline = incoming.get(row.id);
         // Keep a morning's arrivals on equal footing. After that, yield one
         // place per six hours, retaining the bonus for infrequent publishers.
         const age =
@@ -373,49 +369,81 @@ function group(
                 ? 0
                 : Math.max(
                       0,
-                      options.now - lead.sortAt - lead.order.bonus - 8 * HOUR,
+                      options.now - row.sortAt - row.order.bonus - 8 * HOUR,
                   );
-        const priority =
-            stories.size +
-            Math.min(48, Math.floor(age / (6 * HOUR))) +
-            (covered ? 14 : 0);
-        stories.set(first.id, {
-            lead: first,
+        const covered =
+            headline && history.size && match(history, headline, true);
+        const story = {
+            lead,
             members: timeline?.slice(1) ?? [],
-            priority,
-        });
+            priority:
+                stories.size +
+                Math.min(48, Math.floor(age / (6 * HOUR))) +
+                (covered ? 14 : 0),
+        };
+        stories.set(lead.id, story);
+        // Only leads accept members. A chain of weak matches cannot bridge two stories.
+        if (headline?.repository) {
+            commits.set(headline.repository, story);
+        } else if (headline) {
+            add(leads, headline, byFeed);
+        }
+        if (byFeed && options.preview && stories.size === 2) {
+            // Stop after the last possible match for either preview. Keep
+            // intervening leads in play: one may be a better match.
+            end =
+                entries.findLastIndex(
+                    (candidate, i) => i === index || !!findStory(candidate),
+                ) + 1;
+        }
     }
     return [...stories.values()];
 }
 
-// Each feed has its own leads, including for commits to the same repository.
-// Load their titles in one batch and leave the feed order to the caller.
-export function unreadFeedStories(
-    feeds: Map<number, QueueEntry[]>,
-    load: LoadHeadlines,
-    preview: boolean,
-    anchorId?: number,
+function headlines(rows: StoryHeadline[]) {
+    return new Map(rows.map((item) => [item.id, prepare(item)]));
+}
+
+function pair<T>(items: T[], linked: T | undefined) {
+    const result = items.slice(0, 2);
+    if (linked !== undefined && linked !== result[0]) {
+        result[1] = linked;
+    }
+    return result;
+}
+
+// Order stays local to each feed. Only the overview limits the number of
+// stories, and a direct link reserves one slot for its entire story.
+export function feedHeadlines(
+    feeds: QueueEntry[][],
+    query: ArticleQuery,
+    load: ReadingOrder["loadHeadlines"] | undefined,
 ) {
-    const candidates = [...feeds].filter(
-        ([, rows]) => rows.length > 1 && rows[0]?.order.balanced,
-    );
-    const stories = new Map<number, QueueEntry[][]>();
-    if (!candidates.length) {
-        return stories;
-    }
-    const ids = candidates.flatMap(([, rows]) => rows.map((row) => row.id));
-    const { unread } = load(ids);
-    const titles = new Map(unread.map((item) => [item.id, item]));
-    for (const [feed, rows] of candidates) {
-        const headlines = rows
-            .map((row) => titles.get(row.id))
-            .filter((item) => item !== undefined);
+    const preview = groupsByFeed(query);
+    const canGroup = (rows: QueueEntry[]) =>
+        load && rows.length > 1 && rows[0]?.order.balanced;
+    const ids = feeds
+        .filter(canGroup)
+        .flatMap((rows) => rows.map((row) => row.id));
+    const incoming = headlines(load && ids.length ? load(ids) : []);
+    const { anchorId } = query;
+    return feeds.flatMap((rows) => {
         const linked =
-            anchorId !== undefined && rows.some((row) => row.id === anchorId);
-        const groups = group(rows, headlines, { preview: preview && !linked });
-        stories.set(feed, groups.map(storyRows));
-    }
-    return stories;
+            preview && anchorId !== undefined
+                ? rows.find((row) => row.id === anchorId)
+                : undefined;
+        if (!canGroup(rows)) {
+            return preview ? pair(rows, linked) : rows;
+        }
+        const stories = group(rows, incoming, { preview: preview && !linked });
+        const anchor =
+            linked &&
+            stories.find(
+                ({ lead, members }) =>
+                    lead === linked || members.includes(linked),
+            );
+        return (preview ? pair(stories, anchor) : stories).flatMap(storyRows);
+    });
 }
 
 // Work in positions relative to the existing folder rotation. A busy source
@@ -473,20 +501,16 @@ function rank(pending: Story[]) {
 
 export function balanceUnread(
     rows: QueueEntry[],
-    load: LoadHeadlines,
-    direction: SortDirection,
+    { loadHeadlines, recentReads, direction }: ReadingOrder,
 ) {
     const head = rows.slice(0, QUEUE_LIMIT);
     const ids = head.filter((row) => row.order.balanced).map((row) => row.id);
     if (!ids.length || head.length < 2) {
         return;
     }
-    const { unread, read, now } = load(ids);
-    const stories = rank(group(head, unread, { read, now, direction }));
-    let position = 0;
-    for (const story of stories) {
-        for (const row of storyRows(story)) {
-            rows[position++] = row;
-        }
-    }
+    const stories = group(head, headlines(loadHeadlines(ids)), {
+        ...recentReads(),
+        direction,
+    });
+    rows.splice(0, head.length, ...rank(stories).flatMap(storyRows));
 }

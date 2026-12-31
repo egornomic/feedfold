@@ -37,6 +37,9 @@ export function articleLabel(article: Article): string {
 }
 
 export interface StoryGroup {
+    lead: Article;
+    // Index immediately after the group in the full reading queue.
+    end: number;
     articles: Article[];
     hasThumbnails: boolean;
     source: string | null;
@@ -63,27 +66,27 @@ function storyKind(rows: Article[]): StoryGroup["kind"] {
 // the current reading sequence, even if they cover an earlier story.
 export function storyGroups(articles: Article[]) {
     const groups = new Map<number, StoryGroup>();
-    for (const [index, first] of articles.entries()) {
-        const { storyId } = first;
-        if (!storyId || articles[index - 1]?.storyId === storyId) {
+    let end = 0;
+    while (end < articles.length) {
+        const start = end;
+        const lead = articles[end++];
+        if (!lead?.storyId || articles[end]?.storyId !== lead.storyId) {
             continue;
         }
-        let end = index + 1;
-        while (articles[end]?.storyId === storyId) {
+        while (articles[end]?.storyId === lead.storyId) {
             end++;
         }
-        if (end === index + 1) {
-            continue;
-        }
-        const rows = articles.slice(index, end);
-        const source = rows.every((row) => row.feedId === first.feedId)
-            ? first.feedTitle
+        const rows = articles.slice(start, end);
+        const source = rows.every((row) => row.feedId === lead.feedId)
+            ? lead.feedTitle
             : null;
         const kind = storyKind(rows);
         const group: StoryGroup = {
+            lead,
+            end,
             articles: rows,
             hasThumbnails: rows.some((row) => row.imageUrl),
-            source: kind === "post" ? (first.author ?? source) : source,
+            source: kind === "post" ? (lead.author ?? source) : source,
             kind,
         };
         for (const row of rows) {

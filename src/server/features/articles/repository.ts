@@ -292,16 +292,17 @@ export class ArticleRepository {
         return {
             entries,
             direction,
-            loadHeadlines: (ids) => {
+            loadHeadlines: (ids) =>
+                this.sqlite
+                    .prepare(`SELECT ${headlineColumns} FROM articles
+                        WHERE articles.id IN (SELECT value FROM json_each(?))`)
+                    .all(JSON.stringify(ids)) as StoryHeadline[],
+            recentReads: () => {
                 const time = Date.now();
                 const since = new Date(time - 3 * 86_400_000).toISOString();
                 const history = this.selection(userId, { state: "read" });
                 return {
                     now: time,
-                    unread: this.sqlite
-                        .prepare(`SELECT ${headlineColumns} FROM articles
-                            WHERE articles.id IN (SELECT value FROM json_each(?))`)
-                        .all(JSON.stringify(ids)) as StoryHeadline[],
                     read: this.sqlite
                         .prepare(`SELECT ${headlineColumns} ${history.sql}
                             AND library.read_at >= ? ORDER BY library.read_at DESC, articles.id DESC LIMIT 400`)
@@ -339,7 +340,7 @@ export class ArticleRepository {
             : "";
         const rows = this.sqlite
             .prepare(
-                `SELECT articles.id,
+                `SELECT articles.id, page.value ->> 'storyId' AS storyId,
                 articles.content_revision AS contentRevision,
                 feeds.id AS feedId,
                 coalesce(feeds.title, library.saved_feed_title) AS feedTitle,
@@ -374,20 +375,8 @@ export class ArticleRepository {
              ${summaries}
              ORDER BY page.key`,
             )
-            .all(
-                JSON.stringify(
-                    entries.map(({ id, feedId }) => ({ id, feedId })),
-                ),
-                { userId },
-            ) as Row[];
-        return rows.map((row, index) => {
-            const article = mapArticle(row);
-            const storyId = entries[index]?.storyId;
-            if (storyId) {
-                article.storyId = storyId;
-            }
-            return article;
-        });
+            .all(JSON.stringify(entries), { userId }) as Row[];
+        return rows.map(mapArticle);
     }
 
     updateArticleState(

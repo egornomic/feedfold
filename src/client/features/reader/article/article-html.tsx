@@ -61,6 +61,12 @@ function isPreviewableImage(image: HTMLImageElement): boolean {
     return !isDeclaredTrackingPixel && !isLoadedTrackingPixel;
 }
 
+function previewableImages(container: HTMLElement) {
+    return Array.from(
+        container.querySelectorAll<HTMLImageElement>(ARTICLE_IMAGES),
+    ).filter(isPreviewableImage);
+}
+
 export function HiddenPassage({
     unit,
     count,
@@ -295,9 +301,7 @@ export const ArticleHtml = memo(function ArticleHtml({
             if (!container) {
                 return;
             }
-            const imageElements = Array.from(
-                container.querySelectorAll<HTMLImageElement>(ARTICLE_IMAGES),
-            ).filter(isPreviewableImage);
+            const imageElements = previewableImages(container);
             const index = imageElements.indexOf(image);
             if (index < 0) {
                 return;
@@ -325,15 +329,8 @@ export const ArticleHtml = memo(function ArticleHtml({
             return;
         }
         const cleanups: Array<() => void> = [];
-        let position = 0;
-        for (const image of container.querySelectorAll<HTMLImageElement>(
-            ARTICLE_IMAGES,
-        )) {
-            if (!isPreviewableImage(image)) {
-                continue;
-            }
-            const label = imageLabel(image) || `Image ${position + 1}`;
-            position++;
+        for (const [index, image] of previewableImages(container).entries()) {
+            const label = imageLabel(image) || `Image ${index + 1}`;
             const link = image.closest<HTMLAnchorElement>("a[href]");
             const content = image.closest("picture") ?? image;
             let trigger: HTMLElement;

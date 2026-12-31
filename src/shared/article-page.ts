@@ -59,14 +59,22 @@ function readPage<T extends PageEntry>(
     while (end < ids.length) {
         // If a rule or unsubscribe emptied the page, scan ahead in bulk.
         const size = end === start ? limit : MAX_ARTICLE_PAGE_SIZE;
-        const batch = Array.from(ids.subarray(end, end + size));
+        // A group continuation only needs the rest of this story.
+        let stop = end + size;
+        if (story) {
+            stop = end;
+            while (stop < end + size && storyIds?.[stop] === story) {
+                stop++;
+            }
+            if (stop === end) {
+                break;
+            }
+        }
+        const batch = Array.from(ids.subarray(end, stop));
         const matches = new Map(
             select(query, batch).map((entry) => [entry.id, entry]),
         );
         for (const id of batch) {
-            if (story && storyIds?.[end] !== story) {
-                return { entries, end };
-            }
             // Advance past articles that no longer match without counting them.
             end++;
             const entry = matches.get(id);

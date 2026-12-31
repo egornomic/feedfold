@@ -319,18 +319,18 @@ export function useArticleActions({
         }
         let nextIndex = currentIndex + (direction === -1 ? -1 : 1);
         if (direction === "skip") {
-            const last = queue.activeStory?.articles.at(-1);
+            const story = queue.activeStory;
             if (
-                !last ||
-                last.id === currentId ||
+                !story ||
+                story.end === nextIndex ||
                 queue.activeArticle?.id !== currentId
             ) {
                 return false;
             }
-            nextIndex = queue.articles.indexOf(last) + 1;
             const skipped = queue.articles
-                .slice(currentIndex + 1, nextIndex)
+                .slice(nextIndex, story.end)
                 .filter((article) => !article.isRead);
+            nextIndex = story.end;
             void markArticlesRead(
                 skipped,
                 "Could not mark skipped articles as read",

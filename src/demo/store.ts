@@ -256,30 +256,30 @@ export class DemoStore {
                 sortAt: saved ? (this.savedAt.get(article.id) ?? 0) : published,
             };
         });
+        const headline = (article: Article) => ({
+            id: article.id,
+            title: article.title,
+            url: article.url,
+            sourceId: article.feedId ?? 0,
+            date: article.publishedAt ?? article.discoveredAt,
+            hasMedia: !!article.media,
+        });
         return {
             entries,
             direction,
             loadHeadlines: (ids) => {
                 const selected = new Set(ids);
-                const headline = (article: Article) => ({
-                    id: article.id,
-                    title: article.title,
-                    url: article.url,
-                    sourceId: article.feedId ?? 0,
-                    date: article.publishedAt ?? article.discoveredAt,
-                    hasMedia: !!article.media,
-                });
-                return {
-                    unread: articles
-                        .filter((row) => selected.has(row.id))
-                        .map(headline),
-                    read: this.filteredArticles(
-                        { state: "read" },
-                        this.recentReads,
-                    ).map(headline),
-                    now: this.now.getTime(),
-                };
+                return articles
+                    .filter((row) => selected.has(row.id))
+                    .map(headline);
             },
+            recentReads: () => ({
+                read: this.filteredArticles(
+                    { state: "read" },
+                    this.recentReads,
+                ).map(headline),
+                now: this.now.getTime(),
+            }),
         };
     }
 
