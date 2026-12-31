@@ -164,10 +164,6 @@
     letter-spacing: -0.055em;
 }
 
-.entry-account h1:focus {
-    outline: none;
-}
-
 .entry-account em {
     color: var(--accent);
 }

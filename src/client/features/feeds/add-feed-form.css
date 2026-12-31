@@ -27,9 +27,7 @@
     line-height: var(--leading-heading);
 }
 
-/* Stage changes announce the heading without making it look like a field. */
 .add-feed-stage-heading h2:focus-visible {
-    outline: none;
     color: var(--accent);
 }
 

@@ -682,6 +682,14 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 id="main-content"
                 className="main-column"
                 tabIndex={-1}
+                onFocus={({ target, currentTarget, relatedTarget }) => {
+                    if (target === currentTarget) {
+                        currentTarget.toggleAttribute(
+                            "data-skip-target",
+                            relatedTarget?.matches(".skip-link") ?? false,
+                        );
+                    }
+                }}
                 // Article transitions remain interactive so a swipe can reverse mid-animation.
                 inert={
                     drawerOpen ||

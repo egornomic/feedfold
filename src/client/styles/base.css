@@ -249,6 +249,11 @@ textarea:focus-visible,
     outline-offset: 2px;
 }
 
+/* These headings announce navigation changes without acting as controls. */
+:is(header, h1, h2, h3, h4)[tabindex="-1"]:focus-visible {
+    outline: none;
+}
+
 .unread-dot {
     display: inline-block;
     width: 6px;
