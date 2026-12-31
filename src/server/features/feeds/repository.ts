@@ -631,7 +631,7 @@ export class FeedRepository {
             .prepare<[number], ParsedFeed["articles"][number]>(
                 `SELECT external_id AS externalId, title, url, author, published_at AS publishedAt,
                     summary, image_url AS imageUrl, NULL AS feedContentHtml,
-                    x_post_kind AS xPostKind, x_thread_id AS xThreadId
+                    x_post_kind AS xPostKind, x_thread_id AS xThreadId, x_repost_sort_at AS xRepostSortAt
                  FROM source_entries JOIN articles ON articles.id = source_entries.article_id
                  WHERE source_entries.source_id = ? ORDER BY source_entries.position`,
             )

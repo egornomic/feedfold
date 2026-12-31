@@ -1,13 +1,9 @@
 import type Sqlite from "better-sqlite3";
+import { byNewestEntry } from "../../../shared/feed-preview.js";
 import { POSTING_GAP_LIMIT } from "../../../shared/posting-frequency.js";
-import type { FeedSourceKind } from "../../../shared/types.js";
+import type { FeedEntryDate, FeedSourceKind } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
-import {
-    now,
-    type ParsedArticle,
-    type ParsedFeed,
-    type Row,
-} from "../shared.js";
+import { now, type ParsedFeed, type Row } from "../shared.js";
 import type { SourceSubscription } from "./repository.js";
 
 const currentEntries = `FROM source_entries entry
@@ -19,7 +15,8 @@ const matchesSubscription = `(articles.x_post_kind IS NOT 'reply' OR feeds.x_rep
 
 // A fixed cutoff keeps posts published during an outage.
 const eligiblePost = `(feeds.initialized_at IS NULL OR articles.published_at IS NULL
-        OR articles.published_at >= strftime('%Y-%m-%dT%H:%M:%fZ', feeds.initialized_at, '-14 days'))
+        OR COALESCE(articles.x_repost_sort_at, articles.published_at) >=
+            strftime('%Y-%m-%dT%H:%M:%fZ', feeds.initialized_at, '-14 days'))
     AND NOT EXISTS (SELECT 1 FROM ignored_feed_articles
                     WHERE feed_id = feeds.id AND external_id = articles.external_id)`;
 
@@ -71,6 +68,7 @@ export class FeedContentRepository {
             `SELECT id, title, url, author, published_at AS publishedAt, summary,
               image_url AS imageUrl, media_json AS mediaJson,
               x_post_kind AS xPostKind, x_quoted_id AS xQuotedId, x_thread_id AS xThreadId,
+              x_repost_sort_at AS xRepostSortAt,
               feed_content_html AS feedContentHtml, extraction_status AS extractionStatus
        FROM articles WHERE source_id = ? AND external_id = ?`,
         );
@@ -84,6 +82,7 @@ export class FeedContentRepository {
             if (!existing) {
                 additions.push(article);
                 const postedAt =
+                    article.xRepostSortAt ??
                     article.publishedAt ??
                     (lastSuccessAt === null ? null : observedAt);
                 if (postedAt) {
@@ -130,6 +129,7 @@ export class FeedContentRepository {
                 existing.publishedAt !== publishedAt ||
                 existing.xPostKind !== (xPostKind ?? null) ||
                 existing.xThreadId !== xThreadId ||
+                existing.xRepostSortAt !== (article.xRepostSortAt ?? null) ||
                 existing.xQuotedId !== (article.xQuotedId ?? null) ||
                 existing.mediaJson !==
                     (article.media ? JSON.stringify(article.media) : null) ||
@@ -156,12 +156,14 @@ export class FeedContentRepository {
                 .prepare(
                     `INSERT INTO articles (
                    source_id, external_id, title, url, author, published_at, discovered_at,
-                   summary, image_url, media_json, feed_content_html, x_post_kind, x_quoted_id, x_thread_id
+                   summary, image_url, media_json, feed_content_html, x_post_kind, x_quoted_id, x_thread_id,
+                   x_repost_sort_at
                  )
                  SELECT @sourceId, value ->> 'externalId', value ->> 'title', value ->> 'url',
                    value ->> 'author', coalesce(value ->> 'publishedAt', @webDate), @observedAt,
                    value ->> 'summary', value ->> 'imageUrl', value ->> 'media',
-                   value ->> 'feedContentHtml', value ->> 'xPostKind', value ->> 'xQuotedId', value ->> 'xThreadId'
+                   value ->> 'feedContentHtml', value ->> 'xPostKind', value ->> 'xQuotedId', value ->> 'xThreadId',
+                   value ->> 'xRepostSortAt'
                  FROM json_each(@additions)
                  RETURNING id, external_id AS externalId`,
                 )
@@ -184,7 +186,7 @@ export class FeedContentRepository {
                    published_at = value ->> 'publishedAt', summary = value ->> 'summary',
                    image_url = value ->> 'imageUrl', media_json = value ->> 'media',
                    x_post_kind = value ->> 'xPostKind', x_quoted_id = value ->> 'xQuotedId',
-                   x_thread_id = value ->> 'xThreadId',
+                   x_thread_id = value ->> 'xThreadId', x_repost_sort_at = value ->> 'xRepostSortAt',
                    feed_content_html = value ->> 'feedContentHtml',
                    content_html = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_html END,
                    content_source = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_source END,
@@ -200,8 +202,7 @@ export class FeedContentRepository {
         // Keep verified parts in the shared preview and initial delivery
         // while the timeline still refers to a thread, even if a later
         // conversation page ends early.
-        const entries: Pick<ParsedArticle, "externalId" | "publishedAt">[] =
-            items;
+        const entries: (FeedEntryDate & { externalId: string })[] = items;
         if (retainedThreads.size) {
             const previous = this.sqlite
                 .prepare<
@@ -225,9 +226,7 @@ export class FeedContentRepository {
         }
         // Preserve the publisher's order when one or more posts are undated.
         if (entries.every(({ publishedAt }) => publishedAt !== null)) {
-            entries.sort((a, b) =>
-                String(b.publishedAt).localeCompare(String(a.publishedAt)),
-            );
+            entries.sort(byNewestEntry);
         }
         const ids = JSON.stringify(
             entries.map((item) => idsByExternalId.get(item.externalId)),

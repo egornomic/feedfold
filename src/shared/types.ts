@@ -242,13 +242,18 @@ export interface Feed {
     nextPollAt: string | null;
 }
 
-export interface FeedPreviewArticle {
+export interface FeedEntryDate {
+    publishedAt: string | null;
+    // Ordering only. The original post keeps its own publication date.
+    xRepostSortAt?: string | null;
+}
+
+export interface FeedPreviewArticle extends FeedEntryDate {
     xPostKind?: XPostKind;
     xThreadSize?: number;
     title: string;
     url: string | null;
     author: string | null;
-    publishedAt: string | null;
     summary: string;
     imageUrl: string | null;
 }
@@ -317,6 +322,7 @@ export interface WebFeedAnalysis {
 }
 
 export interface Article {
+    xPostKind?: XPostKind;
     id: number;
     // Shared by related rows for the lifetime of an unread queue.
     storyId?: number;

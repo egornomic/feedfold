@@ -6,6 +6,7 @@ import type {
     ArticleAiSummary,
     ArticleAiTranslation,
     ArticleMedia,
+    FeedEntryDate,
     FeedSourceKind,
     WebFeedConfig,
 } from "../../shared/types.js";
@@ -22,12 +23,11 @@ export type FeedRecord = {
 
 export type RefreshCandidate = FeedRecord & { feedIds: number[] };
 
-export interface ParsedArticle {
+export interface ParsedArticle extends FeedEntryDate {
     externalId: string;
     title: string;
     url: string | null;
     author: string | null;
-    publishedAt: string | null;
     summary: string;
     imageUrl: string | null;
     media?: ArticleMedia | null;
@@ -119,6 +119,7 @@ export function mapArticle(row: Row): Article {
     return {
         id,
         ...(row.storyId ? { storyId: Number(row.storyId) } : {}),
+        ...(row.xPostKind ? { xPostKind: row.xPostKind as XPostKind } : {}),
         contentRevision: Number(row.contentRevision),
         feedId: row.feedId === null ? null : Number(row.feedId),
         feedTitle: String(row.feedTitle),

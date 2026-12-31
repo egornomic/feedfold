@@ -1,6 +1,9 @@
 import { JSDOM } from "jsdom";
 import { extractHttpLinks } from "../shared/article-links.js";
-import { INITIAL_ARTICLE_LIMIT } from "../shared/feed-preview.js";
+import {
+    byNewestEntry,
+    INITIAL_ARTICLE_LIMIT,
+} from "../shared/feed-preview.js";
 import type { FeedErrorKind } from "../shared/types.js";
 import { type XPostKind, xPostId, xProfileUrl } from "../shared/x.js";
 import { firstSafeImageUrl } from "./article-image.js";
@@ -301,9 +304,44 @@ async function fetchTimeline(
 
 function newestFirst(left: ParsedArticle, right: ParsedArticle) {
     return (
-        (right.publishedAt ?? "").localeCompare(left.publishedAt ?? "") ||
+        byNewestEntry(left, right) ||
         Number(BigInt(right.externalId) - BigInt(left.externalId))
     );
+}
+
+// RSS dates the original post, even when it was retweeted years later.
+// Use the surrounding posts for order only. Some mirrors return popular
+// posts out of order, so ignore a run with reversed dates.
+function orderRetweets(articles: ParsedArticle[]) {
+    let above: string | null = null;
+    const retweets: ParsedArticle[] = [];
+    for (const article of articles) {
+        if (
+            article.xPostKind === "repost" &&
+            !bareQuote(article.feedContentHtml)
+        ) {
+            retweets.push(article);
+            continue;
+        }
+        let below = article.publishedAt;
+        if (below && (!above || above > below)) {
+            for (const retweet of retweets.reverse()) {
+                if (!retweet.publishedAt) {
+                    continue;
+                }
+                // Place it one sort slot after its neighbor. Keep the
+                // original publication time for display and copying.
+                if (retweet.publishedAt <= below) {
+                    retweet.xRepostSortAt = new Date(
+                        Date.parse(below) + 1,
+                    ).toISOString();
+                }
+                below = retweet.xRepostSortAt ?? retweet.publishedAt;
+            }
+        }
+        retweets.length = 0;
+        above = article.publishedAt;
+    }
 }
 
 async function completeThreads(
@@ -422,6 +460,7 @@ export async function fetchXFeed(
     }
     const posts = new Map<string, ParsedArticle>();
     for (const feed of feeds) {
+        orderRetweets(feed.articles);
         for (const post of feed.articles) {
             const previous = posts.get(post.externalId);
             if (

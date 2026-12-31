@@ -68,6 +68,9 @@ function previewEntries(articles: ParsedArticle[]) {
             summary,
             imageUrl,
             ...(xPostKind && { xPostKind }),
+            ...(opening.xRepostSortAt && {
+                xRepostSortAt: opening.xRepostSortAt,
+            }),
             ...(posts.length > 1 && { xThreadSize: posts.length }),
         });
         if (samples.length === FEED_PREVIEW_ARTICLE_LIMIT) {

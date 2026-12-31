@@ -679,6 +679,63 @@ describe("X subscriptions and Balanced Unread", () => {
     },
   );
 
+  it("delivers a recent retweet of an old post in timeline order with its original date", async () => {
+    // @naval reposted a June 2025 post between two updates in December 2026.
+    // RSS dates the post, not the retweet. The other tab still has the original.
+    const day = 86400;
+    const original = item(1, -520 * day);
+    const recent = Array.from({ length: 11 }, (_, i) => item(20 - i, (30 - i) * day));
+    const origin = await serve((req, res) => {
+      if (req.url === "/banteg/with_replies/rss") {
+        res.end(
+          channel(
+            ...recent.slice(0, 1),
+            item(1, -520 * day, "RT by @banteg: "),
+            ...recent.slice(1),
+          ),
+        );
+      } else if (req.url === "/banteg/rss") res.end(channel(...recent, original));
+      else res.writeHead(404).end();
+    });
+    const db = new AppDatabase(":memory:");
+    cleanups.push(() => db.close());
+    const auth = new AuthService(db.auth, 20, { maxAccounts: 3 });
+    for (const user of ["existing", "joining", "defaults"]) {
+      await auth.register(user, "reader-password");
+    }
+    const xPosts = { includeReplies: false, includeRetweets: true };
+    const feed = createReaderFeed(db, "banteg", FEED_URL);
+    db.feeds.updateFeed(1, feed.id, { xPosts });
+    const parsed = await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]);
+    db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
+      parsed,
+      httpStatus: 200,
+      etag: null,
+    });
+    db.feeds.createFeed(2, { feedUrl: FEED_URL, xPosts });
+    db.feeds.createFeed(3, { feedUrl: FEED_URL });
+    const latest = (userId: number) =>
+      db.articles.listArticlePage(userId, { state: "all" }).articles;
+    const firstThree = [link(20), link(1), link(19)];
+    for (const userId of [1, 2]) {
+      const posts = latest(userId);
+      expect(posts.slice(0, 3).map((article) => article.url)).toEqual(firstThree);
+      expect(posts[1]).toMatchObject({
+        xPostKind: "repost",
+        publishedAt: "2025-06-29T00:00:00.000Z",
+      });
+    }
+    expect(latest(2)).toHaveLength(10);
+    expect(latest(3).map((post) => post.url)).not.toContain(link(1));
+    const result = await discoverFeed(FEED_URL, 2000, fetch, undefined, (url, load) =>
+      db.feeds.previewXFeed(2, url, load),
+    );
+    if (result.kind !== "published") throw new Error("Missing X preview");
+    const preview = selectedPreview(result.preview, xPosts);
+    expect(preview.articles.map((article) => article.url)).toEqual(firstThree);
+    expect(preview.articles[1]?.publishedAt).toBe("2025-06-29T00:00:00.000Z");
+  });
+
   it("applies changed choices to future arrivals without replaying old replies or losing saved posts", async () => {
     const initial = item(1, 0);
     let content = channel(initial);

@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 import type { FeedPreviewArticle } from "../../../shared/types";
 import { articleImageUrl } from "../reader/article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../reader/article/article-thumbnail-placeholder";
+import { xPostLabel } from "./feed-format";
 import "./feed-entries-preview.css";
 
 export function FeedPreviewSkeleton({ web }: { web: boolean }) {
@@ -68,11 +69,7 @@ export function FeedEntriesPreview({
                         const summary = article.summary.trim();
                         const label = article.xThreadSize
                             ? `${article.xThreadSize} posts`
-                            : article.xPostKind === "reply"
-                              ? "Reply"
-                              : article.xPostKind === "repost"
-                                ? "Retweet"
-                                : null;
+                            : xPostLabel(article.xPostKind);
 
                         return (
                             <li

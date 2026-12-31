@@ -1,8 +1,18 @@
-import type { FeedPreview, FeedPreviewEntries } from "./types.js";
+import type {
+    FeedEntryDate,
+    FeedPreview,
+    FeedPreviewEntries,
+} from "./types.js";
 import type { XPostOptions } from "./x.js";
 
 export const FEED_PREVIEW_ARTICLE_LIMIT = 3;
 export const INITIAL_ARTICLE_LIMIT = 10;
+
+export function byNewestEntry(a: FeedEntryDate, b: FeedEntryDate): number {
+    return (b.xRepostSortAt ?? b.publishedAt ?? "").localeCompare(
+        a.xRepostSortAt ?? a.publishedAt ?? "",
+    );
+}
 
 export function selectedPreview(
     preview: FeedPreview,
@@ -26,9 +36,7 @@ export function selectedPreview(
         ),
         articles: sections
             .flatMap((section) => section.articles)
-            .sort((a, b) =>
-                (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""),
-            )
+            .sort(byNewestEntry)
             .slice(0, FEED_PREVIEW_ARTICLE_LIMIT),
     };
 }

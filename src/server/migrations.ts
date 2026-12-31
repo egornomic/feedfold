@@ -2177,6 +2177,7 @@ const migrations: Migration[] = [
             }
         },
     },
+    { sql: "ALTER TABLE articles ADD COLUMN x_repost_sort_at TEXT;" },
 ];
 
 export function migrateDatabase(

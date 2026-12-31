@@ -44,7 +44,7 @@ const firstMembership = `SELECT feed_id FROM feed_articles JOIN feeds ON feeds.i
     ORDER BY (${visibleClause}) DESC, feed_id LIMIT 1`;
 
 const articleDateSql =
-    "COALESCE(articles.published_at, articles.discovered_at)";
+    "COALESCE(articles.x_repost_sort_at, articles.published_at, articles.discovered_at)";
 
 const headlineColumns = `articles.id, articles.title, articles.url,
     articles.source_id AS sourceId, ${articleDateSql} AS date,
@@ -354,6 +354,7 @@ export class ArticleRepository {
                 articles.title,
                 articles.url,
                 articles.author,
+                articles.x_post_kind AS xPostKind,
                 articles.published_at AS publishedAt,
                 articles.discovered_at AS discoveredAt,
                 articles.summary,
