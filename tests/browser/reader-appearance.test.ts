@@ -41,6 +41,13 @@ it("combines the browser font size with the reader's saved text size", async () 
     expect(await headingFontSize()).toBeGreaterThan(originalHeadingSize);
     expect(await fontSize()).toBe("36px");
 
+    await page.keyboard.press("?");
+    const help = page.getByRole("heading", { name: "Keyboard shortcuts" });
+    await help.waitFor();
+    await page.keyboard.press("]");
+    await page.keyboard.press("Escape");
+    await help.waitFor({ state: "hidden" });
+    expect(await fontSize()).toBe("36px");
     await page.keyboard.press("]");
     await expect.poll(fontSize).toBe("38px");
     await page.reload();

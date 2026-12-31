@@ -10,7 +10,7 @@ async function click(document: Document, selector: string) {
   await act(async () => button.click());
 }
 
-it("shares navigation, preferences, and panel controls across the reader and management pages", async () => {
+it("keeps the sidebar choice across keyboard navigation and returns focus after cancelling a folder", async () => {
   const fixture = readerFixture();
   const { document } = fixture.dom.window;
   const key = async (key: string) => {
@@ -22,37 +22,8 @@ it("shares navigation, preferences, and panel controls across the reader and man
   };
   try {
     await fixture.mount();
-    await waitFor("reader", () => document.querySelector(".reading-workspace") !== null);
+    await waitFor("reader", () => !!document.querySelector(".article-open-button"));
     await click(document, '[aria-label="Hide sidebar"]');
-    expect(document.querySelector(".app-shell")?.classList.contains("is-sidebar-collapsed")).toBe(
-      true,
-    );
-    await click(document, '[aria-label="Show sidebar"]');
-    expect(document.querySelector(".app-shell")?.classList.contains("is-sidebar-collapsed")).toBe(
-      false,
-    );
-
-    await fixture.setCompactViewport(true);
-    await click(document, '.reader-toolbar [aria-label="Open navigation"]');
-    expect(document.querySelector(".nav-scrim.is-open")).not.toBeNull();
-    await key("Escape");
-    expect(document.querySelector(".nav-scrim.is-open")).toBeNull();
-    await click(document, '.reader-toolbar [aria-label="Open navigation"]');
-    await click(document, ".nav-scrim");
-    expect(document.querySelector(".nav-scrim.is-open")).toBeNull();
-
-    await key("?");
-    await waitFor("shortcut help", () => document.querySelector('[role="dialog"]') !== null);
-    const beforeSize = document.documentElement.style.getPropertyValue("--article-font-size");
-    await key("]");
-    expect(document.documentElement.style.getPropertyValue("--article-font-size")).toBe(beforeSize);
-    await key("Escape");
-    await waitFor("dismissed shortcuts", () => document.querySelector('[role="dialog"]') === null);
-    await key("]");
-    expect(document.documentElement.style.getPropertyValue("--article-font-size")).toBe(
-      "1.1875rem",
-    );
-
     await key("g");
     await key("f");
     await waitFor(
@@ -60,9 +31,8 @@ it("shares navigation, preferences, and panel controls across the reader and man
       () => document.querySelector(".page-header h1")?.textContent === "Manage feeds",
     );
     expect(fixture.dom.window.location.pathname).toBe("/feeds");
-    await click(document, '.page-header [aria-label="Open navigation"]');
-    expect(document.querySelector(".nav-scrim.is-open")).not.toBeNull();
-    await key("Escape");
+    await click(document, '[aria-label="Show sidebar"]');
+    expect(document.querySelector('[aria-label="Hide sidebar"]')).not.toBeNull();
     await click(document, '[role="tab"][id="folders-tab"]');
     const addFolder = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
       (button) => button.textContent === "Add folder",

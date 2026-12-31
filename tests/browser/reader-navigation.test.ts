@@ -84,6 +84,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await page.getByRole("heading", { name: "Other queue", exact: true }).waitFor();
         await page.getByRole("dialog").waitFor({ state: "hidden" });
         expect(new URL(page.url()).pathname).toMatch(/^\/feeds\/\d+\/unread$/);
+        await page.keyboard.press("g");
+        await page.keyboard.press("f");
+        await page.getByRole("heading", { name: "Manage feeds", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "Primary navigation" });
+        await drawer.waitFor();
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "hidden" });
+        expect(new URL(page.url()).pathname).toBe("/feeds");
       } finally {
         await page.close();
       }

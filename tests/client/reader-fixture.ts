@@ -92,14 +92,11 @@ export function readerFixture(
     url: `https://feedfold.test${path}`,
   });
   Object.defineProperty(dom.window, "feedfoldDesktop", { value: bridge });
-  const compactViewport = Object.assign(new dom.window.EventTarget(), { matches: false });
   Object.defineProperty(dom.window, "matchMedia", {
     value: (query: string) =>
-      query === "(max-width: 1020px)"
-        ? compactViewport
-        : Object.assign(new dom.window.EventTarget(), {
-            matches: query === "(prefers-reduced-motion: reduce)",
-          }),
+      Object.assign(new dom.window.EventTarget(), {
+        matches: query === "(prefers-reduced-motion: reduce)",
+      }),
   });
   Object.defineProperty(dom.window.HTMLElement.prototype, "scrollIntoView", { value: () => {} });
   dom.window.document.documentElement.dataset.inputModality = "keyboard";
@@ -109,12 +106,6 @@ export function readerFixture(
   const root = createRoot(container);
 
   return {
-    setCompactViewport: async (matches: boolean) => {
-      await act(async () => {
-        compactViewport.matches = matches;
-        compactViewport.dispatchEvent(new dom.window.Event("change"));
-      });
-    },
     database,
     services,
     feed,
@@ -155,6 +146,7 @@ export function readerFixture(
           ),
         ),
       );
+      await act(async () => vi.dynamicImportSettled());
     },
     async close() {
       await act(async () => {
