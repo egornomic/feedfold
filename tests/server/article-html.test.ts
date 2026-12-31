@@ -229,14 +229,16 @@ native dev
       textContent: "“",
     });
     expect(quote?.querySelector(":scope > b")?.textContent).toBe("Barter (@BarterDeFi)");
-    expect(quote?.querySelector("video source")).toMatchObject({
-      src: "https://nitter.net/pic/video.twimg.com%2Ftweet_video%2FHPhpv0WagAAaEYO.mp4",
-      type: "video/mp4",
-    });
-    expect(quote?.querySelector("footer a")).toMatchObject({
-      href: "https://nitter.net/BarterDeFi/status/2087534708154675323#m",
-      target: "_blank",
-    });
+    const video = quote?.querySelector("video source");
+    const citation = quote?.querySelector("footer a");
+    expect(video?.getAttribute("src")).toBe(
+      "https://video.twimg.com/tweet_video/HPhpv0WagAAaEYO.mp4",
+    );
+    expect(video?.getAttribute("type")).toBe("video/mp4");
+    expect(citation?.getAttribute("href")).toBe(
+      "https://x.com/BarterDeFi/status/2087534708154675323#m",
+    );
+    expect(citation?.getAttribute("target")).toBe("_blank");
     expect(cleanArticleHtml(html, nitterUrl)).toBe(html);
   });
 
@@ -276,13 +278,13 @@ native dev
     );
     const video = articleBody(html).querySelector("video");
 
-    expect(video?.getAttribute("poster")).toBe("https://nitter.net/pic/media%2Fposter.jpg");
+    expect(video?.getAttribute("poster")).toBe("https://pbs.twimg.com/media/poster.jpg");
     expect(video?.hasAttribute("autoplay")).toBe(true);
     expect(video?.hasAttribute("muted")).toBe(true);
     expect(video?.hasAttribute("loop")).toBe(true);
     expect(video?.hasAttribute("playsinline")).toBe(true);
     expect(video?.querySelector("source")).toMatchObject({
-      src: "https://nitter.net/pic/tweet_video%2Ffixture.mp4",
+      src: "https://video.twimg.com/tweet_video/fixture.mp4",
       type: "video/mp4",
     });
   });

@@ -16,9 +16,13 @@ An RSS reader for blogs, YouTube, X, Telegram, and websites without feeds.
 On [feedfold.com](https://feedfold.com/), choose **Sign in → Create account**. Paste a link, import an OPML file, or connect YouTube to sync your subscriptions daily.
 
 - Add RSS, Atom, or JSON feeds. On sites without feeds, select a list of posts to follow.
+- Add an **X profile** to follow original posts, threads, and quotes with commentary. You can also include replies to others and retweets without commentary. Changes in **Feed settings** apply to future posts.
 - Hide YouTube Shorts, filter headlines by keyword, or skip just the sponsor paragraph.
-- Use Magazine for previews or Grouped for headlines by feed. Open an article and swipe left or right to read the next or previous article.
-- Press <kbd>J</kbd> or <kbd>K</kbd> to move between articles, <kbd>W</kbd> for full text, and <kbd>S</kbd> to save.
+- In **Settings → Reading**, choose **Balanced** to mix sources or **Chronological** to read by date within each folder.
+- **Group related articles** is on by default. Turn it off to read articles, videos, X posts, and commits individually while keeping Balanced order.
+- Use **Magazine** for previews or **Grouped** for up to two stories per feed. In **Grouped**, expand **+N related** to see the other headlines or select the feed name to see the full list.
+- Open an article and swipe or press <kbd>J</kbd> or <kbd>K</kbd> to read each item in order. Grouped X posts open oldest first. Select the post count to see all titles.
+- Press <kbd>Shift</kbd>+<kbd>J</kbd> to mark the rest of the group as read and skip to the next story. Press <kbd>W</kbd> for full text or <kbd>S</kbd> to save.
 
 <details>
 <summary>See feedfold on a phone</summary>
@@ -51,6 +55,6 @@ Back up the `feedfold-data` volume before upgrading. It contains your SQLite dat
 
 On Apple silicon, the [macOS app](https://github.com/egornomic/feedfold/releases/latest) runs locally without a server or account.
 
-<!-- macOS release build on Apple silicon with Node.js 24.18.0 and npm 12.1.0
+<!-- macOS release build on Apple silicon with the Node.js and npm versions in package.json
 npm run install:profile -- desktop && npm run build:desktop && npm run install:profile -- packaging && npm run desktop:package
 -->

@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
+import manifest from "../../package.json" with { type: "json" };
 import { run } from "../run-command.mjs";
 
 // The caller exports the most recent release into a new temporary directory.
@@ -111,6 +112,12 @@ const lock = await readFile("package-lock.json");
 if (lock.equals(await readFile(join(old, "package-lock.json")))) {
     await symlink(resolve("node_modules"), join(old, "node_modules"));
 } else {
+    // Build both releases on the same runtime. Keep the archived dependency lock intact.
+    const path = join(old, "package.json");
+    const release = JSON.parse(await readFile(path, "utf8"));
+    release.engines = manifest.engines;
+    release.packageManager = manifest.packageManager;
+    await writeFile(path, JSON.stringify(release));
     await run("npm", ["run", "install:profile", "--", "main"], { cwd: old });
 }
 await run("npm", ["run", "build"], { cwd: old });

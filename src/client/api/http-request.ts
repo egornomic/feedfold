@@ -14,6 +14,13 @@ export async function httpRequest<T>(
         ...init,
         headers,
         credentials: "same-origin",
+    }).catch((cause: unknown) => {
+        if (cause instanceof TypeError) {
+            throw new TypeError("Check your connection and try again.", {
+                cause,
+            });
+        }
+        throw cause;
     });
     if (!response.ok) {
         let message = `The request failed with HTTP ${response.status}. Try again.`;
@@ -38,7 +45,7 @@ export async function httpRequest<T>(
             !path.startsWith("/api/auth/") &&
             typeof window !== "undefined"
         ) {
-            window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
+            window.dispatchEvent(new window.Event(AUTH_REQUIRED_EVENT));
         }
         throw new ApiError(message, response.status, code, operationId);
     }

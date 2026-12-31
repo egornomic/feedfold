@@ -47,12 +47,26 @@ export function reconcileArticles(
     const { state } = query;
     function latest(row: Article) {
         const fresh = delivered.get(row.id);
-        return fresh && fresh.contentRevision >= row.contentRevision
-            ? fresh
-            : withState(row);
+        if (!fresh || fresh.contentRevision < row.contentRevision) {
+            return withState(row);
+        }
+        // The server only sees unread rows. Keep the original grouping while
+        // a locally read row still occupies its place in this queue.
+        if (
+            mode === "refresh" &&
+            row.storyId &&
+            row.storyId !== fresh.storyId
+        ) {
+            return { ...fresh, storyId: row.storyId };
+        }
+        return fresh;
     }
     const articles: Article[] = [];
-    if (!grouped && mode !== "replace") {
+    // Keep an open story in reading order even if a delivery displaces it
+    // from the two-story preview. Back restores the latest preview.
+    const openStory =
+        grouped && mode === "refresh" && position?.article.storyId;
+    if ((!grouped || openStory) && mode !== "replace") {
         // With an expired snapshot, we only know what disappeared up to
         // the last article in the refreshed window.
         const more = pages.at(-1)?.nextCursor;
@@ -71,7 +85,8 @@ export function reconcileArticles(
                 !delivered.has(row.id) &&
                 missing &&
                 !localEdit &&
-                row.id !== position?.article.id
+                row.id !== position?.article.id &&
+                !(openStory && row.storyId === openStory)
             ) {
                 continue;
             }
@@ -87,7 +102,13 @@ export function reconcileArticles(
             ? new Set(current.map((row) => row.id))
             : null;
     for (const row of delivered.values()) {
-        if (visible?.has(row.id) || articleMatchesState(row, state)) {
+        // On reload the open article may already be read. Keep its place
+        // among the titles returned by the server, even in Unread.
+        if (
+            row.id === query.anchorId ||
+            visible?.has(row.id) ||
+            articleMatchesState(row, state)
+        ) {
             articles.push(row);
         }
     }

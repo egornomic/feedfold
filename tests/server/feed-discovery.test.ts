@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { discoverFeed } from "../../src/server/feed-discovery.js";
-import { xFeedUrl } from "../../src/shared/x.js";
+import { xTimeline } from "../../src/shared/x.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 
@@ -80,14 +80,14 @@ describe("feed discovery", () => {
   });
 
   it("gives X timelines a stable feed address", () => {
-    expect(xFeedUrl("https://x.com/banteg")).toBe("https://x.com/banteg/rss");
-    expect(xFeedUrl("https://x.com/banteg/rss#latest")).toBe("https://x.com/banteg/rss");
-    expect(xFeedUrl("https://x.com/banteg/media?filter=videos")).toBe(
+    expect(xTimeline("https://x.com/banteg")?.feedUrl).toBe("https://x.com/banteg/rss");
+    expect(xTimeline("https://x.com/banteg/rss#latest")?.feedUrl).toBe("https://x.com/banteg/rss");
+    expect(xTimeline("https://x.com/banteg/media?filter=videos")?.feedUrl).toBe(
       "https://x.com/banteg/media/rss?filter=videos",
     );
-    expect(xFeedUrl("https://x.com/banteg/status/123")).toBeNull();
-    expect(xFeedUrl("https://x.com/rss")).toBe("https://x.com/rss/rss");
-    expect(xFeedUrl("https://example.com/banteg")).toBeNull();
+    expect(xTimeline("https://x.com/banteg/status/123")).toBeNull();
+    expect(xTimeline("https://x.com/rss")?.feedUrl).toBe("https://x.com/rss/rss");
+    expect(xTimeline("https://example.com/banteg")).toBeNull();
   });
 
   it("previews direct feeds and detects feeds from both linked pages and site roots", async () => {

@@ -12,6 +12,7 @@ import {
 import {
     type Article,
     type ArticlePage,
+    type ArticlePageRequest,
     type ArticleQuery,
     articleMatchesState,
     groupsByFeed,
@@ -91,6 +92,13 @@ export const readerKeys = {
     article: (id: number) => ["reader", "article", id] as const,
 };
 export const counterMutationKey = ["article-state"];
+
+// Each response contains all settings. Keep writes in order across tabs in Settings.
+export const settingsMutation = {
+    scope: { id: "settings" },
+    mutationFn: api.updateSettings,
+};
+export const settingsMutationKey = (userId: string) => ["settings", userId];
 
 export const authConfigQuery = queryOptions({
     queryKey: ["auth-config"],
@@ -255,6 +263,47 @@ export function articleStates(client: QueryClient) {
     return flags;
 }
 
+async function loadArticlePage(
+    reader: Pick<typeof api, "articles">,
+    request: ArticlePageRequest,
+    signal: AbortSignal,
+): Promise<ArticlePage> {
+    const { storyStartCursor, continuesStory, ...page } = await reader.articles(
+        request,
+        signal,
+    );
+    if (!storyStartCursor && !continuesStory) {
+        return page;
+    }
+
+    // A reload can land in the middle of a thread. Give the reader the
+    // complete story before exposing counts or a bulk read action.
+    const articles: Article[] = [];
+    let cursor = storyStartCursor;
+    while (cursor) {
+        const earlier = await reader.articles({ cursor }, signal);
+        articles.push(...earlier.articles);
+        cursor = earlier.nextCursor ?? undefined;
+    }
+    const anchorIndex =
+        page.anchorIndex === null ? null : page.anchorIndex + articles.length;
+    articles.push(...page.articles);
+    // Stop at the end of the split story. Fetching whole pages here can
+    // pull the entire backlog into "Mark loaded articles as read".
+    let { nextCursor } = page;
+    let more = continuesStory;
+    while (more && nextCursor) {
+        const part = await reader.articles(
+            { cursor: nextCursor, through: "story" },
+            signal,
+        );
+        articles.push(...part.articles);
+        nextCursor = part.nextCursor;
+        more = part.continuesStory;
+    }
+    return { ...page, articles, anchorIndex, nextCursor };
+}
+
 export const articlePagesQuery = (
     query: ArticleQuery,
     reader: Pick<typeof api, "articles"> = api,
@@ -273,7 +322,7 @@ export const articlePagesQuery = (
                   : query;
             return articleStates(client).receive(
                 signal,
-                reader.articles(request, signal),
+                loadArticlePage(reader, request, signal),
             );
         },
         getNextPageParam: (page) => page.nextCursor,

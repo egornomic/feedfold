@@ -36,6 +36,7 @@ import { useArticleEnrichment } from "../features/reader/article-enrichment";
 import { useArticleQueue } from "../features/reader/article-queue";
 import {
     counterMutationsForFeed,
+    usePendingSettings,
     useReaderData,
 } from "../features/reader/reader-data";
 import {
@@ -144,7 +145,11 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         rules: rulesResult,
         mutationRevision,
     } = useReaderData();
-    const bootstrap = bootstrapResult.data ?? null;
+    const confirmedBootstrap = bootstrapResult.data ?? null;
+    const { bootstrap, pendingSettings } = usePendingSettings(
+        user.id,
+        confirmedBootstrap,
+    );
     const bootstrapError = bootstrapResult.error
         ? errorMessage(bootstrapResult.error)
         : null;
@@ -197,12 +202,14 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         route,
         mutationRevision,
         enabled: true,
+        groupRelatedArticles: bootstrap?.settings.groupRelatedArticles === true,
         readingMode,
         onReadingModeChange: setReadingMode,
         showToast,
     });
     const articleEnrichment = useArticleEnrichment({
-        bootstrap,
+        // Reload the queue in its new order only after the server saves it.
+        bootstrap: confirmedBootstrap,
         queue,
         dataResource,
         showToast,
@@ -682,6 +689,14 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 id="main-content"
                 className="main-column"
                 tabIndex={-1}
+                onFocus={({ target, currentTarget, relatedTarget }) => {
+                    if (target === currentTarget) {
+                        currentTarget.toggleAttribute(
+                            "data-skip-target",
+                            relatedTarget?.matches(".skip-link") ?? false,
+                        );
+                    }
+                }}
                 // Article transitions remain interactive so a swipe can reverse mid-animation.
                 inert={
                     drawerOpen ||
@@ -766,6 +781,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                                 : "appearance"
                         }
                         settings={bootstrap.settings}
+                        pending={pendingSettings}
                         aiSettings={bootstrap.aiSettings}
                         mutations={dataResource}
                         onCategory={(category, historyMode) =>
@@ -787,6 +803,9 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                     open={shortcutHelpOpen}
                     origin={shortcutHelpOrigin}
                     enabled={bootstrap.settings.singleKeyShortcuts}
+                    groupRelatedArticles={
+                        bootstrap.settings.groupRelatedArticles
+                    }
                     manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
                     onOpenChange={setShortcutHelpOpen}
                 />

@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import {
     BookOpenText,
     Palette,
@@ -5,12 +6,12 @@ import {
     ShieldCheck,
     Sparkles,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ApiInput } from "../../../shared/api/operations";
 import type { SettingsCategory } from "../../../shared/app-routes";
 import type { AiSettings, AppSettings } from "../../../shared/types";
-import { api, errorMessage } from "../../api/api";
-import { useRequestMutation } from "../../api/use-request-mutation";
+import { errorMessage } from "../../api/api";
+import { settingsMutation, settingsMutationKey } from "../../api/query";
 import { isDesktopApp } from "../../platform/desktop";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { InvitationsSection } from "./invitations";
@@ -24,10 +25,11 @@ import { handleTabListKeyDown, PageHeader, SavingLabel } from "./shared";
 import "./dialogs.css";
 import "./settings.css";
 
+type SettingsChange = ApiInput<"updateSettings">;
+
 export interface SettingsPreferencesProps {
     settings: AppSettings;
-    saving: boolean;
-    saveSettings: (change: ApiInput<"updateSettings">) => Promise<void>;
+    saveSettings: (change: SettingsChange) => void;
 }
 
 const SETTINGS_CATEGORIES = [
@@ -46,6 +48,7 @@ function SettingsPage({
     userId,
     category,
     settings,
+    pending,
     aiSettings,
     mutations,
     onCategory,
@@ -57,6 +60,7 @@ function SettingsPage({
     userId: string;
     category: SettingsCategory;
     settings: AppSettings;
+    pending: SettingsChange[];
     aiSettings: AiSettings;
     mutations: ReaderDataMutations;
     onCategory: (
@@ -68,8 +72,6 @@ function SettingsPage({
     showToast: (message: string) => void;
     onAccountDeleted: () => void;
 }) {
-    const { run: mutateRequest } = useRequestMutation();
-    const [saving, setSaving] = useState(false);
     const pageRef = useRef<HTMLDivElement>(null);
     const { runSensitive, authenticationDialog } = useSensitiveAction();
     const desktopApp = isDesktopApp();
@@ -92,23 +94,25 @@ function SettingsPage({
         }
     }, [category, desktopApp, onCategory]);
 
-    const saveSettings = async (change: ApiInput<"updateSettings">) => {
-        setSaving(true);
-        try {
-            onSettings(await mutateRequest(() => api.updateSettings(change)));
-            showToast("Settings saved");
-        } catch (error) {
+    const { mutate: saveSettings } = useMutation({
+        ...settingsMutation,
+        mutationKey: settingsMutationKey(userId),
+        onSuccess(saved, change) {
+            onSettings(saved);
+            if (change.translationLanguage) {
+                showToast("Settings saved");
+            }
+        },
+        onError(error) {
             showToast(`Could not save settings: ${errorMessage(error)}`);
-        } finally {
-            setSaving(false);
-        }
-    };
+        },
+    });
 
     return (
         <div ref={pageRef} className="management-page settings-page">
             <PageHeader
                 title="Settings"
-                actions={saving ? <SavingLabel /> : undefined}
+                actions={<SavingLabel saving={pending.length > 0} />}
             />
 
             <div className="management-tabs-shell">
@@ -177,7 +181,9 @@ function SettingsPage({
                 >
                     <ReadingSettingsSection
                         settings={settings}
-                        saving={saving}
+                        savingLanguage={pending.some(
+                            (change) => !!change.translationLanguage,
+                        )}
                         saveSettings={saveSettings}
                     />
                 </div>
@@ -211,7 +217,6 @@ function SettingsPage({
                     <FeedSettingsSection
                         userId={userId}
                         settings={settings}
-                        saving={saving}
                         saveSettings={saveSettings}
                         mutations={mutations}
                         showToast={showToast}

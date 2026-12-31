@@ -448,6 +448,7 @@ describe("YouTube data retention", () => {
 
   it("can end a connection after the user manually deletes its Shorts rule", async () => {
     const { database, service } = setup();
+    expect(service.status(1).connected).toBe(true);
     service.createShortsRule(1);
     const rule = database.rules.listRules(1)[0];
     if (!rule) throw new Error("Missing Shorts rule");

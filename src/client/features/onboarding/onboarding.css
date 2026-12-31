@@ -286,10 +286,6 @@
     visibility: hidden;
 }
 
-.onboarding-shorts .switch span {
-    transition: none;
-}
-
 .onboarding-footer {
     flex: none;
     justify-content: space-between;
@@ -501,15 +497,5 @@
 
     .onboarding-address .form-field input {
         padding-left: var(--space-8);
-    }
-}
-
-@media (forced-colors: active) {
-    .onboarding-shorts .switch.is-on::before {
-        background: Highlight;
-    }
-
-    .onboarding-shorts .switch span {
-        background: ButtonText;
     }
 }

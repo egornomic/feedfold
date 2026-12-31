@@ -21,7 +21,6 @@ import { YouTubeSettings } from "./youtube";
 export function FeedSettingsSection({
     userId,
     settings,
-    saving,
     saveSettings,
     mutations,
     showToast,
@@ -46,13 +45,12 @@ export function FeedSettingsSection({
                     <DropdownSelect
                         id="poll-interval"
                         value={String(settings.pollIntervalMinutes)}
-                        disabled={saving}
                         options={FEED_POLL_INTERVAL_MINUTES.map((minutes) => ({
                             value: String(minutes),
                             label: formatRefreshInterval(minutes),
                         }))}
                         onChange={(value) =>
-                            void saveSettings({
+                            saveSettings({
                                 pollIntervalMinutes: Number(
                                     value,
                                 ) as FeedPollIntervalMinutes,
@@ -71,14 +69,13 @@ export function FeedSettingsSection({
                     <DropdownSelect
                         id="duplicate-article-window"
                         value={String(settings.duplicateArticleWindowDays)}
-                        disabled={saving}
                         options={DUPLICATE_ARTICLE_WINDOW_DAYS.map((days) => ({
                             value: String(days),
                             label:
                                 days === 1 ? "Past day" : `Past ${days} days`,
                         }))}
                         onChange={(value) =>
-                            void saveSettings({
+                            saveSettings({
                                 duplicateArticleWindowDays: Number(
                                     value,
                                 ) as DuplicateArticleWindowDays,

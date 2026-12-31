@@ -112,6 +112,7 @@ export class DemoStore {
     private readonly snapshots = new ArticleSnapshots();
     private readonly data: DemoData;
     private readonly savedAt = new Map<number, number>();
+    private readonly recentReads = new Set<number>();
     private saveSequence = 0;
     private nextFeedId: number;
     private nextFolderId: number;
@@ -218,9 +219,10 @@ export class DemoStore {
     private readingOrder(query: ArticleQuery): ReadingOrder {
         const articles = this.filteredArticles(query);
         const saved = query.state === "saved";
-        const orderFeed = articleOrdering(
+        const { orderFeed, direction } = articleOrdering(
             this.data.settings,
             this.data.folders,
+            query,
         );
         const byFeed = Map.groupBy(
             this.data.articles,
@@ -254,9 +256,31 @@ export class DemoStore {
                 sortAt: saved ? (this.savedAt.get(article.id) ?? 0) : published,
             };
         });
+        const headline = (article: Article) => ({
+            id: article.id,
+            title: article.title,
+            url: article.url,
+            sourceId: article.feedId ?? 0,
+            date: article.publishedAt ?? article.discoveredAt,
+            hasMedia: !!article.media,
+        });
         return {
             entries,
-            direction: saved ? "newest" : this.data.settings.sortDirection,
+            direction,
+            groupRelatedArticles: this.data.settings.groupRelatedArticles,
+            loadHeadlines: (ids) => {
+                const selected = new Set(ids);
+                return articles
+                    .filter((row) => selected.has(row.id))
+                    .map(headline);
+            },
+            recentReads: () => ({
+                read: this.filteredArticles(
+                    { state: "read" },
+                    this.recentReads,
+                ).map(headline),
+                now: this.now.getTime(),
+            }),
         };
     }
 
@@ -269,8 +293,13 @@ export class DemoStore {
         state: { isRead?: boolean; isSaved?: boolean },
     ): Article {
         const article = this.requireArticle(id);
-        if (state.isRead !== undefined) {
+        if (state.isRead !== undefined && state.isRead !== article.isRead) {
             article.isRead = state.isRead;
+            if (state.isRead) {
+                this.recentReads.add(id);
+            } else {
+                this.recentReads.delete(id);
+            }
         }
         if (state.isSaved !== undefined && state.isSaved !== article.isSaved) {
             if (state.isSaved) {
@@ -311,6 +340,9 @@ export class DemoStore {
         }
         for (const article of articles) {
             article.isRead = true;
+            if ("opened" in request && request.opened) {
+                this.recentReads.add(article.id);
+            }
         }
 
         return { updated: articles.length };

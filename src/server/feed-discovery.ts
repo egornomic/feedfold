@@ -4,10 +4,10 @@ import type {
     FeedDiscoveryResult,
     FeedErrorKind,
     FeedPreview,
+    FeedPreviewEntries,
 } from "../shared/types.js";
-import { xFeedUrl } from "../shared/x.js";
 import { ApplicationApiError } from "./errors.js";
-import type { ParsedFeed } from "./features/shared.js";
+import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
 import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { parseAndNormalizeFeed } from "./feed-parser.js";
 import { PublicNetworkError } from "./public-network.js";
@@ -15,7 +15,8 @@ import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram-feed.js";
-import { fetchXFeed, nitterBaseUrls, XFeedError } from "./x-feed.js";
+import { fetchXFeed, XFeedError } from "./x-feed.js";
+import { publicArticleFields, publicXLinks, xSubscription } from "./x-links.js";
 
 const FEED_ACCEPT =
     "application/atom+xml,application/rss+xml,application/" +
@@ -47,22 +48,62 @@ export class FeedDiscoveryError extends Error {
     }
 }
 
+function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
+    const samples: FeedPreviewEntries["articles"] = [];
+    // The timeline is newest first. Show one opening post per thread,
+    // ordered by its latest update, even if a mirror omitted the root.
+    let threads: Map<ParsedArticle["xThreadId"], ParsedArticle[]> | undefined;
+    for (const latest of articles) {
+        let thread: ParsedArticle[] | undefined;
+        if (latest.xThreadId) {
+            threads ??= Map.groupBy(articles, (post) => post.xThreadId);
+            thread = threads.get(latest.xThreadId);
+            if (thread?.[0] !== latest) {
+                continue;
+            }
+        }
+        const opening = thread?.at(-1) ?? latest;
+        samples.push({
+            ...publicArticleFields(opening),
+            publishedAt: latest.publishedAt ?? opening.publishedAt,
+            ...(opening.xPostKind && { xPostKind: opening.xPostKind }),
+            ...(opening.xRepostSortAt && {
+                xRepostSortAt: opening.xRepostSortAt,
+            }),
+            ...(thread && thread.length > 1 && { xThreadSize: thread.length }),
+        });
+        if (samples.length === FEED_PREVIEW_ARTICLE_LIMIT) {
+            break;
+        }
+    }
+    return { totalArticles: articles.length, articles: samples };
+}
+
 function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
+    const title = publicXLinks(parsed.title);
+    const siteUrl = publicXLinks(parsed.siteUrl);
+    const { articles } = parsed;
+    const xUrl = xSubscription(feedUrl)?.feedUrl;
+    if (!xUrl) {
+        return { feedUrl, title, siteUrl, ...previewEntries(articles) };
+    }
+
+    // Send at most one preview page per choice. Toggling a category should
+    // never require another trip to the mirrors.
+    const kinds = Object.groupBy(articles, ({ xPostKind }) =>
+        xPostKind === "reply" || xPostKind === "repost"
+            ? xPostKind
+            : "original",
+    );
     return {
-        feedUrl,
-        title: parsed.title,
-        siteUrl: parsed.siteUrl,
-        totalArticles: parsed.articles.length,
-        articles: parsed.articles
-            .slice(0, FEED_PREVIEW_ARTICLE_LIMIT)
-            .map((article) => ({
-                title: article.title,
-                url: article.url,
-                author: article.author,
-                publishedAt: article.publishedAt,
-                summary: article.summary,
-                imageUrl: article.imageUrl,
-            })),
+        feedUrl: xUrl,
+        title,
+        siteUrl,
+        ...previewEntries(kinds.original ?? []),
+        xExtras: {
+            replies: previewEntries(kinds.reply ?? []),
+            retweets: previewEntries(kinds.repost ?? []),
+        },
     };
 }
 
@@ -166,17 +207,21 @@ export async function discoverFeed(
     timeoutMs = 15_000,
     fetcher: typeof fetchFeed = fetchFeed,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
+    xPreview?: (
+        feedUrl: string,
+        load: () => Promise<ParsedFeed>,
+    ) => Promise<ParsedFeed>,
 ): Promise<FeedDiscoveryResult> {
-    const input = new URL(inputUrl).toString();
-    const xUrl = xFeedUrl(input, nitterBaseUrls());
+    const input = new URL(inputUrl);
+    const xUrl = xSubscription(input)?.feedUrl;
     if (xUrl) {
         try {
+            const load = () =>
+                fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound);
+            const parsed = await (xPreview ? xPreview(xUrl, load) : load());
             return {
                 kind: "published",
-                preview: preview(
-                    await fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound),
-                    xUrl,
-                ),
+                preview: preview(parsed, xUrl),
             };
         } catch (error) {
             if (error instanceof XFeedError) {
@@ -185,11 +230,10 @@ export async function discoverFeed(
             throw error;
         }
     }
-    const url = input;
-    const telegram = telegramChannelUrls(url);
+    const telegram = telegramChannelUrls(input.href);
     const signal = AbortSignal.timeout(timeoutMs);
     const page = await fetchSource(
-        telegram?.previewUrl ?? url,
+        telegram?.previewUrl ?? input.href,
         signal,
         true,
         fetcher,
@@ -235,6 +279,7 @@ export async function discoverFeed(
         candidates.push(value);
     };
     const dom = new JSDOM(page.source, { url: page.url });
+    const title = dom.window.document.title.trim();
     try {
         for (const link of dom.window.document.querySelectorAll<HTMLLinkElement>(
             'link[rel~="alternate"][href]',
@@ -306,17 +351,9 @@ export async function discoverFeed(
         );
     }
 
-    const htmlPage = new JSDOM(page.source, { url: page.url });
-    try {
-        return {
-            kind: "web_page",
-            pageUrl: page.url,
-            title:
-                htmlPage.window.document.title.trim() ||
-                new URL(page.url).hostname.replace(/^www\./, "") ||
-                page.url,
-        };
-    } finally {
-        htmlPage.window.close();
-    }
+    return {
+        kind: "web_page",
+        pageUrl: page.url,
+        title: title || pageFeed.hostname.replace(/^www\./, "") || page.url,
+    };
 }

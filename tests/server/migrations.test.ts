@@ -57,6 +57,36 @@ afterEach(async () => {
 });
 
 describe("database migrations", () => {
+  it("recovers direct quotes from existing X posts while keeping reposts separate", async () => {
+    const db = await upgradeFrom(72, (previous) => {
+      previous.exec(`
+        UPDATE settings SET ordering = 'balanced' WHERE user_id = 1;
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
+          VALUES (1,'https://x.com/Writer/rss','published','Writer','2026-01-01','2026-01-01');
+        INSERT INTO feeds (id,user_id,source_id,title,created_at,updated_at)
+          VALUES (1,1,1,'Writer','2026-01-01','2026-01-01');
+        INSERT INTO articles (id,source_id,external_id,url,title,published_at,discovered_at,feed_content_html)
+          VALUES (1,1,'1','https://x.com/writer/status/1#m','','2026-01-01T12:00Z','2026-01-02','First'),
+                 (2,1,'2','https://x.com/other/status/2#m','','2026-01-01T12:01Z','2026-01-02','Repost'),
+                 (3,1,'3','https://x.com/writer/status/3#m','','2026-01-01T12:25Z','2026-01-02',
+                  'Follow-up<blockquote>First<footer>— <cite><a href="https://x.com/writer/status/1#m">source</a></cite></footer></blockquote>');
+        INSERT INTO library_articles (user_id,article_id) SELECT 1,id FROM articles;
+        INSERT INTO feed_articles (user_id,feed_id,article_id,delivered_at)
+          SELECT 1,1,id,discovered_at FROM articles;
+      `);
+    });
+    try {
+      const rows = db.articles.listArticlePage(1, { state: "unread" }).articles;
+      expect(rows.map(({ id, storyId }) => [id, storyId])).toEqual([
+        [1, 1],
+        [3, 1],
+        [2, undefined],
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("remembers duplicates skipped before upgrade without dropping paused or quota-blocked deliveries", async () => {
     const database = await upgradeFrom(70, (previous) => {
       previous.exec(`
@@ -843,6 +873,82 @@ describe("database migrations", () => {
     }
   });
 
+  it("repairs old X links in saved articles, summaries and search after posts leave the feed", () => {
+    const database = new AppDatabase(":memory:");
+    try {
+      const { feeds, articles, connection } = database;
+      const feed = feeds.createFeed(1, { feedUrl: "https://x.com/NASA/rss" });
+      const refresh = (items: { externalId: string; url: string }[]) =>
+        completeFeedRefresh(feeds, feed.id, {
+          httpStatus: 200,
+          etag: null,
+          parsed: {
+            title: "NASA",
+            siteUrl: "https://x.com/NASA",
+            articles: items.map((item) => ({
+              ...item,
+              title: "",
+              author: "@NASA",
+              summary: "Watch live",
+              imageUrl: null,
+              publishedAt: null,
+              feedContentHtml: null,
+            })),
+          },
+        });
+      const post = "NASA/status/2137866262650687852#m";
+      refresh([{ externalId: "2137866262650687852", url: `https://x.com/${post}` }]);
+      const article = articles.listArticlePage(1, { state: "all" }).articles[0];
+      if (!article) throw new Error("Missing NASA post");
+      articles.updateArticleState(1, article.id, { isSaved: true, isRead: true });
+      refresh([]);
+      const mirror = "https://nitter.netbub.com/i/broadcasts/2WXdApvVgOEQlK";
+      const broadcast = "https://x.com/i/broadcasts/2WXdApvVgOEQlK";
+      const html = `<a href="${mirror}">Watch live</a>`;
+      connection
+        .prepare(`UPDATE articles SET url = ?, summary = ?, feed_content_html = ?,
+        content_html = ? WHERE id = ?`)
+        .run(`https://xcopy.uk/${post}`, `Watch ${mirror}`, html, html, article.id);
+      connection
+        .prepare("UPDATE feeds SET site_url = ? WHERE id = ?")
+        .run("https://nitter.net/NASA", feed.id);
+      // Another source already owns the public address. Its subscription
+      // and the saved article must both survive the conversion.
+      const second = feeds.createFeed(1, { feedUrl: "https://x.com/updates/rss" });
+      connection
+        .prepare("UPDATE feed_sources SET feed_url = ? WHERE feed_url = ?")
+        .run("https://nitter.netbub.com/NASA/with_replies/rss", second.feedUrl);
+      connection.prepare("DELETE FROM migrations WHERE version = 76").run();
+
+      migrateDatabase(connection, 180);
+
+      expect(feeds.getFeed(1, feed.id)?.siteUrl).toBe("https://x.com/NASA");
+      expect(feeds.getFeed(1, second.id)).toMatchObject({
+        feedUrl: feed.feedUrl,
+        siteUrl: "https://x.com/NASA",
+      });
+      const saved = articles.getArticle(1, article.id);
+      expect(saved).toMatchObject({
+        url: `https://x.com/${post}`,
+        summary: `Watch ${broadcast}`,
+        isSaved: true,
+        isRead: true,
+      });
+      for (const body of [saved?.feedContentHtml, saved?.contentHtml]) {
+        expect(articleBody(body ?? "").querySelector("a")).toMatchObject({
+          href: broadcast,
+          textContent: "Watch live",
+        });
+      }
+      const search = (search: string) =>
+        articles.listArticlePage(1, { state: "saved", search }).articles;
+      expect(search("x.com/i/broadcasts").map((row) => row.id)).toEqual([article.id]);
+      expect(search("netbub")).toEqual([]);
+    } finally {
+      database.close();
+    }
+  });
+
   it("updates stored X URL labels without changing descriptive citations or article state", () => {
     const database = new AppDatabase(":memory:");
     try {
@@ -1493,6 +1599,7 @@ Return only the summary in plain text.`;
       expect(database.settings.getSettings(2)).toEqual({
         ordering: "balanced",
         sortDirection: "newest",
+        groupRelatedArticles: true,
         pollIntervalMinutes: 30,
         duplicateArticleWindowDays: 7,
         singleKeyShortcuts: true,

@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import type { Article } from "../../../../shared/types";
 import { Menu, MenuPopup } from "../../../ui/menu";
+import { xPostLabel } from "../../feeds/feed-format";
 import {
     type FeedActionHandler,
     FeedActionMenuItems,
@@ -11,10 +12,12 @@ import { HiddenRules } from "./hidden-rules";
 export function ArticleHeader({
     article,
     id,
+    groupPositionId,
     onFeedAction,
 }: {
     article: Article;
     id: string;
+    groupPositionId?: string | undefined;
     onFeedAction: FeedActionHandler<number>;
 }) {
     const feedId = article.feedId;
@@ -47,14 +50,26 @@ export function ArticleHeader({
             </Menu.Root>
         );
     const views = article.media?.viewCount;
+    const postLabel = xPostLabel(article.xPostKind);
+    const repeatedHandle =
+        article.author?.startsWith("@") &&
+        (article.author === article.feedTitle ||
+            article.feedTitle.endsWith(` / ${article.author}`));
     return (
         <header
             className="article-header"
             dir="auto"
             tabIndex={article.title ? undefined : -1}
+            aria-describedby={
+                article.title
+                    ? undefined
+                    : groupPositionId
+                      ? `${id} ${groupPositionId}`
+                      : id
+            }
         >
             {article.title ? (
-                <h2 id={id} tabIndex={-1}>
+                <h2 id={id} tabIndex={-1} aria-describedby={groupPositionId}>
                     {article.url ? (
                         <a href={article.url} target="_blank" rel="noreferrer">
                             {article.title}
@@ -73,6 +88,7 @@ export function ArticleHeader({
                 id={article.title ? undefined : id}
             >
                 {source}
+                {postLabel && <span>{postLabel}</span>}
                 <time dateTime={article.publishedAt ?? article.discoveredAt}>
                     <bdi>{articleDate(article)}</bdi>
                 </time>
@@ -94,7 +110,7 @@ export function ArticleHeader({
                         ) : null}
                     </>
                 ) : null}
-                {article.author ? (
+                {article.author && !repeatedHandle ? (
                     <span>
                         <bdi>{article.author}</bdi>
                     </span>

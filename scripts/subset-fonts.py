@@ -19,8 +19,8 @@ from fontTools.varLib.instancer import instantiateVariableFont
 ROOT = Path(__file__).resolve().parents[1]
 FONTS = ROOT / "src/client/fonts"
 LEGAL = ROOT / "public/legal"
-PLEX = "https://registry.npmjs.org/@fontsource-variable/ibm-plex-sans/-/ibm-plex-sans-5.3.0.tgz"
-PLEX_SHA256 = "0cdf43f91e27c4dcc53ffee829fd1ebe45c810c24684766bc1e5f5609d3ffc16"
+PLEX = "https://registry.npmjs.org/@fontsource-variable/ibm-plex-sans/-/ibm-plex-sans-5.3.1.tgz"
+PLEX_SHA256 = "40a6a61c92e101996ac0b8de8146d864136ff91dc744e8715392e55ff8264718"
 
 # Keep letters that kern together in one file, including accented capitals.
 # Keep the original order for marks that appear in more than one script.

@@ -39,6 +39,7 @@ import type {
 } from "./article-ai-state";
 import { ArticleBody } from "./article-body";
 import { articleContentView } from "./article-content";
+import type { StoryGroup } from "./article-format";
 import { ArticleHeader } from "./article-header";
 import { ArticleMediaPlayer } from "./article-media";
 import { useFilteredContent } from "./content-rules";
@@ -52,6 +53,7 @@ interface SelectionMenuState {
 
 export interface ArticleView {
     article: Article;
+    story: StoryGroup | undefined;
     contentLoaded: boolean;
     contentError: string | null;
     fullContentVisible: boolean;
@@ -71,6 +73,7 @@ export function ArticleDocument({
     onToggleFullContent,
     onRegenerateSummary,
     onOpenAiSettings,
+    groupNavigation,
     onFilterSelection,
 }: {
     article: Article;
@@ -84,6 +87,7 @@ export function ArticleDocument({
     onToggleFullContent: (article: Article) => void;
     onRegenerateSummary: (article: Article) => void;
     onOpenAiSettings: () => void;
+    groupNavigation: React.ReactNode;
     onFilterSelection: (
         article: Article,
         text: string,
@@ -162,6 +166,7 @@ export function ArticleDocument({
         )?.closest<HTMLElement>(
             ".article-content-layer.is-original .article-content :is(p, div:not(:has(> *)))",
         );
+        // biome-ignore lint/performance/useDomNodeTextContent: Match the selection with the visible line, including line breaks.
         const line = paragraph?.innerText.replace(/\s+/gu, " ").trim();
         setSelectionMenu({
             text,
@@ -216,9 +221,13 @@ export function ArticleDocument({
                     <ArticleHeader
                         article={article}
                         id={`article-${article.id}-title`}
+                        groupPositionId={
+                            view.story && `article-${article.id}-group-position`
+                        }
                         onFeedAction={onFeedAction}
                     />
                 )}
+                {groupNavigation}
                 <div className="article-document-flow">
                     <LayoutGroup>
                         <AnimatePresence initial={false} custom={{ reduced }}>

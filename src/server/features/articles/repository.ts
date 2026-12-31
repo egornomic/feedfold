@@ -24,6 +24,7 @@ import {
     markReadCutoff,
     type OlderArticleQuery,
 } from "../../../shared/types.js";
+import type { StoryHeadline } from "../../../shared/unread-stories.js";
 import { ApplicationApiError } from "../../errors.js";
 import { recentSourcePosts } from "../feeds/schedule.js";
 import {
@@ -33,6 +34,7 @@ import {
     mapArticle,
     now,
     type Row,
+    toBoolean,
     visibleClause,
 } from "../shared.js";
 import { articleCounts } from "./counts.js";
@@ -42,7 +44,13 @@ const firstMembership = `SELECT feed_id FROM feed_articles JOIN feeds ON feeds.i
     ORDER BY (${visibleClause}) DESC, feed_id LIMIT 1`;
 
 const articleDateSql =
-    "COALESCE(articles.published_at, articles.discovered_at)";
+    "COALESCE(articles.x_repost_sort_at, articles.published_at, articles.discovered_at)";
+
+const headlineColumns = `articles.id, articles.title, articles.url,
+    articles.source_id AS sourceId, ${articleDateSql} AS date,
+    CASE WHEN articles.published_at IS NOT NULL THEN articles.x_post_kind END AS xPostKind,
+    articles.x_quoted_id AS xQuotedId, articles.x_thread_id AS xThreadId,
+    articles.media_json IS NOT NULL AS hasMedia`;
 
 export class ArticleRepository {
     readonly snapshots = new ArticleSnapshots();
@@ -248,15 +256,22 @@ export class ArticleRepository {
         }>;
         const defaults = this.sqlite
             .prepare(
-                "SELECT ordering, sort_direction AS sortDirection FROM settings WHERE user_id = ?",
+                `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles
+                 FROM settings WHERE user_id = ?`,
             )
-            .get(userId) as Pick<AppSettings, "ordering" | "sortDirection">;
+            .get(userId) as Pick<AppSettings, "ordering" | "sortDirection"> & {
+            groupRelatedArticles: number;
+        };
         const folders = this.sqlite
             .prepare(
                 "SELECT id, parent_id AS parentId, ordering, sort_direction AS sortDirection FROM folders WHERE user_id = ?",
             )
             .all(userId) as FolderOrder[];
-        const orderFeed = articleOrdering(defaults, folders);
+        const { orderFeed, direction } = articleOrdering(
+            defaults,
+            folders,
+            query,
+        );
         const posts = recentSourcePosts(this.sqlite, now());
         const entries = positions.map(
             ({ id, feedId, sortAt, sourceId, folderId, sortDirection }) => ({
@@ -280,7 +295,25 @@ export class ArticleRepository {
         );
         return {
             entries,
-            direction: savedOrder ? "newest" : defaults.sortDirection,
+            direction,
+            groupRelatedArticles: toBoolean(defaults.groupRelatedArticles),
+            loadHeadlines: (ids) =>
+                this.sqlite
+                    .prepare(`SELECT ${headlineColumns} FROM articles
+                        WHERE articles.id IN (SELECT value FROM json_each(?))`)
+                    .all(JSON.stringify(ids)) as StoryHeadline[],
+            recentReads: () => {
+                const time = Date.now();
+                const since = new Date(time - 3 * 86_400_000).toISOString();
+                const history = this.selection(userId, { state: "read" });
+                return {
+                    now: time,
+                    read: this.sqlite
+                        .prepare(`SELECT ${headlineColumns} ${history.sql}
+                            AND library.read_at >= ? ORDER BY library.read_at DESC, articles.id DESC LIMIT 400`)
+                        .all(...history.values, since) as StoryHeadline[],
+                };
+            },
         };
     }
 
@@ -295,7 +328,7 @@ export class ArticleRepository {
 
     private loadArticles(
         userId: number,
-        entries: { id: number; feedId?: number | null }[],
+        entries: { id: number; feedId?: number | null; storyId?: number }[],
         { detail, includeRules }: { detail: boolean; includeRules: boolean },
     ): Article[] {
         if (!entries.length) {
@@ -312,7 +345,7 @@ export class ArticleRepository {
             : "";
         const rows = this.sqlite
             .prepare(
-                `SELECT articles.id,
+                `SELECT articles.id, page.value ->> 'storyId' AS storyId,
                 articles.content_revision AS contentRevision,
                 feeds.id AS feedId,
                 coalesce(feeds.title, library.saved_feed_title) AS feedTitle,
@@ -321,6 +354,7 @@ export class ArticleRepository {
                 articles.title,
                 articles.url,
                 articles.author,
+                articles.x_post_kind AS xPostKind,
                 articles.published_at AS publishedAt,
                 articles.discovered_at AS discoveredAt,
                 articles.summary,
@@ -347,12 +381,7 @@ export class ArticleRepository {
              ${summaries}
              ORDER BY page.key`,
             )
-            .all(
-                JSON.stringify(
-                    entries.map(({ id, feedId }) => ({ id, feedId })),
-                ),
-                { userId },
-            ) as Row[];
+            .all(JSON.stringify(entries), { userId }) as Row[];
         return rows.map(mapArticle);
     }
 
@@ -377,20 +406,20 @@ export class ArticleRepository {
             } else {
                 this.sqlite
                     .prepare(
-                        `UPDATE library_articles SET is_read = ?,
-                       saved_at = CASE WHEN ? THEN coalesce(saved_at, ?) END,
-                       saved_feed_title = CASE WHEN ? THEN coalesce(saved_feed_title, ?) END
-                     WHERE user_id = ? AND article_id = ?`,
+                        `UPDATE library_articles SET is_read = @read,
+                       read_at = CASE WHEN is_read = @read THEN read_at WHEN @read THEN @now END,
+                       saved_at = CASE WHEN @saved THEN coalesce(saved_at, @now) END,
+                       saved_feed_title = CASE WHEN @saved THEN coalesce(saved_feed_title, @feedTitle) END
+                     WHERE user_id = @userId AND article_id = @id`,
                     )
-                    .run(
-                        Number(isRead),
-                        Number(isSaved),
-                        now(),
-                        Number(isSaved),
-                        existing.feedTitle,
+                    .run({
+                        read: Number(isRead),
+                        saved: Number(isSaved),
+                        now: now(),
+                        feedTitle: existing.feedTitle,
                         userId,
                         id,
-                    );
+                    });
             }
             return { ...existing, isRead, isSaved };
         })();
@@ -430,7 +459,7 @@ export class ArticleRepository {
         userId: number,
         input:
             | (OlderArticleQuery & { confirmedCount: number })
-            | { articleIds: number[] },
+            | { articleIds: number[]; opened?: true },
     ): number {
         return this.sqlite.transaction(() => {
             const { selection, values } =
@@ -440,12 +469,14 @@ export class ArticleRepository {
                           values: [JSON.stringify(input.articleIds)],
                       }
                     : this.olderUnreadSelection(userId, input);
+            // A scroll or bulk clear is not evidence that the reader opened a story.
+            const readAt = "opened" in input && input.opened ? now() : null;
             const { changes } = this.sqlite
                 .prepare(
-                    `UPDATE library_articles SET is_read = 1
+                    `UPDATE library_articles SET is_read = 1, read_at = ?
                  WHERE user_id = ? AND is_read = 0 AND article_id IN (${selection})`,
                 )
-                .run(userId, ...values);
+                .run(readAt, userId, ...values);
             if (
                 changes > 0 &&
                 "confirmedCount" in input &&

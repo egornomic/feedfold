@@ -33,6 +33,7 @@ import {
 } from "../../api/query";
 import type { AppRouteController } from "../../app/route";
 import { useDelayedPending } from "../../ui/loading";
+import { storyGroups } from "./article/article-format";
 import { useArticlePreload } from "./article-preload";
 import { counterMutationsForFeed } from "./reader-data";
 import {
@@ -87,6 +88,7 @@ interface ArticleQueueOptions {
     route: AppRouteController;
     mutationRevision: number;
     enabled: boolean;
+    groupRelatedArticles: boolean;
     readingMode: ReadingMode;
     onReadingModeChange: (mode: ReadingMode) => void;
     showToast: (message: string) => void;
@@ -96,6 +98,7 @@ export function useArticleQueue({
     route,
     mutationRevision,
     enabled,
+    groupRelatedArticles,
     readingMode,
     onReadingModeChange,
     showToast,
@@ -172,6 +175,11 @@ export function useArticleQueue({
             !changingCounters,
     });
 
+    // A cached group must not accept Shift+J while the new order loads.
+    const stories = useMemo(
+        () => storyGroups(groupRelatedArticles ? articles : []),
+        [articles, groupRelatedArticles],
+    );
     const activeArticleIndex = useMemo(
         () => articles.findIndex(({ id }) => id === route.routedArticleId),
         [articles, route.routedArticleId],
@@ -442,6 +450,8 @@ export function useArticleQueue({
             pages.data !== undefined && applied.current?.key === requestKey,
         readingMode: displayedReadingMode,
         articles,
+        stories,
+        activeStory: listed && stories.get(listed.id),
         getArticles,
         loading,
         showLoading: loading && (route.route.kind !== "reader" || showLoading),

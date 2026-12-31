@@ -1,4 +1,5 @@
 import type { ArticleFilters, ArticleQuery } from "./api/inputs.js";
+import type { XPostKind, XPostOptions } from "./x.js";
 
 export type {
     ArticleContinuation,
@@ -20,8 +21,7 @@ export interface InvitationSummary {
 }
 
 export type InvitationAllowance =
-    | { kind: "unlimited" }
-    | { kind: "limited"; remaining: 0 | 1 };
+    { kind: "unlimited" } | { kind: "limited"; remaining: 0 | 1 };
 
 export interface InvitationOverview {
     enabled: boolean;
@@ -37,11 +37,7 @@ export const DEFAULT_ARTICLE_ORDERING: ArticleOrdering = "balanced";
 export type SortDirection = "newest" | "oldest";
 export type ReadingMode = "magazine" | "grouped";
 type ExtractionStatus =
-    | "pending"
-    | "processing"
-    | "complete"
-    | "failed"
-    | "feed";
+    "pending" | "processing" | "complete" | "failed" | "feed";
 export type FeedSourceKind = "published" | "web";
 export type FeedErrorKind =
     | "network"
@@ -54,12 +50,7 @@ export type FeedErrorKind =
     | "unsupported_content"
     | "selection_broken";
 export type RuleField =
-    | "title"
-    | "author"
-    | "summary"
-    | "content"
-    | "media"
-    | "any";
+    "title" | "author" | "summary" | "content" | "media" | "any";
 export type RuleAction = "hide" | "keep" | "mark_read" | "hide_content";
 export type RuleConditionOperator = "and" | "or";
 export type AiProvider = "gemini" | "openai" | "anthropic";
@@ -226,6 +217,7 @@ export interface Folder {
 }
 
 export interface Feed {
+    xPosts?: XPostOptions;
     sortDirection: SortDirection | null;
     deliveryError: string | null;
     id: number;
@@ -250,21 +242,32 @@ export interface Feed {
     nextPollAt: string | null;
 }
 
-export interface FeedPreviewArticle {
+export interface FeedEntryDate {
+    publishedAt: string | null;
+    // Ordering only. The original post keeps its own publication date.
+    xRepostSortAt?: string | null;
+}
+
+export interface FeedPreviewArticle extends FeedEntryDate {
+    xPostKind?: XPostKind;
+    xThreadSize?: number;
     title: string;
     url: string | null;
     author: string | null;
-    publishedAt: string | null;
     summary: string;
     imageUrl: string | null;
 }
 
-export interface FeedPreview {
+export interface FeedPreviewEntries {
+    totalArticles: number;
+    articles: FeedPreviewArticle[];
+}
+
+export interface FeedPreview extends FeedPreviewEntries {
     feedUrl: string;
     title: string;
     siteUrl: string | null;
-    totalArticles: number;
-    articles: FeedPreviewArticle[];
+    xExtras?: { replies: FeedPreviewEntries; retweets: FeedPreviewEntries };
 }
 
 interface PublishedFeedDiscovery {
@@ -281,12 +284,7 @@ export interface WebPageFeedDiscovery {
 export type FeedDiscoveryResult = PublishedFeedDiscovery | WebPageFeedDiscovery;
 
 export type WebFeedField =
-    | "title"
-    | "link"
-    | "date"
-    | "author"
-    | "summary"
-    | "image";
+    "title" | "link" | "date" | "author" | "summary" | "image";
 
 export interface WebFeedSelectors {
     item: string;
@@ -324,7 +322,10 @@ export interface WebFeedAnalysis {
 }
 
 export interface Article {
+    xPostKind?: XPostKind;
     id: number;
+    // Shared by related rows for the lifetime of an unread queue.
+    storyId?: number;
     contentRevision: number;
     // Included when the reader has more than one subscription for this article.
     memberships?: { feedId: number; visible: boolean }[] | undefined;
@@ -379,6 +380,7 @@ export interface Rule {
 export interface AppSettings {
     ordering: ArticleOrdering;
     sortDirection: SortDirection;
+    groupRelatedArticles: boolean;
     pollIntervalMinutes: number;
     duplicateArticleWindowDays: DuplicateArticleWindowDays;
     singleKeyShortcuts: boolean;
@@ -443,6 +445,10 @@ export interface ArticlePage {
     articles: Article[];
     nextCursor: string | null;
     anchorIndex: number | null;
+    // Earlier members of the first story on a page opened by link.
+    storyStartCursor?: string;
+    // The last story crosses this page boundary.
+    continuesStory?: true;
     // The first page can distinguish removals from stories pushed past the loaded window.
     snapshotId?: string;
     removedIds?: number[];

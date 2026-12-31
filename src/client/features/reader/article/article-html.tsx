@@ -61,6 +61,12 @@ function isPreviewableImage(image: HTMLImageElement): boolean {
     return !isDeclaredTrackingPixel && !isLoadedTrackingPixel;
 }
 
+function previewableImages(container: HTMLElement) {
+    return Array.from(
+        container.querySelectorAll<HTMLImageElement>(ARTICLE_IMAGES),
+    ).filter(isPreviewableImage);
+}
+
 export function HiddenPassage({
     unit,
     count,
@@ -140,6 +146,9 @@ export const ArticleHtml = memo(function ArticleHtml({
         // Leave picture and srcset selection to the browser.
         const pending: HTMLImageElement[] = [];
         for (const image of template.content.querySelectorAll("img")) {
+            if (!image.hasAttribute("alt")) {
+                image.alt = imageLabel(image);
+            }
             image.referrerPolicy = "no-referrer";
             image.decoding = "async";
             image.loading = "lazy";
@@ -292,9 +301,7 @@ export const ArticleHtml = memo(function ArticleHtml({
             if (!container) {
                 return;
             }
-            const imageElements = Array.from(
-                container.querySelectorAll<HTMLImageElement>(ARTICLE_IMAGES),
-            ).filter(isPreviewableImage);
+            const imageElements = previewableImages(container);
             const index = imageElements.indexOf(image);
             if (index < 0) {
                 return;
@@ -322,12 +329,8 @@ export const ArticleHtml = memo(function ArticleHtml({
             return;
         }
         const cleanups: Array<() => void> = [];
-        for (const image of container.querySelectorAll<HTMLImageElement>(
-            ARTICLE_IMAGES,
-        )) {
-            if (!isPreviewableImage(image)) {
-                continue;
-            }
+        for (const [index, image] of previewableImages(container).entries()) {
+            const label = imageLabel(image) || `Image ${index + 1}`;
             const link = image.closest<HTMLAnchorElement>("a[href]");
             const content = image.closest("picture") ?? image;
             let trigger: HTMLElement;
@@ -338,15 +341,23 @@ export const ArticleHtml = memo(function ArticleHtml({
                 button.type = "button";
                 content.before(button);
                 button.append(content);
+                if (!image.alt) {
+                    image.addEventListener(
+                        "error",
+                        () => {
+                            image.hidden = true;
+                            button.append(label);
+                            button.title = "Open to retry loading this image";
+                        },
+                        { once: true },
+                    );
+                }
                 trigger = button;
             }
             const originalLabel = trigger.getAttribute("aria-label");
             trigger.dataset.imageLightboxTrigger = "";
             if (!originalLabel && !trigger.textContent?.trim()) {
-                trigger.setAttribute(
-                    "aria-label",
-                    `Enlarge image: ${imageLabel(image) || "Article image"}`,
-                );
+                trigger.setAttribute("aria-label", `Enlarge image: ${label}`);
             }
             const activate = (event: MouseEvent) => {
                 if (

@@ -27,12 +27,12 @@ export function exposeBrowserGlobals(window: JSDOM["window"]): () => void {
 
   expose("window", window);
   expose("document", window.document);
+  expose("getComputedStyle", window.getComputedStyle.bind(window));
   expose("navigator", window.navigator);
   expose("Element", window.Element);
   expose("HTMLElement", window.HTMLElement);
   expose("Node", window.Node);
   expose("NodeFilter", window.NodeFilter);
-  expose("Event", window.Event);
   expose("MouseEvent", window.MouseEvent);
   expose("KeyboardEvent", window.KeyboardEvent);
   expose("DOMException", window.DOMException);

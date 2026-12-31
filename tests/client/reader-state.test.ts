@@ -7,6 +7,11 @@ import {
   readerKeys,
 } from "../../src/client/api/query.js";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
+import {
+  articleLabel,
+  storyGroups,
+  storyLabel,
+} from "../../src/client/features/reader/article/article-format.js";
 import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
 import {
   articleSettingsInvalidation,
@@ -78,6 +83,7 @@ function bootstrap(): BootstrapData {
       pollIntervalMinutes: 20,
       ordering: "chronological",
       sortDirection: "newest",
+      groupRelatedArticles: true,
       duplicateArticleWindowDays: 7,
       singleKeyShortcuts: true,
       markReadOnScroll: true,
@@ -271,6 +277,55 @@ describe("reader state", () => {
     );
 
     expect(articles).toEqual([...current, delivered]);
+  });
+
+  it("shows the writer and full post count for X groups including image posts", () => {
+    const first = {
+      ...article,
+      id: 1,
+      storyId: 1,
+      title: "",
+      summary: "Here are the results",
+      author: "@writer",
+      url: "https://x.com/writer/status/1",
+    };
+    const image = {
+      ...first,
+      id: 2,
+      summary: "",
+      imageUrl: "https://pbs.twimg.com/media/chart.jpg",
+      url: "https://x.com/writer/status/2",
+    };
+    const rows = [first, image];
+    expect(rows.map(articleLabel)).toEqual(["Here are the results", "Image post"]);
+    expect(storyGroups([first]).size).toBe(0);
+    const group = storyGroups(rows).get(image.id);
+    assert(group);
+    expect(group.source).toBe("@writer");
+    expect(storyLabel(group)).toBe("2 posts");
+    expect(group.articles).toEqual(rows);
+  });
+
+  it("keeps a partially read group together when the unread list gets a new lead", () => {
+    const first = { ...article, id: 1, storyId: 1, isRead: true };
+    const second = { ...article, id: 2, storyId: 1 };
+    const last = { ...article, id: 3, storyId: 1 };
+    const corrected = { ...second, storyId: 2, title: "Corrected headline", contentRevision: 2 };
+    const { articles } = reconcileArticles(
+      [first, second, last],
+      [{ articles: [corrected, { ...last, storyId: 2 }], nextCursor: null, anchorIndex: null }],
+      { state: "unread" },
+      "refresh",
+      null,
+      (row) => row,
+    );
+    expect(articles.map((row) => row.storyId)).toEqual([1, 1, 1]);
+    const group = storyGroups(articles).get(second.id);
+    expect(group?.articles).toMatchObject([
+      { id: 1, isRead: true },
+      { id: 2, title: "Corrected headline", isRead: false },
+      { id: 3, isRead: false },
+    ]);
   });
 
   it("updates stored read and saved state without replacing the active queue's content or order", () => {

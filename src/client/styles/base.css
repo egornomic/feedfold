@@ -249,6 +249,11 @@ textarea:focus-visible,
     outline-offset: 2px;
 }
 
+/* These headings announce navigation changes without acting as controls. */
+:is(header, h1, h2, h3, h4)[tabindex="-1"]:focus-visible {
+    outline: none;
+}
+
 .unread-dot {
     display: inline-block;
     width: 6px;
@@ -472,6 +477,24 @@ kbd .command-key {
 .switch.is-on span {
     background: var(--accent);
     transform: translateX(16px);
+}
+
+:root[data-input-modality="keyboard"] .switch span {
+    transition: none;
+}
+
+@media (forced-colors: active) {
+    .switch span {
+        background: ButtonText;
+    }
+
+    .switch.is-on::before {
+        background: Highlight;
+    }
+
+    .switch.is-on span {
+        background: HighlightText;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

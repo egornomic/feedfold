@@ -126,13 +126,36 @@ async function assertPublicPageUrl(
     await validation;
 }
 
-function challengeDetected(title: string, bodyText: string): boolean {
-    const pageText = `${title}\n${bodyText}`.toLowerCase();
-    return [
+async function readPageText(page: Page, status: number) {
+    const { title, excerpt, hasText } = await page.evaluate(() => {
+        // biome-ignore lint/performance/useDomNodeTextContent: Only visible text can indicate a challenge or readable content.
+        const text = document.body?.innerText ?? "";
+        return {
+            title: document.title,
+            excerpt: text.slice(0, 50_000),
+            hasText: !!text.trim(),
+        };
+    });
+    const pageText = `${title}\n${excerpt}`.toLowerCase();
+    const challenges = [
         "verify you are human",
         "checking your browser",
         "complete the security check",
-    ].some((phrase) => pageText.includes(phrase));
+    ];
+    if (challenges.some((phrase) => pageText.includes(phrase))) {
+        throw new WebFeedError(
+            "This page requires a CAPTCHA or bot check that " +
+                "feedfold cannot complete. Choose another page.",
+            "access_blocked",
+            status,
+        );
+    }
+    return {
+        title:
+            singleLine(title) ||
+            new URL(page.url()).hostname.replace(/^www\./, ""),
+        hasText,
+    };
 }
 
 export function webFeedContentRequestError(
@@ -665,20 +688,7 @@ export class WebFeedBrowserLoader {
                     () => true,
                     () => false,
                 );
-            const challengePage = await page.evaluate(() => ({
-                title: document.title,
-                bodyText: (document.body?.innerText ?? "").slice(0, 50_000),
-            }));
-            if (
-                challengeDetected(challengePage.title, challengePage.bodyText)
-            ) {
-                throw new WebFeedError(
-                    "This page requires a CAPTCHA or bot check that " +
-                        "feedfold cannot complete. Choose another page.",
-                    "access_blocked",
-                    status,
-                );
-            }
+            await readPageText(page, status);
             const quietMs = this.#settleQuietMs;
             const timeoutMs = this.#settleTimeoutMs;
             const minimumWaitMs = Math.min(
@@ -887,21 +897,7 @@ export class WebFeedBrowserLoader {
             if (fatalError) {
                 throw fatalError;
             }
-            const [pageTitle, bodyText] = await Promise.all([
-                page.title(),
-                page.evaluate(() => document.body?.innerText ?? ""),
-            ]);
-            const title =
-                singleLine(pageTitle) ||
-                new URL(page.url()).hostname.replace(/^www\./, "");
-            if (challengeDetected(title, bodyText.slice(0, 50_000))) {
-                throw new WebFeedError(
-                    "This page requires a CAPTCHA or bot check that " +
-                        "feedfold cannot complete. Choose another page.",
-                    "access_blocked",
-                    status,
-                );
-            }
+            const { title, hasText } = await readPageText(page, status);
             const initialElementCount = await page.locator("*").count();
             if (initialElementCount > this.#maxElements) {
                 throw new WebFeedError(
@@ -1105,7 +1101,7 @@ export class WebFeedBrowserLoader {
                     status,
                 );
             }
-            if (!singleLine(bodyText)) {
+            if (!hasText) {
                 if (!domContentLoaded) {
                     throw new WebFeedError(
                         "This page did not finish loading before feedfold " +

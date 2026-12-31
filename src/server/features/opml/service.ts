@@ -1,10 +1,12 @@
-import { generateOpml, parseOpml } from "feedsmith";
-import type { Opml } from "feedsmith/types";
+import { generateOpml, type Opml, parseOpml } from "feedsmith";
 import { inputs } from "../../../shared/api/inputs.js";
 import type { ImportResult } from "../../../shared/types.js";
-import { xFeedUrl } from "../../../shared/x.js";
 import type { QuotaService } from "../../quota.js";
-import { nitterBaseUrls, nitterTimelineUrl } from "../../x-feed.js";
+import {
+    nitterTimelineUrl,
+    publicXLinks,
+    xSubscription,
+} from "../../x-links.js";
 import type { FeedService } from "../feeds/service.js";
 import type { FolderService } from "../folders/service.js";
 
@@ -23,7 +25,7 @@ export class OpmlService {
 
     import(userId: number, source: string): OpmlImportOutcome {
         const document = parseOpml(source);
-        const outlines = (document.body?.outlines ?? []) as ParsedOutline[];
+        const outlines = document.body?.outlines ?? [];
         const countFeeds = (items: ParsedOutline[]): number =>
             items.reduce(
                 (count, outline) =>
@@ -40,20 +42,33 @@ export class OpmlService {
             feedIds: [],
         };
         const existingUrls = new Set(
-            this.feeds.listOpmlFeeds(userId).map((feed) => feed.feedUrl),
+            this.feeds
+                .listOpmlFeeds(userId)
+                .map(
+                    ({ feedUrl }) => xSubscription(feedUrl)?.feedUrl ?? feedUrl,
+                ),
         );
-
         const folders = this.folders.listOpmlFolders(userId);
-        const instances = nitterBaseUrls();
         const visit = (
             outlines: ParsedOutline[],
             parentId: number | null,
         ): void => {
             for (const outline of outlines) {
+                // Earlier exports can also use a URL for a feed or folder name.
+                for (const key of [
+                    "text",
+                    "title",
+                    "xmlUrl",
+                    "htmlUrl",
+                ] as const) {
+                    if (outline[key]) {
+                        outline[key] = publicXLinks(outline[key]);
+                    }
+                }
                 if (outline.xmlUrl) {
                     const title =
                         outline.title?.trim() ||
-                        outline.text.trim() ||
+                        outline.text?.trim() ||
                         outline.xmlUrl;
                     try {
                         const value = outline.xmlUrl;
@@ -67,8 +82,7 @@ export class OpmlService {
                             );
                         }
                         const feedUrl =
-                            xFeedUrl(parsed.toString(), instances) ??
-                            parsed.toString();
+                            xSubscription(parsed)?.feedUrl ?? parsed.href;
                         if (existingUrls.has(feedUrl)) {
                             result.duplicates += 1;
                         } else {
@@ -103,7 +117,7 @@ export class OpmlService {
                 }
 
                 const name =
-                    outline.text.trim() || outline.title?.trim() || "Imported";
+                    outline.text?.trim() || outline.title?.trim() || "Imported";
                 let folder = folders.find(
                     (candidate) =>
                         candidate.name === name &&
@@ -141,14 +155,19 @@ export class OpmlService {
         };
 
         for (const feed of feeds) {
+            const timeline = xSubscription(feed.feedUrl);
+            const profile = timeline?.profileUrl;
+            const siteUrl = profile ?? feed.siteUrl;
+            const title =
+                profile && feed.title === feed.feedUrl ? profile : feed.title;
             children(feed.folderId).push({
-                text: feed.title,
-                title: feed.title,
+                text: title,
+                title,
                 type: "rss",
-                xmlUrl: xFeedUrl(feed.feedUrl)
-                    ? nitterTimelineUrl(feed.feedUrl, nitterBaseUrls()[0])
-                    : feed.feedUrl,
-                ...(feed.siteUrl ? { htmlUrl: feed.siteUrl } : {}),
+                xmlUrl: timeline
+                    ? nitterTimelineUrl(timeline.feedUrl)
+                    : publicXLinks(feed.feedUrl),
+                ...(siteUrl ? { htmlUrl: siteUrl } : {}),
             });
         }
 

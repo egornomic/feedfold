@@ -703,6 +703,7 @@ export function createDemoData(
     const settings: AppSettings = {
         ordering: DEFAULT_ARTICLE_ORDERING,
         sortDirection: "newest",
+        groupRelatedArticles: true,
         pollIntervalMinutes: 30,
         duplicateArticleWindowDays: 7,
         singleKeyShortcuts: true,

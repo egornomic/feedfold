@@ -8,7 +8,8 @@ export class SettingsRepository {
     findSettings(userId: number): AppSettings | null {
         const row = this.sqlite
             .prepare(
-                `SELECT ordering, sort_direction AS sortDirection, poll_interval_minutes AS pollIntervalMinutes,
+                `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles,
+                poll_interval_minutes AS pollIntervalMinutes,
                 duplicate_article_window_days AS duplicateArticleWindowDays,
                 single_key_shortcuts AS singleKeyShortcuts,
                 mark_read_on_scroll AS markReadOnScroll,
@@ -26,6 +27,7 @@ export class SettingsRepository {
         return {
             ordering: row.ordering as AppSettings["ordering"],
             sortDirection: row.sortDirection as AppSettings["sortDirection"],
+            groupRelatedArticles: toBoolean(row.groupRelatedArticles),
             pollIntervalMinutes: Number(row.pollIntervalMinutes),
             duplicateArticleWindowDays: Number(
                 row.duplicateArticleWindowDays,
@@ -46,7 +48,8 @@ export class SettingsRepository {
         this.sqlite
             .prepare(
                 `UPDATE settings
-         SET ordering = ?, sort_direction = ?, poll_interval_minutes = ?, duplicate_article_window_days = ?,
+         SET ordering = ?, sort_direction = ?, group_related_articles = ?,
+             poll_interval_minutes = ?, duplicate_article_window_days = ?,
              single_key_shortcuts = ?, mark_read_on_scroll = ?, show_youtube_descriptions = ?,
              translation_language = ?, summary_prompt = ?, translation_prompt = ?,
              custom_prompts_json = ?
@@ -55,6 +58,7 @@ export class SettingsRepository {
             .run(
                 settings.ordering,
                 settings.sortDirection,
+                settings.groupRelatedArticles ? 1 : 0,
                 settings.pollIntervalMinutes,
                 settings.duplicateArticleWindowDays,
                 settings.singleKeyShortcuts ? 1 : 0,

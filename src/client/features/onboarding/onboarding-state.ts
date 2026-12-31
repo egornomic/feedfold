@@ -2,8 +2,6 @@ import {
     type AddFeedSourceType,
     parseFeedSourceType,
 } from "../../../shared/app-routes.js";
-import { telegramChannelName } from "../../../shared/telegram.js";
-import { xFeedUrl } from "../../../shared/x.js";
 import type { RuleInput } from "../../api/api-contract.js";
 
 const storageKey = (userId: string) => `feedfold:onboarding:${userId}`;
@@ -19,14 +17,6 @@ export function saveOnboardingSource(
     source: AddFeedSourceType,
 ): void {
     window.sessionStorage.setItem(storageKey(userId), source);
-}
-
-export function onboardingFeedKey(url: string): string {
-    const channel = telegramChannelName(url);
-    if (channel) {
-        return `https://t.me/${channel.toLowerCase()}`;
-    }
-    return xFeedUrl(url)?.toLowerCase() ?? url;
 }
 
 export function finishOnboarding(userId: string): void {

@@ -51,6 +51,10 @@ const feedFields = z
         folderId: nullableId.exactOptional(),
     })
     .strict();
+const xPosts = z.strictObject({
+    includeReplies: z.boolean(),
+    includeRetweets: z.boolean(),
+});
 const ordering = z.enum(ARTICLE_ORDERINGS);
 const sortDirection = z.enum(["newest", "oldest"]);
 const promptFields = {
@@ -147,6 +151,7 @@ const openList = articleList.extend({
 });
 const continuation = z.strictObject({
     cursor: z.string(),
+    through: z.literal("story").exactOptional(),
 });
 export const inputs = {
     url: z.object({ url: httpUrl }).strict(),
@@ -178,6 +183,7 @@ export const inputs = {
         z
             .object({
                 articleIds: z.array(resourceId).max(MARK_READ_BATCH_SIZE),
+                opened: z.literal(true).exactOptional(),
             })
             .strict(),
         olderArticles,
@@ -202,6 +208,7 @@ export const inputs = {
         feedFields.extend({
             sourceKind: z.literal("published"),
             paused: z.boolean().exactOptional(),
+            xPosts: xPosts.exactOptional(),
         }),
         feedFields.extend({
             sourceKind: z.literal("web"),
@@ -211,6 +218,7 @@ export const inputs = {
     updateFeed: feedFields.exactPartial().extend({
         paused: z.boolean().exactOptional(),
         sortDirection: sortDirection.nullable().exactOptional(),
+        xPosts: xPosts.exactOptional(),
     }),
     updateWebFeedSelection: z.object({ config: webFeedConfig }).strict(),
     createFolder: folderFields,
@@ -235,6 +243,7 @@ export const inputs = {
         .object({
             ordering: ordering.exactOptional(),
             sortDirection: sortDirection.exactOptional(),
+            groupRelatedArticles: z.boolean().exactOptional(),
             pollIntervalMinutes: z
                 .custom<FeedPollIntervalMinutes>(
                     (value) =>
@@ -302,6 +311,10 @@ export const inputs = {
 };
 
 export type FeedInput = z.input<typeof inputs.createFeed>;
+export type PublishedFeedInput = Omit<
+    Extract<FeedInput, { sourceKind: "published" }>,
+    "sourceKind"
+>;
 export type FeedUpdateInput = z.input<typeof inputs.updateFeed>;
 export type CustomPromptChange = z.input<typeof promptChange>;
 export type FolderInput = z.input<typeof inputs.createFolder>;

@@ -1,12 +1,7 @@
 import type { AiArticleSourceKind, Article } from "../../../../shared/types.js";
 
 export type ArticleContentView =
-    | "feed"
-    | "summary"
-    | "empty"
-    | "loading"
-    | "full"
-    | "failed";
+    "feed" | "summary" | "empty" | "loading" | "full" | "failed";
 export type FullContentToggleAction = "hide" | "show" | "load" | "wait";
 
 function feedContentView(article: Article): ArticleContentView {

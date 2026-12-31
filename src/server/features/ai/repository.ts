@@ -6,6 +6,7 @@ import type {
     AiProvider,
     AiUsage,
 } from "../../../shared/types.js";
+import { publicXLinks } from "../../x-links.js";
 import {
     type AiArticleRecord,
     articleSummaryColumns,
@@ -258,7 +259,7 @@ export class AiRepository {
                 input.sourceKind,
                 input.provider,
                 input.model,
-                input.text,
+                publicXLinks(input.text),
                 input.usage.inputTokens,
                 input.usage.outputTokens,
                 now(),
@@ -317,7 +318,7 @@ export class AiRepository {
                 input.promptVersion,
                 input.provider,
                 input.model,
-                input.html,
+                publicXLinks(input.html),
                 input.usage.inputTokens,
                 input.usage.outputTokens,
                 now(),

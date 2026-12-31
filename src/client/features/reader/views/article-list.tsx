@@ -1,6 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Circle, Star } from "lucide-react";
-import { useCallback, useState } from "react";
+import {
+    CheckCheck,
+    CheckCircle2,
+    ChevronDown,
+    ChevronUp,
+    Circle,
+    Layers,
+    Star,
+} from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import {
     type ContextProp,
     type ItemProps,
@@ -11,13 +19,17 @@ import type { Article, Feed } from "../../../../shared/types";
 import { articleQuery } from "../../../api/query";
 import { usePreloadOnIntent } from "../../../ui/loading";
 import { FeedFavicon } from "../../feeds/feed-favicon";
+import { xPostLabel } from "../../feeds/feed-format";
 import { shouldShowArticleDescription } from "../article/article-content";
 import {
     articleDate,
     articleLabel,
     mediaTypeLabel,
+    type StoryGroup,
     sharedListHeading,
+    storyLabel,
 } from "../article/article-format";
+import { StoryMarker } from "../article/article-group";
 import { articleImageUrl } from "../article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
 import { HiddenRules } from "../article/hidden-rules";
@@ -173,10 +185,86 @@ function FeedHeading({
     );
 }
 
+function StoryHeading({
+    story,
+    showSource,
+    onMarkRead,
+}: {
+    story: StoryGroup;
+    showSource: boolean;
+    onMarkRead: (articles: Article[]) => void;
+}) {
+    const read = story.articles.every((article) => article.isRead);
+    const action = read ? "All read" : "Mark group as read";
+    const Heading = showSource ? "h2" : "h3";
+    return (
+        <div className="story-heading story-bar">
+            <Heading>
+                <Layers aria-hidden="true" size={16} />
+                <span className="article-list-meta">
+                    {showSource && story.source && <bdi>{story.source}</bdi>}
+                    <span>{storyLabel(story)}</span>
+                </span>
+            </Heading>
+            <button
+                type="button"
+                aria-label={action}
+                title={action}
+                aria-describedby={`story-title-${story.lead.id}`}
+                aria-disabled={read}
+                onClick={read ? undefined : () => onMarkRead(story.articles)}
+            >
+                <CheckCheck aria-hidden="true" size={16} />
+                <span>{action}</span>
+            </button>
+        </div>
+    );
+}
+
+function RelatedHeadlines({
+    story,
+    expanded,
+    onToggle,
+}: {
+    story: StoryGroup;
+    expanded: boolean;
+    onToggle: () => void;
+}) {
+    const count = story.articles.length - 1;
+    const Icon = expanded ? ChevronUp : ChevronDown;
+    return (
+        <button
+            type="button"
+            className="related-headlines"
+            aria-expanded={expanded}
+            aria-describedby={`story-title-${story.lead.id}`}
+            aria-label={`${expanded ? "Hide" : "Show"} ${count} related ${story.kind}${count === 1 ? "" : "s"}`}
+            onClick={onToggle}
+        >
+            +{count} related
+            <Icon aria-hidden="true" size={14} />
+        </button>
+    );
+}
+
+const storyTime = {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+} as const;
+const storyDate = new Intl.DateTimeFormat(undefined, storyTime);
+const postDate = new Intl.DateTimeFormat(undefined, {
+    ...storyTime,
+    second: "2-digit",
+});
+
 export function ArticleList({
     enabled,
     loadMoreError,
-    articles,
+    articles: queue,
+    stories,
+    onMarkStoryRead,
     singleFeed,
     feeds,
     focusArticleId,
@@ -195,6 +283,8 @@ export function ArticleList({
     enabled: boolean;
     loadMoreError: boolean;
     articles: Article[];
+    stories: ReadonlyMap<number, StoryGroup>;
+    onMarkStoryRead: (articles: Article[]) => void;
     singleFeed: boolean;
     feeds: Feed[];
     focusArticleId: number | undefined;
@@ -233,6 +323,33 @@ export function ArticleList({
     );
 
     const grouped = onOpenFeed !== undefined;
+    const preview = grouped && !singleFeed;
+    const [expanded, setExpanded] = useState(() => new Set<number>());
+    function toggleStory(id: number) {
+        setExpanded((current) => {
+            const next = new Set(current);
+            if (!next.delete(id)) {
+                next.add(id);
+            }
+            return next;
+        });
+    }
+    // Keep every article in the reader queue. Only the overview folds rows.
+    const visibleId = useCallback(
+        (id: number) => {
+            const lead = stories.get(id)?.lead;
+            return preview && lead?.storyId && !expanded.has(lead.storyId)
+                ? lead.id
+                : id;
+        },
+        [preview, stories, expanded],
+    );
+    const articles = useMemo(
+        () =>
+            preview ? queue.filter(({ id }) => visibleId(id) === id) : queue,
+        [preview, queue, visibleId],
+    );
+    const focusId = focusArticleId && visibleId(focusArticleId);
     const heading = grouped && singleFeed ? sharedListHeading(articles) : "";
     const scrollerRef = useMarkReadOnScroll(
         articles,
@@ -245,14 +362,58 @@ export function ArticleList({
         }
     }
 
+    function renderActions(article: Article, label: string) {
+        const ReadIcon = article.isRead ? CheckCircle2 : Circle;
+        const state = article.isRead ? "unread" : "read";
+        return (
+            <span className="article-card-state-actions">
+                <button
+                    className="list-read-button"
+                    type="button"
+                    aria-label={`Mark ${label} as ${state}`}
+                    title={`Mark as ${state}`}
+                    onClick={() => onToggleRead(article)}
+                >
+                    <ReadIcon aria-hidden="true" size={15} />
+                </button>
+                <button
+                    className={`list-save-button${article.isSaved ? " is-saved" : ""}`}
+                    type="button"
+                    aria-label={
+                        article.isSaved
+                            ? `Remove ${label} from Saved`
+                            : `Save ${label}`
+                    }
+                    title={article.isSaved ? "Remove from Saved" : "Save"}
+                    aria-pressed={article.isSaved}
+                    onClick={() => onToggleSave(article)}
+                >
+                    <Star
+                        aria-hidden="true"
+                        size={15}
+                        fill={article.isSaved ? "currentColor" : "none"}
+                    />
+                </button>
+            </span>
+        );
+    }
+
     function renderArticle(index: number, article: Article) {
         const label = articleLabel(article).slice(heading.length);
+        const story = stories.get(article.id);
+        const startsStory = story?.lead === article;
+        const disclosure = preview && startsStory && article.storyId;
+        const related = story && !disclosure;
+        const sameSource = !grouped && story?.source;
         const previous = articles[index - 1];
         const startsFeed =
             previous?.feedId !== article.feedId ||
             (article.feedId === null &&
                 previous?.feedTitle !== article.feedTitle);
         const date = article.publishedAt ?? article.discoveredAt;
+        const postLabel = xPostLabel(article.xPostKind);
+        const dateFormat = story?.kind === "post" ? postDate : storyDate;
+        const actions = renderActions(article, label);
         return (
             <>
                 {onOpenFeed && startsFeed && (
@@ -262,20 +423,29 @@ export function ArticleList({
                         onOpenFeed={onOpenFeed}
                     />
                 )}
+                {startsStory && !preview && (
+                    <StoryHeading
+                        story={story}
+                        showSource={!grouped}
+                        onMarkRead={onMarkStoryRead}
+                    />
+                )}
                 <div
                     className={
                         "article-list-item" +
+                        `${related ? " is-related" : ""}` +
+                        `${sameSource ? " same-source" : ""}` +
+                        `${story?.articles.at(-1) === article ? " story-end" : ""}` +
                         `${article.isRead ? " is-read" : ""}`
                     }
                 >
+                    {related && <StoryMarker isRead={article.isRead} />}
                     <button
                         className="article-open-button"
                         title={
                             grouped && singleFeed ? article.title : undefined
                         }
-                        ref={
-                            article.id === focusArticleId ? focusRow : undefined
-                        }
+                        ref={article.id === focusId ? focusRow : undefined}
                         type="button"
                         aria-describedby={
                             article.hiddenByRuleIds
@@ -299,16 +469,22 @@ export function ArticleList({
                         <span className="sr-only">Open {label}</span>
                     </button>
                     <div className="article-card-content">
-                        {!grouped && (
+                        {!grouped && (!story || story.hasThumbnails) && (
                             <ArticleListThumbnail
                                 key={article.imageUrl}
                                 imageUrl={article.imageUrl}
                                 first={index === 0}
                             />
                         )}
-                        <span className="article-list-copy" dir="auto">
+                        <span className="article-list-copy">
                             <span
                                 className="article-list-title"
+                                dir="auto"
+                                id={
+                                    startsStory
+                                        ? `story-title-${article.id}`
+                                        : undefined
+                                }
                                 data-untitled={
                                     !article.title.trim() || undefined
                                 }
@@ -316,7 +492,7 @@ export function ArticleList({
                                 {label}
                             </span>
                             <span className="article-list-meta">
-                                {!grouped && (
+                                {!grouped && !story?.source && (
                                     <>
                                         <span className="article-feed-identity">
                                             <span
@@ -335,6 +511,15 @@ export function ArticleList({
                                         )}
                                     </>
                                 )}
+                                {postLabel && <span>{postLabel}</span>}
+                                {disclosure && (
+                                    <RelatedHeadlines
+                                        story={story}
+                                        expanded={expanded.has(disclosure)}
+                                        onToggle={() => toggleStory(disclosure)}
+                                    />
+                                )}
+                                {sameSource && actions}
                                 <time
                                     dateTime={date}
                                     title={
@@ -343,7 +528,11 @@ export function ArticleList({
                                             : undefined
                                     }
                                 >
-                                    <bdi>{articleDate(article)}</bdi>
+                                    <bdi>
+                                        {sameSource
+                                            ? dateFormat.format(new Date(date))
+                                            : articleDate(article)}
+                                    </bdi>
                                 </time>
                             </span>
                             {article.hiddenByRuleIds ? (
@@ -353,6 +542,7 @@ export function ArticleList({
                                 />
                             ) : null}
                             {!grouped &&
+                            !story &&
                             article.title &&
                             article.summary &&
                             shouldShowArticleDescription(
@@ -368,54 +558,13 @@ export function ArticleList({
                             ) : null}
                         </span>
                     </div>
-                    <div className="article-card-state-actions">
-                        <button
-                            className="list-read-button"
-                            type="button"
-                            aria-label={
-                                article.isRead
-                                    ? `Mark ${label} as unread`
-                                    : `Mark ${label} as read`
-                            }
-                            title={
-                                article.isRead
-                                    ? "Mark as unread"
-                                    : "Mark as read"
-                            }
-                            onClick={() => onToggleRead(article)}
-                        >
-                            {article.isRead ? (
-                                <CheckCircle2 aria-hidden="true" size={15} />
-                            ) : (
-                                <Circle aria-hidden="true" size={15} />
-                            )}
-                        </button>
-                        <button
-                            className={`list-save-button${article.isSaved ? " is-saved" : ""}`}
-                            type="button"
-                            aria-label={
-                                article.isSaved
-                                    ? `Remove ${label} from Saved`
-                                    : `Save ${label}`
-                            }
-                            title={
-                                article.isSaved ? "Remove from Saved" : "Save"
-                            }
-                            aria-pressed={article.isSaved}
-                            onClick={() => onToggleSave(article)}
-                        >
-                            <Star
-                                aria-hidden="true"
-                                size={15}
-                                fill={article.isSaved ? "currentColor" : "none"}
-                            />
-                        </button>
-                    </div>
+                    {!sameSource && actions}
                 </div>
             </>
         );
     }
 
+    const focusIndex = articles.findIndex((article) => article.id === focusId);
     return (
         <Virtuoso
             className="article-list"
@@ -424,11 +573,11 @@ export function ArticleList({
             defaultItemHeight={125}
             itemContent={renderArticle}
             initialTopMostItemIndex={
-                focusArticleId === undefined
+                focusIndex < 0
                     ? undefined
-                    : articles.findIndex(
-                          (article) => article.id === focusArticleId,
-                      )
+                    : articles[focusIndex]?.storyId
+                      ? { index: focusIndex, align: "center" }
+                      : focusIndex
             }
             computeItemKey={articleKey}
             components={components}

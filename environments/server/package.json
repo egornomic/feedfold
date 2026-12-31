@@ -4,37 +4,30 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": "24.18.0",
-    "npm": "12.1.0"
+    "node": "24.24.0",
+    "npm": "12.2.3"
   },
-  "packageManager": "npm@12.1.0",
+  "packageManager": "npm@12.2.3",
   "allowScripts": {
-    "better-sqlite3@13.0.3": false,
-    "esbuild@0.28.1": false
+    "better-sqlite3@13.2.0": false,
+    "esbuild@0.28.2": false
   },
   "dependencies": {
     "@fastify/send": "4.2.1",
     "@mozilla/readability": "0.6.0",
-    "@simplewebauthn/server": "13.3.2",
-    "better-sqlite3": "13.0.3",
-    "fastify": "5.12.8",
-    "feedsmith": "2.9.6",
+    "@simplewebauthn/server": "14.2.1",
+    "better-sqlite3": "13.2.0",
+    "fastify": "5.12.10",
+    "feedsmith": "3.1.0",
     "htmlparser2": "12.0.0",
-    "jsdom": "29.1.1",
+    "jsdom": "31.3.0",
     "parse-srcset": "1.0.2",
-    "playwright-core": "1.62.0",
-    "sanitize-html": "2.18.2",
-    "undici": "8.12.3",
+    "playwright-core": "1.66.1",
+    "sanitize-html": "2.19.0",
+    "undici": "8.14.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "esbuild": "0.28.1"
-  },
-  "overrides": {
-    "feedsmith": {
-      "fast-xml-parser": "5.12.1"
-    },
-    "undici@>=7.28.0 <7.30.1": "7.30.1",
-    "source-map-js@<1.2.2": "1.2.2"
+    "esbuild": "0.28.2"
   }
 }

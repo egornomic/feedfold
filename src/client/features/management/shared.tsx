@@ -9,6 +9,7 @@ import {
 } from "react";
 import { api, errorMessage } from "../../api/api";
 import { useInterfaceState } from "../../app/session-state";
+import { useDelayedPending } from "../../ui/loading";
 import { Menu as BaseMenu } from "../../ui/menu";
 import type { ReaderDataMutations } from "../reader/reader-data";
 
@@ -120,11 +121,20 @@ export function handleTabListKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
     tabs[nextIndex]?.click();
 }
 
-export function SavingLabel() {
+export function SavingLabel({ saving }: { saving: boolean }) {
+    const visible = useDelayedPending(saving, "settings");
     return (
         <span className="saving-label" role="status">
-            <LoaderCircle className="spin" aria-hidden="true" size={15} />
-            Saving
+            {visible && (
+                <>
+                    <LoaderCircle
+                        className="spin"
+                        aria-hidden="true"
+                        size={15}
+                    />
+                    Saving settings…
+                </>
+            )}
         </span>
     );
 }
@@ -151,7 +161,7 @@ export function SettingsSection({
         >
             <div className="settings-heading">
                 <h2 id={heading}>{title}</h2>
-                {saving && <SavingLabel />}
+                {saving !== undefined && <SavingLabel saving={saving} />}
                 {description && <p>{description}</p>}
             </div>
             <div className="settings-group">{children}</div>

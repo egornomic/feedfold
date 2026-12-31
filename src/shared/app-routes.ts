@@ -1,4 +1,5 @@
 import type { ArticleState } from "./types.js";
+import { xTimeline } from "./x.js";
 
 export const ACCOUNT_PATHS = ["/login", "/join", "/onboarding"];
 
@@ -33,11 +34,7 @@ interface ManagementRoute {
 }
 
 export type SettingsCategory =
-    | "appearance"
-    | "reading"
-    | "feeds"
-    | "ai"
-    | "account";
+    "appearance" | "reading" | "feeds" | "ai" | "account";
 
 interface SettingsRoute {
     kind: "settings";
@@ -45,11 +42,7 @@ interface SettingsRoute {
 }
 
 export type AppRoute =
-    | ReaderRoute
-    | ArticleRoute
-    | AddFeedRoute
-    | ManagementRoute
-    | SettingsRoute;
+    ReaderRoute | ArticleRoute | AddFeedRoute | ManagementRoute | SettingsRoute;
 
 export const DEFAULT_READER_ROUTE: ReaderRoute = {
     kind: "reader",
@@ -146,7 +139,10 @@ export function matchAppRoute(
         try {
             const sourceUrl = decodeURIComponent(segments.slice(2).join("/"));
             if (sourceUrl) {
-                return { kind: "add-feed", sourceUrl };
+                return {
+                    kind: "add-feed",
+                    sourceUrl: xTimeline(sourceUrl)?.profileUrl ?? sourceUrl,
+                };
             }
         } catch {
             return null;

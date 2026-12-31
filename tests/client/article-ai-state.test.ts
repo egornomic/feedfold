@@ -128,6 +128,7 @@ describe("article AI state", () => {
         client.setQueryData(readerKeys.bootstrap, initialBootstrap);
         clearQueries = () => client.clear();
 
+        // biome-ignore lint/correctness/noComponentHookFactories: Each test mounts this component once in its own document.
         function Harness() {
           const { data: dataResource, bootstrap: bootstrapResult } = resourceModule.useReaderData();
           const bootstrap = bootstrapResult.data ?? initialBootstrap;
@@ -135,6 +136,7 @@ describe("article AI state", () => {
           const queue = queueModule.useArticleQueue({
             route,
             enabled: true,
+            groupRelatedArticles: bootstrap.settings.groupRelatedArticles,
             mutationRevision: 0,
             onReadingModeChange: () => {},
             readingMode: "magazine",

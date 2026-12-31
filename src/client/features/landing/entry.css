@@ -164,10 +164,6 @@
     letter-spacing: -0.055em;
 }
 
-.entry-account h1:focus {
-    outline: none;
-}
-
 .entry-account em {
     color: var(--accent);
 }
@@ -354,11 +350,11 @@
     }
     :root:not([data-input-modality="keyboard"]) .entry[data-paused="false"] {
         :is(a, button):active:not(
-                :disabled,
-                [aria-disabled="true"],
-                .scene-cord,
-                .poster-back
-            ) {
+            :disabled,
+            [aria-disabled="true"],
+            .scene-cord,
+            .poster-back
+        ) {
             opacity: 1;
             transform: var(--press-transform, scale(0.97));
             --press-duration: 100ms;
@@ -372,8 +368,7 @@
             transform: scale(0.97);
             transition-duration: 100ms;
         }
-        .onboarding-count svg,
-        .onboarding-shorts .switch span {
+        .onboarding-count svg {
             transition: transform var(--duration-fast) var(--ease-in-out);
         }
     }
@@ -394,6 +389,10 @@
 
 .entry[data-paused="true"] .spin {
     animation: none;
+}
+
+.entry:where([data-paused="true"]) .switch span {
+    transition: background-color var(--duration-reduced) ease;
 }
 
 :root[data-input-modality="keyboard"] .entry *,

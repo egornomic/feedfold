@@ -300,6 +300,8 @@ export function ReaderWorkspace({
                                 enabled={!queue.loading && !readerOpen}
                                 loadMoreError={queue.loadMoreError}
                                 articles={queue.articles}
+                                stories={queue.stories}
+                                onMarkStoryRead={articleActions.markVisibleRead}
                                 focusArticleId={returnArticle?.id}
                                 onFocusArticle={clearKeyboardFocus}
                                 markReadOnScroll={
@@ -326,6 +328,7 @@ export function ReaderWorkspace({
                             <ReaderPane
                                 view={{
                                     article: queue.activeArticle,
+                                    story: queue.activeStory,
                                     contentLoaded: queue.contentLoaded,
                                     contentError: queue.contentError,
                                     fullContentVisible:
@@ -365,6 +368,16 @@ export function ReaderWorkspace({
                                     bootstrap.settings.showYouTubeDescriptions
                                 }
                                 onBack={articleActions.returnToQueue}
+                                singleKeyShortcuts={
+                                    bootstrap.settings.singleKeyShortcuts
+                                }
+                                onOpen={articleActions.openArticle}
+                                hasNext={
+                                    queue.activeArticleIndex + 1 <
+                                        queue.articles.length ||
+                                    !!queue.nextCursor
+                                }
+                                onAdvance={articleActions.moveArticle}
                                 onPrevious={() =>
                                     articleActions.moveArticle(-1)
                                 }

@@ -125,7 +125,7 @@ describe("hosted account authentication", () => {
     }
   });
 
-  it("keeps a new account empty when it signs in again", async () => {
+  it("opens the same empty reader on the first sign-in after registration", async () => {
     const { app } = await authApp();
     const payload = { username: "reader", password: "reader-password" };
     const registered = await app.inject({ method: "POST", url: "/api/auth/register", payload });
@@ -133,6 +133,7 @@ describe("hosted account authentication", () => {
     const bootstrap = await app.inject({ method: "GET", url: "/api/bootstrap", headers });
     expect(bootstrap.json().feeds).toEqual([]);
     const login = await app.inject({ method: "POST", url: "/api/auth/login", payload });
+    expect(login.json().user).toEqual(registered.json().user);
     const afterLogin = await app.inject({
       method: "GET",
       url: "/api/bootstrap",

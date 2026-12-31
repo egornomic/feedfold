@@ -31,6 +31,7 @@ describe("add feed source input", () => {
     expect(feedSourceUrl("telegram", "@Example_Channel")).toBe("https://t.me/Example_Channel");
     expect(feedSourceUrl("x", "banteg")).toBe("https://x.com/banteg");
     expect(feedSourceUrl("x", "@banteg")).toBe("https://x.com/banteg");
+    expect(feedSourceUrl("rss", "xcopy.uk/banteg/rss")).toBe("https://x.com/banteg");
   });
 
   it.each([
@@ -40,6 +41,9 @@ describe("add feed source input", () => {
     ["telegram", "t.me/s/example/?before=123", "example"],
     ["x", "https://x.com/banteg?s=21", "@banteg"],
     ["x", "x.com/banteg/", "banteg"],
+    ["x", "https://twitter.com/banteg/with_replies", "@banteg"],
+    ["x", "https://nitter.netbub.com/banteg/with_replies/rss", "@banteg"],
+    ["x", "x.com/banteg/with_replies/rss", "banteg"],
   ] as const)("resolves %s links like handles: %s", (source, link, handle) => {
     expect(feedSourceUrl(source, link)).toBe(feedSourceUrl(source, handle));
   });

@@ -897,6 +897,47 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
+  it("keeps the open story together when a new delivery replaces the grouped preview", async () => {
+    const folder = database.folders.createFolder(1, { name: "Reports" });
+    const titles = [
+      "Tesla and SpaceX end merger talks",
+      "Tesla, SpaceX call off merger talks",
+      "Weekly roundup",
+    ];
+    const sample = seedReaderBacklog(
+      database,
+      "Updates",
+      titles.map((title) => ({ title })),
+    );
+    database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
+    const page = await open("grouped");
+    try {
+      const connected = page.waitForResponse(/\/api\/refresh\/events/);
+      await page.goto(`${origin}folders/${folder.id}/unread`);
+      await connected;
+      await expect
+        .poll(() => page.locator(".article-list-title").allTextContents())
+        .toEqual([titles[0], titles[2]]);
+      await page.getByRole("button", { name: `Open ${titles[0]}` }).click();
+      const group = page.getByRole("navigation", { name: "In this group" });
+      await group.getByText("1 of 2 articles").waitFor();
+      await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(2);
+      await deliverArticle(sample, "Morning edition");
+      await page
+        .locator(".article-list-title")
+        .filter({ hasText: "Morning edition" })
+        .waitFor({ state: "attached" });
+      await page.keyboard.press("j");
+      await group.getByText("2 of 2 articles").waitFor();
+      await page.keyboard.press("Escape");
+      await expect
+        .poll(() => page.locator(".article-list-title").allTextContents())
+        .toEqual(["Morning edition", titles[2]]);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps every loaded article through repeated deliveries in a single grouped feed", async () => {
     const sample = seedReaderBacklog(database, "Daily editions", 105);
     const device = await otherDevice();
@@ -1033,9 +1074,10 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
-  it("does not reload its own reader after reading an article", async () => {
+  it("updates the other tab while keeping the current list in place after a read", async () => {
     const sample = seedReaderBacklog(database, "Read in this tab", 3);
     const page = await openFeed(context, sample.feed.id);
+    const other = await openFeed(context, sample.feed.id);
     const [first] = database.articles.listArticlePage(1, {
       feedId: sample.feed.id,
       state: "all",
@@ -1046,15 +1088,16 @@ describe("reader state across devices and tabs", () => {
       page.on("request", (request) => {
         if (/\/api\/(bootstrap|articles\?)/.test(request.url())) reloads.push(request.url());
       });
-      const saved = page.waitForResponse((response) =>
-        response.url().endsWith(`/api/articles/${first.id}/state`),
-      );
       await page.getByRole("button", { name: `Mark ${first.title} as read`, exact: true }).click();
-      await saved;
-      await page.waitForTimeout(500);
+      for (const tab of [page, other]) {
+        await tab
+          .getByRole("button", { name: `Mark ${first.title} as unread`, exact: true })
+          .waitFor();
+      }
+      expect(database.articles.getArticle(1, first.id)?.isRead).toBe(true);
       expect(reloads).toEqual([]);
     } finally {
-      await page.close();
+      await Promise.all([page.close(), other.close()]);
     }
   });
 

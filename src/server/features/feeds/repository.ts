@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type Sqlite from "better-sqlite3";
-import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
+import type {
+    FeedUpdateInput,
+    PublishedFeedInput,
+} from "../../../shared/api/inputs.js";
 import type {
     Feed,
     FeedErrorKind,
     FeedPollIntervalMinutes,
     WebFeedConfig,
 } from "../../../shared/types.js";
-import { xFeedUrl } from "../../../shared/x.js";
 import { accountActivityCutoff } from "../../account-activity.js";
-import { nitterBaseUrls } from "../../x-feed.js";
+import { publicXLinks, xSubscription } from "../../x-links.js";
 import { articleCounts, type FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import {
@@ -27,12 +29,21 @@ import {
     staggeredPollAt,
 } from "./schedule.js";
 
+function sourceUrl(value: string, kind: Feed["sourceKind"]) {
+    const url = new URL(value);
+    return kind === "published"
+        ? (xSubscription(url)?.feedUrl ?? url.href)
+        : url.href;
+}
+
 type FeedRow = Omit<
     Feed,
     "paused" | "refreshing" | "totalCount" | "unreadCount"
 > & {
     paused: number;
     refreshing: number;
+    xReplies: number;
+    xRetweets: number;
 };
 
 type RefreshRow = Pick<FeedRecord, "id" | "feedUrl" | "etag"> & {
@@ -93,6 +104,7 @@ export class FeedRepository {
                 feeds.created_at AS createdAt,
                 feed_sources.poll_interval_minutes AS pollIntervalMinutes,
                 feeds.paused, feed_sources.refresh_id IS NOT NULL AS refreshing,
+                feeds.x_replies AS xReplies, feeds.x_retweets AS xRetweets,
                 (SELECT MAX(COALESCE(articles.published_at, feed_articles.delivered_at))
                    FROM feed_articles JOIN articles INDEXED BY article_stats_idx ON articles.id = feed_articles.article_id
                    WHERE feed_articles.feed_id = feeds.id) AS lastPostAt,
@@ -107,12 +119,28 @@ export class FeedRepository {
          ORDER BY feeds.title COLLATE NOCASE`,
             )
             .all(...(feedId === undefined ? [userId] : [userId, feedId]));
-        return rows.map((row) => ({
-            ...row,
-            paused: toBoolean(row.paused),
-            refreshing: toBoolean(row.refreshing),
-            ...(counts.get(row.id) ?? { unreadCount: 0, totalCount: 0 }),
-        }));
+        return rows.map(({ xReplies, xRetweets, ...row }) => {
+            // Two old sources can refer to the same X account. Keep both
+            // histories even if only one can own the canonical source URL.
+            const timeline =
+                row.sourceKind === "published"
+                    ? xSubscription(row.feedUrl)
+                    : null;
+            return {
+                ...row,
+                feedUrl: timeline?.feedUrl ?? publicXLinks(row.feedUrl),
+                ...(timeline && {
+                    siteUrl: row.siteUrl ?? timeline.profileUrl,
+                    xPosts: {
+                        includeReplies: toBoolean(xReplies),
+                        includeRetweets: toBoolean(xRetweets),
+                    },
+                }),
+                paused: toBoolean(row.paused),
+                refreshing: toBoolean(row.refreshing),
+                ...(counts.get(row.id) ?? { unreadCount: 0, totalCount: 0 }),
+            };
+        });
     }
 
     getFeed(userId: number, id: number): Feed | null {
@@ -141,35 +169,30 @@ export class FeedRepository {
 
     createFeed(
         userId: number,
-        input: {
-            feedUrl: string;
-            title?: string;
-            siteUrl?: string | null;
-            folderId?: number | null;
-            paused?: boolean;
-        },
+        input: PublishedFeedInput,
     ): { id: number; sourceId: number } {
         this.folders.assertFolderExists(userId, input.folderId);
         const timestamp = now();
-        const feedUrl =
-            xFeedUrl(input.feedUrl, nitterBaseUrls()) ??
-            new URL(input.feedUrl).toString();
+        const feedUrl = sourceUrl(input.feedUrl, "published");
         const source = this.publishedSource(feedUrl, userId);
         const result = this.sqlite
             .prepare(
                 `INSERT INTO feeds (
-           user_id, source_id, folder_id, title, site_url, paused, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           user_id, source_id, folder_id, title, site_url, paused, created_at, updated_at,
+           x_replies, x_retweets
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
                 userId,
                 source.id,
                 input.folderId ?? null,
-                input.title?.trim() || source.title,
-                input.siteUrl ?? null,
+                publicXLinks(input.title?.trim() || source.title),
+                publicXLinks(input.siteUrl ?? null),
                 input.paused ? 1 : 0,
                 timestamp,
                 timestamp,
+                input.xPosts?.includeReplies ? 1 : 0,
+                input.xPosts?.includeRetweets ? 1 : 0,
             );
         return { id: Number(result.lastInsertRowid), sourceId: source.id };
     }
@@ -182,9 +205,7 @@ export class FeedRepository {
         const { id } = existing;
         this.folders.assertFolderExists(userId, input.folderId);
         const feedUrl = input.feedUrl
-            ? ((existing.sourceKind === "published"
-                  ? xFeedUrl(input.feedUrl, nitterBaseUrls())
-                  : null) ?? new URL(input.feedUrl).toString())
+            ? sourceUrl(input.feedUrl, existing.sourceKind)
             : existing.feedUrl;
         if (existing.sourceKind === "web" && feedUrl !== existing.feedUrl) {
             throw new Error(
@@ -204,17 +225,41 @@ export class FeedRepository {
                 : existing.title);
         const paused = input.paused ?? existing.paused;
         const sourceChanged = sourceId !== oldSourceId;
+        const xPosts =
+            input.xPosts ?? (sourceChanged ? undefined : existing.xPosts);
+        // Enabling a category must not deliver the old posts we already saw
+        // while it was off. Read and saved articles keep their existing links.
+        const enableReplies =
+            input.xPosts?.includeReplies && !existing.xPosts?.includeReplies;
+        const enableRetweets =
+            input.xPosts?.includeRetweets && !existing.xPosts?.includeRetweets;
+        if (
+            existing.xPosts &&
+            !sourceChanged &&
+            (enableReplies || enableRetweets)
+        ) {
+            this.sqlite
+                .prepare(`INSERT OR IGNORE INTO ignored_feed_articles (feed_id, external_id)
+                    SELECT ?, external_id FROM articles
+                    WHERE source_id = ? AND x_post_kind IN (?, ?)`)
+                .run(
+                    id,
+                    sourceId,
+                    enableReplies ? "reply" : null,
+                    enableRetweets ? "repost" : null,
+                );
+        }
         this.sqlite
             .prepare(
                 `UPDATE feeds
          SET source_id = ?, title = ?, folder_id = ?, paused = ?,
-             sort_direction = ?,
+             sort_direction = ?, x_replies = ?, x_retweets = ?,
              updated_at = ?
          WHERE id = ? AND user_id = ?`,
             )
             .run(
                 sourceId,
-                title,
+                publicXLinks(title),
                 input.folderId === undefined
                     ? existing.folderId
                     : input.folderId,
@@ -222,6 +267,8 @@ export class FeedRepository {
                 input.sortDirection === undefined
                     ? existing.sortDirection
                     : input.sortDirection,
+                xPosts?.includeReplies ? 1 : 0,
+                xPosts?.includeRetweets ? 1 : 0,
                 now(),
                 id,
                 userId,
@@ -229,7 +276,7 @@ export class FeedRepository {
         if (input.siteUrl !== undefined || sourceChanged) {
             this.sqlite
                 .prepare("UPDATE feeds SET site_url = ? WHERE id = ?")
-                .run(input.siteUrl ?? null, id);
+                .run(publicXLinks(input.siteUrl ?? null), id);
         }
         if (sourceChanged) {
             this.resetSubscription(id);
@@ -568,6 +615,32 @@ export class FeedRepository {
         );
     }
 
+    publishedSnapshot(feedUrl: string): ParsedFeed | null {
+        const source = this.sqlite
+            .prepare<
+                [string],
+                { id: number; title: string; siteUrl: string | null }
+            >(
+                `SELECT id, title, site_url AS siteUrl FROM feed_sources
+                 JOIN source_snapshots ON source_id = feed_sources.id
+                 WHERE source_kind = 'published' AND feed_url = ?`,
+            )
+            .get(feedUrl);
+        if (!source) {
+            return null;
+        }
+        const articles = this.sqlite
+            .prepare<[number], ParsedFeed["articles"][number]>(
+                `SELECT external_id AS externalId, title, url, author, published_at AS publishedAt,
+                    summary, image_url AS imageUrl, NULL AS feedContentHtml,
+                    x_post_kind AS xPostKind, x_thread_id AS xThreadId, x_repost_sort_at AS xRepostSortAt
+                 FROM source_entries JOIN articles ON articles.id = source_entries.article_id
+                 WHERE source_entries.source_id = ? ORDER BY source_entries.position`,
+            )
+            .all(source.id);
+        return { title: source.title, siteUrl: source.siteUrl, articles };
+    }
+
     updateFromParsedFeed(sourceId: number, parsed: ParsedFeed): void {
         const timestamp = now();
         if (parsed.siteUrl) {
@@ -652,11 +725,13 @@ export class FeedRepository {
             .prepare(
                 `UPDATE feed_sources
          SET refresh_id = NULL, refresh_worker = NULL, last_success_at = ?,
+             last_attempt_at = COALESCE(last_attempt_at, ?),
              last_http_status = ?, last_error_kind = NULL, last_error = NULL,
              poll_interval_minutes = ?, next_poll_at = ?,
              last_match_count = COALESCE(?, last_match_count) WHERE id = ?`,
             )
             .run(
+                completedAt,
                 completedAt,
                 input.httpStatus,
                 pollIntervalMinutes,
