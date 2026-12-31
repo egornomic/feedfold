@@ -1,4 +1,4 @@
-import type { PanInfo } from "motion/react";
+import { animate, type PanInfo, useMotionValue } from "motion/react";
 import {
     type MouseEvent,
     type PointerEvent as ReactPointerEvent,
@@ -6,13 +6,16 @@ import {
     type TouchEvent,
     useLayoutEffect,
     useRef,
+    useState,
 } from "react";
+import { surfaceTransition, swipeSpring } from "../../../ui/motion";
 import {
     type ArticleSwipeIntent,
+    articlePullOffset,
     articleSwipeDirection,
-    articleSwipeDownAction,
     articleSwipeIntent,
     articleSwipeOffset,
+    MINIMUM_SWIPE_DISTANCE,
 } from "./article-swipe";
 import type { useArticleTransition } from "./article-transition";
 
@@ -38,6 +41,7 @@ export function useArticleGestures(
         activeView,
         stage,
         pending,
+        reduced,
         startDrag,
         release,
     }: ReturnType<typeof useArticleTransition>,
@@ -47,13 +51,19 @@ export function useArticleGestures(
 ) {
     const drag = useRef<Drag | null>(null);
     const pull = useRef<Touch | null>(null);
+    const pullY = useMotionValue(0);
+    const [pullState, setPullState] = useState<"idle" | "pulling" | "ready">(
+        "idle",
+    );
     const suppressClick = useRef(false);
     const id = activeView.article.id;
     // biome-ignore lint/correctness/useExhaustiveDependencies: a keyboard turn cancels any touch on the previous article.
     useLayoutEffect(() => {
         drag.current = null;
         pull.current = null;
-    }, [id]);
+        pullY.jump(0);
+        setPullState("idle");
+    }, [id, pullY]);
 
     function onPointerDown(event: ReactPointerEvent<HTMLElement>) {
         if (event.pointerType !== "touch" || !event.isPrimary || pending) {
@@ -150,48 +160,86 @@ export function useArticleGestures(
         release(direction, velocity.x);
     }
 
-    function onTouchStart(event: TouchEvent<HTMLElement>) {
+    function resetPull() {
         pull.current = null;
+        if (pullY.get() && !pullY.isAnimating()) {
+            // Limit the return speed so a fast reversal stops at the top.
+            const maxSpeed = pullY.get() * Math.sqrt(swipeSpring.stiffness);
+            animate(pullY, 0, {
+                ...(reduced ? surfaceTransition(true) : swipeSpring),
+                velocity: Math.max(
+                    -maxSpeed,
+                    Math.min(maxSpeed, pullY.getVelocity()),
+                ),
+                onComplete: () => setPullState("idle"),
+            });
+        }
+    }
+
+    function onTouchStart(event: TouchEvent<HTMLElement>) {
+        resetPull();
+        setPullState("idle");
         if (
             !pullFullText ||
             pending ||
             event.touches.length !== 1 ||
-            (event.target instanceof Element &&
-                event.target.closest(INTERACTIVE))
+            !window.getSelection()?.isCollapsed ||
+            !(event.target instanceof Element) ||
+            event.target.closest(INTERACTIVE)
         ) {
             return;
         }
-        const surface = stage.current?.querySelector(
-            ".article-swipe-layer.is-active",
-        );
+        const surface = event.target.closest(".article-swipe-layer.is-active");
         if (surface && surface.scrollTop <= 1) {
             pull.current = event.touches.item(0);
         }
     }
 
-    function onTouchEnd(event: TouchEvent<HTMLElement>) {
+    function pullOffset(event: TouchEvent<HTMLElement>) {
         const start = pull.current;
-        pull.current = null;
-        if (!start || !pullFullText) {
+        const touch = event.changedTouches.item(0);
+        if (!start || !touch || touch.identifier !== start.identifier) {
+            return 0;
+        }
+        return articlePullOffset(
+            touch.clientX - start.clientX,
+            touch.clientY - start.clientY,
+        );
+    }
+
+    function onTouchMove(event: TouchEvent<HTMLElement>) {
+        if (!pull.current) {
             return;
         }
-        const touch = Array.from(event.changedTouches).find(
-            (candidate) => candidate.identifier === start.identifier,
-        );
-        if (
-            touch &&
-            articleSwipeDownAction({
-                startX: start.clientX,
-                startY: start.clientY,
-                endX: touch.clientX,
-                endY: touch.clientY,
-            })
-        ) {
-            pullFullText();
+        const offset = pullOffset(event);
+        // A second pull catches the returning page where the two meet.
+        if (pullY.isAnimating() && offset < pullY.get()) {
+            return;
+        }
+        pullY.stop();
+        pullY.set(offset);
+        const next =
+            offset >= MINIMUM_SWIPE_DISTANCE
+                ? "ready"
+                : offset > 0
+                  ? "pulling"
+                  : "idle";
+        if (next !== pullState) {
+            setPullState(next);
+        }
+    }
+
+    function onTouchEnd(event: TouchEvent<HTMLElement>) {
+        const ready = pullOffset(event) >= MINIMUM_SWIPE_DISTANCE;
+        resetPull();
+        if (ready) {
+            pullFullText?.();
         }
     }
 
     return {
+        pullY,
+        pullState,
         onPointerDown,
         onPan,
         onPanEnd,
@@ -202,10 +250,9 @@ export function useArticleGestures(
             }
         },
         onTouchStart,
+        onTouchMove,
         onTouchEnd,
-        onTouchCancel: () => {
-            pull.current = null;
-        },
+        onTouchCancel: resetPull,
         onClickCapture(event: MouseEvent<HTMLElement>) {
             if (
                 suppressClick.current &&

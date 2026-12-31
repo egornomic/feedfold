@@ -199,6 +199,7 @@ export function useArticleTransition(
 
     return {
         stage,
+        reduced,
         slides,
         activeView: changing ? current.current : view,
         pending: !!pending,

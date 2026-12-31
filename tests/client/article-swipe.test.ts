@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  articlePullOffset,
   articleSwipeDirection,
-  articleSwipeDownAction,
   articleSwipeIntent,
   articleSwipeOffset,
 } from "../../src/client/features/reader/interaction/article-swipe.js";
@@ -129,15 +129,18 @@ describe("article swipe intent", () => {
   });
 });
 
-describe("article swipe-down action", () => {
-  it("accepts a deliberate downward swipe", () => {
-    expect(articleSwipeDownAction({ startX: 190, startY: 120, endX: 198, endY: 196 })).toBe(true);
+describe("pulling for the full article", () => {
+  it("tracks the pull up to the release point and resists further travel", () => {
+    expect(articlePullOffset(0, 60)).toBe(60);
+    expect(articlePullOffset(0, 64)).toBe(64);
+    expect(articlePullOffset(8, 76)).toBeGreaterThan(64);
+    expect(articlePullOffset(8, 76)).toBeLessThan(76);
   });
 
-  it("rejects short, upward, and horizontally dominant gestures", () => {
-    expect(articleSwipeDownAction({ startX: 190, startY: 120, endX: 190, endY: 180 })).toBe(false);
-    expect(articleSwipeDownAction({ startX: 190, startY: 196, endX: 190, endY: 120 })).toBe(false);
-    expect(articleSwipeDownAction({ startX: 190, startY: 120, endX: 280, endY: 196 })).toBe(false);
+  it("ignores small movements, upward scrolling and diagonal swipes", () => {
+    expect(articlePullOffset(0, 4)).toBe(0);
+    expect(articlePullOffset(0, -76)).toBe(0);
+    expect(articlePullOffset(90, 76)).toBe(0);
   });
 });
 

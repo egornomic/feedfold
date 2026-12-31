@@ -1,11 +1,12 @@
-import { List } from "lucide-react";
-import { motion } from "motion/react";
+import { ArrowDown, List } from "lucide-react";
+import { motion, useTransform } from "motion/react";
 import { type ComponentProps, useLayoutEffect } from "react";
 import type { Article } from "../../../../shared/types";
 import { useDelayedPending } from "../../../ui/loading";
 import { ArticleActions } from "../article/article-action-bar";
 import { ArticleDocument, type ArticleView } from "../article/article-document";
 import { useArticleGestures } from "../interaction/article-gestures";
+import { MINIMUM_SWIPE_DISTANCE } from "../interaction/article-swipe";
 import {
     type ArticleNavigation,
     useArticleTransition,
@@ -54,18 +55,25 @@ export function ReaderPane(props: ReaderProps) {
         props,
         waiting && !loading && !article.media,
     );
-    const { activeView: active, stage, slides } = transition;
+    const { activeView: active, stage, slides, reduced } = transition;
     const pull =
         !active.fullContentVisible &&
         active.article.url &&
         !active.article.media
             ? () => onToggleFullContent(active.article)
             : undefined;
-    const gestures = useArticleGestures(
+    const { pullY, pullState, ...gestures } = useArticleGestures(
         transition,
         props.canPrevious,
         props.canNext,
         pull,
+    );
+    const pullReady = pullState === "ready";
+    const hintY = useTransform(pullY, (distance) => distance / 2);
+    const hintOpacity = useTransform(
+        pullY,
+        [0, MINIMUM_SWIPE_DISTANCE / 2],
+        [0, 1],
     );
     useLayoutEffect(() => {
         if (focusHeading === undefined || active.article.id !== focusHeading) {
@@ -132,6 +140,20 @@ export function ReaderPane(props: ReaderProps) {
             </div>
 
             <div className="article-swipe-stage" ref={stage}>
+                <motion.div
+                    className="article-pull"
+                    aria-hidden="true"
+                    data-ready={pullReady}
+                    style={{
+                        y: reduced ? 0 : hintY,
+                        opacity: hintOpacity,
+                    }}
+                >
+                    <ArrowDown size={16} />
+                    {pullReady
+                        ? "Release for full article"
+                        : "Pull for full article"}
+                </motion.div>
                 {pages.map(({ article, slide }) => {
                     const selected = article.id === active.article.id;
                     const page = selected ? active : slide?.view;
@@ -149,10 +171,16 @@ export function ReaderPane(props: ReaderProps) {
                                 slide
                                     ? {
                                           x: slide.x,
+                                          y: selected && !reduced ? pullY : 0,
                                           opacity: slide.opacity,
                                           zIndex: selected ? 1 : 0,
                                       }
                                     : {}
+                            }
+                            data-pull={
+                                selected && (pull || pullState !== "idle")
+                                    ? pullState
+                                    : undefined
                             }
                             aria-hidden={!selected || undefined}
                             inert={!selected}

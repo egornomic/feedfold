@@ -375,6 +375,45 @@ img.article-card-image[data-status="loaded"] {
     flex: 1;
 }
 
+.article-pull {
+    position: absolute;
+    inset: 0 0 auto;
+    translate: 0 -50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-8);
+    color: var(--muted);
+    font-size: var(--type-supporting);
+    font-weight: var(--weight-medium);
+    pointer-events: none;
+    user-select: none;
+}
+
+.article-pull[data-ready="true"] {
+    color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .article-pull svg {
+        transition: transform var(--duration-fast) var(--ease-out);
+    }
+
+    .article-pull[data-ready="true"] svg {
+        transform: rotate(180deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .article-pull {
+        z-index: 2;
+        translate: none;
+        top: var(--space-2);
+        font-size: var(--type-meta);
+        line-height: var(--space-16);
+    }
+}
+
 .article-swipe-layer {
     background: var(--bg);
     width: 100%;
@@ -384,6 +423,15 @@ img.article-card-image[data-status="loaded"] {
     overflow-y: auto;
     overscroll-behavior: contain;
     touch-action: pan-y pinch-zoom;
+}
+
+.article-swipe-layer[data-pull] {
+    overscroll-behavior-y: none;
+}
+
+/* Reversing a pull must not also scroll the text underneath it. */
+.article-swipe-layer[data-pull]:not([data-pull="idle"]) {
+    overflow-y: hidden;
 }
 
 .article-swipe-layer.is-active {

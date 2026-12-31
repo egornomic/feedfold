@@ -106,6 +106,47 @@ async function nativeVideoControlBox(session: CDPSession, pseudo: string) {
 }
 
 describe("reader motion with touch input and the live API", () => {
+  it("previews a pull at the top and loads full text only on a deliberate release", async () => {
+    const articleId = 4;
+    const { page, touchContext, touch } = await openTouchReader(articleId - 1);
+    try {
+      const layer = page.locator(".article-swipe-layer.is-active");
+      const top = () => layer.evaluate((element) => element.getBoundingClientRect().top);
+      const resting = await top();
+      const endpoint = `/api/articles/${articleId}/extract`;
+      let requests = 0;
+      page.on("request", (request) => {
+        if (request.url().endsWith(endpoint)) requests++;
+      });
+      await touch("touchStart", 180, 350);
+      await touch("touchMove", 180, 430);
+      await expect.poll(top).toBeGreaterThan(resting + 64);
+      await touch("touchMove", 180, 380);
+      await expect.poll(top).toBeLessThan(resting + 64);
+      await touch("touchEnd");
+      await expect.poll(top).toBe(resting);
+      expect(await layer.evaluate((element) => element.scrollTop)).toBe(0);
+      expect(requests).toBe(0);
+
+      // The server has the full article, but the open reader still has only the feed text.
+      database.connection
+        .prepare(
+          "UPDATE articles SET content_html = ?, extraction_status = 'complete' WHERE id = ?",
+        )
+        .run("<p>Full article from the source.</p>", articleId);
+      await touch("touchStart", 180, 350);
+      await touch("touchMove", 180, 430);
+      await expect.poll(top).toBeGreaterThan(resting + 64);
+      expect(requests).toBe(0);
+      await touch("touchEnd");
+      await layer.getByText("Full article from the source.").waitFor();
+      await expect.poll(top).toBe(resting);
+      expect(requests).toBe(1);
+    } finally {
+      await touchContext.close();
+    }
+  });
+
   it("scrolls wide equations without navigating away from the article", async () => {
     const articleId = 5;
     const originalHtml = database.articles.getArticle(1, articleId)?.feedContentHtml;
