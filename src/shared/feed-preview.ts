@@ -1,9 +1,9 @@
 import type {
+    Feed,
     FeedEntryDate,
     FeedPreview,
     FeedPreviewEntries,
 } from "./types.js";
-import type { XPostOptions } from "./x.js";
 
 export const FEED_PREVIEW_ARTICLE_LIMIT = 3;
 export const INITIAL_ARTICLE_LIMIT = 10;
@@ -16,18 +16,21 @@ export function byNewestEntry(a: FeedEntryDate, b: FeedEntryDate): number {
 
 export function selectedPreview(
     preview: FeedPreview,
-    options: XPostOptions,
+    { xPosts, includeShorts }: Pick<Feed, "xPosts" | "includeShorts">,
 ): FeedPreviewEntries {
-    const { xExtras } = preview;
-    if (!xExtras) {
-        return preview;
-    }
+    const { xExtras, shorts } = preview;
     const sections: FeedPreviewEntries[] = [preview];
-    if (options.includeReplies) {
+    if (shorts && includeShorts) {
+        sections.push(shorts);
+    }
+    if (xExtras && xPosts?.includeReplies) {
         sections.push(xExtras.replies);
     }
-    if (options.includeRetweets) {
+    if (xExtras && xPosts?.includeRetweets) {
         sections.push(xExtras.retweets);
+    }
+    if (sections.length === 1) {
+        return preview;
     }
     return {
         totalArticles: sections.reduce(

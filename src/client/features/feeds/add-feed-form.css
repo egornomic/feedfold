@@ -290,9 +290,13 @@
 
 .feed-preview-header {
     display: grid;
-    grid-template-columns: 42px minmax(0, 1fr);
+    grid-template-columns: 42px minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-12);
+}
+
+.feed-preview-header .feed-choices {
+    margin: 0;
 }
 
 .feed-preview-title-copy {
@@ -441,6 +445,14 @@
         gap: var(--space-8);
     }
 
+    .feed-preview-header {
+        grid-template-columns: 42px minmax(0, 1fr);
+    }
+
+    .feed-preview-header .feed-choices {
+        grid-column: 1 / -1;
+    }
+
     .add-feed-fallback {
         padding: var(--space-12);
     }
@@ -465,8 +477,8 @@
     }
 
     .feed-confirmation-actions > button {
-        width: 100%;
-        min-width: 0;
+        flex: 1 0 auto;
+        padding-inline: var(--space-8);
     }
 
     .feed-confirmation-actions .primary-button {
@@ -474,9 +486,7 @@
     }
 
     .feed-confirmation-actions {
-        display: grid;
-        width: 100%;
-        grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.35fr);
+        flex-wrap: wrap;
     }
 }
 

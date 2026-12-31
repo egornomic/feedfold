@@ -2,6 +2,28 @@ import { expect, it } from "vitest";
 import type { YouTubeStatus } from "../../src/shared/youtube.js";
 import { context, origin } from "./reader-browser-fixture.js";
 
+it("keeps the channel address when a reader cancels account setup", {
+  meta: { youtube: true },
+}, async () => {
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(`${origin}feeds/add?type=youtube`);
+    const address = page.getByRole("textbox", { name: "YouTube channel handle or URL" });
+    await address.fill("@kurzgesagt");
+    const connect = page.getByRole("button", { name: "Connect YouTube" });
+    await connect.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Hide Shorts from your feed?" });
+    await dialog.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await connect.and(page.locator(":focus")).waitFor();
+    expect(await address.inputValue()).toBe("@kurzgesagt");
+  } finally {
+    await page.close();
+  }
+});
+
 it("keeps the disconnect choice open after a failure and reports the finished disconnect", async () => {
   let status: YouTubeStatus = {
     available: true,

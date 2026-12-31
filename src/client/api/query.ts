@@ -445,3 +445,12 @@ export const youtubeQuery = (userId: string) =>
                 signal,
             }),
     });
+
+export async function connectYouTube(userId: string, filterShorts: boolean) {
+    const { url } = await httpRequest<{ url: string }>("/api/youtube/connect", {
+        method: "POST",
+        headers: { "X-Feedfold-Account": userId },
+        body: JSON.stringify({ filterShorts }),
+    });
+    window.location.assign(url);
+}

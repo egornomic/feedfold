@@ -200,8 +200,8 @@ export class RuleRepository {
                 .prepare(
                     `INSERT INTO rules (
            user_id, name, feed_id, folder_id, conditions_json, condition_operator, action, enabled,
-           created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           shorts_default, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 )
                 .run(
                     userId,
@@ -212,6 +212,7 @@ export class RuleRepository {
                     input.conditionOperator,
                     input.action,
                     (input.enabled ?? true) ? 1 : 0,
+                    input.shortsDefault ? 1 : 0,
                     timestamp,
                     timestamp,
                 );
@@ -234,13 +235,17 @@ export class RuleRepository {
                 return null;
             }
             const next = { ...existing, ...input };
+            const customized = ruleBehaviorChanged(existing, {
+                ...input,
+                enabled: existing.enabled,
+            });
             this.assertRuleScope(userId, next.feedId, next.folderId);
             assertRuleAction(next, InvalidRequestError);
             this.sqlite
                 .prepare(
                     `UPDATE rules
          SET name = ?, feed_id = ?, folder_id = ?, conditions_json = ?, condition_operator = ?,
-             action = ?, enabled = ?, updated_at = ?
+             action = ?, enabled = ?, shorts_default = shorts_default AND ?, updated_at = ?
          WHERE id = ? AND user_id = ?`,
                 )
                 .run(
@@ -251,11 +256,12 @@ export class RuleRepository {
                     next.conditionOperator,
                     next.action,
                     next.enabled ? 1 : 0,
+                    customized ? 0 : 1,
                     now(),
                     id,
                     userId,
                 );
-            if (ruleBehaviorChanged(existing, input)) {
+            if (customized || next.enabled !== existing.enabled) {
                 this.reapplyRule(id);
             }
             return this.getRule(userId, id);

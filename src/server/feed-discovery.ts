@@ -6,6 +6,7 @@ import type {
     FeedPreview,
     FeedPreviewEntries,
 } from "../shared/types.js";
+import { isYouTubeChannelFeed } from "../shared/youtube.js";
 import { ApplicationApiError } from "./errors.js";
 import type { ParsedArticle, ParsedFeed } from "./features/shared.js";
 import { fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
@@ -65,6 +66,7 @@ function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
         const opening = thread?.at(-1) ?? latest;
         samples.push({
             ...publicArticleFields(opening),
+            ...(opening.media?.type === "short" && { isShort: true }),
             publishedAt: latest.publishedAt ?? opening.publishedAt,
             ...(opening.xPostKind && { xPostKind: opening.xPostKind }),
             ...(opening.xRepostSortAt && {
@@ -83,6 +85,18 @@ function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
     const title = publicXLinks(parsed.title);
     const siteUrl = publicXLinks(parsed.siteUrl);
     const { articles } = parsed;
+    if (isYouTubeChannelFeed(feedUrl)) {
+        const { video, short } = Object.groupBy(articles, ({ media }) =>
+            media?.type === "short" ? "short" : "video",
+        );
+        return {
+            feedUrl,
+            title,
+            siteUrl,
+            ...previewEntries(video ?? []),
+            shorts: previewEntries(short ?? []),
+        };
+    }
     const xUrl = xSubscription(feedUrl)?.feedUrl;
     if (!xUrl) {
         return { feedUrl, title, siteUrl, ...previewEntries(articles) };
@@ -207,18 +221,18 @@ export async function discoverFeed(
     timeoutMs = 15_000,
     fetcher: typeof fetchFeed = fetchFeed,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
-    xPreview?: (
+    loadPreview: (
         feedUrl: string,
         load: () => Promise<ParsedFeed>,
-    ) => Promise<ParsedFeed>,
+    ) => Promise<ParsedFeed> = (_, load) => load(),
 ): Promise<FeedDiscoveryResult> {
     const input = new URL(inputUrl);
     const xUrl = xSubscription(input)?.feedUrl;
     if (xUrl) {
         try {
-            const load = () =>
-                fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound);
-            const parsed = await (xPreview ? xPreview(xUrl, load) : load());
+            const parsed = await loadPreview(xUrl, () =>
+                fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound),
+            );
             return {
                 kind: "published",
                 preview: preview(parsed, xUrl),
@@ -230,21 +244,37 @@ export async function discoverFeed(
             throw error;
         }
     }
-    const telegram = telegramChannelUrls(input.href);
     const signal = AbortSignal.timeout(timeoutMs);
-    const page = await fetchSource(
-        telegram?.previewUrl ?? input.href,
-        signal,
-        true,
-        fetcher,
-        runOutbound,
-    );
-    if (!page) {
-        throw new FeedDiscoveryError(
-            "Could not load this address. Check it, then try again.",
-            "network",
-        );
+    async function loadSource(url: string) {
+        const page = await fetchSource(url, signal, true, fetcher, runOutbound);
+        if (!page) {
+            throw new FeedDiscoveryError(
+                "Could not load this address. Check it, then try again.",
+                "network",
+            );
+        }
+        return page;
     }
+
+    async function channel(url: string): Promise<FeedDiscoveryResult> {
+        const parsed = await loadPreview(url, async () => {
+            const page = await loadSource(url);
+            try {
+                return parseAndNormalizeFeed(page.source, url);
+            } catch {
+                throw new FeedDiscoveryError(
+                    "Could not read the YouTube channel feed.",
+                    "parse",
+                );
+            }
+        });
+        return { kind: "published", preview: preview(parsed, url) };
+    }
+    if (isYouTubeChannelFeed(input.href)) {
+        return channel(input.href);
+    }
+    const telegram = telegramChannelUrls(input.href);
+    const page = await loadSource(telegram?.previewUrl ?? input.href);
     if (telegram) {
         try {
             return {
@@ -317,6 +347,16 @@ export async function discoverFeed(
     }
 
     for (const candidate of candidates) {
+        if (isYouTubeChannelFeed(candidate)) {
+            try {
+                return await channel(candidate);
+            } catch (error) {
+                if (error instanceof FeedDiscoveryError) {
+                    continue;
+                }
+                throw error;
+            }
+        }
         const result = await fetchSource(
             candidate,
             signal,

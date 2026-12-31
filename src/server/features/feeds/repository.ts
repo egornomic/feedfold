@@ -10,6 +10,7 @@ import type {
     FeedPollIntervalMinutes,
     WebFeedConfig,
 } from "../../../shared/types.js";
+import { isYouTubeChannelFeed } from "../../../shared/youtube.js";
 import { accountActivityCutoff } from "../../account-activity.js";
 import { publicXLinks, xSubscription } from "../../x-links.js";
 import { articleCounts, type FeedCounts } from "../articles/counts.js";
@@ -17,7 +18,9 @@ import type { FolderRepository } from "../folders/repository.js";
 import {
     type FeedRecord,
     now,
+    type ParsedArticle,
     type ParsedFeed,
+    parseArticleMedia,
     type RefreshCandidate,
     toBoolean,
     WEB_FEED_POLL_INTERVAL_MINUTES,
@@ -36,6 +39,23 @@ function sourceUrl(value: string, kind: Feed["sourceKind"]) {
         : url.href;
 }
 
+export type NewSubscription = PublishedFeedInput & {
+    importedFrom?: "opml" | "youtube";
+};
+
+function youtubeShorts(
+    feedUrl: string,
+    input: Pick<NewSubscription, "includeShorts" | "importedFrom">,
+) {
+    if (input.importedFrom === "opml" || !isYouTubeChannelFeed(feedUrl)) {
+        return null;
+    }
+    if (input.importedFrom === "youtube") {
+        return "sync";
+    }
+    return input.includeShorts ? "include" : "exclude";
+}
+
 type FeedRow = Omit<
     Feed,
     "paused" | "refreshing" | "totalCount" | "unreadCount"
@@ -44,6 +64,7 @@ type FeedRow = Omit<
     refreshing: number;
     xReplies: number;
     xRetweets: number;
+    shorts: "include" | "exclude" | "sync" | null;
 };
 
 type RefreshRow = Pick<FeedRecord, "id" | "feedUrl" | "etag"> & {
@@ -104,7 +125,7 @@ export class FeedRepository {
                 feeds.created_at AS createdAt,
                 feed_sources.poll_interval_minutes AS pollIntervalMinutes,
                 feeds.paused, feed_sources.refresh_id IS NOT NULL AS refreshing,
-                feeds.x_replies AS xReplies, feeds.x_retweets AS xRetweets,
+                feeds.x_replies AS xReplies, feeds.x_retweets AS xRetweets, feeds.youtube_shorts AS shorts,
                 (SELECT MAX(COALESCE(articles.published_at, feed_articles.delivered_at))
                    FROM feed_articles JOIN articles INDEXED BY article_stats_idx ON articles.id = feed_articles.article_id
                    WHERE feed_articles.feed_id = feeds.id) AS lastPostAt,
@@ -119,7 +140,7 @@ export class FeedRepository {
          ORDER BY feeds.title COLLATE NOCASE`,
             )
             .all(...(feedId === undefined ? [userId] : [userId, feedId]));
-        return rows.map(({ xReplies, xRetweets, ...row }) => {
+        return rows.map(({ xReplies, xRetweets, shorts, ...row }) => {
             // Two old sources can refer to the same X account. Keep both
             // histories even if only one can own the canonical source URL.
             const timeline =
@@ -129,6 +150,9 @@ export class FeedRepository {
             return {
                 ...row,
                 feedUrl: timeline?.feedUrl ?? publicXLinks(row.feedUrl),
+                ...((shorts === "include" || shorts === "exclude") && {
+                    includeShorts: shorts === "include",
+                }),
                 ...(timeline && {
                     siteUrl: row.siteUrl ?? timeline.profileUrl,
                     xPosts: {
@@ -169,7 +193,7 @@ export class FeedRepository {
 
     createFeed(
         userId: number,
-        input: PublishedFeedInput,
+        input: NewSubscription,
     ): { id: number; sourceId: number } {
         this.folders.assertFolderExists(userId, input.folderId);
         const timestamp = now();
@@ -179,8 +203,8 @@ export class FeedRepository {
             .prepare(
                 `INSERT INTO feeds (
            user_id, source_id, folder_id, title, site_url, paused, created_at, updated_at,
-           x_replies, x_retweets
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           x_replies, x_retweets, youtube_shorts
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
                 userId,
@@ -193,6 +217,7 @@ export class FeedRepository {
                 timestamp,
                 input.xPosts?.includeReplies ? 1 : 0,
                 input.xPosts?.includeRetweets ? 1 : 0,
+                youtubeShorts(feedUrl, input),
             );
         return { id: Number(result.lastInsertRowid), sourceId: source.id };
     }
@@ -230,23 +255,28 @@ export class FeedRepository {
         // Enabling a category must not deliver the old posts we already saw
         // while it was off. Read and saved articles keep their existing links.
         const enableReplies =
-            input.xPosts?.includeReplies && !existing.xPosts?.includeReplies;
+            input.xPosts?.includeReplies &&
+            existing.xPosts?.includeReplies === false;
         const enableRetweets =
-            input.xPosts?.includeRetweets && !existing.xPosts?.includeRetweets;
+            input.xPosts?.includeRetweets &&
+            existing.xPosts?.includeRetweets === false;
+        const enableShorts =
+            input.includeShorts && existing.includeShorts === false;
         if (
-            existing.xPosts &&
             !sourceChanged &&
-            (enableReplies || enableRetweets)
+            (enableReplies || enableRetweets || enableShorts)
         ) {
             this.sqlite
                 .prepare(`INSERT OR IGNORE INTO ignored_feed_articles (feed_id, external_id)
                     SELECT ?, external_id FROM articles
-                    WHERE source_id = ? AND x_post_kind IN (?, ?)`)
+                    WHERE source_id = ? AND (x_post_kind IN (?, ?)
+                        OR (? AND media_json ->> 'type' = 'short'))`)
                 .run(
                     id,
                     sourceId,
                     enableReplies ? "reply" : null,
                     enableRetweets ? "repost" : null,
+                    enableShorts ? 1 : 0,
                 );
         }
         this.sqlite
@@ -254,6 +284,7 @@ export class FeedRepository {
                 `UPDATE feeds
          SET source_id = ?, title = ?, folder_id = ?, paused = ?,
              sort_direction = ?, x_replies = ?, x_retweets = ?,
+             youtube_shorts = CASE WHEN ? THEN ? ELSE youtube_shorts END,
              updated_at = ?
          WHERE id = ? AND user_id = ?`,
             )
@@ -269,6 +300,10 @@ export class FeedRepository {
                     : input.sortDirection,
                 xPosts?.includeReplies ? 1 : 0,
                 xPosts?.includeRetweets ? 1 : 0,
+                Number(sourceChanged || input.includeShorts !== undefined),
+                existing.sourceKind === "published"
+                    ? youtubeShorts(feedUrl, input)
+                    : null,
                 now(),
                 id,
                 userId,
@@ -630,14 +665,18 @@ export class FeedRepository {
             return null;
         }
         const articles = this.sqlite
-            .prepare<[number], ParsedFeed["articles"][number]>(
+            .prepare<[number], ParsedArticle & { mediaJson: string | null }>(
                 `SELECT external_id AS externalId, title, url, author, published_at AS publishedAt,
-                    summary, image_url AS imageUrl, NULL AS feedContentHtml,
+                    summary, image_url AS imageUrl, media_json AS mediaJson, NULL AS feedContentHtml,
                     x_post_kind AS xPostKind, x_thread_id AS xThreadId, x_repost_sort_at AS xRepostSortAt
                  FROM source_entries JOIN articles ON articles.id = source_entries.article_id
                  WHERE source_entries.source_id = ? ORDER BY source_entries.position`,
             )
-            .all(source.id);
+            .all(source.id)
+            .map(({ mediaJson, ...article }) => ({
+                ...article,
+                media: parseArticleMedia(mediaJson),
+            }));
         return { title: source.title, siteUrl: source.siteUrl, articles };
     }
 

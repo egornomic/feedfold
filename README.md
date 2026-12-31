@@ -17,7 +17,8 @@ On [feedfold.com](https://feedfold.com/), choose **Sign in → Create account**.
 
 - Add RSS, Atom, or JSON feeds. On sites without feeds, select a list of posts to follow.
 - Add an **X profile** to follow original posts, threads, and quotes with commentary. You can also include replies to others and retweets without commentary. Changes in **Feed settings** apply to future posts.
-- Hide YouTube Shorts, filter headlines by keyword, or skip just the sponsor paragraph.
+- Add a **YouTube channel** without signing in to YouTube. Turn on **Include Shorts** to see Shorts in the preview and in your feed. You can change this for future uploads in **Feed settings**.
+- Filter headlines by keyword or skip just the sponsor paragraph.
 - In **Settings → Reading**, choose **Balanced** to mix sources or **Chronological** to read by date within each folder.
 - **Group related articles** is on by default. Turn it off to read articles, videos, X posts, and commits individually while keeping Balanced order.
 - Use **Magazine** for previews or **Grouped** for up to two stories per feed. In **Grouped**, expand **+N related** to see the other headlines or select the feed name to see the full list.

@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
-import type { FeedPreviewArticle } from "../../../shared/types";
+import type { FeedPreview, FeedPreviewArticle } from "../../../shared/types";
 import { articleImageUrl } from "../reader/article/article-image-url";
 import { ArticleThumbnailPlaceholder } from "../reader/article/article-thumbnail-placeholder";
 import { xPostLabel } from "./feed-format";
@@ -55,28 +55,32 @@ export function FeedLink({
 }
 
 const previewDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+type PreviewKind = "posts" | "videos" | "entries";
 
 function PreviewEntry({
     article,
-    xPosts,
+    kind,
 }: {
     article: FeedPreviewArticle;
-    xPosts: boolean;
+    kind: PreviewKind;
 }) {
-    const { imageUrl, url, author, publishedAt } = article;
+    const { imageUrl, url, publishedAt } = article;
+    const author = kind === "videos" ? null : article.author;
     const title =
         article.title ||
         article.summary ||
-        (xPosts && imageUrl ? "Image post" : "Untitled entry");
+        (kind === "posts" && imageUrl ? "Image post" : "Untitled entry");
     const heading = (
         <span dir="auto" title={title}>
             {title}
         </span>
     );
-    const summary = article.summary.trim();
-    const label = article.xThreadSize
-        ? `${article.xThreadSize} posts`
-        : xPostLabel(article.xPostKind);
+    const summary = kind === "videos" ? "" : article.summary.trim();
+    const label = article.isShort
+        ? "Short"
+        : article.xThreadSize
+          ? `${article.xThreadSize} posts`
+          : xPostLabel(article.xPostKind);
     return (
         <li className="feed-preview-article">
             {imageUrl ? (
@@ -134,33 +138,44 @@ function PreviewEntry({
 export function FeedEntriesPreview({
     articles,
     totalEntries,
-    xPosts = false,
-    emptyMessage = xPosts
-        ? "No recent posts match these choices."
-        : "This feed has no entries to preview.",
+    preview,
+    emptyMessage = "This feed has no entries to preview.",
 }: {
     articles: FeedPreviewArticle[];
     totalEntries: number;
-    xPosts?: boolean;
+    preview?: FeedPreview;
     emptyMessage?: string;
 }) {
+    let kind: PreviewKind;
+    let count: string;
+    if (preview?.shorts) {
+        kind = "videos";
+        const uploads = preview.totalArticles + preview.shorts.totalArticles;
+        count = `${totalEntries} of ${uploads} ${uploads === 1 ? "upload" : "uploads"}`;
+        emptyMessage = uploads
+            ? "All recent uploads are Shorts. You can still subscribe to get the next regular video."
+            : "This channel has no recent uploads.";
+    } else if (preview?.xExtras) {
+        kind = "posts";
+        count = `${totalEntries} matching ${totalEntries === 1 ? "post" : "posts"}`;
+        emptyMessage = "No recent posts match these choices.";
+    } else {
+        kind = "entries";
+        count = `${totalEntries} ${totalEntries === 1 ? "entry" : "entries"} in this feed`;
+    }
     return (
         <>
             <div className="feed-preview-list-heading">
-                <h4>{xPosts ? "Recent posts" : "Recent entries"}</h4>
-                <span aria-live="polite">
-                    {xPosts
-                        ? `${totalEntries} matching ${totalEntries === 1 ? "post" : "posts"}`
-                        : `${totalEntries} ${totalEntries === 1 ? "entry" : "entries"} in this feed`}
-                </span>
+                <h4>Recent {kind}</h4>
+                <span aria-live="polite">{count}</span>
             </div>
             {articles.length > 0 ? (
-                <ol className="feed-preview-articles">
+                <ol className="feed-preview-articles" data-kind={kind}>
                     {articles.map((article) => (
                         <PreviewEntry
                             key={`${article.url ?? ""}\u0000${article.publishedAt ?? ""}\u0000${article.title}`}
                             article={article}
-                            xPosts={xPosts}
+                            kind={kind}
                         />
                     ))}
                 </ol>

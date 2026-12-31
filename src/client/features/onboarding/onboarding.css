@@ -248,13 +248,6 @@
     overflow: auto;
 }
 
-.onboarding-shorts,
-.onboarding-footer {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-}
-
 .onboarding-youtube {
     display: grid;
     /* Keep the connection slot while the server checks sync availability. */
@@ -275,18 +268,16 @@
     color: var(--accent);
 }
 
-.onboarding-shorts {
+.onboarding-youtube .feed-choices {
     grid-column: 2;
-    cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
-}
-
-.onboarding-shorts:has(:disabled) {
-    visibility: hidden;
+    margin: 0;
+    white-space: nowrap;
 }
 
 .onboarding-footer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
     flex: none;
     justify-content: space-between;
     border-top: 3px double;
@@ -365,18 +356,34 @@
 }
 
 @container (max-width: 490px) {
-    .onboarding-youtube {
-        grid-template-columns: 3.75rem auto;
+    .onboarding-context:has(.onboarding-youtube) {
+        flex-wrap: wrap;
+        gap: 0;
+        padding-bottom: var(--space-4);
     }
 
-    .onboarding-youtube .quiet-button svg,
+    .onboarding-youtube {
+        width: 100%;
+        grid-template-columns: minmax(0, 1fr) auto;
+        order: -1;
+    }
+
+    .onboarding-youtube .quiet-button {
+        justify-self: start;
+        padding: 0;
+    }
+}
+
+@container (max-width: 310px) {
     .onboarding-youtube .quiet-button span span,
     .onboarding-synced span {
         display: none;
     }
+}
 
-    .onboarding-youtube .quiet-button {
-        padding: 0;
+@container (max-width: 250px) {
+    .onboarding-youtube .quiet-button svg {
+        display: none;
     }
 }
 
@@ -406,19 +413,9 @@
 }
 
 @container (width < 280px) {
-    /* Keep the first line in place when the YouTube controls need a second line. */
-    .onboarding-context h2:not(.sr-only) {
-        align-self: flex-start;
-        margin-top: var(--space-8);
-    }
-
     .onboarding-context h2,
-    .onboarding-shorts {
+    .onboarding-youtube .feed-choices {
         font-size: var(--type-meta);
-    }
-
-    .onboarding-youtube {
-        gap: 0;
     }
 
     .onboarding-sources button {
@@ -440,11 +437,6 @@
         --motion-label-left: 0;
         --motion-label-width: calc(100% - 44px - var(--space-4));
     }
-
-    .onboarding-context,
-    .onboarding-shorts {
-        gap: 0;
-    }
 }
 
 @container (max-width: 359px) {
@@ -457,18 +449,6 @@
             var(--space-4) +
             var(--space-2)
         );
-    }
-
-    .onboarding-youtube {
-        grid-template-columns: var(--control-size-touch) auto;
-    }
-
-    .onboarding-youtube .quiet-button svg {
-        display: block;
-    }
-
-    .onboarding-youtube .quiet-button span {
-        display: none;
     }
 }
 

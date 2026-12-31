@@ -34,11 +34,11 @@ import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatNumber } from "../../ui/number-format";
+import { ShortsChoice, XPostChoices } from "../feeds/feed-choices";
 import { FeedLink, FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import type { ManagementRequest } from "../feeds/feed-management";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
-import { XPostChoices } from "../feeds/x-post-choices";
 import { inheritedOrderOptions } from "../reader/ordering-options";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { UnreadIndicator } from "../reader/unread-indicator";
@@ -125,6 +125,7 @@ function FeedSettingsPanel({
                 | "refresh"
                 | "togglePause"
                 | { sortDirection: Feed["sortDirection"] }
+                | { includeShorts: boolean }
                 | { xPosts: XPostOptions },
         ) => {
             if (change === "refresh") {
@@ -142,6 +143,12 @@ function FeedSettingsPanel({
                     updated.paused
                         ? `Paused ${updated.title}`
                         : `Resumed ${updated.title}`,
+                );
+            } else if ("includeShorts" in input) {
+                showToast(
+                    input.includeShorts
+                        ? "New Shorts included"
+                        : "New Shorts excluded",
                 );
             } else {
                 showToast(
@@ -195,6 +202,16 @@ function FeedSettingsPanel({
                     />
                 </div>
 
+                {details.includeShorts !== undefined && (
+                    <ShortsChoice
+                        editing
+                        value={details.includeShorts}
+                        disabled={disabled}
+                        onChange={(includeShorts) =>
+                            action.mutate({ includeShorts })
+                        }
+                    />
+                )}
                 {details.xPosts && (
                     <XPostChoices
                         editing

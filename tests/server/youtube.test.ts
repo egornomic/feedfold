@@ -9,6 +9,7 @@ import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
 import { Client, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { HIDE_SHORTS_RULE } from "../../src/client/features/onboarding/onboarding-state.js";
 import { createApp } from "../../src/server/app.js";
 import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
 import { AppDatabase } from "../../src/server/database.js";
@@ -21,7 +22,8 @@ import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js"
 import { migrateDatabase } from "../../src/server/migrations.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
-import { completeFeedRefresh } from "../helpers/feeds.js";
+import { inputs } from "../../src/shared/api/inputs.js";
+import { completeFeedRefresh, youtubeUploads } from "../helpers/feeds.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -107,7 +109,105 @@ function setup(limit: number | null = null, origin = "http://localhost:45173") {
   return { database, service, cipher, connect };
 }
 
+describe("individual YouTube channels", () => {
+  it("fills the first page with regular videos by default and keeps each reader's choice", async () => {
+    const { database } = setup();
+    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    await auth.register("videos", "reader-password");
+    await auth.register("all-uploads", "reader-password");
+    const feedUrl = url(first.id);
+    const input = inputs.createFeed.parse({ sourceKind: "published", feedUrl });
+    const feed = database.feeds.createFeed(1, input);
+    const refresh = (...paths: string[]) =>
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        parsed: { title: first.title, siteUrl: null, articles: youtubeUploads(...paths) },
+      });
+    const titles = (userId: number) =>
+      database.articles.listArticlePage(userId, { state: "all" }).articles.map((a) => a.title);
+    const videos = Array.from({ length: 11 }, (_, i) => `video${i}`);
+    refresh("shorts/one", "shorts/two", ...videos.map((name) => `watch?v=${name}`));
+    expect(feed.includeShorts).toBe(false);
+    expect(titles(1)).toEqual(videos.slice(0, 10));
+    database.feeds.createFeed(2, { feedUrl, includeShorts: true });
+    expect(titles(2)).toEqual(["one", "two", ...videos.slice(0, 8)]);
+
+    database.feeds.updateFeed(1, feed.id, { includeShorts: true });
+    refresh("shorts/three", "shorts/two", "shorts/one");
+    expect(titles(1)).toEqual(["three", ...videos.slice(0, 10)]);
+    const short = database.articles.listArticlePage(1, { state: "all" }).articles[0];
+    if (!short) throw new Error("Missing new Short");
+    database.articles.updateArticleState(1, short.id, { isSaved: true, isRead: true });
+    database.feeds.updateFeed(1, feed.id, { includeShorts: false });
+    refresh("shorts/four", "watch?v=latest", "shorts/three");
+    expect(titles(1)).toEqual(["latest", "three", ...videos.slice(0, 10)]);
+    expect(titles(2)).toContain("four");
+    expect(database.articles.getArticle(1, short.id)).toMatchObject({
+      isSaved: true,
+      isRead: true,
+    });
+  });
+
+  it("respects channel choices over setup and folder defaults while applying personal rules", () => {
+    const { database, service } = setup();
+    const folder = database.folders.createFolder(1, { name: "YouTube" });
+    const setupRule = database.rules.createRule(1, HIDE_SHORTS_RULE);
+    const feed = database.feeds.createFeed(1, {
+      feedUrl: url(first.id),
+      folderId: folder.id,
+      includeShorts: true,
+    });
+    completeFeedRefresh(database.feeds, feed.id, {
+      httpStatus: 200,
+      etag: null,
+      parsed: { title: first.title, siteUrl: null, articles: youtubeUploads("shorts/one") },
+    });
+    const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
+    expect(visible()).toHaveLength(1);
+    service.createShortsRule(1);
+    service.reconcile(1, [first]);
+    expect(visible()).toHaveLength(1);
+    expect(database.rules.listRules(1).map((rule) => rule.matchedCount)).toEqual([0, 0]);
+    const { shortsDefault, ...personal } = HIDE_SHORTS_RULE;
+    const rule = database.rules.createRule(1, personal);
+    expect(visible()).toHaveLength(0);
+    database.rules.deleteRule(1, rule.id);
+    expect(visible()).toHaveLength(1);
+    database.rules.updateRule(1, setupRule.id, { feedId: feed.id });
+    expect(visible()).toHaveLength(0);
+  });
+});
+
 describe("YouTube subscription sync", () => {
+  it("uses the connection's Shorts choice without changing the default for OPML imports", () => {
+    const { database, service } = setup();
+    database.rules.createRule(1, HIDE_SHORTS_RULE);
+    service.reconcile(1, [first]);
+    const [synced] = database.feeds.listFeeds(1);
+    if (!synced) throw new Error("Missing synced feed");
+    database.feeds.updateFeed(1, synced.id, { title: "Renamed channel" });
+    const imported = database.feeds.createFeed(1, {
+      feedUrl: url(second.id),
+      importedFrom: "opml",
+    });
+    for (const feed of [synced, imported]) {
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        parsed: {
+          title: feed.title,
+          siteUrl: null,
+          articles: youtubeUploads(`shorts/clip${feed.id}`),
+        },
+      });
+    }
+    const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
+    expect(visible().map((article) => article.feedId)).toEqual([synced.id]);
+    service.createShortsRule(1);
+    expect(visible()).toHaveLength(0);
+  });
+
   it("hides Shorts only in the YouTube folder without creating duplicate rules", () => {
     const { database, service } = setup();
     service.reconcile(1, [first]);
@@ -121,17 +221,7 @@ describe("YouTube subscription sync", () => {
         parsed: {
           title: "Videos",
           siteUrl: null,
-          articles: ["shorts/short123", "watch?v=video123"].map((path) => ({
-            externalId: `${path}${feedId}`,
-            title: `${path}${feedId}`,
-            url: `https://www.youtube.com/${path}${feedId}`,
-            author: null,
-            publishedAt: null,
-            summary: "",
-            imageUrl: null,
-            feedContentHtml: null,
-            media: youtubeMediaFromUrl(`https://www.youtube.com/${path}${feedId}`),
-          })),
+          articles: youtubeUploads(`shorts/short123${feedId}`, `watch?v=video123${feedId}`),
         },
       });
     }

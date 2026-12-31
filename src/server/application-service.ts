@@ -60,7 +60,7 @@ export class ApplicationService {
             undefined,
             (task) => database.feeds.runOutbound(task),
             (feedUrl, load) =>
-                database.feeds.previewXFeed(userId, feedUrl, load),
+                database.feeds.previewSubscription(userId, feedUrl, load),
         );
     }
 

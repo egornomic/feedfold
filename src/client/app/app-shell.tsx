@@ -736,12 +736,6 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                         onBack={() =>
                             route.navigate({ kind: "feeds" }, "replace")
                         }
-                        onYouTubeSettings={() =>
-                            route.navigate({
-                                kind: "settings",
-                                category: "feeds",
-                            })
-                        }
                         showToast={showToast}
                     />
                 ) : route.view === "feeds" ? (

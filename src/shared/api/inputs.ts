@@ -209,6 +209,7 @@ export const inputs = {
             sourceKind: z.literal("published"),
             paused: z.boolean().exactOptional(),
             xPosts: xPosts.exactOptional(),
+            includeShorts: z.boolean().exactOptional(),
         }),
         feedFields.extend({
             sourceKind: z.literal("web"),
@@ -219,6 +220,7 @@ export const inputs = {
         paused: z.boolean().exactOptional(),
         sortDirection: sortDirection.nullable().exactOptional(),
         xPosts: xPosts.exactOptional(),
+        includeShorts: z.boolean().exactOptional(),
     }),
     updateWebFeedSelection: z.object({ config: webFeedConfig }).strict(),
     createFolder: folderFields,
@@ -237,7 +239,9 @@ export const inputs = {
                 .strict()
                 .exactOptional(),
         }),
-    createRule: ruleFields,
+    createRule: ruleFields.extend({
+        shortsDefault: z.literal(true).exactOptional(),
+    }),
     updateRule: ruleFields.exactPartial(),
     updateSettings: z
         .object({

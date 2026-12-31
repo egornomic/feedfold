@@ -60,7 +60,7 @@ async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) 
 
 async function previewProfile(db: AppDatabase, userId: number, address = FEED_URL) {
   const result = await discoverFeed(address, 2_000, fetch, undefined, (url, load) =>
-    db.feeds.previewXFeed(userId, url, load),
+    db.feeds.previewSubscription(userId, url, load),
   );
   if (result.kind !== "published") throw new Error("Missing X preview");
   return result.preview;
@@ -671,7 +671,7 @@ describe("X subscriptions and Balanced Unread", () => {
         ...(xPosts.includeReplies ? [link(9), link(4)] : []),
         ...originals,
       ];
-      const selected = selectedPreview(preview, xPosts);
+      const selected = selectedPreview(preview, feed);
       expect(selected.totalArticles).toBe(expected.length);
       expect(selected.articles.map((post) => post.url)).toEqual(expected.slice(0, 3));
       const articles = db.articles.listArticlePage(user, { state: "all" }).articles;
@@ -743,7 +743,7 @@ describe("X subscriptions and Balanced Unread", () => {
     expect(latest(3).map((post) => post.url)).toEqual(
       recent.slice(0, 10).map((_, i) => link(20 - i)),
     );
-    const preview = selectedPreview(await previewProfile(db, 2), xPosts);
+    const preview = selectedPreview(await previewProfile(db, 2), { xPosts });
     expect(preview.articles.map((article) => article.url)).toEqual(firstThree);
     expect(preview.articles[1]?.publishedAt).toBe("2025-06-29T00:00:00.000Z");
   });

@@ -40,6 +40,15 @@
     border-top: var(--rule);
 }
 
+.feed-preview-articles[data-kind="videos"] .feed-preview-article {
+    min-height: 0;
+}
+
+.feed-preview-articles[data-kind="videos"] .feed-preview-article-image {
+    height: auto;
+    aspect-ratio: 16 / 9;
+}
+
 .feed-preview-article > div {
     min-width: 0;
     overflow-wrap: anywhere;

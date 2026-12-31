@@ -951,6 +951,7 @@ describe("feed refresh and full-text extraction", () => {
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample",
       title: "Video feed",
+      includeShorts: true,
     });
     const video = youtubeMediaFromUrl("https://www.youtube.com/watch?v=regular123");
     const short = youtubeMediaFromUrl("https://www.youtube.com/shorts/short123");

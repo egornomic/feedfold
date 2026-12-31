@@ -240,6 +240,7 @@ export class YouTubeService {
             }
             const rule = this.database.rules.createRule(userId, {
                 name: "Hide YouTube Shorts",
+                shortsDefault: true,
                 folderId,
                 conditions: [{ field: "media", pattern: "short" }],
                 conditionOperator: "and",
@@ -302,6 +303,7 @@ export class YouTubeService {
                 const feed =
                     existing.get(url) ??
                     this.database.feeds.createFeed(userId, {
+                        importedFrom: "youtube",
                         feedUrl: url,
                         title: channel.title,
                         siteUrl: `https://www.youtube.com/channel/${channel.id}`,

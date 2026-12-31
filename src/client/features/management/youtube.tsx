@@ -1,13 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { appUrl, errorMessage } from "../../api/api-contract";
 import { httpRequest } from "../../api/http-request";
-import { youtubeQuery } from "../../api/query";
+import { connectYouTube, youtubeQuery } from "../../api/query";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
 import { SettingsSection } from "./shared";
+import "./dialogs.css";
 
 type YouTubeActivity =
     | {
@@ -15,7 +16,7 @@ type YouTubeActivity =
           message: { kind: "notice" | "error"; text: string } | null;
       }
     | { phase: "confirming-disconnect"; error: string | null }
-    | { phase: "working"; action: "connect" | "disconnect" | "status" };
+    | { phase: "working"; action: "disconnect" | "status" };
 
 const IDLE: YouTubeActivity = { phase: "idle", message: null };
 
@@ -41,15 +42,6 @@ export function YouTubeSettings({ userId }: { userId: string }) {
     const confirmDisconnect =
         activity.phase === "confirming-disconnect" ||
         (activity.phase === "working" && activity.action === "disconnect");
-    const connectDialog = useDialog(
-        () =>
-            setActivity((current) =>
-                current.phase === "idle" && current.message?.kind === "error"
-                    ? IDLE
-                    : current,
-            ),
-        { autoOpen: false },
-    );
     const headers = { "X-Feedfold-Account": userId };
 
     useEffect(() => {
@@ -75,31 +67,14 @@ export function YouTubeSettings({ userId }: { userId: string }) {
     }, []);
 
     const act = async (
-        action: "connect" | "disconnect-keep" | "disconnect-remove" | "status",
-        filterShorts = false,
+        action: "disconnect-keep" | "disconnect-remove" | "status",
     ) => {
-        const disconnecting =
-            action === "disconnect-keep" || action === "disconnect-remove";
+        const disconnecting = action !== "status";
         setActivity({
             phase: "working",
-            action: disconnecting
-                ? "disconnect"
-                : action === "connect"
-                  ? "connect"
-                  : "status",
+            action: disconnecting ? "disconnect" : "status",
         });
         try {
-            if (action === "connect") {
-                const { url } = await mutateRequest(() =>
-                    httpRequest<{ url: string }>("/api/youtube/connect", {
-                        method: "POST",
-                        headers,
-                        body: JSON.stringify({ filterShorts }),
-                    }),
-                );
-                window.location.assign(url);
-                return;
-            }
             let notice: string | null = null;
             if (disconnecting) {
                 const removeFeeds = action === "disconnect-remove";
@@ -199,19 +174,7 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                             Disconnect
                         </button>
                     ) : (
-                        <button
-                            className="primary-button"
-                            type="button"
-                            disabled={busy}
-                            onClick={(event) => {
-                                setActivity(IDLE);
-                                connectDialog.open(
-                                    triggerCenter(event.currentTarget),
-                                );
-                            }}
-                        >
-                            Connect YouTube
-                        </button>
+                        <ConnectYouTube userId={userId} disabled={busy} />
                     )}
                 </div>
             </div>
@@ -285,6 +248,39 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                     <p>{notice}</p>
                 </div>
             ) : null}
+        </SettingsSection>
+    );
+}
+
+export function ConnectYouTube({
+    userId,
+    secondary = false,
+    disabled = false,
+}: {
+    userId: string;
+    secondary?: boolean;
+    disabled?: boolean;
+}) {
+    const connect = useMutation({
+        mutationFn: (filterShorts: boolean) =>
+            connectYouTube(userId, filterShorts),
+    });
+    const connectDialog = useDialog(connect.reset, { autoOpen: false });
+    const busy = connect.isPending;
+    return (
+        <>
+            <button
+                className={secondary ? "secondary-button" : "primary-button"}
+                type="button"
+                aria-haspopup="dialog"
+                disabled={disabled || busy}
+                onClick={(event) =>
+                    connectDialog.open(triggerCenter(event.currentTarget))
+                }
+            >
+                {secondary && <Link2 aria-hidden="true" size={16} />}
+                Connect YouTube
+            </button>
             <Modal
                 dialog={connectDialog}
                 className="management-dialog youtube-connect-dialog"
@@ -308,23 +304,23 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                 </header>
                 <div className="management-dialog-body">
                     <p id="youtube-connect-description">
-                        Hide Shorts adds a rule to your YouTube folder. You can
-                        change it later in Rules.
+                        Sign in to Google to sync your subscriptions daily with
+                        read-only access. If you hide Shorts, Feedfold adds a
+                        filter to your YouTube folder. You can edit it in Rules.
                     </p>
-                    {error ? (
+                    {connect.error ? (
                         <div className="management-dialog-error" role="alert">
-                            {error}
+                            {errorMessage(connect.error)}
                         </div>
                     ) : null}
                 </div>
                 <footer className="management-dialog-footer">
-                    <span />
                     <div>
                         <button
                             className="secondary-button"
                             type="button"
                             disabled={busy}
-                            onClick={() => void act("connect", false)}
+                            onClick={() => connect.mutate(false)}
                         >
                             Include Shorts
                         </button>
@@ -332,13 +328,13 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                             className="primary-button"
                             type="button"
                             disabled={busy}
-                            onClick={() => void act("connect", true)}
+                            onClick={() => connect.mutate(true)}
                         >
                             Hide Shorts
                         </button>
                     </div>
                 </footer>
             </Modal>
-        </SettingsSection>
+        </>
     );
 }

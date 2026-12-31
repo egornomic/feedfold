@@ -14,7 +14,8 @@ const currentEntries = `FROM source_entries entry
     JOIN feeds ON feeds.source_id = entry.source_id AND feeds.id = @feedId`;
 
 const matchesSubscription = `(articles.x_post_kind IS NOT 'reply' OR feeds.x_replies)
-    AND (articles.x_post_kind IS NOT 'repost' OR feeds.x_retweets)`;
+    AND (articles.x_post_kind IS NOT 'repost' OR feeds.x_retweets)
+    AND (feeds.youtube_shorts IS NOT 'exclude' OR articles.media_json ->> 'type' IS NOT 'short')`;
 
 // A fixed cutoff keeps posts published during an outage.
 const eligiblePost = `(feeds.initialized_at IS NULL OR articles.published_at IS NULL
@@ -274,7 +275,7 @@ export class FeedContentRepository {
             >(`
             SELECT articles.id, articles.x_post_kind AS kind, articles.x_thread_id AS thread
             ${currentEntries} ${eligibleEntries}
-              AND (entry.position < @limit OR articles.x_post_kind IS NOT NULL)
+              AND (entry.position < @limit OR articles.x_post_kind IS NOT NULL OR feeds.youtube_shorts = 'exclude')
             ORDER BY entry.position`)
             .all({ feedId, limit: INITIAL_ARTICLE_LIMIT });
 

@@ -19,7 +19,7 @@ import {
 } from "../../src/shared/ai-prompts.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
 import { createTestApp } from "../helpers/app.js";
-import { completeFeedRefresh } from "../helpers/feeds.js";
+import { completeFeedRefresh, youtubeUploads } from "../helpers/feeds.js";
 
 const directories: string[] = [];
 
@@ -57,6 +57,33 @@ afterEach(async () => {
 });
 
 describe("database migrations", () => {
+  it("keeps a reader's copy of the old setup rule when a new channel includes Shorts", async () => {
+    const database = await upgradeFrom(77, (previous) => {
+      previous.exec(`
+        INSERT INTO rules (id,user_id,name,conditions_json,condition_operator,action,created_at,updated_at)
+          SELECT value,1,'Hide YouTube Shorts','[{"field":"media","pattern":"youtube short"}]',
+                 'and','hide','2026-01-01','2026-01-01' FROM json_each('[1,2]');
+      `);
+    });
+    try {
+      const feed = database.feeds.createFeed(1, {
+        feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample",
+        includeShorts: true,
+      });
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        parsed: { title: "Channel", siteUrl: null, articles: youtubeUploads("shorts/clip") },
+      });
+      const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
+      expect(visible()).toHaveLength(0);
+      database.rules.deleteRule(1, 2);
+      expect(visible()).toHaveLength(1);
+    } finally {
+      database.close();
+    }
+  });
+
   it("recovers direct quotes from existing X posts while keeping reposts separate", async () => {
     const db = await upgradeFrom(72, (previous) => {
       previous.exec(`
