@@ -21,6 +21,7 @@ import { SettingsRepository } from "./features/settings/repository.js";
 import { migrateDatabase } from "./migrations.js";
 import { QuotaService } from "./quota.js";
 import { ReaderChanges } from "./reader-changes.js";
+import { RequestLimits } from "./request-limits.js";
 import { DESKTOP_POLICY, type ServicePolicy } from "./service-policy.js";
 
 export const WORKER_LEASE_MS = 120_000;
@@ -33,6 +34,7 @@ export class AppDatabase {
     readonly ai: AiRepository;
     readonly articles: ArticleRepository;
     readonly auth: AuthRepository;
+    readonly requestLimits: RequestLimits;
     readonly bootstrap: BootstrapService;
     readonly extractions: ExtractionService;
     readonly feeds: FeedService;
@@ -121,7 +123,12 @@ export class AppDatabase {
             this.sources,
             this.ingestion,
         );
-        this.auth = new AuthRepository(this.connection, this.quotas);
+        this.requestLimits = new RequestLimits(this.connection);
+        this.auth = new AuthRepository(
+            this.connection,
+            this.quotas,
+            this.requestLimits,
+        );
         this.extractions = new ExtractionService(
             this.connection,
             extractionRepository,

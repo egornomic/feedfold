@@ -22,7 +22,7 @@ async function signup(registrationMode: "open" | "invite") {
   if (registrationMode === "invite") {
     const owner = await new AuthService(database.auth).register("owner", "reader-password");
     if (!owner) throw new Error("Owner setup failed");
-    inviteCode = auth.createInvitation(owner.user.id).code;
+    inviteCode = auth.invitations.create(owner.user.id).code;
   }
   const { app, close } = await createTestApp(database, auth);
   cleanups.push(close);

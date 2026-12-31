@@ -135,10 +135,10 @@ export function createApplicationRuntime({
     return {
         services,
         start(): void {
-            database.auth.pruneInvitationHistory();
+            database.auth.invitations.pruneHistory();
             retentionTimer = setInterval(
                 () => {
-                    database.auth.pruneInvitationHistory();
+                    database.auth.invitations.pruneHistory();
                     database.articles.snapshots.prune();
                 },
                 60 * 60 * 1_000,

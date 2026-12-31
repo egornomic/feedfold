@@ -8,23 +8,16 @@ import {
     verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import type { PasskeySummary } from "../../../shared/api/operations.js";
-import {
-    INVITE_CODE_ALPHABET,
-    INVITE_CODE_LENGTH,
-    normalizeInviteCode,
-} from "../../../shared/auth.js";
 import { normalizeFeedPollInterval } from "../../../shared/reading-options.js";
-import type {
-    InvitationOverview,
-    RegistrationMode,
-    SessionUser,
-} from "../../../shared/types.js";
+import type { RegistrationMode, SessionUser } from "../../../shared/types.js";
 import {
     accountActivityCutoff,
     accountActivityTouchBefore,
 } from "../../account-activity.js";
 import { ApplicationApiError, OperationForbiddenError } from "../../errors.js";
 import { now } from "../../sqlite.js";
+import { Invitations } from "./invitations.js";
+import { AuthLimits, type AuthRateLimitOptions } from "./limits.js";
 import { hashPassword, needsRehash, verifyPassword } from "./password.js";
 import type {
     AuthRepository,
@@ -54,30 +47,12 @@ export interface WebAuthnContext {
     rpId: string;
 }
 
-export interface AuthRateLimitOptions {
-    requestsPerIp: { attempts: number; windowMs: number };
-    registrationPerIp: { attempts: number; windowMs: number };
-    registrationGlobal: { attempts: number; windowMs: number };
-    loginPerIp: { attempts: number; windowMs: number };
-    loginPerAccount: { attempts: number; windowMs: number };
-    stepUp: { attempts: number; windowMs: number };
-}
-
 export interface AuthOptions {
     registrationMode?: RegistrationMode;
     maxAccounts?: number;
     recentAuthenticationSeconds?: number;
     rateLimits?: Partial<AuthRateLimitOptions>;
 }
-
-const DEFAULT_RATE_LIMITS: AuthRateLimitOptions = {
-    requestsPerIp: { attempts: 120, windowMs: 60_000 },
-    registrationPerIp: { attempts: 5, windowMs: 60 * 60_000 },
-    registrationGlobal: { attempts: 20, windowMs: 60 * 60_000 },
-    loginPerIp: { attempts: 50, windowMs: 15 * 60_000 },
-    loginPerAccount: { attempts: 10, windowMs: 15 * 60_000 },
-    stepUp: { attempts: 10, windowMs: 15 * 60_000 },
-};
 
 function tokenHash(token: string): string {
     return createHash("sha256").update(token).digest("base64url");
@@ -115,8 +90,8 @@ export class AuthService {
     private readonly maxAccounts: number;
     readonly registrationMode: RegistrationMode;
     private readonly recentAuthenticationSeconds: number;
-    private readonly rateLimits: AuthRateLimitOptions;
-    private readonly authHashSecret: Buffer;
+    readonly limits: AuthLimits;
+    readonly invitations: Invitations;
     private readonly dummyPasswordHash: Promise<string>;
 
     constructor(
@@ -128,8 +103,17 @@ export class AuthService {
         this.registrationMode = options.registrationMode ?? "open";
         this.recentAuthenticationSeconds =
             options.recentAuthenticationSeconds ?? 5 * 60;
-        this.rateLimits = { ...DEFAULT_RATE_LIMITS, ...options.rateLimits };
-        this.authHashSecret = this.repository.authHashSecret();
+        const secret = repository.authHashSecret();
+        const hash = (namespace: string, value: string) =>
+            createHmac("sha256", secret)
+                .update(`${namespace}\0${value}`)
+                .digest("base64url");
+        this.limits = new AuthLimits(repository, hash, options.rateLimits);
+        this.invitations = new Invitations(
+            repository.invitations,
+            this.registrationMode === "invite",
+            (code) => hash("invitation", code),
+        );
         const current = now();
         this.repository.deleteExpiredSessions(
             current,
@@ -155,209 +139,24 @@ export class AuthService {
         );
     }
 
-    private inviteHash(code?: string): string | null {
-        const normalized = normalizeInviteCode(code);
-        return normalized ? this.keyedHash("invitation", normalized) : null;
-    }
-
-    private assertRegistrationAllowed(inviteHash: string | null): void {
+    private registrationInvite(inviteHash: string | null): string | null {
         if (this.registrationMode === "closed") {
             throw new OperationForbiddenError(
                 "Account creation is closed on this server.",
             );
         }
-        if (
-            this.registrationMode === "invite" &&
-            !this.repository.invitationAvailable(inviteHash, now())
-        ) {
+        if (this.registrationMode === "open") {
+            return null;
+        }
+        if (!this.repository.invitations.available(inviteHash, now())) {
             this.inviteUnavailable();
         }
+        return inviteHash;
     }
 
     private inviteUnavailable(): never {
         throw new OperationForbiddenError(
             "This invite is invalid or no longer available. Ask for a new invite.",
-        );
-    }
-
-    invitations(userId: number): InvitationOverview {
-        const access = this.repository.invitationAllowance(userId);
-        if (!access) {
-            throw new OperationForbiddenError("Sign in to continue.");
-        }
-        return {
-            enabled: this.registrationMode === "invite",
-            allowance: access.allowance,
-            invitations:
-                this.registrationMode === "invite"
-                    ? this.repository.invitations(access.publicId)
-                    : [],
-        };
-    }
-
-    createInvitation(userId: number, replaceId?: string) {
-        if (this.registrationMode !== "invite") {
-            throw new OperationForbiddenError(
-                "Invites are not enabled on this server.",
-            );
-        }
-        while (true) {
-            const code = [...randomBytes(INVITE_CODE_LENGTH)]
-                .map((byte) => INVITE_CODE_ALPHABET[byte & 31])
-                .join("");
-            const id = randomBytes(16).toString("hex");
-            const result = this.repository.createInvitation(
-                userId,
-                id,
-                this.inviteHash(code) as string,
-                replaceId,
-            );
-            if (result.status === "created") {
-                return { id, number: result.number, code };
-            }
-            if (result.status === "code-conflict") {
-                continue;
-            }
-            if (result.status === "allowance-used") {
-                throw new OperationForbiddenError(
-                    "You have already used your invite.",
-                );
-            }
-            if (result.status === "active-invite") {
-                throw new OperationForbiddenError(
-                    "Replace or revoke your unused invite before creating another.",
-                );
-            }
-            if (result.status === "replacement-unavailable") {
-                throw new OperationForbiddenError(
-                    "This invite cannot be replaced. Reload your invites.",
-                );
-            }
-            throw new OperationForbiddenError("Sign in to continue.");
-        }
-    }
-
-    revokeInvitation(userId: number, id: string): void {
-        if (this.registrationMode !== "invite") {
-            throw new OperationForbiddenError(
-                "Invites are not enabled on this server.",
-            );
-        }
-        if (!this.repository.revokeInvitation(userId, id)) {
-            throw new OperationForbiddenError(
-                "This invite cannot be revoked. Reload your invites.",
-            );
-        }
-    }
-
-    private keyedHash(namespace: string, value: string): string {
-        return createHmac("sha256", this.authHashSecret)
-            .update(`${namespace}\0${value}`)
-            .digest("base64url");
-    }
-
-    private consumeLimit(
-        namespace: string,
-        value: string,
-        setting: { attempts: number; windowMs: number },
-    ): number | null {
-        return this.repository.consumeRateLimit(
-            this.keyedHash(namespace, value),
-            setting.attempts,
-            setting.windowMs,
-            Date.now(),
-        );
-    }
-
-    limitRequestsByIp(ip: string): number | null {
-        return this.consumeLimit("auth-ip", ip, this.rateLimits.requestsPerIp);
-    }
-
-    consumeRegistrationAttempt(ip: string): number | null {
-        const ipRetry = this.consumeLimit(
-            "registration-ip",
-            ip,
-            this.rateLimits.registrationPerIp,
-        );
-        if (ipRetry !== null) {
-            return ipRetry;
-        }
-        return this.consumeLimit(
-            "registration-global",
-            "deployment",
-            this.rateLimits.registrationGlobal,
-        );
-    }
-
-    consumeLoginAttempt(ip: string, username: string): number | null {
-        const ipRetry = this.consumeLimit(
-            "login-ip",
-            ip,
-            this.rateLimits.loginPerIp,
-        );
-        if (ipRetry !== null) {
-            return ipRetry;
-        }
-        return this.consumeLimit(
-            "login-account",
-            username.trim().toLocaleLowerCase("en-US"),
-            this.rateLimits.loginPerAccount,
-        );
-    }
-
-    loginSucceeded(ip: string, username: string): void {
-        this.repository.reduceRateLimit(this.keyedHash("login-ip", ip));
-        this.repository.clearRateLimit(
-            this.keyedHash(
-                "login-account",
-                username.trim().toLocaleLowerCase("en-US"),
-            ),
-        );
-    }
-
-    consumePasskeyLoginAttempt(
-        ip: string,
-        credentialId?: string,
-    ): number | null {
-        const ipRetry = this.consumeLimit(
-            "login-ip",
-            ip,
-            this.rateLimits.loginPerIp,
-        );
-        if (ipRetry !== null) {
-            return ipRetry;
-        }
-        return credentialId
-            ? this.consumePasskeyAccountAttempt(credentialId)
-            : null;
-    }
-
-    consumePasskeyAccountAttempt(credentialId: string): number | null {
-        const passkey = this.repository.passkeyById(credentialId);
-        return passkey
-            ? this.consumeLimit(
-                  "login-account",
-                  passkey.username.toLocaleLowerCase("en-US"),
-                  this.rateLimits.loginPerAccount,
-              )
-            : null;
-    }
-
-    passkeyLoginSucceeded(ip: string, username: string): void {
-        this.loginSucceeded(ip, username);
-    }
-
-    consumeStepUpAttempt(sessionHash: string): number | null {
-        return this.consumeLimit(
-            "step-up-session",
-            sessionHash,
-            this.rateLimits.stepUp,
-        );
-    }
-
-    stepUpSucceeded(sessionHash: string): void {
-        this.repository.clearRateLimit(
-            this.keyedHash("step-up-session", sessionHash),
         );
     }
 
@@ -370,8 +169,9 @@ export class AuthService {
         password: string,
         inviteCode?: string,
     ): Promise<LoginSession | null> {
-        const inviteHash = this.inviteHash(inviteCode);
-        this.assertRegistrationAllowed(inviteHash);
+        const inviteHash = this.registrationInvite(
+            this.invitations.hashCode(inviteCode),
+        );
         const token = randomBytes(32).toString("base64url");
         const storedSession = this.storedSession(token);
         const result = this.repository.registerUserWithSession(
@@ -382,7 +182,7 @@ export class AuthService {
             normalizeFeedPollInterval(this.defaultPollIntervalMinutes),
             storedSession,
             this.maxAccounts,
-            this.registrationMode === "invite" ? inviteHash : null,
+            inviteHash,
         );
         if (result.status === "invite-unavailable") {
             return this.inviteUnavailable();
@@ -397,8 +197,9 @@ export class AuthService {
         context: WebAuthnContext,
         inviteCode?: string,
     ) {
-        const inviteHash = this.inviteHash(inviteCode);
-        this.assertRegistrationAllowed(inviteHash);
+        const inviteHash = this.registrationInvite(
+            this.invitations.hashCode(inviteCode),
+        );
         const trimmedUsername = username.trim();
         if (!this.registrationAvailable()) {
             return null;
@@ -420,8 +221,7 @@ export class AuthService {
         const stored = this.repository.storePendingRegistration(
             {
                 idHash: tokenHash(registrationId),
-                inviteHash:
-                    this.registrationMode === "invite" ? inviteHash : null,
+                inviteHash,
                 username: trimmedUsername,
                 webauthnUserId: userHandle,
                 challenge: options.challenge,
@@ -448,9 +248,7 @@ export class AuthService {
         if (!pending) {
             return null;
         }
-        const inviteHash =
-            this.registrationMode === "invite" ? pending.inviteHash : null;
-        this.assertRegistrationAllowed(inviteHash);
+        const inviteHash = this.registrationInvite(pending.inviteHash);
         const verification = await verifyRegistrationResponse({
             response,
             expectedChallenge: pending.challenge,

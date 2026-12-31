@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import Sqlite from "better-sqlite3";
 import { isValidUsername } from "../shared/auth.js";
 import { AppDatabase } from "./database.js";
-import { setInvitationOwner } from "./features/auth/repository.js";
+import { setInvitationOwner } from "./features/auth/invitation-repository.js";
 import { AuthService } from "./features/auth/service.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./features/feeds/schedule.js";
 import { migrateDatabase } from "./migrations.js";

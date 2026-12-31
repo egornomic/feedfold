@@ -116,7 +116,7 @@ export async function authRoutes(
         const body = loginCredentials.parse(request.body);
         const rateLimited = limited(
             reply,
-            authService.consumeLoginAttempt(request.ip, body.username),
+            authService.limits.login(request.ip, body.username),
         );
         if (rateLimited) {
             return rateLimited;
@@ -127,14 +127,14 @@ export async function authRoutes(
                 .code(401)
                 .send({ error: "The username or password is incorrect." });
         }
-        authService.loginSucceeded(request.ip, session.user.username);
+        authService.limits.loginSucceeded(request.ip, session.user.username);
         return sendSession(reply, request, session);
     });
 
     app.post("/api/auth/register", publicRoute, async (request, reply) => {
         const rateLimited = limited(
             reply,
-            authService.consumeRegistrationAttempt(request.ip),
+            authService.limits.registration(request.ip),
         );
         if (rateLimited) {
             return rateLimited;
@@ -165,7 +165,7 @@ export async function authRoutes(
         async (request, reply) => {
             const rateLimited = limited(
                 reply,
-                authService.consumeRegistrationAttempt(request.ip),
+                authService.limits.registration(request.ip),
             );
             if (rateLimited) {
                 return rateLimited;
@@ -232,7 +232,7 @@ export async function authRoutes(
 
     app.get("/api/auth/invitations", async (request) => {
         const { user } = session(request);
-        return authService.invitations(user.id);
+        return authService.invitations.overview(user.id);
     });
 
     app.post("/api/auth/invitations", async (request, reply) => {
@@ -247,7 +247,7 @@ export async function authRoutes(
             .parse(request.body ?? {});
         return reply
             .code(201)
-            .send(authService.createInvitation(user.id, body.replaceId));
+            .send(authService.invitations.create(user.id, body.replaceId));
     });
 
     app.delete("/api/auth/invitations/:id", async (request, reply) => {
@@ -255,7 +255,7 @@ export async function authRoutes(
         const { id } = z
             .object({ id: z.string().regex(/^[a-f0-9]{32}$/) })
             .parse(request.params);
-        authService.revokeInvitation(user.id, id);
+        authService.invitations.revoke(user.id, id);
         return reply.code(204).send();
     });
 
@@ -284,10 +284,7 @@ export async function authRoutes(
 
     app.post("/api/auth/step-up/password", async (request, reply) => {
         const { token } = session(request);
-        const rateLimited = limited(
-            reply,
-            authService.consumeStepUpAttempt(token),
-        );
+        const rateLimited = limited(reply, authService.limits.stepUp(token));
         if (rateLimited) {
             return rateLimited;
         }
@@ -303,16 +300,13 @@ export async function authRoutes(
                 .code(401)
                 .send({ error: "Authentication failed. Try again." });
         }
-        authService.stepUpSucceeded(token);
+        authService.limits.stepUpSucceeded(token);
         return reply.code(204).send();
     });
 
     app.post("/api/auth/step-up/passkey/options", async (request, reply) => {
         const { token } = session(request);
-        const rateLimited = limited(
-            reply,
-            authService.consumeStepUpAttempt(token),
-        );
+        const rateLimited = limited(reply, authService.limits.stepUp(token));
         if (rateLimited) {
             return rateLimited;
         }
@@ -349,7 +343,7 @@ export async function authRoutes(
             ) {
                 throw new Error("Step-up failed");
             }
-            authService.stepUpSucceeded(token);
+            authService.limits.stepUpSucceeded(token);
             return reply.code(204).send();
         } catch {
             return reply
@@ -471,7 +465,7 @@ export async function authRoutes(
         async (request, reply) => {
             const rateLimited = limited(
                 reply,
-                authService.consumePasskeyLoginAttempt(request.ip),
+                authService.limits.login(request.ip),
             );
             if (rateLimited) {
                 return rateLimited;
@@ -490,7 +484,7 @@ export async function authRoutes(
         const body = passkeyCeremony.parse(request.body);
         const rateLimited = limited(
             reply,
-            authService.consumePasskeyAccountAttempt(body.response.id),
+            authService.limits.passkeyAccount(body.response.id),
         );
         if (rateLimited) {
             return rateLimited;
@@ -503,7 +497,7 @@ export async function authRoutes(
             if (!session) {
                 throw new Error("Passkey verification failed");
             }
-            authService.passkeyLoginSucceeded(
+            authService.limits.loginSucceeded(
                 request.ip,
                 session.user.username,
             );

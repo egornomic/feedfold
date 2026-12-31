@@ -53,13 +53,13 @@ describe("service policy", () => {
     for (let address = 1; address <= 4; address++) {
       const ip = `192.0.2.${address}`;
       for (let attempt = 0; attempt < 5; attempt++) {
-        expect(auth.consumeRegistrationAttempt(ip)).toBeNull();
+        expect(auth.limits.registration(ip)).toBeNull();
       }
-      expect(auth.consumeRegistrationAttempt(ip)).toBe(3600);
+      expect(auth.limits.registration(ip)).toBe(3600);
     }
-    expect(auth.consumeRegistrationAttempt("192.0.2.5")).toBe(3600);
+    expect(auth.limits.registration("192.0.2.5")).toBe(3600);
     vi.setSystemTime(Date.now() + 3_600_000);
-    expect(auth.consumeRegistrationAttempt("192.0.2.1")).toBeNull();
+    expect(auth.limits.registration("192.0.2.1")).toBeNull();
   });
 
   it.each([7, 30, null])("schedules old subscriptions using a %s day activity window", (days) => {

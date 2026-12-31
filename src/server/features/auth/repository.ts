@@ -4,13 +4,10 @@ import {
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
     DEFAULT_CUSTOM_PROMPTS,
 } from "../../../shared/ai-prompts.js";
-import { INVITE_EXPIRATION_MS } from "../../../shared/auth.js";
 import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
-import type {
-    InvitationAllowance,
-    InvitationSummary,
-} from "../../../shared/types.js";
 import type { QuotaService } from "../../quota.js";
+import type { RequestLimits } from "../../request-limits.js";
+import { InvitationRepository } from "./invitation-repository.js";
 
 const LEGACY_OWNER = "__legacy_owner__";
 
@@ -96,14 +93,6 @@ export type StoredRegistrationResult =
 export type StorePendingRegistrationResult =
     "stored" | "unavailable" | "invite-unavailable";
 
-export type CreateInvitationResult =
-    | { status: "created"; number: number }
-    | { status: "code-conflict" }
-    | { status: "account-unavailable" }
-    | { status: "allowance-used" }
-    | { status: "active-invite" }
-    | { status: "replacement-unavailable" };
-
 function booleanRow<T extends { hasPassword: number }>(
     row: T,
 ): Omit<T, "hasPassword"> & {
@@ -113,150 +102,13 @@ function booleanRow<T extends { hasPassword: number }>(
 }
 
 export class AuthRepository {
+    readonly invitations: InvitationRepository;
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly quotas: QuotaService,
-    ) {}
-
-    invitationAvailable(inviteHash: string | null, at: string): boolean {
-        return Boolean(
-            this.sqlite
-                .prepare(
-                    "SELECT 1 FROM invitations WHERE code_hash = ? AND " +
-                        "redeemed_at IS NULL AND revoked_at IS NULL AND " +
-                        "expires_at > ?",
-                )
-                .get(inviteHash, at),
-        );
-    }
-
-    private redeemInvitation(hash: string | null, recipientId: string): void {
-        if (!hash) {
-            return;
-        }
-        this.sqlite
-            .prepare(
-                "UPDATE invitations SET redeemed_at = ?, recipient_id = ? WHERE code_hash = ?",
-            )
-            .run(new Date().toISOString(), recipientId, hash);
-        this.sqlite
-            .prepare(`UPDATE users SET invitation_used = 1
-        WHERE public_id = (SELECT creator_id FROM invitations WHERE code_hash = ?)`)
-            .run(hash);
-    }
-
-    invitationAllowance(userId: number): {
-        publicId: string;
-        allowance: InvitationAllowance;
-    } | null {
-        const user = this.sqlite
-            .prepare(
-                "SELECT public_id AS publicId, unlimited_invites AS " +
-                    "unlimited, invitation_used AS used FROM users WHERE id = " +
-                    "? AND enabled = 1",
-            )
-            .get(userId) as
-            | { publicId: string; unlimited: number; used: number }
-            | undefined;
-        if (!user) {
-            return null;
-        }
-        return {
-            publicId: user.publicId,
-            allowance: user.unlimited
-                ? { kind: "unlimited" }
-                : { kind: "limited", remaining: user.used ? 0 : 1 },
-        };
-    }
-
-    invitations(publicId: string): InvitationSummary[] {
-        return this.sqlite
-            .prepare(`SELECT id, number, created_at AS createdAt, expires_at AS expiresAt,
-      revoked_at AS revokedAt, redeemed_at AS redeemedAt
-      FROM invitations WHERE creator_id = ? ORDER BY number DESC`)
-            .all(publicId) as InvitationSummary[];
-    }
-
-    createInvitation(
-        userId: number,
-        id: string,
-        hash: string,
-        replaceId?: string,
-    ): CreateInvitationResult {
-        return this.sqlite
-            .transaction((): CreateInvitationResult => {
-                const access = this.invitationAllowance(userId);
-                if (!access) {
-                    return { status: "account-unavailable" };
-                }
-                const { publicId, allowance } = access;
-                if (allowance.kind === "limited" && allowance.remaining === 0) {
-                    return { status: "allowance-used" };
-                }
-                if (
-                    this.sqlite
-                        .prepare(
-                            "SELECT 1 FROM invitations WHERE code_hash = ?",
-                        )
-                        .get(hash)
-                ) {
-                    return { status: "code-conflict" };
-                }
-                const at = new Date().toISOString();
-                if (
-                    replaceId &&
-                    !this.revokeInvitationForCreator(publicId, replaceId)
-                ) {
-                    return { status: "replacement-unavailable" };
-                }
-                if (
-                    allowance.kind === "limited" &&
-                    this.sqlite
-                        .prepare(`SELECT 1 FROM invitations WHERE creator_id = ?
-        AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > ?`)
-                        .get(publicId, at)
-                ) {
-                    return { status: "active-invite" };
-                }
-                const number = this.sqlite
-                    .prepare(
-                        "SELECT COALESCE(MAX(number), 0) + 1 FROM invitations WHERE creator_id = ?",
-                    )
-                    .pluck()
-                    .get(publicId) as number;
-                this.sqlite
-                    .prepare(`INSERT INTO invitations
-                        (id, number, code_hash, creator_id, created_at, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?)`)
-                    .run(
-                        id,
-                        number,
-                        hash,
-                        publicId,
-                        at,
-                        new Date(
-                            Date.now() + INVITE_EXPIRATION_MS,
-                        ).toISOString(),
-                    );
-                return { status: "created", number };
-            })
-            .immediate();
-    }
-
-    private revokeInvitationForCreator(publicId: string, id: string): boolean {
-        return (
-            this.sqlite
-                .prepare(`UPDATE invitations SET revoked_at = ? WHERE id = ? AND creator_id = ?
-      AND redeemed_at IS NULL AND revoked_at IS NULL`)
-                .run(new Date().toISOString(), id, publicId).changes > 0
-        );
-    }
-
-    revokeInvitation(userId: number, id: string): boolean {
-        const access = this.invitationAllowance(userId);
-        return access
-            ? this.revokeInvitationForCreator(access.publicId, id)
-            : false;
+        readonly requestLimits: RequestLimits,
+    ) {
+        this.invitations = new InvitationRepository(sqlite);
     }
 
     authHashSecret(): Buffer {
@@ -391,7 +243,7 @@ export class AuthRepository {
         const register = this.sqlite.transaction(() => {
             if (
                 inviteHash &&
-                !this.invitationAvailable(inviteHash, session.createdAt)
+                !this.invitations.available(inviteHash, session.createdAt)
             ) {
                 return { status: "invite-unavailable" } as const;
             }
@@ -418,7 +270,7 @@ export class AuthRepository {
                 defaultPollIntervalMinutes,
                 session.createdAt,
             );
-            this.redeemInvitation(inviteHash, user.publicId);
+            this.invitations.redeem(inviteHash, user.publicId);
             this.insertSession(user.id, session);
             this.quotas.assertGlobalStorage();
             return { status: "created", user } as const;
@@ -433,7 +285,7 @@ export class AuthRepository {
         const store = this.sqlite.transaction(() => {
             if (
                 pending.inviteHash &&
-                !this.invitationAvailable(
+                !this.invitations.available(
                     pending.inviteHash,
                     new Date().toISOString(),
                 )
@@ -507,7 +359,7 @@ export class AuthRepository {
         at: string,
     ): StoredRegistrationResult {
         const complete = this.sqlite.transaction(() => {
-            if (inviteHash && !this.invitationAvailable(inviteHash, at)) {
+            if (inviteHash && !this.invitations.available(inviteHash, at)) {
                 return { status: "invite-unavailable" } as const;
             }
             this.quotas.assertCanRegisterAccount();
@@ -545,7 +397,7 @@ export class AuthRepository {
                 userId: user.id,
                 username: user.username,
             });
-            this.redeemInvitation(inviteHash, user.publicId);
+            this.invitations.redeem(inviteHash, user.publicId);
             this.insertSession(user.id, session);
             this.quotas.assertGlobalStorage();
             return { status: "created", user } as const;
@@ -642,11 +494,7 @@ export class AuthRepository {
 
     deleteAccount(userId: number): boolean {
         return this.sqlite.transaction(() => {
-            this.sqlite
-                .prepare(`DELETE FROM invitations WHERE creator_id =
-        (SELECT public_id FROM users WHERE id = ?) OR recipient_id =
-        (SELECT public_id FROM users WHERE id = ?)`)
-                .run(userId, userId);
+            this.invitations.deleteForUser(userId);
             this.sqlite
                 .prepare("DELETE FROM quota_daily_usage WHERE scope = ?")
                 .run(`user:${userId}`);
@@ -656,18 +504,6 @@ export class AuthRepository {
                     .run(userId).changes > 0
             );
         })();
-    }
-
-    pruneInvitationHistory(at = new Date()): void {
-        // Purge one hour before the 30-day boundary so hourly maintenance stays within it.
-        const cutoff = new Date(
-            at.getTime() - (30 * 24 - 1) * 60 * 60 * 1_000,
-        ).toISOString();
-        this.sqlite
-            .prepare(`DELETE FROM invitations
-        WHERE (revoked_at IS NOT NULL AND revoked_at <= ?)
-           OR (redeemed_at IS NULL AND expires_at <= ?)`)
-            .run(cutoff, cutoff);
     }
 
     markSessionRecentlyAuthenticated(hash: string, at: string): boolean {
@@ -969,91 +805,4 @@ export class AuthRepository {
             passkeyIds: JSON.parse(passkeyIdsJson) as string[],
         };
     }
-
-    consumeRateLimit(
-        keyHash: string,
-        limit: number,
-        windowMs: number,
-        currentMs: number,
-    ): number | null {
-        const consume = this.sqlite.transaction(() => {
-            this.sqlite
-                .prepare("DELETE FROM auth_rate_limits WHERE reset_at <= ?")
-                .run(currentMs);
-            const row = this.sqlite
-                .prepare(
-                    "SELECT attempts, reset_at AS resetAt FROM auth_rate_limits WHERE key_hash = ?",
-                )
-                .get(keyHash) as
-                | { attempts: number; resetAt: number }
-                | undefined;
-            if (row && row.attempts >= limit) {
-                return Math.max(
-                    1,
-                    Math.ceil((row.resetAt - currentMs) / 1_000),
-                );
-            }
-            if (row) {
-                this.sqlite
-                    .prepare(
-                        "UPDATE auth_rate_limits SET attempts = attempts + 1 WHERE key_hash = ?",
-                    )
-                    .run(keyHash);
-            } else {
-                this.sqlite
-                    .prepare(
-                        "INSERT INTO auth_rate_limits (key_hash, " +
-                            "attempts, reset_at) VALUES (?, 1, ?)",
-                    )
-                    .run(keyHash, currentMs + windowMs);
-            }
-            return null;
-        });
-        return consume.immediate();
-    }
-
-    reduceRateLimit(keyHash: string): void {
-        const reduce = this.sqlite.transaction(() => {
-            this.sqlite
-                .prepare(
-                    "DELETE FROM auth_rate_limits WHERE key_hash = ? AND attempts <= 1",
-                )
-                .run(keyHash);
-            this.sqlite
-                .prepare(
-                    "UPDATE auth_rate_limits SET attempts = attempts - 1 " +
-                        "WHERE key_hash = ? AND attempts > 1",
-                )
-                .run(keyHash);
-        });
-        reduce.immediate();
-    }
-
-    clearRateLimit(keyHash: string): void {
-        this.sqlite
-            .prepare("DELETE FROM auth_rate_limits WHERE key_hash = ?")
-            .run(keyHash);
-    }
-}
-
-export function setInvitationOwner(
-    sqlite: Sqlite.Database,
-    publicId: string,
-): void {
-    sqlite
-        .transaction(() => {
-            if (
-                !sqlite
-                    .prepare(
-                        "SELECT 1 FROM users WHERE public_id = ? AND enabled = 1",
-                    )
-                    .get(publicId)
-            ) {
-                throw new Error("No active account has that public ID.");
-            }
-            sqlite
-                .prepare("UPDATE users SET unlimited_invites = (public_id = ?)")
-                .run(publicId);
-        })
-        .immediate();
 }

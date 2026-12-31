@@ -173,11 +173,11 @@ describe("hosted account authentication", () => {
     };
     try {
       const first = new AuthService(firstDatabase.auth, 20, limits);
-      expect(first.consumeLoginAttempt("192.0.2.15", "Reader")).toBeNull();
-      expect(first.consumeLoginAttempt("192.0.2.15", "reader")).toBeNull();
+      expect(first.limits.login("192.0.2.15", "Reader")).toBeNull();
+      expect(first.limits.login("192.0.2.15", "reader")).toBeNull();
 
       const afterRestart = new AuthService(secondDatabase.auth, 20, limits);
-      expect(afterRestart.consumeLoginAttempt("198.51.100.8", "READER")).toBeGreaterThan(0);
+      expect(afterRestart.limits.login("198.51.100.8", "READER")).toBeGreaterThan(0);
     } finally {
       secondDatabase.close();
       firstDatabase.close();

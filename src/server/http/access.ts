@@ -36,7 +36,7 @@ export function registerAccess(
         }
         // Apply the shared budget before session or passkey work. A user can always sign out.
         if (path.startsWith("/api/auth/") && path !== "/api/auth/logout") {
-            const blocked = limited(reply, auth.limitRequestsByIp(request.ip));
+            const blocked = limited(reply, auth.limits.request(request.ip));
             if (blocked) {
                 return blocked;
             }

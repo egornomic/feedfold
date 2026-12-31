@@ -43,7 +43,7 @@ describe("server account management", () => {
       });
       const login = await auth.login("owner", password ?? "");
       expect(login).not.toBeNull();
-      expect(auth.invitations(login?.user.id ?? 0)).toMatchObject({
+      expect(auth.invitations.overview(login?.user.id ?? 0)).toMatchObject({
         allowance: { kind: "unlimited" },
       });
       expect(() => run("create-owner", "second-owner")).toThrow();
@@ -68,10 +68,10 @@ describe("server account management", () => {
       database.sources.claimRefresh(database.sources.sourceIdForFeed(feed.id));
       expect(run("list")).toContain(first.user.publicId);
       run("set-owner", second.user.publicId);
-      expect(setup.invitations(first.user.id).allowance.kind).toBe("limited");
-      expect(setup.invitations(second.user.id).allowance.kind).toBe("unlimited");
+      expect(setup.invitations.overview(first.user.id).allowance.kind).toBe("limited");
+      expect(setup.invitations.overview(second.user.id).allowance.kind).toBe("unlimited");
       expect(() => run("set-owner", "missing-account")).toThrow();
-      expect(setup.invitations(second.user.id).allowance.kind).toBe("unlimited");
+      expect(setup.invitations.overview(second.user.id).allowance.kind).toBe("unlimited");
       expect(database.feeds.getFeed(first.user.id, feed.id)?.refreshing).toBe(true);
     } finally {
       database.close();

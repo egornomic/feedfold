@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { setInvitationOwner } from "../../src/server/features/auth/repository.js";
+import { setInvitationOwner } from "../../src/server/features/auth/invitation-repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { DEFAULT_SERVER_POLICY, registrationMode } from "../../src/server/service-policy.js";
 import type { InvitationOverview, RegistrationMode } from "../../src/shared/types.js";
@@ -356,7 +356,7 @@ describe("invitation registration through HTTP", () => {
       .prepare("UPDATE invitations SET expires_at = ? WHERE id IN (?, ?)")
       .run("2026-08-01T00:00:00.000Z", expired.body.id, replacement.body.id);
     const active = await api.create();
-    database.auth.pruneInvitationHistory(at);
+    database.auth.invitations.pruneHistory(at);
     expect(
       database.connection.prepare("SELECT id FROM invitations ORDER BY id").pluck().all(),
     ).toEqual([replacement.body.id, active.body.id].sort());
@@ -375,7 +375,7 @@ describe("invitation registration through HTTP", () => {
       .prepare("SELECT code_hash FROM invitations WHERE id = ?")
       .pluck()
       .get(invite.id) as string;
-    expect(database.auth.createInvitation(owner.user.id, "collision", hash, invite.id)).toEqual({
+    expect(database.auth.invitations.create(owner.user.id, "collision", hash, invite.id)).toEqual({
       status: "code-conflict",
     });
     expect((await api.register("recipient", invite.code)).status).toBe(201);

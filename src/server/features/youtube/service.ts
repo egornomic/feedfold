@@ -40,7 +40,12 @@ export class YouTubeService {
     constructor(
         private readonly database: Pick<
             AppDatabase,
-            "connection" | "auth" | "quotas" | "folders" | "rules" | "feeds"
+            | "connection"
+            | "requestLimits"
+            | "quotas"
+            | "folders"
+            | "rules"
+            | "feeds"
         >,
         private readonly readers: ReaderChanges,
         private readonly config: YouTubeConfig,
@@ -117,11 +122,9 @@ export class YouTubeService {
     }
 
     consumeConnectionAttempt(userId: number): number | null {
-        return this.database.auth.consumeRateLimit(
+        return this.database.requestLimits.consume(
             digest(`youtube-connect:${userId}`),
-            5,
-            10 * 60_000,
-            Date.now(),
+            { attempts: 5, windowMs: 10 * 60_000 },
         );
     }
 
