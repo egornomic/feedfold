@@ -11,7 +11,6 @@ import type {
     ReadingMode,
     Rule,
 } from "../../../shared/types";
-import type { FeedActionHandler } from "../../session/interface";
 import { useReaderPreferences } from "../../session/provider";
 import type { AnimationOrigin } from "../../ui/motion";
 import type { AppRouteController, SelectScope } from "../navigation/route";
@@ -44,7 +43,6 @@ interface ReaderWorkspaceProps {
     changeReadingMode: (mode: ReadingMode) => void;
     refresh: (feedId?: number, forceAll?: boolean) => Promise<void>;
     openAddFeed: () => void;
-    openFeedManagementById: FeedActionHandler<number>;
     filterSelectedText: (
         article: Article,
         text: string,
@@ -67,7 +65,6 @@ export function ReaderWorkspace({
     changeReadingMode,
     refresh,
     openAddFeed,
-    openFeedManagementById,
     filterSelectedText,
 }: ReaderWorkspaceProps) {
     const filters = useContentFilters(rules, bootstrap.folders);
@@ -388,7 +385,6 @@ export function ReaderWorkspace({
                                     void articleActions.copyArticleUrl(article)
                                 }
                                 onOpenSource={articleActions.openArticleSource}
-                                onFeedAction={openFeedManagementById}
                                 onToggleFullContent={(article) =>
                                     void articleEnrichment.toggleFullContent(
                                         article,

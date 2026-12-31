@@ -22,7 +22,6 @@ type ReaderProps = ArticleNavigation &
     Pick<
         ComponentProps<typeof ArticleDocument>,
         | "showYouTubeDescriptions"
-        | "onFeedAction"
         | "onRegenerateSummary"
         | "onOpenAiSettings"
         | "onFilterSelection"

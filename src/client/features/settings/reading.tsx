@@ -7,9 +7,9 @@ import {
     orderingOptions,
 } from "../../library/ordering-options";
 import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
-import type { SettingsPreferencesProps } from "./settings";
-import { SettingsSection, useSettingDraft } from "./shared";
-import { ShortcutReference } from "./shortcut-help";
+import { ShortcutReference } from "../navigation/shortcut-help";
+import type { SettingsPreferencesProps } from "./fields";
+import { SettingsSection, useSettingDraft } from "./fields";
 
 export function ReadingSettingsSection({
     settings,

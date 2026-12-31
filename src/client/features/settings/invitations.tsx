@@ -6,7 +6,7 @@ import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { appUrl } from "../../platform/app-url";
-import { SettingsSection } from "./shared";
+import { SettingsSection } from "./fields";
 
 type InvitationStatus = "Available" | "Expired" | "Revoked" | "Used";
 

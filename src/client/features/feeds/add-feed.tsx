@@ -1,11 +1,11 @@
 import { ArrowLeft } from "lucide-react";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
 import type { BootstrapData } from "../../../shared/types";
-import { useYouTube } from "../../api/use-youtube";
+import { PageHeader } from "../../library/page-header";
 import type { LibraryMutations } from "../../library/use-library";
-import { AddFeedForm } from "../feeds/add-feed-form";
-import { PageHeader } from "./shared";
-import { ConnectYouTube } from "./youtube";
+import { ConnectYouTube } from "../youtube/connect";
+import { useYouTube } from "../youtube/use-youtube";
+import { AddFeedForm } from "./add-feed-form";
 import "./add-feed.css";
 
 function YouTubeSyncSuggestion({ userId }: { userId: string }) {

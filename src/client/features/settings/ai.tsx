@@ -32,8 +32,8 @@ import { isDesktopApp } from "../../platform/desktop";
 import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { triggerCenter } from "../../ui/motion";
-import { type SensitiveAction, submitOrigin } from "./settings-security";
-import { SettingsSection, useFocusAfterSave, useSettingDraft } from "./shared";
+import { SettingsSection, useFocusAfterSave, useSettingDraft } from "./fields";
+import { type SensitiveAction, submitOrigin } from "./security";
 
 export function AiSettingsSection({
     settings,

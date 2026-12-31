@@ -37,10 +37,6 @@ import type {
     SessionUser,
 } from "../../../shared/types";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
-import type {
-    FeedActionHandler,
-    FolderActionHandler,
-} from "../../session/interface";
 import {
     useInterfaceState,
     useReaderPreferences,
@@ -146,10 +142,6 @@ function SidebarContent({
     );
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
-    );
-    const onFeedAction = useInterfaceState((state) => state.openFeedManagement);
-    const onFolderAction = useInterfaceState(
-        (state) => state.openFolderManagement,
     );
     const [contextMenu, setContextMenu] =
         useState<SidebarContextMenuState | null>(null);
@@ -594,14 +586,6 @@ function SidebarContent({
                                 origin,
                             });
                         }}
-                        onFeedAction={(feed, action, origin) => {
-                            closeContextMenu();
-                            onFeedAction(feed, action, origin);
-                        }}
-                        onFolderAction={(folder, action, origin) => {
-                            closeContextMenu();
-                            onFolderAction(folder, action, origin);
-                        }}
                     />
                 ) : null}
             </aside>
@@ -622,15 +606,11 @@ function SidebarContextMenu({
     onClose,
     onAddSubscription,
     onAddFolder,
-    onFeedAction,
-    onFolderAction,
 }: {
     state: SidebarContextMenuState;
     onAddSubscription: (sourceType: AddFeedSourceType) => void;
     onAddFolder: (origin: AnimationOrigin) => void;
     onClose: () => void;
-    onFeedAction: FeedActionHandler<Feed>;
-    onFolderAction: FolderActionHandler<FolderType>;
 }) {
     return (
         <Menu.Root
@@ -701,17 +681,11 @@ function SidebarContextMenu({
                     </>
                 ) : state.kind === "feed" ? (
                     <FeedActionMenuItems
-                        feed={state.feed}
-                        onAction={(action, origin) =>
-                            onFeedAction(state.feed, action, origin)
-                        }
+                        feedId={state.feed.id}
+                        sourceKind={state.feed.sourceKind}
                     />
                 ) : (
-                    <FolderActionMenuItems
-                        onAction={(action, origin) =>
-                            onFolderAction(state.folder, action, origin)
-                        }
-                    />
+                    <FolderActionMenuItems folderId={state.folder.id} />
                 )}
             </MenuPopup>
         </Menu.Root>

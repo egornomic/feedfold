@@ -25,12 +25,12 @@ import {
     type MarkReadAgeDays,
 } from "../../../shared/reading-options";
 import type { Feed, ReadingMode } from "../../../shared/types";
+import { readingViews } from "../../library/reading-views";
 import { UnreadIndicator } from "../../library/unread-indicator";
 import { useInterfaceState } from "../../session/provider";
 import { IconButton } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter, useMotionPresence } from "../../ui/motion";
-import { readingViews } from "./reading-views";
 
 const DropdownSelect = lazy(async () => ({
     default: (await import("../../ui/dropdown")).DropdownSelect,

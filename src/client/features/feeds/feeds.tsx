@@ -17,16 +17,12 @@ import {
 import { type ComponentProps, memo, type ReactNode, useState } from "react";
 import type { BootstrapData, Feed, Folder } from "../../../shared/types";
 import { orderingLabels } from "../../library/ordering-options";
+import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
 import type { LibraryMutations } from "../../library/use-library";
-import type {
-    FeedActionHandler,
-    FeedManagementAction,
-    FolderActionHandler,
-} from "../../session/interface";
 import { useInterfaceState } from "../../session/provider";
 import { DropdownSelect } from "../../ui/dropdown";
 import { Menu, MenuPopup } from "../../ui/menu";
-import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
+import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 import {
     FeedDragProvider,
@@ -36,8 +32,8 @@ import {
     useFeedDrag,
     useFeedDraggable,
     useFeedDropTarget,
-} from "../feeds/feed-drag";
-import { FeedFavicon } from "../feeds/feed-favicon";
+} from "./feed-drag";
+import { FeedFavicon } from "./feed-favicon";
 import {
     FEED_STATUS_LABELS,
     type FeedStatusFilter,
@@ -45,26 +41,20 @@ import {
     filterFeeds,
     type VisibleFeedStatus,
     visibleFeedStatus,
-} from "../feeds/feed-filters";
-import { feedHost } from "../feeds/feed-format";
+} from "./feed-filters";
 import {
-    FeedActionMenuItems,
-    FolderActionMenuItems,
-} from "../feeds/feed-management";
+    feedHost,
+    formatDate,
+    formatRefreshInterval,
+    formatRelativeDate,
+} from "./feed-format";
+import { FeedActionMenuItems, FolderActionMenuItems } from "./feed-management";
 import {
     folderBranchFeedCount,
     folderHierarchy,
     folderPathLabel,
-} from "../feeds/folder-hierarchy";
-import {
-    ExportOpmlLink,
-    formatDate,
-    formatRefreshInterval,
-    formatRelativeDate,
-    handleTabListKeyDown,
-    ImportOpmlButton,
-    PageHeader,
-} from "./shared";
+} from "./folder-hierarchy";
+import { ExportOpmlLink, ImportOpmlButton } from "./opml";
 import "./feeds.css";
 
 type FeedsPageTab = "subscriptions" | "folders";
@@ -175,10 +165,6 @@ function FeedsPageContent({
             kind: "create-folder",
             origin: triggerCenter(trigger),
         });
-    const onFeedAction = useInterfaceState((state) => state.openFeedManagement);
-    const onFolderAction = useInterfaceState(
-        (state) => state.openFolderManagement,
-    );
     const [subscriptionMenu] = useState(Menu.createHandle<Feed>);
     const [activeTab, setActiveTab] = useState<FeedsPageTab>("subscriptions");
     const [searchQuery, setSearchQuery] = useState("");
@@ -572,7 +558,6 @@ function FeedsPageContent({
                                                         .manualRefresh
                                                 }
                                                 onRefresh={onRefresh}
-                                                onAction={onFeedAction}
                                                 menu={subscriptionMenu}
                                             />
                                         </li>
@@ -589,17 +574,8 @@ function FeedsPageContent({
                                                 aria-label={`${feed.title} actions`}
                                             >
                                                 <FeedActionMenuItems
-                                                    feed={feed}
-                                                    onAction={(
-                                                        action,
-                                                        origin,
-                                                    ) =>
-                                                        onFeedAction(
-                                                            feed,
-                                                            action,
-                                                            origin,
-                                                        )
-                                                    }
+                                                    feedId={feed.id}
+                                                    sourceKind={feed.sourceKind}
                                                 />
                                             </MenuPopup>
                                         )
@@ -669,8 +645,6 @@ function FeedsPageContent({
                                 feedDrag={feedDrag}
                                 onToggle={toggleLocation}
                                 onReveal={revealLocation}
-                                onFeedAction={onFeedAction}
-                                onFolderAction={onFolderAction}
                             />
                             {rootFolders.map((folder) => (
                                 <FolderBranch
@@ -682,8 +656,6 @@ function FeedsPageContent({
                                     feedDrag={feedDrag}
                                     onToggle={toggleLocation}
                                     onReveal={revealLocation}
-                                    onFeedAction={onFeedAction}
-                                    onFolderAction={onFolderAction}
                                 />
                             ))}
                         </ul>
@@ -754,16 +726,15 @@ const FeedRowContent = memo(function FeedRowContent({
     folders,
     manualRefreshEnabled,
     onRefresh,
-    onAction,
     menu,
 }: {
     feed: Feed;
     folders: Folder[];
     manualRefreshEnabled: boolean;
     onRefresh: (feedId: number) => void;
-    onAction: FeedActionHandler<Feed>;
     menu: Menu.Handle<Feed>;
 }) {
+    const open = useInterfaceState((state) => state.setManagementRequest);
     const pollInterval = feed.pollIntervalMinutes;
     const status = visibleFeedStatus(feed);
     const sourceUrl = feed.siteUrl ?? feed.feedUrl;
@@ -824,11 +795,11 @@ const FeedRowContent = memo(function FeedRowContent({
                             className="feed-repair-button"
                             type="button"
                             onClick={(event) =>
-                                onAction(
-                                    feed,
-                                    "selection",
-                                    triggerCenter(event.currentTarget),
-                                )
+                                open({
+                                    kind: "web-feed-selection",
+                                    feedId: feed.id,
+                                    origin: triggerCenter(event.currentTarget),
+                                })
                             }
                         >
                             Repair
@@ -896,14 +867,13 @@ const FeedRowContent = memo(function FeedRowContent({
 function FolderFeedRow({
     feed,
     feedDrag,
-    onAction,
 }: {
     feed: Feed;
     feedDrag: FeedDragState;
-    onAction: (action: FeedManagementAction, origin: AnimationOrigin) => void;
 }) {
     const status = visibleFeedStatus(feed);
     const sourceUrl = feed.siteUrl ?? feed.feedUrl;
+    const open = useInterfaceState((state) => state.setManagementRequest);
     const { ref: dragRef, isDragging: dragging } = useFeedDraggable(feed);
     const moving = feedDrag.movingFeedId === feed.id;
 
@@ -923,7 +893,11 @@ function FolderFeedRow({
                 ref={dragRef}
                 title={`Drag ${feed.title} to another folder`}
                 onClick={(event) =>
-                    onAction("move", triggerCenter(event.currentTarget))
+                    open({
+                        kind: "move-feed",
+                        feedId: feed.id,
+                        origin: triggerCenter(event.currentTarget),
+                    })
                 }
             >
                 <GripVertical
@@ -950,7 +924,10 @@ function FolderFeedRow({
                 variant="actions"
                 managementTarget={{ kind: "feed", id: feed.id }}
             >
-                <FeedActionMenuItems feed={feed} onAction={onAction} />
+                <FeedActionMenuItems
+                    feedId={feed.id}
+                    sourceKind={feed.sourceKind}
+                />
             </AnchoredPopover>
         </li>
     );
@@ -964,8 +941,6 @@ function FolderBranch({
     feedDrag,
     onToggle,
     onReveal,
-    onFeedAction,
-    onFolderAction,
 }: {
     folder: Folder | null;
     folders: Folder[];
@@ -974,8 +949,6 @@ function FolderBranch({
     feedDrag: FeedDragState;
     onToggle: (target: FeedDropTarget) => void;
     onReveal: (target: FeedDropTarget) => void;
-    onFeedAction: FeedActionHandler<Feed>;
-    onFolderAction: FolderActionHandler<Folder>;
 }) {
     const folderId = folder?.id ?? null;
     const target = feedDropTarget(folderId);
@@ -1056,11 +1029,7 @@ function FolderBranch({
                         variant="actions"
                         managementTarget={{ kind: "folder", id: folder.id }}
                     >
-                        <FolderActionMenuItems
-                            onAction={(action, origin) =>
-                                onFolderAction(folder, action, origin)
-                            }
-                        />
+                        <FolderActionMenuItems folderId={folder.id} />
                     </AnchoredPopover>
                 ) : (
                     <span
@@ -1081,8 +1050,6 @@ function FolderBranch({
                             feedDrag={feedDrag}
                             onToggle={onToggle}
                             onReveal={onReveal}
-                            onFeedAction={onFeedAction}
-                            onFolderAction={onFolderAction}
                         />
                     ))}
                     {childFeeds.map((feed) => (
@@ -1090,9 +1057,6 @@ function FolderBranch({
                             key={feed.id}
                             feed={feed}
                             feedDrag={feedDrag}
-                            onAction={(action, origin) =>
-                                onFeedAction(feed, action, origin)
-                            }
                         />
                     ))}
                 </ul>

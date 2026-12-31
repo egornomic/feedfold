@@ -8,133 +8,112 @@ import {
     Settings,
     Trash2,
 } from "lucide-react";
-import type { Feed, FeedSourceKind } from "../../../shared/types";
-import type {
-    FeedManagementAction,
-    FolderManagementAction,
-} from "../../session/interface";
+import type { FeedSourceKind } from "../../../shared/types";
+import type { ManagementRequest } from "../../session/interface";
+import { useInterfaceState } from "../../session/provider";
 import { MenuItem } from "../../ui/menu";
-import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
+import { triggerCenter } from "../../ui/motion";
+
+function ActionItem({
+    request,
+    icon: Icon,
+    label,
+}: {
+    request: ManagementRequest;
+    icon: typeof Settings;
+    label: string;
+}) {
+    const open = useInterfaceState((state) => state.setManagementRequest);
+    const destructive =
+        request.kind === "delete-folder" || request.kind === "unsubscribe-feed";
+    return (
+        <MenuItem
+            className={destructive ? "danger-menu-item" : ""}
+            onClick={(event) =>
+                open({ ...request, origin: triggerCenter(event.currentTarget) })
+            }
+        >
+            <Icon aria-hidden="true" size={15} />
+            {label}
+        </MenuItem>
+    );
+}
 
 export function FeedActionMenuItems({
-    feed,
+    feedId,
     sourceKind,
-    onAction,
 }: {
-    feed?: Feed;
-    sourceKind?: FeedSourceKind;
-    onAction: (action: FeedManagementAction, origin: AnimationOrigin) => void;
+    feedId: number;
+    sourceKind: FeedSourceKind;
 }) {
     return (
         <>
-            <MenuItem
-                onClick={(event) =>
-                    onAction("settings", triggerCenter(event.currentTarget))
-                }
-            >
-                <Settings aria-hidden="true" size={15} />
-                Feed settings
-            </MenuItem>
-            {(feed?.sourceKind ?? sourceKind) === "web" ? (
-                <MenuItem
-                    onClick={(event) =>
-                        onAction(
-                            "selection",
-                            triggerCenter(event.currentTarget),
-                        )
-                    }
-                >
-                    <MousePointer2 aria-hidden="true" size={15} />
-                    Edit page selection
-                </MenuItem>
-            ) : null}
-            <MenuItem
-                onClick={(event) =>
-                    onAction("rename", triggerCenter(event.currentTarget))
-                }
-            >
-                <Edit3 aria-hidden="true" size={15} />
-                Rename feed
-            </MenuItem>
-            <MenuItem
-                onClick={(event) =>
-                    onAction("move", triggerCenter(event.currentTarget))
-                }
-            >
-                <Folder aria-hidden="true" size={15} />
-                Move to folder
-            </MenuItem>
-            <MenuItem
-                onClick={(event) =>
-                    onAction("rule", triggerCenter(event.currentTarget))
-                }
-            >
-                <ListFilter aria-hidden="true" size={15} />
-                Create rule
-            </MenuItem>
+            <ActionItem
+                request={{ kind: "feed-settings", feedId }}
+                icon={Settings}
+                label="Feed settings"
+            />
+            {sourceKind === "web" && (
+                <ActionItem
+                    request={{ kind: "web-feed-selection", feedId }}
+                    icon={MousePointer2}
+                    label="Edit page selection"
+                />
+            )}
+            <ActionItem
+                request={{ kind: "rename-feed", feedId }}
+                icon={Edit3}
+                label="Rename feed"
+            />
+            <ActionItem
+                request={{ kind: "move-feed", feedId }}
+                icon={Folder}
+                label="Move to folder"
+            />
+            <ActionItem
+                request={{ kind: "create-feed-rule", feedId }}
+                icon={ListFilter}
+                label="Create rule"
+            />
             <hr className="context-menu-separator" />
-            <MenuItem
-                className="danger-menu-item"
-                onClick={(event) =>
-                    onAction("unsubscribe", triggerCenter(event.currentTarget))
-                }
-            >
-                <Trash2 aria-hidden="true" size={15} />
-                Unsubscribe from feed
-            </MenuItem>
+            <ActionItem
+                request={{ kind: "unsubscribe-feed", feedId }}
+                icon={Trash2}
+                label="Unsubscribe from feed"
+            />
         </>
     );
 }
 
-export function FolderActionMenuItems({
-    onAction,
-}: {
-    onAction: (action: FolderManagementAction, origin: AnimationOrigin) => void;
-}) {
+export function FolderActionMenuItems({ folderId }: { folderId: number }) {
     return (
         <>
-            <MenuItem
-                onClick={(event) =>
-                    onAction("settings", triggerCenter(event.currentTarget))
-                }
-            >
-                <Settings aria-hidden="true" size={15} />
-                Folder settings
-            </MenuItem>
-            <MenuItem
-                onClick={(event) =>
-                    onAction("add-feed", triggerCenter(event.currentTarget))
-                }
-            >
-                <Rss aria-hidden="true" size={15} />
-                Add feed to folder
-            </MenuItem>
-            <MenuItem
-                onClick={(event) =>
-                    onAction("add-folder", triggerCenter(event.currentTarget))
-                }
-            >
-                <FolderPlus aria-hidden="true" size={15} />
-                Add subfolder
-            </MenuItem>
-            <MenuItem
-                onClick={(event) =>
-                    onAction("rule", triggerCenter(event.currentTarget))
-                }
-            >
-                <ListFilter aria-hidden="true" size={15} />
-                Create rule
-            </MenuItem>
+            <ActionItem
+                request={{ kind: "folder-settings", folderId }}
+                icon={Settings}
+                label="Folder settings"
+            />
+            <ActionItem
+                request={{ kind: "add-feed-to-folder", folderId }}
+                icon={Rss}
+                label="Add feed to folder"
+            />
+            <ActionItem
+                request={{ kind: "add-folder", folderId }}
+                icon={FolderPlus}
+                label="Add subfolder"
+            />
+            <ActionItem
+                request={{ kind: "create-folder-rule", folderId }}
+                icon={ListFilter}
+                label="Create rule"
+            />
             <hr className="context-menu-separator" />
-            <MenuItem
-                className="danger-menu-item"
-                onClick={(event) =>
-                    onAction("delete", triggerCenter(event.currentTarget))
-                }
-            >
-                <Trash2 aria-hidden="true" size={15} />
-                Delete folder
-            </MenuItem>
+            <ActionItem
+                request={{ kind: "delete-folder", folderId }}
+                icon={Trash2}
+                label="Delete folder"
+            />
         </>
     );
 }

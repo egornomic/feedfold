@@ -3,7 +3,7 @@ import { ARTICLE_FONT_MAX, ARTICLE_FONT_MIN } from "../../session/preferences";
 import { useReaderPreferences } from "../../session/provider";
 import { COLOR_PALETTES } from "../../ui/color-palettes";
 import { Kbd } from "../../ui/controls";
-import { SettingsSection } from "./shared";
+import { SettingsSection } from "./fields";
 
 export function AppearanceSettingsSection() {
     const theme = useReaderPreferences((state) => state.theme);

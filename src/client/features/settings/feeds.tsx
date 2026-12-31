@@ -8,13 +8,10 @@ import {
 } from "../../../shared/reading-options";
 import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
-import type { SettingsPreferencesProps } from "./settings";
-import {
-    ExportOpmlLink,
-    formatRefreshInterval,
-    ImportOpmlButton,
-    SettingsSection,
-} from "./shared";
+import { formatRefreshInterval } from "../feeds/feed-format";
+import { ExportOpmlLink, ImportOpmlButton } from "../feeds/opml";
+import type { SettingsPreferencesProps } from "./fields";
+import { SettingsSection } from "./fields";
 import { YouTubeSettings } from "./youtube";
 
 export function FeedSettingsSection({

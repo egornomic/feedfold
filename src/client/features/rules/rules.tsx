@@ -14,23 +14,23 @@ import {
 import { useRef, useState } from "react";
 import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { PageHeader } from "../../library/page-header";
 import type { LibraryMutations } from "../../library/use-library";
 import { Modal, useDialog } from "../../ui/dialog";
 import { useDelayedPending } from "../../ui/loading";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
-import type { RuleFormDraft } from "../rules/rule-draft";
-import { filterRuleName } from "../rules/rule-draft";
-import { RuleForm } from "../rules/rule-form";
+import type { RuleFormDraft } from "./rule-draft";
+import { filterRuleName } from "./rule-draft";
+import { RuleForm } from "./rule-form";
 import {
     RULE_ACTION_COPY,
     RULE_FIELD_LABELS,
     RuleActionIcon,
     ruleConditionDescription,
-} from "../rules/rule-presentation";
-import { PageHeader } from "./shared";
-import "./dialogs.css";
+} from "./rule-presentation";
+import "../../ui/editor.css";
 import "./rules.css";
 
 const ruleColumns = ["Rule", "Applies to", "Action", "Articles", "Actions"];

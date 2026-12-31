@@ -14,7 +14,6 @@ import {
     useState,
 } from "react";
 import type { AiCustomPrompt, Article } from "../../../../shared/types";
-import type { FeedActionHandler } from "../../../session/interface";
 import { useInterfaceState } from "../../../session/provider";
 import {
     type AnimationOrigin,
@@ -69,7 +68,6 @@ export function ArticleDocument({
     translationLanguage,
     customPrompts,
     showYouTubeDescriptions,
-    onFeedAction,
     onToggleFullContent,
     onRegenerateSummary,
     onOpenAiSettings,
@@ -83,7 +81,6 @@ export function ArticleDocument({
     translationLanguage: string;
     customPrompts: AiCustomPrompt[];
     showYouTubeDescriptions: boolean;
-    onFeedAction: FeedActionHandler<number>;
     onToggleFullContent: (article: Article) => void;
     onRegenerateSummary: (article: Article) => void;
     onOpenAiSettings: () => void;
@@ -224,7 +221,6 @@ export function ArticleDocument({
                         groupPositionId={
                             view.story && `article-${article.id}-group-position`
                         }
-                        onFeedAction={onFeedAction}
                     />
                 )}
                 {groupNavigation}

@@ -48,7 +48,6 @@ import {
     usePendingSettings,
 } from "../library/use-library";
 import { isDesktopApp } from "../platform/desktop";
-import type { FeedActionHandler } from "../session/interface";
 import {
     SessionStateProvider,
     useInterfaceState,
@@ -60,7 +59,7 @@ import { SessionLoading, StartupError } from "../ui/startup";
 import { ReaderToaster } from "./reader-toaster";
 import { useAppShortcuts } from "./shortcuts";
 
-import "../features/management/common.css";
+import "../styles/pages.css";
 import "../features/navigation/sidebar.css";
 import "../features/reader/reader-toolbar.css";
 import "../features/reader/reader.css";
@@ -71,14 +70,12 @@ const DEMO_SOURCE_URL =
         ?.VITE_FEEDFOLD_DEMO === "true"
         ? "https://github.com/egornomic/feedfold"
         : undefined;
-const FeedsPage = lazy(() => import("../features/management/feeds"));
-const AddFeedPage = lazy(() => import("../features/management/add-feed"));
-const RulesPage = lazy(() => import("../features/management/rules"));
-const SettingsPage = lazy(() => import("../features/management/settings"));
-const ShortcutHelp = lazy(() => import("../features/management/shortcut-help"));
-const ContextManagementDialog = lazy(
-    () => import("../features/management/context-dialog"),
-);
+const FeedsPage = lazy(() => import("../features/feeds/feeds"));
+const AddFeedPage = lazy(() => import("../features/feeds/add-feed"));
+const RulesPage = lazy(() => import("../features/rules/rules"));
+const SettingsPage = lazy(() => import("../features/settings/settings"));
+const ShortcutHelp = lazy(() => import("../features/navigation/shortcut-help"));
+const LibraryDialog = lazy(() => import("./library-dialog"));
 
 interface AppShellProps {
     user: SessionUser;
@@ -134,9 +131,6 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
     );
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
-    );
-    const openFeedManagement = useInterfaceState(
-        (state) => state.openFeedManagement,
     );
     const {
         data: dataResource,
@@ -407,18 +401,6 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             route.returnToContextArticle(draft.article.id, returnRoute);
         },
         [queue, route],
-    );
-
-    const openFeedManagementById = useCallback<FeedActionHandler<number>>(
-        (feedId, action, origin) => {
-            const feed = bootstrap?.feeds.find(
-                (candidate) => candidate.id === feedId,
-            );
-            if (feed) {
-                openFeedManagement(feed, action, origin);
-            }
-        },
-        [bootstrap, openFeedManagement],
     );
 
     const moveFeed = useCallback(
@@ -722,7 +704,6 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                         changeReadingMode={changeReadingMode}
                         refresh={refresh}
                         openAddFeed={openAddFeed}
-                        openFeedManagementById={openFeedManagementById}
                         filterSelectedText={filterSelectedText}
                     />
                 ) : route.route.kind === "add-feed" ? (
@@ -805,7 +786,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
             </Suspense>
             {managementRequest ? (
                 <Suspense fallback={null}>
-                    <ContextManagementDialog
+                    <LibraryDialog
                         key={
                             "feedId" in managementRequest
                                 ? `${managementRequest.kind}:${managementRequest.feedId}`

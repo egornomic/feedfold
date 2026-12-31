@@ -1,10 +1,10 @@
 import { AlertTriangle, Keyboard, X } from "lucide-react";
 import { useRef } from "react";
+import { readingViews } from "../../library/reading-views";
 import { Kbd } from "../../ui/controls";
 import { Modal } from "../../ui/dialog";
 import type { AnimationOrigin } from "../../ui/motion";
-import { jumpShortcut } from "../navigation/jump";
-import { readingViews } from "../reader/reading-views";
+import { jumpShortcut } from "./jump";
 import "./shortcut-help.css";
 
 const shortcuts = [

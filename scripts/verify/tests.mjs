@@ -68,7 +68,7 @@ export async function fastTests(source, directory) {
         [/gesture|motion|transition|swipe/, ["reader-motion"]],
         [/auth|session|onboarding/, ["sign-in"]],
         [/navigation|sidebar/, ["reader-navigation"]],
-        [/settings|management/, ["settings"]],
+        [/settings|library-dialog|editor\.css|pages\.css/, ["settings"]],
         [
             /feeds|folders|feed-drag|dropdown|overlays\.css/,
             ["feed-drag-sidebar", "feed-drag-folders"],

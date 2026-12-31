@@ -7,30 +7,23 @@ import {
     Sparkles,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { ApiInput } from "../../../shared/api/operations";
 import type { SettingsCategory } from "../../../shared/app-routes";
 import type { AiSettings, AppSettings } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
 import { settingsMutation, settingsMutationKey } from "../../library/queries";
 import type { LibraryMutations } from "../../library/use-library";
 import { isDesktopApp } from "../../platform/desktop";
+import { AccountSettingsSection } from "./account";
+import { AiSettingsSection } from "./ai";
+import { AppearanceSettingsSection } from "./appearance";
+import { FeedSettingsSection } from "./feeds";
+import { SavingLabel, type SettingsChange } from "./fields";
 import { InvitationsSection } from "./invitations";
-import { AccountSettingsSection } from "./settings-account";
-import { AiSettingsSection } from "./settings-ai";
-import { AppearanceSettingsSection } from "./settings-appearance";
-import { FeedSettingsSection } from "./settings-feeds";
-import { ReadingSettingsSection } from "./settings-reading";
-import { useSensitiveAction } from "./settings-security";
-import { handleTabListKeyDown, PageHeader, SavingLabel } from "./shared";
-import "./dialogs.css";
+import { ReadingSettingsSection } from "./reading";
+import { useSensitiveAction } from "./security";
+import "../../ui/editor.css";
 import "./settings.css";
-
-type SettingsChange = ApiInput<"updateSettings">;
-
-export interface SettingsPreferencesProps {
-    settings: AppSettings;
-    saveSettings: (change: SettingsChange) => void;
-}
 
 const SETTINGS_CATEGORIES = [
     { id: "appearance", label: "Appearance", icon: Palette },

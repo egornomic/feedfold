@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import type { YouTubeStatus } from "../../shared/youtube.js";
-import { isDesktopApp } from "../platform/desktop.js";
-import { httpRequest } from "./http-request.js";
+import type { YouTubeStatus } from "../../../shared/youtube.js";
+import { httpRequest } from "../../api/http-request.js";
+import { isDesktopApp } from "../../platform/desktop.js";
 
 export function useYouTube(userId: string, enabled = true) {
     const headers = { "X-Feedfold-Account": userId };

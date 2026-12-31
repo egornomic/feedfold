@@ -1,6 +1,5 @@
 import { ChevronDown } from "lucide-react";
 import type { Article } from "../../../../shared/types";
-import type { FeedActionHandler } from "../../../session/interface";
 import { Menu, MenuPopup } from "../../../ui/menu";
 import { xPostLabel } from "../../feeds/feed-format";
 import { FeedActionMenuItems } from "../../feeds/feed-management";
@@ -11,12 +10,10 @@ export function ArticleHeader({
     article,
     id,
     groupPositionId,
-    onFeedAction,
 }: {
     article: Article;
     id: string;
     groupPositionId?: string | undefined;
-    onFeedAction: FeedActionHandler<number>;
 }) {
     const feedId = article.feedId;
     const source =
@@ -39,10 +36,8 @@ export function ArticleHeader({
                     aria-label={`${article.feedTitle} feed actions`}
                 >
                     <FeedActionMenuItems
+                        feedId={feedId}
                         sourceKind={article.feedSourceKind}
-                        onAction={(action, origin) => {
-                            onFeedAction(feedId, action, origin);
-                        }}
                     />
                 </MenuPopup>
             </Menu.Root>

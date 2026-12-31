@@ -8,7 +8,7 @@ import type {
 import type { useArticleActions } from "../features/reader/article-actions";
 import type { ArticleEnrichmentController } from "../features/reader/article-enrichment";
 import type { ArticleQueueController } from "../features/reader/article-queue";
-import { readingViews } from "../features/reader/reading-views";
+import { readingViews } from "../library/reading-views";
 import { useInterfaceState, useReaderPreferences } from "../session/provider";
 
 interface AppShortcuts {

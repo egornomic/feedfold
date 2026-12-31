@@ -27,8 +27,8 @@ import { authConfigQuery } from "../../library/queries";
 import { clearReaderPreferences } from "../../session/preferences";
 import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
-import { type SensitiveAction, submitOrigin } from "./settings-security";
-import { SettingsSection, useFocusAfterSave } from "./shared";
+import { SettingsSection, useFocusAfterSave } from "./fields";
+import { type SensitiveAction, submitOrigin } from "./security";
 
 export function AccountSettingsSection({
     userId,

@@ -27,33 +27,42 @@ import type {
     Feed,
     Folder as FolderType,
     WebFeedAnalysis,
-} from "../../../shared/types";
-import type { XPostOptions } from "../../../shared/x";
-import { api } from "../../api/api";
-import { errorMessage } from "../../api/api-contract";
-import { useRequestMutation } from "../../api/use-request-mutation";
-import { inheritedOrderOptions } from "../../library/ordering-options";
-import { UnreadIndicator } from "../../library/unread-indicator";
-import type { LibraryMutations } from "../../library/use-library";
-import type { ManagementRequest } from "../../session/interface";
-import { Modal, useDialog } from "../../ui/dialog";
-import { DropdownSelect } from "../../ui/dropdown";
-import { formatNumber } from "../../ui/number-format";
-import { ShortsChoice, XPostChoices } from "../feeds/feed-choices";
-import { FeedLink, FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
-import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
-import { folderPathLabel } from "../feeds/folder-hierarchy";
-import { formatDate, formatRefreshInterval } from "./shared";
-import "./dialogs.css";
+} from "../../shared/types";
+import type { XPostOptions } from "../../shared/x";
+import { api } from "../api/api";
+import { errorMessage } from "../api/api-contract";
+import { useRequestMutation } from "../api/use-request-mutation";
+import { ShortsChoice, XPostChoices } from "../features/feeds/feed-choices";
+import {
+    FeedLink,
+    FeedPreviewSkeleton,
+} from "../features/feeds/feed-entries-preview";
+import {
+    FEED_STATUS_LABELS,
+    visibleFeedStatus,
+} from "../features/feeds/feed-filters";
+import {
+    formatDate,
+    formatRefreshInterval,
+} from "../features/feeds/feed-format";
+import { folderPathLabel } from "../features/feeds/folder-hierarchy";
+import { inheritedOrderOptions } from "../library/ordering-options";
+import { UnreadIndicator } from "../library/unread-indicator";
+import type { LibraryMutations } from "../library/use-library";
+import type { ManagementRequest } from "../session/interface";
+import { Modal, useDialog } from "../ui/dialog";
+import { DropdownSelect } from "../ui/dropdown";
+import { formatNumber } from "../ui/number-format";
+import "../ui/editor.css";
 
 const WebFeedSetup = lazy(async () => ({
-    default: (await import("../feeds/web-feed-setup")).WebFeedSetup,
+    default: (await import("../features/feeds/web-feed-setup")).WebFeedSetup,
 }));
 const FolderForm = lazy(async () => ({
-    default: (await import("../feeds/folder-form")).FolderForm,
+    default: (await import("../features/feeds/folder-form")).FolderForm,
 }));
 const RuleForm = lazy(async () => ({
-    default: (await import("../rules/rule-form")).RuleForm,
+    default: (await import("../features/rules/rule-form")).RuleForm,
 }));
 
 function DialogHeading({
@@ -988,7 +997,7 @@ function DeleteFolderForm({
     );
 }
 
-function ContextManagementDialog({
+function LibraryDialog({
     request,
     bootstrap,
     mutations,
@@ -1024,11 +1033,7 @@ function ContextManagementDialog({
             ? bootstrap.folders.find(
                   (candidate) => candidate.id === request.folderId,
               )
-            : "parentId" in request
-              ? bootstrap.folders.find(
-                    (candidate) => candidate.id === request.parentId,
-                )
-              : undefined;
+            : undefined;
 
     const finishClose = useCallback(() => {
         if (closedRef.current) {
@@ -1042,12 +1047,7 @@ function ContextManagementDialog({
                 "feedId" in request
                     ? `[data-management-feed-id="${request.feedId}"]`
                     : null;
-            const folderId =
-                "folderId" in request
-                    ? request.folderId
-                    : "parentId" in request
-                      ? request.parentId
-                      : null;
+            const folderId = "folderId" in request ? request.folderId : null;
             const folderSelector =
                 folderId === null
                     ? null
@@ -1100,8 +1100,7 @@ function ContextManagementDialog({
     const isWide = request.kind === "web-feed-selection";
 
     const targetRemoved =
-        ("feedId" in request && !feed) ||
-        (("folderId" in request || "parentId" in request) && !folder);
+        ("feedId" in request && !feed) || ("folderId" in request && !folder);
     useEffect(() => {
         if (targetRemoved) {
             finishClose();
@@ -1308,4 +1307,4 @@ function ContextManagementDialog({
     );
 }
 
-export default ContextManagementDialog;
+export default LibraryDialog;
