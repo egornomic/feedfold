@@ -2,41 +2,75 @@ import type { ArticleOrdering, SortDirection } from "../../../shared/types";
 import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
 import { directionOptions, orderingOptions } from "../reader/ordering-options";
 import type { SettingsPreferencesProps } from "./settings";
-import { SettingsSection, useFocusAfterSave, useSettingDraft } from "./shared";
+import { SettingsSection, useSettingDraft } from "./shared";
 import { ShortcutReference } from "./shortcut-help";
 
 export function ReadingSettingsSection({
     settings,
-    saving,
+    savingLanguage,
     saveSettings,
-}: SettingsPreferencesProps) {
-    const focusAfterSave = useFocusAfterSave(saving);
+}: SettingsPreferencesProps & { savingLanguage: boolean }) {
     const [translationLanguage, setTranslationLanguage] = useSettingDraft(
         settings.translationLanguage,
     );
+
+    function readingSwitch(
+        key:
+            | "groupRelatedArticles"
+            | "markReadOnScroll"
+            | "showYouTubeDescriptions"
+            | "singleKeyShortcuts",
+        label: string,
+        description: string,
+        accessibleName = label,
+    ) {
+        const checked = settings[key];
+        return (
+            <div className="setting-row">
+                <div>
+                    <strong>
+                        <label htmlFor={key}>{label}</label>
+                    </strong>
+                    <p id={`${key}-description`}>{description}</p>
+                </div>
+                <button
+                    id={key}
+                    className={`switch ${checked ? "is-on" : ""}`}
+                    type="button"
+                    role="switch"
+                    aria-label={accessibleName}
+                    aria-describedby={`${key}-description`}
+                    aria-checked={checked}
+                    onClick={() => saveSettings({ [key]: !checked })}
+                >
+                    <span />
+                </button>
+            </div>
+        );
+    }
 
     return (
         <>
             <SettingsSection
                 title="Reading order"
-                description="Choose defaults for all feeds. You can change both settings for a folder and choose newest or oldest first for a single feed."
+                description="You can change ordering and direction for a folder, or direction for a single feed."
             >
                 <div className="setting-row">
                     <label htmlFor="feed-ordering">
                         <strong>Ordering</strong>
                         <p>
                             Chronological sorts articles by date within each
-                            folder. Balanced gives each feed a turn and favors
-                            feeds that publish less often.
+                            folder. Balanced mixes feeds. In Magazine, it also
+                            considers freshness and what you’ve read. Grouped
+                            previews up to two stories per feed.
                         </p>
                     </label>
                     <DropdownSelect
                         id="feed-ordering"
-                        disabled={saving}
                         value={settings.ordering}
                         options={orderingOptions}
                         onChange={(value) =>
-                            void saveSettings({
+                            saveSettings({
                                 ordering: value as ArticleOrdering,
                             })
                         }
@@ -52,70 +86,36 @@ export function ReadingSettingsSection({
                     </label>
                     <DropdownSelect
                         id="article-direction"
-                        disabled={saving}
                         value={settings.sortDirection}
                         options={directionOptions}
                         onChange={(value) =>
-                            void saveSettings({
+                            saveSettings({
                                 sortDirection: value as SortDirection,
                             })
                         }
                     />
                 </div>
+                {readingSwitch(
+                    "groupRelatedArticles",
+                    "Group related articles",
+                    "In Balanced order, keep related articles, videos, X posts, and commits together in Unread. Grouped X posts appear oldest first.",
+                )}
             </SettingsSection>
             <SettingsSection
                 title="Reading behavior"
                 description="These choices apply to every feed and folder."
             >
-                <div className="setting-row">
-                    <div>
-                        <strong>Mark as read on scroll</strong>
-                        <p>
-                            In Magazine view, mark an article as read after you
-                            scroll completely past it.
-                        </p>
-                    </div>
-                    <button
-                        className={`switch ${settings.markReadOnScroll ? "is-on" : ""}`}
-                        type="button"
-                        role="switch"
-                        aria-label="Mark as read on scroll"
-                        aria-checked={settings.markReadOnScroll}
-                        disabled={saving}
-                        onClick={() =>
-                            void saveSettings({
-                                markReadOnScroll: !settings.markReadOnScroll,
-                            })
-                        }
-                    >
-                        <span />
-                    </button>
-                </div>
-                <div className="setting-row">
-                    <div>
-                        <strong>YouTube descriptions</strong>
-                        <p>
-                            Show descriptions from YouTube videos and Shorts in
-                            lists and below the player.
-                        </p>
-                    </div>
-                    <button
-                        className={`switch ${settings.showYouTubeDescriptions ? "is-on" : ""}`}
-                        type="button"
-                        role="switch"
-                        aria-label="Show YouTube descriptions"
-                        aria-checked={settings.showYouTubeDescriptions}
-                        disabled={saving}
-                        onClick={() =>
-                            void saveSettings({
-                                showYouTubeDescriptions:
-                                    !settings.showYouTubeDescriptions,
-                            })
-                        }
-                    >
-                        <span />
-                    </button>
-                </div>
+                {readingSwitch(
+                    "markReadOnScroll",
+                    "Mark as read on scroll",
+                    "In Magazine view, mark an article as read after you scroll completely past it.",
+                )}
+                {readingSwitch(
+                    "showYouTubeDescriptions",
+                    "YouTube descriptions",
+                    "Show descriptions from YouTube videos and Shorts in lists and below the player.",
+                    "Show YouTube descriptions",
+                )}
                 <div className="setting-row">
                     <label htmlFor="translation-language">
                         <strong>Translation language</strong>
@@ -129,11 +129,11 @@ export function ReadingSettingsSection({
                         onSubmit={(event) => {
                             event.preventDefault();
                             const language = translationLanguage.trim();
-                            if (language) {
-                                focusAfterSave(
-                                    event.currentTarget.querySelector("input"),
-                                );
-                                void saveSettings({
+                            if (language && !savingLanguage) {
+                                event.currentTarget
+                                    .querySelector("input")
+                                    ?.focus();
+                                saveSettings({
                                     translationLanguage: language,
                                 });
                             }
@@ -155,14 +155,13 @@ export function ReadingSettingsSection({
                             ]}
                             maxLength={80}
                             required
-                            disabled={saving}
                             onChange={setTranslationLanguage}
                         />
                         <button
                             className="secondary-button"
                             type="submit"
                             disabled={
-                                saving ||
+                                savingLanguage ||
                                 !translationLanguage.trim() ||
                                 translationLanguage.trim() ===
                                     settings.translationLanguage
@@ -178,32 +177,15 @@ export function ReadingSettingsSection({
                 title="Keyboard"
                 description="Single-key shortcuts pause while you type in a form field."
             >
-                <div className="setting-row">
-                    <div>
-                        <strong>Single-key shortcuts</strong>
-                        <p>
-                            Turn off letter and number shortcuts. Tab navigation
-                            remains available.
-                        </p>
-                    </div>
-                    <button
-                        className={`switch ${settings.singleKeyShortcuts ? "is-on" : ""}`}
-                        type="button"
-                        role="switch"
-                        aria-label="Single-key shortcuts"
-                        aria-checked={settings.singleKeyShortcuts}
-                        disabled={saving}
-                        onClick={() =>
-                            void saveSettings({
-                                singleKeyShortcuts:
-                                    !settings.singleKeyShortcuts,
-                            })
-                        }
-                    >
-                        <span />
-                    </button>
-                </div>
-                <ShortcutReference compact />
+                {readingSwitch(
+                    "singleKeyShortcuts",
+                    "Single-key shortcuts",
+                    "Turn off letter and number shortcuts. Tab navigation remains available.",
+                )}
+                <ShortcutReference
+                    compact
+                    groupRelatedArticles={settings.groupRelatedArticles}
+                />
             </SettingsSection>
         </>
     );

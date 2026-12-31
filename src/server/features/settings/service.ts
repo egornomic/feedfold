@@ -50,6 +50,8 @@ export class SettingsService {
             const next: AppSettings = {
                 ordering: input.ordering ?? current.ordering,
                 sortDirection: input.sortDirection ?? current.sortDirection,
+                groupRelatedArticles:
+                    input.groupRelatedArticles ?? current.groupRelatedArticles,
                 pollIntervalMinutes:
                     input.pollIntervalMinutes === undefined
                         ? current.pollIntervalMinutes

@@ -11,7 +11,9 @@
 .feed-favicon:has(span) {
     background: rgb(from var(--accent) r g b / 12%);
     color: var(--accent);
-    font: var(--weight-semibold) var(--type-meta) / 1 var(--font-ui);
+    font:
+        var(--weight-semibold) min(var(--type-meta), var(--space-16)) / 1
+        var(--font-ui);
 }
 
 .feed-favicon span,

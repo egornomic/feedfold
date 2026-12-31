@@ -325,6 +325,8 @@ export interface WebFeedAnalysis {
 
 export interface Article {
     id: number;
+    // Shared by related rows for the lifetime of an unread queue.
+    storyId?: number;
     contentRevision: number;
     // Included when the reader has more than one subscription for this article.
     memberships?: { feedId: number; visible: boolean }[] | undefined;
@@ -379,6 +381,7 @@ export interface Rule {
 export interface AppSettings {
     ordering: ArticleOrdering;
     sortDirection: SortDirection;
+    groupRelatedArticles: boolean;
     pollIntervalMinutes: number;
     duplicateArticleWindowDays: DuplicateArticleWindowDays;
     singleKeyShortcuts: boolean;
@@ -443,6 +446,10 @@ export interface ArticlePage {
     articles: Article[];
     nextCursor: string | null;
     anchorIndex: number | null;
+    // Earlier members of the first story on a page opened by link.
+    storyStartCursor?: string;
+    // The last story crosses this page boundary.
+    continuesStory?: true;
     // The first page can distinguish removals from stories pushed past the loaded window.
     snapshotId?: string;
     removedIds?: number[];

@@ -135,6 +135,7 @@ describe("article AI state", () => {
           const queue = queueModule.useArticleQueue({
             route,
             enabled: true,
+            groupRelatedArticles: bootstrap.settings.groupRelatedArticles,
             mutationRevision: 0,
             onReadingModeChange: () => {},
             readingMode: "magazine",

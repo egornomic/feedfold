@@ -499,6 +499,7 @@ describe("live API, OPML, and filtering rules", () => {
       headers: { cookie: readerCookie },
       payload: {
         pollIntervalMinutes: 30,
+        groupRelatedArticles: false,
         markReadOnScroll: false,
         showYouTubeDescriptions: true,
         duplicateArticleWindowDays: 30,
@@ -519,6 +520,7 @@ describe("live API, OPML, and filtering rules", () => {
     });
     expect(savedSettings.json()).toMatchObject({
       pollIntervalMinutes: 30,
+      groupRelatedArticles: false,
       markReadOnScroll: false,
       showYouTubeDescriptions: true,
       duplicateArticleWindowDays: 30,
@@ -594,6 +596,7 @@ describe("live API, OPML, and filtering rules", () => {
         })
       ).json<BootstrapData>().settings,
     ).toMatchObject({
+      groupRelatedArticles: true,
       markReadOnScroll: true,
       showYouTubeDescriptions: false,
       duplicateArticleWindowDays: 7,

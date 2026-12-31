@@ -3,10 +3,12 @@ import {
     type QueryClient,
     useIsMutating,
     useMutation,
+    useMutationState,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import type { ApiInput } from "../../../shared/api/operations.js";
 import type { Article, BootstrapData } from "../../../shared/types.js";
 import { api } from "../../api/api.js";
 import {
@@ -18,6 +20,7 @@ import {
     patchReaderData,
     readerKeys,
     rulesQuery,
+    settingsMutationKey,
 } from "../../api/query.js";
 import { belongsToFeed, updateReaderArticleStates } from "./article-state.js";
 
@@ -35,6 +38,34 @@ export type ReaderDataMutations = Pick<
     | "updateRule"
     | "deleteRule"
 >;
+
+// Keep the reader and Settings in sync even if the user goes back before
+// a save finishes. The language form owns its draft until the server confirms.
+export function usePendingSettings(
+    userId: string,
+    saved: BootstrapData | null,
+) {
+    const pending = useMutationState({
+        filters: {
+            mutationKey: settingsMutationKey(userId),
+            status: "pending",
+        },
+        select: ({ state }) => state.variables as ApiInput<"updateSettings">,
+    });
+    const bootstrap = useMemo(() => {
+        if (!saved || !pending.length) {
+            return saved;
+        }
+        const settings = { ...saved.settings };
+        for (const change of pending) {
+            if (change.translationLanguage === undefined) {
+                Object.assign(settings, change);
+            }
+        }
+        return { ...saved, settings };
+    }, [saved, pending]);
+    return { bootstrap, pendingSettings: pending };
+}
 
 interface CounterMutation extends ArticleEdit {
     request: (ids: number[]) => Promise<unknown>;

@@ -147,6 +147,7 @@ const openList = articleList.extend({
 });
 const continuation = z.strictObject({
     cursor: z.string(),
+    through: z.literal("story").exactOptional(),
 });
 export const inputs = {
     url: z.object({ url: httpUrl }).strict(),
@@ -178,6 +179,7 @@ export const inputs = {
         z
             .object({
                 articleIds: z.array(resourceId).max(MARK_READ_BATCH_SIZE),
+                opened: z.literal(true).exactOptional(),
             })
             .strict(),
         olderArticles,
@@ -235,6 +237,7 @@ export const inputs = {
         .object({
             ordering: ordering.exactOptional(),
             sortDirection: sortDirection.exactOptional(),
+            groupRelatedArticles: z.boolean().exactOptional(),
             pollIntervalMinutes: z
                 .custom<FeedPollIntervalMinutes>(
                     (value) =>

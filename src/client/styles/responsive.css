@@ -27,6 +27,10 @@
     outline-offset: -3px;
 }
 
+.main-column:focus-visible:not([data-skip-target]) {
+    outline: none;
+}
+
 .main-column {
     display: flex;
     min-width: 0;
@@ -743,6 +747,12 @@
         padding-block: var(--space-16)
             calc(var(--space-96) + env(safe-area-inset-bottom));
     }
+    .article-swipe-layer {
+        scroll-padding-bottom: calc(
+            var(--space-64) +
+            env(safe-area-inset-bottom)
+        );
+    }
     .article-header {
         margin-bottom: var(--space-24);
         padding-bottom: var(--space-16);
@@ -847,7 +857,7 @@
 
 @media (any-pointer: coarse) and (min-width: 621px) {
     .article-list-copy {
-        padding-right: calc(2 * var(--control-size) + var(--space-8));
+        padding-inline-end: calc(2 * var(--control-size) + var(--space-8));
     }
 }
 

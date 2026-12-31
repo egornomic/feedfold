@@ -5,6 +5,7 @@ import type { Article } from "../../../../shared/types";
 import { useDelayedPending } from "../../../ui/loading";
 import { ArticleActions } from "../article/article-action-bar";
 import { ArticleDocument, type ArticleView } from "../article/article-document";
+import { ArticleGroup } from "../article/article-group";
 import { useArticleGestures } from "../interaction/article-gestures";
 import {
     type ArticleNavigation,
@@ -24,6 +25,10 @@ type ReaderProps = ArticleNavigation &
         | "onRegenerateSummary"
         | "onOpenAiSettings"
         | "onFilterSelection"
+    > &
+    Pick<
+        ComponentProps<typeof ArticleGroup>,
+        "onOpen" | "onAdvance" | "hasNext" | "singleKeyShortcuts"
     > & {
         view: ArticleView;
         previousArticle: Article | undefined;
@@ -45,14 +50,14 @@ export function ReaderPane(props: ReaderProps) {
         onToggleFullContent,
     } = props;
     const { article, contentLoaded, contentError } = view;
-    // Wait briefly for text before showing a skeleton. Prepared players
-    // are usable immediately, even while their descriptions load.
+    // A group or a prepared player is usable while the body loads. Show
+    // the next group's titles as soon as its skip action becomes available.
     const waiting = !contentLoaded && !contentError;
     const loading = useDelayedPending(waiting, article.id);
     const transition = useArticleTransition(
         view,
         props,
-        waiting && !loading && !article.media,
+        waiting && !loading && !article.media && !view.story,
     );
     const { activeView: active, stage, slides } = transition;
     const pull =
@@ -162,6 +167,15 @@ export function ReaderPane(props: ReaderProps) {
                                 article={article}
                                 view={page}
                                 active={selected}
+                                groupNavigation={
+                                    page?.story && (
+                                        <ArticleGroup
+                                            {...props}
+                                            story={page.story}
+                                            article={article}
+                                        />
+                                    )
+                                }
                                 contentPlaceholder={
                                     page?.contentLoaded ? undefined : page?.contentError ? (
                                         <InlineError

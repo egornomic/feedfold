@@ -31,7 +31,7 @@ import {
     incompleteSnapshot,
 } from "./migrations/account-library.js";
 import { removeTelegramFeedImages } from "./telegram-feed.js";
-import { xContentHtml, xContentUrl } from "./x-feed.js";
+import { xContentHtml, xContentUrl, xPostKind, xQuotedId } from "./x-feed.js";
 
 interface Migration {
     sql: string | ((webFeedPollIntervalMinutes: number) => string);
@@ -2091,6 +2091,32 @@ const migrations: Migration[] = [
                   AND external_id LIKE '%/status/%';
             `);
         },
+    },
+    {
+        sql: `ALTER TABLE library_articles ADD COLUMN read_at TEXT;
+              CREATE INDEX library_recent_reads_idx ON library_articles(user_id, read_at DESC)
+              WHERE read_at IS NOT NULL;`,
+    },
+    {
+        sql: `ALTER TABLE articles ADD COLUMN x_post_kind TEXT;
+              ALTER TABLE articles ADD COLUMN x_quoted_id TEXT;`,
+        after(database) {
+            // Older imports dropped the RSS title. We can still recover
+            // the writer and the direct quote. Refresh restores reply labels.
+            database.function("x_post_kind", xPostKind);
+            database.function("x_quoted_id", xQuotedId);
+            database.exec(`
+                UPDATE articles
+                SET x_post_kind = x_post_kind(feed_url, articles.url, articles.title),
+                    x_quoted_id = x_quoted_id(feed_content_html)
+                FROM feed_sources
+                WHERE articles.source_id = feed_sources.id AND source_kind = 'published'
+                  AND feed_url LIKE 'https://x.com/%'
+            `);
+        },
+    },
+    {
+        sql: "ALTER TABLE settings ADD COLUMN group_related_articles INTEGER NOT NULL DEFAULT 1;",
     },
 ];
 

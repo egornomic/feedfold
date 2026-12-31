@@ -14,10 +14,19 @@ const MAX_PER_ACCOUNT = 16;
 const MAX_SNAPSHOTS = 512;
 const MAX_BYTES = 64 * 1024 * 1024;
 
-interface Snapshot {
+interface Positions {
+    ids: Float64Array;
+    storyIds: Float64Array | undefined;
+}
+
+function bytes({ ids, storyIds }: Positions) {
+    return ids.byteLength + (storyIds?.byteLength ?? 0);
+}
+
+interface Snapshot extends Positions {
     userId: number;
     query: ArticleQuery;
-    ids: Float64Array;
+    firstPageStart: number;
     lastUsed: number;
 }
 
@@ -31,23 +40,37 @@ export class SnapshotExpired extends Error {
 
 interface PageEntry {
     id: number;
+    storyId?: number;
 }
 
 type Select<T> = (query: ArticleQuery, ids: number[]) => T[];
 
 function readPage<T extends PageEntry>(
-    ids: Float64Array,
+    { ids, storyIds }: Positions,
     start: number,
     query: ArticleQuery,
     select: Select<T>,
+    throughStory: boolean,
 ) {
     const limit = articlePageSize(query);
+    const story = throughStory && storyIds?.[start];
     const entries: T[] = [];
     let end = start;
     while (end < ids.length) {
         // If a rule or unsubscribe emptied the page, scan ahead in bulk.
         const size = end === start ? limit : MAX_ARTICLE_PAGE_SIZE;
-        const batch = Array.from(ids.subarray(end, end + size));
+        // A group continuation only needs the rest of this story.
+        let stop = end + size;
+        if (story) {
+            stop = end;
+            while (stop < end + size && storyIds?.[stop] === story) {
+                stop++;
+            }
+            if (stop === end) {
+                break;
+            }
+        }
+        const batch = Array.from(ids.subarray(end, stop));
         const matches = new Map(
             select(query, batch).map((entry) => [entry.id, entry]),
         );
@@ -58,7 +81,8 @@ function readPage<T extends PageEntry>(
             if (!entry) {
                 continue;
             }
-            entries.push(entry);
+            const storyId = storyIds?.[end - 1];
+            entries.push(storyId ? { ...entry, storyId } : entry);
             if (entries.length >= limit) {
                 return { entries, end };
             }
@@ -73,7 +97,7 @@ export class ArticleSnapshots {
 
     private remove(key: string, snapshot: Snapshot) {
         this.snapshots.delete(key);
-        this.bytes -= snapshot.ids.byteLength;
+        this.bytes -= bytes(snapshot);
     }
 
     prune() {
@@ -86,7 +110,12 @@ export class ArticleSnapshots {
         }
     }
 
-    private store(userId: number, query: ArticleQuery, ids: Float64Array) {
+    private store(
+        userId: number,
+        query: ArticleQuery,
+        positions: Positions,
+        firstPageStart: number,
+    ) {
         const owned = [...this.snapshots].filter(
             ([, item]) => item.userId === userId,
         );
@@ -95,7 +124,7 @@ export class ArticleSnapshots {
         }
         for (const [key, snapshot] of this.snapshots) {
             if (
-                this.bytes + ids.byteLength <= MAX_BYTES &&
+                this.bytes + bytes(positions) <= MAX_BYTES &&
                 this.snapshots.size < MAX_SNAPSHOTS
             ) {
                 break;
@@ -103,8 +132,14 @@ export class ArticleSnapshots {
             this.remove(key, snapshot);
         }
         const key = crypto.randomUUID();
-        this.snapshots.set(key, { userId, query, ids, lastUsed: Date.now() });
-        this.bytes += ids.byteLength;
+        this.snapshots.set(key, {
+            userId,
+            query,
+            firstPageStart,
+            ...positions,
+            lastUsed: Date.now(),
+        });
+        this.bytes += bytes(positions);
         return key;
     }
 
@@ -147,7 +182,12 @@ export class ArticleSnapshots {
             previous: undefined,
             anchorIndex: null,
             query: snapshot.query,
-            ids: snapshot.ids,
+            // Pages before a linked article stop where its first page began.
+            ids:
+                start < snapshot.firstPageStart
+                    ? snapshot.ids.subarray(0, snapshot.firstPageStart)
+                    : snapshot.ids,
+            storyIds: snapshot.storyIds,
         };
     }
 
@@ -158,15 +198,29 @@ export class ArticleSnapshots {
         select: Select<T>,
     ) {
         this.prune();
-        const { key, start, anchorIndex, query, ids, previous } =
+        const { key, start, anchorIndex, query, ids, storyIds, previous } =
             "cursor" in request
                 ? this.resume(userId, request)
                 : this.open(request, order, select);
-        const { entries, end } = readPage(ids, start, query, select);
+        const positions = { ids, storyIds };
+        const { entries, end } = readPage(
+            positions,
+            start,
+            query,
+            select,
+            "cursor" in request && request.through === "story",
+        );
         const { anchorId, ...filters } = query;
         const reference =
-            key ?? (ids.length ? this.store(userId, filters, ids) : null);
+            key ??
+            (ids.length ? this.store(userId, filters, positions, start) : null);
+        const cursor = (offset: number) =>
+            `${reference}.${offset.toString(16).padStart(8, "0")}`;
+        // A linked page can start partway through an earlier story.
+        const firstStory = anchorIndex !== null && storyIds?.[start];
+        const lead = firstStory ? ids.indexOf(firstStory) : -1;
         const more = end < ids.length;
+        const last = entries.at(-1)?.storyId;
         // A Balanced delivery can push stories from the middle of the loaded
         // list onto a later page. Only the complete orders tell us what left.
         let removedIds: number[] | undefined;
@@ -179,9 +233,12 @@ export class ArticleSnapshots {
         return {
             query,
             entries,
-            nextCursor: more
-                ? `${reference}.${end.toString(16).padStart(8, "0")}`
-                : null,
+            nextCursor: more ? cursor(end) : null,
+            ...(more &&
+                last &&
+                last === storyIds?.[end] && { continuesStory: true as const }),
+            ...(lead >= 0 &&
+                lead < start && { storyStartCursor: cursor(lead) }),
             anchorIndex,
             ...(!key && reference && { snapshotId: reference }),
             ...(removedIds && { removedIds }),

@@ -8,6 +8,11 @@ import {
     groupsByFeed,
     type SortDirection,
 } from "./types.js";
+import {
+    balanceUnread,
+    feedHeadlines,
+    type StoryHeadline,
+} from "./unread-stories.js";
 
 type Preferences = Pick<AppSettings, "ordering" | "sortDirection">;
 export type FolderOrder = Pick<Folder, "id" | "parentId" | keyof Preferences>;
@@ -15,6 +20,7 @@ type FeedOrder = Pick<Feed, "id" | "folderId" | "sortDirection">;
 
 // Streams take turns inside a folder, then folders take turns across the queue.
 export interface ArticleStream {
+    balanced?: true;
     group: number;
     stream: number;
     direction: SortDirection;
@@ -105,23 +111,36 @@ export function folderPreferences(
 export function articleOrdering(
     defaults: Preferences,
     folders: readonly FolderOrder[],
+    query: ArticleQuery,
 ) {
     const preferences = folderPreferences(defaults, folders);
+    const scope = preferences(query.folderId ?? null);
+    // A folder can opt into Balanced without changing a chronological inbox.
+    // A single subscription always uses its own folder's preference.
+    const balancedScope =
+        query.feedId !== undefined || scope.ordering === "balanced";
     const streams = new Map<number, ArticleStream>();
-    return (feed: FeedOrder, postingGap: () => number) => {
+    function orderFeed(feed: FeedOrder, postingGap: () => number) {
         const cached = streams.get(feed.id);
         if (cached) {
             return cached;
         }
         const { ordering, sortDirection } = preferences(feed.folderId);
         const order = strategies[ordering](feed, sortDirection, postingGap);
+        if (balancedScope && ordering === "balanced") {
+            order.balanced = true;
+        }
         streams.set(feed.id, order);
         return order;
-    };
+    }
+    const direction: SortDirection =
+        query.state === "saved" ? "newest" : scope.sortDirection;
+    return { orderFeed, direction };
 }
 
-interface QueueEntry {
+export interface QueueEntry {
     id: number;
+    storyId?: number;
     feedId: number | null;
     sortAt: number;
     order: ArticleStream;
@@ -194,34 +213,34 @@ function feedKey(entry: QueueEntry) {
     return entry.feedId ?? -entry.id;
 }
 
-function headlines(entries: QueueEntry[], anchorId?: number) {
-    const pairs = new Map<number, QueueEntry[]>();
-    for (const entry of entries) {
-        const key = feedKey(entry);
-        const pair = pairs.get(key);
-        if (!pair) {
-            pairs.set(key, [entry]);
-        } else if (pair.length < 2 || entry.id === anchorId) {
-            pair[1] = entry;
-        }
-    }
-    return [...pairs.values()].flat();
-}
-
 export interface ReadingOrder {
     entries: QueueEntry[];
     direction: SortDirection;
+    groupRelatedArticles: boolean;
+    loadHeadlines: (ids: number[]) => StoryHeadline[];
+    recentReads: () => { now: number; read: StoryHeadline[] };
 }
 
 export function orderedArticleIds(
-    { entries, direction }: ReadingOrder,
+    order: ReadingOrder,
     query: ArticleQuery,
     matches: (filter: ArticleQuery, id: number) => boolean,
 ) {
+    const { entries, direction, loadHeadlines } = order;
     const { anchorId, ...filters } = query;
     const grouped = groupsByFeed(query);
-    const ordered = readingOrder(entries, direction);
-    let rows = grouped ? headlines(ordered, anchorId) : ordered;
+    const unread = query.state === "unread" && !query.search;
+    const groupStories = unread && order.groupRelatedArticles;
+    let rows = readingOrder(entries, direction);
+    if (query.groupBy) {
+        rows = feedHeadlines(
+            [...Map.groupBy(rows, feedKey).values()],
+            query,
+            groupStories ? loadHeadlines : undefined,
+        );
+    } else if (unread) {
+        balanceUnread(rows, order);
+    }
     const anchor =
         anchorId === undefined
             ? -1
@@ -243,12 +262,26 @@ export function orderedArticleIds(
             entries.filter((entry) => entry.id !== anchorId),
             direction,
         );
-        rows = [
-            ...rows.filter((entry) => shown.has(feedKey(entry))),
-            ...headlines(regular).filter((entry) => !shown.has(feedKey(entry))),
-        ];
+        const feeds = Map.groupBy(rows, feedKey);
+        const order = new Set([...shown, ...regular.map(feedKey)]);
+        rows = [...order].flatMap((key) => feeds.get(key) ?? []);
     }
     // Keep only IDs. SQLite article IDs can exceed 32 bits.
     const ids = Float64Array.from(rows, (entry) => entry.id);
-    return { start, ids, anchorIndex: anchor < 0 ? null : anchor - start };
+    const lastStory = groupStories
+        ? rows.findLastIndex((row) => row.storyId)
+        : -1;
+    const storyIds =
+        lastStory < 0
+            ? undefined
+            : Float64Array.from(
+                  rows.slice(0, lastStory + 1),
+                  (row) => row.storyId ?? 0,
+              );
+    return {
+        start,
+        ids,
+        storyIds,
+        anchorIndex: anchor < 0 ? null : anchor - start,
+    };
 }

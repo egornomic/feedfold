@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ArticleStateChange } from "../../src/client/api/query.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { saveSummary } from "../helpers/prompts.js";
+import { seedCommitGroups } from "../helpers/reader-backlog.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
@@ -72,6 +73,47 @@ async function dataFixture(count = 1) {
 }
 
 describe("reader query coordination", () => {
+  it.each([2, 3, 5])(
+    "loads a complete %i-commit group and leaves the next group on its own page",
+    async (size) => {
+      const fixture = await dataFixture(0);
+      const { client, database, queries } = fixture;
+      try {
+        const feed = seedCommitGroups(database, [size, 2, 2]);
+        const { pages } = await client.fetchInfiniteQuery({
+          ...queries.articlePagesQuery({ state: "unread", feedId: feed.id, limit: 2 }),
+          pages: 2,
+        });
+        expect(pages.map((page) => page.articles.length)).toEqual([size, 2]);
+        expect(pages[1]?.articles[0]?.title).toBe(`Changes 000${size}`);
+        expect(pages[1]?.nextCursor).toBeTruthy();
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
+
+  it("keeps the whole preceding group reachable after reloading a linked article", async () => {
+    const fixture = await dataFixture(0);
+    const { client, database, queries } = fixture;
+    try {
+      const feed = seedCommitGroups(database, [3, 2, 2]);
+      const list = { state: "unread", feedId: feed.id } as const;
+      const { articles } = database.articles.listArticlePage(1, list);
+      const anchor = articles[3];
+      if (!anchor) throw new Error("Missing first commit of the second project");
+      const { pages } = await client.fetchInfiniteQuery(
+        queries.articlePagesQuery({ ...list, limit: 4, anchorId: anchor.id }),
+      );
+      expect(pages[0]?.articles.map((row) => row.title)).toEqual(
+        articles.slice(0, 5).map((row) => row.title),
+      );
+      expect(pages[0]?.anchorIndex).toBe(3);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("still picks up changes to a previous feed after clearing a saved summary", async () => {
     const fixture = await dataFixture();
     const { client, database, feed, queries } = fixture;

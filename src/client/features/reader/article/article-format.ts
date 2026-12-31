@@ -1,4 +1,5 @@
 import type { Article } from "../../../../shared/types.js";
+import { xPostId } from "../../../../shared/x.js";
 
 const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
@@ -26,7 +27,73 @@ export function articleDate(article: Article): string {
 }
 
 export function articleLabel(article: Article): string {
-    return article.title.trim() || article.summary.trim() || "Untitled article";
+    return (
+        article.title.trim() ||
+        article.summary.trim() ||
+        (article.imageUrl && xPostId(article.url)
+            ? "Image post"
+            : "Untitled article")
+    );
+}
+
+export interface StoryGroup {
+    lead: Article;
+    // Index immediately after the group in the full reading queue.
+    end: number;
+    articles: Article[];
+    hasThumbnails: boolean;
+    source: string | null;
+    kind: "video" | "commit" | "article" | "post";
+}
+
+export function storyLabel({ articles, source, kind }: StoryGroup) {
+    return `${articles.length} ${source ? "" : "related "}${kind}s`;
+}
+
+function storyKind(rows: Article[]): StoryGroup["kind"] {
+    if (rows.every((row) => !row.title && xPostId(row.url))) {
+        return "post";
+    }
+    if (rows.every((row) => row.media)) {
+        return "video";
+    }
+    return rows.every((row) => row.url?.includes("/commit/"))
+        ? "commit"
+        : "article";
+}
+
+// Only adjacent articles share a heading. New deliveries are appended after
+// the current reading sequence, even if they cover an earlier story.
+export function storyGroups(articles: Article[]) {
+    const groups = new Map<number, StoryGroup>();
+    let end = 0;
+    while (end < articles.length) {
+        const start = end;
+        const lead = articles[end++];
+        if (!lead?.storyId || articles[end]?.storyId !== lead.storyId) {
+            continue;
+        }
+        while (articles[end]?.storyId === lead.storyId) {
+            end++;
+        }
+        const rows = articles.slice(start, end);
+        const source = rows.every((row) => row.feedId === lead.feedId)
+            ? lead.feedTitle
+            : null;
+        const kind = storyKind(rows);
+        const group: StoryGroup = {
+            lead,
+            end,
+            articles: rows,
+            hasThumbnails: rows.some((row) => row.imageUrl),
+            source: kind === "post" ? (lead.author ?? source) : source,
+            kind,
+        };
+        for (const row of rows) {
+            groups.set(row.id, group);
+        }
+    }
+    return groups;
 }
 
 export function sharedListHeading(articles: Article[]): string {
