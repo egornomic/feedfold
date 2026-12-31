@@ -1,5 +1,6 @@
 import { JSDOM } from "jsdom";
 import { xPostId } from "../shared/x.js";
+import { BoundedMap } from "./bounded-map.js";
 import { type fetchFeed, readFeedResponse, USER_AGENT } from "./feed-http.js";
 import { QuotaExceededError } from "./quota.js";
 
@@ -154,7 +155,10 @@ type ThreadPage = NonNullable<ReturnType<typeof parseXThread>>;
 // Recheck active conversations every half hour, older ones once a day.
 // A new self-reply in either feed has a new ID and is checked immediately.
 const DAY = 24 * 60 * 60_000;
-const verified = new Map<string, { page: ThreadPage; expiresAt: number }>();
+const verified = new BoundedMap<
+    string,
+    { page: ThreadPage; expiresAt: number }
+>(256);
 
 async function fetchPage(
     instance: string,
@@ -187,10 +191,6 @@ async function fetchPage(
             postId,
         );
         if (page) {
-            const oldest = verified.keys().next().value;
-            if (oldest && verified.size >= 256) {
-                verified.delete(oldest);
-            }
             const now = Date.now();
             const latest = page.posts.at(-1)?.publishedAt;
             const active = latest && now - Date.parse(latest) < DAY;

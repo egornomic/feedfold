@@ -5,6 +5,7 @@ import type {
     PublishedFeedInput,
 } from "../../../shared/api/inputs.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
+import { BoundedMap } from "../../bounded-map.js";
 import { InvalidRequestError, OperationForbiddenError } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
 import type { ServicePolicy } from "../../service-policy.js";
@@ -21,10 +22,10 @@ import type { FeedRepository } from "./repository.js";
 
 export class FeedService {
     private readonly ingestion: FeedIngestionService;
-    private readonly xPreviews = new Map<
+    private readonly xPreviews = new BoundedMap<
         number,
         { feedUrl: string; parsed: ParsedFeed; expiresAt: number }
-    >();
+    >(8);
     readonly polling: FeedPollingPolicy;
 
     constructor(
@@ -107,10 +108,6 @@ export class FeedService {
             return shared;
         }
         const parsed = await load();
-        const oldest = this.xPreviews.keys().next().value;
-        if (oldest !== undefined && this.xPreviews.size >= 8) {
-            this.xPreviews.delete(oldest);
-        }
         this.xPreviews.set(userId, {
             feedUrl,
             parsed,
