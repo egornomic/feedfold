@@ -3,6 +3,7 @@ import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { normalizeFeedPollInterval } from "../../../shared/reading-options.js";
 import type { RegistrationMode } from "../../../shared/types.js";
 import { OperationForbiddenError } from "../../errors.js";
+import { ACCOUNT_LIMIT_MESSAGE, QuotaExceededError } from "../../quota.js";
 import { now } from "../../sqlite.js";
 import { Invitations } from "./invitations.js";
 import { AuthLimits, type AuthRateLimitOptions } from "./limits.js";
@@ -71,16 +72,24 @@ export class AuthService {
     registrationAvailable(): boolean {
         return (
             this.registrationMode !== "closed" &&
-            this.repository.registrationAvailable(this.maxAccounts)
+            this.repository.registrationStatus(this.maxAccounts) === "available"
         );
     }
 
-    private registrationInvite(inviteHash: string | null): string | null {
-        if (this.registrationMode === "closed") {
+    assertRegistrationAvailable(): void {
+        const status = this.repository.registrationStatus(this.maxAccounts);
+        if (status === "quota") {
+            throw new QuotaExceededError(ACCOUNT_LIMIT_MESSAGE);
+        }
+        if (this.registrationMode === "closed" || status === "full") {
             throw new OperationForbiddenError(
                 "Account creation is closed on this server.",
             );
         }
+    }
+
+    private registrationInvite(inviteHash: string | null): string | null {
+        this.assertRegistrationAvailable();
         if (this.registrationMode === "open") {
             return null;
         }
@@ -94,10 +103,6 @@ export class AuthService {
         throw new OperationForbiddenError(
             "This invite is invalid or no longer available. Ask for a new invite.",
         );
-    }
-
-    registrationQuotaReached(): boolean {
-        return this.repository.registrationQuotaReached();
     }
 
     private finishRegistration(
@@ -153,9 +158,6 @@ export class AuthService {
             this.invitations.hashCode(inviteCode),
         );
         const trimmedUsername = username.trim();
-        if (!this.registrationAvailable()) {
-            return null;
-        }
         const userHandle = randomBytes(32);
         const options = await newPasskeyOptions(
             context,

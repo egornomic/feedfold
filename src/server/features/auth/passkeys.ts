@@ -73,8 +73,8 @@ export async function verifyNewPasskey(
         expectedOrigin: challenge.origin,
         expectedRPID: challenge.rpId,
         requireUserVerification: true,
-    });
-    if (!verification.verified || !verification.registrationInfo) {
+    }).catch(() => null);
+    if (!verification?.verified || !verification.registrationInfo) {
         return null;
     }
     const { credential, credentialBackedUp, credentialDeviceType } =
@@ -261,8 +261,8 @@ export class Passkeys {
                 transports: passkey.transports,
             },
             requireUserVerification: true,
-        });
-        if (!verification.verified) {
+        }).catch(() => null);
+        if (!verification?.verified) {
             return false;
         }
         const { newCounter, credentialBackedUp, credentialDeviceType } =

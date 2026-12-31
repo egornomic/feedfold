@@ -18,6 +18,9 @@ const LEASE_MS = 120_000;
 const FIRST_WAIT_STEP_MS = 25;
 const MAX_WAIT_STEP_MS = 500;
 
+export const ACCOUNT_LIMIT_MESSAGE =
+    "This feedfold server is not accepting more accounts.";
+
 export class QuotaExceededError extends ApplicationApiError {
     constructor(message: string) {
         super(429, message, "quota_exceeded");
@@ -276,9 +279,7 @@ export class QuotaService {
 
     assertCanRegisterAccount(): void {
         if (!this.canRegisterAccount()) {
-            throw new QuotaExceededError(
-                "This feedfold server is not accepting more accounts.",
-            );
+            throw new QuotaExceededError(ACCOUNT_LIMIT_MESSAGE);
         }
         this.assertGlobalStorage();
     }

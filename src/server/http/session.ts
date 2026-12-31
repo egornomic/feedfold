@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { ApplicationApiError, InvalidRequestError } from "../errors.js";
 import { SESSION_SECONDS } from "../features/auth/sessions.js";
 
 const SESSION_COOKIE = "feedfold_session";
@@ -39,14 +40,34 @@ export function secureRequest(
     return publicOrigin(request, configuredOrigin).protocol === "https:";
 }
 
-export function limited(
+export function passkeysAvailable(origin: URL): boolean {
+    return (
+        origin.protocol === "https:" ||
+        origin.hostname === "localhost" ||
+        origin.hostname.endsWith(".localhost")
+    );
+}
+
+export function webAuthnContext(
+    request: FastifyRequest,
+    configuredOrigin: string | undefined,
+) {
+    const origin = publicOrigin(request, configuredOrigin);
+    if (!passkeysAvailable(origin)) {
+        throw new InvalidRequestError("Passkeys require HTTPS or localhost.");
+    }
+    return { origin: origin.origin, rpId: origin.hostname };
+}
+
+export function checkLimit(
     reply: FastifyReply,
     retryAfter: number | null,
-): FastifyReply | null {
-    if (retryAfter === null) {
-        return null;
+): void {
+    if (retryAfter !== null) {
+        reply.header("Retry-After", retryAfter);
+        throw new ApplicationApiError(
+            429,
+            "Too many attempts. Try again when the cooldown ends.",
+        );
     }
-    return reply.header("Retry-After", retryAfter).code(429).send({
-        error: "Too many attempts. Try again when the cooldown ends.",
-    });
 }

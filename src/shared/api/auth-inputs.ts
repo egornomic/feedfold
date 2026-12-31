@@ -27,9 +27,10 @@ const password = z
     .string()
     .min(15, "Use at least 15 characters for the password.")
     .max(128, "Use no more than 128 characters for the password.");
+const currentPassword = z.string().min(1).max(128);
 const loginCredentials = z.object({
     username: loginUsername,
-    password: z.string().min(1).max(128),
+    password: currentPassword,
 });
 const inviteCode = z.string().max(INVITE_CODE_INPUT_MAX_LENGTH).optional();
 const registrationCredentials = z.object({ username, password, inviteCode });
@@ -37,9 +38,10 @@ const passkeySignup = z.object({ username, inviteCode });
 const passwordCredential = z.object({ password });
 const ceremonyId = z.string().min(32).max(128);
 const operationId = z.string().min(32).max(128);
+const passkeyId = z.string().min(1).max(2_048);
 const passkeyResponse = z
     .object({
-        id: z.string().min(1).max(2_048),
+        id: passkeyId,
         rawId: z.string().min(1).max(2_048),
         response: z.object({}).passthrough(),
         type: z.literal("public-key"),
@@ -53,10 +55,9 @@ const passkeySignupCeremony = z.object({
 });
 const stepUpPassword = z.object({
     operationId,
-    password: z.string().min(1).max(128),
+    password: currentPassword,
 });
 const stepUpOptions = z.object({ operationId });
-const passkeyId = z.string().min(1).max(2_048);
 const passkeyRename = z.object({
     name: z
         .string()
@@ -65,7 +66,11 @@ const passkeyRename = z.object({
         .max(80, "Use no more than 80 characters for the passkey name."),
 });
 
+const invitationId = z.string().regex(/^[a-f0-9]{32}$/);
+
 export const authInputs = {
+    createInvitation: z.object({ replaceId: invitationId.optional() }),
+    invitation: z.object({ id: invitationId }),
     loginCredentials,
     registrationCredentials,
     passkeySignup,
@@ -74,6 +79,6 @@ export const authInputs = {
     passkeySignupCeremony,
     stepUpPassword,
     stepUpOptions,
-    passkeyId,
+    passkey: z.object({ id: passkeyId }),
     passkeyRename,
 };

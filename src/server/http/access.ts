@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AuthService } from "../features/auth/service.js";
 import type { LoginSession } from "../features/auth/sessions.js";
 import type { ReaderChanges } from "../reader-changes.js";
-import { limited, publicOrigin, sessionToken } from "./session.js";
+import { checkLimit, publicOrigin, sessionToken } from "./session.js";
 
 export type RequestSession = (request: FastifyRequest) => LoginSession;
 
@@ -37,10 +37,7 @@ export function registerAccess(
         }
         // Apply the shared budget before session or passkey work. A user can always sign out.
         if (path.startsWith("/api/auth/") && path !== "/api/auth/logout") {
-            const blocked = limited(reply, auth.limits.request(request.ip));
-            if (blocked) {
-                return blocked;
-            }
+            checkLimit(reply, auth.limits.request(request.ip));
         }
         const access = request.routeOptions.config.access ?? "account";
         if (access === "public") {

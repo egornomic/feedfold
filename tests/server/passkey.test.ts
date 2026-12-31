@@ -96,6 +96,23 @@ describe("passkey authentication", () => {
     expect((await session()).status()).toBe(401);
   });
 
+  it("reports full storage during passkey sign-in and accepts the same passkey once space is available", async () => {
+    const { page, database } = await signup("open");
+    // Limit SQLite to the pages already in use. Each new sign-in needs a session.
+    const sqlite = database.connection;
+    sqlite.exec("VACUUM");
+    const pages = sqlite.pragma("page_count", { simple: true });
+    sqlite.pragma(`max_page_count = ${pages}`);
+    const signIn = async () => (await authenticate(page))();
+    let result = await signIn();
+    while (result.ok()) result = await signIn();
+    expect(result.status()).toBe(507);
+    expect(await result.json()).toMatchObject({ code: "quota_exceeded" });
+
+    sqlite.pragma(`max_page_count = ${Number(pages) + 32}`);
+    expect((await signIn()).status()).toBe(200);
+  });
+
   it("requires a fresh passkey check to add another device and protects an invited reader's last way in", async () => {
     const { page, request, database, addAuthenticator } = await signup("invite");
     const passkeys = async () => (await request.get("/api/auth/passkeys")).json();

@@ -73,10 +73,10 @@ interface ApiOperations {
     authConfig: Operation<undefined, AuthConfig>;
     invitations: Operation<undefined, InvitationOverview>;
     createInvitation: Operation<
-        { replaceId?: string },
+        AuthInput<"createInvitation">,
         { id: string; number: number; code: string }
     >;
-    revokeInvitation: Operation<{ id: string }, void>;
+    revokeInvitation: Operation<AuthInput<"invitation">, void>;
     changePassword: Operation<AuthInput<"passwordCredential">, void>;
     removePassword: Operation<undefined, void>;
     deleteAccount: Operation<undefined, void>;
@@ -108,10 +108,10 @@ interface ApiOperations {
         { passkey: PasskeySummary }
     >;
     renamePasskey: Operation<
-        { id: string; name: string },
+        AuthInput<"passkey"> & AuthInput<"passkeyRename">,
         { passkey: PasskeySummary }
     >;
-    deletePasskey: Operation<{ id: string }, void>;
+    deletePasskey: Operation<AuthInput<"passkey">, void>;
     passkeyAuthenticationOptions: Operation<
         undefined,
         {

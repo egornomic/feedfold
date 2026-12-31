@@ -116,10 +116,14 @@ export class AuthRepository {
             .run(at, idleCutoff);
     }
 
-    registrationAvailable(maxAccounts: number): boolean {
+    registrationStatus(maxAccounts: number): "available" | "full" | "quota" {
         if (!this.quotas.canRegisterAccount()) {
-            return false;
+            return "quota";
         }
+        return this.hasAccountSlot(maxAccounts) ? "available" : "full";
+    }
+
+    private hasAccountSlot(maxAccounts: number): boolean {
         if (maxAccounts <= 0) {
             return false;
         }
@@ -128,10 +132,6 @@ export class AuthRepository {
             .pluck()
             .get() as number;
         return count < maxAccounts;
-    }
-
-    registrationQuotaReached(): boolean {
-        return !this.quotas.canRegisterAccount();
     }
 
     private createUser(
@@ -254,7 +254,7 @@ export class AuthRepository {
                         : signup;
                 if (
                     !account ||
-                    !this.registrationAvailable(maxAccounts) ||
+                    !this.hasAccountSlot(maxAccounts) ||
                     this.usernameTaken(account.username) ||
                     (signup.kind === "passkey" &&
                         this.passkeys.exists(signup.passkey.id))
@@ -302,7 +302,7 @@ export class AuthRepository {
                 )
                 .run(new Date().toISOString());
             if (
-                !this.registrationAvailable(maxAccounts) ||
+                this.registrationStatus(maxAccounts) !== "available" ||
                 this.usernameTaken(pending.username)
             ) {
                 return "unavailable";
