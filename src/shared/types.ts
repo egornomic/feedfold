@@ -218,6 +218,7 @@ export interface Folder {
 
 export interface Feed {
     xPosts?: XPostOptions;
+    includeShorts?: boolean;
     sortDirection: SortDirection | null;
     deliveryError: string | null;
     id: number;
@@ -249,6 +250,7 @@ export interface FeedEntryDate {
 }
 
 export interface FeedPreviewArticle extends FeedEntryDate {
+    isShort?: boolean;
     xPostKind?: XPostKind;
     xThreadSize?: number;
     title: string;
@@ -268,6 +270,7 @@ export interface FeedPreview extends FeedPreviewEntries {
     title: string;
     siteUrl: string | null;
     xExtras?: { replies: FeedPreviewEntries; retweets: FeedPreviewEntries };
+    shorts?: FeedPreviewEntries;
 }
 
 interface PublishedFeedDiscovery {

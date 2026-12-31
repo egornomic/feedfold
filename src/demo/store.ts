@@ -18,7 +18,7 @@ import {
     assertRuleAction,
     previewRule,
     type RuleArticle,
-    ruleBehaviorChanged,
+    ruleDefinitionChanged,
     ruleMatcher,
 } from "../shared/article-rules.js";
 import {
@@ -790,9 +790,16 @@ export class DemoStore {
             if (!rule) {
                 throw new Error("The demo rule no longer exists.");
             }
-            assertRuleAction({ ...rule, ...input });
-            const reapply = ruleBehaviorChanged(rule, input);
-            Object.assign(rule, input, { updatedAt: new Date().toISOString() });
+            const next = {
+                ...rule,
+                ...input,
+                updatedAt: new Date().toISOString(),
+            };
+            assertRuleAction(next);
+            const reapply =
+                rule.enabled !== next.enabled ||
+                ruleDefinitionChanged(rule, next);
+            Object.assign(rule, next);
             if (reapply) {
                 this.applyReadRule(rule, this.data.articles);
             }

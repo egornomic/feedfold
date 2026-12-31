@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     ArrowRight,
     Check,
@@ -20,16 +20,17 @@ import type {
     SessionUser,
 } from "../../../shared/types.js";
 import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
+import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { api, errorMessage } from "../../api/api.js";
-import { httpRequest } from "../../api/http-request.js";
-import { readerKeys, youtubeQuery } from "../../api/query.js";
+import { readerKeys } from "../../api/query.js";
+import { useYouTube } from "../../api/use-youtube.js";
 import { useDelayedPending } from "../../ui/loading.js";
+import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
 import { feedHost } from "../feeds/feed-format.js";
 import { feedSourceKey, feedSourceUrl } from "../feeds/feed-source.js";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
 import { folderPathLabel } from "../feeds/folder-hierarchy.js";
-import { XPostChoices } from "../feeds/x-post-choices.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { useReaderData } from "../reader/reader-data.js";
 import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
@@ -95,6 +96,7 @@ export default function Onboarding({
     });
     const [expanded, setExpanded] = useState(false);
     const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
+    const [includeShorts, setIncludeShorts] = useState(false);
     const [notice, setNotice] = useState(() => {
         if (!youtubeResult) {
             return "";
@@ -126,11 +128,10 @@ export default function Onboarding({
         () => new Map(feeds.map((feed) => [feedSourceKey(feed.feedUrl), feed])),
         [feeds],
     );
-    const youtube = useQuery({
-        ...youtubeQuery(user.id),
-        enabled: source === "youtube",
-    });
-    const shortsRule = rules.data?.find(isShortsRule);
+    const { status: youtube, connect } = useYouTube(
+        user.id,
+        source === "youtube",
+    );
     const defaultRule = useDefaultShortsRule(user.id, rules.data);
     const request = useMutation({
         mutationFn: ({ run }: { key: string; run: () => Promise<unknown> }) =>
@@ -138,10 +139,6 @@ export default function Onboarding({
     });
     const busy = request.isPending ? request.variables.key : null;
     const showProgress = useDelayedPending(request.isPending, busy);
-    const updatingShorts = busy === "hide-shorts" || busy === "show-shorts";
-    const hideShorts = updatingShorts
-        ? busy === "hide-shorts"
-        : shortsRule?.enabled;
     const disabled = !!busy || !bootstrap.data;
     const setupError =
         bootstrap.error ??
@@ -184,16 +181,6 @@ export default function Onboarding({
         request.mutate({ key, run });
     }
 
-    function toggleShorts() {
-        if (!shortsRule || disabled) {
-            return;
-        }
-        const enabled = !shortsRule.enabled;
-        perform(enabled ? "hide-shorts" : "show-shorts", () =>
-            mutations.updateRule(shortsRule.id, { enabled }),
-        );
-    }
-
     async function add({
         title,
         feedUrl,
@@ -205,8 +192,11 @@ export default function Onboarding({
             feedUrl,
             siteUrl,
             ...(addingX && xTimeline(feedUrl) && { xPosts }),
+            ...(source === "youtube" &&
+                youtubeFeedChannelId(feedUrl) && { includeShorts }),
         });
         setXPosts(DEFAULT_X_POSTS);
+        setIncludeShorts(false);
         return feed;
     }
 
@@ -251,17 +241,6 @@ export default function Onboarding({
         setNotice(
             `${result.imported} imported · ${result.duplicates} already added`,
         );
-    }
-
-    async function connect() {
-        const { url } = await httpRequest<{ url: string }>(
-            "/api/youtube/connect",
-            {
-                method: "POST",
-                headers: { "X-Feedfold-Account": user.id },
-            },
-        );
-        window.location.assign(url);
     }
 
     function renderSuggestion(item: Suggestion) {
@@ -557,7 +536,9 @@ export default function Onboarding({
                                         aria-label="Connect YouTube"
                                         title="Connect YouTube to sync subscriptions daily with read-only access"
                                         onClick={() =>
-                                            perform("youtube", connect)
+                                            perform("youtube", () =>
+                                                connect(!includeShorts),
+                                            )
                                         }
                                     >
                                         <Link2 size={16} aria-hidden="true" />
@@ -566,26 +547,11 @@ export default function Onboarding({
                                         </span>
                                     </button>
                                 ))}
-                            <label
-                                className="onboarding-shorts"
-                                htmlFor="onboarding-hide-shorts"
-                            >
-                                Hide Shorts
-                                <button
-                                    id="onboarding-hide-shorts"
-                                    className={`switch ${hideShorts ? "is-on" : ""}`}
-                                    type="button"
-                                    role="switch"
-                                    aria-label="Hide Shorts"
-                                    aria-checked={hideShorts ?? false}
-                                    aria-busy={updatingShorts || !shortsRule}
-                                    aria-disabled={disabled || undefined}
-                                    disabled={!shortsRule}
-                                    onClick={toggleShorts}
-                                >
-                                    {shortsRule && <span />}
-                                </button>
-                            </label>
+                            <ShortsChoice
+                                value={includeShorts}
+                                disabled={disabled}
+                                onChange={setIncludeShorts}
+                            />
                         </div>
                     )}
                 </div>

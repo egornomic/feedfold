@@ -1,62 +1,85 @@
-import { expect, it } from "vitest";
-import type { YouTubeStatus } from "../../src/shared/youtube.js";
-import { context, origin } from "./reader-browser-fixture.js";
+import { beforeAll, expect, it } from "vitest";
+import { startRevocationProvider } from "../helpers/youtube.js";
+import { context, database, origin, readerApi, server } from "./reader-browser-fixture.js";
 
-it("keeps the disconnect choice open after a failure and reports the finished disconnect", async () => {
-  let status: YouTubeStatus = {
-    available: true,
-    connected: true,
-    channelTitle: "Reader channel",
-    lastSyncAt: null,
-    nextSyncAt: null,
-    feedCount: 2,
-    error: null,
-  };
-  const disconnects: Array<"fail" | "pass"> = ["fail", "pass"];
+beforeAll(startRevocationProvider);
+
+const withYouTube = { meta: { youtube: true } };
+
+async function openPage(path: string) {
   const page = await context.newPage();
-  page.setDefaultTimeout(3000);
-  try {
-    await page.route("**/api/youtube", (route) => {
-      if (route.request().method() === "GET") return route.fulfill({ json: status });
-      if (disconnects.shift() === "fail")
-        return route.fulfill({ status: 500, json: { error: "Google did not respond" } });
-      status = { ...status, connected: false, channelTitle: null, feedCount: 0 };
-      return route.fulfill({ status: 204 });
-    });
-    await page.route("**/api/youtube/connect", (route) =>
-      route.fulfill({ status: 500, json: { error: "YouTube sign-in is unavailable" } }),
-    );
-    await page.goto(`${origin}settings/feeds?youtube=cancelled`);
-    const section = page.getByRole("region", { name: "YouTube", exact: true });
-    await section
-      .getByText("YouTube connection cancelled. Your feeds have not changed.", { exact: true })
-      .waitFor();
+  page.setDefaultTimeout(5000);
+  await page.goto(`${origin}${path}`);
+  return page;
+}
 
-    await section.getByRole("button", { name: "Disconnect", exact: true }).click();
-    expect(await section.getByRole("status").count()).toBe(0);
-    await section
-      .getByRole("button", { name: "Disconnect and keep channels", exact: true })
-      .click();
-    await section.getByRole("alert").getByText("Google did not respond", { exact: true }).waitFor();
-    await section
-      .getByRole("button", { name: "Disconnect and keep channels", exact: true })
-      .click();
-    await section
-      .getByText("YouTube disconnected. Imported channels and their reading history were kept.", {
-        exact: true,
-      })
-      .waitFor();
-    expect(await section.getByText("Remove imported channels too?").count()).toBe(0);
-    expect(await section.getByRole("alert").count()).toBe(0);
+it("keeps the channel address when a reader cancels account setup", withYouTube, async () => {
+  const page = await openPage("feeds/add?type=youtube");
+  const address = page.getByRole("textbox", { name: "YouTube channel handle or URL" });
+  await address.fill("@kurzgesagt");
+  const connect = page.getByRole("button", { name: "Connect YouTube" });
+  await connect.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Hide Shorts from your feed?" });
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await connect.and(page.locator(":focus")).waitFor();
+  expect(await address.inputValue()).toBe("@kurzgesagt");
+});
 
-    await section.getByRole("button", { name: "Connect YouTube", exact: true }).click();
+it("retries a failed disconnect and keeps the imported channel", withYouTube, async () => {
+  const { youtube } = server;
+  if (!youtube) throw new Error("Missing YouTube service");
+  youtube.connect(1, "rejected-token");
+  youtube.service.reconcile(1, [{ id: `UC${"a".repeat(22)}`, title: "Workshop" }]);
+  const page = await openPage("settings/feeds?youtube=cancelled");
+  const section = page.getByRole("region", { name: "YouTube", exact: true });
+  await section
+    .getByRole("status")
+    .getByText(/connection cancelled/)
+    .waitFor();
+  await section.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await section.getByRole("status").waitFor({ state: "hidden" });
+  const keep = section.getByRole("button", { name: "Disconnect and keep channels" });
+  await keep.click();
+  await section
+    .getByRole("alert")
+    .getByText(/could not disconnect YouTube/)
+    .waitFor();
+  expect(youtube.service.status(1)).toMatchObject({ connected: true, feedCount: 1 });
+
+  youtube.connect(1);
+  await keep.click();
+  await section
+    .getByRole("status")
+    .getByText(/reading history were kept/)
+    .waitFor();
+  await section.getByRole("alert").waitFor({ state: "hidden" });
+  await keep.waitFor({ state: "hidden" });
+  expect(youtube.service.status(1)).toMatchObject({ connected: false, feedCount: 0 });
+  expect(database.feeds.listFeeds(1).map((feed) => feed.title)).toContain("Workshop");
+});
+
+it(
+  "lets the reader cancel a rate-limited sign-in and return to settings",
+  withYouTube,
+  async () => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const response = await readerApi.post("/api/youtube/connect", {
+        data: { filterShorts: true },
+      });
+      expect(response.status()).toBe(200);
+    }
+    const page = await openPage("settings/feeds");
+    const connect = page.getByRole("button", { name: "Connect YouTube" });
+    await connect.click();
     const dialog = page.getByRole("dialog", { name: "Hide Shorts from your feed?" });
     await dialog.getByRole("button", { name: "Hide Shorts", exact: true }).click();
-    await dialog.getByText("YouTube sign-in is unavailable", { exact: true }).waitFor();
-    await dialog.getByRole("button", { name: "Cancel YouTube connection", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
-    expect(await section.getByRole("alert").count()).toBe(0);
-  } finally {
-    await page.close();
-  }
-});
+    await dialog
+      .getByRole("alert")
+      .getByText(/Too many YouTube connection attempts/)
+      .waitFor();
+    await dialog.getByRole("button", { name: "Cancel YouTube connection" }).click();
+    await connect.and(page.locator(":focus")).waitFor();
+    expect(await connect.isEnabled()).toBe(true);
+  },
+);

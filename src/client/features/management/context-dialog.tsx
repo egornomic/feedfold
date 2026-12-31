@@ -34,11 +34,11 @@ import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatNumber } from "../../ui/number-format";
+import { ShortsChoice, XPostChoices } from "../feeds/feed-choices";
 import { FeedLink, FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import type { ManagementRequest } from "../feeds/feed-management";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
-import { XPostChoices } from "../feeds/x-post-choices";
 import { inheritedOrderOptions } from "../reader/ordering-options";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import { UnreadIndicator } from "../reader/unread-indicator";
@@ -125,6 +125,7 @@ function FeedSettingsPanel({
                 | "refresh"
                 | "togglePause"
                 | { sortDirection: Feed["sortDirection"] }
+                | { includeShorts: boolean }
                 | { xPosts: XPostOptions },
         ) => {
             if (change === "refresh") {
@@ -143,6 +144,12 @@ function FeedSettingsPanel({
                         ? `Paused ${updated.title}`
                         : `Resumed ${updated.title}`,
                 );
+            } else if ("includeShorts" in input) {
+                showToast(
+                    input.includeShorts
+                        ? "New Shorts included"
+                        : "New Shorts excluded",
+                );
             } else {
                 showToast(
                     "xPosts" in input
@@ -153,7 +160,9 @@ function FeedSettingsPanel({
         },
     });
     const disabled = loading || action.isPending;
-    const busy = action.isPending ? action.variables : null;
+    const busy = action.isPending ? action.variables : undefined;
+    const { includeShorts, xPosts } =
+        typeof busy === "object" ? { ...details, ...busy } : details;
     const error = action.error ?? detailsQuery.error;
     const status = visibleFeedStatus(details);
     const statusLabel =
@@ -195,10 +204,20 @@ function FeedSettingsPanel({
                     />
                 </div>
 
-                {details.xPosts && (
+                {includeShorts !== undefined && (
+                    <ShortsChoice
+                        editing
+                        value={includeShorts}
+                        disabled={disabled}
+                        onChange={(includeShorts) =>
+                            action.mutate({ includeShorts })
+                        }
+                    />
+                )}
+                {xPosts && (
                     <XPostChoices
                         editing
-                        value={details.xPosts}
+                        value={xPosts}
                         disabled={disabled}
                         onChange={(xPosts) => action.mutate({ xPosts })}
                     />

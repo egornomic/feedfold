@@ -2175,6 +2175,27 @@ const migrations: Migration[] = [
         },
     },
     { sql: "ALTER TABLE articles ADD COLUMN x_repost_sort_at TEXT;" },
+    // Existing feeds and OPML imports keep their rules. New channels have
+    // either an individual preference or the connected account's folder rule.
+    {
+        sql: `ALTER TABLE feeds ADD COLUMN youtube_shorts TEXT
+            CHECK(youtube_shorts IN ('include', 'exclude', 'sync'));
+        ALTER TABLE rules ADD COLUMN shorts_default INTEGER NOT NULL DEFAULT 0;
+        -- Older setup created at most one global rule. Later copies belong to the reader.
+        WITH media_rules AS (
+            SELECT id, user_id, name, folder_id, youtube_generated,
+                   conditions_json ->> '$[0].pattern' AS pattern
+            FROM rules WHERE action = 'hide' AND feed_id IS NULL
+              AND json_array_length(conditions_json) = 1
+              AND conditions_json ->> '$[0].field' = 'media'
+        )
+        UPDATE rules SET shorts_default = 1 WHERE id IN (
+            SELECT id FROM media_rules WHERE youtube_generated AND pattern = 'short'
+            UNION ALL
+            SELECT min(id) FROM media_rules WHERE folder_id IS NULL
+              AND name = 'Hide YouTube Shorts' AND pattern = 'youtube short' GROUP BY user_id
+        );`,
+    },
 ];
 
 export function migrateDatabase(

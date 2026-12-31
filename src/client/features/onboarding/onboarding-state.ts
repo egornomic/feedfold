@@ -24,6 +24,7 @@ export function finishOnboarding(userId: string): void {
 }
 
 export const HIDE_SHORTS_RULE = {
+    shortsDefault: true,
     name: "Hide YouTube Shorts",
     conditions: [{ field: "media", pattern: "youtube short" }],
     conditionOperator: "and",

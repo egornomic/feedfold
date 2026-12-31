@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import {
     type FormEvent,
+    type ReactNode,
     useCallback,
     useEffect,
     useLayoutEffect,
@@ -21,10 +22,7 @@ import {
 } from "react";
 import type { FeedInput } from "../../../shared/api/inputs";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
-import {
-    INITIAL_ARTICLE_LIMIT,
-    selectedPreview,
-} from "../../../shared/feed-preview";
+import { INITIAL_ARTICLE_LIMIT } from "../../../shared/feed-preview";
 import type {
     Feed,
     FeedPreview,
@@ -37,6 +35,7 @@ import { api, errorMessage } from "../../api/api";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { DropdownSelect } from "../../ui/dropdown";
 import type { ReaderDataMutations } from "../reader/reader-data";
+import { ShortsChoice, XPostChoices } from "./feed-choices";
 import {
     FeedEntriesPreview,
     FeedLink,
@@ -47,7 +46,6 @@ import { feedSourceKey, feedSourceUrl } from "./feed-source";
 import { ADD_FEED_SOURCE_OPTIONS } from "./feed-source-options";
 import { folderPathLabel } from "./folder-hierarchy";
 import { WebFeedSetup } from "./web-feed-setup";
-import { XPostChoices } from "./x-post-choices";
 import "./add-feed-form.css";
 
 const ADD_FEED_INPUTS = {
@@ -227,6 +225,7 @@ export function AddFeedForm({
     initialSourceUrl,
     initialSourceType,
     mutations,
+    youtubeSuggestion,
     onCancel,
     onSaved,
 }: {
@@ -235,8 +234,9 @@ export function AddFeedForm({
     initialSourceUrl: string;
     initialSourceType?: AddFeedSourceType | undefined;
     mutations: ReaderDataMutations;
+    youtubeSuggestion: ReactNode;
     onCancel: () => void;
-    onSaved: (feed: Feed) => Promise<void> | void;
+    onSaved: (feed: Feed) => void;
 }) {
     const { run: mutateRequest } = useRequestMutation();
     const [stage, setStage] = useState<AddFeedStage>(() => {
@@ -256,6 +256,7 @@ export function AddFeedForm({
     });
     const [title, setTitle] = useState("");
     const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
+    const [includeShorts, setIncludeShorts] = useState(false);
     const [folderId, setFolderId] = useState<number | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -264,14 +265,18 @@ export function AddFeedForm({
     const addressInputRef = useRef<HTMLInputElement>(null);
     const flowRef = useRef<HTMLElement>(null);
     const autoDiscoveryStarted = useRef(false);
-    const sourceType = stage.kind === "source" ? null : stage.sourceType;
+    const published = stage.kind === "published-review" ? stage.preview : null;
+    const sourceType = published?.shorts
+        ? "youtube"
+        : stage.kind === "source"
+          ? null
+          : stage.sourceType;
     const sourceInput = sourceType ? sourceInputs[sourceType] : "";
     const inputConfig = sourceType ? ADD_FEED_INPUTS[sourceType] : null;
     const sourceOption = sourceType
         ? ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === sourceType)
         : null;
     const SelectedSourceIcon = sourceOption?.icon ?? Rss;
-    const published = stage.kind === "published-review" ? stage.preview : null;
     const web = stage.kind === "web-review" ? stage : null;
     const selectedCandidate = web?.analysis.candidates.find(
         (candidate) => candidate.id === web.selectedCandidateId,
@@ -284,8 +289,6 @@ export function AddFeedForm({
         const key = feedSourceKey(currentSourceUrl);
         return feeds.find((feed) => feedSourceKey(feed.feedUrl) === key);
     }, [feeds, currentSourceUrl, saving]);
-    const entries =
-        published && selectedPreview(published, existingFeed?.xPosts ?? xPosts);
     const loading = stage.kind === "finding" || stage.kind === "analyzing";
 
     useLayoutEffect(() => {
@@ -331,6 +334,7 @@ export function AddFeedForm({
                     });
                     setTitle(result.preview.title);
                     setXPosts(DEFAULT_X_POSTS);
+                    setIncludeShorts(false);
                 } else {
                     setStage({
                         kind: "web-offer",
@@ -391,6 +395,7 @@ export function AddFeedForm({
                 siteUrl: published.siteUrl,
                 folderId,
                 ...(published.xExtras && { xPosts }),
+                ...(published.shorts && { includeShorts }),
             };
         } else if (web && selectedCandidate) {
             const { config } = selectedCandidate;
@@ -409,7 +414,7 @@ export function AddFeedForm({
         setSaving(true);
         setError(null);
         try {
-            await onSaved(await mutations.createFeed(input));
+            onSaved(await mutations.createFeed(input));
         } catch (error) {
             setError(`Could not add this feed. ${errorMessage(error)}`);
             setSaving(false);
@@ -521,7 +526,7 @@ export function AddFeedForm({
                     </p>
                     <FeedPreviewSkeleton web={stage.kind === "analyzing"} />
                 </div>
-            ) : published && entries ? (
+            ) : published ? (
                 <form
                     className="add-feed-stage"
                     onSubmit={(event) => void save(event)}
@@ -532,12 +537,16 @@ export function AddFeedForm({
                                 Step 3 of 3 · Review and add
                             </span>
                             <h2 ref={previewHeadingRef} tabIndex={-1}>
-                                This feed is ready
+                                {published.shorts
+                                    ? "Review channel"
+                                    : "This feed is ready"}
                             </h2>
                             <p>
-                                {published.xExtras
-                                    ? `Start with up to ${INITIAL_ARTICLE_LIMIT} matching posts, plus earlier posts in those threads.`
-                                    : "Check the recent entries, then choose its name and folder."}
+                                {published.shorts
+                                    ? `Your feed starts with up to ${INITIAL_ARTICLE_LIMIT} recent videos.`
+                                    : published.xExtras
+                                      ? `Start with up to ${INITIAL_ARTICLE_LIMIT} matching posts, plus earlier posts in those threads.`
+                                      : "Check the recent entries, then choose its name and folder."}
                             </p>
                         </div>
                         <button
@@ -584,6 +593,13 @@ export function AddFeedForm({
                                     )}
                                 </div>
                             </div>
+                            {published.shorts && !existingFeed && (
+                                <ShortsChoice
+                                    value={includeShorts}
+                                    disabled={saving}
+                                    onChange={setIncludeShorts}
+                                />
+                            )}
                         </div>
 
                         {published.xExtras && !existingFeed && (
@@ -594,13 +610,17 @@ export function AddFeedForm({
                             />
                         )}
                         <FeedEntriesPreview
-                            articles={entries.articles}
-                            totalEntries={entries.totalArticles}
-                            xPosts={!!published.xExtras}
+                            preview={published}
+                            choices={existingFeed ?? { xPosts, includeShorts }}
                         />
 
                         {confirmation}
                     </section>
+                    {published.shorts &&
+                        stage.sourceType !== "youtube" &&
+                        !existingFeed &&
+                        !saving &&
+                        youtubeSuggestion}
                 </form>
             ) : web ? (
                 <form
@@ -743,7 +763,7 @@ export function AddFeedForm({
                         }}
                     >
                         <label className="field">
-                            <span>{inputConfig.label}</span>
+                            <span id="feed-url-label">{inputConfig.label}</span>
                             <span className="feed-source-input">
                                 <input
                                     ref={addressInputRef}
@@ -760,6 +780,7 @@ export function AddFeedForm({
                                     autoCapitalize="none"
                                     autoCorrect="off"
                                     spellCheck={false}
+                                    aria-labelledby="feed-url-label"
                                     aria-invalid={error ? true : undefined}
                                     aria-describedby={
                                         error
@@ -790,6 +811,7 @@ export function AddFeedForm({
                             {inputConfig.action}
                         </button>
                     </form>
+                    {stage.sourceType === "youtube" && youtubeSuggestion}
                 </div>
             ) : null}
         </section>

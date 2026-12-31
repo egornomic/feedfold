@@ -87,6 +87,7 @@ export class OpmlService {
                             result.duplicates += 1;
                         } else {
                             const feed = this.feeds.createFeed(userId, {
+                                importedFrom: "opml",
                                 title,
                                 feedUrl,
                                 siteUrl: outline.htmlUrl

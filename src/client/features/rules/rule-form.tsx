@@ -1,5 +1,6 @@
 import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ruleDefinitionChanged } from "../../../shared/article-rules";
 import { contentMatcher, matchContent } from "../../../shared/content-filter";
 import { ruleScope } from "../../../shared/folder-tree";
 import type {
@@ -134,6 +135,10 @@ export function RuleForm({
               })),
         conditionOperator,
     };
+    const previewCriteria =
+        initial && !ruleDefinitionChanged(initial, { ...criteria, action })
+            ? { ...criteria, ruleId: initial.id }
+            : criteria;
     const complete = criteria.conditions.every(
         ({ pattern }) => pattern.length > 0 && pattern.length <= 500,
     );
@@ -520,7 +525,7 @@ export function RuleForm({
                 </div>
                 <RulePreview
                     key={contentMode ? "content" : "articles"}
-                    criteria={criteria}
+                    criteria={previewCriteria}
                     complete={complete}
                     filter={filter}
                     current={currentExample}

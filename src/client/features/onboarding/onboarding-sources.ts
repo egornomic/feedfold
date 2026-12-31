@@ -1,4 +1,5 @@
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
+import { youtubeChannelFeedUrl } from "../../../shared/youtube.js";
 import { feedSourceUrl } from "../feeds/feed-source.js";
 
 export interface Suggestion {
@@ -18,7 +19,7 @@ interface Source {
 
 function youtubeChannel(handle: string, id: string, avatar: string) {
     return {
-        feedUrl: `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`,
+        feedUrl: youtubeChannelFeedUrl(id),
         siteUrl: feedSourceUrl("youtube", handle),
         iconUrl: `https://yt3.googleusercontent.com/ytc/${avatar}=s88-c-k-c0x00ffffff-no-rj`,
     };

@@ -834,7 +834,7 @@
     .management-dialog-footer > button {
         flex: 1;
     }
-    .feed-settings-list > div {
+    .feed-settings-body .feed-settings-list > div {
         min-height: 0;
         grid-template-columns: 1fr;
         gap: var(--space-4);

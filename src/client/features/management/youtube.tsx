@@ -1,146 +1,60 @@
-import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Link2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { appUrl, errorMessage } from "../../api/api-contract";
-import { httpRequest } from "../../api/http-request";
-import { youtubeQuery } from "../../api/query";
-import { useRequestMutation } from "../../api/use-request-mutation";
+import { useYouTube } from "../../api/use-youtube";
 import { Modal, useDialog } from "../../ui/dialog";
-import { triggerCenter } from "../../ui/motion";
 import { SettingsSection } from "./shared";
-
-type YouTubeActivity =
-    | {
-          phase: "idle";
-          message: { kind: "notice" | "error"; text: string } | null;
-      }
-    | { phase: "confirming-disconnect"; error: string | null }
-    | { phase: "working"; action: "connect" | "disconnect" | "status" };
-
-const IDLE: YouTubeActivity = { phase: "idle", message: null };
+import "./dialogs.css";
 
 export function YouTubeSettings({ userId }: { userId: string }) {
-    const statusQuery = useQuery(youtubeQuery(userId));
-    const status = statusQuery.data ?? null;
-    const { run: mutateRequest } = useRequestMutation();
-    const [activity, setActivity] = useState<YouTubeActivity>(IDLE);
-    const busy = activity.phase === "working";
-    const actionError =
-        activity.phase === "confirming-disconnect"
-            ? activity.error
-            : activity.phase === "idle" && activity.message?.kind === "error"
-              ? activity.message.text
-              : null;
+    const { status: query, connect, disconnect } = useYouTube(userId);
+    const status = query.data;
+    const [notice, setNotice] = useState("");
+    const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+    const removal = useMutation({
+        mutationFn: disconnect,
+        onSettled: async (_, error, removeFeeds) => {
+            await query.refetch();
+            if (!error) {
+                setConfirmDisconnect(false);
+                setNotice(
+                    `YouTube disconnected. Imported channels and their reading history were ${removeFeeds ? "removed" : "kept"}.`,
+                );
+            }
+        },
+    });
+    const busy = removal.isPending || (!status && query.isFetching);
     const error =
-        actionError ??
-        (statusQuery.error ? errorMessage(statusQuery.error) : null);
-    const notice =
-        activity.phase === "idle" && activity.message?.kind === "notice"
-            ? activity.message.text
-            : null;
-    const confirmDisconnect =
-        activity.phase === "confirming-disconnect" ||
-        (activity.phase === "working" && activity.action === "disconnect");
-    const connectDialog = useDialog(
-        () =>
-            setActivity((current) =>
-                current.phase === "idle" && current.message?.kind === "error"
-                    ? IDLE
-                    : current,
-            ),
-        { autoOpen: false },
-    );
-    const headers = { "X-Feedfold-Account": userId };
+        removal.error?.message ?? query.error?.message ?? status?.error;
 
     useEffect(() => {
+        if (!query.isEnabled) {
+            return;
+        }
         const url = new URL(window.location.href);
         const result = url.searchParams.get("youtube");
-        if (result) {
-            setActivity({
-                phase: "idle",
-                message: {
-                    kind: "notice",
-                    text:
-                        result === "connected"
-                            ? "YouTube connected and subscriptions synced."
-                            : result === "cancelled"
-                              ? "YouTube connection cancelled. Your feeds have not changed."
-                              : "YouTube could not finish connecting. Check " +
-                                "the connection status below and try again.",
-                },
-            });
-            url.searchParams.delete("youtube");
-            window.history.replaceState(window.history.state, "", url);
+        if (!result) {
+            return;
         }
-    }, []);
+        setNotice(
+            result === "connected"
+                ? "YouTube connected and subscriptions synced."
+                : result === "cancelled"
+                  ? "YouTube connection cancelled. Your feeds have not changed."
+                  : "YouTube could not finish connecting. Check the connection status below and try again.",
+        );
+        url.searchParams.delete("youtube");
+        window.history.replaceState(window.history.state, "", url);
+    }, [query.isEnabled]);
 
-    const act = async (
-        action: "connect" | "disconnect-keep" | "disconnect-remove" | "status",
-        filterShorts = false,
-    ) => {
-        const disconnecting =
-            action === "disconnect-keep" || action === "disconnect-remove";
-        setActivity({
-            phase: "working",
-            action: disconnecting
-                ? "disconnect"
-                : action === "connect"
-                  ? "connect"
-                  : "status",
-        });
-        try {
-            if (action === "connect") {
-                const { url } = await mutateRequest(() =>
-                    httpRequest<{ url: string }>("/api/youtube/connect", {
-                        method: "POST",
-                        headers,
-                        body: JSON.stringify({ filterShorts }),
-                    }),
-                );
-                window.location.assign(url);
-                return;
-            }
-            let notice: string | null = null;
-            if (disconnecting) {
-                const removeFeeds = action === "disconnect-remove";
-                await mutateRequest(() =>
-                    httpRequest<void>("/api/youtube", {
-                        method: "DELETE",
-                        headers,
-                        body: JSON.stringify({ removeFeeds }),
-                    }),
-                );
-                notice = removeFeeds
-                    ? "YouTube disconnected. Imported channels and their " +
-                      "reading history were removed."
-                    : "YouTube disconnected. Imported channels and their " +
-                      "reading history were kept.";
-            }
-            await statusQuery.refetch();
-            setActivity({
-                phase: "idle",
-                message: notice ? { kind: "notice", text: notice } : null,
-            });
-        } catch (caught) {
-            await statusQuery.refetch();
-            setActivity(
-                disconnecting
-                    ? {
-                          phase: "confirming-disconnect",
-                          error: errorMessage(caught),
-                      }
-                    : {
-                          phase: "idle",
-                          message: {
-                              kind: "error",
-                              text: errorMessage(caught),
-                          },
-                      },
-            );
-        }
-    };
+    function showConfirmation(show: boolean) {
+        removal.reset();
+        setNotice("");
+        setConfirmDisconnect(show);
+    }
 
-    if (status && !status.available) {
+    if (!query.isEnabled || status?.available === false) {
         return null;
     }
     const lastSync = status?.lastSyncAt
@@ -176,7 +90,10 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                                     className="secondary-button"
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => void act("status")}
+                                    onClick={() => {
+                                        setNotice("");
+                                        void query.refetch();
+                                    }}
                                 >
                                     Retry connection status
                                 </button>
@@ -189,29 +106,12 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                             className="secondary-button"
                             type="button"
                             disabled={busy}
-                            onClick={() =>
-                                setActivity({
-                                    phase: "confirming-disconnect",
-                                    error: null,
-                                })
-                            }
+                            onClick={() => showConfirmation(true)}
                         >
                             Disconnect
                         </button>
                     ) : (
-                        <button
-                            className="primary-button"
-                            type="button"
-                            disabled={busy}
-                            onClick={(event) => {
-                                setActivity(IDLE);
-                                connectDialog.open(
-                                    triggerCenter(event.currentTarget),
-                                );
-                            }}
-                        >
-                            Connect YouTube
-                        </button>
+                        <ConnectYouTube onConnect={connect} disabled={busy} />
                     )}
                 </div>
             </div>
@@ -252,7 +152,7 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                             className="secondary-button"
                             type="button"
                             disabled={busy}
-                            onClick={() => setActivity(IDLE)}
+                            onClick={() => showConfirmation(false)}
                         >
                             Cancel
                         </button>
@@ -260,7 +160,7 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                             className="secondary-button"
                             type="button"
                             disabled={busy}
-                            onClick={() => void act("disconnect-keep")}
+                            onClick={() => removal.mutate(false)}
                         >
                             Disconnect and keep channels
                         </button>
@@ -268,16 +168,16 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                             className="danger-button"
                             type="button"
                             disabled={busy}
-                            onClick={() => void act("disconnect-remove")}
+                            onClick={() => removal.mutate(true)}
                         >
                             Disconnect and remove channels
                         </button>
                     </div>
                 </div>
             ) : null}
-            {error || status?.error ? (
+            {error ? (
                 <div className="setting-row" role="alert">
-                    <p>{error ?? status?.error}</p>
+                    <p>{error}</p>
                 </div>
             ) : null}
             {notice ? (
@@ -285,8 +185,39 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                     <p>{notice}</p>
                 </div>
             ) : null}
+        </SettingsSection>
+    );
+}
+
+export function ConnectYouTube({
+    onConnect,
+    secondary = false,
+    disabled = false,
+}: {
+    onConnect: (filterShorts: boolean) => Promise<void>;
+    secondary?: boolean;
+    disabled?: boolean;
+}) {
+    const connect = useMutation({ mutationFn: onConnect });
+    const connectDialog = useDialog(connect.reset, { autoOpen: false });
+    const trigger = useRef<HTMLButtonElement>(null);
+    const busy = connect.isPending;
+    return (
+        <>
+            <button
+                ref={trigger}
+                className={secondary ? "secondary-button" : "primary-button"}
+                type="button"
+                aria-haspopup="dialog"
+                disabled={disabled || busy}
+                onClick={() => connectDialog.open()}
+            >
+                {secondary && <Link2 aria-hidden="true" size={16} />}
+                Connect YouTube
+            </button>
             <Modal
                 dialog={connectDialog}
+                finalFocus={trigger}
                 className="management-dialog youtube-connect-dialog"
                 aria-labelledby="youtube-connect-title"
                 aria-describedby="youtube-connect-description"
@@ -308,23 +239,23 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                 </header>
                 <div className="management-dialog-body">
                     <p id="youtube-connect-description">
-                        Hide Shorts adds a rule to your YouTube folder. You can
-                        change it later in Rules.
+                        Sign in to Google to sync your subscriptions daily with
+                        read-only access. If you hide Shorts, Feedfold adds a
+                        filter to your YouTube folder. You can edit it in Rules.
                     </p>
-                    {error ? (
+                    {connect.error ? (
                         <div className="management-dialog-error" role="alert">
-                            {error}
+                            {errorMessage(connect.error)}
                         </div>
                     ) : null}
                 </div>
                 <footer className="management-dialog-footer">
-                    <span />
                     <div>
                         <button
                             className="secondary-button"
                             type="button"
                             disabled={busy}
-                            onClick={() => void act("connect", false)}
+                            onClick={() => connect.mutate(false)}
                         >
                             Include Shorts
                         </button>
@@ -332,13 +263,13 @@ export function YouTubeSettings({ userId }: { userId: string }) {
                             className="primary-button"
                             type="button"
                             disabled={busy}
-                            onClick={() => void act("connect", true)}
+                            onClick={() => connect.mutate(true)}
                         >
                             Hide Shorts
                         </button>
                     </div>
                 </footer>
             </Modal>
-        </SettingsSection>
+        </>
     );
 }

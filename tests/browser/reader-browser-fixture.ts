@@ -21,11 +21,17 @@ import { launchBrowser } from "./diagnostics.js";
 import { installResponseDelay } from "./response-delay.js";
 import { startBrowserServer } from "./vite-server.js";
 
+declare module "vitest" {
+  interface TaskMeta {
+    youtube?: boolean;
+  }
+}
+
 export const desktopAppPath = process.env.FEEDFOLD_DESKTOP_TEST_APP;
 export let desktop: ElectronApplication | undefined;
 let directory: string;
 export let database: AppDatabase;
-let server: Awaited<ReturnType<typeof createTestApp>>;
+export let server: Awaited<ReturnType<typeof createTestApp>>;
 let vite: ViteDevServer;
 export let browser: Browser;
 export let context: BrowserContext;
@@ -40,11 +46,12 @@ let initialDatabase: Buffer;
 let initialBrowserState: Awaited<ReturnType<BrowserContext["storageState"]>>;
 let apiPort: number;
 
-async function startApi(port: number) {
+async function startApi(port: number, youtube = false) {
   database = new AppDatabase(join(directory, "feedfold.db"));
   server = await createTestApp(
     database,
     new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 4 }),
+    youtube ? { youtubeOrigin: origin } : {},
   );
   holdResponse = installResponseDelay(server.app);
   server.app.get("/delayed-image.svg", async (_request, reply) => {
@@ -145,14 +152,14 @@ beforeAll(async () => {
   }
 }, 30_000);
 
-beforeEach(async () => {
+beforeEach(async ({ task }) => {
   if (desktopAppPath) return;
   await context.close();
   await server.close();
   database.close();
   // Keep the Vite proxy and media URLs pointing to the same API.
   await writeFile(join(directory, "feedfold.db"), initialDatabase);
-  await startApi(apiPort);
+  await startApi(apiPort, task.meta.youtube);
   context = await browser.newContext({
     baseURL: origin,
     viewport,

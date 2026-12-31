@@ -257,6 +257,7 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
 
   it("keeps manual unread choices when organizing feeds within a rule's scope", async () => {
     await api.createRule({ ...rule(), folderId: parentId, action: "mark_read" });
+    expect((await api.article(alphaId)).isRead).toBe(true);
     await api.updateArticleState(alphaId, { isRead: false });
     await api.updateFolder(outsideId, { parentId: childId });
     expect((await api.article(alphaId)).isRead).toBe(false);

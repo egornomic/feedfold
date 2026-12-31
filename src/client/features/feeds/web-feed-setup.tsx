@@ -532,11 +532,7 @@ export function WebFeedSetup({
                         </div>
                         <FieldAvailability candidate={selectedCandidate} />
                     </div>
-                    <FeedEntriesPreview
-                        articles={selectedCandidate.articles}
-                        totalEntries={selectedCandidate.itemCount}
-                        emptyMessage="This group has no entries that can be previewed."
-                    />
+                    <FeedEntriesPreview candidate={selectedCandidate} />
                 </section>
             ) : null}
 

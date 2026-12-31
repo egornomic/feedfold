@@ -38,7 +38,7 @@ export const ADD_FEED_SOURCE_OPTIONS = [
     {
         value: "youtube",
         label: "YouTube channel",
-        description: "Follow new videos from a YouTube channel.",
+        description: "Follow one channel without signing in to YouTube.",
         detail: "Channel videos",
         recommended: false,
         icon: SquarePlay,

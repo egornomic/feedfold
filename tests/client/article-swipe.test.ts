@@ -43,17 +43,14 @@ describe("article swipe intent", () => {
 });
 
 describe("pulling for the full article", () => {
-  it("tracks the pull up to the release point and resists further travel", () => {
+  it("tracks a downward pull and resists travel past the release point", () => {
+    expect(articlePullOffset(0, 4)).toBe(0);
+    expect(articlePullOffset(0, -76)).toBe(0);
+    expect(articlePullOffset(90, 76)).toBe(0);
     expect(articlePullOffset(0, 60)).toBe(60);
     expect(articlePullOffset(0, 64)).toBe(64);
     expect(articlePullOffset(8, 76)).toBeGreaterThan(64);
     expect(articlePullOffset(8, 76)).toBeLessThan(76);
-  });
-
-  it("ignores small movements, upward scrolling and diagonal swipes", () => {
-    expect(articlePullOffset(0, 4)).toBe(0);
-    expect(articlePullOffset(0, -76)).toBe(0);
-    expect(articlePullOffset(90, 76)).toBe(0);
   });
 });
 

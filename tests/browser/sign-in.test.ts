@@ -1,9 +1,9 @@
 import type { BrowserContextOptions, Locator, Page, Route } from "playwright-core";
 import { expect, it, onTestFinished } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
-import { completeFeedRefresh } from "../helpers/feeds.js";
+import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
-import { browser, database, origin } from "./reader-browser-fixture.js";
+import { browser, database, holdResponse, origin } from "./reader-browser-fixture.js";
 
 async function openVisitor(options: BrowserContextOptions = {}) {
   const visitor = await browser.newContext({ baseURL: origin, ...options });
@@ -294,7 +294,11 @@ it("saves suggestions from each selected source and resumes setup after a reload
   await website.fill("example.com");
   await button("Add Dynomight").click();
   await button("YouTube channel").click();
+  const shorts = page.getByRole("switch", { name: "Include Shorts" });
+  expect(await shorts.isChecked()).toBe(false);
+  await shorts.press("Space");
   await button("Add Colin Furze").click();
+  await expect.poll(() => shorts.isChecked()).toBe(false);
   await button("Telegram channel").click();
   await button("Add Circuitry Passion").click();
   await button("X profile").click();
@@ -308,6 +312,7 @@ it("saves suggestions from each selected source and resumes setup after a reload
   await expect.poll(() => button("Remove Naval Ravikant").isEnabled()).toBe(true);
   expect(await replies.isChecked()).toBe(false);
   const initial = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
+  expect(initial.feeds.find((feed) => feed.title === "Colin Furze")?.includeShorts).toBe(true);
   expect(initial.feeds.find((feed) => feed.feedUrl === "https://x.com/naval/rss")?.xPosts).toEqual({
     includeReplies: true,
     includeRetweets: false,
@@ -360,6 +365,44 @@ it("saves suggestions from each selected source and resumes setup after a reload
   });
   expect(data.folders.find((folder) => folder.id === imported?.folderId)?.name).toBe("Reading");
 }, 30_000);
+
+it("previews regular videos first and saves the Shorts choice for one channel", async () => {
+  const { page, visitor, button } = await openVisitor({ reducedMotion: "reduce" });
+  const feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample";
+  const title = "Workshop";
+  const feed = database.feeds.createFeed(1, { title, feedUrl });
+  refreshYouTube(database.feeds, feed, "shorts/Clip", "watch?v=Tutorial", "shorts/Outtake");
+  await register(page, "channel-reader");
+  await button("Skip for now").click();
+  await button("Add subscription or folder").click();
+  const status = page.waitForResponse("**/api/youtube");
+  await page.getByRole("menuitem", { name: "YouTube channel" }).click();
+  const address = page.getByRole("textbox", { name: "YouTube channel handle or URL" });
+  await status;
+  await address.fill(feedUrl);
+  expect(await button("Connect YouTube").isVisible()).toBe(false);
+  await button("Preview channel").click();
+  const shorts = page.getByRole("switch", { name: "Include Shorts" });
+  expect(await shorts.isChecked()).toBe(false);
+  const videos = page.getByRole("listitem").getByRole("link");
+  expect(await videos.allTextContents()).toEqual(["Tutorial"]);
+  await shorts.press("Space");
+  expect(await videos.allTextContents()).toEqual(["Clip", "Tutorial", "Outtake"]);
+  await button("Add YouTube feed").click();
+  await button("Manage Workshop").click();
+  await page.getByRole("menuitem", { name: "Feed settings" }).click();
+  await expect.poll(() => shorts.isEnabled()).toBe(true);
+  expect(await shorts.isChecked()).toBe(true);
+  const saving = holdResponse(/^\/api\/feeds\/\d+$/);
+  await shorts.press("Space");
+  expect(await saving.ready).toBe(200);
+  await expect.poll(() => shorts.isDisabled()).toBe(true);
+  expect(await shorts.isChecked()).toBe(false);
+  saving.release();
+  await expect.poll(() => shorts.isEnabled()).toBe(true);
+  const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
+  expect(data.feeds[0]).toMatchObject({ includeShorts: false, totalCount: 3 });
+}, 20_000);
 
 it("previews an X thread once and saves the chosen posts for this subscription", async () => {
   const { page, visitor, button } = await openVisitor({ reducedMotion: "reduce" });
