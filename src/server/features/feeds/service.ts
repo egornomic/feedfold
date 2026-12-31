@@ -9,6 +9,7 @@ import {
     ApplicationApiError,
     InvalidRequestError,
     OperationForbiddenError,
+    requireResource,
 } from "../../errors.js";
 import type { ServicePolicy } from "../../service-policy.js";
 import type { FeedCounts } from "../articles/counts.js";
@@ -206,21 +207,25 @@ export class FeedService {
             .immediate();
     }
 
+    requireWebFeed(userId: number, id: number): void {
+        const feed = requireResource(
+            this.repository.getFeed(userId, id),
+            "Feed",
+        );
+        if (feed.sourceKind !== "web") {
+            throw new InvalidRequestError(
+                "Choose a web feed before editing a page selection.",
+            );
+        }
+    }
+
     updateWebFeedSelection(
         userId: number,
         id: number,
         configInput: WebFeedConfig,
         parsed: ParsedFeed,
     ): Feed | null {
-        const existing = this.repository.getFeed(userId, id);
-        if (!existing) {
-            return null;
-        }
-        if (existing.sourceKind !== "web") {
-            throw new InvalidRequestError(
-                "Choose a web feed before editing a page selection.",
-            );
-        }
+        this.requireWebFeed(userId, id);
         const config = webSelection(configInput, parsed);
 
         return this.sqlite

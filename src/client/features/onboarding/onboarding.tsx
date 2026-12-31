@@ -13,7 +13,10 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
-import { feedSourceKey } from "../../../shared/feed-identity.js";
+import {
+    feedSourceKey,
+    subscriptionKey,
+} from "../../../shared/feed-identity.js";
 import type {
     Feed,
     ImportResult,
@@ -126,7 +129,7 @@ export default function Onboarding({
     const feeds = bootstrap.data?.feeds ?? [];
     const folders = bootstrap.data?.folders ?? [];
     const subscriptions = useMemo(
-        () => new Map(feeds.map((feed) => [feedSourceKey(feed.feedUrl), feed])),
+        () => new Map(feeds.map((feed) => [subscriptionKey(feed), feed])),
         [feeds],
     );
     const { status: youtube, connect } = useYouTube(

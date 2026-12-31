@@ -191,6 +191,7 @@ export interface Feed {
     feedUrl: string;
     siteUrl: string | null;
     sourceKind: FeedSourceKind;
+    webSelectionId?: string;
     lastErrorKind: FeedErrorKind | null;
     lastMatchCount: number | null;
     createdAt: string;

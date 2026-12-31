@@ -11,6 +11,7 @@ import { articleCounts, type FeedCounts } from "../articles/counts.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./schedule.js";
 import type { FeedSourceRepository } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
+import { webSelectionId } from "./web/selection.js";
 
 export type NewSubscription = PublishedFeedInput & {
     importedFrom?: "opml" | "youtube";
@@ -42,6 +43,7 @@ type FeedRow = Omit<
 > & {
     paused: number;
     refreshing: number;
+    webConfig: string | null;
     xReplies: number;
     xRetweets: number;
     shorts: "include" | "exclude" | "sync" | null;
@@ -96,7 +98,7 @@ export class FeedRepository {
                 `SELECT feeds.id, feeds.folder_id AS folderId, feeds.title,
                 feeds.sort_direction AS sortDirection, feeds.delivery_error AS deliveryError,
                 feed_sources.feed_url AS feedUrl, COALESCE(feeds.site_url, feed_sources.site_url) AS siteUrl,
-                feed_sources.source_kind AS sourceKind,
+                feed_sources.source_kind AS sourceKind, feed_sources.web_config AS webConfig,
                 feed_sources.last_error_kind AS lastErrorKind,
                 feed_sources.last_match_count AS lastMatchCount,
                 feeds.created_at AS createdAt,
@@ -117,31 +119,39 @@ export class FeedRepository {
          ORDER BY feeds.title COLLATE NOCASE`,
             )
             .all(...(feedId === undefined ? [userId] : [userId, feedId]));
-        return rows.map(({ xReplies, xRetweets, shorts, ...row }) => {
-            // Two old sources can refer to the same X account. Keep both
-            // histories even if only one can own the canonical source URL.
-            const timeline =
-                row.sourceKind === "published"
-                    ? xSubscription(row.feedUrl)
-                    : null;
-            return {
-                ...row,
-                feedUrl: timeline?.feedUrl ?? publicXLinks(row.feedUrl),
-                ...((shorts === "include" || shorts === "exclude") && {
-                    includeShorts: shorts === "include",
-                }),
-                ...(timeline && {
-                    siteUrl: row.siteUrl ?? timeline.profileUrl,
-                    xPosts: {
-                        includeReplies: toBoolean(xReplies),
-                        includeRetweets: toBoolean(xRetweets),
-                    },
-                }),
-                paused: toBoolean(row.paused),
-                refreshing: toBoolean(row.refreshing),
-                ...(counts.get(row.id) ?? { unreadCount: 0, totalCount: 0 }),
-            };
-        });
+        return rows.map(
+            ({ xReplies, xRetweets, shorts, webConfig, ...row }) => {
+                // Two old sources can refer to the same X account. Keep both
+                // histories even if only one can own the canonical source URL.
+                const timeline =
+                    row.sourceKind === "published"
+                        ? xSubscription(row.feedUrl)
+                        : null;
+                return {
+                    ...row,
+                    ...(webConfig && {
+                        webSelectionId: webSelectionId(webConfig),
+                    }),
+                    feedUrl: timeline?.feedUrl ?? publicXLinks(row.feedUrl),
+                    ...((shorts === "include" || shorts === "exclude") && {
+                        includeShorts: shorts === "include",
+                    }),
+                    ...(timeline && {
+                        siteUrl: row.siteUrl ?? timeline.profileUrl,
+                        xPosts: {
+                            includeReplies: toBoolean(xReplies),
+                            includeRetweets: toBoolean(xRetweets),
+                        },
+                    }),
+                    paused: toBoolean(row.paused),
+                    refreshing: toBoolean(row.refreshing),
+                    ...(counts.get(row.id) ?? {
+                        unreadCount: 0,
+                        totalCount: 0,
+                    }),
+                };
+            },
+        );
     }
 
     getFeed(userId: number, id: number): Feed | null {

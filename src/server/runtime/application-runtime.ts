@@ -12,7 +12,7 @@ import {
 } from "../features/feeds/web/service.js";
 import { XMediaService } from "../features/feeds/x/media.js";
 import { FeedRefreshService } from "../features/refresh/service.js";
-import { closePublicNetwork } from "../network/public.js";
+import { closePublicNetwork, fetchPublic } from "../network/public.js";
 import {
     DEFAULT_SERVER_POLICY,
     type ServicePolicy,
@@ -27,7 +27,7 @@ export interface ApplicationServices {
     aiService: AiService;
     telegramMediaService: TelegramMediaService;
     xMediaService: XMediaService;
-    feedDiscoveryTimeoutMs?: number;
+    feedDiscovery: { timeoutMs: number; fetcher: typeof fetchPublic };
 }
 
 export interface ApplicationServicesOptions {
@@ -41,7 +41,7 @@ export interface ApplicationServicesOptions {
     aiService?: AiService;
     telegramMediaService?: TelegramMediaService;
     xMediaService?: XMediaService;
-    feedDiscoveryTimeoutMs?: number;
+    feedFetcher?: typeof fetchPublic;
 }
 
 /** Builds services for an existing database; the caller owns their lifetime. */
@@ -60,26 +60,27 @@ export function createApplicationServices({
         timeoutMs: configuration.webFeedLoadTimeoutMs,
         quotas: database.quotas,
     }),
+    feedFetcher = fetchPublic,
     refreshService = new FeedRefreshService(
         database,
         new DefaultFeedSourceLoader(
             (task) => database.quotas.runOutbound(task),
             configuration.feedFetchTimeoutMs,
             webFeedService,
+            feedFetcher,
         ),
         3,
     ),
     aiService = new AiService(database, {
         credentialCipher,
     }),
-    feedDiscoveryTimeoutMs = configuration.feedFetchTimeoutMs,
     telegramMediaService = new TelegramMediaService(
-        feedDiscoveryTimeoutMs,
+        configuration.feedFetchTimeoutMs,
         undefined,
         database.quotas,
     ),
     xMediaService = new XMediaService(
-        feedDiscoveryTimeoutMs,
+        configuration.feedFetchTimeoutMs,
         undefined,
         database.quotas,
     ),
@@ -92,7 +93,10 @@ export function createApplicationServices({
         aiService,
         telegramMediaService,
         xMediaService,
-        feedDiscoveryTimeoutMs,
+        feedDiscovery: {
+            timeoutMs: configuration.feedFetchTimeoutMs,
+            fetcher: feedFetcher,
+        },
     };
 }
 

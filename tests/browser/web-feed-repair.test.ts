@@ -1,129 +1,176 @@
-import { expect, it } from "vitest";
-import type { WebFeedAnalysis } from "../../src/shared/types.js";
-import { failFeedRefresh } from "../helpers/feeds.js";
-import { context, database, origin } from "./reader-browser-fixture.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Browser, Page } from "playwright-core";
+import type { ViteDevServer } from "vite";
+import { afterAll, assert, beforeAll, expect, it } from "vitest";
+import { createApp } from "../../src/server/app.js";
+import { AppDatabase } from "../../src/server/database.js";
+import { AuthService } from "../../src/server/features/auth/service.js";
+import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import type { Feed, WebFeedAnalysis } from "../../src/shared/types.js";
+import { launchBrowser } from "./diagnostics.js";
+import { startBrowserServer } from "./vite-server.js";
 
-const pageUrl = "https://example.test/changed";
-const selectors = (item: string) => ({
-  item,
-  title: "h2",
-  link: "a",
-  date: null,
-  author: null,
-  summary: null,
-  image: null,
+function group(label: string, titles: string[]) {
+  return `<section id="${label}" aria-label="${label}">${titles
+    .map(
+      (title) =>
+        `<article><h2><a href="/news/${title}">${title}</a></h2><p>An update from ${label}.</p></article>`,
+    )
+    .join("")}</section>`;
+}
+let mode: "old" | "unavailable" | "current" = "current";
+const publisher = createServer((request, response) => {
+  if (request.url !== "/updates") return response.writeHead(404).end();
+  if (mode === "unavailable") return response.writeHead(503).end();
+  response.setHeader("Content-Type", "text/html");
+  const groups =
+    mode === "old"
+      ? group("Archive", ["Old", "Older", "Oldest"])
+      : group("Cards", ["One", "Two", "Three", "Four"]) +
+        group("Releases", ["Alpha", "Beta", "Gamma"]);
+  return response.end(`<!doctype html><title>Changed page</title><main>${groups}</main>`);
 });
-const entry = (title: string) => ({
-  title,
-  url: `${pageUrl}/${title}`,
-  author: null,
-  publishedAt: null,
-  summary: "",
-  imageUrl: null,
+let pageUrl: string;
+let origin: string;
+let directory: string;
+let database: AppDatabase;
+let services: ReturnType<typeof createApplicationServices>;
+let app: Awaited<ReturnType<typeof createApp>>;
+let vite: ViteDevServer;
+let browser: Browser;
+
+beforeAll(async () => {
+  directory = await mkdtemp(join(tmpdir(), "feedfold-web-selections-"));
+  await new Promise<void>((resolve) => publisher.listen(0, "127.0.0.1", resolve));
+  pageUrl = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}/updates`;
+  database = new AppDatabase(":memory:");
+  services = createApplicationServices({
+    database,
+    credentialCipher: null,
+    feedFetcher: fetch,
+    webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 1500 },
+  });
+  app = await createApp({
+    ...services,
+    authService: new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 4 }),
+  });
+  const api = await app.listen({ host: "127.0.0.1", port: 0 });
+  ({ vite, origin } = await startBrowserServer(directory, api));
+  browser = await launchBrowser();
+}, 20000);
+
+afterAll(async () => {
+  await browser?.close();
+  await vite?.close();
+  await app?.close();
+  await services?.refreshService.stop();
+  await services?.webFeedService.close();
+  database?.close();
+  publisher.closeAllConnections();
+  publisher.close();
+  if (directory) await rm(directory, { recursive: true, force: true });
 });
+
+async function reader(username: string) {
+  const page = await browser.newPage({ baseURL: origin, viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(5000);
+  const response = await page.request.post("/api/auth/register", {
+    data: { username, password: "reader-password" },
+  });
+  expect(response.status()).toBe(201);
+  return page;
+}
+
+async function subscribe(page: Page, label: string) {
+  const analysis = await page.request.post("/api/web-feeds/analyze", { data: { url: pageUrl } });
+  expect(analysis.ok()).toBe(true);
+  const { candidates } = (await analysis.json()) as WebFeedAnalysis;
+  const candidate = candidates.find((item) => item.label === label);
+  assert.isDefined(candidate);
+  const response = await page.request.post("/api/feeds", {
+    data: { sourceKind: "web", feedUrl: pageUrl, webConfig: candidate.config },
+  });
+  expect(response.ok()).toBe(true);
+  const feed: Feed = await response.json();
+  return { feed, candidate };
+}
+
+it("lets a reader follow two different groups on one page and blocks the same group twice", async () => {
+  mode = "current";
+  const page = await reader("groups");
+  try {
+    const { feed, candidate } = await subscribe(page, "Cards");
+    expect(feed.webSelectionId).toBe(candidate.id);
+    await page.goto(`${origin}feeds/add/${encodeURIComponent(pageUrl)}`);
+    await page.getByRole("button", { name: "Set up web feed" }).click();
+    await page.getByRole("button", { name: /Cards/ }).click();
+    expect(await page.getByRole("button", { name: "Already added" }).isDisabled()).toBe(true);
+    await page.getByText("Choose a different group").click();
+    await page.getByRole("button", { name: /Releases/ }).click();
+    await page.getByText("3 selected", { exact: true }).waitFor();
+    const add = page.getByRole("button", { name: "Add web feed", exact: true });
+    await expect.poll(() => add.isVisible()).toBe(true);
+    const created = page.waitForResponse(
+      (response) => response.url().endsWith("/api/feeds") && response.request().method() === "POST",
+    );
+    await add.click();
+    expect((await created).status()).toBe(200);
+    const { feeds } = await (await page.request.get("/api/bootstrap")).json();
+    expect(feeds).toHaveLength(2);
+    expect(feeds).toContainEqual(expect.objectContaining({ id: feed.id, totalCount: 4 }));
+    expect(feeds).toContainEqual(expect.objectContaining({ feedUrl: pageUrl, totalCount: 3 }));
+  } finally {
+    await page.close();
+  }
+}, 20000);
 
 it("keeps a manually selected group when retrying a failed web feed repair", async () => {
-  const feed = database.feeds.createWebFeed(1, {
-    title: "Changed page",
-    folderId: null,
-    config: { pageUrl, selectors: selectors(".old") },
-    parsed: {
-      title: "Changed page",
-      siteUrl: pageUrl,
-      articles: [
-        {
-          externalId: "web:old",
-          title: "Old",
-          url: `${pageUrl}/old`,
-          author: null,
-          publishedAt: null,
-          summary: "",
-          imageUrl: null,
-          feedContentHtml: null,
-        },
-      ],
-    },
-  });
-  failFeedRefresh(database, feed.id, {
-    httpStatus: 200,
-    error: "The saved selection no longer matches",
-    errorKind: "selection_broken",
-  });
-  const analysis: WebFeedAnalysis = {
-    pageUrl,
-    title: "Changed page",
-    snapshotId: "missing",
-    messageToken: "token",
-    candidates: [
-      {
-        id: "releases",
-        label: "Releases",
-        itemCount: 2,
-        availableFields: ["title", "link"],
-        config: { pageUrl, selectors: selectors(".release") },
-        articles: [entry("Alpha"), entry("Beta")],
-      },
-      {
-        id: "cards",
-        label: "Cards",
-        itemCount: 2,
-        availableFields: ["title", "link"],
-        config: { pageUrl, selectors: selectors(".card") },
-        articles: [entry("one"), entry("two")],
-      },
-    ],
-    suggestedCandidateIds: ["cards"],
-    selectedCandidateId: null,
-    savedSelectionMatched: false,
-  };
-  let pageLoads = false;
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
-  page.setDefaultTimeout(3000);
+  mode = "old";
+  const page = await reader("repairs");
   try {
-    await page.route(`**/api/feeds/${feed.id}/web-feed/analyze`, (route) =>
-      pageLoads
-        ? route.fulfill({ json: analysis })
-        : route.fulfill({ status: 500, json: { error: "The page could not be loaded" } }),
-    );
-    const selection = `**/api/feeds/${feed.id}/web-feed`;
-    await page.route(selection, (route) =>
-      route.fulfill({ json: { ...feed, lastErrorKind: null } }),
-    );
-    await page.route(
-      selection,
-      (route) =>
-        route.fulfill({ status: 500, json: { error: "The selection could not be saved" } }),
-      { times: 1 },
-    );
+    const { feed } = await subscribe(page, "Archive");
+    mode = "current";
+    const path = `/api/feeds/${feed.id}`;
+    expect((await page.request.post(`${path}/refresh`)).ok()).toBe(true);
+    const details = async (): Promise<Feed> => (await page.request.get(path)).json();
+    await expect
+      .poll(async () => (await details()).lastErrorKind, { timeout: 5000 })
+      .toBe("selection_broken");
+    mode = "unavailable";
     await page.goto(`${origin}feeds`);
     await page.getByRole("button", { name: "Repair", exact: true }).click();
     const dialog = page.getByRole("dialog");
     const save = dialog.getByRole("button", { name: "Save selection", exact: true });
-
-    await dialog.getByText("The page could not be loaded", { exact: true }).waitFor();
+    await dialog.getByText(/HTTP 503/).waitFor();
     expect(await save.isDisabled()).toBe(true);
 
-    pageLoads = true;
+    mode = "current";
     await dialog.getByRole("button", { name: "Reload page", exact: true }).click();
     await dialog.getByText(/This page has changed/).waitFor();
-    expect(await dialog.getByText("The page could not be loaded", { exact: true }).count()).toBe(0);
-
+    expect(await dialog.getByText(/HTTP 503/).count()).toBe(0);
     await dialog.getByText("Choose a different group").click();
     await dialog.getByRole("button", { name: /Cards Recommended/, pressed: true }).waitFor();
-    await dialog.getByText(/Other groups/).click();
     await dialog.getByRole("button", { name: /Releases/ }).click();
+    mode = "unavailable";
     await save.click();
-    await dialog.getByText("The selection could not be saved", { exact: true }).waitFor();
+    await dialog.getByText(/HTTP 503/).waitFor();
+    expect((await details()).lastErrorKind).toBe("selection_broken");
 
-    const retry = page.waitForRequest(selection);
+    mode = "current";
     await save.click();
-    expect((await retry).postDataJSON()).toEqual({
-      config: { pageUrl, selectors: selectors(".release") },
-    });
     await page.getByText("Page selection updated for Changed page", { exact: true }).waitFor();
     await dialog.waitFor({ state: "hidden" });
+    expect(await details()).toMatchObject({ lastErrorKind: null, lastMatchCount: 3 });
+    const result = await page.request.get(`/api/articles?state=all&feedId=${feed.id}`);
+    const { articles } = await result.json();
+    expect(articles.map((item: { title: string }) => item.title)).toEqual(
+      expect.arrayContaining(["Alpha", "Beta", "Gamma"]),
+    );
   } finally {
     await page.close();
   }
-});
+}, 20000);

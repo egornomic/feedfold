@@ -68,7 +68,7 @@ export function libraryOperations(services: ApplicationServices) {
         refreshService,
         database.quotas,
         services.webFeedService,
-        services.feedDiscoveryTimeoutMs,
+        services.feedDiscovery,
     );
 
     return {

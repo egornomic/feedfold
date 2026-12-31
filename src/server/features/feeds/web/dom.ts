@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { FEED_PREVIEW_ARTICLE_LIMIT } from "../../../../shared/feed-preview.js";
 import type {
     FeedPreviewArticle,
@@ -10,6 +9,7 @@ import type {
 import { imageThumbnailUrl } from "../../../content/images.js";
 import type { ParsedArticle } from "../types.js";
 import { WebFeedError } from "./error.js";
+import { webSelectionId } from "./selection.js";
 
 const MAX_MATCHED_ITEMS = 2_000;
 const MAX_SUGGESTIONS = 8;
@@ -376,14 +376,6 @@ function availableFields(articles: ParsedArticle[]): WebFeedField[] {
     return fields;
 }
 
-function candidateId(config: WebFeedConfig): string {
-    const hash = createHash("sha256")
-        .update(JSON.stringify(config))
-        .digest("hex")
-        .slice(0, 16);
-    return `web-${hash}`;
-}
-
 function elementSegment(element: Element): string {
     const tag = element.tagName.toLowerCase();
     const id = element.getAttribute("id");
@@ -570,7 +562,7 @@ function rankedCandidate(
         score += 4;
     }
     const candidate: WebFeedCandidate = {
-        id: candidateId(config),
+        id: webSelectionId(JSON.stringify(config)),
         label: groupLabel(parent, elements),
         itemCount: extracted.articles.length,
         availableFields: fields,
@@ -611,7 +603,7 @@ function candidateFromConfig(
         const fields = availableFields(extracted.articles);
         return {
             candidate: {
-                id: candidateId(config),
+                id: webSelectionId(JSON.stringify(config)),
                 label: "Saved selection",
                 itemCount: extracted.articles.length,
                 availableFields: fields,

@@ -1,4 +1,5 @@
 import { telegramChannelName } from "./telegram.js";
+import type { Feed } from "./types.js";
 import { xTimeline } from "./x.js";
 import { youtubeChannelFeedUrl, youtubeFeedChannelId } from "./youtube.js";
 
@@ -21,4 +22,10 @@ export function channelKey(url: string): string | null {
 
 export function feedSourceKey(url: string): string {
     return channelKey(url) ?? url;
+}
+
+export function subscriptionKey(feed: Feed) {
+    return feed.sourceKind === "web"
+        ? feed.webSelectionId
+        : feedSourceKey(feed.feedUrl);
 }

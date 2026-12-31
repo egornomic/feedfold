@@ -6,21 +6,12 @@ import {
     InvalidRequestError,
     requireResource,
 } from "../../errors.js";
+import type { fetchPublic } from "../../network/public.js";
 import type { QuotaService } from "../../quota.js";
 import type { FeedRefreshService } from "../refresh/service.js";
 import { discoverFeed } from "./discovery.js";
 import type { FeedService } from "./service.js";
 import type { WebFeedService } from "./web/service.js";
-
-export class WebFeedUnavailableError extends ApplicationApiError {
-    constructor() {
-        super(
-            503,
-            "Web feed loading is unavailable. Check the server's Chromium setup.",
-        );
-        this.name = "WebFeedUnavailableError";
-    }
-}
 
 export class FeedSubscriptionService {
     constructor(
@@ -28,7 +19,10 @@ export class FeedSubscriptionService {
         private readonly refreshQueue: FeedRefreshService,
         private readonly quotas: QuotaService,
         private readonly browser?: WebFeedService,
-        private readonly discoveryTimeoutMs?: number,
+        private readonly discovery?: {
+            timeoutMs: number;
+            fetcher: typeof fetchPublic;
+        },
     ) {}
 
     async create(userId: number, input: FeedInput): Promise<Feed> {
@@ -72,8 +66,8 @@ export class FeedSubscriptionService {
         this.quotas.consume("feed_discovery", userId);
         return discoverFeed(
             url,
-            this.discoveryTimeoutMs,
-            undefined,
+            this.discovery?.timeoutMs,
+            this.discovery?.fetcher,
             (task) => this.quotas.runOutbound(task),
             (feedUrl, load) =>
                 this.feeds.previewSubscription(userId, feedUrl, load),
@@ -88,7 +82,10 @@ export class FeedSubscriptionService {
 
     private webFeeds(): WebFeedService {
         if (!this.browser) {
-            throw new WebFeedUnavailableError();
+            throw new ApplicationApiError(
+                503,
+                "Web feed loading is unavailable. Check the server's Chromium setup.",
+            );
         }
         return this.browser;
     }
@@ -97,19 +94,9 @@ export class FeedSubscriptionService {
         return this.webFeeds().analyze(String(userId), url);
     }
 
-    private requireWebFeed(userId: number, id: number): void {
-        const feed = requireResource(this.feeds.getFeed(userId, id), "Feed");
-        if (feed.sourceKind !== "web") {
-            throw new ApplicationApiError(
-                400,
-                "Choose a web feed before editing a page selection.",
-            );
-        }
-    }
-
     analyzeWebFeed(userId: number, id: number) {
         const webFeeds = this.webFeeds();
-        this.requireWebFeed(userId, id);
+        this.feeds.requireWebFeed(userId, id);
         const config = requireResource(
             this.feeds.getWebFeedConfig(userId, id),
             "Page selection",
@@ -123,7 +110,7 @@ export class FeedSubscriptionService {
         config: WebFeedConfig,
     ) {
         const webFeeds = this.webFeeds();
-        this.requireWebFeed(userId, id);
+        this.feeds.requireWebFeed(userId, id);
         const extracted = await webFeeds.extract(config);
         return requireResource(
             this.feeds.updateWebFeedSelection(

@@ -22,7 +22,10 @@ import {
 } from "react";
 import type { FeedInput } from "../../../shared/api/inputs";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
-import { feedSourceKey } from "../../../shared/feed-identity.js";
+import {
+    feedSourceKey,
+    subscriptionKey,
+} from "../../../shared/feed-identity.js";
 import { INITIAL_ARTICLE_LIMIT } from "../../../shared/feed-preview";
 import type {
     Feed,
@@ -282,14 +285,16 @@ export function AddFeedForm({
     const selectedCandidate = web?.analysis.candidates.find(
         (candidate) => candidate.id === web.selectedCandidateId,
     );
-    const currentSourceUrl = published?.feedUrl ?? web?.analysis.pageUrl;
-    const existingFeed = useMemo(() => {
-        if (!currentSourceUrl || saving) {
-            return undefined;
-        }
-        const key = feedSourceKey(currentSourceUrl);
-        return feeds.find((feed) => feedSourceKey(feed.feedUrl) === key);
-    }, [feeds, currentSourceUrl, saving]);
+    const selection = published
+        ? feedSourceKey(published.feedUrl)
+        : selectedCandidate?.id;
+    const existingFeed = useMemo(
+        () =>
+            selection && !saving
+                ? feeds.find((feed) => subscriptionKey(feed) === selection)
+                : undefined,
+        [feeds, selection, saving],
+    );
     const loading = stage.kind === "finding" || stage.kind === "analyzing";
 
     useLayoutEffect(() => {
