@@ -989,8 +989,6 @@
     }
 
     .inline-state.empty-state,
-    .add-folder-form,
-    .add-folder-form[data-motion-state="closed"],
     .rule-condition-row,
     .rule-condition-row[data-motion-state="closed"] {
         transition: opacity var(--duration-reduced) ease;
@@ -1025,7 +1023,6 @@
 
     @starting-style {
         .inline-state.empty-state,
-        .add-folder-form[data-motion-state="open"],
         .rule-condition-row[data-motion-state="open"] {
             transform: none;
         }

@@ -202,3 +202,37 @@ it("explains and preserves saved articles when unsubscribing from a feed", async
     await page.close();
   }
 }, 20000);
+
+it("checks for changes from another session each time a reader opens feed settings", async () => {
+  mode = "current";
+  const page = await reader("switchdevices");
+  try {
+    const { feed } = await subscribe(page, "Cards");
+    await page.goto(`${origin}feeds`);
+    const dialog = page.getByRole("dialog");
+    async function settings() {
+      await page.getByRole("button", { name: "Changed page actions" }).click();
+      await page.getByRole("menuitem", { name: "Feed settings" }).click();
+      await dialog.waitFor();
+    }
+    await settings();
+    await dialog.getByRole("button", { name: "Pause feed" }).waitFor();
+    await expect
+      .poll(() => dialog.getByRole("button", { name: "Pause feed" }).isEnabled())
+      .toBe(true);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+
+    // Another process writes the library without sending this tab a refresh event.
+    const user = database.auth.findEnabledUser("switchdevices");
+    assert.isNotNull(user);
+    database.feeds.updateFeed(user.id, feed.id, { paused: true });
+
+    await settings();
+    await expect
+      .poll(() => dialog.getByRole("button", { name: "Resume feed" }).isVisible())
+      .toBe(true);
+  } finally {
+    await page.close();
+  }
+}, 20000);

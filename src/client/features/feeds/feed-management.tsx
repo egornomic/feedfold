@@ -99,7 +99,7 @@ export function FolderActionMenuItems({ folderId }: { folderId: number }) {
                 label="Add feed to folder"
             />
             <ActionItem
-                request={{ kind: "add-folder", folderId }}
+                request={{ kind: "create-subfolder", folderId }}
                 icon={FolderPlus}
                 label="Add subfolder"
             />

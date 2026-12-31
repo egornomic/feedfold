@@ -32,6 +32,37 @@ export function visibleFeedStatus(
     return "healthy";
 }
 
+export function feedStatusLabel(feed: Feed, status: VisibleFeedStatus): string {
+    if (status !== "needs_attention") {
+        return FEED_STATUS_LABELS[status];
+    }
+    if (feed.lastErrorKind === "selection_broken") {
+        return "Page changed";
+    }
+    if (feed.lastErrorKind === "javascript_timeout") {
+        return "JavaScript timed out";
+    }
+    if (feed.lastErrorKind === "inaccessible") {
+        return "Page inaccessible";
+    }
+    if (feed.lastErrorKind === "access_blocked") {
+        return "Access blocked";
+    }
+    if (feed.lastErrorKind === "unsupported_content") {
+        return "Unsupported page";
+    }
+    if (feed.lastErrorKind === "timeout") {
+        return "Loading timed out";
+    }
+    if (feed.deliveryError && !feed.lastErrorKind) {
+        return "Delivery blocked";
+    }
+    if (feed.lastHttpStatus) {
+        return `HTTP ${feed.lastHttpStatus}`;
+    }
+    return "Refresh failed";
+}
+
 export function filterFeeds(
     feeds: Feed[],
     folders: Folder[],

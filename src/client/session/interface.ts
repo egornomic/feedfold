@@ -20,7 +20,7 @@ export type ManagementRequest = (
     | { kind: "folder-settings"; folderId: number }
     | { kind: "delete-folder"; folderId: number }
     | { kind: "add-feed-to-folder"; folderId: number }
-    | { kind: "add-folder"; folderId: number }
+    | { kind: "create-subfolder"; folderId: number }
     | { kind: "create-folder-rule"; folderId: number }
 ) & { origin?: AnimationOrigin };
 

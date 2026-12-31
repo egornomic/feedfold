@@ -1,4 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { AlertTriangle } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { type AnimationOrigin, setTriggerOrigin } from "./motion.js";
 
@@ -98,5 +99,14 @@ export function Modal({
                 </Dialog.Popup>
             </Dialog.Portal>
         </Dialog.Root>
+    );
+}
+
+export function DialogError({ message }: { message: string }) {
+    return (
+        <p className="management-dialog-error" role="alert">
+            <AlertTriangle aria-hidden="true" size={16} />
+            {message}
+        </p>
     );
 }

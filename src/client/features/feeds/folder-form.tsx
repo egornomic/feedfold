@@ -6,23 +6,20 @@ import { errorMessage } from "../../api/api-contract";
 import { inheritedOrderOptions } from "../../library/ordering-options";
 import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
-import type { MotionState } from "../../ui/motion";
 import { folderPathLabel } from "./folder-hierarchy";
 
 export function FolderForm({
     bootstrap,
     initial,
     defaultParentId = null,
-    motionState,
     mutations,
     onCancel,
     onSaved,
     showToast,
 }: {
     bootstrap: BootstrapData;
-    initial?: Folder;
+    initial: Folder | undefined;
     defaultParentId?: number | null;
-    motionState?: MotionState;
     mutations: LibraryMutations;
     onCancel: () => void;
     onSaved: (folder: Folder) => Promise<void> | void;
@@ -50,9 +47,7 @@ export function FolderForm({
 
     return (
         <form
-            className={`compact-form${motionState ? " add-folder-form" : ""}`}
-            data-motion-state={motionState}
-            inert={motionState === "closed" ? true : undefined}
+            className="compact-form"
             aria-busy={saving}
             onSubmit={(event) => {
                 event.preventDefault();
