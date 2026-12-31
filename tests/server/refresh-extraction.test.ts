@@ -1,6 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -19,6 +18,7 @@ import { createApplicationServices } from "../../src/server/runtime/application-
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { listen } from "../helpers/publisher.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 const TEST_USER_ID = 1;
@@ -31,13 +31,6 @@ async function temporaryDatabase(): Promise<AppDatabase> {
   const directory = await mkdtemp(join(tmpdir(), "feedfold-test-"));
   cleanups.push(() => rm(directory, { recursive: true, force: true }));
   return new AppDatabase(join(directory, "feedfold.db"));
-}
-
-async function listen(server: Server): Promise<string> {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  const address = server.address() as AddressInfo;
-  return `http://127.0.0.1:${address.port}`;
 }
 
 describe("feed refresh and full-text extraction", () => {

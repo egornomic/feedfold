@@ -1,5 +1,3 @@
-import { createServer, type RequestListener } from "node:http";
-import type { AddressInfo } from "node:net";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
@@ -14,6 +12,7 @@ import { serverPolicy } from "../../src/server/service-policy.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
 import { completeFeedRefresh, previewFeed } from "../helpers/feeds.js";
+import { serve } from "../helpers/publisher.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -24,19 +23,6 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.unstubAllEnvs();
 });
-
-async function serve(handler: RequestListener): Promise<string> {
-  const server = createServer(handler);
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(
-    () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => resolve());
-      }),
-  );
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
 
 function openReader() {
   const database = new AppDatabase(":memory:");

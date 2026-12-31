@@ -157,30 +157,29 @@ async function fetchSource(
     fetcher: typeof fetchPublic,
     runOutbound: <T>(task: () => Promise<T>) => Promise<T>,
 ) {
-    let response: Response;
-    try {
-        response = await runOutbound(() =>
-            fetcher(url, {
+    const response = await runOutbound(async () => {
+        try {
+            return await fetcher(url, {
                 headers: { Accept: FEED_ACCEPT, "User-Agent": USER_AGENT },
                 redirect: "follow",
                 signal,
-            }),
-        );
-    } catch (error) {
-        if (signal.aborted) {
+            });
+        } catch (error) {
+            if (signal.aborted) {
+                throw new FeedDiscoveryError(
+                    "This address did not respond in time. Try again.",
+                    "timeout",
+                );
+            }
+            if (error instanceof PublicNetworkError) {
+                throw new FeedDiscoveryError(error.message, error.kind);
+            }
             throw new FeedDiscoveryError(
-                "This address did not respond in time. Try again.",
-                "timeout",
+                "Could not reach this address. Check it, then try again.",
+                "network",
             );
         }
-        if (error instanceof PublicNetworkError) {
-            throw new FeedDiscoveryError(error.message, error.kind);
-        }
-        throw new FeedDiscoveryError(
-            "Could not reach this address. Check it, then try again.",
-            "network",
-        );
-    }
+    });
     if (!response.ok) {
         await response.body?.cancel();
         const inaccessible = response.status === 401 || response.status === 403;
