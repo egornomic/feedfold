@@ -110,7 +110,7 @@ it.each([
 );
 
 it("forgets the deleted account's appearance on the next startup", async () => {
-  const account = await browser.newContext({ baseURL: origin });
+  const account = await browser.newContext({ baseURL: origin, colorScheme: "light" });
   try {
     const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
     await auth.register("appearance-deletion", "appearance-password");
@@ -119,6 +119,7 @@ it("forgets the deleted account's appearance on the next startup", async () => {
     await page.goto("/");
     await page.locator(".homepage").waitFor();
     const defaults = await appearance(page);
+    expect(defaults.theme).toBe("light");
     const login = await account.request.post("/api/auth/login", {
       data: { username: "appearance-deletion", password: "appearance-password" },
     });
@@ -131,9 +132,9 @@ it("forgets the deleted account's appearance on the next startup", async () => {
       background: defaults.background,
       browserColor: defaults.browserColor,
     });
-    await page.getByRole("button", { name: "Light", exact: true }).click();
+    await page.getByRole("button", { name: "Dark", exact: true }).click();
     await page
-      .getByRole("radiogroup", { name: "Light theme", exact: true })
+      .getByRole("radiogroup", { name: "Dark theme", exact: true })
       .getByRole("radio", { name: "Sand", exact: true })
       .check();
     expect((await appearance(page)).palette).toBe("sand");

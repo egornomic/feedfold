@@ -153,11 +153,11 @@ describe("account reader preferences", () => {
       const bob = createReaderPreferencesStore("bob", storage);
       expect(bob.getState()).toMatchObject({
         readingMode: "magazine",
-        theme: "dark",
+        theme: "auto",
         articleFontSize: 18,
         desktopSidebarCollapsed: false,
       });
-      bob.getState().setTheme("auto");
+      bob.getState().setTheme("dark");
       bob.getState().setColorPalette("dark", "moss");
       bob.getState().setArticleFontSize(23);
 
@@ -170,7 +170,7 @@ describe("account reader preferences", () => {
       });
       expect(createReaderPreferencesStore("bob", storage).getState()).toMatchObject({
         readingMode: "magazine",
-        theme: "auto",
+        theme: "dark",
         articleFontSize: 23,
         colorPalettes: { dark: "moss" },
         desktopSidebarCollapsed: false,
