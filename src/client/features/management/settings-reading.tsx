@@ -2,8 +2,11 @@ import type {
     ArticleOrdering,
     SortDirection,
 } from "../../../shared/reading-options";
+import {
+    directionOptions,
+    orderingOptions,
+} from "../../library/ordering-options";
 import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
-import { directionOptions, orderingOptions } from "../reader/ordering-options";
 import type { SettingsPreferencesProps } from "./settings";
 import { SettingsSection, useSettingDraft } from "./shared";
 import { ShortcutReference } from "./shortcut-help";

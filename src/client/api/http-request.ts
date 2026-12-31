@@ -1,4 +1,5 @@
-import { ApiError, AUTH_REQUIRED_EVENT, appUrl } from "./api-contract.js";
+import { appUrl } from "../platform/app-url.js";
+import { ApiError, AUTH_REQUIRED_EVENT } from "./api-contract.js";
 
 export async function httpRequest<T>(
     path: string,

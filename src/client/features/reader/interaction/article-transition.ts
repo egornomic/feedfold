@@ -12,8 +12,8 @@ import {
     useState,
 } from "react";
 import { interactionMotionIsInstant, swipeSpring } from "../../../ui/motion";
+import type { SwipeDirection } from "../../../ui/swipe";
 import type { ArticleView } from "../article/article-document";
-import type { ArticleSwipeDirection } from "./article-swipe";
 
 export interface ArticleNavigation {
     canNext: boolean;
@@ -30,7 +30,7 @@ type Slide = ReturnType<typeof slide>;
 type Slides = [Slide, ...Slide[]];
 
 interface Release {
-    direction: ArticleSwipeDirection;
+    direction: SwipeDirection;
     velocity: number;
     reduced: boolean;
 }
@@ -173,7 +173,7 @@ export function useArticleTransition(
         };
     }
 
-    function release(direction: ArticleSwipeDirection | null, velocity = 0) {
+    function release(direction: SwipeDirection | null, velocity = 0) {
         // If a page download delays navigation, bring the current page back
         // while we wait. A successful turn takes over from that position.
         settle(slides, velocity, reduced);

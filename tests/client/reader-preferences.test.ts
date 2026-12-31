@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   clearReaderPreferences,
   createReaderPreferencesStore,
-} from "../../src/client/features/reader/reader-preferences.js";
+} from "../../src/client/session/preferences.js";
 
 const open = (id = "alice") => createReaderPreferencesStore(id).getState();
 

@@ -18,8 +18,6 @@ import type {
     ReadingMode,
 } from "../../../shared/types.js";
 
-const FILTER_RULE_NAME_TEXT_LIMIT = 72;
-
 export interface ArticleSettingsInvalidation {
     resetTranslationState: boolean;
     invalidatedSummaryPromptIds: ReadonlySet<string | null>;
@@ -214,14 +212,6 @@ export function shouldAutoMarkRoutedArticleRead(
     return !article.isRead && article.id !== openedArticleId;
 }
 
-export function filterRuleName(text: string): string {
-    const label =
-        text.length > FILTER_RULE_NAME_TEXT_LIMIT
-            ? `${text.slice(0, FILTER_RULE_NAME_TEXT_LIMIT - 1).trimEnd()}…`
-            : text;
-    return `Filter: ${label}`;
-}
-
 export function readerScopeLabel(
     bootstrap: BootstrapData,
     feedId: number | null,
@@ -301,68 +291,5 @@ export function articleSettingsInvalidation(
             previous.translationLanguage !== next.translationLanguage ||
             previous.translationPrompt !== next.translationPrompt,
         invalidatedSummaryPromptIds: changedSummaryPromptIds(previous, next),
-    };
-}
-
-export interface ArticleCountChange {
-    article: Pick<Article, "feedId" | "memberships" | "hiddenByRuleIds">;
-    unreadDelta: number;
-    savedDelta: number;
-}
-
-function adjustUnread<T extends { id: number; unreadCount: number }>(
-    items: Map<number, T>,
-    id: number,
-    delta: number,
-) {
-    const item = items.get(id);
-    if (item) {
-        items.set(item.id, {
-            ...item,
-            unreadCount: Math.max(0, item.unreadCount + delta),
-        });
-    }
-    return item;
-}
-
-export function updateBootstrapCounts(
-    bootstrap: BootstrapData,
-    changes: ArticleCountChange[],
-): BootstrapData {
-    const counts = { ...bootstrap.counts };
-    const feeds = new Map(bootstrap.feeds.map((feed) => [feed.id, feed]));
-    const folders = new Map(
-        bootstrap.folders.map((folder) => [folder.id, folder]),
-    );
-    for (const { article, unreadDelta, savedDelta } of changes) {
-        counts.saved = Math.max(0, counts.saved + savedDelta);
-        if (!unreadDelta || article.feedId === null) {
-            continue;
-        }
-        const visible =
-            article.memberships
-                ?.filter(({ visible }) => visible)
-                .map(({ feedId }) => feedId) ??
-            (article.hiddenByRuleIds ? [] : [article.feedId]);
-        if (!visible.length) {
-            continue;
-        }
-        counts.unread = Math.max(0, counts.unread + unreadDelta);
-        const updated = new Set<number>();
-        for (const feedId of visible) {
-            const feed = adjustUnread(feeds, feedId, unreadDelta);
-            let folderId = feed?.folderId ?? null;
-            while (folderId !== null && !updated.has(folderId)) {
-                updated.add(folderId);
-                const folder = adjustUnread(folders, folderId, unreadDelta);
-                folderId = folder?.parentId ?? null;
-            }
-        }
-    }
-    return {
-        ...bootstrap,
-        counts,
-        feeds: [...feeds.values()],
-        folders: [...folders.values()],
     };
 }

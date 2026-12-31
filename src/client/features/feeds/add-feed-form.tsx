@@ -35,10 +35,11 @@ import type {
     WebPageFeedDiscovery,
 } from "../../../shared/types";
 import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x";
-import { api, errorMessage } from "../../api/api";
+import { api } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
+import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
-import type { ReaderDataMutations } from "../reader/reader-data";
 import { ShortsChoice, XPostChoices } from "./feed-choices";
 import {
     FeedEntriesPreview,
@@ -237,7 +238,7 @@ export function AddFeedForm({
     folders: Folder[];
     initialSourceUrl: string;
     initialSourceType?: AddFeedSourceType | undefined;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     youtubeSuggestion: ReactNode;
     onCancel: () => void;
     onSaved: (feed: Feed) => void;

@@ -3,6 +3,7 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../../shared/api/operations.js";
+import { appUrl } from "../platform/app-url.js";
 import { invokeDesktop, isDesktopApp } from "../platform/desktop.js";
 import {
     type ApiRequestOptions,
@@ -10,7 +11,7 @@ import {
     type ReaderDataInvalidation,
     readerApi,
 } from "./api-client.js";
-import { ApiError, appUrl } from "./api-contract.js";
+import { ApiError } from "./api-contract.js";
 import {
     createBrowserRequest,
     forgetStartupAccount,
@@ -18,19 +19,6 @@ import {
     STARTUP_ACCOUNT,
 } from "./browser-api.js";
 import { httpRequest } from "./http-request.js";
-
-export type {
-    FeedInput,
-    FeedUpdateInput,
-    FolderInput,
-    RuleInput,
-} from "./api-contract.js";
-export {
-    ApiError,
-    AUTH_REQUIRED_EVENT,
-    appUrl,
-    errorMessage,
-} from "./api-contract.js";
 
 const browserRequest = createBrowserRequest(httpRequest);
 

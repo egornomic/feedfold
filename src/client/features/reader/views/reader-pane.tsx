@@ -3,11 +3,11 @@ import { motion, useTransform } from "motion/react";
 import { type ComponentProps, useLayoutEffect } from "react";
 import type { Article } from "../../../../shared/types";
 import { useDelayedPending } from "../../../ui/loading";
+import { MINIMUM_SWIPE_DISTANCE } from "../../../ui/swipe";
 import { ArticleActions } from "../article/article-action-bar";
 import { ArticleDocument, type ArticleView } from "../article/article-document";
 import { ArticleGroup } from "../article/article-group";
 import { useArticleGestures } from "../interaction/article-gestures";
-import { MINIMUM_SWIPE_DISTANCE } from "../interaction/article-swipe";
 import {
     type ArticleNavigation,
     useArticleTransition,

@@ -10,10 +10,10 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ApiInput } from "../../../shared/api/operations";
 import type { SettingsCategory } from "../../../shared/app-routes";
 import type { AiSettings, AppSettings } from "../../../shared/types";
-import { errorMessage } from "../../api/api";
-import { settingsMutation, settingsMutationKey } from "../../api/query";
+import { errorMessage } from "../../api/api-contract";
+import { settingsMutation, settingsMutationKey } from "../../library/queries";
+import type { LibraryMutations } from "../../library/use-library";
 import { isDesktopApp } from "../../platform/desktop";
-import type { ReaderDataMutations } from "../reader/reader-data";
 import { InvitationsSection } from "./invitations";
 import { AccountSettingsSection } from "./settings-account";
 import { AiSettingsSection } from "./settings-ai";
@@ -62,7 +62,7 @@ function SettingsPage({
     settings: AppSettings;
     pending: SettingsChange[];
     aiSettings: AiSettings;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onCategory: (
         category: SettingsCategory,
         historyMode?: "push" | "replace",

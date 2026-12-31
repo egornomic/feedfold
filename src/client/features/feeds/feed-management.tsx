@@ -8,48 +8,13 @@ import {
     Settings,
     Trash2,
 } from "lucide-react";
-import type { Article, Feed, FeedSourceKind } from "../../../shared/types";
+import type { Feed, FeedSourceKind } from "../../../shared/types";
+import type {
+    FeedManagementAction,
+    FolderManagementAction,
+} from "../../session/interface";
 import { MenuItem } from "../../ui/menu";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
-
-export type FeedManagementAction =
-    "settings" | "selection" | "rename" | "move" | "rule" | "unsubscribe";
-
-export type FolderManagementAction =
-    "settings" | "add-feed" | "add-folder" | "rule" | "delete";
-
-export type FeedActionHandler<T> = (
-    feed: T,
-    action: FeedManagementAction,
-    origin: AnimationOrigin,
-) => void;
-export type FolderActionHandler<T> = (
-    folder: T,
-    action: FolderManagementAction,
-    origin: AnimationOrigin,
-) => void;
-
-export type ManagementRequest = (
-    | { kind: "feed-settings"; feedId: number }
-    | { kind: "web-feed-selection"; feedId: number }
-    | { kind: "rename-feed"; feedId: number }
-    | { kind: "move-feed"; feedId: number }
-    | { kind: "create-feed-rule"; feedId: number }
-    | {
-          kind: "create-content-rule";
-          sourceLine: string;
-          article: Article;
-          pattern: string;
-          full: boolean;
-      }
-    | { kind: "unsubscribe-feed"; feedId: number }
-    | { kind: "create-folder" }
-    | { kind: "folder-settings"; folderId: number }
-    | { kind: "delete-folder"; folderId: number }
-    | { kind: "add-feed-to-folder"; folderId: number }
-    | { kind: "add-folder"; parentId: number }
-    | { kind: "create-folder-rule"; folderId: number }
-) & { origin?: AnimationOrigin };
 
 export function FeedActionMenuItems({
     feed,

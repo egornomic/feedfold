@@ -4,19 +4,6 @@ import { DemoStore } from "../store.js";
 import { createStressData } from "./fixtures.js";
 import { type DataMode, selectedDataMode } from "./modes.js";
 
-export type {
-    FeedInput,
-    FeedUpdateInput,
-    FolderInput,
-    RuleInput,
-} from "../../client/api/api.js";
-export {
-    ApiError,
-    AUTH_REQUIRED_EVENT,
-    appUrl,
-    errorMessage,
-} from "../../client/api/api.js";
-
 function fixtureApi(mode: DataMode) {
     const now = new Date();
     const store = new DemoStore(now, createStressData(mode, now));

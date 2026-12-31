@@ -1,4 +1,4 @@
-import { appUrl } from "../api/api-contract.js";
+import { appUrl } from "../platform/app-url.js";
 import "./legal-links.css";
 
 export function LegalLinks() {

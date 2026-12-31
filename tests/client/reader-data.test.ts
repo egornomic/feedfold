@@ -1,6 +1,6 @@
 import { act, createElement } from "react";
 import { describe, expect, it } from "vitest";
-import type { ArticleStateChange } from "../../src/client/api/query.js";
+import type { ArticleStateChange } from "../../src/client/library/queries.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { saveSummary } from "../helpers/prompts.js";
 import { seedCommitGroups } from "../helpers/reader-backlog.js";
@@ -12,15 +12,15 @@ async function dataFixture(count = 1) {
   const { QueryClientProvider, useInfiniteQuery, useIsMutating } = await import(
     "@tanstack/react-query"
   );
-  const queries = await import("../../src/client/api/query.js");
-  const { useReaderData } = await import("../../src/client/features/reader/reader-data.js");
+  const queries = await import("../../src/client/library/queries.js");
+  const { useLibrary } = await import("../../src/client/library/use-library.js");
   const client = queries.createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 5 } });
-  let current: ReturnType<typeof useReaderData> | undefined;
+  let current: ReturnType<typeof useLibrary> | undefined;
   let titles: string[] = [];
   // biome-ignore lint/correctness/noComponentHookFactories: Each fixture mounts its own component once.
   function Harness() {
-    current = useReaderData();
+    current = useLibrary();
     const pending = useIsMutating({ mutationKey: queries.counterMutationKey });
     const articles = useInfiniteQuery({
       ...queries.articlePagesQuery({ state: "all", limit: 100 }),

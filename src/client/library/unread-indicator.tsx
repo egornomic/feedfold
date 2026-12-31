@@ -1,5 +1,5 @@
-import { useReaderPreferences } from "../../app/session-state";
-import { formatNumber } from "../../ui/number-format";
+import { useReaderPreferences } from "../session/provider";
+import { formatNumber } from "../ui/number-format";
 
 export function ArticleCount({ count }: { count: number }) {
     const exactCount = formatNumber(count);

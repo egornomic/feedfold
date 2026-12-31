@@ -1,5 +1,5 @@
-import type { Article, RuleField } from "../../../shared/types";
-import type { AnimationOrigin } from "../../ui/motion";
+import type { Article, RuleField } from "../../../shared/types.js";
+import type { AnimationOrigin } from "../../ui/motion.js";
 
 export interface RuleFormDraft {
     id: number;
@@ -19,4 +19,14 @@ export interface RuleFormPreset {
     folderId?: number;
     field?: RuleField;
     pattern?: string;
+}
+
+const FILTER_RULE_NAME_TEXT_LIMIT = 72;
+
+export function filterRuleName(text: string): string {
+    const label =
+        text.length > FILTER_RULE_NAME_TEXT_LIMIT
+            ? `${text.slice(0, FILTER_RULE_NAME_TEXT_LIMIT - 1).trimEnd()}…`
+            : text;
+    return `Filter: ${label}`;
 }

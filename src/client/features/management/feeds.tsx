@@ -16,7 +16,14 @@ import {
 } from "lucide-react";
 import { type ComponentProps, memo, type ReactNode, useState } from "react";
 import type { BootstrapData, Feed, Folder } from "../../../shared/types";
-import { useInterfaceState } from "../../app/session-state";
+import { orderingLabels } from "../../library/ordering-options";
+import type { LibraryMutations } from "../../library/use-library";
+import type {
+    FeedActionHandler,
+    FeedManagementAction,
+    FolderActionHandler,
+} from "../../session/interface";
+import { useInterfaceState } from "../../session/provider";
 import { DropdownSelect } from "../../ui/dropdown";
 import { Menu, MenuPopup } from "../../ui/menu";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
@@ -41,10 +48,7 @@ import {
 } from "../feeds/feed-filters";
 import { feedHost } from "../feeds/feed-format";
 import {
-    type FeedActionHandler,
     FeedActionMenuItems,
-    type FeedManagementAction,
-    type FolderActionHandler,
     FolderActionMenuItems,
 } from "../feeds/feed-management";
 import {
@@ -52,8 +56,6 @@ import {
     folderHierarchy,
     folderPathLabel,
 } from "../feeds/folder-hierarchy";
-import { orderingLabels } from "../reader/ordering-options";
-import type { ReaderDataMutations } from "../reader/reader-data";
 import {
     ExportOpmlLink,
     formatDate,
@@ -118,7 +120,7 @@ function FeedTransferMenu({
     mutations,
     showToast,
 }: {
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     showToast: (message: string) => void;
 }) {
     return (
@@ -159,7 +161,7 @@ function FeedsPageContent({
     showToast,
 }: {
     bootstrap: BootstrapData;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onAddFeed: () => void;
     onRefresh: (feedId: number) => void;
     onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;

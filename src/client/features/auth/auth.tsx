@@ -17,7 +17,8 @@ import {
     USERNAME_PATTERN_SOURCE,
 } from "../../../shared/auth.js";
 import type { SessionUser } from "../../../shared/types.js";
-import { api, errorMessage } from "../../api/api.js";
+import { api } from "../../api/api.js";
+import { errorMessage } from "../../api/api-contract.js";
 import { LegalLinks } from "../../ui/legal-links.js";
 import { interactionMotionIsInstant } from "../../ui/motion";
 import { AccountBrand } from "../landing/entry-motion";

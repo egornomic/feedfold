@@ -7,13 +7,13 @@ import {
     useState,
 } from "react";
 import { assert } from "../../shared/assert";
+import { useStore } from "../platform/store.js";
+import { createInterfaceStore } from "./interface";
 import {
     applyReaderAppearance,
     createReaderPreferencesStore,
     followReaderPreferences,
-} from "../features/reader/reader-preferences";
-import { createInterfaceStore } from "./interface-state";
-import { useStore } from "./store.js";
+} from "./preferences";
 
 type SessionStores = {
     interface: ReturnType<typeof createInterfaceStore>;

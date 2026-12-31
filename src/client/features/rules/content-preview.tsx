@@ -7,10 +7,10 @@ import {
     type matchContent,
 } from "../../../shared/content-filter";
 import type { Article } from "../../../shared/types";
-import { articleQuery } from "../../api/query";
-import { routeUrl } from "../../app/route";
+import { articleQuery } from "../../library/queries";
 import { isDesktopApp } from "../../platform/desktop";
 import { PassageToggle } from "../../ui/passage-fold";
+import { routeUrl } from "../navigation/route";
 import { RuleSwitch } from "./rule-switch";
 
 type Example = NonNullable<ReturnType<typeof matchContent>>;

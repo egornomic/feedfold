@@ -11,10 +11,10 @@ import type {
     ReadingMode,
     Rule,
 } from "../../../shared/types";
-import type { AppRouteController, SelectScope } from "../../app/route";
-import { useReaderPreferences } from "../../app/session-state";
+import type { FeedActionHandler } from "../../session/interface";
+import { useReaderPreferences } from "../../session/provider";
 import type { AnimationOrigin } from "../../ui/motion";
-import type { FeedActionHandler } from "../feeds/feed-management";
+import type { AppRouteController, SelectScope } from "../navigation/route";
 import { ContentFilters, useContentFilters } from "./article/content-rules";
 import type { useArticleActions } from "./article-actions";
 import type { ArticleEnrichmentController } from "./article-enrichment";

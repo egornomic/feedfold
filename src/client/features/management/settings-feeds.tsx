@@ -6,8 +6,8 @@ import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
 } from "../../../shared/reading-options";
+import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
-import type { ReaderDataMutations } from "../reader/reader-data";
 import type { SettingsPreferencesProps } from "./settings";
 import {
     ExportOpmlLink,
@@ -25,7 +25,7 @@ export function FeedSettingsSection({
     showToast,
 }: SettingsPreferencesProps & {
     userId: string;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     showToast: (message: string) => void;
 }) {
     return (

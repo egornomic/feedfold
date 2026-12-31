@@ -1,3 +1,9 @@
+import { appUrl } from "../platform/app-url.js";
+
+export function articleImageUrl(value: string): string {
+    return value.startsWith("/api/") ? appUrl(value) : value;
+}
+
 export function ArticleThumbnailPlaceholder() {
     return (
         <svg

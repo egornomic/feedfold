@@ -1,10 +1,10 @@
-import { folderPreferences } from "../../../shared/article-ordering";
+import { folderPreferences } from "../../shared/article-ordering";
 import {
     ARTICLE_ORDERINGS,
     type ArticleOrdering,
     type SortDirection,
-} from "../../../shared/reading-options";
-import type { BootstrapData } from "../../../shared/types";
+} from "../../shared/reading-options";
+import type { BootstrapData } from "../../shared/types";
 
 export const orderingLabels: Record<ArticleOrdering, string> = {
     chronological: "Chronological",

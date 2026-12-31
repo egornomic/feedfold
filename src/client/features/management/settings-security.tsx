@@ -8,7 +8,8 @@ import {
     useRef,
     useState,
 } from "react";
-import { ApiError, api, errorMessage } from "../../api/api";
+import { api } from "../../api/api";
+import { ApiError, errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { Modal, useDialog } from "../../ui/dialog";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";

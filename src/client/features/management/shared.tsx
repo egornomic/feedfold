@@ -7,11 +7,12 @@ import {
     useRef,
     useState,
 } from "react";
-import { api, errorMessage } from "../../api/api";
-import { useInterfaceState } from "../../app/session-state";
+import { api } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
+import type { LibraryMutations } from "../../library/use-library";
+import { useInterfaceState } from "../../session/provider";
 import { useDelayedPending } from "../../ui/loading";
 import { Menu as BaseMenu } from "../../ui/menu";
-import type { ReaderDataMutations } from "../reader/reader-data";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -206,7 +207,7 @@ export function ImportOpmlButton({
     showToast,
 }: {
     menuItem?: boolean;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     showToast: (message: string) => void;
 }) {
     const [busy, setBusy] = useState(false);

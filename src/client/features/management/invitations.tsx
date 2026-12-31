@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { INVITE_EXPIRATION_DAYS } from "../../../shared/auth";
 import type { InvitationSummary } from "../../../shared/types";
-import { api, appUrl, errorMessage } from "../../api/api";
+import { api } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
+import { appUrl } from "../../platform/app-url";
 import { SettingsSection } from "./shared";
 
 type InvitationStatus = "Available" | "Expired" | "Revoked" | "Used";

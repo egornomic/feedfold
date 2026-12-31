@@ -36,10 +36,15 @@ import type {
     Folder as FolderType,
     SessionUser,
 } from "../../../shared/types";
+import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
+import type {
+    FeedActionHandler,
+    FolderActionHandler,
+} from "../../session/interface";
 import {
     useInterfaceState,
     useReaderPreferences,
-} from "../../app/session-state";
+} from "../../session/provider";
 import { BrandIdentity } from "../../ui/brand";
 import { IconButton, Kbd } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
@@ -53,13 +58,10 @@ import {
 } from "../feeds/feed-drag";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import {
-    type FeedActionHandler,
     FeedActionMenuItems,
-    type FolderActionHandler,
     FolderActionMenuItems,
 } from "../feeds/feed-management";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options";
-import { ArticleCount, UnreadIndicator } from "../reader/unread-indicator";
 import { useDrawerSwipe } from "./drawer-swipe";
 import { jumpShortcut } from "./jump";
 

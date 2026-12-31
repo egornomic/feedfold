@@ -21,19 +21,19 @@ import {
     groupsByFeed,
 } from "../../../shared/article-query";
 import type { Article, ArticlePage, ReadingMode } from "../../../shared/types";
-import { errorMessage } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
 import {
     articlePagesQuery,
     articleQuery,
     articleStates,
     expiredArticlePage,
     readerKeys,
-} from "../../api/query";
-import type { AppRouteController } from "../../app/route";
+} from "../../library/queries";
+import { counterMutationsForFeed } from "../../library/use-library";
 import { useDelayedPending } from "../../ui/loading";
+import type { AppRouteController } from "../navigation/route";
 import { storyGroups } from "./article/article-format";
 import { useArticlePreload } from "./article-preload";
-import { counterMutationsForFeed } from "./reader-data";
 import {
     firstUnseenArticlePage,
     type QueuePosition,

@@ -6,7 +6,7 @@ import {
     useRef,
     useState,
 } from "react";
-import { appUrl } from "../../api/api-contract";
+import { appUrl } from "../../platform/app-url";
 import { BrandIdentity } from "../../ui/brand";
 import { LegalLinks } from "../../ui/legal-links";
 import { useMotionPresence } from "../../ui/motion";

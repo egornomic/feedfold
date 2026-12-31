@@ -18,9 +18,9 @@ import {
 } from "../../../shared/content-filter";
 import type { RulePreview as Preview, RuleAction } from "../../../shared/types";
 import { api } from "../../api/api";
-import { routeUrl } from "../../app/route";
 import { isDesktopApp } from "../../platform/desktop";
 import { formatNumber } from "../../ui/number-format";
+import { routeUrl } from "../navigation/route";
 import {
     ContentPreview,
     MatchText,

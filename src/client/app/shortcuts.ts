@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
 import { toast as showToast } from "sonner";
 import type { BootstrapData, ReadingMode } from "../../shared/types";
+import type {
+    AppRouteController,
+    SelectScope,
+} from "../features/navigation/route";
 import type { useArticleActions } from "../features/reader/article-actions";
 import type { ArticleEnrichmentController } from "../features/reader/article-enrichment";
 import type { ArticleQueueController } from "../features/reader/article-queue";
 import { readingViews } from "../features/reader/reading-views";
-import type { AppRouteController, SelectScope } from "./route";
-import { useInterfaceState, useReaderPreferences } from "./session-state";
+import { useInterfaceState, useReaderPreferences } from "../session/provider";
 
 interface AppShortcuts {
     bootstrap: BootstrapData | null;

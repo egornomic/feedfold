@@ -4,10 +4,10 @@ const HORIZONTAL_DOMINANCE = 1.25;
 const MOMENTUM_DECELERATION_RATE = 0.99;
 const RUBBER_BAND_CONSTANT = 0.55;
 
-export type ArticleSwipeDirection = "previous" | "next";
-export type ArticleSwipeIntent = "pending" | "horizontal" | "vertical";
+export type SwipeDirection = "previous" | "next";
+export type SwipeIntent = "pending" | "horizontal" | "vertical";
 
-interface ArticleSwipeGesture {
+interface SwipeGesture {
     startX: number;
     startY: number;
     endX: number;
@@ -15,13 +15,13 @@ interface ArticleSwipeGesture {
     horizontalVelocity: number;
 }
 
-export function articleSwipeDirection({
+export function swipeDirection({
     startX,
     startY,
     endX,
     endY,
     horizontalVelocity,
-}: ArticleSwipeGesture): ArticleSwipeDirection | null {
+}: SwipeGesture): SwipeDirection | null {
     const horizontalDistance = endX - startX;
     const verticalDistance = endY - startY;
     const projectedDistance =
@@ -41,10 +41,10 @@ export function articleSwipeDirection({
     return projectedDistance < 0 ? "next" : "previous";
 }
 
-export function articleSwipeIntent(
+export function swipeIntent(
     horizontalDistance: number,
     verticalDistance: number,
-): ArticleSwipeIntent {
+): SwipeIntent {
     if (
         Math.hypot(horizontalDistance, verticalDistance) <
         MINIMUM_INTENT_DISTANCE
@@ -63,8 +63,8 @@ export function articleSwipeIntent(
     return "pending";
 }
 
-export function articlePullOffset(dx: number, dy: number): number {
-    if (dy <= 0 || articleSwipeIntent(dx, dy) !== "vertical") {
+export function pullOffset(dx: number, dy: number): number {
+    if (dy <= 0 || swipeIntent(dx, dy) !== "vertical") {
         return 0;
     }
     if (dy <= MINIMUM_SWIPE_DISTANCE) {
@@ -73,11 +73,11 @@ export function articlePullOffset(dx: number, dy: number): number {
     const extra = dy - MINIMUM_SWIPE_DISTANCE;
     return (
         MINIMUM_SWIPE_DISTANCE +
-        articleSwipeOffset(extra, MINIMUM_SWIPE_DISTANCE, false)
+        swipeOffset(extra, MINIMUM_SWIPE_DISTANCE, false)
     );
 }
 
-export function articleSwipeOffset(
+export function swipeOffset(
     distance: number,
     surfaceWidth: number,
     directionAvailable: boolean,

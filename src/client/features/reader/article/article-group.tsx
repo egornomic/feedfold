@@ -10,8 +10,8 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Article } from "../../../../shared/types";
+import { articleImageUrl } from "../../../ui/article-image";
 import { articleLabel, type StoryGroup, storyLabel } from "./article-format";
-import { articleImageUrl } from "./article-image-url";
 
 const POST_PREVIEWS = 3;
 

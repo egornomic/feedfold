@@ -3,12 +3,12 @@ import { Folder, Rss, Search, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { GroupedVirtuoso, type GroupedVirtuosoHandle } from "react-virtuoso";
 import type { BootstrapData } from "../../../shared/types";
+import { UnreadIndicator } from "../../library/unread-indicator";
 import {
     useInterfaceState,
     useReaderPreferences,
-} from "../../app/session-state";
+} from "../../session/provider";
 import { Modal } from "../../ui/dialog";
-import { UnreadIndicator } from "../reader/unread-indicator";
 import { type Destination, destinations, jumpResults } from "./jump";
 import "./jump-dialog.css";
 

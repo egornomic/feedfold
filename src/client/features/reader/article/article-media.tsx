@@ -4,12 +4,12 @@ import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Article } from "../../../../shared/types";
 import { xPostId } from "../../../../shared/x";
-import { errorMessage } from "../../../api/api";
+import { errorMessage } from "../../../api/api-contract";
 import {
     telegramArticleMediaQuery,
     xArticleMediaQuery,
-} from "../../../api/query";
-import { articleImageUrl } from "./article-image-url";
+} from "../../../library/queries";
+import { articleImageUrl } from "../../../ui/article-image";
 import {
     ImageLightbox,
     type ImageLightboxItem,

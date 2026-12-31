@@ -25,39 +25,39 @@ import type {
     ReadingMode,
     SessionUser,
 } from "../../shared/types";
-import { errorMessage } from "../api/api";
-import { articlePagesQuery } from "../api/query";
-import type { FeedActionHandler } from "../features/feeds/feed-management";
+import { errorMessage } from "../api/api-contract";
 import { folderPathLabel } from "../features/feeds/folder-hierarchy";
 import { JumpDialog } from "../features/navigation/jump-dialog";
+import { useAppRoute } from "../features/navigation/route";
 import { Sidebar } from "../features/navigation/sidebar";
 import { useArticleActions } from "../features/reader/article-actions";
 import { useArticleEnrichment } from "../features/reader/article-enrichment";
 import { useArticleQueue } from "../features/reader/article-queue";
 import {
-    counterMutationsForFeed,
-    usePendingSettings,
-    useReaderData,
-} from "../features/reader/reader-data";
-import {
-    filterRuleName,
     readerPageQuery,
     readerRouteForSelection,
     refreshFeedIds,
 } from "../features/reader/reader-state";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
-import type { RuleFormDraft } from "../features/rules/rule-form-types";
+import type { RuleFormDraft } from "../features/rules/rule-draft";
+import { filterRuleName } from "../features/rules/rule-draft";
+import { articlePagesQuery } from "../library/queries";
+import {
+    counterMutationsForFeed,
+    useLibrary,
+    usePendingSettings,
+} from "../library/use-library";
 import { isDesktopApp } from "../platform/desktop";
-import { useDelayedPending, usePreloadOnIntent } from "../ui/loading";
-import { type AnimationOrigin, interactionMotionIsInstant } from "../ui/motion";
-import { SessionLoading, StartupError } from "../ui/startup";
-import { ReaderToaster } from "./reader-toaster";
-import { useAppRoute } from "./route";
+import type { FeedActionHandler } from "../session/interface";
 import {
     SessionStateProvider,
     useInterfaceState,
     useReaderPreferences,
-} from "./session-state";
+} from "../session/provider";
+import { useDelayedPending, usePreloadOnIntent } from "../ui/loading";
+import { type AnimationOrigin, interactionMotionIsInstant } from "../ui/motion";
+import { SessionLoading, StartupError } from "../ui/startup";
+import { ReaderToaster } from "./reader-toaster";
 import { useAppShortcuts } from "./shortcuts";
 
 import "../features/management/common.css";
@@ -66,7 +66,6 @@ import "../features/reader/reader-toolbar.css";
 import "../features/reader/reader.css";
 import "../styles/responsive.css";
 
-const APP_BASE_PATH = import.meta.env.BASE_URL;
 const DEMO_SOURCE_URL =
     (import.meta as ImportMeta & { env?: { VITE_FEEDFOLD_DEMO?: string } }).env
         ?.VITE_FEEDFOLD_DEMO === "true"
@@ -102,7 +101,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         (state) => state.articleFilters,
     );
     const filter = articleFilters[readingMode] ?? "unread";
-    const route = useAppRoute(APP_BASE_PATH, filter);
+    const route = useAppRoute(filter);
     const setReadingMode = useReaderPreferences(
         (state) => state.setReadingMode,
     );
@@ -144,7 +143,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
         bootstrap: bootstrapResult,
         rules: rulesResult,
         mutationRevision,
-    } = useReaderData();
+    } = useLibrary();
     const confirmedBootstrap = bootstrapResult.data ?? null;
     const { bootstrap, pendingSettings } = usePendingSettings(
         user.id,

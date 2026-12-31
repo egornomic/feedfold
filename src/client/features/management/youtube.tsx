@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { appUrl, errorMessage } from "../../api/api-contract";
+import { errorMessage } from "../../api/api-contract";
 import { useYouTube } from "../../api/use-youtube";
+import { appUrl } from "../../platform/app-url";
 import { Modal, useDialog } from "../../ui/dialog";
 import { SettingsSection } from "./shared";
 import "./dialogs.css";

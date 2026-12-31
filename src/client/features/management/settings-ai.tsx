@@ -24,9 +24,10 @@ import type {
     AiSettings,
     AppSettings,
 } from "../../../shared/types";
-import { ApiError, api, errorMessage } from "../../api/api";
-import { readerKeys, settingsMutation } from "../../api/query";
+import { api } from "../../api/api";
+import { ApiError, errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
+import { readerKeys, settingsMutation } from "../../library/queries";
 import { isDesktopApp } from "../../platform/desktop";
 import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";

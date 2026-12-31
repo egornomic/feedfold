@@ -1,11 +1,9 @@
 import { ChevronDown } from "lucide-react";
 import type { Article } from "../../../../shared/types";
+import type { FeedActionHandler } from "../../../session/interface";
 import { Menu, MenuPopup } from "../../../ui/menu";
 import { xPostLabel } from "../../feeds/feed-format";
-import {
-    type FeedActionHandler,
-    FeedActionMenuItems,
-} from "../../feeds/feed-management";
+import { FeedActionMenuItems } from "../../feeds/feed-management";
 import { articleDate, mediaTypeLabel } from "./article-format";
 import { HiddenRules } from "./hidden-rules";
 

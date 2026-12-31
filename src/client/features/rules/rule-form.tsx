@@ -1,5 +1,6 @@
 import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { RuleInput } from "../../../shared/api/inputs";
 import { ruleDefinitionChanged } from "../../../shared/article-rules";
 import { contentMatcher, matchContent } from "../../../shared/content-filter";
 import { ruleScope } from "../../../shared/folder-tree";
@@ -12,14 +13,14 @@ import type {
     RuleConditionOperator,
     RuleField,
 } from "../../../shared/types";
-import { errorMessage, type RuleInput } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
+import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
 import { collapseWhileExiting, motionExitDuration } from "../../ui/motion";
 import { PassageFold } from "../../ui/passage-fold";
-import type { ReaderDataMutations } from "../reader/reader-data";
-import { filterRuleName } from "../reader/reader-state";
 import { ContentRuleFields } from "./content-rule-fields";
-import type { RuleFormPreset } from "./rule-form-types";
+import type { RuleFormPreset } from "./rule-draft";
+import { filterRuleName } from "./rule-draft";
 import {
     RULE_ACTION_COPY,
     RULE_FIELD_LABELS,
@@ -51,7 +52,7 @@ export function RuleForm({
     bootstrap: BootstrapData;
     initial?: Rule | undefined;
     preset?: RuleFormPreset | undefined;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onCancel: () => void;
     onSaved: (rule: Rule) => Promise<void> | void;
     showToast: (message: string) => void;

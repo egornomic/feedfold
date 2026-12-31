@@ -1,3 +1,4 @@
+import { appUrl } from "./app-url";
 import { createStore } from "./store";
 
 export const BEFORE_UPDATE = "feedfold:before-update";
@@ -35,7 +36,7 @@ export async function registerUpdates() {
         });
     });
     const registration = await navigator.serviceWorker.register(
-        `${import.meta.env.BASE_URL}sw.js`,
+        appUrl("/sw.js"),
         { updateViaCache: "none" },
     );
     document.addEventListener("visibilitychange", () => {

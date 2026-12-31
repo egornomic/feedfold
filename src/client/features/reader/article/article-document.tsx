@@ -14,14 +14,14 @@ import {
     useState,
 } from "react";
 import type { AiCustomPrompt, Article } from "../../../../shared/types";
-import { useInterfaceState } from "../../../app/session-state";
+import type { FeedActionHandler } from "../../../session/interface";
+import { useInterfaceState } from "../../../session/provider";
 import {
     type AnimationOrigin,
     surfaceTransition,
     triggerCenter,
 } from "../../../ui/motion";
 import { PassageFold } from "../../../ui/passage-fold";
-import type { FeedActionHandler } from "../../feeds/feed-management";
 import { useReadingProgress } from "../interaction/reading-progress";
 import {
     captureTextSelection,

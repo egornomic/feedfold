@@ -47,7 +47,7 @@ export default defineConfig({
             // The standalone browser suites exercise the lazy settings and editor screens.
             include: [
                 "src/client/**/*.ts",
-                "src/client/{app,ui}/**/*.tsx",
+                "src/client/{app,ui,library,session}/**/*.tsx",
                 "src/client/features/{auth,landing,navigation,onboarding,reader}/**/*.tsx",
                 "src/client/features/feeds/{feed-*,folder-form}.tsx",
                 "src/client/features/management/{context-dialog,feeds,shared,shortcut-help}.tsx",

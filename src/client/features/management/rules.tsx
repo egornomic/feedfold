@@ -13,16 +13,16 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
-import { errorMessage } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
+import type { LibraryMutations } from "../../library/use-library";
 import { Modal, useDialog } from "../../ui/dialog";
 import { useDelayedPending } from "../../ui/loading";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
-import type { ReaderDataMutations } from "../reader/reader-data";
-import { filterRuleName } from "../reader/reader-state";
+import type { RuleFormDraft } from "../rules/rule-draft";
+import { filterRuleName } from "../rules/rule-draft";
 import { RuleForm } from "../rules/rule-form";
-import type { RuleFormDraft } from "../rules/rule-form-types";
 import {
     RULE_ACTION_COPY,
     RULE_FIELD_LABELS,
@@ -96,7 +96,7 @@ function RulesPage({
     loading: boolean;
     error: string | null;
     draft: RuleFormDraft | null;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onShowHidden: () => void;
     onClearDraft: () => void;
     onReturnToArticle: (draft: RuleFormDraft) => void;
@@ -330,7 +330,7 @@ function RuleRow({
     showToast,
 }: {
     row: ReturnType<typeof describeRule>;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onDeleted: () => void;
     onEdit: (trigger: HTMLButtonElement) => void;
     showToast: (message: string) => void;

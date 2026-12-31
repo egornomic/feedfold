@@ -7,9 +7,11 @@ import type {
     ArticleAiSummary,
     BootstrapData,
 } from "../../../shared/types";
-import { ApiError, api, errorMessage } from "../../api/api";
-import { invalidateArticleSummaries, readerKeys } from "../../api/query";
+import { api } from "../../api/api";
+import { ApiError, errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
+import { invalidateArticleSummaries, readerKeys } from "../../library/queries";
+import type { LibraryData } from "../../library/use-library";
 import {
     type ArticleSummaryViewState,
     type ArticleTranslationViewState,
@@ -27,13 +29,12 @@ import {
     fullContentToggleAction,
 } from "./article/article-content";
 import type { ArticleQueueController } from "./article-queue";
-import type { ReaderData } from "./reader-data";
 import { articleSettingsInvalidation } from "./reader-state";
 
 interface ArticleEnrichmentOptions {
     bootstrap: BootstrapData | null;
     queue: ArticleQueueController;
-    dataResource: ReaderData;
+    dataResource: LibraryData;
     showToast: (message: string) => void;
 }
 

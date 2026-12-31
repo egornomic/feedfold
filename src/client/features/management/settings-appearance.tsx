@@ -1,11 +1,8 @@
 import { Check, Minus, Monitor, Moon, Plus, Sun } from "lucide-react";
-import { useReaderPreferences } from "../../app/session-state";
+import { ARTICLE_FONT_MAX, ARTICLE_FONT_MIN } from "../../session/preferences";
+import { useReaderPreferences } from "../../session/provider";
 import { COLOR_PALETTES } from "../../ui/color-palettes";
 import { Kbd } from "../../ui/controls";
-import {
-    ARTICLE_FONT_MAX,
-    ARTICLE_FONT_MIN,
-} from "../reader/reader-preferences";
 import { SettingsSection } from "./shared";
 
 export function AppearanceSettingsSection() {

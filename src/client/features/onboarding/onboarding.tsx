@@ -25,9 +25,11 @@ import type {
 } from "../../../shared/types.js";
 import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
-import { api, errorMessage } from "../../api/api.js";
-import { readerKeys } from "../../api/query.js";
+import { api } from "../../api/api.js";
+import { errorMessage } from "../../api/api-contract.js";
 import { useYouTube } from "../../api/use-youtube.js";
+import { readerKeys } from "../../library/queries.js";
+import { useLibrary } from "../../library/use-library.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
@@ -36,7 +38,6 @@ import { feedSourceUrl } from "../feeds/feed-source.js";
 import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
 import { folderPathLabel } from "../feeds/folder-hierarchy.js";
 import { AccountBrand } from "../landing/entry-motion";
-import { useReaderData } from "../reader/reader-data.js";
 import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
 import {
     HIDE_SHORTS_RULE,
@@ -125,7 +126,7 @@ export default function Onboarding({
         ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === source)
             ?.icon ?? Rss;
 
-    const { data: mutations, bootstrap, rules } = useReaderData();
+    const { data: mutations, bootstrap, rules } = useLibrary();
     const feeds = bootstrap.data?.feeds ?? [];
     const folders = bootstrap.data?.folders ?? [];
     const subscriptions = useMemo(

@@ -6,7 +6,7 @@ import {
     useState,
     useTransition,
 } from "react";
-import type { AppView } from "../../shared/app-routes";
+import type { AppView } from "../../../shared/app-routes";
 import {
     type AppRoute,
     appRoutePath,
@@ -14,9 +14,10 @@ import {
     DEFAULT_READER_ROUTE,
     parseAppRoute,
     type ReaderRoute,
-} from "../../shared/app-routes";
-import type { ArticleState } from "../../shared/article-query";
-import type { ArticleFilter } from "../features/reader/reader-preferences";
+} from "../../../shared/app-routes";
+import type { ArticleState } from "../../../shared/article-query";
+import { appBasePath, appUrl } from "../../platform/app-url";
+import type { ArticleFilter } from "../../session/preferences";
 
 interface AppHistoryState {
     feedfold?: true;
@@ -29,11 +30,8 @@ function historyState(): AppHistoryState {
     return (window.history.state ?? {}) as AppHistoryState;
 }
 
-export function routeUrl(
-    route: AppRoute,
-    basePath = import.meta.env.BASE_URL,
-): string {
-    const path = appRouteUrl(route, basePath);
+export function routeUrl(route: AppRoute): string {
+    const path = appRouteUrl(route, appBasePath);
     if (!import.meta.env.DEV) {
         return path;
     }
@@ -48,14 +46,13 @@ export function routeUrl(
 
 function readerRouteFromReturnPath(
     path: string | undefined,
-    basePath: string,
 ): ReaderRoute | null {
     if (!path) {
         return null;
     }
-    const base = basePath.replace(/\/$/, "");
-    const url = new URL(`${base}${path}`, window.location.origin);
-    const route = parseAppRoute(url.pathname, url.search, basePath);
+
+    const url = new URL(appUrl(path), window.location.origin);
+    const route = parseAppRoute(url.pathname, url.search, appBasePath);
     return route.kind === "reader" ? route : null;
 }
 
@@ -90,27 +87,21 @@ export interface AppRouteController {
     current: () => AppRoute;
 }
 
-export function startupRoute(
-    basePath: string,
-    filter: ArticleFilter,
-): AppRoute {
+export function startupRoute(filter: ArticleFilter): AppRoute {
     const route = parseAppRoute(
         window.location.pathname,
         window.location.search,
-        basePath,
+        appBasePath,
     );
     // Explicit article, feed and folder links already specify their filter.
     return route === DEFAULT_READER_ROUTE ? { ...route, state: filter } : route;
 }
 
-export function useAppRoute(
-    basePath: string,
-    filter: ArticleFilter,
-): AppRouteController {
-    const [initialRoute] = useState(() => startupRoute(basePath, filter));
+export function useAppRoute(filter: ArticleFilter): AppRouteController {
+    const [initialRoute] = useState(() => startupRoute(filter));
     const initialArticleReturnRoute = useRef(
         initialRoute.kind === "article"
-            ? readerRouteFromReturnPath(historyState().returnTo, basePath)
+            ? readerRouteFromReturnPath(historyState().returnTo)
             : null,
     ).current;
     const initialReaderRoute = useRef<ReaderRoute>(
@@ -148,7 +139,7 @@ export function useAppRoute(
             historyMode: "push" | "replace" = "push",
             articleIndex?: number,
         ) => {
-            const url = routeUrl(nextRoute, basePath);
+            const url = routeUrl(nextRoute);
             const currentUrl = `${window.location.pathname}${window.location.search}`;
             const previousState = historyState();
             if (currentUrl === url) {
@@ -181,12 +172,12 @@ export function useAppRoute(
             }
             applyRoute(nextRoute);
         },
-        [applyRoute, basePath],
+        [applyRoute],
     );
 
     useEffect(() => {
-        const parsed = startupRoute(basePath, filter);
-        const url = new URL(routeUrl(parsed, basePath), window.location.origin);
+        const parsed = startupRoute(filter);
+        const url = new URL(routeUrl(parsed), window.location.origin);
         if (parsed.kind === "settings" && parsed.category === "feeds") {
             const result = new URLSearchParams(window.location.search).get(
                 "youtube",
@@ -205,11 +196,11 @@ export function useAppRoute(
             `${url.pathname}${url.search}`,
         );
         const restoreRoute = () => {
-            applyRoute(startupRoute(basePath, filter));
+            applyRoute(startupRoute(filter));
         };
         window.addEventListener("popstate", restoreRoute);
         return () => window.removeEventListener("popstate", restoreRoute);
-    }, [applyRoute, basePath, filter]);
+    }, [applyRoute, filter]);
 
     const readerRoute = useMemo(() => {
         void historyRevision;
@@ -218,12 +209,12 @@ export function useAppRoute(
         }
         if (route.kind === "article") {
             return (
-                readerRouteFromReturnPath(historyState().returnTo, basePath) ??
+                readerRouteFromReturnPath(historyState().returnTo) ??
                 lastReaderRoute.current
             );
         }
         return lastReaderRoute.current;
-    }, [basePath, historyRevision, route]);
+    }, [historyRevision, route]);
 
     const setArticleContext = useCallback(
         (nextReaderRoute: ReaderRoute, articleIndex?: number) => {
@@ -302,15 +293,12 @@ export function useAppRoute(
             window.history.back();
             return;
         }
-        const returnRoute = readerRouteFromReturnPath(state.returnTo, basePath);
+        const returnRoute = readerRouteFromReturnPath(state.returnTo);
         navigate(returnRoute ?? lastReaderRoute.current, "replace");
-    }, [basePath, navigate]);
+    }, [navigate]);
 
     const articleContext = useCallback(() => {
-        const contextRoute = readerRouteFromReturnPath(
-            historyState().returnTo,
-            basePath,
-        );
+        const contextRoute = readerRouteFromReturnPath(historyState().returnTo);
         if (!contextRoute) {
             return null;
         }
@@ -319,7 +307,7 @@ export function useAppRoute(
             route: contextRoute,
             ...(articleIndex === undefined ? {} : { articleIndex }),
         };
-    }, [basePath]);
+    }, []);
 
     return {
         route,

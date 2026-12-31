@@ -6,20 +6,21 @@ import {
     type MarkReadAgeDays,
 } from "../../../shared/reading-options";
 import type { Article, BootstrapData } from "../../../shared/types";
-import { api, errorMessage } from "../../api/api";
+import { api } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
+import { useRequestMutation } from "../../api/use-request-mutation";
 import {
     type ArticleStateChange,
     articleQuery,
     articleStates,
     pendingArticleEdits,
     readerKeys,
-} from "../../api/query";
-import { useRequestMutation } from "../../api/use-request-mutation";
-import type { AppRouteController } from "../../app/route";
-import { useReaderPreferences } from "../../app/session-state";
+} from "../../library/queries";
+import type { LibraryData } from "../../library/use-library";
 import { copyText } from "../../platform/clipboard";
+import { useReaderPreferences } from "../../session/provider";
+import type { AppRouteController } from "../navigation/route";
 import type { ArticleQueueController } from "./article-queue";
-import type { ReaderData } from "./reader-data";
 import {
     articleFiltersForReaderRoute,
     shouldAutoMarkRoutedArticleRead,
@@ -28,7 +29,7 @@ import {
 interface ArticleActionsOptions {
     queue: ArticleQueueController;
     route: AppRouteController;
-    dataResource: ReaderData;
+    dataResource: LibraryData;
     showToast: (message: string) => void;
 }
 

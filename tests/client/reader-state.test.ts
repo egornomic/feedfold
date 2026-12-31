@@ -1,20 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import { assert, describe, expect, it } from "vitest";
-import {
-  articleStates,
-  invalidateArticleSummaries,
-  readerKeys,
-} from "../../src/client/api/query.js";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
 import {
   articleLabel,
   storyGroups,
   storyLabel,
 } from "../../src/client/features/reader/article/article-format.js";
-import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
 import {
   articleSettingsInvalidation,
-  filterRuleName,
   firstUnseenArticlePage,
   readerPageQuery,
   readerRouteForSelection,
@@ -22,8 +15,17 @@ import {
   readerScopeUnreadCount,
   reconcileArticles,
   refreshFeedIds,
-  updateBootstrapCounts,
 } from "../../src/client/features/reader/reader-state.js";
+import { filterRuleName } from "../../src/client/features/rules/rule-draft.js";
+import {
+  updateBootstrapCounts,
+  updateReaderArticleStates,
+} from "../../src/client/library/article-state.js";
+import {
+  articleStates,
+  invalidateArticleSummaries,
+  readerKeys,
+} from "../../src/client/library/queries.js";
 import { AppDatabase } from "../../src/server/database.js";
 import type { Article, BootstrapData } from "../../src/shared/types.js";
 import { feed, folder, readerArticle, seedReaderBacklog } from "../helpers/reader-backlog.js";

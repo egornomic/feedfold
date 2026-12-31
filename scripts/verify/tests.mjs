@@ -52,17 +52,14 @@ export async function fastTests(source, directory) {
     // Vitest cannot trace imports across the Vite server and browser boundary.
     const areas = [
         [
-            /reader|client\/(api|app)|server\/features\/articles/,
+            /reader|client\/(api|app|library|session)|server\/features\/articles/,
             ["reader-state"],
         ],
         [
             /reader\/article\/|reader\.css|overlays\.css|shared\/x\.ts/,
             ["reader-content"],
         ],
-        [
-            /reader-preferences|reader\.css|client\/styles\//,
-            ["reader-appearance"],
-        ],
+        [/preferences|reader\.css|client\/styles\//, ["reader-appearance"]],
         [
             /reader\/views\/|reading-position|article-queue/,
             ["reader-virtualization"],

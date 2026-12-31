@@ -2,7 +2,13 @@ import type {
     AuthenticationResponseJSON,
     RegistrationResponseJSON,
 } from "@simplewebauthn/browser";
-import type { ArticlePageRequest } from "../../shared/api/inputs.js";
+import type {
+    ArticlePageRequest,
+    FeedInput,
+    FeedUpdateInput,
+    FolderInput,
+    RuleInput,
+} from "../../shared/api/inputs.js";
 import type {
     ApiInput,
     ApiOperation,
@@ -18,12 +24,6 @@ import type {
     SessionUser,
     WebFeedConfig,
 } from "../../shared/types.js";
-import type {
-    FeedInput,
-    FeedUpdateInput,
-    FolderInput,
-    RuleInput,
-} from "./api-contract.js";
 
 export type ReaderDataInvalidation =
     "connected" | "change" | ApiInput<"updateArticleState">;

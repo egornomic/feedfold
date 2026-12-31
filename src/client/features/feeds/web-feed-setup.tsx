@@ -20,7 +20,7 @@ import type {
     WebFeedCandidate,
     WebFeedField,
 } from "../../../shared/types";
-import { appUrl } from "../../api/api";
+import { appUrl } from "../../platform/app-url";
 import { FeedEntriesPreview } from "./feed-entries-preview";
 import { groupWebFeedCandidates } from "./web-feed-candidate-options";
 import {

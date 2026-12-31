@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
+import { onAppUpdate } from "../platform/updates";
 import { StartupError } from "../ui/startup";
-import { onAppUpdate } from "./updates";
 
 export class ApplicationBoundary extends Component<
     { children: ReactNode },

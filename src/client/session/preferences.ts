@@ -1,9 +1,9 @@
-import type { ReadingMode } from "../../../shared/types.js";
-import { createStore } from "../../app/store.js";
+import type { ReadingMode } from "../../shared/types.js";
+import { createStore } from "../platform/store.js";
 import {
     type ColorPalette,
     DEFAULT_COLOR_PALETTE,
-} from "../../ui/color-palettes.js";
+} from "../ui/color-palettes.js";
 
 export type Theme = "auto" | "dark" | "light";
 export type ResolvedTheme = Exclude<Theme, "auto">;

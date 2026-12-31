@@ -18,8 +18,9 @@ import {
     groupsByFeed,
 } from "../../shared/article-query.js";
 import type { Article, ArticlePage } from "../../shared/types.js";
-import { ApiError, api } from "../api/api.js";
-import type { ReaderDataInvalidation } from "./api-client.js";
+import { api } from "../api/api.js";
+import type { ReaderDataInvalidation } from "../api/api-client.js";
+import { ApiError } from "../api/api-contract.js";
 
 export function expiredArticlePage(error: unknown) {
     return (

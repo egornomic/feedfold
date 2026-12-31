@@ -2,11 +2,11 @@ import { Check, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { folderBranchIds } from "../../../shared/folder-tree";
 import type { BootstrapData, Folder } from "../../../shared/types";
-import { errorMessage } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
+import { inheritedOrderOptions } from "../../library/ordering-options";
+import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
 import type { MotionState } from "../../ui/motion";
-import { inheritedOrderOptions } from "../reader/ordering-options";
-import type { ReaderDataMutations } from "../reader/reader-data";
 import { folderPathLabel } from "./folder-hierarchy";
 
 export function FolderForm({
@@ -23,7 +23,7 @@ export function FolderForm({
     initial?: Folder;
     defaultParentId?: number | null;
     motionState?: MotionState;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onCancel: () => void;
     onSaved: (folder: Folder) => Promise<void> | void;
     showToast: (message: string) => void;

@@ -1,8 +1,8 @@
+import type { RuleInput } from "../../../shared/api/inputs.js";
 import {
     type AddFeedSourceType,
     parseFeedSourceType,
 } from "../../../shared/app-routes.js";
-import type { RuleInput } from "../../api/api-contract.js";
 
 const storageKey = (userId: string) => `feedfold:onboarding:${userId}`;
 

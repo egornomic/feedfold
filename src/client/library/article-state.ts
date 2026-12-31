@@ -1,17 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { ArticleQuery } from "../../../shared/api/inputs.js";
-import type { Article, BootstrapData } from "../../../shared/types.js";
+import type { ArticleQuery } from "../../shared/api/inputs.js";
+import type { Article, BootstrapData } from "../../shared/types.js";
 import {
     type ArticleStateChange,
     type ArticleUpdate,
     articleStates,
     patchReaderData,
     readerKeys,
-} from "../../api/query.js";
-import {
-    type ArticleCountChange,
-    updateBootstrapCounts,
-} from "./reader-state.js";
+} from "./queries.js";
 
 export function belongsToFeed(
     article: Pick<Article, "feedId" | "memberships">,
@@ -82,5 +78,68 @@ export function updateReaderArticleStates(
     const undo = apply(articles.map(({ id }) => ({ id, ...change })));
     return () => {
         apply(undo);
+    };
+}
+
+export interface ArticleCountChange {
+    article: Pick<Article, "feedId" | "memberships" | "hiddenByRuleIds">;
+    unreadDelta: number;
+    savedDelta: number;
+}
+
+function adjustUnread<T extends { id: number; unreadCount: number }>(
+    items: Map<number, T>,
+    id: number,
+    delta: number,
+) {
+    const item = items.get(id);
+    if (item) {
+        items.set(item.id, {
+            ...item,
+            unreadCount: Math.max(0, item.unreadCount + delta),
+        });
+    }
+    return item;
+}
+
+export function updateBootstrapCounts(
+    bootstrap: BootstrapData,
+    changes: ArticleCountChange[],
+): BootstrapData {
+    const counts = { ...bootstrap.counts };
+    const feeds = new Map(bootstrap.feeds.map((feed) => [feed.id, feed]));
+    const folders = new Map(
+        bootstrap.folders.map((folder) => [folder.id, folder]),
+    );
+    for (const { article, unreadDelta, savedDelta } of changes) {
+        counts.saved = Math.max(0, counts.saved + savedDelta);
+        if (!unreadDelta || article.feedId === null) {
+            continue;
+        }
+        const visible =
+            article.memberships
+                ?.filter(({ visible }) => visible)
+                .map(({ feedId }) => feedId) ??
+            (article.hiddenByRuleIds ? [] : [article.feedId]);
+        if (!visible.length) {
+            continue;
+        }
+        counts.unread = Math.max(0, counts.unread + unreadDelta);
+        const updated = new Set<number>();
+        for (const feedId of visible) {
+            const feed = adjustUnread(feeds, feedId, unreadDelta);
+            let folderId = feed?.folderId ?? null;
+            while (folderId !== null && !updated.has(folderId)) {
+                updated.add(folderId);
+                const folder = adjustUnread(folders, folderId, unreadDelta);
+                folderId = folder?.parentId ?? null;
+            }
+        }
+    }
+    return {
+        ...bootstrap,
+        counts,
+        feeds: [...feeds.values()],
+        folders: [...folders.values()],
     };
 }

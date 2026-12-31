@@ -8,9 +8,10 @@ import {
     useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { ApiInput } from "../../../shared/api/operations.js";
-import type { Article, BootstrapData } from "../../../shared/types.js";
-import { api } from "../../api/api.js";
+import type { ApiInput } from "../../shared/api/operations.js";
+import type { Article, BootstrapData } from "../../shared/types.js";
+import { api } from "../api/api.js";
+import { belongsToFeed, updateReaderArticleStates } from "./article-state.js";
 import {
     type ArticleEdit,
     type ArticleStateChange,
@@ -21,10 +22,9 @@ import {
     readerKeys,
     rulesQuery,
     settingsMutationKey,
-} from "../../api/query.js";
-import { belongsToFeed, updateReaderArticleStates } from "./article-state.js";
+} from "./queries.js";
 
-export type ReaderDataMutations = Pick<
+export type LibraryMutations = Pick<
     typeof api,
     | "createFeed"
     | "importOpml"
@@ -138,7 +138,7 @@ export function counterMutationsForFeed(
     };
 }
 
-export function useReaderData() {
+export function useLibrary() {
     const client = useQueryClient();
     const [mutationRevision, setMutationRevision] = useState(0);
     const [deliveryPending, setDeliveryPending] = useState(false);
@@ -223,7 +223,7 @@ export function useReaderData() {
             request: () => Promise<T>,
             reconcile = true,
         ): Promise<T> => (await mutate({ request, reconcile })) as T;
-        const mutations: ReaderDataMutations = {
+        const mutations: LibraryMutations = {
             createFeed: (...args) => run(() => api.createFeed(...args)),
             importOpml: (...args) => run(() => api.importOpml(...args)),
             updateFeed: (id, input) =>
@@ -299,4 +299,4 @@ export function useReaderData() {
     return { data, bootstrap, rules, mutationRevision };
 }
 
-export type ReaderData = ReturnType<typeof useReaderData>["data"];
+export type LibraryData = ReturnType<typeof useLibrary>["data"];

@@ -20,12 +20,13 @@ import {
     useRef,
     useState,
 } from "react";
-import { api, errorMessage } from "../../api/api";
-import { authConfigQuery } from "../../api/query";
+import { api } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
+import { authConfigQuery } from "../../library/queries";
+import { clearReaderPreferences } from "../../session/preferences";
 import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
-import { clearReaderPreferences } from "../reader/reader-preferences";
 import { type SensitiveAction, submitOrigin } from "./settings-security";
 import { SettingsSection, useFocusAfterSave } from "./shared";
 

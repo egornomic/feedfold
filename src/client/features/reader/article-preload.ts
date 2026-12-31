@@ -8,7 +8,7 @@ import {
     pendingArticleEdits,
     telegramArticleMediaQuery,
     xArticleMediaQuery,
-} from "../../api/query";
+} from "../../library/queries";
 
 function preloadLeadImage(html: string | null) {
     if (!html?.includes("<img")) {

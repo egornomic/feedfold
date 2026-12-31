@@ -9,15 +9,17 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { preconnect } from "react-dom";
 import type { SessionUser } from "../../shared/types";
+import { api } from "../api/api";
+import type { readerApi } from "../api/api-client";
 import {
     ApiError,
     AUTH_REQUIRED_EVENT,
-    api,
-    appUrl,
     errorMessage,
-} from "../api/api";
-import type { readerApi } from "../api/api-client";
+} from "../api/api-contract";
 import { forgetStartupAccount } from "../api/browser-api";
+import { startupRoute } from "../features/navigation/route";
+import { onboardingSource } from "../features/onboarding/onboarding-state";
+import { readerPageQuery } from "../features/reader/reader-state";
 import {
     articlePagesQuery,
     articleQuery,
@@ -25,19 +27,17 @@ import {
     createQueryClient,
     readerKeys,
     rulesQuery,
-} from "../api/query";
-import { onboardingSource } from "../features/onboarding/onboarding-state";
+} from "../library/queries";
+import { appUrl } from "../platform/app-url";
+import { isDesktopApp } from "../platform/desktop";
 import {
     restoreStartupAppearance,
     storedArticleFilter,
     storedReadingMode,
-} from "../features/reader/reader-preferences";
-import { readerPageQuery } from "../features/reader/reader-state";
-import { isDesktopApp } from "../platform/desktop";
+} from "../session/preferences";
 import { screenQuery } from "../ui/loading";
 import { SessionLoading, StartupError } from "../ui/startup";
 import { Entry } from "./entry";
-import { startupRoute } from "./route";
 
 const readerBundle = screenQuery("reader", () => {
     preconnect("https://i.ytimg.com");
@@ -52,7 +52,6 @@ function preloadReader(
     const storage = window.localStorage;
     const mode = storedReadingMode(accountId, storage);
     const route = startupRoute(
-        import.meta.env.BASE_URL,
         storedArticleFilter(accountId, storage, mode) ?? "unread",
     );
     void client.prefetchQuery({ ...bootstrapQuery(reader), retry: false });

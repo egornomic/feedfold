@@ -1,7 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import type { Article } from "../../../../shared/types";
-import { useReaderPreferences } from "../../../app/session-state";
-import { BEFORE_UPDATE } from "../../../app/updates";
+import { BEFORE_UPDATE } from "../../../platform/updates";
+import { useReaderPreferences } from "../../../session/provider";
 import {
     articleContentView,
     fullContentToggleAction,

@@ -16,7 +16,12 @@ import {
     Virtuoso,
 } from "react-virtuoso";
 import type { Article, Feed } from "../../../../shared/types";
-import { articleQuery } from "../../../api/query";
+import { articleQuery } from "../../../library/queries";
+import { counterMutationsForFeed } from "../../../library/use-library";
+import {
+    ArticleThumbnailPlaceholder,
+    articleImageUrl,
+} from "../../../ui/article-image";
 import { usePreloadOnIntent } from "../../../ui/loading";
 import { FeedFavicon } from "../../feeds/feed-favicon";
 import { xPostLabel } from "../../feeds/feed-format";
@@ -30,12 +35,9 @@ import {
     storyLabel,
 } from "../article/article-format";
 import { StoryMarker } from "../article/article-group";
-import { articleImageUrl } from "../article/article-image-url";
-import { ArticleThumbnailPlaceholder } from "../article/article-thumbnail-placeholder";
 import { HiddenRules } from "../article/hidden-rules";
 import { LinkifiedText } from "../article/linkified-text";
 import { useMarkReadOnScroll } from "../interaction/reading-position";
-import { counterMutationsForFeed } from "../reader-data";
 
 interface ListContext {
     count: number;

@@ -12,7 +12,7 @@ import {
 import { assert, expect, it, vi } from "vitest";
 import { api } from "../../src/client/api/api.js";
 import { httpRequest } from "../../src/client/api/http-request.js";
-import { createQueryClient } from "../../src/client/api/query.js";
+import { createQueryClient } from "../../src/client/library/queries.js";
 import { createApp } from "../../src/server/app.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationRuntime } from "../../src/server/runtime/application-runtime.js";

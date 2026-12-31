@@ -29,19 +29,20 @@ import type {
     WebFeedAnalysis,
 } from "../../../shared/types";
 import type { XPostOptions } from "../../../shared/x";
-import { api, errorMessage } from "../../api/api";
+import { api } from "../../api/api";
+import { errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
+import { inheritedOrderOptions } from "../../library/ordering-options";
+import { UnreadIndicator } from "../../library/unread-indicator";
+import type { LibraryMutations } from "../../library/use-library";
+import type { ManagementRequest } from "../../session/interface";
 import { Modal, useDialog } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatNumber } from "../../ui/number-format";
 import { ShortsChoice, XPostChoices } from "../feeds/feed-choices";
 import { FeedLink, FeedPreviewSkeleton } from "../feeds/feed-entries-preview";
 import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
-import type { ManagementRequest } from "../feeds/feed-management";
 import { folderPathLabel } from "../feeds/folder-hierarchy";
-import { inheritedOrderOptions } from "../reader/ordering-options";
-import type { ReaderDataMutations } from "../reader/reader-data";
-import { UnreadIndicator } from "../reader/unread-indicator";
 import { formatDate, formatRefreshInterval } from "./shared";
 import "./dialogs.css";
 
@@ -105,7 +106,7 @@ function FeedSettingsPanel({
     showToast,
 }: {
     feed: Feed;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     bootstrap: BootstrapData;
     onClose: () => void;
     onRefresh: (feedId: number) => Promise<void>;
@@ -409,7 +410,7 @@ function WebFeedSelectionPanel({
     showToast,
 }: {
     feed: Feed;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onClose: () => void;
     showToast: (message: string) => void;
 }) {
@@ -581,7 +582,7 @@ function RenameFeedForm({
     showToast,
 }: {
     feed: Feed;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onClose: () => void;
     showToast: (message: string) => void;
 }) {
@@ -919,7 +920,7 @@ function DeleteFolderForm({
     showToast,
 }: {
     folder: FolderType;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onClose: () => void;
     showToast: (message: string) => void;
 }) {
@@ -999,7 +1000,7 @@ function ContextManagementDialog({
 }: {
     request: ManagementRequest;
     bootstrap: BootstrapData;
-    mutations: ReaderDataMutations;
+    mutations: LibraryMutations;
     onClose: () => void;
     onRefresh: (feedId: number) => Promise<void>;
     onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
