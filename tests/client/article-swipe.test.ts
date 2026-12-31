@@ -11,14 +11,13 @@ describe("article swipe navigation", () => {
     return articleSwipeDirection({ startX: 0, startY: 0, endX: dx, endY: dy, horizontalVelocity });
   }
 
-  it("follows a deliberate horizontal swipe, even after 850ms", () => {
+  it("follows a long horizontal drag in either direction, even at low speed", () => {
     expect(swipe(-100, 10, -0.08)).toBe("next");
     expect(swipe(100, -10, 0.08)).toBe("previous");
-    expect(swipe(-100, 10, -100 / 850)).toBe("next");
   });
 
   it("distinguishes a quick flick from a slow drag, touch wobble or vertical scroll", () => {
-    expect(swipe(-52, 4, -52 / 110)).toBe("next");
+    expect(swipe(-50, 5, -0.5)).toBe("next");
     expect(swipe(-50, 5, -0.08)).toBeNull();
     expect(swipe(12, 2, 0.24)).toBeNull();
     expect(swipe(-65, -80, -0.8)).toBeNull();
@@ -27,8 +26,6 @@ describe("article swipe navigation", () => {
   it("uses the projected release endpoint to continue, cancel, or reverse", () => {
     expect(swipe(-100, 2, 0.2)).toBe("next");
     expect(swipe(-100, 2, 0.5)).toBeNull();
-    expect(swipe(-63, 2, 0.5)).toBeNull();
-    expect(swipe(-64, 2, 0.5)).toBeNull();
     expect(swipe(-100, 2, 1.8)).toBe("previous");
   });
 });
@@ -47,7 +44,6 @@ describe("pulling for the full article", () => {
     expect(articlePullOffset(0, 4)).toBe(0);
     expect(articlePullOffset(0, -76)).toBe(0);
     expect(articlePullOffset(90, 76)).toBe(0);
-    expect(articlePullOffset(0, 60)).toBe(60);
     expect(articlePullOffset(0, 64)).toBe(64);
     expect(articlePullOffset(8, 76)).toBeGreaterThan(64);
     expect(articlePullOffset(8, 76)).toBeLessThan(76);

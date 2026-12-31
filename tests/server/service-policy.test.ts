@@ -2,14 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import {
   DEFAULT_SERVER_POLICY,
   DESKTOP_POLICY,
@@ -17,6 +13,7 @@ import {
   registrationMode,
   serverPolicy,
 } from "../../src/server/service-policy.js";
+import { createTestApp, registerReader } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -26,23 +23,16 @@ afterEach(async () => {
 });
 
 describe("service policy", () => {
-  it("defaults to closed registration with no available accounts", () => {
-    expect(registrationMode()).toBe("closed");
-    expect(registrationAccountCap(undefined)).toBe(0);
-    expect(registrationAccountCap("invalid")).toBe(0);
-    expect(registrationAccountCap("0")).toBe(0);
-    expect(registrationAccountCap("20")).toBe(20);
-  });
-
   it("allows registration only when the mode and account cap permit it", () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     cleanups.push(() => database.close());
-    const available = (mode: string, cap?: string) =>
+    const available = (mode?: string, cap?: string) =>
       new AuthService(database.auth, 20, {
         registrationMode: registrationMode(mode),
         maxAccounts: registrationAccountCap(cap),
       }).registrationAvailable();
 
+    expect(available(undefined, "1")).toBe(false);
     expect(available("closed", "1")).toBe(false);
     expect(available("invite", "1")).toBe(true);
     expect(available("open", "1")).toBe(true);
@@ -116,7 +106,6 @@ describe("service policy", () => {
     for (let i = 0; i < 101; i++) database.quotas.consume("feed_discovery", 1);
     database.quotas.consume("web_analysis", 1);
     expect(() => database.quotas.consume("web_analysis", 1)).toThrow("web-page analysis limit");
-    expect(database.bootstrap.getBootstrap(1).capabilities.manualRefresh).toBe(false);
   });
 
   it("keeps inactive desktop subscriptions scheduled", () => {
@@ -145,45 +134,15 @@ describe("service policy", () => {
   it("disables the default server manual refresh API and capability", async () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
-    const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
-    let requests = 0;
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        1_000,
-        undefined,
-        async () => {
-          requests += 1;
-          return new Response(null, { status: 304 });
-        },
-      ),
-      1,
-    );
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-      }),
-      authService: auth,
+    const requests: string[] = [];
+    const { app, close } = await createTestApp(database, auth, {
+      fetchSource: async (url) => {
+        requests.push(url);
+        return new Response(null, { status: 304 });
+      },
     });
-    cleanups.push(async () => {
-      await app.close();
-      await Promise.all([refresh.stop(), extraction.stop()]);
-      database.close();
-    });
-
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "public-reader", password: "reader-password" },
-    });
-    const setCookie = registration.headers["set-cookie"];
-    const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
-    if (!cookie) throw new Error("Registration did not return a session cookie");
-
+    cleanups.push(() => database.close(), close);
+    const cookie = await registerReader(app, "public-reader");
     const bootstrap = await app.inject({
       method: "GET",
       url: "/api/bootstrap",
@@ -212,7 +171,7 @@ describe("service policy", () => {
     });
     expect(perFeedResponse.statusCode).toBe(403);
     expect(perFeedResponse.json()).toEqual({ error: "Manual refresh is unavailable." });
-    expect(requests).toBe(0);
+    expect(requests).toEqual([]);
   });
 
   it("returns clear API errors when discovery and web analysis daily quotas are exhausted", async () => {
@@ -225,34 +184,9 @@ describe("service policy", () => {
       }),
     );
     const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
-    const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
-      1,
-    );
-    const webFeeds = new WebFeedService({ quotas: database.quotas });
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-        webFeedService: webFeeds,
-      }),
-      authService: auth,
-    });
-    cleanups.push(async () => {
-      await app.close();
-      await Promise.all([refresh.stop(), extraction.stop(), webFeeds.close()]);
-      database.close();
-    });
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "quota-reader", password: "reader-password" },
-    });
-    const cookie = String(registration.headers["set-cookie"]).split(";", 1)[0];
+    const { app, close } = await createTestApp(database, auth);
+    cleanups.push(() => database.close(), close);
+    const cookie = await registerReader(app, "quota-reader");
 
     const requestTwice = async (url: string) => {
       const first = await app.inject({
@@ -306,41 +240,15 @@ describe("service policy", () => {
       manualRefresh: true,
     });
     const auth = new AuthService(database.auth);
-    const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
-    let requests = 0;
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        1_000,
-        undefined,
-        async () => {
-          requests += 1;
-          return new Response(null, { status: 304 });
-        },
-      ),
-      1,
-    );
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-      }),
-      authService: auth,
+    const requests: string[] = [];
+    const { app, close } = await createTestApp(database, auth, {
+      fetchSource: async (url) => {
+        requests.push(url);
+        return new Response(null, { status: 304 });
+      },
     });
-    cleanups.push(async () => {
-      await app.close();
-      await Promise.all([refresh.stop(), extraction.stop()]);
-      database.close();
-    });
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "private-reader", password: "reader-password" },
-    });
-    const cookie = String(registration.headers["set-cookie"]).split(";", 1)[0];
+    cleanups.push(() => database.close(), close);
+    const cookie = await registerReader(app, "private-reader");
     const registeredUser = database.auth.findEnabledUser("private-reader");
     if (!registeredUser) throw new Error("Registration did not create an account");
     for (const initialFeed of database.feeds.listFeeds(registeredUser.id)) {
@@ -367,7 +275,7 @@ describe("service policy", () => {
     });
     expect(all.statusCode).toBe(200);
     expect(all.json()).toEqual({ requested: 0, refreshingFeedIds: [] });
-    expect(requests).toBe(0);
+    expect(requests).toEqual([]);
   });
 
   it("limits server accounts to 300 feeds while desktop stays unrestricted", () => {

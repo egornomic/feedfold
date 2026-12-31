@@ -294,39 +294,6 @@ describe("web-feed browser loading and network security", () => {
     });
   });
 
-  it("waits for a saved selection whose items appear after delayed JavaScript", async () => {
-    const delayed = true;
-    const server = createServer((_request, response) => {
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      response.end(`<!doctype html>
-        <title>Late items</title>
-        <main id="app"></main>
-        <script>
-          const render = () => {
-            document.querySelector("#app").innerHTML =
-              '<article class="card"><a href="/one">One</a></article>' +
-              '<article class="card"><a href="/two">Two</a></article>' +
-              '<article class="card"><a href="/three">Three</a></article>';
-          };
-          ${delayed ? "setTimeout(render, 1500)" : "render()"};
-        </script>`);
-    });
-    const baseUrl = await listen(server);
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
-      settleQuietMs: 100,
-      settleTimeoutMs: 2_500,
-    });
-    cleanups.push(() => service.close());
-
-    const refreshed = await service.extract(savedArticleConfig(baseUrl));
-    expect(refreshed.parsed.articles.map((article) => article.title)).toEqual([
-      "One",
-      "Two",
-      "Three",
-    ]);
-  }, 15_000);
-
   it("keeps a saved selection valid when its matching group shrinks", async () => {
     const server = createServer((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });

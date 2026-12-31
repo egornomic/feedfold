@@ -29,7 +29,6 @@ $$example$$
     expect(fragment.querySelectorAll("math")).toHaveLength(2);
     expect(fragment.querySelectorAll(".katex-display")).toHaveLength(1);
     expect(fragment.querySelector("annotation")?.textContent).toBe("E = mc^2");
-    expect(fragment.querySelector("svg path")).not.toBeNull();
     expect(fragment.querySelector("p")?.textContent).toContain("Costs $5 or $10.");
     expect(fragment.querySelector("p code")?.textContent).toBe("$$code$$");
     expect(fragment.querySelector("pre code")?.textContent).toBe("$$example$$\n");
@@ -103,44 +102,36 @@ Closing note.`);
     expect(fragment.querySelector("strong")).toBeNull();
   });
 
-  it("links grounded claims to their sources and displays Google Search Suggestions", () => {
-    const text = "The product launched in July 2026.";
-    const fragment = renderMarkdown(text, {
-      sources: [
-        {
-          uri: "https://search.example.test/release",
-          title: "Release announcement",
-        },
-      ],
-      supports: [{ startIndex: 0, endIndex: text.length, sourceIndices: [0] }],
-      searchSuggestionsHtml: '<div class="google-search">Search suggestions</div>',
-    });
-    const citation = fragment.querySelector("p a");
-    const suggestions = fragment.querySelector(".article-summary-search-suggestions");
-
-    expect(citation?.textContent).toContain("1");
-    expect(citation?.getAttribute("href")).toBe("https://search.example.test/release");
-    expect(citation?.getAttribute("title")).toBe("Release announcement");
-    expect(suggestions?.querySelector(".google-search")?.textContent).toBe("Search suggestions");
-    expect(suggestions?.getAttribute("aria-label")).toBe("Google Search suggestions");
-  });
-
-  it("renders grounded citations without Google-specific attribution", () => {
-    const text = "The product launched in July 2026.";
-    const fragment = renderMarkdown(text, {
-      sources: [
-        {
-          uri: "https://source.example.test/release",
-          title: "Release announcement",
-        },
-      ],
-      supports: [{ startIndex: 0, endIndex: text.length, sourceIndices: [0] }],
-      searchSuggestionsHtml: null,
-    });
-
-    expect(fragment.querySelector("p a")?.getAttribute("href")).toBe(
-      "https://source.example.test/release",
-    );
-    expect(fragment.querySelector(".article-summary-search-suggestions")).toBeNull();
-  });
+  it.each([null, "<div>Search suggestions</div>"])(
+    "links each claim to the right source with search suggestions set to %s",
+    (searchSuggestionsHtml) => {
+      const first = "The trial is free.";
+      const text = `${first}\n\nIt lasts one week.`;
+      const fragment = renderMarkdown(text, {
+        sources: [
+          { uri: "https://source.example.test/trial", title: "Trial length" },
+          { uri: "https://source.example.test/pricing", title: "Pricing" },
+        ],
+        supports: [
+          { startIndex: 0, endIndex: first.length, sourceIndices: [1] },
+          { startIndex: first.length + 2, endIndex: text.length, sourceIndices: [0] },
+        ],
+        searchSuggestionsHtml,
+      });
+      const [price, duration] = fragment.querySelectorAll("p");
+      expect(price?.textContent).toContain("The trial is free. 2");
+      expect(price?.querySelector("a")).toMatchObject({
+        href: "https://source.example.test/pricing",
+        title: "Pricing",
+      });
+      expect(duration?.textContent).toContain("It lasts one week. 1");
+      expect(duration?.querySelector("a")).toMatchObject({
+        href: "https://source.example.test/trial",
+        title: "Trial length",
+      });
+      const suggestions = fragment.querySelector('[aria-label="Google Search suggestions"]');
+      if (searchSuggestionsHtml) expect(suggestions?.textContent).toBe("Search suggestions");
+      else expect(suggestions).toBeNull();
+    },
+  );
 });

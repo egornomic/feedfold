@@ -13,10 +13,24 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
+async function sharedReaders(database = new AppDatabase(":memory:")) {
+  cleanups.push(() => database.close());
+  const auth = new AuthService(database.auth, 20, { maxAccounts: 3, registrationMode: "open" });
+  async function register(name: string) {
+    const session = await auth.register(name, "reader-password");
+    if (!session) throw new Error("Missing reader");
+    return session.user;
+  }
+  const firstUser = await register("first-reader");
+  const secondUser = await register("second-reader");
+  return { database, firstUser, secondUser, register };
+}
+
 function publishSharedArticle(
   database: AppDatabase,
   feedId: number,
   title = "Shared article",
+  externalId = "shared",
 ): void {
   completeFeedRefresh(database.feeds, feedId, {
     httpStatus: 200,
@@ -26,9 +40,9 @@ function publishSharedArticle(
       siteUrl: null,
       articles: [
         {
-          externalId: "shared",
+          externalId,
           title,
-          url: "https://publisher.example.test/shared",
+          url: `https://publisher.example.test/${externalId}`,
           author: null,
           publishedAt: null,
           summary: "",
@@ -54,6 +68,7 @@ function manuallyUnreadSharedArticle(
     conditionOperator: "and",
     action: "mark_read",
   });
+  expect(database.articles.getArticle(userId, sharedArticle.id)?.isRead).toBe(true);
   database.articles.updateArticleState(userId, sharedArticle.id, { isRead: false });
   return sharedArticle.id;
 }
@@ -62,14 +77,9 @@ describe("shared feed sources", () => {
   it("allows 14 days of late posts per subscription and keeps every update after a long outage", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-01T12:00:00Z"));
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
-    const first = await auth.register("first-reader", "reader-password");
-    const second = await auth.register("later-reader", "reader-password");
-    if (!first || !second) throw new Error("Missing readers");
+    const { database, firstUser, secondUser } = await sharedReaders();
     const feedUrl = "https://t.me/Example_Channel";
-    const feed = database.feeds.createFeed(first.user.id, { feedUrl });
+    const feed = database.feeds.createFeed(firstUser.id, { feedUrl });
     const post = (externalId: string, publishedAt: string | null) => ({
       externalId,
       publishedAt,
@@ -90,7 +100,7 @@ describe("shared feed sources", () => {
       database.articles.listArticlePage(userId, { state: "all" }).articles.map((a) => a.summary);
     publish(post("initial", "2020-06-01T00:00:00.000Z"));
     vi.setSystemTime(new Date("2026-10-01T12:00:00Z"));
-    database.feeds.createFeed(second.user.id, { feedUrl });
+    database.feeds.createFeed(secondUser.id, { feedUrl });
 
     vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
     publish(
@@ -102,28 +112,26 @@ describe("shared feed sources", () => {
       post("undated", null),
     );
     completeFeedRefresh(database.feeds, feed.id, { httpStatus: 304, etag: null });
-    expect(received(first.user.id)).toEqual(["undated", "both", "between", "boundary", "initial"]);
-    expect(received(second.user.id)).toEqual(["undated", "both", "initial"]);
+    expect(received(firstUser.id)).toEqual(["undated", "both", "between", "boundary", "initial"]);
+    expect(received(secondUser.id)).toEqual(["undated", "both", "initial"]);
   });
 
   it("keeps personal website links out of other subscriptions and their OPML exports", async () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    await auth.register("first-reader", "reader-password");
-    const other = await auth.register("second-reader", "reader-password");
-    if (!other) throw new Error("Missing second account");
+    const { database, firstUser, secondUser } = await sharedReaders();
     const feedUrl = "https://example.test/feed";
-    const first = database.feeds.createFeed(1, { feedUrl, siteUrl: "https://one.test/" });
-    const second = database.feeds.createFeed(other.user.id, {
+    const first = database.feeds.createFeed(firstUser.id, {
+      feedUrl,
+      siteUrl: "https://one.test/",
+    });
+    const second = database.feeds.createFeed(secondUser.id, {
       feedUrl,
       siteUrl: "https://two.test/",
     });
     expect(second.siteUrl).toBe("https://two.test/");
-    database.feeds.updateFeed(other.user.id, second.id, { siteUrl: "https://new.test/" });
-    expect(database.feeds.getFeed(1, first.id)?.siteUrl).toBe("https://one.test/");
-    expect(database.opml.export(1)).toContain("https://one.test/");
-    expect(database.opml.export(other.user.id)).toContain("https://new.test/");
+    database.feeds.updateFeed(secondUser.id, second.id, { siteUrl: "https://new.test/" });
+    expect(database.feeds.getFeed(firstUser.id, first.id)?.siteUrl).toBe("https://one.test/");
+    expect(database.opml.export(firstUser.id)).toContain("https://one.test/");
+    expect(database.opml.export(secondUser.id)).toContain("https://new.test/");
   });
 
   it("discards a late summary after a different reader replaces a deleted account", async () => {
@@ -161,12 +169,7 @@ describe("shared feed sources", () => {
   });
 
   it("fetches and stores a public feed once while keeping delivery state account-specific", async () => {
-    const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const firstUser = (await auth.register("first-reader", "reader-password"))?.user;
-    const secondUser = (await auth.register("second-reader", "reader-password"))?.user;
-    if (!firstUser || !secondUser) throw new Error("Test accounts were not created");
-
+    const { database, firstUser, secondUser } = await sharedReaders();
     const feedUrl = "https://publisher.example.test/feed.xml";
     const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl });
     const secondFeed = database.feeds.createFeed(secondUser.id, { feedUrl });
@@ -191,10 +194,7 @@ describe("shared feed sources", () => {
       ),
       2,
     );
-    cleanups.push(
-      () => database.close(),
-      () => refresh.stop(),
-    );
+    cleanups.push(() => refresh.stop());
 
     expect(database.connection.prepare("SELECT COUNT(*) FROM feed_sources").pluck().get()).toBe(1);
     expect(refresh.request([firstFeed.id, secondFeed.id])).toEqual({
@@ -287,13 +287,7 @@ describe("shared feed sources", () => {
   });
 
   it("keeps another account's manually unread article unread when a shared feed moves", async () => {
-    const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const organizingUser = (await auth.register("organizing-reader", "reader-password"))?.user;
-    const readingUser = (await auth.register("reading-reader", "reader-password"))?.user;
-    if (!organizingUser || !readingUser) throw new Error("Test accounts were not created");
-    cleanups.push(() => database.close());
-
+    const { database, firstUser: organizingUser, secondUser: readingUser } = await sharedReaders();
     const originalFolder = database.folders.createFolder(organizingUser.id, { name: "Original" });
     const destinationFolder = database.folders.createFolder(organizingUser.id, {
       name: "Destination",
@@ -323,111 +317,47 @@ describe("shared feed sources", () => {
     });
   });
 
-  it("does not reapply existing subscriber rules when another account joins a shared source", async () => {
-    const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const readingUser = (await auth.register("existing-reader", "reader-password"))?.user;
-    const joiningUser = (await auth.register("joining-reader", "reader-password"))?.user;
-    if (!readingUser || !joiningUser) throw new Error("Test accounts were not created");
-    cleanups.push(() => database.close());
-
+  it("backfills new and resumed subscriptions without undoing another reader's manual choice", async () => {
+    const { database, firstUser, secondUser, register } = await sharedReaders();
+    const pausedUser = await register("paused-reader");
     const feedUrl = "https://publisher.example.test/archive.xml";
-    const readingFeed = database.feeds.createFeed(readingUser.id, { feedUrl });
-    publishSharedArticle(database, readingFeed.id);
-    const sharedArticleId = manuallyUnreadSharedArticle(database, readingUser.id, readingFeed.id);
+    const active = database.feeds.createFeed(firstUser.id, { feedUrl });
+    const paused = database.feeds.createFeed(pausedUser.id, { feedUrl, paused: true });
+    const articles = (userId: number) =>
+      database.articles.listArticlePage(userId, { state: "all" }).articles;
 
-    const joiningFeed = database.feeds.createFeed(joiningUser.id, { feedUrl });
+    publishSharedArticle(database, active.id);
+    const id = manuallyUnreadSharedArticle(database, firstUser.id, active.id);
+    const unread = [{ id, title: "Shared article", isRead: false }];
+    expect(articles(pausedUser.id)).toEqual([]);
 
-    expect(database.feeds.getFeed(joiningUser.id, joiningFeed.id)).toMatchObject({ totalCount: 1 });
-    expect(database.articles.getArticle(readingUser.id, sharedArticleId)).toMatchObject({
-      isRead: false,
-    });
-  });
+    database.feeds.createFeed(secondUser.id, { feedUrl });
+    expect(articles(secondUser.id)).toMatchObject(unread);
+    expect(articles(firstUser.id)).toMatchObject(unread);
 
-  it("does not reapply existing subscriber rules while backfilling a resumed subscription", async () => {
-    const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const readingUser = (await auth.register("active-reader", "reader-password"))?.user;
-    const resumingUser = (await auth.register("resuming-reader", "reader-password"))?.user;
-    if (!readingUser || !resumingUser) throw new Error("Test accounts were not created");
-    cleanups.push(() => database.close());
-
-    const feedUrl = "https://publisher.example.test/resumed.xml";
-    const readingFeed = database.feeds.createFeed(readingUser.id, { feedUrl });
-    const pausedFeed = database.feeds.createFeed(resumingUser.id, { feedUrl, paused: true });
-    publishSharedArticle(database, readingFeed.id);
-    const sharedArticleId = manuallyUnreadSharedArticle(database, readingUser.id, readingFeed.id);
-
-    database.feeds.updateFeed(resumingUser.id, pausedFeed.id, { paused: false });
-    completeFeedRefresh(database.feeds, readingFeed.id, {
-      httpStatus: 304,
-      etag: null,
-    });
-
-    expect(database.feeds.getFeed(resumingUser.id, pausedFeed.id)).toMatchObject({ totalCount: 1 });
-    expect(database.articles.getArticle(readingUser.id, sharedArticleId)).toMatchObject({
-      isRead: false,
-    });
+    database.feeds.updateFeed(pausedUser.id, paused.id, { paused: false });
+    completeFeedRefresh(database.feeds, active.id, { httpStatus: 304, etag: null });
+    expect(articles(pausedUser.id)).toMatchObject(unread);
+    expect(articles(firstUser.id)).toMatchObject(unread);
   });
 
   it("delivers a shared refresh to eligible accounts when another account is full", async () => {
-    const database = new AppDatabase(":memory:", 20, serverPolicy({ articlesPerAccount: 1 }));
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
-    cleanups.push(() => database.close());
-
-    const fullUser = (await auth.register("full-reader", "reader-password"))?.user;
-    const availableUser = (await auth.register("available-reader", "reader-password"))?.user;
-    if (!fullUser || !availableUser) throw new Error("Test accounts were not created");
-
+    const {
+      database,
+      firstUser: fullUser,
+      secondUser: availableUser,
+    } = await sharedReaders(
+      new AppDatabase(":memory:", 20, serverPolicy({ articlesPerAccount: 1 })),
+    );
     const fullFeed = database.feeds.createFeed(fullUser.id, {
       feedUrl: "https://publisher.example.test/full.xml",
     });
-    completeFeedRefresh(database.feeds, fullFeed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed: {
-        title: "Full account",
-        siteUrl: null,
-        articles: [
-          {
-            externalId: "existing",
-            title: "Existing article",
-            url: "https://publisher.example.test/existing",
-            author: null,
-            publishedAt: null,
-            summary: "",
-            imageUrl: null,
-            feedContentHtml: null,
-          },
-        ],
-      },
-    });
+    publishSharedArticle(database, fullFeed.id, "Existing article", "existing");
 
     const sharedUrl = "https://publisher.example.test/shared.xml";
     const blockedFeed = database.feeds.createFeed(fullUser.id, { feedUrl: sharedUrl });
     const deliveredFeed = database.feeds.createFeed(availableUser.id, { feedUrl: sharedUrl });
-    expect(
-      completeFeedRefresh(database.feeds, deliveredFeed.id, {
-        httpStatus: 200,
-        etag: null,
-        parsed: {
-          title: "Shared feed",
-          siteUrl: null,
-          articles: [
-            {
-              externalId: "shared",
-              title: "Shared article",
-              url: "https://publisher.example.test/shared",
-              author: null,
-              publishedAt: null,
-              summary: "",
-              imageUrl: null,
-              feedContentHtml: null,
-            },
-          ],
-        },
-      }),
-    ).toBe(true);
+    publishSharedArticle(database, deliveredFeed.id);
 
     expect(database.articles.listArticlePage(fullUser.id, { state: "all" }).articles).toMatchObject(
       [{ title: "Existing article" }],
@@ -459,67 +389,11 @@ describe("shared feed sources", () => {
     });
   });
 
-  it("does not deliver to paused subscriptions until they resume", async () => {
-    const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const pausedUser = (await auth.register("paused-reader", "reader-password"))?.user;
-    const activeUser = (await auth.register("active-reader", "reader-password"))?.user;
-    if (!pausedUser || !activeUser) throw new Error("Test accounts were not created");
-    cleanups.push(() => database.close());
-
-    const feedUrl = "https://publisher.example.test/paused.xml";
-    const pausedFeed = database.feeds.createFeed(pausedUser.id, { feedUrl, paused: true });
-    const activeFeed = database.feeds.createFeed(activeUser.id, { feedUrl });
-    completeFeedRefresh(database.feeds, activeFeed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed: {
-        title: "Shared feed",
-        siteUrl: null,
-        articles: [
-          {
-            externalId: "shared",
-            title: "Shared article",
-            url: "https://publisher.example.test/shared",
-            author: null,
-            publishedAt: null,
-            summary: "",
-            imageUrl: null,
-            feedContentHtml: null,
-          },
-        ],
-      },
-    });
-
-    expect(
-      database.articles.listArticlePage(pausedUser.id, { state: "all" }).articles,
-    ).toHaveLength(0);
-    expect(
-      database.articles.listArticlePage(activeUser.id, { state: "all" }).articles,
-    ).toHaveLength(1);
-
-    database.feeds.updateFeed(pausedUser.id, pausedFeed.id, { paused: false });
-    completeFeedRefresh(database.feeds, activeFeed.id, {
-      httpStatus: 304,
-      etag: null,
-    });
-    expect(
-      database.articles.listArticlePage(pausedUser.id, { state: "all" }).articles,
-    ).toMatchObject([{ title: "Shared article" }]);
-  });
-
   it.each(["distinct", "equal", "missing"])(
     "delivers the same initial ten entries from cache with %s dates",
     async (dates) => {
-      const database = new AppDatabase(":memory:");
-      const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-      const firstUser = (await auth.register("cache-owner", "reader-password"))?.user;
-      const secondUser = (await auth.register("cache-reader", "reader-password"))?.user;
-      const pausedUser = (await auth.register("paused-cache-reader", "reader-password"))?.user;
-      if (!firstUser || !secondUser || !pausedUser)
-        throw new Error("Test accounts were not created");
-      cleanups.push(() => database.close());
-
+      const { database, firstUser, secondUser, register } = await sharedReaders();
+      const pausedUser = await register("paused-cache-reader");
       const feedUrl = "https://publisher.example.test/archive.xml";
       const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl, title: "My archive" });
       const parsed = {
@@ -607,13 +481,7 @@ describe("shared feed sources", () => {
   });
 
   it("shares web feeds only when their complete page selections match", async () => {
-    const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const firstUser = (await auth.register("web-owner", "reader-password"))?.user;
-    const secondUser = (await auth.register("web-reader", "reader-password"))?.user;
-    if (!firstUser || !secondUser) throw new Error("Test accounts were not created");
-    cleanups.push(() => database.close());
-
+    const { database, firstUser, secondUser } = await sharedReaders();
     const pageUrl = "https://publisher.example.test/releases";
     const config = {
       pageUrl,

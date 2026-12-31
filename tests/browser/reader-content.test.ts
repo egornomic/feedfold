@@ -415,6 +415,52 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
+  it("zooms the photo and skips tracking pixels when browsing images in one article", async () => {
+    const missing = `${origin}test-media/missing.png`;
+    const { feed } = seedReaderBacklog(database, "Illustrations", [
+      {
+        feedContentHtml: `<img src="${origin}delayed-image.svg" alt="Diagram">
+        <img src="${origin}delayed-image.svg?pixel" width="1" height="1" alt="">
+        <a href="${origin}"><img src="${missing}" alt="Chart"></a>`,
+      },
+      {},
+    ]);
+    const page = await open("magazine");
+    try {
+      await page.goto(`${origin}feeds/${feed.id}/all`);
+      await page.locator(".article-open-button").first().click();
+      const article = page.url();
+      await page.getByRole("button", { name: "Enlarge image: Diagram" }).press("Enter");
+      const viewer = page.getByRole("dialog", { name: "Image preview" });
+      const photo = viewer.getByRole("img", { name: "Diagram" });
+      const width = () => photo.evaluate((img) => img.getBoundingClientRect().width);
+      await photo.evaluate((img: HTMLImageElement) => img.decode());
+      const fit = await width();
+      await photo.hover();
+      await page.mouse.wheel(0, -100);
+      await expect.poll(width).toBeGreaterThan(fit);
+      await page.keyboard.press("0");
+      await expect.poll(width).toBe(fit);
+      await page.keyboard.press("-");
+      await expect.poll(width).toBeLessThan(fit);
+      await page.keyboard.press("+");
+      await expect.poll(width).toBe(fit);
+      await page.keyboard.press("ArrowRight");
+      await viewer.getByRole("alert").filter({ hasText: "Image unavailable" }).waitFor();
+      const original = viewer.getByRole("link", { name: "Try the original image" });
+      expect(await original.getAttribute("href")).toBe(missing);
+      await page.keyboard.press("k");
+      await photo.waitFor();
+      await page.keyboard.press("j");
+      await original.waitFor();
+      await viewer.getByRole("button", { name: "Close image viewer" }).click();
+      await viewer.waitFor({ state: "hidden" });
+      expect(page.url()).toBe(article);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("loads equations on demand without blocking navigation while the renderer downloads", async () => {
     const sample = seedReaderBacklog(database, "On-demand equations", 2);
     const articles = database.articles.listArticlePage(1, {
@@ -492,6 +538,9 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await loading.waitFor();
       details.resolve();
       await loading.waitFor({ state: "hidden" });
+      const source = page.locator(".article-swipe-layer.is-active .article-source-row");
+      expect(await source.innerText()).toContain("Video");
+      expect(await source.innerText()).not.toMatch(/\bviews?\b/i);
       expect(frame.isDetached()).toBe(false);
       expect(await video.evaluate((node: HTMLVideoElement) => node.readyState)).toBeGreaterThan(1);
       await page.keyboard.press("k");
@@ -502,16 +551,17 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     }
   });
 
-  it("uses either prepared player and stops the one being left", async () => {
+  it("switches the player and view count together and stops the video being left", async () => {
     const sample = seedReaderBacklog(database, "Video queue", 3);
     const update = database.connection.prepare(
       "UPDATE articles SET media_json = ?, feed_content_html = NULL WHERE title = ?",
     );
-    for (const article of sample.articles) {
+    for (const [index, article] of sample.articles.entries()) {
       update.run(
         JSON.stringify({
           type: "video",
           provider: "youtube",
+          viewCount: [0, 1, 1_284_000][index],
           embedUrl: `${origin}player#${article.externalId}`,
           thumbnailUrl: `${origin}delayed-image.svg`,
         }),
@@ -526,11 +576,11 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       const active = page.locator(".article-swipe-layer.is-active iframe");
       const prepared = page.locator(".article-preload iframe");
       await expect.poll(() => prepared.count()).toBe(2);
-      for (const [key, index] of [
-        ["k", 0],
-        ["j", 1],
-        ["j", 2],
-        ["k", 1],
+      for (const [key, index, views] of [
+        ["k", 0, "0 views"],
+        ["j", 1, "1 view"],
+        ["j", 2, "1.3M views"],
+        ["k", 1, "1 view"],
       ] as const) {
         const leaving = await (await active.elementHandle())?.contentFrame();
         if (!leaving) throw new Error("Missing active player");
@@ -546,6 +596,10 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         expect(await target.isVisible()).toBe(false);
         await page.keyboard.press(key);
         await target.waitFor({ state: "visible" });
+        await page
+          .locator(".article-swipe-layer.is-active")
+          .getByText(views, { exact: true })
+          .waitFor();
         expect(await (await active.elementHandle())?.contentFrame()).toBe(ready);
         await expect.poll(() => leaving.isDetached()).toBe(true);
       }

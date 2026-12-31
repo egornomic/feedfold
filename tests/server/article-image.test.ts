@@ -2,13 +2,19 @@ import { describe, expect, it } from "vitest";
 import { firstSafeImageUrl } from "../../src/server/article-image.js";
 
 describe("article thumbnails", () => {
-  it("selects a wide enough image to preserve a tall crop on Retina displays", () => {
+  it.each([
+    [300, 240, "308"],
+    [2300, 1380, "400"],
+    [1200, 400, "720"],
+    [941, 32, "original"],
+  ])("keeps enough detail for a 2× crop of a %i × %i image", (width, height, size) => {
     expect(
       firstSafeImageUrl(
-        '<img src="/full.jpg" width="1200" height="400" srcset="/small.jpg 480w, /medium.jpg 800w, /full.jpg 1200w">',
+        `<img src="/original" width="${width}" height="${height}"
+          srcset="/720 720w, /308 308w, /400 400w, /1456 1456w">`,
         "https://example.com/article",
       ),
-    ).toBe("https://example.com/medium.jpg");
+    ).toBe(`https://example.com/${size}`);
   });
 
   it("selects density variants and images supplied only through srcset", () => {
@@ -26,23 +32,15 @@ describe("article thumbnails", () => {
     ).toBe("https://example.com/medium.jpg");
   });
 
-  it("retains the original when the provided variants would lose thumbnail detail", () => {
+  it("preserves a signed image URL when no variant is large enough", () => {
+    const url = "https://images.example.com/max/2000/photo.jpg?w=2500&signature=abc%2Bdef";
     expect(
-      firstSafeImageUrl(
-        '<img src="/full.jpg" srcset="/tiny.jpg 160w, /small.jpg 240w">',
-        "https://example.com",
-      ),
-    ).toBe("https://example.com/full.jpg");
+      firstSafeImageUrl(`<img src="${url}" srcset="/small.jpg 240w">`, "https://example.com"),
+    ).toBe(url);
   });
 
-  it.each([
-    "https://img.shields.io/github/stars/reader/app",
-    "https://api.star-history.com/svg?repos=reader/app",
-    "https://camo.githubusercontent.com/hash/68747470733a2f2f696d672e736869656c64732e696f2f7374617273",
-    "https://photos.example/illustration",
-    "https://photos.example/badge/ceremony.jpg",
-    "https://photos.example/A_Badge_Pinning.jpg",
-  ])("selects an image by its published size at %s", (url) => {
+  it("uses the first large image even when its address looks like a badge", () => {
+    const url = "https://img.shields.io/badge/build-green";
     expect(
       firstSafeImageUrl(
         `<img src="/icon.png" width="94" height="20"><img src="/unknown">

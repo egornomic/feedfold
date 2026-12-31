@@ -1,8 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, assert, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
@@ -11,21 +8,12 @@ import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
-import {
-  DEFAULT_ARTICLE_SUMMARY_PROMPT,
-  DEFAULT_ARTICLE_TRANSLATION_PROMPT,
-  DEFAULT_CUSTOM_PROMPTS,
-} from "../../src/shared/ai-prompts.js";
 import type { Article, BootstrapData, ImportResult, Rule } from "../../src/shared/types.js";
-import { createTestApp } from "../helpers/app.js";
+import { createTestApp, registerReader } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { replacePrompts } from "../helpers/prompts.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
-const TEST_ACCOUNTS = [
-  { username: "reader", password: "reader-password" },
-  { username: "partner", password: "partner-password" },
-] as const;
-
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
@@ -48,9 +36,7 @@ describe("live API, OPML, and filtering rules", () => {
   it.each(["create", "update"] as const)(
     "rolls back a failed rule %s and commits its article changes on retry",
     async (operation) => {
-      const directory = await mkdtemp(join(tmpdir(), "feedfold-rule-save-test-"));
-      cleanups.push(() => rm(directory, { recursive: true, force: true }));
-      const database = new AppDatabase(join(directory, "feedfold.db"));
+      const database = new AppDatabase(":memory:");
       cleanups.push(() => database.close());
       const auth = new AuthService(database.auth);
       const session = await auth.register("rule-reader", "reader-password");
@@ -128,10 +114,8 @@ describe("live API, OPML, and filtering rules", () => {
       const failed = await save();
       expect(failed.status).toBe(500);
       expect(await get("/api/rules")).toEqual(beforeRules);
-      expect(await get("/api/articles?state=all")).toEqual({
-        ...beforeArticles,
-        snapshotId: expect.any(String),
-      });
+      const failedPage = await get<{ articles: Article[] }>("/api/articles?state=all");
+      expect(failedPage.articles).toEqual(beforeArticles.articles);
       expect(readMatches()).toEqual(beforeMatches);
 
       database.connection.exec("DROP TRIGGER interrupt_rule_save");
@@ -146,153 +130,46 @@ describe("live API, OPML, and filtering rules", () => {
       });
       expect(await get("/api/rules")).toEqual({ rules: [saved] });
       const afterArticles = await get<{ articles: Article[] }>("/api/articles?state=all");
-      expect(afterArticles.articles.map(({ title, isRead }) => ({ title, isRead }))).toEqual(
-        expect.arrayContaining([
-          { title: "Match first", isRead: true },
-          { title: "Match second", isRead: true },
-          { title: "Other", isRead: false },
-        ]),
-      );
+      expect(
+        afterArticles.articles.toSorted((a, b) => a.title.localeCompare(b.title)),
+      ).toMatchObject([
+        { title: "Match first", isRead: true },
+        { title: "Match second", isRead: true },
+        { title: "Other", isRead: false },
+      ]);
       expect(readMatches()).toHaveLength(2);
     },
   );
 
-  it("requires a session and keeps each account's data isolated", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-auth-test-"));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
-    const database = new AppDatabase(join(directory, "feedfold.db"));
-    const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
-      1,
+  async function twoReaders() {
+    const database = new AppDatabase(":memory:");
+    const { app, close } = await createTestApp(
+      database,
+      new AuthService(database.auth, 20, { maxAccounts: 2 }),
     );
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-      }),
-      authService,
-    });
-    cleanups.push(async () => {
-      await app.close();
-      await Promise.all([refresh.stop(), extraction.stop()]);
-      database.close();
-    });
+    cleanups.push(() => database.close(), close);
+    async function signUp(username: string) {
+      const cookie = await registerReader(app, username);
+      return (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: object) =>
+        app.inject({ method, url, headers: { cookie }, ...(payload && { payload }) });
+    }
+    return { database, reader: await signUp("reader"), partner: await signUp("partner") };
+  }
 
-    expect((await app.inject({ method: "GET", url: "/api/bootstrap" })).statusCode).toBe(401);
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/login",
-          payload: TEST_ACCOUNTS[0],
-        })
-      ).statusCode,
-    ).toBe(401);
-
-    const register = async (account: (typeof TEST_ACCOUNTS)[number]): Promise<string> => {
-      const response = await app.inject({
-        method: "POST",
-        url: "/api/auth/register",
-        payload: account,
-      });
-      expect(response.statusCode).toBe(201);
-      const setCookie = response.headers["set-cookie"];
-      const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
-      if (!cookie) throw new Error("Registration did not return a session cookie");
-      return cookie;
-    };
-    const registrationCookie = await register(TEST_ACCOUNTS[0]);
-    expect(registrationCookie).toMatch(/^feedfold_session=/);
-    expect(
-      (
-        await app.inject({
-          method: "GET",
-          url: "/api/auth/session",
-          headers: { cookie: registrationCookie },
-        })
-      ).json(),
-    ).toEqual({
-      readerVersion: expect.any(String),
-      user: {
-        id: expect.stringMatching(/^[a-f0-9]{32}$/),
-        username: "reader",
-        hasPassword: true,
-      },
-    });
-
-    const duplicate = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "READER", password: "another-password" },
-    });
-    expect(duplicate.statusCode).toBe(409);
-    expect(duplicate.json()).toEqual({
-      error: "The account could not be created. Choose another name or try again.",
-    });
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/login",
-          payload: { username: "reader", password: "wrong-password" },
-        })
-      ).statusCode,
-    ).toBe(401);
-
-    const login = await app.inject({
-      method: "POST",
-      url: "/api/auth/login",
-      payload: TEST_ACCOUNTS[0],
-    });
-    expect(login.statusCode).toBe(200);
-    const loginSetCookie = login.headers["set-cookie"];
-    const readerCookie = (
-      Array.isArray(loginSetCookie) ? loginSetCookie[0] : loginSetCookie
-    )?.split(";", 1)[0];
-    if (!readerCookie) throw new Error("Login did not return a session cookie");
-    const partnerCookie = await register(TEST_ACCOUNTS[1]);
-
-    const folderResponse = await app.inject({
-      method: "POST",
-      url: "/api/folders",
-      headers: { cookie: readerCookie },
-      payload: { name: "Reader folder", parentId: null },
-    });
-    expect(folderResponse.statusCode).toBe(200);
-    const folder = folderResponse.json() as { id: number };
-
-    const feedUrl = "https://shared.example.test/feed";
-    const readerFeedResponse = await app.inject({
-      method: "POST",
-      url: "/api/feeds",
-      headers: { cookie: readerCookie },
-      payload: {
-        sourceKind: "published",
+  it("keeps subscriptions, read state and folder actions private on a shared feed", async () => {
+    const { database, reader, partner } = await twoReaders();
+    const folder = (await reader("POST", "/api/folders", { name: "Reader folder" })).json();
+    const source = { sourceKind: "published", feedUrl: "https://shared.example.test/feed" };
+    const readerFeed = (
+      await reader("POST", "/api/feeds", {
+        ...source,
         title: "Reader copy",
-        feedUrl,
         folderId: folder.id,
-      },
-    });
-    const partnerFeedResponse = await app.inject({
-      method: "POST",
-      url: "/api/feeds",
-      headers: { cookie: partnerCookie },
-      payload: {
-        sourceKind: "published",
-        title: "Partner copy",
-        feedUrl,
-        folderId: null,
-      },
-    });
-    expect(readerFeedResponse.statusCode).toBe(200);
-    expect(partnerFeedResponse.statusCode).toBe(200);
-    const readerFeed = readerFeedResponse.json() as { id: number };
-    const partnerFeed = partnerFeedResponse.json() as { id: number };
+      })
+    ).json();
+    const partnerFeed = (
+      await partner("POST", "/api/feeds", { ...source, title: "Partner copy" })
+    ).json();
 
     completeFeedRefresh(database.feeds, readerFeed.id, {
       httpStatus: 200,
@@ -301,132 +178,57 @@ describe("live API, OPML, and filtering rules", () => {
         title: "Reader copy",
         siteUrl: null,
         articles: [
+          { title: "Shared story", publishedAt: null },
           {
-            externalId: "private-story",
-            title: "Reader-only story",
-            url: null,
-            author: null,
-            publishedAt: null,
-            summary: "Private reading state",
-            imageUrl: null,
-            feedContentHtml: null,
+            title: "Stale update",
+            publishedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
           },
-        ],
+          { title: "Fresh update", publishedAt: new Date().toISOString() },
+        ].map((item) => ({
+          ...item,
+          externalId: item.title,
+          url: null,
+          author: null,
+          summary: "News from the publisher.",
+          imageUrl: null,
+          feedContentHtml: null,
+        })),
       },
     });
-    const articleId = database.connection
-      .prepare(
-        `SELECT articles.id
-         FROM feed_articles
-         JOIN articles ON articles.id = feed_articles.article_id
-         WHERE feed_articles.feed_id = ? AND articles.external_id = ?`,
-      )
-      .pluck()
-      .get(readerFeed.id, "private-story") as number;
-
-    const readerBootstrap = await app.inject({
-      method: "GET",
-      url: "/api/bootstrap",
-      headers: { cookie: readerCookie },
+    const readList = async () =>
+      (await reader("GET", "/api/articles?state=unread")).json<{ articles: Article[] }>().articles;
+    const story = (await readList()).find((article) => article.title === "Shared story");
+    assert.isDefined(story);
+    const articleUrl = `/api/articles/${story.id}`;
+    expect((await partner("GET", articleUrl)).json()).toMatchObject({
+      title: "Shared story",
+      feedId: partnerFeed.id,
     });
-    const partnerBootstrap = await app.inject({
-      method: "GET",
-      url: "/api/bootstrap",
-      headers: { cookie: partnerCookie },
-    });
-    expect(readerBootstrap.json()).toMatchObject({
-      counts: { all: 1 },
+    expect((await reader("GET", "/api/bootstrap")).json()).toMatchObject({
+      counts: { all: 3 },
       feeds: [{ id: readerFeed.id, title: "Reader copy" }],
     });
-    expect(partnerBootstrap.json()).toMatchObject({
-      counts: { all: 1 },
-      feeds: [{ id: partnerFeed.id, title: "Partner copy" }],
-      folders: [],
+    const translation = await reader("POST", `${articleUrl}/translation`, {
+      sourceKind: "excerpt",
+    });
+    expect(translation.statusCode).toBe(422);
+    expect(translation.json()).toMatchObject({ code: "AI_NOT_CONFIGURED" });
+
+    const otherFeed = `/api/feeds/${partnerFeed.id}`;
+    expect((await reader("PATCH", otherFeed, { title: "Stolen" })).statusCode).toBe(404);
+    expect((await reader("DELETE", otherFeed)).statusCode).toBe(404);
+    expect((await reader("POST", "/api/refresh", { feedIds: [partnerFeed.id] })).json()).toEqual({
+      requested: 0,
+      refreshingFeedIds: [],
     });
 
-    expect(
-      (
-        await app.inject({
-          method: "GET",
-          url: `/api/articles/${articleId}`,
-          headers: { cookie: partnerCookie },
-        })
-      ).statusCode,
-    ).toBe(200);
-    const translationWithoutAi = await app.inject({
-      method: "POST",
-      url: `/api/articles/${articleId}/translation`,
-      headers: { cookie: readerCookie },
-      payload: { sourceKind: "excerpt" },
+    const mark = "/api/articles/mark-read";
+    const preview = await reader("POST", `${mark}/preview`, {
+      state: "unread",
+      folderId: folder.id,
+      olderThanDays: 1,
     });
-    expect(translationWithoutAi.statusCode).toBe(422);
-    expect(translationWithoutAi.json()).toMatchObject({ code: "AI_NOT_CONFIGURED" });
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: `/api/articles/${articleId}/translation`,
-          headers: { cookie: partnerCookie },
-          payload: { sourceKind: "excerpt" },
-        })
-      ).statusCode,
-    ).toBe(422);
-    expect(
-      (
-        await app.inject({
-          method: "PATCH",
-          url: `/api/feeds/${partnerFeed.id}`,
-          headers: { cookie: readerCookie },
-          payload: { title: "Stolen" },
-        })
-      ).statusCode,
-    ).toBe(404);
-    const crossAccountRefresh = await app.inject({
-      method: "POST",
-      url: "/api/refresh",
-      headers: { cookie: readerCookie },
-      payload: { feedIds: [partnerFeed.id] },
-    });
-    expect(crossAccountRefresh.json()).toEqual({ requested: 0, refreshingFeedIds: [] });
-
-    completeFeedRefresh(database.feeds, readerFeed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed: {
-        title: "Reader copy",
-        siteUrl: null,
-        articles: [
-          {
-            externalId: "stale-update",
-            title: "Stale update",
-            url: null,
-            author: null,
-            publishedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-            summary: "Old enough to clear",
-            imageUrl: null,
-            feedContentHtml: null,
-          },
-          {
-            externalId: "fresh-update",
-            title: "Fresh update",
-            url: null,
-            author: null,
-            publishedAt: "2999-01-01T00:00:00.000Z",
-            summary: "Too new to clear",
-            imageUrl: null,
-            feedContentHtml: null,
-          },
-        ],
-      },
-    });
-    const previewOlder = await app.inject({
-      method: "POST",
-      url: "/api/articles/mark-read/preview",
-      headers: { cookie: readerCookie },
-      payload: { state: "unread", folderId: folder.id, olderThanDays: 1 },
-    });
-    expect(previewOlder.statusCode).toBe(200);
-    const { count, olderThan } = previewOlder.json();
+    const { count, olderThan } = preview.json();
     expect(count).toBe(1);
     const olderInFolder = {
       state: "unread",
@@ -434,91 +236,44 @@ describe("live API, OPML, and filtering rules", () => {
       olderThan,
       confirmedCount: count,
     };
-    const markOlder = await app.inject({
-      method: "POST",
-      url: "/api/articles/mark-read",
-      headers: { cookie: readerCookie },
-      payload: olderInFolder,
-    });
-    expect(markOlder.statusCode).toBe(200);
-    expect(markOlder.json()).toEqual({ updated: 1 });
-    const readerUnread = await app.inject({
-      method: "GET",
-      url: "/api/articles?state=unread",
-      headers: { cookie: readerCookie },
-    });
+    expect((await partner("POST", mark, olderInFolder)).json()).toEqual({ updated: 0 });
+    expect((await reader("POST", mark, olderInFolder)).json()).toEqual({ updated: 1 });
+    expect((await readList()).map((article) => article.title).sort()).toEqual([
+      "Fresh update",
+      "Shared story",
+    ]);
+    expect((await reader("POST", mark, olderInFolder)).json()).toEqual({ updated: 0 });
+    expect((await reader("POST", mark, { articleIds: [story.id] })).json()).toEqual({ updated: 1 });
+    expect((await reader("GET", articleUrl)).json().isRead).toBe(true);
+    expect((await partner("GET", articleUrl)).json().isRead).toBe(false);
     expect(
-      (readerUnread.json() as { articles: Article[] }).articles.map((article) => article.title),
-    ).toEqual(["Fresh update", "Reader-only story"]);
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/articles/mark-read",
-          headers: { cookie: readerCookie },
-          payload: { articleIds: [articleId] },
-        })
-      ).json(),
-    ).toEqual({ updated: 1 });
-    expect(database.articles.getArticle(1, articleId)).toMatchObject({ isRead: true });
-    database.articles.updateArticleState(1, articleId, { isRead: false });
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/articles/mark-read",
-          headers: { cookie: readerCookie },
-          payload: olderInFolder,
-        })
-      ).json(),
-    ).toEqual({ updated: 0 });
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/articles/mark-read",
-          headers: { cookie: partnerCookie },
-          payload: olderInFolder,
-        })
-      ).json(),
-    ).toEqual({ updated: 0 });
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/articles/mark-read/preview",
-          headers: { cookie: readerCookie },
-          payload: { state: "unread", olderThanDays: 4 },
-        })
-      ).statusCode,
+      (await reader("POST", `${mark}/preview`, { state: "unread", olderThanDays: 4 })).statusCode,
     ).toBe(400);
 
-    const savedSettings = await app.inject({
-      method: "PATCH",
-      url: "/api/settings",
-      headers: { cookie: readerCookie },
-      payload: {
-        pollIntervalMinutes: 30,
-        groupRelatedArticles: false,
-        markReadOnScroll: false,
-        showYouTubeDescriptions: true,
-        duplicateArticleWindowDays: 30,
-        translationLanguage: "Polish",
-        summaryPrompt: "Summarize with one concise paragraph.",
-        translationPrompt: "Translate every marked fragment and return the required JSON object.",
-        customPromptChanges: [
-          ...DEFAULT_CUSTOM_PROMPTS.map((remove) => ({ remove })),
-          {
-            add: {
-              id: "5caa245e-f441-4d33-95cc-287f50f07b91",
-              name: "Find decisions",
-              prompt: "List the decisions and who made each one.",
-            },
-          },
-        ],
-      },
+    expect((await reader("DELETE", `/api/feeds/${readerFeed.id}`)).statusCode).toBe(204);
+    expect((await reader("GET", articleUrl)).statusCode).toBe(404);
+    expect((await reader("GET", "/api/bootstrap")).json()).toMatchObject({
+      counts: { all: 0 },
+      feeds: [],
     });
-    expect(savedSettings.json()).toMatchObject({
+    expect((await partner("GET", "/api/bootstrap")).json()).toMatchObject({
+      counts: { all: 3, unread: 3 },
+      folders: [],
+      feeds: [{ id: partnerFeed.id, title: "Partner copy" }],
+    });
+  });
+
+  it("persists settings for only the reader who changed them and rejects invalid replacements", async () => {
+    const { database, reader, partner } = await twoReaders();
+    const settings = async (account: typeof reader) =>
+      (await account("GET", "/api/bootstrap")).json<BootstrapData>().settings;
+    const original = await settings(partner);
+    const prompt = {
+      id: "5caa245e-f441-4d33-95cc-287f50f07b91",
+      name: "Find decisions",
+      prompt: "List the decisions and who made each one.",
+    };
+    const changes = {
       pollIntervalMinutes: 30,
       groupRelatedArticles: false,
       markReadOnScroll: false,
@@ -527,205 +282,35 @@ describe("live API, OPML, and filtering rules", () => {
       translationLanguage: "Polish",
       summaryPrompt: "Summarize with one concise paragraph.",
       translationPrompt: "Translate every marked fragment and return the required JSON object.",
-      customPrompts: [
-        {
-          id: "5caa245e-f441-4d33-95cc-287f50f07b91",
-          name: "Find decisions",
-          prompt: "List the decisions and who made each one.",
-        },
-      ],
+    };
+    const update = (payload: object) => reader("PATCH", "/api/settings", payload);
+    const saved = await update({
+      ...changes,
+      customPromptChanges: replacePrompts(database, 1, [prompt]),
     });
-    expect(
-      (
-        await app.inject({
-          method: "PATCH",
-          url: "/api/settings",
-          headers: { cookie: readerCookie },
-          payload: { translationLanguage: "   " },
-        })
-      ).statusCode,
-    ).toBe(400);
-    for (const pollIntervalMinutes of [5, 10, 30, 180, 360, 720]) {
-      const response = await app.inject({
-        method: "PATCH",
-        url: "/api/settings",
-        headers: { cookie: readerCookie },
-        payload: { pollIntervalMinutes },
-      });
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toMatchObject({ pollIntervalMinutes });
+    expect(saved.json()).toMatchObject({ ...changes, customPrompts: [prompt] });
+    for (const payload of [
+      { translationLanguage: "   " },
+      { summaryPrompt: "   " },
+      { pollIntervalMinutes: 20 },
+      { duplicateArticleWindowDays: 14 },
+    ]) {
+      expect((await update(payload)).statusCode).toBe(400);
     }
-    for (const pollIntervalMinutes of [15, 20, 60]) {
-      expect(
-        (
-          await app.inject({
-            method: "PATCH",
-            url: "/api/settings",
-            headers: { cookie: readerCookie },
-            payload: { pollIntervalMinutes },
-          })
-        ).statusCode,
-      ).toBe(400);
+    expect(await settings(reader)).toMatchObject({ ...changes, customPrompts: [prompt] });
+    expect(await settings(partner)).toEqual(original);
+    for (const pollIntervalMinutes of [5, 10, 180, 360, 720]) {
+      expect((await update({ pollIntervalMinutes })).json().pollIntervalMinutes).toBe(
+        pollIntervalMinutes,
+      );
     }
-    expect(
-      (
-        await app.inject({
-          method: "PATCH",
-          url: "/api/settings",
-          headers: { cookie: readerCookie },
-          payload: { duplicateArticleWindowDays: 14 },
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await app.inject({
-          method: "PATCH",
-          url: "/api/settings",
-          headers: { cookie: readerCookie },
-          payload: { summaryPrompt: "   " },
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await app.inject({
-          method: "GET",
-          url: "/api/bootstrap",
-          headers: { cookie: partnerCookie },
-        })
-      ).json<BootstrapData>().settings,
-    ).toMatchObject({
-      groupRelatedArticles: true,
-      markReadOnScroll: true,
-      showYouTubeDescriptions: false,
-      duplicateArticleWindowDays: 7,
-      translationLanguage: "English",
-      summaryPrompt: DEFAULT_ARTICLE_SUMMARY_PROMPT,
-      translationPrompt: DEFAULT_ARTICLE_TRANSLATION_PROMPT,
-      customPrompts: DEFAULT_CUSTOM_PROMPTS,
-    });
-
-    const rejectedLegacyRule = await app.inject({
-      method: "POST",
-      url: "/api/rules",
-      headers: { cookie: readerCookie },
-      payload: {
-        name: "Legacy keep rule",
-        feedId: readerFeed.id,
-        folderId: null,
-        field: "title",
-        pattern: "reader",
-        action: "keep",
-        enabled: false,
-      },
-    });
-    expect(rejectedLegacyRule.statusCode).toBe(400);
-
-    const keepRuleResponse = await app.inject({
-      method: "POST",
-      url: "/api/rules",
-      headers: { cookie: readerCookie },
-      payload: {
-        name: "Keep reader stories",
-        feedId: readerFeed.id,
-        folderId: null,
-        conditions: [
-          { field: "title", pattern: "reader" },
-          { field: "summary", pattern: "private" },
-        ],
-        conditionOperator: "or",
-        action: "keep",
-        enabled: false,
-      },
-    });
-    expect(keepRuleResponse.statusCode).toBe(200);
-    expect(keepRuleResponse.json()).toMatchObject({
-      name: "Keep reader stories",
-      conditions: [
-        { field: "title", pattern: "reader" },
-        { field: "summary", pattern: "private" },
-      ],
-      conditionOperator: "or",
-      action: "keep",
-      enabled: false,
-      matchedCount: 1,
-    });
-
-    expect(
-      (
-        await app.inject({
-          method: "DELETE",
-          url: `/api/feeds/${partnerFeed.id}`,
-          headers: { cookie: readerCookie },
-        })
-      ).statusCode,
-    ).toBe(404);
-    expect(
-      (
-        await app.inject({
-          method: "DELETE",
-          url: `/api/feeds/${readerFeed.id}`,
-          headers: { cookie: readerCookie },
-        })
-      ).statusCode,
-    ).toBe(204);
-    expect(
-      (
-        await app.inject({
-          method: "GET",
-          url: `/api/articles/${articleId}`,
-          headers: { cookie: readerCookie },
-        })
-      ).statusCode,
-    ).toBe(404);
-    expect(
-      (
-        await app.inject({
-          method: "GET",
-          url: "/api/bootstrap",
-          headers: { cookie: readerCookie },
-        })
-      ).json(),
-    ).toMatchObject({ counts: { all: 0 }, feeds: [] });
-    expect(
-      (
-        await app.inject({
-          method: "GET",
-          url: "/api/bootstrap",
-          headers: { cookie: partnerCookie },
-        })
-      ).json(),
-    ).toMatchObject({
-      feeds: [{ id: partnerFeed.id, title: "Partner copy" }],
-    });
-
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/logout",
-          headers: { cookie: readerCookie },
-        })
-      ).statusCode,
-    ).toBe(204);
-    expect(
-      (
-        await app.inject({
-          method: "GET",
-          url: "/api/bootstrap",
-          headers: { cookie: readerCookie },
-        })
-      ).statusCode,
-    ).toBe(401);
   });
 
   it("uses the folder title and feed URL when OPML omits text labels", async () => {
     const database = new AppDatabase(":memory:");
     cleanups.push(() => database.close());
     const auth = new AuthService(database.auth);
-    const { username, password } = TEST_ACCOUNTS[0];
-    const session = await auth.register(username, password);
+    const session = await auth.register("reader", "reader-password");
     assert(session);
     const server = await createTestApp(database, auth);
     cleanups.push(() => server.close());
@@ -783,13 +368,8 @@ describe("live API, OPML, and filtering rules", () => {
     });
     feedBase = await listen(feedServer);
 
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-api-test-"));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
-    const database = new AppDatabase(join(directory, "feedfold.db"));
+    const database = new AppDatabase(":memory:");
     const authService = new AuthService(database.auth);
-    expect(
-      await authService.register(TEST_ACCOUNTS[0].username, TEST_ACCOUNTS[0].password),
-    ).not.toBeNull();
     const extraction = new ExtractionQueue(database.extractions, 2, 2_000, fetch);
     const refresh = new FeedRefreshService(
       database.feeds,
@@ -810,8 +390,7 @@ describe("live API, OPML, and filtering rules", () => {
       }),
       authService,
     });
-    await app.listen({ host: "127.0.0.1", port: 0 });
-    const apiBase = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+    const apiBase = await app.listen({ host: "127.0.0.1", port: 0 });
     cleanups.push(async () => {
       await app.close();
       await Promise.all([refresh.stop(), extraction.stop()]);
@@ -820,20 +399,7 @@ describe("live API, OPML, and filtering rules", () => {
 
     expect(await json(`${apiBase}/health`)).toEqual({ status: "ok" });
     expect((await fetch(`${apiBase}/api/bootstrap`)).status).toBe(401);
-    const rejectedLogin = await fetch(`${apiBase}/api/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: "reader", password: "wrong-password" }),
-    });
-    expect(rejectedLogin.status).toBe(401);
-    const login = await fetch(`${apiBase}/api/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(TEST_ACCOUNTS[0]),
-    });
-    expect(login.status).toBe(200);
-    const cookie = login.headers.get("set-cookie")?.split(";", 1)[0];
-    if (!cookie) throw new Error("Login did not return a session cookie");
+    const cookie = await registerReader(app);
     const asReader = <T>(path: string, init?: RequestInit): Promise<T> => {
       const headers = new Headers(init?.headers);
       headers.set("Cookie", cookie);
@@ -859,17 +425,6 @@ describe("live API, OPML, and filtering rules", () => {
     expect(duplicate).toEqual({ imported: 0, duplicates: 1, failed: [] });
 
     const bootstrap = await asReader<BootstrapData>("/api/bootstrap");
-    expect(bootstrap.folders.map((folder) => folder.name)).toEqual(["Child", "Parent", "Someday"]);
-    expect(bootstrap.settings.markReadOnScroll).toBe(true);
-    expect(
-      await asReader("/api/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ markReadOnScroll: false }),
-      }),
-    ).toMatchObject({ markReadOnScroll: false });
-    expect((await asReader<BootstrapData>("/api/bootstrap")).settings).toMatchObject({
-      markReadOnScroll: false,
-    });
     const parent = bootstrap.folders.find((folder) => folder.name === "Parent");
     const child = bootstrap.folders.find((folder) => folder.name === "Child");
     expect(child?.parentId).toBe(parent?.id);
@@ -911,6 +466,19 @@ describe("live API, OPML, and filtering rules", () => {
       matchedCount: 1,
       matches: [{ title: "Noisy weekly roundup", feedTitle: "My saved label" }],
     });
+    const invalid = await app.inject({
+      method: "POST",
+      url: "/api/rules",
+      headers: { cookie },
+      payload: {
+        name: "Missing conditions",
+        folderId: parent?.id,
+        field: "title",
+        pattern: "weekly roundup",
+        action: "hide",
+      },
+    });
+    expect(invalid.statusCode).toBe(400);
     expect(await asReader("/api/rules")).toEqual({ rules: [] });
     expect((await asReader<BootstrapData>("/api/bootstrap")).counts.unread).toBe(2);
 

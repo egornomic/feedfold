@@ -26,14 +26,23 @@ createRoot(document.getElementById("root")).render(
 );
 `;
 
-function previousContract(legacy = false, oldCount = true): Plugin {
+const oldReaderError = "This release needs the starred article count";
+const oldSidebar = `
+export function Sidebar({ bootstrap }) {
+  const { starred } = bootstrap.counts;
+  if (starred === undefined) throw new Error(${JSON.stringify(oldReaderError)});
+  return <span>Starred {starred}</span>;
+}
+`;
+
+function previousContract(release: "legacy" | "prompt" | "crashed" = "crashed"): Plugin {
   return {
     name: "previous-client-contract",
     enforce: "pre",
-    transform(code, id) {
-      if (legacy && id.endsWith("/src/client/main.tsx")) return legacyEntry;
-      if (oldCount && id.endsWith("/features/navigation/sidebar.tsx"))
-        return code.replace("bootstrap.counts.saved", "bootstrap.counts.starred.toLocaleString()");
+    load(id) {
+      if (release !== "crashed" && id.endsWith("/src/client/main.tsx")) return legacyEntry;
+      if (release !== "prompt" && id.endsWith("/features/navigation/sidebar.tsx"))
+        return oldSidebar;
       return null;
     },
   };
@@ -54,12 +63,12 @@ beforeAll(async () => {
   deployed = join(directory, "deployed");
   await mkdir(deployed);
   // The legacy build has the former prompt worker. The other builds use the production config.
-  for (const release of ["legacy", "prompt"]) {
+  for (const release of ["legacy", "prompt"] as const) {
     await build({
       configFile: false,
       logLevel: "silent",
       define: { "import.meta.env.DEV": false, "import.meta.env.PROD": true },
-      plugins: [previousContract(true, release === "legacy"), react()],
+      plugins: [previousContract(release), react()],
       build: { outDir: join(directory, release) },
     });
     await writeFile(
@@ -138,10 +147,6 @@ async function openPage(
   if (user === "reader") {
     const response = await context.request.post("/api/auth/login", { data: accountDetails });
     expect(response.status()).toBe(200);
-    const bootstrap = await context.request.get("/api/bootstrap");
-    const { counts } = await bootstrap.json();
-    expect(counts).toMatchObject({ unread: 3, saved: 1 });
-    expect(counts).not.toHaveProperty("starred");
   }
   return { context, page: await context.newPage() };
 }
@@ -281,29 +286,29 @@ describe("release recovery against the current API", () => {
 
   it("lets a normal reload replace a crashed cached app that lost its update button", async () => {
     const { context, page } = await openPage("reader", "legacy");
-    const crash = "Cannot read properties of undefined (reading 'toLocaleString')";
-    expectPageErrors(crash, crash, crash);
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    expectPageErrors(oldReaderError, oldReaderError, oldReaderError);
+    const crash = (tab: Page) =>
+      tab.waitForEvent("pageerror", (error) => error.message === oldReaderError);
+    const firstCrash = crash(page);
     await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
     await controlled(page);
-    await expect.poll(() => errors).toContain(crash);
-    expect(await page.locator("#root").textContent()).toBe("");
+    await firstCrash;
     expect(await page.getByRole("button", { name: "Update" }).count()).toBe(0);
-    const cachedScript = await page.locator('script[type="module"]').getAttribute("src");
     // The former release path installs a usable version but leaves it waiting for a lost button.
     await deploy("prompt");
     await detectRelease(page);
     await page.waitForFunction(
       async () => !!(await navigator.serviceWorker.getRegistration())?.waiting,
     );
-    await page.reload();
-    await expect.poll(() => errors.length).toBe(2);
-    expect(await page.locator("#root").textContent()).toBe("");
+    await Promise.all([crash(page), page.reload()]);
+    expect(await page.getByRole("button", { name: "Update" }).isVisible()).toBe(false);
 
     // Keep the crashed app in one tab and another reader route in a second tab.
     const other = await context.newPage();
-    await other.goto("/articles/saved", { waitUntil: "domcontentloaded" });
+    await Promise.all([
+      crash(other),
+      other.goto("/articles/saved", { waitUntil: "domcontentloaded" }),
+    ]);
     await controlled(other);
     await deploy("current");
     await page.evaluate(async () => {
@@ -318,7 +323,6 @@ describe("release recovery against the current API", () => {
     await Promise.all([page.reload(), other.reload()]);
     await expectReader(page);
     await expectReader(other, "/articles/saved");
-    expect(await page.locator('script[type="module"]').getAttribute("src")).not.toBe(cachedScript);
     await noFurtherReloads(page, other);
   }, 20_000);
 

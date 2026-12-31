@@ -5,46 +5,7 @@ import {
   folderPathLabel,
 } from "../../src/client/features/feeds/folder-hierarchy.js";
 import { folderBranchIds, folderPath, validFolderParent } from "../../src/shared/folder-tree.js";
-import type { Feed, Folder } from "../../src/shared/types.js";
-
-function folder(id: number, name: string, parentId: number | null = null): Folder {
-  return {
-    id,
-    name,
-    parentId,
-    position: id,
-    ordering: null,
-    sortDirection: "newest",
-    unreadCount: 0,
-  };
-}
-
-function feed(id: number, folderId: number | null): Feed {
-  return {
-    id,
-    title: `Feed ${id}`,
-    feedUrl: `https://example.com/${id}.xml`,
-    siteUrl: "https://example.com",
-    folderId,
-    sourceKind: "published",
-    lastError: null,
-    lastErrorKind: null,
-    deliveryError: null,
-    sortDirection: null,
-    lastMatchCount: null,
-    lastHttpStatus: 200,
-    lastAttemptAt: null,
-    lastSuccessAt: null,
-    nextPollAt: null,
-    refreshing: false,
-    paused: false,
-    pollIntervalMinutes: 20,
-    lastPostAt: null,
-    createdAt: "2026-07-27T12:00:00.000Z",
-    unreadCount: 0,
-    totalCount: 0,
-  };
-}
+import { feed, folder } from "../helpers/reader-backlog.js";
 
 describe("folder hierarchy", () => {
   const folders = [
@@ -68,7 +29,12 @@ describe("folder hierarchy", () => {
   });
 
   it("counts feeds across the complete folder branch", () => {
-    const feeds = [feed(1, 1), feed(2, 3), feed(3, 2), feed(4, null)];
+    const feeds = [
+      feed(1, { folderId: 1 }),
+      feed(2, { folderId: 3 }),
+      feed(3, { folderId: 2 }),
+      feed(4),
+    ];
     expect(folderBranchFeedCount(1, folders, feeds)).toBe(2);
     expect(folderBranchFeedCount(3, folders, feeds)).toBe(1);
   });
@@ -78,7 +44,9 @@ describe("folder hierarchy", () => {
     expect(folderBranchIds(1, nested)).toEqual(new Set([1, 3, 5]));
     expect(folderPath(5, nested).map((folder) => folder.id)).toEqual([1, 3, 5]);
     expect(folderPath(null, nested)).toEqual([]);
-    expect(folderBranchFeedCount(1, nested, [feed(1, 5), feed(2, 4)])).toBe(1);
+    expect(
+      folderBranchFeedCount(1, nested, [feed(1, { folderId: 5 }), feed(2, { folderId: 4 })]),
+    ).toBe(1);
     expect(validFolderParent(1, 5, nested)).toBe(false);
     expect(validFolderParent(1, 1, nested)).toBe(false);
     expect(validFolderParent(1, 4, nested)).toBe(true);

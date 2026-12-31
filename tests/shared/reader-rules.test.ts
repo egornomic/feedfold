@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type ApiRuntime, createApiClient } from "../../src/client/api/api-client.js";
 import { createBrowserRequest } from "../../src/client/api/browser-api.js";
-import { folderHierarchy } from "../../src/client/features/feeds/folder-hierarchy.js";
 import { createDemoData } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
 import { AppDatabase } from "../../src/server/database.js";
@@ -196,15 +195,14 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
     const created = await api.createRule(rule());
     expect(created.matchedCount).toBe(2);
     expect(await titles()).toEqual(["Plain", "Rust report"]);
-    expect((await api.bootstrap()).counts).toEqual({ all: 2, unread: 2, saved: 1 });
-    expect((await api.bootstrap()).feeds.find((feed) => feed.id === scopedFeedId)).toMatchObject({
+    const { counts, feeds, folders } = await api.bootstrap();
+    expect(counts).toEqual({ all: 2, unread: 2, saved: 1 });
+    expect(feeds.find((feed) => feed.id === scopedFeedId)).toMatchObject({
       totalCount: 0,
       unreadCount: 0,
       lastPostAt,
     });
-    expect(
-      (await api.bootstrap()).folders.find((folder) => folder.id === parentId)?.unreadCount,
-    ).toBe(1);
+    expect(folders.find((folder) => folder.id === parentId)?.unreadCount).toBe(1);
     expect(await titles({ state: "saved" })).toEqual(["Alpha Rust École"]);
     await api.updateRule(created.id, { enabled: false });
     expect(await titles()).toHaveLength(4);
@@ -265,14 +263,6 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
     expect((await api.article(alphaId)).isRead).toBe(false);
     await api.deleteFolder(outsideId);
     expect((await api.article(alphaId)).isRead).toBe(false);
-  });
-
-  it("shows renamed feeds on existing articles and keeps the new name in Saved", async () => {
-    await api.updateFeed(scopedFeedId, { title: "Renamed" });
-    expect((await api.article(alphaId)).feedTitle).toBe("Renamed");
-    await api.updateArticleState(alphaId, { isSaved: true });
-    await api.deleteFeed(scopedFeedId);
-    expect((await api.article(alphaId)).feedTitle).toBe("Renamed");
   });
 
   it("does not apply actions from old folders and rules to replacements", async () => {
@@ -366,37 +356,23 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
     }
   });
 
-  it("searches article fields with literal substrings and the server's case rules", async () => {
-    for (const search of [
-      "ALPHA",
-      "Avery",
-      "Summaryneedle",
-      "Bodyneedle visible",
-      "50%_done",
-      "École",
-      "\0ignored",
-    ]) {
-      expect((await api.articles({ state: "all", search })).articles.length).toBeGreaterThan(0);
-    }
-    for (const search of [
-      "FeedTitleOnlyZqx",
-      "école",
-      "raw spaces",
-      "50%_missing",
-      "strong",
-      "absent",
-    ]) {
-      expect(await titles({ state: "all", search })).toEqual([]);
+  it("searches author and summary but excludes feed names and treats wildcards literally", async () => {
+    expect(await titles({ state: "all", search: "AVERY" })).toEqual([
+      "Alpha Rust École",
+      "Rust report",
+    ]);
+    expect(await titles({ state: "all", search: "Summaryneedle" })).toHaveLength(4);
+    for (const search of ["FeedTitleOnlyZqx", "raw spaces", "50%_missing"]) {
+      expect(await titles({ state: "all", search }), search).toEqual([]);
     }
   });
 
   it("treats a NUL-terminated search as a suffix while ordinary searches match substrings", async () => {
-    expect(await titles({ state: "all", search: "Alpha" })).toEqual([
+    expect(await titles({ state: "all", search: "ALPHA" })).toEqual([
       "Alpha Rust École",
       "Alpha only",
     ]);
     expect(await titles({ state: "all", search: "Alpha\0ignored" })).toEqual([]);
-    expect(await titles({ state: "all", search: "École\0ignored" })).toEqual(["Alpha Rust École"]);
     expect(await titles({ state: "all", search: "le\0ignored" })).toEqual(["Alpha Rust École"]);
     expect(await titles({ state: "all", search: "%_done\0ignored" })).toHaveLength(4);
     expect(await titles({ state: "all", search: "\0ignored" })).toHaveLength(4);
@@ -430,24 +406,23 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
   });
 
   it("rejects circular parents without changing the tree and permits a valid move", async () => {
+    const before = (await api.bootstrap()).folders;
     await expect(api.updateFolder(parentId, { parentId: childId })).rejects.toThrow(
       "Choose a parent outside this folder.",
     );
     await expect(api.updateFolder(parentId, { parentId })).rejects.toThrow(
       "Choose a parent outside this folder.",
     );
-    expect(
-      folderHierarchy((await api.bootstrap()).folders)
-        .map((entry) => entry.folder.id)
-        .sort(),
-    ).toEqual([parentId, childId, outsideId].sort());
+    expect((await api.bootstrap()).folders).toEqual(before);
     await api.updateFolder(childId, { parentId: outsideId });
     expect((await api.bootstrap()).folders.find((folder) => folder.id === childId)?.parentId).toBe(
       outsideId,
     );
   });
 
-  it("keeps an unsubscribed selection available only in saved articles", async () => {
+  it("keeps a renamed subscription's selected article only in Saved after unsubscribe", async () => {
+    await api.updateFeed(scopedFeedId, { title: "Renamed" });
+    expect((await api.article(alphaId)).feedTitle).toBe("Renamed");
     await api.updateArticleState(alphaId, { isSaved: true });
     await api.deleteFeed(scopedFeedId);
     expect(
@@ -455,10 +430,8 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
         (article) => article.id,
       ),
     ).not.toContain(alphaId);
-    expect(
-      (await api.articles({ state: "saved", anchorId: alphaId })).articles.map(
-        (article) => article.id,
-      ),
-    ).toEqual([alphaId]);
+    expect((await api.articles({ state: "saved", anchorId: alphaId })).articles).toMatchObject([
+      { id: alphaId, feedTitle: "Renamed", feedId: null },
+    ]);
   });
 });

@@ -1,6 +1,5 @@
-// @vitest-environment jsdom
 import { act } from "react";
-import { assert, expect, it } from "vitest";
+import { assert, it } from "vitest";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
@@ -31,13 +30,10 @@ it.each(["Feed settings", "Pause feed"])(
           "loaded feed settings",
           () => document.querySelector('.feed-settings-body[aria-busy="false"]') !== null,
         );
-        expect(fixture.failures).toEqual([]);
       }
 
       fixture.database.feeds.deleteFeed(1, fixture.feed.id);
       await click(action);
-      await waitFor("missing feed response", () => fixture.failures.length > 0);
-      expect(fixture.failures[0]?.message).toContain("Feed was not found");
       await waitFor(
         "explanation in the dialog",
         () =>

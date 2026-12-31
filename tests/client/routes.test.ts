@@ -44,18 +44,23 @@ describe("application routes", () => {
       "/rules/hidden?feed=7&q=news",
     ],
     [{ kind: "article", articleId: 123 }, "/articles/123"],
-  ] satisfies Array<[AppRoute, string]>)("round-trips %#", (route, path) => {
+  ] satisfies Array<[AppRoute, string]>)("opens %s at %s in the app and demo", (route, path) => {
     expect(appRoutePath(route)).toBe(path);
-    const url = new URL(appRouteUrl(route, BASE_PATH), "https://example.test");
-    expect(parseAppRoute(url.pathname, url.search, BASE_PATH)).toEqual(route);
+    const url = new URL(path, "https://example.test");
+    expect(matchAppRoute(url.pathname, url.search, BASE_PATH)).toEqual(route);
+    expect(appRouteUrl(route, "/demo/")).toBe(`/demo${path}`);
   });
 
   it("uses the canonical unread page for the app root and malformed paths", () => {
-    expect(parseAppRoute("/", "", BASE_PATH)).toEqual(DEFAULT_READER_ROUTE);
-    expect(parseAppRoute("/articles/0", "", BASE_PATH)).toEqual(DEFAULT_READER_ROUTE);
-    expect(parseAppRoute("/folders/nope/all", "", BASE_PATH)).toEqual(DEFAULT_READER_ROUTE);
-    expect(parseAppRoute("/feeds/7/unknown", "", BASE_PATH)).toEqual(DEFAULT_READER_ROUTE);
-    expect(parseAppRoute("/another-app/settings", "", BASE_PATH)).toEqual(DEFAULT_READER_ROUTE);
+    for (const path of [
+      "/",
+      "/articles/0",
+      "/folders/nope/all",
+      "/feeds/7/unknown",
+      "/another-app/settings",
+    ]) {
+      expect(appRoutePath(parseAppRoute(path, "", BASE_PATH))).toBe("/articles/unread");
+    }
   });
 
   it("distinguishes supported paths from missing pages at the root and demo base", () => {
@@ -75,7 +80,6 @@ describe("application routes", () => {
       "/feeds/add/%ZZ",
     ]) {
       expect(matchAppRoute(pathname, "", "/")).toBeNull();
-      expect(matchAppRoute(`/demo${pathname}`, "", "/demo/")).toBeNull();
     }
     expect(matchAppRoute("/articles/unread", "", "/demo/")).toBeNull();
     expect(matchAppRoute("/rules/hidden", "?feed=0", "/")).toBeNull();

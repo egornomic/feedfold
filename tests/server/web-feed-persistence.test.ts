@@ -91,70 +91,63 @@ describe("web feed persistence", () => {
     }
   });
 
-  it.each([10, 2])(
-    "limits web subscriptions to %i per account, including paused and shared feeds",
-    async (limit) => {
-      const database = new AppDatabase(":memory:", 20, {
-        ...DEFAULT_SERVER_POLICY,
-        maxWebFeedsPerAccount: limit,
+  it("limits web subscriptions per account, including paused and shared feeds, while desktop stays unrestricted", async () => {
+    const limit = 2;
+    const database = new AppDatabase(":memory:", 20, {
+      ...DEFAULT_SERVER_POLICY,
+      maxWebFeedsPerAccount: limit,
+    });
+    const desktopDatabase = new AppDatabase(":memory:");
+    try {
+      const auth = new AuthService(database.auth, 20, {
+        maxAccounts: 100,
+        registrationMode: "open",
       });
-      const desktopDatabase = new AppDatabase(":memory:");
-      try {
-        const auth = new AuthService(database.auth, 20, {
-          maxAccounts: 100,
-          registrationMode: "open",
-        });
-        await auth.register("reader", "reader-password");
-        const otherReader = await auth.register("other-reader", "reader-password");
-        if (!otherReader) throw new Error("Could not register the other reader");
-        const input = (index: number) => {
-          const pageUrl = `https://example.test/updates/${index}`;
-          return {
+      await auth.register("reader", "reader-password");
+      const otherReader = await auth.register("other-reader", "reader-password");
+      if (!otherReader) throw new Error("Could not register the other reader");
+      const input = (index: number) => {
+        const pageUrl = `https://example.test/updates/${index}`;
+        return {
+          title: "Updates",
+          pageUrl,
+          folderId: null,
+          config: config(pageUrl),
+          parsed: {
             title: "Updates",
-            pageUrl,
-            folderId: null,
-            config: config(pageUrl),
-            parsed: {
-              title: "Updates",
-              siteUrl: pageUrl,
-              articles: [article("one", "One", `${pageUrl}/one`)],
-            },
-          };
+            siteUrl: pageUrl,
+            articles: [article("one", "One", `${pageUrl}/one`)],
+          },
         };
-        const feeds = Array.from({ length: limit }, (_, index) =>
-          database.feeds.createWebFeed(1, input(index)),
-        );
-        const [first, second] = feeds;
-        if (!first || !second) throw new Error("Expected seeded web feeds");
-        database.feeds.updateFeed(1, first.id, { paused: true });
-        expect(() => database.feeds.createWebFeed(1, input(10))).toThrow(
-          `This account can subscribe to up to ${limit} web feeds.`,
-        );
-        const shared = database.feeds.createWebFeed(otherReader.user.id, input(0));
-        expect(database.feeds.sourceIdForFeed(shared.id)).toBe(
-          database.feeds.sourceIdForFeed(first.id),
-        );
-        expect(
-          database.feeds.createFeed(1, { feedUrl: "https://example.test/rss" }).id,
-        ).toBeGreaterThan(0);
-        expect(
-          database.feeds.updateWebFeedSelection(1, second.id, input(11).config, input(11).parsed),
-        ).not.toBeNull();
-        database.feeds.deleteFeed(1, first.id);
-        expect(database.feeds.createWebFeed(1, input(10)).id).toBeGreaterThan(0);
-        expect(
-          database.feeds.listFeeds(1).filter((feed) => feed.sourceKind === "web"),
-        ).toHaveLength(limit);
-        for (let index = 0; index < 11; index += 1) {
-          desktopDatabase.feeds.createWebFeed(1, input(index));
-        }
-        expect(desktopDatabase.feeds.listFeeds(1)).toHaveLength(11);
-      } finally {
-        database.close();
-        desktopDatabase.close();
+      };
+      const first = database.feeds.createWebFeed(1, input(0));
+      const second = database.feeds.createWebFeed(1, input(1));
+      database.feeds.updateFeed(1, first.id, { paused: true });
+      expect(() => database.feeds.createWebFeed(1, input(2))).toThrow(
+        `This account can subscribe to up to ${limit} web feeds.`,
+      );
+      const shared = database.feeds.createWebFeed(otherReader.user.id, input(0));
+      expect(database.feeds.sourceIdForFeed(shared.id)).toBe(
+        database.feeds.sourceIdForFeed(first.id),
+      );
+      const rss = database.feeds.createFeed(1, { feedUrl: "https://example.test/rss" });
+      const changed = input(3);
+      database.feeds.updateWebFeedSelection(1, second.id, changed.config, changed.parsed);
+      expect(database.feeds.getWebFeedConfig(1, second.id)).toEqual(changed.config);
+      database.feeds.deleteFeed(1, first.id);
+      const replacement = database.feeds.createWebFeed(1, input(2));
+      expect(new Set(database.feeds.listFeeds(1).map((feed) => feed.id))).toEqual(
+        new Set([second.id, rss.id, replacement.id]),
+      );
+      for (let index = 0; index < 4; index += 1) {
+        desktopDatabase.feeds.createWebFeed(1, input(index));
       }
-    },
-  );
+      expect(desktopDatabase.feeds.listFeeds(1)).toHaveLength(4);
+    } finally {
+      database.close();
+      desktopDatabase.close();
+    }
+  });
 
   it("updates the thumbnail when a web entry's image alone changes", async () => {
     const database = await temporaryDatabase();

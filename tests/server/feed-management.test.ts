@@ -1,12 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { Feed, Folder, Rule } from "../../src/shared/types.js";
-import { createTestApp } from "../helpers/app.js";
+import { createTestApp, registerReader } from "../helpers/app.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -16,31 +13,13 @@ afterEach(async () => {
 
 describe("feed and folder management", () => {
   it("manages a subscription in place and returns persisted feed settings", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-feed-management-test-"));
-    const database = new AppDatabase(join(directory, "feedfold.db"), 37);
+    const database = new AppDatabase(":memory:", 37);
     const authService = new AuthService(database.auth, 37, { maxAccounts: 100 });
     const { app, close } = await createTestApp(database, authService);
-    cleanups.push(
-      () => rm(directory, { recursive: true, force: true }),
-      () => database.close(),
-      close,
-    );
+    cleanups.push(() => database.close(), close);
 
-    const register = async (username: string): Promise<string> => {
-      const response = await app.inject({
-        method: "POST",
-        url: "/api/auth/register",
-        payload: { username, password: "reader-password" },
-      });
-      expect(response.statusCode).toBe(201);
-      const setCookie = response.headers["set-cookie"];
-      const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
-      if (!cookie) throw new Error("Registration did not return a session cookie");
-      return cookie;
-    };
-
-    const readerCookie = await register("reader");
-    const otherCookie = await register("other-reader");
+    const readerCookie = await registerReader(app);
+    const otherCookie = await registerReader(app, "other-reader");
     const request = (options: InjectOptions) =>
       app.inject({ ...options, headers: { ...options.headers, cookie: readerCookie } });
 
@@ -98,15 +77,11 @@ describe("feed and folder management", () => {
     });
     expect(createResponse.statusCode).toBe(200);
     const createdFeed = createResponse.json<Feed>();
-    const storedPollInterval = database.connection
-      .prepare("SELECT poll_interval_minutes FROM settings WHERE user_id = 1")
-      .pluck()
-      .get();
-    expect(storedPollInterval).toBe(180);
     expect(createdFeed).toMatchObject({
       title: "Original name",
       folderId: inbox.id,
-      pollIntervalMinutes: storedPollInterval,
+      pollIntervalMinutes: 180,
+      paused: true,
     });
     expect(new Date(createdFeed.createdAt).toISOString()).toBe(createdFeed.createdAt);
 

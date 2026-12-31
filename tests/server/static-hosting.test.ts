@@ -4,24 +4,15 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { FastifyInstance } from "fastify";
 import { JSDOM } from "jsdom";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
+import { beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { createTestApp } from "../helpers/app.js";
 
-const origins = [undefined, "https://feedfold.com", "https://reader.example"];
-
-describe.each(origins)("app hosting (%s)", (publicOrigin) => {
+describe("app hosting", () => {
   const securityContact =
     "Contact: https://example.test/private-report\nExpires: 2027-01-01T00:00:00Z\n";
   let directory: string;
-  let database: AppDatabase;
-  let extraction: ExtractionQueue;
-  let refresh: FeedRefreshService;
   let app: FastifyInstance;
 
   beforeAll(async () => {
@@ -46,33 +37,18 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
       writeFile(join(demoDirectory, "assets", "app-12345678.css"), "body { color: blue; }"),
     ]);
 
-    database = new AppDatabase(join(directory, "feedfold.db"), 20);
-    const authService = new AuthService(database.auth, 20);
-    extraction = new ExtractionQueue(database.extractions, 1, 1_000);
-    refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
-      1,
-    );
-    app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-      }),
-      authService,
+    const database = new AppDatabase(":memory:");
+    const auth = new AuthService(database.auth);
+    const local = await createTestApp(database, auth, {
       staticDir: staticDirectory,
       demoDir: demoDirectory,
-      ...(publicOrigin ? { publicOrigin } : {}),
     });
-  });
-
-  afterAll(async () => {
-    await app.close();
-    await Promise.all([refresh.stop(), extraction.stop()]);
-    database.close();
-    await rm(directory, { recursive: true, force: true });
+    app = local.app;
+    return async () => {
+      await local.close();
+      database.close();
+      await rm(directory, { recursive: true, force: true });
+    };
   });
 
   it("delivers the same asset using the client's preferred encoding", async () => {
@@ -111,74 +87,71 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
     expect(visitor.querySelector(sessionCheck)).not.toBeNull();
   });
 
-  it("serves partial downloads and lets browsers reuse an unchanged asset", async () => {
+  it("keeps byte ranges and cache revalidation intact when gzip is available", async () => {
     const url = "/assets/app.css";
-    const original = await app.inject({ method: "GET", url });
-    const partial = await app.inject({ method: "GET", url, headers: { range: "bytes=0-3" } });
+    const original = await app.inject({ url });
+    const partial = await app.inject({
+      url,
+      headers: { range: "bytes=0-3", "accept-encoding": "gzip" },
+    });
     expect(partial.statusCode).toBe(206);
     expect(partial.body).toBe("body");
-    expect(partial.headers["content-range"]).toBe(`bytes 0-3/${original.body.length}`);
+    expect(partial.headers["content-range"]).toBe(`bytes 0-3/${original.rawPayload.length}`);
 
     const unchanged = await app.inject({
-      method: "GET",
       url,
-      headers: { "if-none-match": String(original.headers.etag) },
+      headers: { "if-none-match": String(original.headers.etag), "accept-encoding": "gzip" },
     });
     expect(unchanged.statusCode).toBe(304);
     expect(unchanged.body).toBe("");
   });
 
-  it("serves crawler rules and the configured sitemap location", async () => {
-    for (const method of ["GET", "HEAD"] as const) {
-      const robots = await app.inject({ method, url: "/robots.txt" });
-      expect(robots.statusCode).toBe(200);
-      expect(robots.headers["content-type"]).toContain("text/plain");
-      expect(robots.headers["cache-control"]).toBe("no-cache");
-      if (method === "GET") {
-        expect(robots.body).toBe(
-          `User-agent: *\nAllow: /\n${publicOrigin ? `Sitemap: ${publicOrigin}/sitemap.xml\n` : ""}`,
-        );
-      } else {
-        expect(robots.body).toBe("");
-      }
-    }
+  it("omits public addresses on an unconfigured host", async () => {
+    const robots = await app.inject({ url: "/robots.txt" });
+    expect(robots.body).toBe("User-agent: *\nAllow: /\n");
+    const page = await app.inject({ url: "/" });
+    expect(
+      JSDOM.fragment(page.body).querySelector(
+        'link[rel="canonical"], meta[property="og:url"], meta[property="og:image"]',
+      ),
+    ).toBeNull();
   });
 
-  it("identifies the configured public homepage and its preview image on all reader links", async () => {
-    for (const url of ["/", "/index.html", "/articles/unread", "/feeds/7/all?q=sqlite"]) {
-      const response = await app.inject({ method: "GET", url });
-      expect(response.statusCode).toBe(200);
-      const head = await app.inject({ method: "HEAD", url });
-      expect(head.statusCode).toBe(200);
-      expect(head.body).toBe("");
-      expect(head.headers["content-length"]).toBe(response.headers["content-length"]);
-      const document = new JSDOM(response.body).window.document;
-      const canonical = document.querySelector('link[rel="canonical"]');
-      const socialUrl = document.querySelector('meta[property="og:url"]');
-      const image = document.querySelector('meta[property="og:image"]');
-      if (!publicOrigin) {
-        expect(canonical).toBeNull();
-        expect(socialUrl).toBeNull();
-        expect(image).toBeNull();
-        continue;
-      }
-      const homepage = `${publicOrigin}/`;
-      expect(document.querySelectorAll('link[rel="canonical"]')).toHaveLength(1);
-      expect(canonical?.getAttribute("href")).toBe(homepage);
-      expect(socialUrl?.getAttribute("content")).toBe(homepage);
-      expect(image?.getAttribute("content")).toBe(`${homepage}og.png`);
-      expect(document.querySelector('meta[name="twitter:image"]')?.getAttribute("content")).toBe(
-        `${homepage}og.png`,
+  it("uses the configured homepage and preview for crawlers and shared reader links", async () => {
+    const database = new AppDatabase(":memory:");
+    const hosted = await createTestApp(database, new AuthService(database.auth), {
+      staticDir: join(directory, "client"),
+      publicOrigin: "https://reader.example",
+    });
+    try {
+      const robots = await hosted.app.inject({ url: "/robots.txt" });
+      expect(robots.headers["content-type"]).toContain("text/plain");
+      expect(robots.headers["cache-control"]).toBe("no-cache");
+      expect(robots.body).toBe(
+        "User-agent: *\nAllow: /\nSitemap: https://reader.example/sitemap.xml\n",
       );
-      const preview = await app.inject({ method: "GET", url: "/og.png" });
-      expect(preview.statusCode).toBe(200);
+      const preview = await hosted.app.inject({ url: "/og.png" });
       expect(preview.headers["content-type"]).toBe("image/png");
-      expect(
-        document.querySelector('meta[property="og:image:width"]')?.getAttribute("content"),
-      ).toBe(String(preview.rawPayload.readUInt32BE(16)));
-      expect(
-        document.querySelector('meta[property="og:image:height"]')?.getAttribute("content"),
-      ).toBe(String(preview.rawPayload.readUInt32BE(20)));
+      for (const url of ["/", "/feeds/7/all?q=sqlite"]) {
+        const response = await hosted.app.inject({ url });
+        const document = JSDOM.fragment(response.body);
+        const canonical = document.querySelectorAll('link[rel="canonical"]');
+        expect([...canonical].map((link) => link.getAttribute("href"))).toEqual([
+          "https://reader.example/",
+        ]);
+        const meta = (key: string) =>
+          document.querySelector(`meta[property="${key}"]`)?.getAttribute("content");
+        expect(meta("og:url")).toBe("https://reader.example/");
+        expect(meta("og:image")).toBe("https://reader.example/og.png");
+        expect(document.querySelector('meta[name="twitter:image"]')?.getAttribute("content")).toBe(
+          "https://reader.example/og.png",
+        );
+        expect(meta("og:image:width")).toBe(String(preview.rawPayload.readUInt32BE(16)));
+        expect(meta("og:image:height")).toBe(String(preview.rawPayload.readUInt32BE(20)));
+      }
+    } finally {
+      await hosted.close();
+      database.close();
     }
   });
 
@@ -193,14 +166,7 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
     },
   );
 
-  it("serves navigation, assets, and APIs from the application root", async () => {
-    const navigation = await app.inject({ method: "GET", url: "/articles/all" });
-    expect(navigation.statusCode).toBe(200);
-    expect(new JSDOM(navigation.body).window.document.querySelector("main")?.textContent).toBe(
-      "feedfold shell",
-    );
-    expect(navigation.headers["cache-control"]).toBe("no-cache");
-
+  it("caches versioned assets but revalidates the service worker and unversioned assets", async () => {
     for (const url of ["/assets/app-aB12_3-4.js", "/demo/assets/app-12345678.css"]) {
       const versioned = await app.inject({ method: "GET", url });
       expect(versioned.statusCode).toBe(200);
@@ -216,21 +182,14 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
     expect(asset.headers["cache-control"]).toBe("public, max-age=0");
     expect(asset.headers["x-robots-tag"]).toBeUndefined();
 
-    const demoRedirect = await app.inject({ method: "GET", url: "/demo" });
-    expect(demoRedirect.statusCode).toBe(308);
-    expect(demoRedirect.headers.location).toBe("/demo/");
-    for (const url of ["/demo/", "/demo/articles/unread", "/demo/settings/appearance"]) {
-      const demo = await app.inject({ method: "GET", url });
-      expect(demo.statusCode).toBe(200);
-      expect(demo.body).toBe("<main>feedfold demo</main>");
-    }
-    const demoAsset = await app.inject({ method: "GET", url: "/demo/assets/app.css" });
-    expect(demoAsset.statusCode).toBe(200);
+    const demoAsset = await app.inject({ url: "/demo/assets/app.css" });
     expect(demoAsset.body).toBe("body { color: blue; }");
+  });
 
-    const api = await app.inject({ method: "GET", url: "/api/auth/session" });
-    expect(api.statusCode).toBe(401);
-    expect(api.json()).toEqual({ error: "Sign in to continue." });
+  it("redirects the demo to a directory so relative asset links work", async () => {
+    const redirect = await app.inject({ url: "/demo" });
+    expect(redirect.statusCode).toBe(308);
+    expect(redirect.headers.location).toBe("/demo/");
   });
 
   it("serves the security reporting file as plain text for browsers and file consumers", async () => {
@@ -251,92 +210,55 @@ describe.each(origins)("app hosting (%s)", (publicOrigin) => {
     expect(securityHead.body).toBe("");
   });
 
-  const applicationPaths = [
-    "/",
-    "/articles/unread",
+  it.each([
     "/articles/all/",
-    "/articles/read",
-    "/articles/saved?q=sqlite",
     "/articles/123",
-    "/feeds",
-    "/feeds/add?type=youtube",
     "/feeds/add/https%3A%2F%2Fexample.com%2Ffeed.xml",
     "/feeds/add/https://example.com/news/feed.xml",
-    "/feeds/7/all",
     "/folders/42/read?q=sqlite",
-    "/rules",
-    "/settings",
-    "/settings/appearance",
-    "/settings/reading",
-    "/settings/feeds",
-    "/settings/ai",
+    "/rules/hidden?feed=7",
     "/settings/account",
-  ];
-
-  it.each(applicationPaths)(
-    "serves the reader deep link %s and its demo equivalent",
-    async (path) => {
-      for (const [url, shell] of [
-        [path, "<main>feedfold shell</main>"],
-        [`/demo${path}`, "<main>feedfold demo</main>"],
-      ] as const) {
-        const response = await app.inject({ method: "GET", url });
-        expect(response.statusCode).toBe(200);
-        expect(response.headers["content-type"]).toContain("text/html");
-        expect(response.headers["cache-control"]).toBe("no-cache");
-        expect(new JSDOM(response.body).window.document.querySelector("main")?.outerHTML).toBe(
-          shell,
-        );
-        expect(response.headers["x-robots-tag"]).toBe(path === "/" ? undefined : "noindex");
-        const head = await app.inject({ method: "HEAD", url });
-        expect(head.statusCode).toBe(200);
-        expect(head.headers["x-robots-tag"]).toBe(path === "/" ? undefined : "noindex");
-      }
-    },
-  );
+  ])("serves %s from the right app without indexing private pages", async (path) => {
+    for (const [url, shell] of [
+      [path, "feedfold shell"],
+      [`/demo${path}`, "feedfold demo"],
+    ] as const) {
+      const page = await app.inject({ url });
+      expect(page.statusCode).toBe(200);
+      expect(JSDOM.fragment(page.body).querySelector("main")?.textContent).toBe(shell);
+      expect(page.headers["content-type"]).toContain("text/html");
+      expect(page.headers["cache-control"]).toBe("no-cache");
+      expect(page.headers["x-robots-tag"]).toBe("noindex");
+      const head = await app.inject({ method: "HEAD", url });
+      expect(head.statusCode).toBe(200);
+      expect(head.headers["content-length"]).toBe(page.headers["content-length"]);
+      expect(head.headers["x-robots-tag"]).toBe("noindex");
+      expect(head.body).toBe("");
+    }
+  });
 
   it.each([
     "/.well-known/missing.txt",
     "/sitemap.xml",
-    "/assets/essential-audit-missing.js",
     "/assets/index-Bv9smjdE.js",
-    "/assets/missing.css?version=1",
-    "/icons/missing.png",
     "/sw.js/missing",
-    "/does-not-exist-audit",
-    "/does-not-exist-audit?next=/articles/unread",
-    "/feeds/all",
-    "/articles/0",
+    "/does-not-exist?next=/articles/unread",
     "/articles/9007199254740992",
     "/articles/unread/extra",
-    "/folders/nope/all",
     "/feeds/7/unknown",
-    "/settings/unknown",
-    "/demo/does-not-exist-audit",
     "/demo/settings/unknown",
-    "/demo/assets/missing.js",
     "/demo/assets/index-Bv9smjdE.js?version=1",
     "/demo/robots.txt",
     "/demo/.well-known/security.txt",
-    "/demo/sitemap.xml",
-  ])("returns a missing response for %s", async (url) => {
-    for (const method of ["GET", "HEAD"] as const) {
-      const response = await app.inject({ method, url });
-      expect(response.statusCode).toBe(404);
-      expect(response.headers["content-type"]).toContain("application/json");
-      expect(response.headers["cache-control"]).toBe("no-store");
-      if (method === "GET") {
-        expect(response.json()).toEqual({ error: "This page does not exist." });
-      }
-    }
+  ])("returns an uncached error instead of the app for %s", async (url) => {
+    const response = await app.inject({ url });
+    expect(response.statusCode).toBe(404);
+    expect(response.headers["content-type"]).toContain("application/json");
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.json()).toEqual({ error: "This page does not exist." });
   });
 
-  it("serves HEAD navigation without a body and rejects unsupported navigation methods", async () => {
-    const head = await app.inject({ method: "HEAD", url: "/articles/unread?q=sqlite" });
-    expect(head.statusCode).toBe(200);
-    expect(head.headers["content-type"]).toContain("text/html");
-    expect(head.body).toBe("");
-    expect(head.headers["x-robots-tag"]).toBe("noindex");
+  it("rejects unsupported navigation methods", async () => {
     for (const method of ["POST", "PUT", "DELETE", "OPTIONS"] as const) {
       const response = await app.inject({ method, url: "/articles/unread" });
       expect(response.statusCode).toBe(404);

@@ -28,12 +28,9 @@ describe("X video helpers", () => {
     const fragment = JSDOM.fragment(
       ids.reduce((content, id) => withXVideoPlaceholder(content, id, 5568), html),
     );
-    expect(fragment.querySelector("#article-5568-x-video-2098842999346077711")?.parentNode).toBe(
-      fragment,
-    );
-    expect(
-      fragment.querySelector("blockquote > #article-5568-x-video-2098819246134321283"),
-    ).not.toBeNull();
+    const [main, quoted] = ids.map((id) => fragment.getElementById(xVideoPlaceholderId(5568, id)));
+    expect(main?.parentNode).toBe(fragment);
+    expect(quoted?.closest("blockquote")).toBeTruthy();
     expect([...fragment.querySelectorAll("img")].map((image) => image.src)).toEqual([
       "https://pbs.twimg.com/media/HSCAGjSWkAcgQQN.jpg",
     ]);
@@ -44,40 +41,35 @@ describe("X video helpers", () => {
     expect(xPostId(`https://example.com/marclou/status/${VIDEO_POST_ID}`)).toBeNull();
   });
 
-  it("uses the linked video post ID when an outer post quotes native video", () => {
-    expect(xVideoPostIds(`https://x.com/marclou/status/${OUTER_POST_ID}#m`, CONTENT)).toEqual([
-      VIDEO_POST_ID,
-    ]);
+  it("plays the quoted post's video without replacing the outer post's link", () => {
+    const outer = `https://x.com/marclou/status/${OUTER_POST_ID}#m`;
+    expect(xVideoPostIds(outer, CONTENT)).toEqual([VIDEO_POST_ID]);
+    const fragment = JSDOM.fragment(withXVideoPlaceholder(CONTENT, VIDEO_POST_ID, 42));
+    expect(fragment.querySelector("img")).toBeNull();
+    expect(fragment.querySelector("a")?.href).toBe(outer);
+    expect(
+      fragment.getElementById(xVideoPlaceholderId(42, VIDEO_POST_ID))?.closest("blockquote"),
+    ).toBeTruthy();
   });
 
-  it("replaces the stale poster with a player slot inside the quoted post", () => {
-    const placeholderId = xVideoPlaceholderId(42, VIDEO_POST_ID);
-    const cleaned = withXVideoPlaceholder(CONTENT, VIDEO_POST_ID, 42);
-    const fragment = JSDOM.fragment(cleaned);
-
-    expect(cleaned).not.toContain("amplify_video_thumb");
-    expect(cleaned).toContain("Thank you for understanding");
-    expect(cleaned).toContain(`status/${OUTER_POST_ID}#m`);
-    expect(fragment.querySelector(`blockquote > #${placeholderId}`)).not.toBeNull();
+  it("uses the article link for an unlinked native video poster but not for a photo", () => {
+    const url = `https://x.com/marclou/status/${VIDEO_POST_ID}`;
+    expect(
+      xVideoPostIds(url, '<img src="https://pbs.twimg.com/ext_tw_video_thumb/poster.jpg">'),
+    ).toEqual([VIDEO_POST_ID]);
+    expect(xVideoPostIds(url, '<img src="https://pbs.twimg.com/media/photo.jpg">')).toEqual([]);
   });
 
-  it("recognizes standard X uploads as well as amplified videos", () => {
-    const html = `<a href="https://x.com/marclou/status/${VIDEO_POST_ID}#m"><br>Video<br><img src="https://pbs.twimg.com/ext_tw_video_thumb/fixture.jpg"></a>`;
-    expect(xVideoPostIds(null, html)).toEqual([VIDEO_POST_ID]);
-  });
-
-  it("recognizes videos whose current Nitter poster uses an ordinary media URL", () => {
-    expect(xVideoPostIds(null, CURRENT_POSTER_CONTENT)).toEqual([CURRENT_POSTER_ID]);
-    expect(withXVideoPlaceholder(CURRENT_POSTER_CONTENT, CURRENT_POSTER_ID, 7).trim()).toBe(
-      `<p>Now in preview: The ChatGPT desktop app for Linux.</p>\n<div id="article-7-x-video-${CURRENT_POSTER_ID}"></div>`,
-    );
-  });
-
-  it("keeps escaped fragments and captioned images intact alongside a playable video", () => {
+  it("replaces only the playable media link alongside escaped fragments and captioned photos", () => {
     const links = `<a href="https://x.com/person&amp;#39;/status/${VIDEO_POST_ID}"><br>Video<br><img src="poster.jpg"></a>
       <a href="https://x.com/person/status/${OUTER_POST_ID}#m">Video<br><img src="https://pbs.twimg.com/media/fixture.jpg"><br>from yesterday</a>`;
     const html = links + CURRENT_POSTER_CONTENT;
     expect(xVideoPostIds(null, html)).toEqual([CURRENT_POSTER_ID]);
-    expect(withXVideoPlaceholder(html, CURRENT_POSTER_ID, 7)).toContain(links);
+    const fragment = JSDOM.fragment(withXVideoPlaceholder(html, CURRENT_POSTER_ID, 7));
+    expect(fragment.getElementById(xVideoPlaceholderId(7, CURRENT_POSTER_ID))).not.toBeNull();
+    expect(
+      [...fragment.querySelectorAll("a img")].map((image) => image.getAttribute("src")),
+    ).toEqual(["poster.jpg", "https://pbs.twimg.com/media/fixture.jpg"]);
+    expect(fragment.textContent).toContain("from yesterday");
   });
 });

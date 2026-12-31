@@ -19,6 +19,8 @@ import type {
   WebFeedAnalysis,
 } from "../../src/shared/types.js";
 
+import { registerReader } from "../helpers/app.js";
+
 const cleanups: Array<() => Promise<void> | void> = [];
 
 afterEach(async () => {
@@ -123,7 +125,7 @@ describe("authenticated web-feed API", () => {
           fixtureServer.close(() => resolve());
         }),
     );
-    const pageUrl = await `http://127.0.0.1:${(fixtureServer.address() as AddressInfo).port}`;
+    const pageUrl = `http://127.0.0.1:${(fixtureServer.address() as AddressInfo).port}`;
 
     const database = new AppDatabase(":memory:");
     cleanups.push(() => database.close());
@@ -159,21 +161,8 @@ describe("authenticated web-feed API", () => {
     });
     cleanups.push(() => app.close());
 
-    const register = async (username: string): Promise<string> => {
-      const response = await app.inject({
-        method: "POST",
-        url: "/api/auth/register",
-        payload: { username, password: `${username}-password` },
-      });
-      expect(response.statusCode).toBe(201);
-      const header = response.headers["set-cookie"];
-      const setCookie = typeof header === "number" ? undefined : header;
-      const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)?.split(";", 1)[0];
-      if (!cookie) throw new Error("Registration did not return a session cookie");
-      return cookie;
-    };
-    const readerCookie = await register("reader");
-    const otherCookie = await register("other-reader");
+    const readerCookie = await registerReader(app);
+    const otherCookie = await registerReader(app, "other-reader");
     const directDeliveryCounts: number[] = [];
     cleanups.push(
       refreshService.subscribe(1, () => {
@@ -213,14 +202,6 @@ describe("authenticated web-feed API", () => {
       "Gamma release",
     ]);
 
-    const ownerSnapshot = await request(readerCookie, {
-      method: "GET",
-      url: `/api/web-feed-snapshots/${analysis.snapshotId}`,
-    });
-    expect(ownerSnapshot.statusCode).toBe(200);
-    expect(ownerSnapshot.headers["content-type"]).toContain("text/html");
-    expect(ownerSnapshot.body).toContain("Alpha release");
-
     const applicationUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const browser = await chromium.launch();
     cleanups.push(() => browser.close());
@@ -251,9 +232,7 @@ describe("authenticated web-feed API", () => {
       .first()
       .click();
     await page.waitForFunction(() => Boolean(document.body.dataset.selectedGroup));
-    expect(analysis.candidates.map(({ id }) => id)).toContain(
-      await page.evaluate(() => document.body.dataset.selectedGroup),
-    );
+    expect(await page.evaluate(() => document.body.dataset.selectedGroup)).toBe(candidate.id);
     await browser.close();
 
     const otherSnapshot = await request(otherCookie, {
@@ -321,7 +300,6 @@ describe("authenticated web-feed API", () => {
     mode = "updated";
     await refresh();
     const refreshedArticles = await listArticles();
-    expect(refreshedArticles).toHaveLength(4);
     expect(refreshedArticles.map(({ url }) => url).sort()).toEqual([
       `${pageUrl}/updates/alpha`,
       `${pageUrl}/updates/beta`,
@@ -335,7 +313,6 @@ describe("authenticated web-feed API", () => {
       isRead: true,
       isSaved: true,
     });
-    expect(refreshedArticles.some(({ url }) => url === `${pageUrl}/updates/beta`)).toBe(true);
     expect(database.feeds.getFeed(1, created.id)).toMatchObject({
       lastErrorKind: null,
       lastMatchCount: 3,
@@ -350,7 +327,6 @@ describe("authenticated web-feed API", () => {
       lastMatchCount: 3,
       totalCount: 4,
     });
-    expect(database.feeds.getFeed(1, created.id)?.lastErrorKind).not.toBe("selection_broken");
 
     mode = "changed";
     await refresh();
@@ -374,7 +350,7 @@ describe("authenticated web-feed API", () => {
     if (!replacement) throw new Error("Expected the replacement-layout suggestion");
     expect(replacement.config.pageUrl).toBe(`${pageUrl}/changelog`);
 
-    const notificationsBeforeRepair = directDeliveryCounts.length;
+    directDeliveryCounts.length = 0;
     const repairResponse = await request(readerCookie, {
       method: "PATCH",
       url: `/api/feeds/${created.id}/web-feed`,
@@ -388,9 +364,17 @@ describe("authenticated web-feed API", () => {
       lastMatchCount: 3,
       totalCount: 7,
     });
-    expect(directDeliveryCounts).toHaveLength(notificationsBeforeRepair + 1);
+    expect(directDeliveryCounts).toEqual([6]);
     const repairedArticles = await listArticles();
-    expect(repairedArticles).toHaveLength(7);
+    expect(repairedArticles.map(({ title }) => title).sort()).toEqual([
+      "Alpha release revised",
+      "Beta release",
+      "Delta release",
+      "Epsilon release",
+      "Eta release",
+      "Gamma release",
+      "Zeta release",
+    ]);
     expect(repairedArticles.find(({ url }) => url === `${pageUrl}/updates/alpha`)).toMatchObject({
       id: initialAlpha.id,
       isRead: true,

@@ -1,5 +1,74 @@
 import type { AppDatabase } from "../../src/server/database.js";
 import type { ParsedArticle } from "../../src/server/features/shared.js";
+import type { Article, Feed, Folder } from "../../src/shared/types.js";
+
+export function folder(id: number, name: string, parentId: number | null = null): Folder {
+  return {
+    id,
+    name,
+    parentId,
+    position: id,
+    ordering: null,
+    sortDirection: "newest",
+    unreadCount: 1,
+  };
+}
+
+export function feed(id: number, overrides: Partial<Feed> = {}): Feed {
+  return {
+    id,
+    title: `Feed ${id}`,
+    feedUrl: `https://example.com/${id}.xml`,
+    siteUrl: "https://example.com",
+    folderId: null,
+    sourceKind: "published",
+    lastError: null,
+    lastErrorKind: null,
+    deliveryError: null,
+    sortDirection: null,
+    lastMatchCount: null,
+    lastHttpStatus: 200,
+    lastAttemptAt: null,
+    lastSuccessAt: null,
+    nextPollAt: null,
+    refreshing: false,
+    paused: false,
+    pollIntervalMinutes: 20,
+    lastPostAt: null,
+    createdAt: "2026-07-27T12:00:00.000Z",
+    unreadCount: 1,
+    totalCount: 1,
+    ...overrides,
+  };
+}
+
+export function readerArticle(overrides: Partial<Article> = {}): Article {
+  return {
+    contentRevision: 1,
+    id: 100,
+    feedId: 11,
+    feedTitle: "Interfaces",
+    feedSourceKind: "published",
+    folderId: 2,
+    title: "A useful article",
+    url: "https://example.test/article",
+    author: null,
+    publishedAt: null,
+    discoveredAt: "2026-07-28T12:00:00.000Z",
+    summary: "",
+    imageUrl: null,
+    media: null,
+    feedContentHtml: null,
+    contentHtml: null,
+    contentSource: null,
+    extractionStatus: "feed",
+    extractionError: null,
+    aiSummary: null,
+    isRead: false,
+    isSaved: false,
+    ...overrides,
+  };
+}
 
 export function createReaderFeed(database: AppDatabase, title: string, feedUrl: string) {
   const feed = database.feeds.createFeed(1, { title, feedUrl });

@@ -78,7 +78,7 @@ describe("reader navigation", () => {
             .querySelector<HTMLButtonElement>('[aria-label="Mark loaded articles as read"]')
             ?.click(),
         );
-        await waitFor("pending bulk read", () => mutation.held > 0);
+        await mutation.waitForRequest();
         await waitFor(
           "immediate read feedback",
           () =>
@@ -98,15 +98,14 @@ describe("reader navigation", () => {
           fixture.services.refreshService.notifyDataChanged(1);
           mutation.release();
         });
-        await waitFor("rejected write", () => fixture.failures.length > 0);
-        expect(fixture.failures[0]?.message).toContain("article state write rejected");
+        await waitFor("bulk read error", () =>
+          fixture.dom.window.document.body.textContent.includes("Could not mark articles as read"),
+        );
         const persisted = await fixture.application.invoke({
           operation: "articles",
           payload: { state: "unread" },
         });
         expect(persisted.articles).toHaveLength(3);
-        if (queuedUnread)
-          await waitFor("rejected queued write", () => fixture.failures.length === 2);
         await waitFor(
           "local bulk rollback",
           () =>
@@ -189,10 +188,10 @@ describe("reader navigation", () => {
       const readState = fixture.hold("updateArticleState");
       try {
         await fixture.mount();
+        await articles.waitForRequest();
         await waitFor(
           "bookmarked content",
           () =>
-            articles.held > 0 &&
             fixture.container.querySelector(".article-swipe-layer.is-active .article-content")
               ?.textContent === "Full content 1",
         );
@@ -203,7 +202,7 @@ describe("reader navigation", () => {
             articles = fixture.hold("articles");
             readState.release();
           });
-          await waitFor("retried surrounding queue", () => articles.held > 0);
+          await articles.waitForRequest();
         }
         for (const key of ["j", "ArrowRight"]) {
           await act(async () =>
@@ -280,10 +279,8 @@ describe("reader navigation", () => {
     const articles = fixture.hold("articles");
     try {
       await fixture.mount();
-      await waitFor(
-        "concurrent reader and sidebar responses",
-        () => bootstrap.held > 0 && articles.held > 0,
-      );
+      await bootstrap.waitForRequest();
+      await articles.waitForRequest();
       await act(async () => articles.release());
       expect(fixture.container.querySelector(".article-open-button")).toBeNull();
       await act(async () => bootstrap.release());
@@ -326,8 +323,9 @@ describe("reader navigation", () => {
         );
         await waitFor("the second page", () => rows().length === 200);
         const selected = [...rows()].find((row) => row.textContent === "Open Article 151");
-        expect(selected).toBeDefined();
-        await act(async () => (selected as HTMLButtonElement).click());
+        if (!(selected instanceof fixture.dom.window.HTMLButtonElement))
+          throw new Error("Missing article 151");
+        await act(async () => selected.click());
         await waitFor(
           "the opened article",
           () =>
@@ -341,8 +339,8 @@ describe("reader navigation", () => {
           if (!unsave) throw new Error("The article is not saved");
           await act(async () => unsave.click());
         }
-        const articles = fixture.hold("articles");
-        const bootstrap = fixture.hold("bootstrap");
+        void fixture.hold("articles");
+        void fixture.hold("bootstrap");
         await clickBackWithPointer(fixture);
         await waitFor(
           "the retained reading queue",
@@ -356,8 +354,6 @@ describe("reader navigation", () => {
         expect(titles).toContain("Open Article 200");
         expect(titles).toContain("Open Article 152");
         expect(titles.includes("Open Article 151")).toBe(state === "all");
-        expect(articles.held).toBe(0);
-        expect(bootstrap.held).toBe(0);
       } finally {
         await fixture.close();
       }
@@ -385,21 +381,17 @@ describe("reader navigation", () => {
           fixture.container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
         await waitFor("the article action", () => action() !== null);
         const mutation = fixture.hold("updateArticleState", true);
-        // Exercise a real rejected database write, leaving the server's article unchanged.
-        fixture.database.connection.exec(`
-          CREATE TRIGGER reject_article_state BEFORE UPDATE ON library_articles
-          BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
-        `);
         await act(async () => action()?.click());
-        await waitFor("the pending state change", () => mutation.held > 0);
+        await mutation.waitForRequest();
         await clickBackWithPointer(fixture);
         await waitFor(
           "the optimistically filtered queue",
           () => fixture.dom.window.location.pathname === `/articles/${state}` && row() === null,
         );
-        await act(async () => mutation.release());
-        await waitFor("the rejected database write", () => fixture.failures.length > 0);
-        expect(fixture.failures[0]?.message).toContain("article state write rejected");
+        await act(async () => mutation.fail());
+        await waitFor("update error", () =>
+          fixture.dom.window.document.body.textContent.includes("Could not update the article"),
+        );
         const persisted = await fixture.application.invoke({
           operation: "article",
           payload: { id: selected.id },
@@ -427,29 +419,32 @@ describe("reader navigation", () => {
       await act(async () =>
         fixture.container.querySelector<HTMLButtonElement>(".article-open-button")?.click(),
       );
-      await waitFor("read failure", () => fixture.failures.length > 0);
+      const body = fixture.dom.window.document.body;
+      await waitFor("read failure", () =>
+        body.textContent.includes("article state write rejected"),
+      );
       await waitFor(
         "unread rollback",
         () => !!fixture.container.querySelector('[aria-label="Mark as read (U)"]'),
       );
-      // Refetch the live data while the failed article remains open.
+      // After writes recover the reader must wait for an explicit retry.
+      fixture.database.connection.exec("DROP TRIGGER reject_article_state");
+      fixture.database.feeds.updateFeed(1, fixture.feed.id, { title: "Reconnected feed" });
       await act(async () =>
         fixture.dom.window.dispatchEvent(new fixture.dom.window.Event("online")),
       );
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
-      expect(fixture.failures).toHaveLength(1);
+      await waitFor("updated feed", () =>
+        fixture.container.textContent.includes("Reconnected feed"),
+      );
       expect(fixture.database.bootstrap.getBootstrap(1).counts.unread).toBe(10);
       const key = (key: string) =>
         fixture.dom.window.dispatchEvent(
           new fixture.dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
         );
       await act(async () => key("s"));
-      await waitFor("save failure", () => fixture.failures.length === 2);
+      await waitFor("save failure", () => body.textContent.includes("article save rejected"));
       expect(fixture.dom.window.document.body.textContent).not.toContain("Article saved");
       expect(fixture.container.querySelector('[aria-label="Save article (S)"]')).not.toBeNull();
-      fixture.database.connection.exec(
-        "DROP TRIGGER reject_article_state; DROP TRIGGER reject_save",
-      );
       await act(async () => key("u"));
       await waitFor(
         "explicit read",
@@ -460,7 +455,6 @@ describe("reader navigation", () => {
         () =>
           fixture.dom.window.document.body.textContent?.includes("Article marked as read") === true,
       );
-      expect(fixture.failures).toHaveLength(2);
     } finally {
       await fixture.close();
     }
@@ -471,17 +465,22 @@ describe("reader navigation", () => {
     const detail = fixture.hold("article");
     try {
       await fixture.mount();
-      await waitFor(
-        "article previews and prefetch",
-        () => detail.held > 0 && !!fixture.container.querySelector(".article-open-button"),
-      );
+      await detail.waitForRequest();
+      await waitFor("previews", () => !!fixture.container.querySelector(".article-open-button"));
+      expect(fixture.database.bootstrap.getBootstrap(1).counts.unread).toBe(10);
       await act(async () =>
         fixture.container.querySelector<HTMLButtonElement>(".article-open-button")?.click(),
       );
+      const reader = () => fixture.container.querySelector(".article-swipe-layer.is-active");
       await waitFor(
-        "article toolbar",
-        () => !!fixture.container.querySelector('[aria-label="Save article (S)"]'),
+        "read before download",
+        () => fixture.database.bootstrap.getBootstrap(1).counts.unread === 9,
       );
+      await waitFor(
+        "loading indicator",
+        () => !!reader()?.querySelector('[aria-label="Loading article"]'),
+      );
+      expect(reader()?.textContent).not.toContain("Summary 1");
       await act(async () =>
         fixture.container
           .querySelector<HTMLButtonElement>('[aria-label="Save article (S)"]')
@@ -491,7 +490,6 @@ describe("reader navigation", () => {
         "persisted save",
         () => fixture.database.bootstrap.getBootstrap(1).counts.saved === 1,
       );
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
       await act(async () => detail.release());
       await waitFor(
         "full article content",
@@ -502,56 +500,68 @@ describe("reader navigation", () => {
       expect(
         fixture.container.querySelector('[aria-label="Remove from Saved (S)"]'),
       ).not.toBeNull();
-      expect(
-        fixture.database.articles.listArticlePage(1, { state: "saved" }).articles,
-      ).toHaveLength(1);
+      expect(reader()?.querySelector('[aria-label="Loading article"]')).toBeNull();
     } finally {
       await fixture.close();
     }
   });
 
-  it.each(["read", "saved"] as const)(
-    "keeps an explicit %s change when an older background detail response arrives",
-    async (state) => {
-      const fixture = readerFixture("/articles/all");
-      try {
-        await fixture.mount();
-        await waitFor("articles", () => !!fixture.container.querySelector(".article-open-button"));
-        await act(async () =>
-          fixture.container.querySelector<HTMLButtonElement>(".article-open-button")?.click(),
-        );
-        await waitFor(
-          "the read article and full content",
-          () =>
-            !!fixture.container.querySelector('[aria-label="Mark as unread (U)"]') &&
-            fixture.container.querySelector(".article-swipe-layer.is-active .article-content")
-              ?.textContent === "Full content 1",
-        );
-        const detail = fixture.hold("article");
-        await act(async () =>
-          fixture.dom.window.dispatchEvent(new fixture.dom.window.Event("online")),
-        );
-        await waitFor("the delayed background detail", () => detail.held > 0);
-        const label = state === "read" ? "Mark as unread (U)" : "Save article (S)";
-        await act(async () =>
-          fixture.container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)?.click(),
-        );
-        await waitFor("persisted state change", () => {
-          const counts = fixture.database.bootstrap.getBootstrap(1).counts;
-          return state === "read" ? counts.unread === 10 : counts.saved === 1;
-        });
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
-        await act(async () => detail.release());
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
-        const expectedLabel = state === "read" ? "Mark as read (U)" : "Remove from Saved (S)";
-        expect(fixture.container.querySelector(`[aria-label="${expectedLabel}"]`)).not.toBeNull();
-        const counts = fixture.database.bootstrap.getBootstrap(1).counts;
-        expect(state === "read" ? counts.unread : counts.saved).toBe(state === "read" ? 10 : 1);
-      } finally {
-        await fixture.close();
-      }
-    },
-  );
+  it("keeps an unread mark and a save when an earlier download brings corrected text", async () => {
+    const fixture = readerFixture("/articles/all", 1);
+    const { container, database, feed } = fixture;
+    const body = () =>
+      container.querySelector(".article-swipe-layer.is-active .article-content")?.textContent;
+    const action = (name: string) =>
+      container.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`);
+    try {
+      await fixture.mount();
+      await waitFor("story list", () => !!container.querySelector(".article-open-button"));
+      await act(async () =>
+        container.querySelector<HTMLButtonElement>(".article-open-button")?.click(),
+      );
+      await waitFor(
+        "the read article",
+        () => body() === "Full content 1" && !!action("Mark as unread (U)"),
+      );
+      const [row] = database.articles.listArticlePage(1, { state: "all" }).articles;
+      const story = row && database.articles.getArticle(1, row.id);
+      if (!story) throw new Error("Missing story");
+      expect(story).toMatchObject({ isRead: true, isSaved: false });
+      completeFeedRefresh(database.feeds, feed.id, {
+        httpStatus: 200,
+        etag: null,
+        parsed: {
+          title: feed.title,
+          siteUrl: null,
+          articles: [
+            { ...story, externalId: "article-0", feedContentHtml: "<p>Corrected story.</p>" },
+          ],
+        },
+      });
+      const detail = fixture.hold("article");
+      await act(async () =>
+        fixture.dom.window.dispatchEvent(new fixture.dom.window.Event("online")),
+      );
+      await detail.waitForRequest();
+      await act(async () => action("Mark as unread (U)")?.click());
+      await act(async () => action("Save article (S)")?.click());
+      await waitFor(
+        "both changes before the download finishes",
+        () => !!action("Mark as read (U)") && !!action("Remove from Saved (S)"),
+      );
+      expect(body()).not.toBe("Corrected story.");
+      await act(async () => detail.release());
+      await waitFor("the corrected text", () => body() === "Corrected story.");
+      expect(action("Mark as read (U)")).not.toBeNull();
+      expect(action("Remove from Saved (S)")).not.toBeNull();
+      expect(database.articles.getArticle(1, story.id)).toMatchObject({
+        isRead: false,
+        isSaved: true,
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
 
   it("shows a bookmarked article before its neighbors and preserves changes made while they load", async () => {
     const fixture = readerFixture();
@@ -561,10 +571,10 @@ describe("reader navigation", () => {
     fixture.dom.window.history.replaceState(null, "", `/articles/${selected.id}`);
     try {
       await fixture.mount();
+      await articles.waitForRequest();
       await waitFor(
         "readable content while neighbors are pending",
         () =>
-          articles.held > 0 &&
           fixture.container.querySelector(".article-swipe-layer.is-active .article-content")
             ?.textContent === "Full content 5",
       );
@@ -620,10 +630,10 @@ describe("reader navigation", () => {
       fixture.dom.window.history.replaceState(null, "", `/articles/${selected.id}`);
       try {
         await fixture.mount();
+        await articles.waitForRequest();
         await waitFor(
           "the bookmarked article",
           () =>
-            articles.held > 0 &&
             fixture.container.querySelector(".article-swipe-layer.is-active .article-content")
               ?.textContent === "Full content 5",
         );

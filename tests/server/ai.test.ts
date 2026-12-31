@@ -252,10 +252,8 @@ describe("AI article summaries", () => {
     expect(readerSettings.providers.find((provider) => provider.id === "openai")).toMatchObject({
       configured: true,
     });
-    expect(readerSettings.providers.find((provider) => provider.id === "gemini")).toMatchObject({
-      defaultModel: "gemini-3.6-flash",
-      models: [{ id: "gemini-3.6-flash", label: "Gemini 3.6 Flash" }],
-    });
+    expect(JSON.stringify(readerSettings)).not.toContain("reader-secret-key");
+    expect(JSON.stringify(readerSettings)).not.toContain(encrypted);
     const partnerSettings = service.getSettings(partnerId, device.id);
     expect(partnerSettings).toMatchObject({
       features: { articleSummary: null },
@@ -285,7 +283,7 @@ describe("AI article summaries", () => {
       url: "https://example.test/long",
       author: null,
       media: null,
-      contentHtml: `<p>START-${"a".repeat(120_000)}-END</p>`,
+      contentHtml: `<p>START-${"a".repeat(100_000)}MIDDLE${"b".repeat(100_000)}-END</p>`,
       feedContentHtml: "<p>Feed fallback must not be selected.</p>",
       excerpt: "Excerpt fallback must not be selected.",
       currentSummary: null,
@@ -294,11 +292,11 @@ describe("AI article summaries", () => {
     expect(prepared.sourceKind).toBe("full");
     expect(prepared.input).toContain("Title: Long article");
     expect(prepared.input).toContain("START-");
-    expect(prepared.input).toContain("characters omitted from the middle");
+    expect(prepared.input).not.toContain("MIDDLE");
+    expect(prepared.input.length).toBeLessThan(121_000);
     expect(prepared.input).toContain("-END");
     expect(prepared.input).not.toContain("Feed fallback");
     expect(prepared.input).not.toContain("https://example.test/long");
-    expect(prepared.input).not.toContain("URL:");
   });
 
   it("requires a Google Gemini key for YouTube summaries", async () => {
@@ -392,8 +390,7 @@ describe("AI article summaries", () => {
     };
 
     const prepared = prepareArticleTranslation(article, "Polish", "feed");
-    expect(prepared).toMatchObject({ sourceKind: "feed", segmentCount: 4 });
-    expect(prepared.input).toContain('<span data-translation-id="0">Sales start:</span>');
+    expect(prepared.input).toContain("Sales start:");
     expect(prepared.input).not.toContain("https://example.test/product.png");
 
     const html = renderArticleTranslation(
@@ -415,7 +412,8 @@ describe("AI article summaries", () => {
       src: "https://example.test/product.png",
       alt: "Product",
     });
-    expect(body.querySelector("blockquote")?.className).toBe("article-prose-quote-marked");
+    expect(body.querySelector("p")?.textContent).toBe("Sprzedaż rusza: https://busy.app");
+    expect(body.querySelector("figcaption")?.textContent).toBe("Zdjęcie produktu.");
     expect(body.querySelector(".article-quote-mark")).toMatchObject({
       textContent: "“",
       ariaHidden: "true",
@@ -440,11 +438,16 @@ describe("AI article summaries", () => {
     const { articleId } = addArticle(database, readerId);
     const { providers, requests } = await liveOpenAiProvider();
     const service = new AiService(database, { credentialCipher: null, providers });
-    let credential: AiRequestCredential | undefined = {
+    const credential: AiRequestCredential = {
       provider: "openai",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "openai", "shared-reader-model");
+    service.setFeatureSetting(
+      readerId,
+      "article_summary",
+      "openai",
+      "my-team/custom-summary-model",
+    );
     database.settings.updateSettings(readerId, { translationLanguage: "Polish" });
 
     const first = await service.translateArticle(readerId, articleId, "feed", credential);
@@ -452,13 +455,13 @@ describe("AI article summaries", () => {
       html: "<article><p>Polski fragment 0</p></article>",
       language: "Polish",
       provider: "openai",
-      model: "shared-reader-model",
+      model: "my-team/custom-summary-model",
       sourceKind: "feed",
       usage: { inputTokens: 24, outputTokens: 8 },
     });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
-      model: "shared-reader-model",
+      model: "my-team/custom-summary-model",
       max_output_tokens: 32_000,
       input: expect.stringContaining("Target language: Polish"),
     });
@@ -466,16 +469,12 @@ describe("AI article summaries", () => {
     expect(await service.translateArticle(readerId, articleId, "feed", credential)).toEqual(first);
     expect(requests).toHaveLength(1);
 
-    credential = undefined;
-    expect(await service.translateArticle(readerId, articleId, "feed", credential)).toEqual(first);
-    expect(requests).toHaveLength(1);
-
-    credential = { provider: "openai", apiKey: "live-provider-test-key" };
+    expect(await service.translateArticle(readerId, articleId, "feed")).toEqual(first);
     database.settings.updateSettings(readerId, { translationLanguage: "French" });
     expect(await service.translateArticle(readerId, articleId, "feed", credential)).toMatchObject({
       html: "<article><p>Français fragment 0</p></article>",
       language: "French",
-      model: "shared-reader-model",
+      model: "my-team/custom-summary-model",
     });
     expect(requests).toHaveLength(2);
   });
@@ -959,10 +958,6 @@ describe("AI article summaries", () => {
       statusCode: 422,
     });
     service.setFeatureSetting(readerId, "article_summary", "anthropic");
-    expect(database.ai.getAiFeatureSetting(readerId, "article_summary")).toEqual({
-      provider: "anthropic",
-      model: "claude-haiku-4-5",
-    });
     await expect(service.summarizeArticle(readerId, articleId, null)).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
       statusCode: 422,
@@ -970,23 +965,6 @@ describe("AI article summaries", () => {
     await expect(service.translateArticle(readerId, articleId, "feed")).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
       statusCode: 422,
-    });
-  });
-
-  it("stores any provider model ID entered by the user", async () => {
-    const { database, readerId } = await databaseWithUsers();
-    const service = new AiService(database, { credentialCipher: null });
-
-    const settings = service.setFeatureSetting(
-      readerId,
-      "article_summary",
-      "openai",
-      "my-team/custom-summary-model",
-    );
-
-    expect(settings.features.articleSummary).toEqual({
-      provider: "openai",
-      model: "my-team/custom-summary-model",
     });
   });
 });

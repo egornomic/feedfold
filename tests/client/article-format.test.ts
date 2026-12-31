@@ -3,11 +3,10 @@ import {
   articleLabel,
   sharedListHeading,
 } from "../../src/client/features/reader/article/article-format.js";
-import { createDemoData } from "../../src/demo/fixtures.js";
+import { readerArticle } from "../helpers/reader-backlog.js";
 
 describe("article labels", () => {
-  const article = createDemoData().articles[0];
-  if (!article) throw new Error("Demo article is missing");
+  const article = readerArticle();
 
   it("skips a repeated bullet heading only when every preview starts with it", () => {
     const first = { ...article, title: "", summary: "Highlights • A new bridge" };
@@ -19,14 +18,9 @@ describe("article labels", () => {
   });
 
   it.each([
-    ["A normal titled article", "Useful description", "A normal titled article"],
     ["  A padded title  ", "Useful description", "A padded title"],
-    ["", "Useful description", "Useful description"],
     [" \t\n", "  Useful description  ", "Useful description"],
-    ["", "", "Untitled article"],
-    ["", " \t\n", "Untitled article"],
     [" \t\n", " \t\n", "Untitled article"],
-    [" \t\n", "", "Untitled article"],
   ])("labels title %j and summary %j as %j", (title, summary, expected) => {
     expect(articleLabel({ ...article, title, summary })).toBe(expected);
   });

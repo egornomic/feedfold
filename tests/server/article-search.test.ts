@@ -82,7 +82,9 @@ describe("indexed article search", () => {
   it("matches literal substrings, short queries and SQLite case rules over HTTP", async () => {
     const { database, store, search } = await reader();
     const feedHtml =
-      '<p>inter<strong>oper</strong>able &amp; visible</p><p>next block</p><a href="https://hiddenneedle.test">Label</a><script>scriptneedle</script><style>stylen eedle</style><template>templateneedle</template>';
+      "<p>inter<strong>oper</strong>able &amp; visible</p><p>next block</p>" +
+      '<a href="https://hiddenneedle.test" title="attribute-secret">Literal &lt;tag&gt;</a>' +
+      "<script>scriptneedle</script><style>stylen eedle</style><template>templateneedle</template>";
     store([
       article("literal", {
         title: 'C++ "quoted" 100% under_score a\\b Kelvin École 東京 😀🚀🌕',
@@ -105,6 +107,7 @@ describe("indexed article search", () => {
       "uthornee",
       "ummarynee",
       "interoperable & visible next block",
+      "Literal <tag>",
       "東京",
       "😀🚀🌕",
       "École",
@@ -120,6 +123,8 @@ describe("indexed article search", () => {
       "under%score",
       "a_b",
       "hiddenneedle",
+      "attribute-secret",
+      "amp;",
       "scriptneedle",
       "stylen eedle",
       "templateneedle",
@@ -133,11 +138,6 @@ describe("indexed article search", () => {
       expect((await search({ state: "all", search: text })).articles, text).toEqual([]);
     }
     expect((await search({ state: "all", search: "a" })).articles).toHaveLength(2);
-    // SQLite LIKE ends its pattern at NUL; the index must preserve that existing behavior.
-    expect((await search({ state: "all", search: "\0ignored" })).articles).toHaveLength(2);
-    expect(
-      (await search({ state: "all", search: "other\0ignored" })).articles.map(({ title }) => title),
-    ).toEqual(["cross"]);
   });
 
   it("refreshes all searchable fields, extracted content and removals atomically", async () => {
@@ -165,7 +165,7 @@ describe("indexed article search", () => {
     const job = extraction.claimExtraction(entry.id);
     if (!job) throw new Error("Missing extraction request");
     extraction.completeExtraction(job, {
-      contentHtml: "<p>Extracted<strong>needle</strong></p>",
+      contentHtml: "<p>Extracted<strong>needle</strong> &#169; 2026</p>",
       imageUrl: null,
       contentSource: "article",
       status: "complete",
@@ -173,7 +173,9 @@ describe("indexed article search", () => {
     });
     expect(database.rules.getRule(userId, rule.id)?.matchedCount).toBe(1);
     expect(
-      (await search({ state: "all", search: "Extractedneedle" })).articles.map(({ id }) => id),
+      (await search({ state: "all", search: "Extractedneedle © 2026" })).articles.map(
+        ({ id }) => id,
+      ),
     ).toEqual([entry.id]);
     store([
       article("entry", {

@@ -2,51 +2,55 @@ import { describe, expect, it } from "vitest";
 import { feedSourceUrl } from "../../src/client/features/feeds/feed-source.js";
 
 describe("add feed source input", () => {
-  it("turns YouTube channel handles into discoverable channel URLs", () => {
-    expect(feedSourceUrl("youtube", " @kurzgesagt ")).toBe("https://www.youtube.com/@kurzgesagt");
-    expect(feedSourceUrl("youtube", "kurzgesagt")).toBe("https://www.youtube.com/@kurzgesagt");
-  });
-
-  it("keeps direct feed and website URLs unchanged", () => {
-    expect(feedSourceUrl("rss", " https://example.com/feed.xml ")).toBe(
-      "https://example.com/feed.xml",
-    );
-    expect(feedSourceUrl("rss", "https://example.com/articles")).toBe(
-      "https://example.com/articles",
-    );
-    expect(feedSourceUrl("rss", "http://example.com/feed.xml")).toBe("http://example.com/feed.xml");
-  });
-
   it.each([
-    ["gwern.net/blog", "https://gwern.net/blog"],
+    [" https://example.com/feed.xml ", "https://example.com/feed.xml"],
+    ["http://example.com/feed.xml", "http://example.com/feed.xml"],
     [" gwern.net ", "https://gwern.net"],
     ["example.com/feed.xml?format=rss#latest", "https://example.com/feed.xml?format=rss#latest"],
     ["example.com:8443/feed", "https://example.com:8443/feed"],
-  ])("uses HTTPS for a website address without a protocol: %s", (input, expected) => {
+    ["xcopy.uk/banteg/rss", "https://x.com/banteg"],
+  ])("normalizes the pasted address %s for discovery", (input, expected) => {
     expect(feedSourceUrl("rss", input)).toBe(expected);
   });
 
-  it("turns Telegram and X handles into discoverable source URLs", () => {
-    expect(feedSourceUrl("telegram", "Example_Channel")).toBe("https://t.me/Example_Channel");
-    expect(feedSourceUrl("telegram", "@Example_Channel")).toBe("https://t.me/Example_Channel");
-    expect(feedSourceUrl("x", "banteg")).toBe("https://x.com/banteg");
-    expect(feedSourceUrl("x", "@banteg")).toBe("https://x.com/banteg");
-    expect(feedSourceUrl("rss", "xcopy.uk/banteg/rss")).toBe("https://x.com/banteg");
-  });
-
   it.each([
-    ["youtube", " https://www.youtube.com/@kurzgesagt?si=abc ", "kurzgesagt"],
-    ["youtube", "m.youtube.com/@kurzgesagt/videos", "@kurzgesagt"],
-    ["telegram", "https://t.me/example", "@example"],
-    ["telegram", "t.me/s/example/?before=123", "example"],
-    ["x", "https://x.com/banteg?s=21", "@banteg"],
-    ["x", "x.com/banteg/", "banteg"],
-    ["x", "https://twitter.com/banteg/with_replies", "@banteg"],
-    ["x", "https://nitter.netbub.com/banteg/with_replies/rss", "@banteg"],
-    ["x", "x.com/banteg/with_replies/rss", "banteg"],
-  ] as const)("resolves %s links like handles: %s", (source, link, handle) => {
-    expect(feedSourceUrl(source, link)).toBe(feedSourceUrl(source, handle));
-  });
+    [
+      "youtube",
+      "https://www.youtube.com/@kurzgesagt",
+      [
+        " @kurzgesagt ",
+        "kurzgesagt",
+        "https://www.youtube.com/@kurzgesagt?si=abc",
+        "m.youtube.com/@kurzgesagt/videos",
+      ],
+    ],
+    [
+      "telegram",
+      "https://t.me/Example_Channel",
+      [
+        "Example_Channel",
+        "@Example_Channel",
+        "https://t.me/Example_Channel",
+        "t.me/s/Example_Channel/?before=123",
+      ],
+    ],
+    [
+      "x",
+      "https://x.com/banteg",
+      [
+        "banteg",
+        "@banteg",
+        "https://x.com/banteg?s=21",
+        "https://twitter.com/banteg/with_replies",
+        "https://nitter.netbub.com/banteg/with_replies/rss",
+      ],
+    ],
+  ] as const)(
+    "resolves %s handles and shared links to a single profile",
+    (source, profile, inputs) => {
+      for (const input of inputs) expect(feedSourceUrl(source, input), input).toBe(profile);
+    },
+  );
 
   it("keeps the channel ID in YouTube channel and feed links", () => {
     const id = "UCsXVk37bltHxD1rDPwtNM8Q";

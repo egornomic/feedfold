@@ -2,17 +2,25 @@ import { JSDOM } from "jsdom";
 import { act, createElement, type ReactElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { VirtuosoMockContext } from "react-virtuoso";
+import { vi } from "vitest";
 import { ApplicationApi } from "../../src/server/application-api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { ApplicationApiError } from "../../src/server/errors.js";
+import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+import type { fetchFeed } from "../../src/server/feed-http.js";
+import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/operations.js";
 import type { DesktopResponse, FeedfoldDesktopBridge } from "../../src/shared/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
-import { exposeBrowserGlobals } from "./react-harness.js";
+import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
 
-export function readerFixture(path = "/articles/unread", count = 10) {
+export function readerFixture(
+  path = "/articles/unread",
+  count = 10,
+  fetchSource: typeof fetchFeed = async () => new Response(null, { status: 304 }),
+) {
   const database = new AppDatabase(":memory:");
   for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
   const feed = createReaderFeed(database, "Reading queue", "https://example.test/reading.xml");
@@ -34,13 +42,22 @@ export function readerFixture(path = "/articles/unread", count = 10) {
       })),
     },
   });
-  const services = createApplicationServices({ database, credentialCipher: null });
+  const loader = new DefaultFeedSourceLoader(
+    (task) => database.feeds.runOutbound(task),
+    1_000,
+    undefined,
+    fetchSource,
+  );
+  const services = createApplicationServices({
+    database,
+    credentialCipher: null,
+    refreshService: new FeedRefreshService(database.feeds, loader, 1),
+  });
   const application = new ApplicationApi(services);
   const gates = new Map<
     ApiOperation,
     { wait: () => Promise<void>; release: () => void; beforeRequest: boolean }
   >();
-  const failures: Error[] = [];
   const bridge: FeedfoldDesktopBridge = {
     platform: "desktop",
     invoke: async <K extends ApiOperation>(
@@ -57,7 +74,6 @@ export function readerFixture(path = "/articles/unread", count = 10) {
         }
         return { ok: true, value };
       } catch (error) {
-        if (error instanceof Error) failures.push(error);
         return {
           ok: false,
           error: {
@@ -103,28 +119,25 @@ export function readerFixture(path = "/articles/unread", count = 10) {
     services,
     feed,
     application,
-    failures,
     container,
     dom,
     hold(operation: ApiOperation, beforeRequest = false) {
-      const entered = Promise.withResolvers<void>();
+      let waiting = false;
       const reply = Promise.withResolvers<void>();
       const gate = {
         beforeRequest,
-        held: 0,
-        entered: entered.promise,
+        waitForRequest: () => waitFor(`pending ${operation} request`, () => waiting),
         wait() {
-          gate.held += 1;
-          entered.resolve();
+          waiting = true;
           return reply.promise;
         },
         release() {
           gates.delete(operation);
           reply.resolve();
         },
-        fail() {
+        fail(status = 503) {
           gates.delete(operation);
-          reply.reject(new ApplicationApiError(503, "The list is temporarily unavailable"));
+          reply.reject(new ApplicationApiError(status, "Request failed"));
         },
       };
       gates.set(operation, gate);
@@ -147,11 +160,11 @@ export function readerFixture(path = "/articles/unread", count = 10) {
       await act(async () => {
         for (const gate of gates.values()) gate.release();
         root.unmount();
+        await vi.dynamicImportSettled();
       });
       await Promise.all([services.refreshService.stop(), services.extractionQueue.stop()]);
       await services.webFeedService.close();
       database.close();
-      await new Promise((resolve) => setTimeout(resolve, 0));
       dom.window.close();
       restore();
     },
