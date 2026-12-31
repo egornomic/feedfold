@@ -3,14 +3,17 @@ import type { AddressInfo } from "node:net";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
+import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { discoverFeed } from "../../src/server/feed-discovery.js";
 import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { QuotaExceededError } from "../../src/server/quota.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import { fetchXFeed, nitterBaseUrls, xContentHtml } from "../../src/server/x-feed.js";
+import { fetchXFeed, xContentHtml } from "../../src/server/x-feed.js";
 import { XMediaService } from "../../src/server/x-media.js";
-import { xFeedUrl, xVideoPostIds } from "../../src/shared/x.js";
+import { selectedPreview } from "../../src/shared/feed-preview.js";
+import { xVideoPostIds } from "../../src/shared/x.js";
+import { completeFeedRefresh } from "../helpers/feeds.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -33,6 +36,45 @@ async function serve(handler: RequestListener): Promise<string> {
       }),
   );
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+function openReader() {
+  const database = new AppDatabase(":memory:");
+  cleanups.push(() => database.close());
+  return database;
+}
+
+async function openReaders(count: number) {
+  const db = openReader();
+  const auth = new AuthService(db.auth, 20, { maxAccounts: count });
+  for (let id = 1; id <= count; id++) {
+    await auth.register(`profile-reader-${id}`, "reader-password");
+  }
+  return db;
+}
+
+async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) {
+  const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+  completeFeedRefresh(db.feeds, feedId, { httpStatus: 200, etag: null, parsed });
+}
+
+async function previewProfile(db: AppDatabase, userId: number, address = FEED_URL) {
+  const result = await discoverFeed(address, 2_000, fetch, undefined, (url, load) =>
+    db.feeds.previewXFeed(userId, url, load),
+  );
+  if (result.kind !== "published") throw new Error("Missing X preview");
+  return result.preview;
+}
+
+function readerWithRefresh() {
+  const database = openReader();
+  const refresh = new FeedRefreshService(
+    database.feeds,
+    new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 500, undefined, fetch),
+    1,
+  );
+  cleanups.push(() => refresh.stop());
+  return { database, refresh };
 }
 
 function rss(origin: string, ids = [POST_ID]): string {
@@ -231,6 +273,12 @@ describe("X RSS instances", () => {
        <a href="${canonical}">${original}</a>
        <a href="${original}">source post</a>
        <a href="${original}">@Ikebillion_</a>
+       <a href="/i/broadcasts/2WXdApvVgOEQlK">nitter.xitter.cc/i/broadcasts/2WXdApv…</a>
+       <a href="/i/article/2061907337154367865">Read the article</a>
+       <a href="https://xcopy.uk/naval/status/1002103360646823936#m">nitter.jaydenha.uk/naval/status/100…</a>
+       <a href="http://nitter.mizuki.st/search?f=tweets&amp;q=%23Minecraft">#Minecraft</a>
+       <a href="https://shitter.privacy2026.st/t.co/0FclKpOmKl">fortinet.com/resources/cybe…</a>
+       <a href="https://docs.example/nitter.net/help">Mirror guide</a>
        <a href="https://example.com">https://example.com</a>
        <a href="${original}">https://example.com/another-page</a>`,
       "https://nitter.xitter.cc",
@@ -247,6 +295,15 @@ describe("X RSS instances", () => {
         { href: canonical, text: canonical },
         { href: canonical, text: "source post" },
         { href: canonical, text: "@Ikebillion_" },
+        { href: "https://x.com/i/broadcasts/2WXdApvVgOEQlK", text: "x.com/i/broadcasts/2WXdApv…" },
+        { href: "https://x.com/i/article/2061907337154367865", text: "Read the article" },
+        {
+          href: "https://x.com/naval/status/1002103360646823936#m",
+          text: "x.com/naval/status/100…",
+        },
+        { href: "https://x.com/search?q=%23Minecraft", text: "#Minecraft" },
+        { href: "https://t.co/0FclKpOmKl", text: "fortinet.com/resources/cybe…" },
+        { href: "https://docs.example/nitter.net/help", text: "Mirror guide" },
         { href: "https://example.com/", text: "https://example.com" },
         { href: canonical, text: "https://example.com/another-page" },
       ]);
@@ -288,17 +345,53 @@ describe("X RSS instances", () => {
     }
   });
 
-  it("uses the configured order and accepts new instance hosts without frontend configuration", () => {
-    const bases = nitterBaseUrls(
-      " https://first.example/ ,https://second.example,https://first.example ",
-    );
-    expect(bases).toEqual(["https://first.example", "https://second.example"]);
-    expect(xFeedUrl("https://second.example/banteg/media?filter=videos", bases)).toBe(
+  it("accepts new instance hosts and rejects invalid origins before loading feeds", () => {
+    vi.stubEnv("NITTER_BASE_URLS", "https://first.example,https://second.example");
+    const db = openReader();
+    const subscribe = (feedUrl: string) => db.feeds.createFeed(1, { feedUrl }).feedUrl;
+    expect(subscribe("https://second.example/banteg/media?filter=videos")).toBe(
       "https://x.com/banteg/media/rss?filter=videos",
     );
-    expect(xFeedUrl("https://unrelated.example/banteg", bases)).toBeNull();
-    expect(() => nitterBaseUrls("https://first.example,not-a-url")).toThrow("NITTER_BASE_URLS");
-    expect(() => nitterBaseUrls("https://first.example/private/path")).toThrow("NITTER_BASE_URLS");
+    expect(subscribe("https://unrelated.example/banteg")).toBe("https://unrelated.example/banteg");
+    for (const invalid of [
+      "https://first.example,not-a-url",
+      "https://first.example/private/path",
+    ]) {
+      vi.stubEnv("NITTER_BASE_URLS", invalid);
+      expect(() => new DefaultFeedSourceLoader((task) => task())).toThrow("NITTER_BASE_URLS");
+    }
+  });
+
+  it("exports an RSS feed for other readers and keeps the X profile for names and website links", () => {
+    vi.stubEnv("NITTER_BASE_URLS", "https://first.example,https://second.example");
+    const db = openReader();
+    const copy = openReader();
+    const imported = db.opml.import(
+      1,
+      `<opml version="2.0"><body>
+      <outline text="https://nitter.netbub.com/OpenAI/rss"
+        xmlUrl="https://nitter.meowing.monster/OpenAI/with_replies/rss"
+        htmlUrl="https://nitter.net/OpenAI"/>
+      </body></opml>`,
+    );
+    const profile = "https://x.com/OpenAI";
+    expect(imported.imported).toBe(1);
+    expect(db.feeds.getFeed(1, imported.feedIds[0] ?? 0)).toMatchObject({
+      title: profile,
+      siteUrl: profile,
+      xPosts: { includeReplies: false, includeRetweets: false },
+    });
+    const opml = db.opml.export(1);
+    const outline = JSDOM.fragment(opml).querySelector("outline");
+    expect(outline?.getAttribute("xmlUrl")).toBe("https://first.example/OpenAI/rss");
+    for (const field of ["text", "title", "htmlUrl"]) {
+      expect(outline?.getAttribute(field)).toBe(profile);
+    }
+    expect(copy.opml.import(1, opml)).toMatchObject({ imported: 1, duplicates: 0 });
+    expect(copy.feeds.listOpmlFeeds(1)).toEqual([
+      { title: profile, siteUrl: profile, feedUrl: `${profile}/rss`, folderId: null },
+    ]);
+    expect(db.opml.import(1, opml)).toMatchObject({ imported: 0, duplicates: 1 });
   });
 
   it("discovers posts through the third instance after a rate limit and an HTML challenge", async () => {
@@ -318,7 +411,8 @@ describe("X RSS instances", () => {
       requests.push(`working:${request.url}`);
       response.writeHead(200, { "Content-Type": "application/rss+xml" }).end(rss(working));
     });
-    vi.stubEnv("NITTER_BASE_URLS", [limited, challenge, working].join(","));
+    // Whitespace, trailing slashes and duplicate hosts must not generate extra attempts.
+    vi.stubEnv("NITTER_BASE_URLS", ` ${limited}/ ,${challenge},${limited},${working} `);
 
     await expect(
       discoverFeed(`${limited}/banteg/media?filter=videos`, 500, fetch),
@@ -370,21 +464,7 @@ describe("X RSS instances", () => {
       response.writeHead(403).end("RSS feed is disabled"),
     );
     vi.stubEnv("NITTER_BASE_URLS", [notice, disabled].join(","));
-    const database = new AppDatabase(":memory:");
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        500,
-        undefined,
-        fetch,
-      ),
-      1,
-    );
-    cleanups.push(
-      () => database.close(),
-      () => refresh.stop(),
-    );
+    const { database, refresh } = readerWithRefresh();
     const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
     refresh.request([feed.id]);
     await refresh.waitForIdle();
@@ -394,9 +474,11 @@ describe("X RSS instances", () => {
       lastErrorKind: "access_blocked",
       totalCount: 0,
     });
-    expect(database.feeds.getFeed(1, feed.id)?.lastError).toContain(
-      "RSS contains a notice instead of X posts",
-    );
+    const error = database.feeds.getFeed(1, feed.id)?.lastError;
+    expect(error).toContain("RSS contains a notice instead of X posts");
+    expect(error).toContain("HTTP 403");
+    expect(error).not.toContain(new URL(notice).host);
+    expect(error).not.toContain(new URL(disabled).host);
   });
 
   it("keeps article identities and read/saved state through fallback and instance-list changes", async () => {
@@ -404,41 +486,27 @@ describe("X RSS instances", () => {
     const requests: string[] = [];
     let primary = "";
     primary = await serve((request, response) => {
-      requests.push("primary");
+      requests.push(`primary:${request.url}`);
       expect(request.headers["if-none-match"]).toBeUndefined();
       if (!primaryAvailable) response.writeHead(503).end();
       else response.end(rss(primary));
     });
     let fallback = "";
-    fallback = await serve((_request, response) => {
-      requests.push("fallback");
+    fallback = await serve((request, response) => {
+      requests.push(`fallback:${request.url}`);
       response.end(rss(fallback, [POST_ID, "2095678312773554534"]));
     });
     let replacement = "";
-    replacement = await serve((_request, response) => {
-      requests.push("replacement");
+    replacement = await serve((request, response) => {
+      requests.push(`replacement:${request.url}`);
       response.end(rss(replacement, [POST_ID, "2095678312773554534", "2095678312773554535"]));
     });
     vi.stubEnv("NITTER_BASE_URLS", [primary, fallback].join(","));
-    const database = new AppDatabase(":memory:");
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        500,
-        undefined,
-        fetch,
-      ),
-      1,
-    );
-    cleanups.push(
-      () => database.close(),
-      () => refresh.stop(),
-    );
+    const { database, refresh } = readerWithRefresh();
     const feed = database.feeds.createFeed(1, { feedUrl: `${primary}/banteg/rss` });
     refresh.request([feed.id]);
     await refresh.waitForIdle();
-    expect(requests).toEqual(["primary"]);
+    expect(requests.splice(0)).toEqual(["primary:/banteg/with_replies/rss", "primary:/banteg/rss"]);
     const article = database.articles.listArticlePage(1, { state: "all" }).articles[0];
     if (!article) throw new Error("Expected the initial X post");
     database.articles.updateArticleState(1, article.id, { isRead: true, isSaved: true });
@@ -446,7 +514,12 @@ describe("X RSS instances", () => {
     primaryAvailable = false;
     refresh.request([feed.id]);
     await refresh.waitForIdle();
-    expect(requests).toEqual(["primary", "primary", "fallback"]);
+    expect(requests.splice(0)).toEqual([
+      "primary:/banteg/with_replies/rss",
+      "fallback:/banteg/with_replies/rss",
+      "primary:/banteg/rss",
+      "fallback:/banteg/rss",
+    ]);
     expect(database.feeds.getFeed(1, feed.id)).toMatchObject({
       feedUrl: FEED_URL,
       totalCount: 2,
@@ -460,7 +533,7 @@ describe("X RSS instances", () => {
     vi.stubEnv("NITTER_BASE_URLS", replacement);
     refresh.request([feed.id]);
     await refresh.waitForIdle();
-    expect(requests.at(-1)).toBe("replacement");
+    expect(requests).toEqual(["replacement:/banteg/with_replies/rss", "replacement:/banteg/rss"]);
     expect(database.feeds.getFeed(1, feed.id)).toMatchObject({
       feedUrl: FEED_URL,
       totalCount: 3,
@@ -471,7 +544,8 @@ describe("X RSS instances", () => {
       isSaved: true,
     });
     const exported = database.opml.export(1);
-    expect(exported).toContain(`${replacement}/banteg/rss`);
+    expect(exported).toContain(`xmlUrl="${replacement}/banteg/rss"`);
+    expect(exported).toContain('htmlUrl="https://x.com/banteg"');
     expect(database.opml.import(1, exported)).toMatchObject({ imported: 0, duplicates: 1 });
   });
 
@@ -485,33 +559,27 @@ describe("X RSS instances", () => {
     };
     const first = await mirror();
     const second = await mirror();
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
+    const database = openReader();
     const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
-    const refresh = async (origin: string) => {
-      const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
-      database.feeds.completeSourceRefresh(database.feeds.sourceIdForFeed(feed.id), {
-        httpStatus: 200,
-        etag: null,
-        parsed,
-      });
-    };
-    await refresh(first);
+    await refreshTimeline(database, feed.id, first);
     const initial = database.articles.listArticlePage(1, { state: "all" }).articles;
     expect(initial).toHaveLength(10);
     database.articles.markArticlesRead(1, { articleIds: initial.map(({ id }) => id) });
     const newId = String(BigInt(POST_ID) + 1n);
     ids.unshift(newId);
-    await refresh(second);
+    await refreshTimeline(database, feed.id, second);
     expect(database.articles.listArticlePage(1, { state: "unread" }).articles).toMatchObject([
       { url: `https://x.com/banteg/status/${newId}#m` },
     ]);
   });
 });
 
-describe("X posts in Balanced Unread", () => {
-  const link = (id: number, author = "banteg") =>
-    `https://x.com/${author}/status/${BigInt(POST_ID) + BigInt(id)}#m`;
+describe("X subscriptions and Balanced Unread", () => {
+  const postId = (offset: number) => String(BigInt(POST_ID) + BigInt(offset));
+  const link = (id: number, author = "banteg") => `https://x.com/${author}/status/${postId(id)}#m`;
+  const status = (id: string, extra = "") => `<div class="timeline-item"><div class="tweet-body">
+      <div class="tweet-header"><span class="tweet-date"><a href="/banteg/status/${id}#m">Date</a></span></div>
+      <div class="tweet-content">Post ${id}</div>${extra}</div></div>`;
   const quote = (id: number, body = "") =>
     `<blockquote>${body}<footer>— <cite><a href="${link(id)}">source</a></cite></footer></blockquote>`;
   function item(id: number, seconds: number | null, prefix = "", body = "", author = "banteg") {
@@ -522,27 +590,461 @@ describe("X posts in Balanced Unread", () => {
       <description><![CDATA[<p>Post ${id}</p>${body}]]></description></item>`;
   }
 
+  const channel = (...items: string[]) =>
+    `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
+      <title>banteg / @banteg</title>${items.join("")}</channel></rss>`;
+  const bareQuote = (id: number, time: number, separator = "<hr/>") =>
+    item(id, time, "", quote(90))
+      .replace(`<title>Post ${id}</title>`, "<title></title>")
+      .replace(`<p>Post ${id}</p>`, separator);
+
+  it("keeps the first reader's preview when another reader checks the profile again", async () => {
+    let latest = item(1, 0);
+    const origin = await serve((request, response) => {
+      if (request.url?.endsWith("/rss")) response.end(channel(latest));
+      else response.writeHead(404).end();
+    });
+    vi.stubEnv("NITTER_BASE_URLS", origin);
+    const db = await openReaders(8);
+    const first = await previewProfile(db, 1);
+    expect(first.articles.map((post) => post.url)).toEqual([link(1)]);
+    latest = item(2, 60);
+    for (let reader = 2; reader <= 8; reader++) await previewProfile(db, reader);
+    const repeated = await previewProfile(db, 8);
+    expect(repeated.articles.map((post) => post.url)).toEqual([link(2)]);
+
+    db.feeds.createFeed(1, { feedUrl: first.feedUrl });
+    const { articles } = db.articles.listArticlePage(1, { state: "all" });
+    expect(articles.map((post) => post.url)).toEqual([link(1)]);
+  });
+
+  it("uses both timelines once and applies each reader's choices to the shared posts", async () => {
+    const self = item(2, 120, "R to @BanTeg: ");
+    const reply = item(4, 240, "R to @other: ");
+    const timelines: string[] = [];
+    const origin = await serve((request, response) => {
+      if (request.url?.endsWith("/rss")) timelines.push(request.url);
+      if (request.url === "/banteg/with_replies/rss") {
+        response.end(
+          channel(item(1, 0), self, reply, bareQuote(6, 360, "&#32;"), bareQuote(9, 250)),
+        );
+      } else if (request.url === new URL(link(9)).pathname) {
+        response.end(`<div class="main-thread"><div id="m">
+          ${status(postId(9), '<div class="replying-to"><a>@other</a></div>')}</div></div>`);
+      } else if (request.url === "/banteg/rss") {
+        response.end(
+          channel(
+            item(2, 120, "Pinned: "),
+            item(3, 180, "", quote(80)),
+            item(5, 300, "RT by @banteg: "),
+            item(7, 420, "", "", "other"),
+            item(8, 480, "RT @other: "),
+          ),
+        );
+      } else {
+        response.writeHead(404).end();
+      }
+    });
+    vi.stubEnv("NITTER_BASE_URLS", origin);
+    const db = await openReaders(4);
+    const preview = await previewProfile(db, 1, `${origin}/banteg/with_replies/rss`);
+    expect(preview.feedUrl).toBe(FEED_URL);
+    expect(preview.totalArticles).toBe(3);
+    expect(preview.articles.map((post) => post.url)).toEqual([link(3), link(2), link(1)]);
+    const options = [
+      { includeReplies: false, includeRetweets: false },
+      { includeReplies: true, includeRetweets: false },
+      { includeReplies: false, includeRetweets: true },
+      { includeReplies: true, includeRetweets: true },
+    ];
+    const originals = [link(3), link(2), link(1)];
+    const retweets = [link(8), link(7, "other"), link(6), link(5)];
+    const feeds = options.map((xPosts, index) => {
+      const user = index + 1;
+      const feed = db.feeds.createFeed(user, {
+        feedUrl: preview.feedUrl,
+        ...(index && { xPosts }),
+      });
+      expect(feed.xPosts).toEqual(xPosts);
+      const expected = [
+        ...(xPosts.includeRetweets ? retweets : []),
+        ...(xPosts.includeReplies ? [link(9), link(4)] : []),
+        ...originals,
+      ];
+      const selected = selectedPreview(preview, xPosts);
+      expect(selected.totalArticles).toBe(expected.length);
+      expect(selected.articles.map((post) => post.url)).toEqual(expected.slice(0, 3));
+      const articles = db.articles.listArticlePage(user, { state: "all" }).articles;
+      expect(articles.map((post) => post.url)).toEqual(expected);
+      return db.feeds.sourceIdForFeed(feed.id);
+    });
+    expect(new Set(feeds).size).toBe(1);
+    expect(await previewProfile(db, 2)).toEqual(preview);
+    expect(timelines).toEqual(["/banteg/with_replies/rss", "/banteg/rss"]);
+  });
+
+  it.each(["/banteg/rss", "/banteg/with_replies/rss"])(
+    "delivers the thread when %s is unavailable",
+    async (failed) => {
+      const origin = await serve((req, res) => {
+        if (req.url === failed) res.writeHead(403).end();
+        else if (req.url?.endsWith("/rss"))
+          res.end(channel(item(1, 0), item(2, 20, "R to @banteg: ")));
+        else res.end("<title>Prove you are human</title>");
+      });
+      vi.stubEnv("NITTER_BASE_URLS", origin);
+      const { database, refresh } = readerWithRefresh();
+      const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
+      refresh.request([feed.id]);
+      await refresh.waitForIdle();
+      expect(database.feeds.getFeed(1, feed.id)?.lastError).toBeNull();
+      const { articles } = database.articles.listArticlePage(1, { state: "all" });
+      expect(articles.map((post) => post.url)).toEqual([link(2), link(1)]);
+    },
+  );
+
+  it("delivers a recent retweet of an old post in timeline order with its original date", async () => {
+    // @naval reposted a June 2025 post between two updates in December 2026.
+    // RSS dates the post, not the retweet. The other tab still has the original.
+    const day = 86400;
+    const original = item(1, -520 * day);
+    const recent = Array.from({ length: 11 }, (_, i) => item(20 - i, (30 - i) * day));
+    const origin = await serve((req, res) => {
+      if (req.url === "/banteg/with_replies/rss") {
+        res.end(
+          channel(
+            ...recent.slice(0, 1),
+            item(1, -520 * day, "RT by @banteg: "),
+            ...recent.slice(1),
+          ),
+        );
+      } else if (req.url === "/banteg/rss") res.end(channel(...recent, original));
+      else res.writeHead(404).end();
+    });
+    const db = await openReaders(3);
+    const xPosts = { includeReplies: false, includeRetweets: true };
+    const feed = createReaderFeed(db, "banteg", FEED_URL);
+    db.feeds.updateFeed(1, feed.id, { xPosts });
+    await refreshTimeline(db, feed.id, origin);
+    db.feeds.createFeed(2, { feedUrl: FEED_URL, xPosts });
+    db.feeds.createFeed(3, { feedUrl: FEED_URL });
+    const latest = (userId: number) =>
+      db.articles.listArticlePage(userId, { state: "all" }).articles;
+    const firstThree = [link(20), link(1), link(19)];
+    for (const userId of [1, 2]) {
+      const posts = latest(userId);
+      expect(posts.slice(0, 3).map((article) => article.url)).toEqual(firstThree);
+      expect(posts[1]).toMatchObject({
+        xPostKind: "repost",
+        publishedAt: "2025-06-29T00:00:00.000Z",
+      });
+    }
+    expect(latest(2)).toHaveLength(10);
+    expect(latest(3).map((post) => post.url)).toEqual(
+      recent.slice(0, 10).map((_, i) => link(20 - i)),
+    );
+    const preview = selectedPreview(await previewProfile(db, 2), xPosts);
+    expect(preview.articles.map((article) => article.url)).toEqual(firstThree);
+    expect(preview.articles[1]?.publishedAt).toBe("2025-06-29T00:00:00.000Z");
+  });
+
+  it("applies changed choices to future arrivals without replaying old replies or losing saved posts", async () => {
+    const initial = item(1, 0);
+    let content = channel(initial);
+    const origin = await serve((req, res) => {
+      if (req.url?.endsWith("/rss")) res.end(content);
+      else res.writeHead(404).end();
+    });
+    const db = openReader();
+    const feed = createReaderFeed(db, "banteg", FEED_URL);
+    const refresh = async (...items: string[]) => {
+      content = channel(initial, ...items);
+      await refreshTimeline(db, feed.id, origin);
+      return db.articles.listArticlePage(1, { state: "all" }).articles;
+    };
+    const previous = [item(2, 120, "R to @other: "), item(3, 200, "RT by @banteg: ")];
+    expect(await refresh(...previous)).toHaveLength(1);
+    db.feeds.updateFeed(1, feed.id, { xPosts: { includeReplies: true, includeRetweets: true } });
+    const rows = await refresh(
+      ...previous,
+      item(4, 290, "R to @other: "),
+      item(5, 410, "RT by @banteg: "),
+    );
+    expect(rows.map((row) => row.url)).toEqual([link(5), link(4), link(1)]);
+    const retweet = rows[0];
+    if (!retweet) throw new Error("Expected a retweet");
+    db.articles.updateArticleState(1, retweet.id, { isRead: true, isSaved: true });
+    db.feeds.updateFeed(1, feed.id, { xPosts: { includeReplies: false, includeRetweets: false } });
+    const later = await refresh(
+      item(6, 480, "R to @other: "),
+      item(7, 500, "RT by @banteg: "),
+      item(8, 600),
+    );
+    expect(later.map((row) => row.url)).toEqual([link(8), link(5), link(4), link(1)]);
+    expect(db.articles.getArticle(1, retweet.id)).toMatchObject({ isRead: true, isSaved: true });
+  });
+
+  it("recovers both ends of a day-long thread and keeps its start past the ten-post cutoff", async () => {
+    // Publication order from a real conversation. Only the ninth post made
+    // it into this RSS sample. An unrelated post arrived a minute earlier.
+    const ids = [
+      "1904714607047893189",
+      "1904719947722305601",
+      "1904720037560168718",
+      "1904720079373115857",
+      "1904723593486856593",
+      "1904723638214934641",
+      "1904723725330620446",
+      "1904723767000981574",
+      "1904726568024326359",
+      "1904935433059893525",
+      "1904974671898132874",
+      "1905065649346425081",
+    ] as const;
+    const url = (id: string) => `https://x.com/banteg/status/${id}#m`;
+    const media = `<div class="attachments"><a class="still-image" href="/pic/media%2Fart.jpg"></a></div>`;
+    const video = `<div class="attachments"><video poster="/pic/media%2Fframe.jpg"></video></div>`;
+    const quoted = `<div class="quote"><a class="quote-link" href="/other/status/999#m"></a>
+        <span class="username">@other</span><div class="quote-text">Quoted post</div></div>`;
+    const earlier = `<div class="main-thread">
+      <div class="before-tweet">${status(ids[0], media)}${status(ids[1])}</div>
+      <div id="m">${status(ids[2])}</div></div>`;
+    const page = `<div class="main-thread">
+      <div class="before-tweet">
+        <div class="timeline-item more-replies earlier-replies"><a href="${url(ids[2])}">earlier replies</a></div>
+        ${ids
+          .slice(2, 8)
+          .map((id) => status(id))
+          .join("")}</div>
+      <div id="m">${status(ids[8])}</div>
+      <div class="after-tweet">${status(ids[9], quoted)}${status(ids[10], video)}
+        <div class="timeline-item more-replies"><a href="${url(ids[10])}">more replies</a></div>
+      </div></div>`;
+    const later = `<div class="main-thread">
+      <div id="m">${status(ids[10], video)}</div>
+      <div class="after-tweet">${status(ids[11])}
+        ${status("222", '<div class="replying-to"><a>@other</a></div>')}</div>
+      </div><div class="replies">${status("333")}</div>`;
+    const post = (id: string, time: string, title: string) =>
+      `<item><link>${url(id)}</link><title>${title}</title><pubDate>Wed, 26 Mar 2025 ${time} GMT</pubDate>
+        <description>From RSS</description></item>`;
+    const unrelated = "1904726200000000000";
+    const xml = channel(
+      post(ids[8], "02:46:16", "R to @banteg: Image"),
+      post(unrelated, "02:45:16", "Different subject"),
+      post("111", "01:00:00", "Before the thread"),
+    );
+    const origin = await serve((request, reply) => {
+      if (request.url?.endsWith("/rss")) reply.end(xml);
+      else if (request.url?.endsWith(ids[8])) reply.end(page);
+      else if (request.url?.endsWith(ids[2])) reply.end(earlier);
+      else if (request.url?.endsWith(ids[10])) reply.end(later);
+      else reply.writeHead(404).end();
+    });
+    const parsed = await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]);
+    const byId = new Map(parsed.articles.map((article) => [article.externalId, article]));
+    expect(parsed.articles).toHaveLength(14);
+    expect(byId.get(ids[0])).toMatchObject({
+      publishedAt: "2025-03-26T01:58:44.863Z",
+      imageUrl: "https://pbs.twimg.com/media/art.jpg",
+    });
+    expect(byId.get(ids[8])?.summary).toBe("From RSS");
+    expect(byId.get(ids[9])?.xQuotedId).toBe("999");
+    expect(byId.get(ids[9])?.summary).toContain(
+      "@other Quoted post — https://x.com/other/status/999#m",
+    );
+    expect(xVideoPostIds(url(ids[10]), byId.get(ids[10])?.feedContentHtml)).toEqual([ids[10]]);
+    const db = openReader();
+    db.settings.updateSettings(1, { ordering: "balanced" });
+    const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
+    completeFeedRefresh(db.feeds, feed.id, { httpStatus: 200, etag: null, parsed });
+    const rows = db.articles.listArticlePage(1, { state: "unread" }).articles;
+    expect(rows.map((row) => row.url)).toEqual([...ids.map(url), url(unrelated)]);
+    expect(rows.slice(0, 12).every((row) => row.storyId === rows[0]?.id)).toBe(true);
+    expect(rows[12]?.storyId).toBeUndefined();
+  });
+
+  it("restores a missing update and groups the thread when the conversation returns", async () => {
+    // Like a live event on @NASA, the updates span hours. Newer posts put
+    // the start beyond the initial cutoff and other participants are tagged.
+    const updates = Array.from({ length: 8 }, (_, i) =>
+      item(i + 1, i * 3600, i ? "R to @banteg: " : ""),
+    );
+    const newer = [9, 10, 11, 12].map((id) => item(id, id * 3600));
+    const page = (last: number) => `<div class="main-thread"><div class="before-tweet">
+        ${updates
+          .slice(0, last - 1)
+          .map((_, i) => status(postId(i + 1)))
+          .join("")}
+      </div><div id="m">${status(postId(last), '<div class="replying-to"><a>@guest</a></div>')}</div></div>`;
+    let available = false;
+    // The title on a bare quote gives no indication that it's a self-reply.
+    let entries = [...updates.with(3, bareQuote(4, 3 * 3600)), ...newer];
+    const origin = await serve((req, res) => {
+      if (req.url?.endsWith("/rss")) res.end(channel(...entries));
+      else if (available && req.url === new URL(link(8)).pathname) res.end(page(8));
+      else if (available && req.url === new URL(link(5)).pathname) res.end(page(5));
+      else res.writeHead(404).end();
+    });
+    const db = openReader();
+    const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
+    async function refresh() {
+      await refreshTimeline(db, feed.id, origin);
+      return db.articles.listArticlePage(1, { state: "unread" }).articles;
+    }
+    const partial = await refresh();
+    expect(partial.map((row) => row.url)).toEqual(
+      [12, 11, 10, 9, 8, 7, 6, 5, 3, 2, 1].map((id) => link(id)),
+    );
+    available = true;
+    const articles = await refresh();
+    const thread = articles.filter((article) => article.storyId !== undefined);
+    expect(thread.map((article) => article.url)).toEqual(updates.map((_, i) => link(i + 1)));
+    expect(new Set(thread.map((article) => article.storyId)).size).toBe(1);
+
+    // A mirror subsequently returns only part of the verified thread.
+    // Keep the thread for a new reader until it leaves the timeline.
+    const preview = async () => {
+      await refresh();
+      return previewProfile(db, 1);
+    };
+    entries = updates.slice(0, 5);
+    // Both the conversation page and the timeline stop at post five.
+    expect(await preview()).toMatchObject({
+      totalArticles: 8,
+      articles: [{ url: link(1), xThreadSize: 8 }],
+    });
+    available = false;
+    entries = updates.slice(0, 4);
+    expect(await preview()).toMatchObject({
+      totalArticles: 8,
+      articles: [{ url: link(1), xThreadSize: 8 }],
+    });
+    entries = newer;
+    expect((await preview()).totalArticles).toBe(4);
+  });
+
+  it("repairs an older cutoff for a reader still partway through a thread", async () => {
+    const posts = Array.from({ length: 12 }, (_, i) => item(i + 1, i * 120));
+    let available = false;
+    const origin = await serve((req, res) => {
+      if (req.url?.endsWith("/rss")) res.end(channel(...posts));
+      else if (available && req.url === new URL(link(12)).pathname) {
+        res.end(`<div class="main-thread"><div class="before-tweet">
+          ${posts
+            .slice(0, -1)
+            .map((_, i) => status(postId(i + 1)))
+            .join("")}
+          </div><div id="m">${status(postId(12))}</div></div>`);
+      } else res.writeHead(404).end();
+    });
+    const db = await openReaders(2);
+    const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
+    const refresh = () => refreshTimeline(db, feed.id, origin);
+    await refresh();
+    db.feeds.createFeed(2, { feedUrl: FEED_URL });
+    const unread = (user: number) =>
+      db.articles.listArticlePage(user, { state: "unread" }).articles;
+    expect(unread(1)).toHaveLength(10);
+    for (const article of unread(2)) {
+      db.articles.updateArticleState(2, article.id, { isRead: true });
+    }
+    available = true;
+    await refresh();
+    expect(unread(1).map((row) => row.url)).toEqual(posts.map((_, i) => link(i + 1)));
+    expect(unread(2)).toHaveLength(0);
+  });
+
+  it("brings in the skipped original with a self-reply missing from both timelines", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
+    cleanups.push(() => {
+      vi.useRealTimers();
+    });
+    const root = "2135235886707003500";
+    const reply = "2135236037689356496";
+    const url = (id: string) => `https://x.com/banteg/status/${id}#m`;
+    const posts = channel(
+      item(10, 30 * 86400 + 3600, "R to @guest: "),
+      ...Array.from({ length: 9 }, (_, i) => item(i + 1, (22 + i) * 86400)),
+      `<item><link>${url(root)}</link><title>A walkthrough</title>
+        <pubDate>Tue, 22 Dec 2026 04:48:00 GMT</pubDate></item>`,
+    );
+    let available = false;
+    const origin = await serve((req, res) => {
+      if (req.url?.endsWith("/rss")) res.end(posts);
+      else if (available && req.url?.endsWith(root))
+        res.end(`<div class="main-thread"><div id="m">${status(root)}</div>
+          <div class="after-tweet">${status(reply)}</div></div>`);
+      else res.writeHead(404).end();
+    });
+    const db = openReader();
+    // The tenth original falls outside this reader's first ten matches.
+    const feed = db.feeds.createFeed(1, {
+      feedUrl: FEED_URL,
+      xPosts: { includeReplies: true, includeRetweets: false },
+    });
+    const refresh = async () => {
+      await refreshTimeline(db, feed.id, origin);
+      return db.articles.listArticlePage(1, { state: "unread" }).articles;
+    };
+    const initial = await refresh();
+    expect(initial.map((post) => post.url)).toEqual(
+      Array.from({ length: 10 }, (_, i) => link(10 - i)),
+    );
+    available = true;
+    const updated = await refresh();
+    expect(updated.slice(10).map((post) => post.url)).toEqual([url(root), url(reply)]);
+    expect(updated[11]?.storyId).toBe(updated[10]?.id);
+    expect(await refresh()).toHaveLength(12);
+  });
+
+  it("includes the beginning of a self-reply chain when only RSS is available", async () => {
+    const posts = Array.from({ length: 12 }, (_, i) =>
+      item(i + 1, i * 90, i ? "R to @banteg: " : ""),
+    );
+    const origin = await serve((req, res) => {
+      if (req.url?.endsWith("/rss")) res.end(channel(...posts));
+      else res.writeHead(404).end();
+    });
+    const db = openReader();
+    const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
+    await refreshTimeline(db, feed.id, origin);
+    const rows = db.articles.listArticlePage(1, { state: "unread" }).articles;
+    expect(rows.map((row) => row.url)).toEqual(posts.map((_, i) => link(i + 1)));
+  });
+
   async function timeline(...items: string[]) {
     let content = "";
     const origin = await serve((_request, response) => response.end(content));
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     db.settings.updateSettings(1, { ordering: "balanced" });
     const feed = createReaderFeed(db, "banteg", FEED_URL);
+    db.feeds.updateFeed(1, feed.id, { xPosts: { includeReplies: true, includeRetweets: true } });
     const refresh = async (...posts: string[]) => {
-      content = `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
-        <title>banteg / @banteg</title>${posts.join("")}</channel></rss>`;
-      const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
-      db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-        httpStatus: 200,
-        etag: null,
-        parsed,
-      });
+      content = channel(...posts);
+      await refreshTimeline(db, feed.id, origin);
     };
     await refresh(...items);
     const unread = () => db.articles.listArticlePage(1, { state: "unread" }).articles;
     return { db, refresh, unread };
   }
+
+  it("orders individual X posts from the same RSS second in both reading directions", async () => {
+    const urls = ["2138304075527819440", "2138304078568693807"].map(
+      (id) => `https://x.com/banteg/status/${id}#m`,
+    );
+    const { db, unread } = await timeline(
+      ...urls.map(
+        (url) => `<item><link>${url}</link><pubDate>Wed, 30 Dec 2026 15:59:54 GMT</pubDate>
+        <description>Update</description></item>`,
+      ),
+    );
+    db.settings.updateSettings(1, { groupRelatedArticles: false, sortDirection: "oldest" });
+    expect(unread().map((row) => row.url)).toEqual(urls);
+    db.settings.updateSettings(1, { sortDirection: "newest" });
+    expect(unread().map((row) => row.url)).toEqual(urls.toReversed());
+  });
 
   it("places a burst at the newest post but reads it forward, breaking same-second ties by X ID", async () => {
     const { db, unread } = await timeline(
@@ -641,8 +1143,14 @@ describe("X posts in Balanced Unread", () => {
     }
   });
 
-  it("does not group undated posts based on import time", async () => {
-    const undated = await timeline(item(1, null), item(2, null, "R to @banteg: "));
-    expect(undated.unread().map((row) => row.storyId)).toEqual([undefined, undefined]);
+  it("counts undated posts separately toward the two-story feed preview", async () => {
+    const { db, unread } = await timeline(
+      item(1, null),
+      item(2, null, "R to @banteg: "),
+      item(3, null),
+    );
+    const preview = db.articles.listArticlePage(1, { state: "unread", groupBy: "feed" });
+    expect(preview.articles.map((row) => row.url)).toEqual([link(3), link(2)]);
+    expect(unread().map((row) => row.url)).toEqual([link(3), link(2), link(1)]);
   });
 });

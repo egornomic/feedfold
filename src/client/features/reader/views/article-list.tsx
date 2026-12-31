@@ -19,6 +19,7 @@ import type { Article, Feed } from "../../../../shared/types";
 import { articleQuery } from "../../../api/query";
 import { usePreloadOnIntent } from "../../../ui/loading";
 import { FeedFavicon } from "../../feeds/feed-favicon";
+import { xPostLabel } from "../../feeds/feed-format";
 import { shouldShowArticleDescription } from "../article/article-content";
 import {
     articleDate,
@@ -410,6 +411,7 @@ export function ArticleList({
             (article.feedId === null &&
                 previous?.feedTitle !== article.feedTitle);
         const date = article.publishedAt ?? article.discoveredAt;
+        const postLabel = xPostLabel(article.xPostKind);
         const dateFormat = story?.kind === "post" ? postDate : storyDate;
         const actions = renderActions(article, label);
         return (
@@ -509,6 +511,7 @@ export function ArticleList({
                                         )}
                                     </>
                                 )}
+                                {postLabel && <span>{postLabel}</span>}
                                 {disclosure && (
                                     <RelatedHeadlines
                                         story={story}

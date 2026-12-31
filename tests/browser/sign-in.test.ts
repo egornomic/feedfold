@@ -298,11 +298,23 @@ it("saves suggestions from each selected source and resumes setup after a reload
   await button("Telegram channel").click();
   await button("Add Circuitry Passion").click();
   await button("X profile").click();
+  const replies = page.getByRole("switch", { name: "Include replies to other accounts" });
+  const retweets = page.getByRole("switch", { name: "Include retweets without commentary" });
+  expect(await replies.isChecked()).toBe(false);
+  expect(await retweets.isChecked()).toBe(false);
+  await replies.press("Space");
   await button("Add Naval Ravikant").press("Enter");
   await button("4 feeds added").waitFor();
   await expect.poll(() => button("Remove Naval Ravikant").isEnabled()).toBe(true);
+  expect(await replies.isChecked()).toBe(false);
+  const initial = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
+  expect(initial.feeds.find((feed) => feed.feedUrl === "https://x.com/naval/rss")?.xPosts).toEqual({
+    includeReplies: true,
+    includeRetweets: false,
+  });
   await page.keyboard.press("Enter");
   await button("3 feeds added").waitFor();
+  await retweets.click();
   await button("Add Naval Ravikant").click();
   await button("4 feeds added").waitFor();
   await button("Website or feed").click();
@@ -342,8 +354,80 @@ it("saves suggestions from each selected source and resumes setup after a reload
     "https://x.com/naval/rss",
   ]);
   const imported = data.feeds.find((feed) => feed.title === "Blog");
+  expect(data.feeds.find((feed) => feed.feedUrl === "https://x.com/naval/rss")?.xPosts).toEqual({
+    includeReplies: false,
+    includeRetweets: true,
+  });
   expect(data.folders.find((folder) => folder.id === imported?.folderId)?.name).toBe("Reading");
 }, 30_000);
+
+it("previews an X thread once and saves the chosen posts for this subscription", async () => {
+  const { page, visitor, button } = await openVisitor({ reducedMotion: "reduce" });
+  const siteUrl = "https://x.com/updates";
+  const title = "Updates";
+  const feed = database.feeds.createFeed(1, { title, siteUrl, feedUrl: `${siteUrl}/rss` });
+  const kinds = ["post", "self-reply", "reply", "repost"] as const;
+  completeFeedRefresh(database.feeds, feed.id, {
+    httpStatus: 200,
+    etag: null,
+    parsed: {
+      title,
+      siteUrl,
+      articles: kinds.map((kind, i) => ({
+        title: "",
+        url: `${siteUrl}/status/${i + 1}`,
+        author: "@updates",
+        publishedAt: new Date(Date.UTC(2026, 11, 1, i)).toISOString(),
+        summary: `Update ${i + 1}`,
+        imageUrl: null,
+        externalId: String(i + 1),
+        xPostKind: kind,
+        xThreadId: i < 2 ? "1" : null,
+        feedContentHtml: null,
+      })),
+    },
+  });
+  await register(page, "updates-reader");
+  await button("Skip for now").click();
+  await button("Add subscription or folder").click();
+  await page.getByRole("menuitem", { name: "X profile" }).click();
+  const address = page.getByRole("textbox", { name: "X profile handle or URL" });
+  await address.fill("https://nitter.netbub.com/updates/with_replies/rss");
+  await button("Preview profile").click();
+  await expectVisible(button("Edit address"));
+  await button("Edit address").click();
+  expect(await address.inputValue()).toBe(siteUrl);
+  await address.fill("@updates");
+  await button("Preview profile").click();
+  const replies = page.getByRole("switch", { name: "Include replies to other accounts" });
+  const retweets = page.getByRole("switch", { name: "Include retweets without commentary" });
+  await page.getByText("2 matching posts").waitFor();
+  expect(await replies.isChecked()).toBe(false);
+  expect(await retweets.isChecked()).toBe(false);
+  const links = page.getByRole("link", { name: /^Update / });
+  expect(await links.allTextContents()).toEqual(["Update 1"]);
+  await retweets.press("Space");
+  await page.getByText("3 matching posts").waitFor();
+  expect(await links.allTextContents()).toEqual(["Update 4", "Update 1"]);
+  await button("Add X feed").click();
+  await button("Manage Updates").click();
+  await page.getByRole("menuitem", { name: "Feed settings" }).click();
+  expect(await retweets.isChecked()).toBe(true);
+  expect(await replies.isChecked()).toBe(false);
+  await replies.press("Space");
+  await expect.poll(() => replies.isChecked()).toBe(true);
+  expect(await replies.evaluate((node) => node === document.activeElement)).toBe(true);
+  const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
+  expect(data.feeds[0]).toMatchObject({
+    totalCount: 3,
+    xPosts: { includeReplies: true, includeRetweets: true },
+  });
+
+  await page.goto(`/feeds/add/${encodeURIComponent("https://xcopy.uk/updates/rss")}`);
+  await page.getByText("4 matching posts").waitFor();
+  await page.getByText("You already follow this source as Updates.").waitFor();
+  expect(await button("Already added").isDisabled()).toBe(true);
+}, 20_000);
 
 it.each(["Skip for now", "Escape"])(
   "lets a new reader skip all sources with %s and stay in the reader",
@@ -362,7 +446,7 @@ it.each(["Skip for now", "Escape"])(
     }
     await page.locator(".reader-toolbar").waitFor();
     await page.reload();
-    await page.locator(".reader-toolbar").waitFor();
+    await page.getByRole("heading", { name: "Add your first feed" }).waitFor();
     const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
     expect(data.feeds).toEqual([]);
   },

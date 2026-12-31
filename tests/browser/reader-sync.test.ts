@@ -1074,9 +1074,10 @@ describe("reader state across devices and tabs", () => {
     }
   });
 
-  it("does not reload its own reader after reading an article", async () => {
+  it("updates the other tab while keeping the current list in place after a read", async () => {
     const sample = seedReaderBacklog(database, "Read in this tab", 3);
     const page = await openFeed(context, sample.feed.id);
+    const other = await openFeed(context, sample.feed.id);
     const [first] = database.articles.listArticlePage(1, {
       feedId: sample.feed.id,
       state: "all",
@@ -1087,15 +1088,16 @@ describe("reader state across devices and tabs", () => {
       page.on("request", (request) => {
         if (/\/api\/(bootstrap|articles\?)/.test(request.url())) reloads.push(request.url());
       });
-      const saved = page.waitForResponse((response) =>
-        response.url().endsWith(`/api/articles/${first.id}/state`),
-      );
       await page.getByRole("button", { name: `Mark ${first.title} as read`, exact: true }).click();
-      await saved;
-      await page.waitForTimeout(500);
+      for (const tab of [page, other]) {
+        await tab
+          .getByRole("button", { name: `Mark ${first.title} as unread`, exact: true })
+          .waitFor();
+      }
+      expect(database.articles.getArticle(1, first.id)?.isRead).toBe(true);
       expect(reloads).toEqual([]);
     } finally {
-      await page.close();
+      await Promise.all([page.close(), other.close()]);
     }
   });
 

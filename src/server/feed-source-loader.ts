@@ -1,5 +1,4 @@
 import type { FeedErrorKind } from "../shared/types.js";
-import { xFeedUrl } from "../shared/x.js";
 import { ApplicationApiError } from "./errors.js";
 import {
     FeedRequestDeferred,
@@ -16,7 +15,8 @@ import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram-feed.js";
-import { fetchXFeed, nitterBaseUrls, XFeedError } from "./x-feed.js";
+import { fetchXFeed, XFeedError } from "./x-feed.js";
+import { nitterConfig, xSubscription } from "./x-links.js";
 
 export interface LoadedFeedSource {
     httpStatus: number | null;
@@ -97,7 +97,7 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
         private readonly webFeedService?: WebFeedService,
         private readonly feedFetcher: typeof fetchFeed = fetchFeed,
     ) {
-        nitterBaseUrls();
+        nitterConfig();
     }
 
     async load(
@@ -126,7 +126,7 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
                 };
             }
 
-            const xUrl = xFeedUrl(feed.feedUrl, nitterBaseUrls());
+            const xUrl = xSubscription(feed.feedUrl)?.feedUrl;
             if (xUrl) {
                 const parsed = await fetchXFeed(
                     xUrl,

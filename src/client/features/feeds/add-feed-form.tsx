@@ -4,10 +4,8 @@ import {
     Check,
     CheckCircle2,
     ChevronRight,
-    ExternalLink,
     Globe2,
     LoaderCircle,
-    MousePointer2,
     Plus,
     Rss,
     Search,
@@ -17,10 +15,16 @@ import {
     useCallback,
     useEffect,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
 } from "react";
+import type { FeedInput } from "../../../shared/api/inputs";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
+import {
+    INITIAL_ARTICLE_LIMIT,
+    selectedPreview,
+} from "../../../shared/feed-preview";
 import type {
     Feed,
     FeedPreview,
@@ -28,33 +32,25 @@ import type {
     WebFeedAnalysis,
     WebPageFeedDiscovery,
 } from "../../../shared/types";
+import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x";
 import { api, errorMessage } from "../../api/api";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { DropdownSelect } from "../../ui/dropdown";
 import type { ReaderDataMutations } from "../reader/reader-data";
 import {
     FeedEntriesPreview,
+    FeedLink,
     FeedPreviewSkeleton,
 } from "./feed-entries-preview";
 import { feedHost } from "./feed-format";
-import { feedSourceUrl } from "./feed-source";
+import { feedSourceKey, feedSourceUrl } from "./feed-source";
 import { ADD_FEED_SOURCE_OPTIONS } from "./feed-source-options";
 import { folderPathLabel } from "./folder-hierarchy";
 import { WebFeedSetup } from "./web-feed-setup";
+import { XPostChoices } from "./x-post-choices";
 import "./add-feed-form.css";
 
-const ADD_FEED_INPUTS: Record<
-    AddFeedSourceType,
-    {
-        label: string;
-        heading: string;
-        placeholder: string;
-        help: string;
-        action: string;
-        loading: string;
-        add: string;
-    }
-> = {
+const ADD_FEED_INPUTS = {
     rss: {
         label: "Website or feed address",
         heading: "Which website or feed do you want to follow?",
@@ -62,6 +58,8 @@ const ADD_FEED_INPUTS: Record<
         help: "Enter a website or feed address. No need to include https://.",
         action: "Find feed",
         loading: "Finding the published feed",
+        loadingDescription:
+            "Checking the website for a published feed and loading its latest entries.",
         add: "Add feed",
     },
     youtube: {
@@ -71,6 +69,7 @@ const ADD_FEED_INPUTS: Record<
         help: "Paste a channel URL or enter the handle with or without @.",
         action: "Preview channel",
         loading: "Loading channel",
+        loadingDescription: "Loading the channel's feed and its latest videos.",
         add: "Add YouTube feed",
     },
     telegram: {
@@ -80,6 +79,7 @@ const ADD_FEED_INPUTS: Record<
         help: "Paste a public channel URL or enter the handle with or without @.",
         action: "Preview channel",
         loading: "Loading channel",
+        loadingDescription: "Loading the public channel and its latest posts.",
         add: "Add Telegram feed",
     },
     x: {
@@ -89,15 +89,17 @@ const ADD_FEED_INPUTS: Record<
         help: "Paste a profile URL or enter the handle with or without @.",
         action: "Preview profile",
         loading: "Loading profile",
+        loadingDescription: "Checking for recent posts.",
         add: "Add X feed",
     },
 };
 
 type AddFeedStage =
     | { kind: "source" }
-    | { kind: "address"; sourceType: AddFeedSourceType }
-    | { kind: "finding"; sourceType: AddFeedSourceType }
-    | { kind: "analyzing"; sourceType: AddFeedSourceType }
+    | {
+          kind: "address" | "finding" | "analyzing";
+          sourceType: AddFeedSourceType;
+      }
     | {
           kind: "published-review";
           sourceType: AddFeedSourceType;
@@ -115,78 +117,28 @@ type AddFeedStage =
           selectedCandidateId: string | null;
       };
 
-function FeedConfirmationSettings({
-    title,
-    folderId,
-    folders,
-    disabled,
-    onTitleChange,
-    onFolderChange,
-}: {
-    title: string;
-    folderId: number | null;
-    folders: Folder[];
-    disabled: boolean;
-    onTitleChange: (title: string) => void;
-    onFolderChange: (folderId: number | null) => void;
-}) {
-    return (
-        <div className="feed-confirmation-settings">
-            <label className="field">
-                <span>Name</span>
-                <input
-                    value={title}
-                    disabled={disabled}
-                    onChange={(event) => onTitleChange(event.target.value)}
-                />
-            </label>
-            <div className="field">
-                <span>Folder</span>
-                <DropdownSelect
-                    ariaLabel="Folder"
-                    value={folderId === null ? "" : String(folderId)}
-                    disabled={disabled}
-                    options={[
-                        { value: "", label: "No folder" },
-                        ...folders.map((folder) => ({
-                            value: String(folder.id),
-                            label: folderPathLabel(folder.id, folders),
-                        })),
-                    ]}
-                    onChange={(value) =>
-                        onFolderChange(value ? Number(value) : null)
-                    }
-                />
-            </div>
-        </div>
-    );
-}
-
 function FeedConfirmationBar({
-    sourceType,
+    addLabel,
     title,
     folderId,
     folders,
-    disabled,
+    saving,
     existingFeed,
-    canSave,
     onCancel,
     onTitleChange,
     onFolderChange,
 }: {
-    sourceType: AddFeedSourceType | "web";
+    addLabel: string;
     title: string;
     folderId: number | null;
     folders: Folder[];
-    disabled: boolean;
-    existingFeed?: Feed | undefined;
-    canSave: boolean;
+    saving: boolean;
+    existingFeed: Feed | undefined;
     onCancel: () => void;
     onTitleChange: (title: string) => void;
     onFolderChange: (folderId: number | null) => void;
 }) {
-    const addLabel =
-        sourceType === "web" ? "Add web feed" : ADD_FEED_INPUTS[sourceType].add;
+    const disabled = saving || !!existingFeed;
     const statusTitle = existingFeed ? "Already in your feeds" : "Finish setup";
     const statusDescription = existingFeed
         ? `You already follow this source as ${existingFeed.title}.`
@@ -195,15 +147,13 @@ function FeedConfirmationBar({
         <section
             className="feed-confirmation-bar"
             aria-label="Confirm subscription"
-            data-blocked={!canSave || !!existingFeed || undefined}
+            data-blocked={!!existingFeed || undefined}
         >
             <div className="feed-confirmation-status" aria-live="polite">
                 {existingFeed ? (
                     <CheckCircle2 aria-hidden="true" size={18} />
-                ) : canSave ? (
-                    <Check aria-hidden="true" size={18} />
                 ) : (
-                    <MousePointer2 aria-hidden="true" size={18} />
+                    <Check aria-hidden="true" size={18} />
                 )}
                 <span>
                     <strong>{statusTitle}</strong>
@@ -211,30 +161,49 @@ function FeedConfirmationBar({
                 </span>
             </div>
 
-            <FeedConfirmationSettings
-                title={title}
-                folderId={folderId}
-                folders={folders}
-                disabled={disabled || !!existingFeed}
-                onTitleChange={onTitleChange}
-                onFolderChange={onFolderChange}
-            />
-
+            <div className="feed-confirmation-settings">
+                <label className="field">
+                    <span>Name</span>
+                    <input
+                        value={title}
+                        disabled={disabled}
+                        onChange={(event) => onTitleChange(event.target.value)}
+                    />
+                </label>
+                <div className="field">
+                    <span>Folder</span>
+                    <DropdownSelect
+                        ariaLabel="Folder"
+                        value={folderId === null ? "" : String(folderId)}
+                        disabled={disabled}
+                        options={[
+                            { value: "", label: "No folder" },
+                            ...folders.map((folder) => ({
+                                value: String(folder.id),
+                                label: folderPathLabel(folder.id, folders),
+                            })),
+                        ]}
+                        onChange={(value) =>
+                            onFolderChange(value ? Number(value) : null)
+                        }
+                    />
+                </div>
+            </div>
             <div className="feed-confirmation-actions">
                 <button
                     className="secondary-button"
                     type="button"
                     onClick={onCancel}
-                    disabled={disabled}
+                    disabled={saving}
                 >
                     Back to feeds
                 </button>
                 <button
                     className="primary-button"
                     type="submit"
-                    disabled={disabled || !canSave || !!existingFeed}
+                    disabled={disabled}
                 >
-                    {disabled ? (
+                    {saving ? (
                         <LoaderCircle
                             className="spin"
                             aria-hidden="true"
@@ -286,6 +255,7 @@ export function AddFeedForm({
         x: "",
     });
     const [title, setTitle] = useState("");
+    const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
     const [folderId, setFolderId] = useState<number | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -301,24 +271,21 @@ export function AddFeedForm({
         ? ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === sourceType)
         : null;
     const SelectedSourceIcon = sourceOption?.icon ?? Rss;
-    const selectedCandidate =
-        stage.kind === "web-review"
-            ? (stage.analysis.candidates.find(
-                  (candidate) => candidate.id === stage.selectedCandidateId,
-              ) ?? null)
-            : null;
-    const currentSourceUrl =
-        stage.kind === "published-review"
-            ? stage.preview.feedUrl
-            : stage.kind === "web-review"
-              ? stage.analysis.pageUrl
-              : stage.kind === "web-offer"
-                ? stage.webPage.pageUrl
-                : undefined;
-    const existingFeed =
-        !saving && currentSourceUrl
-            ? feeds.find((feed) => feed.feedUrl === currentSourceUrl)
-            : undefined;
+    const published = stage.kind === "published-review" ? stage.preview : null;
+    const web = stage.kind === "web-review" ? stage : null;
+    const selectedCandidate = web?.analysis.candidates.find(
+        (candidate) => candidate.id === web.selectedCandidateId,
+    );
+    const currentSourceUrl = published?.feedUrl ?? web?.analysis.pageUrl;
+    const existingFeed = useMemo(() => {
+        if (!currentSourceUrl || saving) {
+            return undefined;
+        }
+        const key = feedSourceKey(currentSourceUrl);
+        return feeds.find((feed) => feedSourceKey(feed.feedUrl) === key);
+    }, [feeds, currentSourceUrl, saving]);
+    const entries =
+        published && selectedPreview(published, existingFeed?.xPosts ?? xPosts);
     const loading = stage.kind === "finding" || stage.kind === "analyzing";
 
     useLayoutEffect(() => {
@@ -348,12 +315,22 @@ export function AddFeedForm({
             try {
                 const result = await mutateRequest(() => api.discoverFeed(url));
                 if (result.kind === "published") {
+                    const profile = xTimeline(
+                        result.preview.feedUrl,
+                    )?.profileUrl;
+                    if (profile) {
+                        setSourceInputs((current) => ({
+                            ...current,
+                            [requestedSourceType]: profile,
+                        }));
+                    }
                     setStage({
                         kind: "published-review",
                         sourceType: requestedSourceType,
                         preview: result.preview,
                     });
                     setTitle(result.preview.title);
+                    setXPosts(DEFAULT_X_POSTS);
                 } else {
                     setStage({
                         kind: "web-offer",
@@ -401,31 +378,34 @@ export function AddFeedForm({
 
     const save = async (event: FormEvent) => {
         event.preventDefault();
-        const input =
-            stage.kind === "published-review"
-                ? {
-                      title: title.trim() || stage.preview.title,
-                      feedUrl: stage.preview.feedUrl,
-                      siteUrl: stage.preview.siteUrl,
-                      folderId,
-                      sourceKind: "published" as const,
-                  }
-                : stage.kind === "web-review" && selectedCandidate
-                  ? {
-                        title:
-                            title.trim() ||
-                            stage.analysis.title ||
-                            selectedCandidate.config.pageUrl,
-                        feedUrl: selectedCandidate.config.pageUrl,
-                        siteUrl: selectedCandidate.config.pageUrl,
-                        folderId,
-                        sourceKind: "web" as const,
-                        webConfig: selectedCandidate.config,
-                    }
-                  : null;
-        if (!input || existingFeed) {
+        if (existingFeed) {
             return;
         }
+
+        let input: FeedInput;
+        if (published) {
+            input = {
+                sourceKind: "published",
+                title: title.trim() || published.title,
+                feedUrl: published.feedUrl,
+                siteUrl: published.siteUrl,
+                folderId,
+                ...(published.xExtras && { xPosts }),
+            };
+        } else if (web && selectedCandidate) {
+            const { config } = selectedCandidate;
+            input = {
+                sourceKind: "web",
+                title: title.trim() || web.analysis.title || config.pageUrl,
+                feedUrl: config.pageUrl,
+                siteUrl: config.pageUrl,
+                folderId,
+                webConfig: config,
+            };
+        } else {
+            return;
+        }
+
         setSaving(true);
         setError(null);
         try {
@@ -436,6 +416,32 @@ export function AddFeedForm({
         }
     };
 
+    const errorAlert = error && (
+        <div
+            id="feed-discovery-error"
+            className="feed-discovery-error"
+            role="alert"
+        >
+            <AlertTriangle aria-hidden="true" size={17} />
+            <span>{error}</span>
+        </div>
+    );
+    const confirmation = (
+        <FeedConfirmationBar
+            addLabel={
+                published && inputConfig ? inputConfig.add : "Add web feed"
+            }
+            title={title}
+            folderId={folderId}
+            folders={folders}
+            saving={saving}
+            existingFeed={existingFeed}
+            onCancel={onCancel}
+            onTitleChange={setTitle}
+            onFolderChange={setFolderId}
+        />
+    );
+
     return (
         <section
             ref={flowRef}
@@ -443,7 +449,7 @@ export function AddFeedForm({
             aria-busy={loading || saving}
         >
             {stage.kind === "source" ? (
-                <div className="add-feed-stage add-feed-source-stage">
+                <div className="add-feed-stage">
                     <header className="add-feed-stage-heading">
                         <span className="add-feed-step">
                             Step 1 of 3 · Choose a source
@@ -459,15 +465,9 @@ export function AddFeedForm({
                             return (
                                 <button
                                     className="add-feed-source-row"
-                                    data-source-type={option.value}
                                     key={option.value}
                                     type="button"
-                                    onClick={() => {
-                                        const nextSourceType = option.value;
-                                        if (nextSourceType !== sourceType) {
-                                            editAddress(nextSourceType);
-                                        }
-                                    }}
+                                    onClick={() => editAddress(option.value)}
                                 >
                                     <span
                                         className="add-feed-source-mark"
@@ -517,20 +517,13 @@ export function AddFeedForm({
                         {stage.kind === "analyzing"
                             ? "Feedfold is loading the page and looking for " +
                               "groups of links that repeat."
-                            : sourceType === "youtube"
-                              ? "Loading the channel's feed and its latest videos."
-                              : sourceType === "telegram"
-                                ? "Loading the public channel and its latest posts."
-                                : sourceType === "x"
-                                  ? "Checking for recent posts."
-                                  : "Checking the website for a published " +
-                                    "feed and loading its latest entries."}
+                            : inputConfig?.loadingDescription}
                     </p>
                     <FeedPreviewSkeleton web={stage.kind === "analyzing"} />
                 </div>
-            ) : stage.kind === "published-review" ? (
+            ) : published && entries ? (
                 <form
-                    className="add-feed-stage feed-confirmation-form"
+                    className="add-feed-stage"
                     onSubmit={(event) => void save(event)}
                 >
                     <header className="add-feed-stage-heading add-feed-review-heading">
@@ -542,8 +535,9 @@ export function AddFeedForm({
                                 This feed is ready
                             </h2>
                             <p>
-                                Check the recent entries, then choose its name
-                                and folder.
+                                {published.xExtras
+                                    ? `Start with up to ${INITIAL_ARTICLE_LIMIT} matching posts, plus earlier posts in those threads.`
+                                    : "Check the recent entries, then choose its name and folder."}
                             </p>
                         </div>
                         <button
@@ -556,82 +550,59 @@ export function AddFeedForm({
                         </button>
                     </header>
 
-                    {error ? (
-                        <div className="feed-discovery-error" role="alert">
-                            <AlertTriangle aria-hidden="true" size={17} />
-                            <span>{error}</span>
-                        </div>
-                    ) : null}
+                    {errorAlert}
 
-                    <section
-                        className="feed-preview"
-                        aria-labelledby="feed-preview-heading"
-                    >
+                    <section aria-labelledby="feed-preview-heading">
                         <div className="feed-preview-header">
                             <div
-                                className="feed-preview-mark"
+                                className="add-feed-source-mark"
                                 aria-hidden="true"
                             >
                                 <SelectedSourceIcon size={20} />
                             </div>
                             <div className="feed-preview-title-copy">
                                 <h3 id="feed-preview-heading">
-                                    {stage.preview.title}
+                                    {published.title}
                                 </h3>
                                 <div className="feed-preview-links">
-                                    {stage.preview.siteUrl ? (
-                                        <a
-                                            href={stage.preview.siteUrl}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                        >
-                                            {feedHost(stage.preview.siteUrl)}
-                                            <ExternalLink
-                                                aria-hidden="true"
-                                                size={12}
-                                            />
-                                        </a>
+                                    {published.siteUrl ? (
+                                        <FeedLink href={published.siteUrl}>
+                                            {feedHost(published.siteUrl)}
+                                        </FeedLink>
                                     ) : (
                                         <span>
-                                            {feedHost(stage.preview.feedUrl)}
+                                            {feedHost(published.feedUrl)}
                                         </span>
                                     )}
-                                    <span aria-hidden="true">·</span>
-                                    <a
-                                        href={stage.preview.feedUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        Open feed source
-                                        <ExternalLink
-                                            aria-hidden="true"
-                                            size={12}
-                                        />
-                                    </a>
+                                    {!published.xExtras && (
+                                        <>
+                                            <span aria-hidden="true">·</span>
+                                            <FeedLink href={published.feedUrl}>
+                                                Open feed source
+                                            </FeedLink>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         </div>
 
+                        {published.xExtras && !existingFeed && (
+                            <XPostChoices
+                                value={xPosts}
+                                disabled={saving}
+                                onChange={setXPosts}
+                            />
+                        )}
                         <FeedEntriesPreview
-                            articles={stage.preview.articles}
-                            totalEntries={stage.preview.totalArticles}
+                            articles={entries.articles}
+                            totalEntries={entries.totalArticles}
+                            xPosts={!!published.xExtras}
                         />
 
-                        <FeedConfirmationBar
-                            sourceType={stage.sourceType}
-                            title={title}
-                            folderId={folderId}
-                            folders={folders}
-                            disabled={saving}
-                            existingFeed={existingFeed}
-                            canSave
-                            onCancel={onCancel}
-                            onTitleChange={setTitle}
-                            onFolderChange={setFolderId}
-                        />
+                        {confirmation}
                     </section>
                 </form>
-            ) : stage.kind === "web-review" ? (
+            ) : web ? (
                 <form
                     className="add-feed-stage web-feed-confirmation-form"
                     onSubmit={(event) => void save(event)}
@@ -639,15 +610,10 @@ export function AddFeedForm({
                     <span className="add-feed-step">
                         Step 3 of 3 · Choose and review
                     </span>
-                    {error ? (
-                        <div className="feed-discovery-error" role="alert">
-                            <AlertTriangle aria-hidden="true" size={17} />
-                            <span>{error}</span>
-                        </div>
-                    ) : null}
+                    {errorAlert}
                     <WebFeedSetup
-                        analysis={stage.analysis}
-                        selectedCandidateId={stage.selectedCandidateId}
+                        analysis={web.analysis}
+                        selectedCandidateId={web.selectedCandidateId}
                         disabled={saving}
                         busyLabel="Adding web feed…"
                         onSelect={(candidateId: string | null) =>
@@ -673,18 +639,7 @@ export function AddFeedForm({
                                             first discovers each one.
                                         </p>
                                     ) : null}
-                                    <FeedConfirmationBar
-                                        sourceType="web"
-                                        title={title}
-                                        folderId={folderId}
-                                        folders={folders}
-                                        disabled={saving}
-                                        existingFeed={existingFeed}
-                                        canSave
-                                        onCancel={onCancel}
-                                        onTitleChange={setTitle}
-                                        onFolderChange={setFolderId}
-                                    />
+                                    {confirmation}
                                 </>
                             ) : undefined
                         }
@@ -740,7 +695,7 @@ export function AddFeedForm({
                     </div>
                 </div>
             ) : stage.kind === "address" && inputConfig && sourceOption ? (
-                <div className="add-feed-stage add-feed-address-stage">
+                <div className="add-feed-stage">
                     <header className="add-feed-stage-heading">
                         <span className="add-feed-step">
                             Step 2 of 3 · Enter the source
@@ -787,7 +742,7 @@ export function AddFeedForm({
                             }
                         }}
                     >
-                        <label className="field feed-url-field">
+                        <label className="field">
                             <span>{inputConfig.label}</span>
                             <span className="feed-source-input">
                                 <input
@@ -824,16 +779,7 @@ export function AddFeedForm({
                             <small id="feed-url-help">{inputConfig.help}</small>
                         </label>
 
-                        {error ? (
-                            <div
-                                id="feed-discovery-error"
-                                className="feed-discovery-error"
-                                role="alert"
-                            >
-                                <AlertTriangle aria-hidden="true" size={17} />
-                                <span>{error}</span>
-                            </div>
-                        ) : null}
+                        {errorAlert}
 
                         <button
                             className="primary-button"

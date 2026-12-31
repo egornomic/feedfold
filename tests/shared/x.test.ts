@@ -44,11 +44,6 @@ describe("X video helpers", () => {
     expect(xPostId(`https://example.com/marclou/status/${VIDEO_POST_ID}`)).toBeNull();
   });
 
-  it("keeps a status link in a fragment from becoming a video when a publisher escapes it twice", () => {
-    const html = `<a href="https://x.com/person&amp;#39;/status/${VIDEO_POST_ID}"><br>Video<br><img src="poster.jpg"></a>`;
-    expect(xVideoPostIds(null, html)).toEqual([]);
-  });
-
   it("uses the linked video post ID when an outer post quotes native video", () => {
     expect(xVideoPostIds(`https://x.com/marclou/status/${OUTER_POST_ID}#m`, CONTENT)).toEqual([
       VIDEO_POST_ID,
@@ -78,8 +73,11 @@ describe("X video helpers", () => {
     );
   });
 
-  it("does not treat ordinary linked images that merely mention video as players", () => {
-    const html = `<a href="https://x.com/person/status/${CURRENT_POSTER_ID}#m">Video<br><img src="https://pbs.twimg.com/media/fixture.jpg"><br>from yesterday</a>`;
-    expect(xVideoPostIds(null, html)).toEqual([]);
+  it("keeps escaped fragments and captioned images intact alongside a playable video", () => {
+    const links = `<a href="https://x.com/person&amp;#39;/status/${VIDEO_POST_ID}"><br>Video<br><img src="poster.jpg"></a>
+      <a href="https://x.com/person/status/${OUTER_POST_ID}#m">Video<br><img src="https://pbs.twimg.com/media/fixture.jpg"><br>from yesterday</a>`;
+    const html = links + CURRENT_POSTER_CONTENT;
+    expect(xVideoPostIds(null, html)).toEqual([CURRENT_POSTER_ID]);
+    expect(withXVideoPlaceholder(html, CURRENT_POSTER_ID, 7)).toContain(links);
   });
 });

@@ -54,8 +54,13 @@ export class ApplicationService {
     discoverFeed(userId: number, url: string) {
         const { database, feedDiscoveryTimeoutMs } = this.services;
         database.quotas.consume("feed_discovery", userId);
-        return discoverFeed(url, feedDiscoveryTimeoutMs, undefined, (task) =>
-            database.feeds.runOutbound(task),
+        return discoverFeed(
+            url,
+            feedDiscoveryTimeoutMs,
+            undefined,
+            (task) => database.feeds.runOutbound(task),
+            (feedUrl, load) =>
+                database.feeds.previewXFeed(userId, feedUrl, load),
         );
     }
 

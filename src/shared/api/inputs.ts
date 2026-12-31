@@ -51,6 +51,10 @@ const feedFields = z
         folderId: nullableId.exactOptional(),
     })
     .strict();
+const xPosts = z.strictObject({
+    includeReplies: z.boolean(),
+    includeRetweets: z.boolean(),
+});
 const ordering = z.enum(ARTICLE_ORDERINGS);
 const sortDirection = z.enum(["newest", "oldest"]);
 const promptFields = {
@@ -204,6 +208,7 @@ export const inputs = {
         feedFields.extend({
             sourceKind: z.literal("published"),
             paused: z.boolean().exactOptional(),
+            xPosts: xPosts.exactOptional(),
         }),
         feedFields.extend({
             sourceKind: z.literal("web"),
@@ -213,6 +218,7 @@ export const inputs = {
     updateFeed: feedFields.exactPartial().extend({
         paused: z.boolean().exactOptional(),
         sortDirection: sortDirection.nullable().exactOptional(),
+        xPosts: xPosts.exactOptional(),
     }),
     updateWebFeedSelection: z.object({ config: webFeedConfig }).strict(),
     createFolder: folderFields,
@@ -305,6 +311,10 @@ export const inputs = {
 };
 
 export type FeedInput = z.input<typeof inputs.createFeed>;
+export type PublishedFeedInput = Omit<
+    Extract<FeedInput, { sourceKind: "published" }>,
+    "sourceKind"
+>;
 export type FeedUpdateInput = z.input<typeof inputs.updateFeed>;
 export type CustomPromptChange = z.input<typeof promptChange>;
 export type FolderInput = z.input<typeof inputs.createFolder>;

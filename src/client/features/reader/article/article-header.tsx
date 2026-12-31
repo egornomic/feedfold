@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import type { Article } from "../../../../shared/types";
 import { Menu, MenuPopup } from "../../../ui/menu";
+import { xPostLabel } from "../../feeds/feed-format";
 import {
     type FeedActionHandler,
     FeedActionMenuItems,
@@ -49,6 +50,7 @@ export function ArticleHeader({
             </Menu.Root>
         );
     const views = article.media?.viewCount;
+    const postLabel = xPostLabel(article.xPostKind);
     const repeatedHandle =
         article.author?.startsWith("@") &&
         (article.author === article.feedTitle ||
@@ -86,6 +88,7 @@ export function ArticleHeader({
                 id={article.title ? undefined : id}
             >
                 {source}
+                {postLabel && <span>{postLabel}</span>}
                 <time dateTime={article.publishedAt ?? article.discoveredAt}>
                     <bdi>{articleDate(article)}</bdi>
                 </time>

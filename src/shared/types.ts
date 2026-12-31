@@ -1,4 +1,5 @@
 import type { ArticleFilters, ArticleQuery } from "./api/inputs.js";
+import type { XPostKind, XPostOptions } from "./x.js";
 
 export type {
     ArticleContinuation,
@@ -216,6 +217,7 @@ export interface Folder {
 }
 
 export interface Feed {
+    xPosts?: XPostOptions;
     sortDirection: SortDirection | null;
     deliveryError: string | null;
     id: number;
@@ -240,21 +242,32 @@ export interface Feed {
     nextPollAt: string | null;
 }
 
-export interface FeedPreviewArticle {
+export interface FeedEntryDate {
+    publishedAt: string | null;
+    // Ordering only. The original post keeps its own publication date.
+    xRepostSortAt?: string | null;
+}
+
+export interface FeedPreviewArticle extends FeedEntryDate {
+    xPostKind?: XPostKind;
+    xThreadSize?: number;
     title: string;
     url: string | null;
     author: string | null;
-    publishedAt: string | null;
     summary: string;
     imageUrl: string | null;
 }
 
-export interface FeedPreview {
+export interface FeedPreviewEntries {
+    totalArticles: number;
+    articles: FeedPreviewArticle[];
+}
+
+export interface FeedPreview extends FeedPreviewEntries {
     feedUrl: string;
     title: string;
     siteUrl: string | null;
-    totalArticles: number;
-    articles: FeedPreviewArticle[];
+    xExtras?: { replies: FeedPreviewEntries; retweets: FeedPreviewEntries };
 }
 
 interface PublishedFeedDiscovery {
@@ -309,6 +322,7 @@ export interface WebFeedAnalysis {
 }
 
 export interface Article {
+    xPostKind?: XPostKind;
     id: number;
     // Shared by related rows for the lifetime of an unread queue.
     storyId?: number;

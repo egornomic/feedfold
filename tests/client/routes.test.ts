@@ -99,6 +99,13 @@ describe("application routes", () => {
     });
   });
 
+  it("opens a shared X subscription link at its public profile address", () => {
+    const old = encodeURIComponent("https://xcopy.uk/banteg/with_replies/rss");
+    const route = parseAppRoute(`/feeds/add/${old}`, "", BASE_PATH);
+    expect(route).toEqual({ kind: "add-feed", sourceUrl: "https://x.com/banteg" });
+    expect(decodeURIComponent(appRoutePath(route))).toBe("/feeds/add/https://x.com/banteg");
+  });
+
   it("accepts an unescaped feed URL across the remaining path", () => {
     expect(parseAppRoute("/feeds/add/https://example.com/news/feed.xml", "", BASE_PATH)).toEqual({
       kind: "add-feed",
@@ -106,11 +113,7 @@ describe("application routes", () => {
     });
   });
 
-  it("keeps the feeds management page open after deleting a subscription", () => {
-    expect(routeAfterFeedDeletion({ kind: "feeds" }, DEFAULT_READER_ROUTE, 7)).toBeNull();
-  });
-
-  it("leaves reader routes only when the deleted feed invalidates the page", () => {
+  it("returns to all feeds only when the reader deletes the selected subscription", () => {
     const selectedFeedRoute = {
       kind: "reader",
       scope: "feed",
@@ -133,5 +136,6 @@ describe("application routes", () => {
       search: "sqlite",
     });
     expect(routeAfterFeedDeletion(DEFAULT_READER_ROUTE, DEFAULT_READER_ROUTE, 7)).toBeNull();
+    expect(routeAfterFeedDeletion({ kind: "feeds" }, DEFAULT_READER_ROUTE, 7)).toBeNull();
   });
 });

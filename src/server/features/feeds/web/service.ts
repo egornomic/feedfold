@@ -1,10 +1,10 @@
-import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { JSDOM } from "jsdom";
 import type {
     WebFeedAnalysis,
     WebFeedConfig,
 } from "../../../../shared/types.js";
+import { BoundedMap } from "../../../bounded-map.js";
 import type { QuotaService } from "../../../quota.js";
 import type { ParsedFeed } from "../../shared.js";
 import type { FeedRequestPolicy } from "../polling-policy.js";
@@ -47,7 +47,7 @@ export class WebFeedService {
     readonly #loader: WebFeedBrowserLoader;
     readonly #snapshotTtlMs: number;
     readonly #now: () => number;
-    readonly #snapshots = new Map<string, StoredSnapshot>();
+    readonly #snapshots = new BoundedMap<string, StoredSnapshot>(MAX_SNAPSHOTS);
     readonly #quotas: QuotaService | undefined;
 
     constructor(options: WebFeedServiceOptions = {}) {
@@ -125,14 +125,6 @@ export class WebFeedService {
             const messageToken = randomBytes(24).toString("base64url");
             const snapshotId = randomUUID();
             this.#pruneSnapshots();
-            while (this.#snapshots.size >= MAX_SNAPSHOTS) {
-                const oldest = this.#snapshots.keys().next().value;
-                assert(
-                    oldest !== undefined,
-                    "A full snapshot cache must contain a snapshot",
-                );
-                this.#snapshots.delete(oldest);
-            }
             this.#snapshots.set(snapshotId, {
                 userId,
                 html: createWebFeedSnapshot(document, candidates, messageToken),

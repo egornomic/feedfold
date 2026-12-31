@@ -1,8 +1,8 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { feedSourceKey } from "../../src/client/features/feeds/feed-source.js";
 import {
   finishOnboarding,
-  onboardingFeedKey,
   onboardingSource,
   saveOnboardingSource,
 } from "../../src/client/features/onboarding/onboarding-state.js";
@@ -30,9 +30,10 @@ describe("onboarding source selection", () => {
 
   it.each([
     ["https://x.com/NASA", "https://x.com/nasa/rss"],
+    ["https://twitter.com/NASA/with_replies/rss", "https://x.com/nasa/rss"],
     ["https://t.me/Telegram", "https://t.me/s/telegram"],
   ])("recognizes %s when already subscribed with a different spelling", (profile, feed) => {
-    expect(onboardingFeedKey(profile)).toBe(onboardingFeedKey(feed));
+    expect(feedSourceKey(profile)).toBe(feedSourceKey(feed));
   });
 
   it("keeps channels, profiles and case-sensitive feed addresses distinct", () => {
@@ -45,6 +46,6 @@ describe("onboarding source selection", () => {
       "https://example.com/Research",
       "https://example.com/research",
     ];
-    expect(new Set(feeds.map(onboardingFeedKey)).size).toBe(feeds.length);
+    expect(new Set(feeds.map(feedSourceKey)).size).toBe(feeds.length);
   });
 });

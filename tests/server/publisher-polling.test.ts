@@ -733,7 +733,12 @@ describe("publisher policy at the actual request destination", () => {
     const first = app.database.feeds.createFeed(1, { feedUrl: "https://x.com/reader" });
     const other = app.database.feeds.createFeed(1, { feedUrl: "https://x.com/other" });
     await app.check([first.id, other.id]);
-    expect(available.requests).toHaveLength(2);
+    expect(available.requests.toSorted()).toEqual([
+      "/other/rss",
+      "/other/with_replies/rss",
+      "/reader/rss",
+      "/reader/with_replies/rss",
+    ]);
     expect(primary.requests).toHaveLength(2);
     expect(secondary.requests).toHaveLength(2);
     expect(app.database.feeds.getFeed(1, first.id)).toMatchObject({
@@ -746,13 +751,13 @@ describe("publisher policy at the actual request destination", () => {
     await app.check([first.id]);
     expect(primary.requests).toHaveLength(2);
     expect(secondary.requests).toHaveLength(2);
-    expect(available.requests).toHaveLength(3);
+    expect(available.requests).toHaveLength(6);
     unavailable = false;
     at(start + 240 * minute);
     await app.check([first.id]);
-    expect(primary.requests).toHaveLength(3);
+    expect(primary.requests.slice(2)).toEqual(["/reader/with_replies/rss", "/reader/rss"]);
     expect(secondary.requests).toHaveLength(2);
-    expect(available.requests).toHaveLength(3);
+    expect(available.requests).toHaveLength(6);
   });
 
   it.each(["page", "script", "iframe"])(
@@ -946,19 +951,24 @@ describe("publisher policy at the actual request destination", () => {
     const one = app.database.feeds.createFeed(1, { feedUrl: "https://x.com/first" });
     const two = app.database.feeds.createFeed(1, { feedUrl: "https://x.com/second" });
     await app.check([one.id, two.id]);
-    expect(primary.requests).toHaveLength(2);
+    expect(primary.requests.toSorted()).toEqual([
+      "/first/rss",
+      "/first/with_replies/rss",
+      "/second/rss",
+      "/second/with_replies/rss",
+    ]);
     expect(fallback.requests).toHaveLength(1);
-    expect(available.requests).toHaveLength(2);
+    expect(available.requests.toSorted()).toEqual(primary.requests.toSorted());
     expect(app.database.feeds.getFeed(1, two.id)?.lastErrorKind).toBeNull();
     await app.restart();
     await app.check([one.id]);
     expect(fallback.requests).toHaveLength(1);
-    expect(available.requests).toHaveLength(3);
+    expect(available.requests).toHaveLength(6);
     limited = false;
     at(start + 480 * minute);
     await app.check([one.id]);
-    expect(fallback.requests).toHaveLength(2);
-    expect(available.requests).toHaveLength(3);
+    expect(fallback.requests.slice(1)).toEqual(["/first/with_replies/rss", "/first/rss"]);
+    expect(available.requests).toHaveLength(6);
   });
 
   it.each([

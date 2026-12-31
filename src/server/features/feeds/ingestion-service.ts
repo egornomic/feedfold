@@ -2,12 +2,11 @@ import type Sqlite from "better-sqlite3";
 import { cleanArticleHtml } from "../../article-html.js";
 import type { LoadedFeedSource } from "../../feed-source-loader.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
+import { publicArticleFields, publicXLinks } from "../../x-links.js";
 import type { RuleRepository } from "../rules/repository.js";
 import { now } from "../shared.js";
 import { FeedContentRepository } from "./content-repository.js";
 import type { FeedRepository, SourceSubscription } from "./repository.js";
-
-const INITIAL_ARTICLE_LIMIT = 10;
 
 export interface SuccessfulFeedRefresh extends LoadedFeedSource {
     httpStatus: number;
@@ -46,8 +45,10 @@ export class FeedIngestionService {
         changed: ReadonlySet<number>,
     ): void {
         const { userId, feedId, initialized } = subscription;
-        const limit = initialized ? undefined : INITIAL_ARTICLE_LIMIT;
-        const linked = this.content.linkExisting(subscription, limit);
+        const initialIds = initialized
+            ? undefined
+            : this.content.initialArticleIds(feedId);
+        const linked = this.content.linkExisting(subscription, initialIds);
         let added: number[] = [];
         try {
             // Roll back only new ownership for the account that ran out of room.
@@ -55,7 +56,7 @@ export class FeedIngestionService {
                 const delivered = this.content.deliverNew(
                     subscription,
                     sourceId,
-                    limit,
+                    initialIds,
                 );
                 if (delivered.length) {
                     this.quotas.assertAccountStorage(userId);
@@ -86,8 +87,11 @@ export class FeedIngestionService {
         const parsed = input.parsed
             ? {
                   ...input.parsed,
+                  title: publicXLinks(input.parsed.title),
+                  siteUrl: publicXLinks(input.parsed.siteUrl),
                   articles: input.parsed.articles.map((article) => ({
                       ...article,
+                      ...publicArticleFields(article),
                       feedContentHtml: article.feedContentHtml
                           ? cleanArticleHtml(
                                 article.feedContentHtml,
