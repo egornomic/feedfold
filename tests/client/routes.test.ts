@@ -113,11 +113,7 @@ describe("application routes", () => {
     });
   });
 
-  it("keeps the feeds management page open after deleting a subscription", () => {
-    expect(routeAfterFeedDeletion({ kind: "feeds" }, DEFAULT_READER_ROUTE, 7)).toBeNull();
-  });
-
-  it("leaves reader routes only when the deleted feed invalidates the page", () => {
+  it("returns to all feeds only when the reader deletes the selected subscription", () => {
     const selectedFeedRoute = {
       kind: "reader",
       scope: "feed",
@@ -140,5 +136,6 @@ describe("application routes", () => {
       search: "sqlite",
     });
     expect(routeAfterFeedDeletion(DEFAULT_READER_ROUTE, DEFAULT_READER_ROUTE, 7)).toBeNull();
+    expect(routeAfterFeedDeletion({ kind: "feeds" }, DEFAULT_READER_ROUTE, 7)).toBeNull();
   });
 });

@@ -90,7 +90,7 @@ export function FeedEntriesPreview({
                                     />
                                 ) : (
                                     <span
-                                        className="feed-preview-article-image is-placeholder"
+                                        className="feed-preview-article-image"
                                         aria-hidden="true"
                                     >
                                         <ArticleThumbnailPlaceholder />

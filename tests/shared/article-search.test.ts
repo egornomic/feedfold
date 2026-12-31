@@ -60,23 +60,17 @@ describe.each(["server", "demo"] as const)("%s article text search", (mode) => {
   afterAll(async () => close());
 
   it.each([
-    "hello world",
-    "world & friends today",
-    "Separate paragraphs",
-    "interoperable",
-    "Extracted body © 2026",
-    "hello  \n world",
-    "Link label",
-    "Literal <tag>",
-    "50%_done",
-  ])("finds visible text: %s", async (text) => {
+    ["hello world", "strong"],
+    ["world & friends today", "amp;"],
+    ["Separate paragraphs"],
+    ["interoperable"],
+    ["Extracted body © 2026", "&#169;"],
+    ["hello  \n world"],
+    ["Link label", "attribute-only", "attribute-secret"],
+    ["Literal <tag>"],
+    ["50%_done", "50%_missing"],
+  ] as const)("finds visible text: %s", async (text, ...hidden) => {
     expect((await search(text)).articles).toHaveLength(1);
+    for (const term of hidden) expect((await search(term)).articles).toHaveLength(0);
   });
-
-  it.each(["strong", "attribute-only", "attribute-secret", "amp;", "&#169;", "50%_missing"])(
-    "does not match markup or an absent phrase: %s",
-    async (text) => {
-      expect((await search(text)).articles).toHaveLength(0);
-    },
-  );
 });

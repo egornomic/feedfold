@@ -130,10 +130,6 @@
     .add-feed-source-row:hover {
         background: rgb(from var(--text) r g b / 7%);
     }
-
-    .add-feed-source-row:hover > svg {
-        color: var(--muted);
-    }
 }
 
 .add-feed-source-row:active:not(:focus-visible) {
@@ -195,14 +191,11 @@
     gap: var(--space-8);
     margin: var(--space-16) 0 0;
     padding: var(--space-8) var(--space-12);
-    border-radius: var(--radius-sm);
-    font-size: var(--type-supporting);
-}
-
-.feed-discovery-error {
     border: 1px solid rgb(from var(--accent) r g b / 50%);
+    border-radius: var(--radius-sm);
     background: rgb(from var(--text) r g b / 10%);
     color: var(--text);
+    font-size: var(--type-supporting);
 }
 
 .feed-discovery-error svg {
@@ -302,17 +295,6 @@
     gap: var(--space-12);
 }
 
-.feed-preview-mark {
-    display: flex;
-    width: 42px;
-    height: 42px;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-md);
-    background: rgb(from var(--accent) r g b / 14%);
-    color: var(--accent);
-}
-
 .feed-preview-title-copy {
     min-width: 0;
 }
@@ -347,6 +329,7 @@
 
 .feed-confirmation-settings {
     display: grid;
+    grid-column: 1;
     grid-template-columns: minmax(0, 2fr) minmax(180px, 1fr);
     gap: var(--space-8);
 }
@@ -358,7 +341,7 @@
     column-gap: var(--space-16);
     row-gap: var(--space-12);
     margin: var(--space-24) 0 var(--space-4);
-    padding: var(--space-16) var(--space-16);
+    padding: var(--space-16);
     border: var(--rule);
     border-radius: var(--radius-md);
     background: var(--surface);
@@ -405,6 +388,7 @@
 
 .feed-confirmation-actions {
     display: flex;
+    grid-column: 2;
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-8);
@@ -414,14 +398,6 @@
 
 .feed-confirmation-actions .primary-button {
     min-width: 126px;
-}
-
-.feed-confirmation-settings {
-    grid-column: 1;
-}
-
-.feed-confirmation-actions {
-    grid-column: 2;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -435,8 +411,6 @@
         grid-template-columns: 1fr;
     }
 
-    .feed-confirmation-status,
-    .feed-confirmation-settings,
     .feed-confirmation-actions {
         grid-column: 1;
     }
@@ -447,10 +421,6 @@
 }
 
 @media (max-width: 620px) {
-    .add-feed-flow {
-        padding-top: var(--space-24);
-    }
-
     .add-feed-stage-heading {
         margin-bottom: var(--space-16);
     }
@@ -460,7 +430,6 @@
     }
 
     .add-feed-source-row {
-        min-height: 80px;
         grid-template-columns: 42px minmax(0, 1fr) 18px;
         gap: var(--space-8);
         padding: var(--space-12) var(--space-8);
@@ -489,12 +458,6 @@
     .feed-confirmation-bar {
         gap: var(--space-12);
         padding: var(--space-12);
-    }
-
-    .feed-confirmation-status,
-    .feed-confirmation-settings,
-    .feed-confirmation-actions {
-        grid-column: 1;
     }
 
     .feed-confirmation-settings {

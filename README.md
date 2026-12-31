@@ -16,7 +16,7 @@ An RSS reader for blogs, YouTube, X, Telegram, and websites without feeds.
 On [feedfold.com](https://feedfold.com/), choose **Sign in → Create account**. Paste a link, import an OPML file, or connect YouTube to sync your subscriptions daily.
 
 - Add RSS, Atom, or JSON feeds. On sites without feeds, select a list of posts to follow.
-- Add an **X profile** to follow original posts, the author’s own threads, and quotes with commentary. You can include replies to other accounts and retweets without commentary for each profile. Change these choices in **Feed settings** for future posts.
+- Add an **X profile** to follow original posts, threads, and quotes with commentary. You can also include replies to others and retweets without commentary. Changes in **Feed settings** apply to future posts.
 - Hide YouTube Shorts, filter headlines by keyword, or skip just the sponsor paragraph.
 - In **Settings → Reading**, choose **Balanced** to mix sources or **Chronological** to read by date within each folder.
 - **Group related articles** is on by default. Turn it off to read articles, videos, X posts, and commits individually while keeping Balanced order.

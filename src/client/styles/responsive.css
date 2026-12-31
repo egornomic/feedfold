@@ -966,11 +966,7 @@
     .add-folder-form,
     .add-folder-form[data-motion-state="closed"],
     .rule-condition-row,
-    .rule-condition-row[data-motion-state="closed"],
-    .feed-preview-loading,
-    .feed-preview-loading[data-motion-state="closed"],
-    .feed-confirmation-form,
-    .feed-confirmation-form[data-motion-state="closed"] {
+    .rule-condition-row[data-motion-state="closed"] {
         transition: opacity var(--duration-reduced) ease;
         transform: none;
     }
@@ -1004,9 +1000,7 @@
     @starting-style {
         .inline-state.empty-state,
         .add-folder-form[data-motion-state="open"],
-        .rule-condition-row[data-motion-state="open"],
-        .feed-preview-loading[data-motion-state="open"],
-        .feed-confirmation-form[data-motion-state="open"] {
+        .rule-condition-row[data-motion-state="open"] {
             transform: none;
         }
     }

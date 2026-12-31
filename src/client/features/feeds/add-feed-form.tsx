@@ -7,7 +7,6 @@ import {
     ExternalLink,
     Globe2,
     LoaderCircle,
-    MousePointer2,
     Plus,
     Rss,
     Search,
@@ -175,7 +174,6 @@ function FeedConfirmationBar({
     folders,
     disabled,
     existingFeed,
-    canSave,
     onCancel,
     onTitleChange,
     onFolderChange,
@@ -186,7 +184,6 @@ function FeedConfirmationBar({
     folders: Folder[];
     disabled: boolean;
     existingFeed?: Feed | undefined;
-    canSave: boolean;
     onCancel: () => void;
     onTitleChange: (title: string) => void;
     onFolderChange: (folderId: number | null) => void;
@@ -201,15 +198,13 @@ function FeedConfirmationBar({
         <section
             className="feed-confirmation-bar"
             aria-label="Confirm subscription"
-            data-blocked={!canSave || !!existingFeed || undefined}
+            data-blocked={!!existingFeed || undefined}
         >
             <div className="feed-confirmation-status" aria-live="polite">
                 {existingFeed ? (
                     <CheckCircle2 aria-hidden="true" size={18} />
-                ) : canSave ? (
-                    <Check aria-hidden="true" size={18} />
                 ) : (
-                    <MousePointer2 aria-hidden="true" size={18} />
+                    <Check aria-hidden="true" size={18} />
                 )}
                 <span>
                     <strong>{statusTitle}</strong>
@@ -238,7 +233,7 @@ function FeedConfirmationBar({
                 <button
                     className="primary-button"
                     type="submit"
-                    disabled={disabled || !canSave || !!existingFeed}
+                    disabled={disabled || !!existingFeed}
                 >
                     {disabled ? (
                         <LoaderCircle
@@ -319,9 +314,7 @@ export function AddFeedForm({
             ? stage.preview.feedUrl
             : stage.kind === "web-review"
               ? stage.analysis.pageUrl
-              : stage.kind === "web-offer"
-                ? stage.webPage.pageUrl
-                : undefined;
+              : undefined;
     const sourceKey = currentSourceUrl && feedSourceKey(currentSourceUrl);
     const existingFeed =
         !saving && sourceKey
@@ -464,7 +457,7 @@ export function AddFeedForm({
             aria-busy={loading || saving}
         >
             {stage.kind === "source" ? (
-                <div className="add-feed-stage add-feed-source-stage">
+                <div className="add-feed-stage">
                     <header className="add-feed-stage-heading">
                         <span className="add-feed-step">
                             Step 1 of 3 · Choose a source
@@ -480,15 +473,9 @@ export function AddFeedForm({
                             return (
                                 <button
                                     className="add-feed-source-row"
-                                    data-source-type={option.value}
                                     key={option.value}
                                     type="button"
-                                    onClick={() => {
-                                        const nextSourceType = option.value;
-                                        if (nextSourceType !== sourceType) {
-                                            editAddress(nextSourceType);
-                                        }
-                                    }}
+                                    onClick={() => editAddress(option.value)}
                                 >
                                     <span
                                         className="add-feed-source-mark"
@@ -551,7 +538,7 @@ export function AddFeedForm({
                 </div>
             ) : stage.kind === "published-review" && preview ? (
                 <form
-                    className="add-feed-stage feed-confirmation-form"
+                    className="add-feed-stage"
                     onSubmit={(event) => void save(event)}
                 >
                     <header className="add-feed-stage-heading add-feed-review-heading">
@@ -585,13 +572,10 @@ export function AddFeedForm({
                         </div>
                     ) : null}
 
-                    <section
-                        className="feed-preview"
-                        aria-labelledby="feed-preview-heading"
-                    >
+                    <section aria-labelledby="feed-preview-heading">
                         <div className="feed-preview-header">
                             <div
-                                className="feed-preview-mark"
+                                className="add-feed-source-mark"
                                 aria-hidden="true"
                             >
                                 <SelectedSourceIcon size={20} />
@@ -658,7 +642,6 @@ export function AddFeedForm({
                             folders={folders}
                             disabled={saving}
                             existingFeed={existingFeed}
-                            canSave
                             onCancel={onCancel}
                             onTitleChange={setTitle}
                             onFolderChange={setFolderId}
@@ -714,7 +697,6 @@ export function AddFeedForm({
                                         folders={folders}
                                         disabled={saving}
                                         existingFeed={existingFeed}
-                                        canSave
                                         onCancel={onCancel}
                                         onTitleChange={setTitle}
                                         onFolderChange={setFolderId}
@@ -774,7 +756,7 @@ export function AddFeedForm({
                     </div>
                 </div>
             ) : stage.kind === "address" && inputConfig && sourceOption ? (
-                <div className="add-feed-stage add-feed-address-stage">
+                <div className="add-feed-stage">
                     <header className="add-feed-stage-heading">
                         <span className="add-feed-step">
                             Step 2 of 3 · Enter the source
@@ -821,7 +803,7 @@ export function AddFeedForm({
                             }
                         }}
                     >
-                        <label className="field feed-url-field">
+                        <label className="field">
                             <span>{inputConfig.label}</span>
                             <span className="feed-source-input">
                                 <input

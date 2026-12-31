@@ -127,7 +127,7 @@ describe("web-feed DOM analysis", () => {
     ]);
   });
 
-  it("does not turn page headers into a feed when repeated content has no links", () => {
+  it("offers a feed for linked quotes and keeps the page header out of the results", () => {
     const document = documentFor(`
       <div class="header-box row">
         <div><h1><a href="/">Quotes to Scrape</a></h1><p>Browse quotes</p></div>
@@ -145,6 +145,15 @@ describe("web-feed DOM analysis", () => {
     `);
 
     expect(analyzeWebFeedDocument(document, PAGE_URL).candidates).toEqual([]);
+    document.querySelectorAll(".quote .text").forEach((text, index) => {
+      const link = document.createElement("a");
+      link.href = `/quote/${index + 1}`;
+      link.textContent = text.textContent;
+      text.replaceWith(link);
+    });
+    expect(analyzeWebFeedDocument(document, PAGE_URL).candidates).toMatchObject([
+      { candidate: { itemCount: 10 } },
+    ]);
   });
 
   it("keeps low-confidence repeated groups selectable without suggesting them", () => {

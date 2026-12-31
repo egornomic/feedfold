@@ -64,7 +64,9 @@ describe("article content filters", () => {
   it("keeps a section containing other prose even when the heading and keyword match", () => {
     const body = "<section><h2>News</h2><p>Fund us.</p><p>Actual news.</p></section>";
     expect(matchContent(body, "", [hide("Fund", "section")])).toBeNull();
-    expect(matchContent(body, "", [hide("Fund")])?.passages[0]?.blocks[0]?.section).toBe(false);
+    const paragraph = matchContent(body, "", [hide("Fund")]);
+    expect(paragraph?.passages[0]?.blocks[0]).toMatchObject({ line: "Fund us.", section: false });
+    expect(JSDOM.fragment(paragraph?.filteredHtml() ?? "").textContent).toBe("NewsActual news.");
   });
 
   it("matches visible words across formatting and ignores URLs, substrings and other blocks", () => {

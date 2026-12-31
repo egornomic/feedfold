@@ -56,10 +56,6 @@
     color: var(--muted);
 }
 
-.feed-preview-article-image.is-placeholder {
-    color: var(--muted);
-}
-
 img.feed-preview-article-image {
     display: block;
     object-fit: cover;

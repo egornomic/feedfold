@@ -441,7 +441,7 @@ it.each(["Skip for now", "Escape"])(
     }
     await page.locator(".reader-toolbar").waitFor();
     await page.reload();
-    await page.locator(".reader-toolbar").waitFor();
+    await page.getByRole("heading", { name: "Add your first feed" }).waitFor();
     const data = (await (await visitor.request.get("/api/bootstrap")).json()) as BootstrapData;
     expect(data.feeds).toEqual([]);
   },

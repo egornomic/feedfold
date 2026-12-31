@@ -1175,8 +1175,14 @@ describe("X subscriptions and Balanced Unread", () => {
     }
   });
 
-  it("does not group undated posts based on import time", async () => {
-    const undated = await timeline(item(1, null), item(2, null, "R to @banteg: "));
-    expect(undated.unread().map((row) => row.storyId)).toEqual([undefined, undefined]);
+  it("counts undated posts separately toward the two-story feed preview", async () => {
+    const { db, unread } = await timeline(
+      item(1, null),
+      item(2, null, "R to @banteg: "),
+      item(3, null),
+    );
+    const preview = db.articles.listArticlePage(1, { state: "unread", groupBy: "feed" });
+    expect(preview.articles.map((row) => row.url)).toEqual([link(3), link(2)]);
+    expect(unread().map((row) => row.url)).toEqual([link(3), link(2), link(1)]);
   });
 });

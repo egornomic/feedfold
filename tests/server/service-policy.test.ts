@@ -34,33 +34,21 @@ describe("service policy", () => {
     expect(registrationAccountCap("20")).toBe(20);
   });
 
-  it.each(["closed", "invite", "open"])(
-    "keeps the account cap independent of %s registration",
-    async (mode) => {
-      const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-      try {
-        const auth = new AuthService(database.auth, 20, {
-          registrationMode: registrationMode(mode),
-          maxAccounts: registrationAccountCap("1"),
-        });
-        expect(auth.registrationAvailable()).toBe(mode !== "closed");
-      } finally {
-        database.close();
-      }
-    },
-  );
-
-  it.each([undefined, "invalid", "0"])("blocks open registration with account cap %s", (cap) => {
+  it("allows registration only when the mode and account cap permit it", () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    try {
-      const auth = new AuthService(database.auth, 20, {
-        registrationMode: "open",
+    cleanups.push(() => database.close());
+    const available = (mode: string, cap?: string) =>
+      new AuthService(database.auth, 20, {
+        registrationMode: registrationMode(mode),
         maxAccounts: registrationAccountCap(cap),
-      });
-      expect(auth.registrationAvailable()).toBe(false);
-    } finally {
-      database.close();
-    }
+      }).registrationAvailable();
+
+    expect(available("closed", "1")).toBe(false);
+    expect(available("invite", "1")).toBe(true);
+    expect(available("open", "1")).toBe(true);
+    expect(available("open")).toBe(false);
+    expect(available("open", "invalid")).toBe(false);
+    expect(available("open", "0")).toBe(false);
   });
 
   it("limits registration to five attempts per address and twenty across the server each hour", () => {

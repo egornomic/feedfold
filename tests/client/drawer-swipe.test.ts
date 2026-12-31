@@ -28,11 +28,8 @@ describe("navigation drawer swipe", () => {
     expect(drawerSwipeDismisses(-110, -50, 300)).toBe(false);
   });
 
-  it("closes on a quick short flick toward its edge", () => {
+  it("closes only for a quick flick that ends toward the closed edge", () => {
     expect(drawerSwipeDismisses(-40, -800, 300)).toBe(true);
-  });
-
-  it("stays open when a fast flick ends on the open side", () => {
     expect(drawerSwipeDismisses(10, -800, 300)).toBe(false);
     expect(drawerSwipeDismisses(-40, 800, 300)).toBe(false);
   });
