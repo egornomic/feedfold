@@ -1,13 +1,6 @@
-import type { ApiOutput } from "../shared/api/operations.js";
-import type { InvitationSummary } from "../shared/types.js";
-import type { DataMode } from "./worst-case.js";
-
-interface StressAccount {
-    session: ApiOutput<"session">;
-    authConfig: ApiOutput<"authConfig">;
-    passkeys: ApiOutput<"passkeys">;
-    invitations: ApiOutput<"invitations">;
-}
+import type { InvitationSummary } from "../../shared/types.js";
+import type { DemoData } from "../data.js";
+import type { DataMode } from "./modes.js";
 
 function daysFrom(now: Date, days: number): string {
     return new Date(now.getTime() + days * 86_400_000).toISOString();
@@ -27,28 +20,9 @@ function invitation(index: number, now: Date): InvitationSummary {
 }
 
 export function createStressAccount(
-    mode: DataMode,
-    now = new Date(),
-): StressAccount {
-    if (mode === "demo") {
-        return {
-            session: {
-                user: { id: "demo", username: "demo", hasPassword: false },
-            },
-            authConfig: {
-                registrationAvailable: false,
-                registrationMode: "closed",
-                passkeysAvailable: false,
-            },
-            passkeys: { passkeys: [], hasPassword: false },
-            invitations: {
-                enabled: false,
-                allowance: { kind: "limited", remaining: 0 },
-                invitations: [],
-            },
-        };
-    }
-
+    mode: Exclude<DataMode, "demo">,
+    now: Date,
+): DemoData["account"] {
     const passkeyCount =
         mode === "empty" ? 0 : mode === "one" ? 1 : mode === "huge" ? 12 : 6;
     const invitationCount =

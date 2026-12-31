@@ -1,0 +1,166 @@
+import {
+    assertRuleAction,
+    previewRule,
+    type RuleArticle,
+    ruleDefinitionChanged,
+    ruleMatcher,
+} from "../shared/article-rules.js";
+import { articleSearchText } from "../shared/article-search.js";
+import { folderPath, ruleScope } from "../shared/folder-tree.js";
+import type { Article, Rule } from "../shared/types.js";
+
+import { type DemoData, type DemoHandlers, idAfter } from "./data.js";
+
+export function searchableArticle(article: Article): RuleArticle {
+    return {
+        loadContent: () => article,
+        title: article.title,
+        author: article.author ?? "",
+        summary: article.summary,
+        media: article.media,
+        get feed_text() {
+            return articleSearchText(article.feedContentHtml);
+        },
+        get content_text() {
+            return articleSearchText(article.contentHtml);
+        },
+    };
+}
+
+export function demoRules(data: DemoData) {
+    let nextRuleId = idAfter(data.rules);
+    for (const rule of data.rules) {
+        applyReadRule(rule, data.articles);
+    }
+
+    function hiddenRuleIds(article: Article): number[] {
+        const rules = data.rules.filter(
+            (rule) => rule.enabled && matchesScope(rule)(article),
+        );
+        const values = searchableArticle(article);
+        const keep = rules.filter((rule) => rule.action === "keep");
+        const kept = keep.some((rule) => ruleMatcher(rule)(values));
+        return rules
+            .filter((rule) =>
+                rule.action === "keep"
+                    ? !kept
+                    : rule.action === "hide" && ruleMatcher(rule)(values),
+            )
+            .map((rule) => rule.id);
+    }
+
+    function matchesScope(rule: Pick<Rule, "feedId" | "folderId">) {
+        const applies = ruleScope(rule, data.folders);
+        return (article: Article): article is Article & { feedId: number } =>
+            article.feedId !== null && applies(article);
+    }
+
+    function ruleWithCount(rule: Rule): Rule {
+        const applies = matchesScope(rule);
+        const matches = ruleMatcher(rule);
+        return {
+            ...rule,
+            matchedCount: data.articles.filter(
+                (article) =>
+                    applies(article) && matches(searchableArticle(article)),
+            ).length,
+        };
+    }
+
+    function applyReadRule(rule: Rule, articles: Article[]): void {
+        if (!rule.enabled || rule.action !== "mark_read") {
+            return;
+        }
+        const applies = matchesScope(rule);
+        const matches = ruleMatcher(rule);
+        for (const article of articles) {
+            if (applies(article) && matches(searchableArticle(article))) {
+                article.isRead = true;
+            }
+        }
+    }
+
+    function applyNewFolderRules(
+        previousParentId: number | null,
+        parentId: number | null,
+        articles: Article[],
+    ): void {
+        const previous = new Set(folderPath(previousParentId, data.folders));
+        const added = folderPath(parentId, data.folders).filter(
+            (folder) => !previous.has(folder),
+        );
+        for (const rule of data.rules) {
+            if (
+                rule.folderId !== null &&
+                added.some((folder) => folder.id === rule.folderId)
+            ) {
+                applyReadRule(rule, articles);
+            }
+        }
+    }
+
+    const handlers = {
+        rules: () => ({
+            rules: data.rules.map((rule) => ruleWithCount(rule)),
+        }),
+        previewRule: (input) => {
+            const { cursor } = input;
+            const articles = data.articles
+                .filter(matchesScope(input))
+                .filter(
+                    ({ feedId, id }) =>
+                        !cursor ||
+                        feedId > cursor.feedId ||
+                        (feedId === cursor.feedId && id >= cursor.articleId),
+                )
+                .sort((a, b) => a.feedId - b.feedId || a.id - b.id);
+            return previewRule(articles, input, searchableArticle);
+        },
+        createRule: (input) => {
+            assertRuleAction(input);
+            const now = new Date().toISOString();
+            const rule: Rule = {
+                id: nextRuleId++,
+                ...input,
+                feedId: input.feedId ?? null,
+                folderId: input.folderId ?? null,
+                enabled: input.enabled ?? true,
+                matchedCount: 0,
+                createdAt: now,
+                updatedAt: now,
+            };
+            data.rules.push(rule);
+            applyReadRule(rule, data.articles);
+            return ruleWithCount(rule);
+        },
+        updateRule: ({ id, input }) => {
+            const rule = data.rules.find((candidate) => candidate.id === id);
+            if (!rule) {
+                throw new Error("The demo rule no longer exists.");
+            }
+            const next = {
+                ...rule,
+                ...input,
+                updatedAt: new Date().toISOString(),
+            };
+            assertRuleAction(next);
+            const reapply =
+                rule.enabled !== next.enabled ||
+                ruleDefinitionChanged(rule, next);
+            Object.assign(rule, next);
+            if (reapply) {
+                applyReadRule(rule, data.articles);
+            }
+            return ruleWithCount(rule);
+        },
+        deleteRule: ({ id }) => {
+            const index = data.rules.findIndex((rule) => rule.id === id);
+            if (index < 0) {
+                throw new Error("The demo rule no longer exists.");
+            }
+            data.rules.splice(index, 1);
+        },
+    } satisfies Partial<DemoHandlers>;
+
+    return { hiddenRuleIds, applyNewFolderRules, handlers };
+}

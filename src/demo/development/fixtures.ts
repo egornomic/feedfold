@@ -1,8 +1,8 @@
-import type { Article, Feed, Rule } from "../shared/types.js";
-import { createDemoData, type DemoData } from "./fixtures.js";
-
-export const DATA_MODES = ["demo", "worst", "empty", "one", "huge"] as const;
-export type DataMode = (typeof DATA_MODES)[number];
+import type { Article, Feed, Rule } from "../../shared/types.js";
+import type { DemoData } from "../data.js";
+import { createDemoData } from "../fixtures.js";
+import { createStressAccount } from "./account.js";
+import type { DataMode } from "./modes.js";
 
 const PROMPT_ID = "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f";
 const LONG_URL =
@@ -463,25 +463,15 @@ function hugeData(data: DemoData, now: Date): DemoData {
 
 export function createStressData(mode: DataMode, now = new Date()): DemoData {
     const data = createDemoData(now);
+    if (mode === "demo") {
+        return data;
+    }
+    data.account = createStressAccount(mode, now);
     if (mode === "empty") {
         return { ...data, articles: [], feeds: [], folders: [], rules: [] };
     }
     if (mode === "one") {
         return oneData(data);
     }
-    if (mode === "worst" || mode === "huge") {
-        const fixture =
-            mode === "worst" ? worstData(data, now) : hugeData(data, now);
-        for (const feed of fixture.feeds) {
-            const articles = fixture.articles.filter(
-                (article) => article.feedId === feed.id,
-            );
-            feed.totalCount = articles.length;
-            feed.unreadCount = articles.filter(
-                (article) => !article.isRead,
-            ).length;
-        }
-        return fixture;
-    }
-    return data;
+    return mode === "worst" ? worstData(data, now) : hugeData(data, now);
 }

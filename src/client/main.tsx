@@ -20,7 +20,7 @@ if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
 const root = document.getElementById("root");
 assert(root, "The feedfold root element is missing.");
 const StressApp = import.meta.env.DEV
-    ? (await import("../demo/stress-app")).StressApp
+    ? (await import("../demo/development/app")).StressApp
     : null;
 const application = StressApp ? (
     <StressApp />

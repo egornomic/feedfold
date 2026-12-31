@@ -17,7 +17,7 @@ describe("static demo data", () => {
     selected.contentHtml = '<p title="attribute-secret">Extracted <em>body</em> &#169; 2026</p>';
     const store = new DemoStore(DEMO_NOW, data);
     const matches = (search: string) =>
-      store.articles({ state: "all", search }).articles.map(({ id }) => id);
+      store.invoke("articles", { state: "all", search }).articles.map(({ id }) => id);
     expect(matches("interoperable & readable next block")).toEqual([selected.id]);
     expect(matches("Extracted body © 2026")).toEqual([selected.id]);
     expect(matches("attribute-secret")).toEqual([]);
@@ -28,7 +28,7 @@ describe("static demo data", () => {
     const store = new DemoStore(DEMO_NOW);
     const title = 'News & "ideas" <today>';
     const feedUrl = "https://example.test/rss?a=1&b=2";
-    store.updateFeed(1, { title, feedUrl });
+    store.invoke("updateFeed", { id: 1, input: { title, feedUrl } });
     const { window } = new JSDOM();
     vi.stubGlobal("document", window.document);
     vi.stubGlobal("XMLSerializer", window.XMLSerializer);
@@ -42,7 +42,7 @@ describe("static demo data", () => {
         text: outline.getAttribute("text"),
         feedUrl: outline.getAttribute("xmlUrl"),
       }));
-      const feeds = store.bootstrap().feeds;
+      const feeds = store.invoke("bootstrap", undefined).feeds;
       expect(exported).toHaveLength(feeds.length);
       for (const feed of feeds) {
         expect(exported).toContainEqual({
@@ -94,7 +94,7 @@ describe("static demo data", () => {
     store.invoke("updateSettings", { translationLanguage: "Polish" });
     const fallback = store.invoke("translateArticle", { id, sourceKind: "full" });
     expect(fallback.html).toContain("French translations only");
-    expect(fallback.html).toContain(store.article(id).contentHtml);
+    expect(fallback.html).toContain(store.invoke("article", { id: id }).contentHtml);
   });
 
   it("keeps a reader's X and YouTube choices after adding feeds and opening them again", () => {
@@ -110,34 +110,36 @@ describe("static demo data", () => {
       feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q",
       includeShorts: true,
     });
-    const saved = store.bootstrap().feeds;
+    const saved = store.invoke("bootstrap", undefined).feeds;
     expect(saved.find(({ id }) => id === x.id)?.xPosts).toEqual(xPosts);
     expect(saved.find(({ id }) => id === youtube.id)?.includeShorts).toBe(true);
     store.invoke("updateFeed", { id: x.id, input: { feedUrl: "https://example.test/rss" } });
-    expect(store.feed(x.id).xPosts).toBeUndefined();
+    expect(store.invoke("feed", { id: x.id }).xPosts).toBeUndefined();
   });
 
   it("removes a saved summary when the reader changes its prompt and keeps unrelated summaries", () => {
     const store = new DemoStore(DEMO_NOW);
-    const [first, second] = store.articles({ state: "all" }).articles;
-    const prompt = store.bootstrap().settings.customPrompts[0];
+    const [first, second] = store.invoke("articles", { state: "all" }).articles;
+    const prompt = store.invoke("bootstrap", undefined).settings.customPrompts[0];
     if (!first || !second || !prompt) throw new Error("Missing sample");
     store.invoke("summarizeArticle", { id: first.id, promptId: null, regenerate: false });
     store.invoke("summarizeArticle", { id: second.id, promptId: prompt.id, regenerate: false });
     store.invoke("updateSettings", { summaryPrompt: "Summarize in a sentence." });
-    expect(store.article(first.id).aiSummary).toBeNull();
-    expect(store.article(second.id).aiSummary?.promptId).toBe(prompt.id);
+    expect(store.invoke("article", { id: first.id }).aiSummary).toBeNull();
+    expect(store.invoke("article", { id: second.id }).aiSummary?.promptId).toBe(prompt.id);
     store.invoke("updateSettings", { customPromptChanges: [{ remove: prompt }] });
-    expect(store.article(second.id).aiSummary).toBeNull();
+    expect(store.invoke("article", { id: second.id }).aiSummary).toBeNull();
   });
 
   it("records a refresh only for selected active subscriptions", () => {
     const store = new DemoStore(DEMO_NOW);
     store.invoke("updateFeed", { id: 2, input: { paused: true } });
-    const before = new Map(store.bootstrap().feeds.map((feed) => [feed.id, feed.lastSuccessAt]));
+    const before = new Map(
+      store.invoke("bootstrap", undefined).feeds.map((feed) => [feed.id, feed.lastSuccessAt]),
+    );
     expect(store.invoke("refresh", { feedIds: [1, 2] }).requested).toBe(1);
     const updated = store
-      .bootstrap()
+      .invoke("bootstrap", undefined)
       .feeds.filter((feed) => feed.lastSuccessAt !== before.get(feed.id));
     expect(updated.map((feed) => feed.id)).toEqual([1]);
   });
@@ -145,25 +147,29 @@ describe("static demo data", () => {
   it("keeps reader filters and counts in sync with article actions", () => {
     const store = new DemoStore(DEMO_NOW);
 
-    const before = store.bootstrap().counts;
-    const article = store.articles({ state: "unread" }).articles.find((item) => !item.isSaved);
+    const before = store.invoke("bootstrap", undefined).counts;
+    const article = store
+      .invoke("articles", { state: "unread" })
+      .articles.find((item) => !item.isSaved);
     if (!article) throw new Error("Missing unread article");
     store.invoke("updateArticleState", { id: article.id, state: { isRead: true, isSaved: true } });
 
-    expect(store.bootstrap().counts).toEqual({
+    expect(store.invoke("bootstrap", undefined).counts).toEqual({
       unread: before.unread - 1,
       saved: before.saved + 1,
       all: before.all,
     });
     expect(store.invoke("articles", {}).articles.map((item) => item.id)).not.toContain(article.id);
-    expect(store.articles({ state: "saved" }).articles).toContainEqual(
+    expect(store.invoke("articles", { state: "saved" }).articles).toContainEqual(
       expect.objectContaining({ id: article.id, isRead: true }),
     );
   });
 
   it("shows why the demo hid a post and removes the reason when the rule changes", () => {
     const store = new DemoStore(DEMO_NOW);
-    const article = store.articles({ state: "all" }).articles.find((item) => item.id === 10);
+    const article = store
+      .invoke("articles", { state: "all" })
+      .articles.find((item) => item.id === 10);
     if (!article) throw new Error("Missing demo article");
     const feedId = article.feedId;
     if (!feedId) throw new Error("Missing feed");
@@ -175,15 +181,15 @@ describe("static demo data", () => {
       action: "keep",
     });
     const search = { feedId, search: "solar-powered" };
-    expect(store.articles({ ...search, state: "all" }).articles).toEqual([]);
+    expect(store.invoke("articles", { ...search, state: "all" }).articles).toEqual([]);
     for (const filter of [search, { search: search.search }]) {
-      expect(store.articles({ ...filter, state: "hidden" }).articles).toEqual([
+      expect(store.invoke("articles", { ...filter, state: "hidden" }).articles).toEqual([
         { ...article, hiddenByRuleIds: [rule.id] },
       ]);
     }
     store.invoke("deleteRule", { id: rule.id });
-    expect(store.articles({ ...search, state: "hidden" }).articles).toEqual([]);
-    expect(store.articles({ ...search, state: "all" }).articles).toEqual([article]);
+    expect(store.invoke("articles", { ...search, state: "hidden" }).articles).toEqual([]);
+    expect(store.invoke("articles", { ...search, state: "all" }).articles).toEqual([article]);
   });
 
   it("explains which actions are unavailable without changing the demo session", async () => {
@@ -201,53 +207,61 @@ describe("static demo data", () => {
 
   it("can reopen a searched article after marking the search results as read", () => {
     const store = new DemoStore(DEMO_NOW);
-    const results = store.articles({ state: "unread", search: "solar-powered" });
+    const results = store.invoke("articles", { state: "unread", search: "solar-powered" });
     expect(results.articles.map((article) => article.id)).toEqual([10]);
 
-    expect(store.markRead({ articleIds: results.articles.map((article) => article.id) })).toEqual({
+    expect(
+      store.invoke("markRead", { articleIds: results.articles.map((article) => article.id) }),
+    ).toEqual({
       updated: 1,
     });
-    expect(store.articles({ state: "unread", search: "solar-powered" }).articles).toEqual([]);
+    expect(store.invoke("articles", { state: "unread", search: "solar-powered" }).articles).toEqual(
+      [],
+    );
 
-    const reopened = store.articles({ state: "all", search: "solar-powered", anchorId: 10 });
+    const reopened = store.invoke("articles", {
+      state: "all",
+      search: "solar-powered",
+      anchorId: 10,
+    });
     expect(reopened.articles).toMatchObject([{ id: 10, isRead: true }]);
     expect(reopened.anchorIndex).toBe(0);
   });
 
   it("continues from the last article after the previous page leaves Unread", () => {
     const store = new DemoStore(DEMO_NOW);
-    const expected = store.articles({ state: "unread" }).articles.map(({ id }) => id);
+    const expected = store.invoke("articles", { state: "unread" }).articles.map(({ id }) => id);
     const seen: number[] = [];
-    let page = store.articles({ state: "unread", limit: 2 });
+    let page = store.invoke("articles", { state: "unread", limit: 2 });
     for (;;) {
       const articleIds = page.articles.map(({ id }) => id);
       seen.push(...articleIds);
-      store.markRead({ articleIds });
+      store.invoke("markRead", { articleIds });
       if (!page.nextCursor) break;
-      page = store.articles({ cursor: page.nextCursor });
+      page = store.invoke("articles", { cursor: page.nextCursor });
     }
     expect(seen).toEqual(expected);
-    expect(store.bootstrap().counts.unread).toBe(0);
+    expect(store.invoke("bootstrap", undefined).counts.unread).toBe(0);
   });
 
   it("keeps feed settings counts in sync when changing article order", () => {
     const store = new DemoStore(DEMO_NOW);
     const query = { state: "unread", feedId: 2 } as const;
-    const before = store.articles(query).articles;
-    expect(store.feed(2)).toMatchObject({ totalCount: 2, unreadCount: 2 });
-    const updated = store.updateFeed(2, { sortDirection: "oldest" });
+    const before = store.invoke("articles", query).articles;
+    expect(store.invoke("feed", { id: 2 })).toMatchObject({ totalCount: 2, unreadCount: 2 });
+    const updated = store.invoke("updateFeed", { id: 2, input: { sortDirection: "oldest" } });
     expect(updated).toMatchObject({ totalCount: 2, unreadCount: 2 });
-    expect(store.articles(query).articles).toEqual(before.reverse());
-    store.markRead({ articleIds: before.map((article) => article.id) });
-    expect(store.feed(2)).toMatchObject({ totalCount: 2, unreadCount: 0 });
+    expect(store.invoke("articles", query).articles).toEqual(before.reverse());
+    store.invoke("markRead", { articleIds: before.map((article) => article.id) });
+    expect(store.invoke("feed", { id: 2 })).toMatchObject({ totalCount: 2, unreadCount: 0 });
   });
 
   it("shows new saves first and preserves their order when read", () => {
     const store = new DemoStore(DEMO_NOW);
-    store.updateArticleState(1, { isSaved: true });
-    store.updateArticleState(2, { isSaved: true });
-    store.updateArticleState(1, { isRead: true });
-    expect(store.articles({ state: "saved" }).articles.map(({ id }) => id)).toEqual([
+    store.invoke("updateArticleState", { id: 1, state: { isSaved: true } });
+    store.invoke("updateArticleState", { id: 2, state: { isSaved: true } });
+    store.invoke("updateArticleState", { id: 1, state: { isRead: true } });
+    expect(store.invoke("articles", { state: "saved" }).articles.map(({ id }) => id)).toEqual([
       2,
       1,
       DEMO_RELEASE_ARTICLE_ID,
@@ -256,14 +270,14 @@ describe("static demo data", () => {
 
   it("keeps the linked feedfold release saved and first in the demo", () => {
     const store = new DemoStore(new Date("2027-08-12T12:00:00.000Z"));
-    const release = store.article(DEMO_RELEASE_ARTICLE_ID);
+    const release = store.invoke("article", { id: DEMO_RELEASE_ARTICLE_ID });
     expect(release.isSaved).toBe(true);
     if (release.feedId === null) throw new Error("The release feed is missing");
     expect(release.url).toMatch(/^https:\/\/github\.com\/egornomic\/feedfold\/releases\/tag\/v/);
 
     for (const state of ["all", "unread", "saved"] as const) {
-      expect(store.articles({ state }).articles[0]?.id).toBe(release.id);
-      expect(store.articles({ state, groupBy: "feed" }).articles[0]?.id).toBe(release.id);
+      expect(store.invoke("articles", { state }).articles[0]?.id).toBe(release.id);
+      expect(store.invoke("articles", { state, groupBy: "feed" }).articles[0]?.id).toBe(release.id);
     }
   });
 
@@ -287,26 +301,30 @@ describe("static demo data", () => {
 
   it("keeps saved demo content after unsubscribe and removes it on unsave", () => {
     const store = new DemoStore(DEMO_NOW);
-    const article = store.article(DEMO_RELEASE_ARTICLE_ID);
+    const article = store.invoke("article", { id: DEMO_RELEASE_ARTICLE_ID });
     if (article.feedId === null) throw new Error("The release feed is missing");
-    store.deleteFeed(article.feedId);
-    expect(store.articles({ state: "saved" }).articles).toMatchObject([
+    store.invoke("deleteFeed", { id: article.feedId });
+    expect(store.invoke("articles", { state: "saved" }).articles).toMatchObject([
       {
         id: article.id,
         feedId: null,
         folderId: null,
       },
     ]);
-    expect(store.articles({ state: "all" }).articles.map(({ id }) => id)).not.toContain(article.id);
-    expect(store.article(article.id)).toMatchObject({
+    expect(store.invoke("articles", { state: "all" }).articles.map(({ id }) => id)).not.toContain(
+      article.id,
+    );
+    expect(store.invoke("article", { id: article.id })).toMatchObject({
       ...article,
       feedId: null,
       folderId: null,
     });
-    expect(store.updateArticleState(article.id, { isSaved: false })).toMatchObject({
+    expect(
+      store.invoke("updateArticleState", { id: article.id, state: { isSaved: false } }),
+    ).toMatchObject({
       isSaved: false,
     });
-    expect(store.articles({ state: "saved" }).articles).toHaveLength(0);
-    expect(() => store.article(article.id)).toThrow("no longer exists");
+    expect(store.invoke("articles", { state: "saved" }).articles).toHaveLength(0);
+    expect(() => store.invoke("article", { id: article.id })).toThrow("no longer exists");
   });
 });

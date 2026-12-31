@@ -1,7 +1,7 @@
-import { ApiError } from "../client/api/api-contract.js";
-import { httpRequest as liveHttpRequest } from "../client/api/http-request.js";
-import type { YouTubeStatus } from "../shared/youtube.js";
-import { selectedDataMode } from "./stress-api.js";
+import { ApiError } from "../../client/api/api-contract.js";
+import { httpRequest as liveHttpRequest } from "../../client/api/http-request.js";
+import type { YouTubeStatus } from "../../shared/youtube.js";
+import { selectedDataMode } from "./modes.js";
 
 const UNAVAILABLE_YOUTUBE: YouTubeStatus = {
     available: false,
@@ -16,9 +16,10 @@ const UNAVAILABLE_YOUTUBE: YouTubeStatus = {
 export async function httpRequest<T>(
     path: string,
     init?: RequestInit,
+    startupVersion?: () => Promise<string | undefined>,
 ): Promise<T> {
     if (!selectedDataMode()) {
-        return liveHttpRequest<T>(path, init);
+        return liveHttpRequest<T>(path, init, startupVersion);
     }
     if (init?.signal?.aborted) {
         throw new DOMException("The request was aborted.", "AbortError");

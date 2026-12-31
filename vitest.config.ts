@@ -54,7 +54,7 @@ export default defineConfig({
                 "src/client/features/rules/rule-presentation.tsx",
                 "src/server/**/*.ts",
                 "src/shared/**/*.ts",
-                "src/demo/store.ts",
+                "src/demo/{api,client,store,data,articles,feeds,rules}.ts",
                 "src/desktop/youtube-player.ts",
             ],
             exclude: [

@@ -30,10 +30,10 @@ const demoApiPath = fileURLToPath(
     new URL("./src/demo/api.ts", import.meta.url),
 );
 const stressApiPath = fileURLToPath(
-    new URL("./src/demo/stress-api.ts", import.meta.url),
+    new URL("./src/demo/development/api.ts", import.meta.url),
 );
 const stressHttpPath = fileURLToPath(
-    new URL("./src/demo/stress-http.ts", import.meta.url),
+    new URL("./src/demo/development/http.ts", import.meta.url),
 );
 
 function legalPages(server: ViteDevServer | PreviewServer): void {

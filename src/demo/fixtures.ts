@@ -9,20 +9,9 @@ import type {
     Rule,
 } from "../shared/types.js";
 import { youtubeMediaFromUrl } from "../shared/youtube.js";
+import { createDemoFeed, type DemoData, demoFeedChoices } from "./data.js";
 
-export interface DemoData {
-    articles: Article[];
-    feeds: Feed[];
-    folders: Folder[];
-    rules: Rule[];
-    settings: AppSettings;
-    aiSettings: AiSettings;
-    samples: Map<
-        number,
-        { digest: string; french: string; fullFrench: string | undefined }
-    >;
-}
-
+export const DEMO_CLIPPING_PROMPT_ID = "clipping";
 export const DEMO_RELEASE_ARTICLE_ID = 17;
 
 interface DemoArticleBase {
@@ -55,6 +44,7 @@ interface DemoFeedSource {
 interface DemoFeedOptions {
     folderId?: number;
     source?: DemoFeedSource;
+    webMatches?: number;
 }
 
 const releaseFeed = "https://github.com/egornomic/feedfold/releases.atom";
@@ -190,32 +180,21 @@ function createFeed(
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "");
-    return {
+    const feedUrl =
+        options.source?.feedUrl ?? `https://example.com/${feedSlug}/feed.xml`;
+    return createDemoFeed({
         id,
         folderId: options.folderId ?? null,
-        sortDirection: null,
-        deliveryError: null,
         title,
-        feedUrl:
-            options.source?.feedUrl ??
-            `https://example.com/${feedSlug}/feed.xml`,
+        feedUrl,
         siteUrl: options.source?.siteUrl ?? `https://example.com/${feedSlug}`,
-        sourceKind: id === 6 ? "web" : "published",
-        lastErrorKind: null,
-        lastMatchCount: id === 6 ? 18 : null,
+        sourceKind: options.webMatches === undefined ? "published" : "web",
+        lastMatchCount: options.webMatches ?? null,
         createdAt,
         pollIntervalMinutes: 30,
-        unreadCount: 0,
-        totalCount: 0,
         paused: false,
-        refreshing: false,
-        lastPostAt: null,
-        lastAttemptAt: createdAt,
-        lastSuccessAt: createdAt,
-        lastHttpStatus: 200,
-        lastError: null,
-        nextPollAt: null,
-    };
+        ...demoFeedChoices(feedUrl, {}),
+    });
 }
 
 export function createDemoData(
@@ -303,7 +282,10 @@ export function createDemoData(
         createFeed(3, "Type samples", createdAt, { folderId: 2 }),
         createFeed(4, "Sample newsletter", createdAt, { folderId: 3 }),
         createFeed(5, "Code snippets", createdAt, { folderId: 4 }),
-        createFeed(6, "Project log", createdAt, { folderId: 4 }),
+        createFeed(6, "Project log", createdAt, {
+            folderId: 4,
+            webMatches: 18,
+        }),
         createFeed(7, "Recipe box", createdAt, { folderId: 3 }),
     ];
     const feedsById = new Map(feeds.map((feed) => [feed.id, feed]));
@@ -714,7 +696,7 @@ export function createDemoData(
         translationPrompt: "Keep the writer’s voice and the paragraph breaks.",
         customPrompts: [
             {
-                id: "clipping",
+                id: DEMO_CLIPPING_PROMPT_ID,
                 name: "Make a clipping",
                 prompt: "Quote the feed preview and credit the source.",
             },
@@ -796,5 +778,29 @@ export function createDemoData(
         },
     ];
 
-    return { articles, feeds, folders, rules, settings, aiSettings, samples };
+    return {
+        articles,
+        feeds,
+        folders,
+        rules,
+        settings,
+        aiSettings,
+        samples,
+        account: {
+            session: {
+                user: { id: "demo", username: "demo", hasPassword: false },
+            },
+            authConfig: {
+                registrationAvailable: false,
+                registrationMode: "closed",
+                passkeysAvailable: false,
+            },
+            passkeys: { passkeys: [], hasPassword: false },
+            invitations: {
+                enabled: false,
+                allowance: { kind: "limited", remaining: 0 },
+                invitations: [],
+            },
+        },
+    };
 }
