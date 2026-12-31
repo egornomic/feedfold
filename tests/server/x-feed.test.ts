@@ -10,10 +10,10 @@ import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js"
 import { QuotaExceededError } from "../../src/server/quota.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { fetchXFeed, xContentHtml } from "../../src/server/x-feed.js";
-import { xSubscription } from "../../src/server/x-links.js";
 import { XMediaService } from "../../src/server/x-media.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
+import { completeFeedRefresh } from "../helpers/feeds.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -38,17 +38,33 @@ async function serve(handler: RequestListener): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-function readerWithRefresh() {
+function openReader() {
   const database = new AppDatabase(":memory:");
+  cleanups.push(() => database.close());
+  return database;
+}
+
+async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) {
+  const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+  completeFeedRefresh(db.feeds, feedId, { httpStatus: 200, etag: null, parsed });
+}
+
+async function previewProfile(db: AppDatabase, userId: number, address = FEED_URL) {
+  const result = await discoverFeed(address, 2_000, fetch, undefined, (url, load) =>
+    db.feeds.previewXFeed(userId, url, load),
+  );
+  if (result.kind !== "published") throw new Error("Missing X preview");
+  return result.preview;
+}
+
+function readerWithRefresh() {
+  const database = openReader();
   const refresh = new FeedRefreshService(
     database.feeds,
     new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 500, undefined, fetch),
     1,
   );
-  cleanups.push(
-    () => database.close(),
-    () => refresh.stop(),
-  );
+  cleanups.push(() => refresh.stop());
   return { database, refresh };
 }
 
@@ -322,10 +338,12 @@ describe("X RSS instances", () => {
 
   it("accepts new instance hosts and rejects invalid origins before loading feeds", () => {
     vi.stubEnv("NITTER_BASE_URLS", "https://first.example,https://second.example");
-    expect(xSubscription("https://second.example/banteg/media?filter=videos")?.feedUrl).toBe(
+    const db = openReader();
+    const subscribe = (feedUrl: string) => db.feeds.createFeed(1, { feedUrl }).feedUrl;
+    expect(subscribe("https://second.example/banteg/media?filter=videos")).toBe(
       "https://x.com/banteg/media/rss?filter=videos",
     );
-    expect(xSubscription("https://unrelated.example/banteg")).toBeNull();
+    expect(subscribe("https://unrelated.example/banteg")).toBe("https://unrelated.example/banteg");
     for (const invalid of [
       "https://first.example,not-a-url",
       "https://first.example/private/path",
@@ -337,12 +355,8 @@ describe("X RSS instances", () => {
 
   it("exports an RSS feed for other readers and keeps the X profile for names and website links", () => {
     vi.stubEnv("NITTER_BASE_URLS", "https://first.example,https://second.example");
-    const db = new AppDatabase(":memory:");
-    const copy = new AppDatabase(":memory:");
-    cleanups.push(
-      () => db.close(),
-      () => copy.close(),
-    );
+    const db = openReader();
+    const copy = openReader();
     const imported = db.opml.import(
       1,
       `<opml version="2.0"><body>
@@ -536,24 +550,15 @@ describe("X RSS instances", () => {
     };
     const first = await mirror();
     const second = await mirror();
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
+    const database = openReader();
     const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
-    const refresh = async (origin: string) => {
-      const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
-      database.feeds.completeSourceRefresh(database.feeds.sourceIdForFeed(feed.id), {
-        httpStatus: 200,
-        etag: null,
-        parsed,
-      });
-    };
-    await refresh(first);
+    await refreshTimeline(database, feed.id, first);
     const initial = database.articles.listArticlePage(1, { state: "all" }).articles;
     expect(initial).toHaveLength(10);
     database.articles.markArticlesRead(1, { articleIds: initial.map(({ id }) => id) });
     const newId = String(BigInt(POST_ID) + 1n);
     ids.unshift(newId);
-    await refresh(second);
+    await refreshTimeline(database, feed.id, second);
     expect(database.articles.listArticlePage(1, { state: "unread" }).articles).toMatchObject([
       { url: `https://x.com/banteg/status/${newId}#m` },
     ]);
@@ -608,21 +613,12 @@ describe("X subscriptions and Balanced Unread", () => {
       }
     });
     vi.stubEnv("NITTER_BASE_URLS", origin);
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     const auth = new AuthService(db.auth, 20, { maxAccounts: 4 });
     for (let id = 1; id <= 4; id++) {
       await auth.register(`profile-reader-${id}`, "reader-password");
     }
-    const result = await discoverFeed(
-      `${origin}/banteg/with_replies/rss`,
-      2000,
-      fetch,
-      undefined,
-      (url, load) => db.feeds.previewXFeed(1, url, load),
-    );
-    if (result.kind !== "published") throw new Error("Missing X preview");
-    const { preview } = result;
+    const preview = await previewProfile(db, 1, `${origin}/banteg/with_replies/rss`);
     expect(preview.feedUrl).toBe(FEED_URL);
     expect(preview.totalArticles).toBe(3);
     expect(preview.articles.map((post) => post.url)).toEqual([link(3), link(2), link(1)]);
@@ -656,10 +652,7 @@ describe("X subscriptions and Balanced Unread", () => {
     expect(new Set(feeds).size).toBe(1);
     // The second reader should see the public snapshot even if the mirror
     // has since stopped responding.
-    const shared = await discoverFeed(FEED_URL, 2000, undefined, undefined, (url, load) =>
-      db.feeds.previewXFeed(2, url, load),
-    );
-    expect(shared).toEqual(result);
+    expect(await previewProfile(db, 2)).toEqual(preview);
   });
 
   it.each(["/banteg/rss", "/banteg/with_replies/rss"])(
@@ -700,8 +693,7 @@ describe("X subscriptions and Balanced Unread", () => {
       } else if (req.url === "/banteg/rss") res.end(channel(...recent, original));
       else res.writeHead(404).end();
     });
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     const auth = new AuthService(db.auth, 20, { maxAccounts: 3 });
     for (const user of ["existing", "joining", "defaults"]) {
       await auth.register(user, "reader-password");
@@ -709,12 +701,7 @@ describe("X subscriptions and Balanced Unread", () => {
     const xPosts = { includeReplies: false, includeRetweets: true };
     const feed = createReaderFeed(db, "banteg", FEED_URL);
     db.feeds.updateFeed(1, feed.id, { xPosts });
-    const parsed = await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]);
-    db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-      parsed,
-      httpStatus: 200,
-      etag: null,
-    });
+    await refreshTimeline(db, feed.id, origin);
     db.feeds.createFeed(2, { feedUrl: FEED_URL, xPosts });
     db.feeds.createFeed(3, { feedUrl: FEED_URL });
     const latest = (userId: number) =>
@@ -729,12 +716,10 @@ describe("X subscriptions and Balanced Unread", () => {
       });
     }
     expect(latest(2)).toHaveLength(10);
-    expect(latest(3).map((post) => post.url)).not.toContain(link(1));
-    const result = await discoverFeed(FEED_URL, 2000, fetch, undefined, (url, load) =>
-      db.feeds.previewXFeed(2, url, load),
+    expect(latest(3).map((post) => post.url)).toEqual(
+      recent.slice(0, 10).map((_, i) => link(20 - i)),
     );
-    if (result.kind !== "published") throw new Error("Missing X preview");
-    const preview = selectedPreview(result.preview, xPosts);
+    const preview = selectedPreview(await previewProfile(db, 2), xPosts);
     expect(preview.articles.map((article) => article.url)).toEqual(firstThree);
     expect(preview.articles[1]?.publishedAt).toBe("2025-06-29T00:00:00.000Z");
   });
@@ -746,16 +731,11 @@ describe("X subscriptions and Balanced Unread", () => {
       if (req.url?.endsWith("/rss")) res.end(content);
       else res.writeHead(404).end();
     });
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     const feed = createReaderFeed(db, "banteg", FEED_URL);
     const refresh = async (...items: string[]) => {
       content = channel(initial, ...items);
-      db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-        parsed: await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]),
-        httpStatus: 200,
-        etag: null,
-      });
+      await refreshTimeline(db, feed.id, origin);
       return db.articles.listArticlePage(1, { state: "all" }).articles;
     };
     const previous = [item(2, 120, "R to @other: "), item(3, 200, "RT by @banteg: ")];
@@ -850,15 +830,10 @@ describe("X subscriptions and Balanced Unread", () => {
       "@other Quoted post — https://x.com/other/status/999#m",
     );
     expect(xVideoPostIds(url(ids[10]), byId.get(ids[10])?.feedContentHtml)).toEqual([ids[10]]);
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     db.settings.updateSettings(1, { ordering: "balanced" });
     const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
-    db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-      httpStatus: 200,
-      etag: null,
-      parsed,
-    });
+    completeFeedRefresh(db.feeds, feed.id, { httpStatus: 200, etag: null, parsed });
     const rows = db.articles.listArticlePage(1, { state: "unread" }).articles;
     expect(rows.map((row) => row.url)).toEqual([...ids.map(url), url(unrelated)]);
     expect(rows.slice(0, 12).every((row) => row.storyId === rows[0]?.id)).toBe(true);
@@ -887,20 +862,16 @@ describe("X subscriptions and Balanced Unread", () => {
       else if (available && req.url === new URL(link(5)).pathname) res.end(page(5));
       else res.writeHead(404).end();
     });
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
     async function refresh() {
-      db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-        parsed: await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]),
-        httpStatus: 200,
-        etag: null,
-      });
+      await refreshTimeline(db, feed.id, origin);
       return db.articles.listArticlePage(1, { state: "unread" }).articles;
     }
     const partial = await refresh();
-    expect(partial).toHaveLength(11);
-    expect(partial.map((row) => row.url)).not.toContain(link(4));
+    expect(partial.map((row) => row.url)).toEqual(
+      [12, 11, 10, 9, 8, 7, 6, 5, 3, 2, 1].map((id) => link(id)),
+    );
     available = true;
     const articles = await refresh();
     const thread = articles.filter((article) => article.storyId !== undefined);
@@ -911,11 +882,7 @@ describe("X subscriptions and Balanced Unread", () => {
     // Keep the thread for a new reader until it leaves the timeline.
     const preview = async () => {
       await refresh();
-      const result = await discoverFeed(FEED_URL, 2000, undefined, undefined, (url, load) =>
-        db.feeds.previewXFeed(1, url, load),
-      );
-      if (result.kind !== "published") throw new Error("Missing X preview");
-      return result.preview;
+      return previewProfile(db, 1);
     };
     entries = updates.slice(0, 5);
     // Both the conversation page and the timeline stop at post five.
@@ -947,18 +914,12 @@ describe("X subscriptions and Balanced Unread", () => {
           </div><div id="m">${status(postId(12))}</div></div>`);
       } else res.writeHead(404).end();
     });
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     const auth = new AuthService(db.auth, 20, { maxAccounts: 2 });
     await auth.register("still-reading", "reader-password");
     await auth.register("finished-reading", "reader-password");
     const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
-    const refresh = async () =>
-      db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-        parsed: await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]),
-        httpStatus: 200,
-        etag: null,
-      });
+    const refresh = () => refreshTimeline(db, feed.id, origin);
     await refresh();
     db.feeds.createFeed(2, { feedUrl: FEED_URL });
     const unread = (user: number) =>
@@ -996,24 +957,20 @@ describe("X subscriptions and Balanced Unread", () => {
           <div class="after-tweet">${status(reply)}</div></div>`);
       else res.writeHead(404).end();
     });
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     // The tenth original falls outside this reader's first ten matches.
     const feed = db.feeds.createFeed(1, {
       feedUrl: FEED_URL,
       xPosts: { includeReplies: true, includeRetweets: false },
     });
     const refresh = async () => {
-      db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-        parsed: await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]),
-        httpStatus: 200,
-        etag: null,
-      });
+      await refreshTimeline(db, feed.id, origin);
       return db.articles.listArticlePage(1, { state: "unread" }).articles;
     };
     const initial = await refresh();
-    expect(initial).toHaveLength(10);
-    expect(initial.map((post) => post.url)).not.toContain(url(root));
+    expect(initial.map((post) => post.url)).toEqual(
+      Array.from({ length: 10 }, (_, i) => link(10 - i)),
+    );
     available = true;
     const updated = await refresh();
     expect(updated.slice(10).map((post) => post.url)).toEqual([url(root), url(reply)]);
@@ -1029,14 +986,9 @@ describe("X subscriptions and Balanced Unread", () => {
       if (req.url?.endsWith("/rss")) res.end(channel(...posts));
       else res.writeHead(404).end();
     });
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
-    db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-      parsed: await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]),
-      httpStatus: 200,
-      etag: null,
-    });
+    await refreshTimeline(db, feed.id, origin);
     const rows = db.articles.listArticlePage(1, { state: "unread" }).articles;
     expect(rows.map((row) => row.url)).toEqual(posts.map((_, i) => link(i + 1)));
   });
@@ -1044,19 +996,13 @@ describe("X subscriptions and Balanced Unread", () => {
   async function timeline(...items: string[]) {
     let content = "";
     const origin = await serve((_request, response) => response.end(content));
-    const db = new AppDatabase(":memory:");
-    cleanups.push(() => db.close());
+    const db = openReader();
     db.settings.updateSettings(1, { ordering: "balanced" });
     const feed = createReaderFeed(db, "banteg", FEED_URL);
     db.feeds.updateFeed(1, feed.id, { xPosts: { includeReplies: true, includeRetweets: true } });
     const refresh = async (...posts: string[]) => {
       content = channel(...posts);
-      const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
-      db.feeds.completeSourceRefresh(db.feeds.sourceIdForFeed(feed.id), {
-        httpStatus: 200,
-        etag: null,
-        parsed,
-      });
+      await refreshTimeline(db, feed.id, origin);
     };
     await refresh(...items);
     const unread = () => db.articles.listArticlePage(1, { state: "unread" }).articles;

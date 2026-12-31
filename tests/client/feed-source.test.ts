@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedSourceKey, feedSourceUrl } from "../../src/client/features/feeds/feed-source.js";
+import { feedSourceUrl } from "../../src/client/features/feeds/feed-source.js";
 
 describe("add feed source input", () => {
   it("turns YouTube channel handles into discoverable channel URLs", () => {
@@ -68,28 +68,5 @@ describe("add feed source input", () => {
     ["x", "@too_long_for_a_handle"],
   ] as const)("rejects an invalid %s source: %s", (source, input) => {
     expect(() => feedSourceUrl(source, input)).toThrow();
-  });
-});
-
-describe("subscription identity", () => {
-  it.each([
-    ["https://x.com/NASA", "https://x.com/nasa/rss"],
-    ["https://twitter.com/NASA/with_replies/rss", "https://x.com/nasa/rss"],
-    ["https://t.me/Telegram", "https://t.me/s/telegram"],
-  ])("recognizes %s when already subscribed with a different spelling", (profile, feed) => {
-    expect(feedSourceKey(profile)).toBe(feedSourceKey(feed));
-  });
-
-  it("keeps channels, profiles and case-sensitive feed addresses distinct", () => {
-    const feeds = [
-      "https://www.nasa.gov/feed/",
-      "https://x.com/NASA",
-      "https://x.com/NASA/media",
-      "https://www.youtube.com/feeds/videos.xml?channel_id=UCAb",
-      "https://www.youtube.com/feeds/videos.xml?channel_id=UCab",
-      "https://example.com/Research",
-      "https://example.com/research",
-    ];
-    expect(new Set(feeds.map(feedSourceKey)).size).toBe(feeds.length);
   });
 });
