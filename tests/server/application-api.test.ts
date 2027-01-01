@@ -25,10 +25,8 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-function applicationServices(
-  options: Partial<ApplicationRuntimeOptions> = {},
-): ApplicationServices {
-  const runtime = createApplicationRuntime({
+function testRuntime(options: Partial<ApplicationRuntimeOptions> = {}): ApplicationServices {
+  return createApplicationRuntime({
     servicePolicy: DESKTOP_POLICY,
     databasePath: ":memory:",
     configuration: {
@@ -40,11 +38,23 @@ function applicationServices(
     credentialCipher: null,
     ...options,
   });
-  cleanups.push(() => runtime.close());
-  return runtime.services;
 }
 
-async function webRequest(services: ApplicationServices) {
+function desktopServices(options?: Partial<ApplicationRuntimeOptions>) {
+  const services = testRuntime(options);
+  cleanups.push(services.close);
+  return services;
+}
+
+async function transportClient(
+  transport: "web" | "desktop",
+  options?: Partial<ApplicationRuntimeOptions>,
+) {
+  if (transport === "desktop") {
+    const services = desktopServices(options);
+    return { services, client: desktopReader(new DesktopApi(services)) };
+  }
+  const services = testRuntime(options);
   const app = await createApp({
     ...services,
     authService: new AuthService(services.database.auth),
@@ -52,17 +62,12 @@ async function webRequest(services: ApplicationServices) {
   cleanups.push(() => app.close());
   const cookie = await registerReader(app, "contract-reader");
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
-  return webReader(origin, cookie);
-}
-
-async function transportClient(transport: "web" | "desktop", services: ApplicationServices) {
-  if (transport === "web") return webRequest(services);
-  return desktopReader(new DesktopApi(services));
+  return { services, client: webReader(origin, cookie) };
 }
 
 describe("local application API", () => {
   it("preserves omitted folder fields, rejects undefined edits, and clears an explicit parent", async () => {
-    const services = applicationServices();
+    const services = desktopServices();
     const application = new DesktopApi(services);
     const reader = desktopReader(application);
     const parent = await reader.createFolder({ name: "Reading" });
@@ -89,7 +94,7 @@ describe("local application API", () => {
   });
 
   it("publishes committed management changes and leaves failed edits silent", async () => {
-    const services = applicationServices();
+    const services = desktopServices();
     const { database } = services;
     const application = new DesktopApi(services);
     const reader = desktopReader(application);
@@ -119,7 +124,7 @@ describe("local application API", () => {
         credentialCipher: null,
       });
       try {
-        const reader = desktopReader(new DesktopApi(runtime.services));
+        const reader = desktopReader(new DesktopApi(runtime));
         expect((await reader.bootstrap()).feeds, launch).toEqual([]);
       } finally {
         await runtime.close();
@@ -128,7 +133,7 @@ describe("local application API", () => {
   });
 
   it("records local activity and exports subscriptions without signing in", async () => {
-    const services = applicationServices();
+    const services = desktopServices();
     const { database } = services;
     const application = new DesktopApi(services);
     const reader = desktopReader(application);
@@ -165,9 +170,8 @@ describe("local application API", () => {
   it.each(["web", "desktop"] as const)(
     "accepts the shared reading and management inputs through %s",
     async (transport) => {
-      const services = applicationServices();
+      const { services, client } = await transportClient(transport);
       const { database } = services;
-      const client = await transportClient(transport, services);
 
       const parent = await client.createFolder({ name: "Reading" });
       expect(parent).toMatchObject({ parentId: null, ordering: null, sortDirection: null });
@@ -293,14 +297,13 @@ describe("local application API", () => {
           }),
       );
       const sourceUrl = `http://127.0.0.1:${(source.address() as AddressInfo).port}/`;
-      const services = applicationServices({
+      const { services, client } = await transportClient(transport, {
         servicePolicy: {
           ...DESKTOP_POLICY,
           quotas: { ...DESKTOP_POLICY.quotas, opmlFeedsPerImport: 1 },
         },
         webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 2_000 },
       });
-      const client = await transportClient(transport, services);
       const analysis = await client.analyzeWebPage(sourceUrl);
       const candidate = analysis.candidates.find((candidate) => candidate.articles.length === 3);
       assert.isDefined(candidate);

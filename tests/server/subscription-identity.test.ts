@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
+import { createTestApp } from "../helpers/app.js";
 import { registerReader } from "../helpers/session.js";
 import { createTestYouTube } from "../helpers/youtube.js";
 
@@ -20,19 +19,13 @@ function openReader(limit: number | null = null) {
     ...DESKTOP_POLICY,
     maxFeedsPerAccount: limit,
   });
-  const services = createApplicationServices({ database, credentialCipher: null });
-  cleanup.push(
-    () => database.close(),
-    () => services.refreshService.stop(),
-    () => services.extractionQueue.stop(),
-    () => services.webFeedService.close(),
-  );
-  return services;
+  cleanup.push(() => database.close());
+  return database;
 }
 
 describe("subscription identity", () => {
   it("adopts a channel added without www even when the account is full", () => {
-    const { database } = openReader(1);
+    const database = openReader(1);
     const { service, connect } = createTestYouTube(database, "http://localhost");
     connect(1);
     const original = database.feeds.createFeed(1, {
@@ -47,7 +40,7 @@ describe("subscription identity", () => {
   });
 
   it("skips aliases during OPML import and keeps distinct channels, searches and RSS paths", () => {
-    const { database } = openReader();
+    const database = openReader();
     for (const feedUrl of [feed, "https://t.me/NewsDesk", "https://x.com/Example"]) {
       database.feeds.createFeed(1, { feedUrl });
     }
@@ -69,10 +62,9 @@ describe("subscription identity", () => {
   });
 
   it("refuses a second subscription or a change to an already followed channel", async () => {
-    const services = openReader();
-    const { database } = services;
-    const app = await createApp({ ...services, authService: new AuthService(database.auth) });
-    cleanup.push(() => app.close());
+    const database = openReader();
+    const { app, close } = await createTestApp(database, new AuthService(database.auth));
+    cleanup.push(close);
     const headers = { cookie: await registerReader(app) };
     const subscribe = (feedUrl: string) =>
       app.inject({

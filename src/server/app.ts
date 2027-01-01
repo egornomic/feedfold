@@ -27,6 +27,7 @@ interface AppServices extends ApplicationServices, SiteOptions {
     logger?: FastifyServerOptions["logger"];
 }
 
+/** The HTTP host takes ownership of the supplied application services. */
 export async function createApp(
     services: AppServices,
 ): Promise<FastifyInstance> {
@@ -36,6 +37,7 @@ export async function createApp(
         bodyLimit: 10 * 1024 * 1024,
         trustProxy: ["loopback", "linklocal", "uniquelocal"],
     });
+    app.addHook("onClose", services.close);
     registerOperationalLogging(app);
     registerRequestErrors(app);
     app.addHook("onSend", compressResponse);

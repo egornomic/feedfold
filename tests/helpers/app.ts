@@ -42,10 +42,6 @@ export async function createTestApp(
     refresh: services.refreshService,
     extraction: services.extractionQueue,
     youtube,
-    async close() {
-      await app.close();
-      await Promise.all([services.refreshService.stop(), services.extractionQueue.stop()]);
-      await services.webFeedService.close();
-    },
+    close: () => app.close(),
   };
 }

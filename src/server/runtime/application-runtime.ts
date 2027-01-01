@@ -33,7 +33,7 @@ interface ApplicationServicesOptions {
     feedFetcher?: PublisherFetch;
 }
 
-/** Builds services for an existing database; the caller owns their lifetime. */
+/** Closes the services and leaves the supplied database with its owner. */
 export function createApplicationServices({
     database,
     credentialCipher,
@@ -86,7 +86,7 @@ export function createApplicationServices({
             database.quotas,
             feedClients,
         ),
-        async stop() {
+        async close() {
             await Promise.all([refreshService.stop(), extractionQueue.stop()]);
             await Promise.all([webFeedService.close(), proxy.close()]);
         },
@@ -125,7 +125,7 @@ export function createApplicationRuntime({
     let retentionTimer: ReturnType<typeof setInterval> | undefined;
 
     return {
-        services,
+        ...services,
         start(): void {
             database.auth.invitations.pruneHistory();
             retentionTimer = setInterval(
@@ -142,7 +142,7 @@ export function createApplicationRuntime({
         },
         async close(): Promise<void> {
             clearInterval(retentionTimer);
-            await services.stop();
+            await services.close();
             database.close();
         },
     };

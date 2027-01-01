@@ -1,11 +1,10 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { Feed } from "../../src/shared/types.js";
+import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { registerReader } from "../helpers/session.js";
 
@@ -15,20 +14,16 @@ async function startReader(outboundRequestsPerDay: number) {
     20,
     serverPolicy({ outboundRequestsPerDay, outboundRequestsConcurrent: 1 }),
   );
-  const services = createApplicationServices({
+  const { app, services, close } = await createTestApp(
     database,
-    credentialCipher: null,
-    feedFetcher: fetch,
-    webFeed: { allowPrivateNetworks: true, settleQuietMs: 50, settleTimeoutMs: 500 },
-  });
-  const app = await createApp({
-    ...services,
-    authService: new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 2 }),
-  });
+    new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 2 }),
+    {
+      fetchSource: fetch,
+      webFeed: { allowPrivateNetworks: true, settleQuietMs: 50, settleTimeoutMs: 500 },
+    },
+  );
   onTestFinished(async () => {
-    await app.close();
-    await services.refreshService.stop();
-    await services.webFeedService.close();
+    await close();
     database.close();
   });
   async function join(username: string) {

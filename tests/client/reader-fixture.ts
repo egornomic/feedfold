@@ -164,7 +164,7 @@ export function readerFixture(path = "/articles/unread", count = 10, fetchSource
         root.unmount();
         await vi.dynamicImportSettled();
       });
-      await services.stop();
+      await services.close();
       database.close();
       directory.remove();
       dom.window.close();

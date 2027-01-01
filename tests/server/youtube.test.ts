@@ -289,9 +289,6 @@ describe("YouTube subscription sync", () => {
         provider.close((error) => (error ? reject(error) : resolve())),
       );
       await app.close();
-      await services.refreshService.stop();
-      await services.extractionQueue.stop();
-      await services.webFeedService.close();
     }
   });
 
@@ -801,9 +798,6 @@ describe("YouTube HTTP account boundaries", () => {
       expect(database.connection.pragma("foreign_key_check")).toEqual([]);
     } finally {
       await app.close();
-      await services.refreshService.stop();
-      await services.extractionQueue.stop();
-      await services.webFeedService.close();
     }
   });
 
@@ -899,9 +893,6 @@ describe("YouTube HTTP account boundaries", () => {
       expect(disconnected.statusCode).toBe(204);
     } finally {
       await app.close();
-      await services.refreshService.stop();
-      await services.extractionQueue.stop();
-      await services.webFeedService.close();
     }
   });
 });

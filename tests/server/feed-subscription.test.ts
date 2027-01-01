@@ -142,7 +142,6 @@ describe("feed subscription workflow", () => {
         webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 1_000 },
       });
       const { refreshService } = services;
-      cleanups.push(services.stop);
       const reader = desktopReader(new DesktopApi(services));
       const app = await createApp({ ...services, authService: new AuthService(database.auth) });
       cleanups.push(() => app.close());

@@ -76,7 +76,7 @@ function createDesktopRuntime() {
                 launchWebFeedBrowser(desktopBrowserExecutable()),
         },
     });
-    const application = new DesktopApi(shared.services);
+    const application = new DesktopApi(shared);
     const unsubscribe = application.onDataChanged(notifyRendererDataChanged);
     return {
         application,

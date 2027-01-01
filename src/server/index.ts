@@ -63,7 +63,7 @@ const runtime = createApplicationRuntime({
     databasePath,
     credentialCipher: null,
 });
-const { database } = runtime.services;
+const { database } = runtime;
 const authService = new AuthService(
     database.auth,
     RUNTIME_CONFIGURATION.pollIntervalMinutes,
@@ -79,7 +79,7 @@ const youtubeService = youtubeConfig
     : undefined;
 const app = await createApp({
     ...(youtubeService ? { youtubeService } : {}),
-    ...runtime.services,
+    ...runtime,
     authService,
     staticDir,
     demoDir,
@@ -96,7 +96,6 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     app.log.info({ signal }, "Stopping feedfold");
     try {
         await app.close();
-        await runtime.close();
     } catch {
         app.log.error(
             { event: "shutdown_failed" },
@@ -118,6 +117,6 @@ try {
     });
 } catch {
     app.log.error({ event: "startup_failed" }, "feedfold failed to start");
-    await runtime.close();
+    await app.close();
     process.exitCode = 1;
 }
