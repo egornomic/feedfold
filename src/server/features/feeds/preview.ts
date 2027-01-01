@@ -4,7 +4,7 @@ import {
     type FeedPreviewEntries,
 } from "../../../shared/feed-preview.js";
 import { compareXPostIds } from "../../../shared/x.js";
-import { youtubeFeedChannelId } from "../../../shared/youtube.js";
+import { resolveYouTubeFeed } from "../../../shared/youtube.js";
 import type { XMirrors } from "../../content/x-mirrors.js";
 import type { ParsedArticle, ParsedFeed } from "./publication.js";
 
@@ -56,7 +56,7 @@ function preview(
     const title = xMirrors.publicLinks(parsed.title);
     const siteUrl = xMirrors.publicLinks(parsed.siteUrl);
     const { articles } = parsed;
-    if (youtubeFeedChannelId(feedUrl)) {
+    if (resolveYouTubeFeed(feedUrl)) {
         const { video, short } = Object.groupBy(articles, ({ media }) =>
             media?.type === "short" ? "short" : "video",
         );

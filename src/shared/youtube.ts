@@ -22,18 +22,27 @@ interface YouTubeMediaDetails {
     viewCount?: number | null;
 }
 
-const YOUTUBE_HOSTS = new Set([
+const CHANNEL_HOSTS = new Set([
     "youtube.com",
     "www.youtube.com",
     "m.youtube.com",
-    "youtu.be",
 ]);
+export const YOUTUBE_CHANNEL_ID = /^UC[\w-]{22}$/;
+
+export function isYouTubeHost(url: URL): boolean {
+    return (
+        CHANNEL_HOSTS.has(url.host) &&
+        (url.protocol === "https:" || url.protocol === "http:") &&
+        !url.username &&
+        !url.password
+    );
+}
 
 export function youtubeVideoId(
     parsed: URL,
     publishedId?: string | null,
 ): string | null {
-    if (!YOUTUBE_HOSTS.has(parsed.hostname)) {
+    if (parsed.hostname !== "youtu.be" && !CHANNEL_HOSTS.has(parsed.hostname)) {
         return null;
     }
     const segments = parsed.pathname.split("/").filter(Boolean);
@@ -88,14 +97,19 @@ export function youtubeChannelFeedUrl(channelId: string): string {
     return `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;
 }
 
-export function youtubeFeedChannelId(input: string | URL): string | null {
+// A channel page with an ID already identifies its Atom feed. Handles and
+// named pages need discovery via the publisher's alternate link.
+export function resolveYouTubeFeed(input: string | URL): string | null {
     const url = typeof input === "string" ? new URL(input) : input;
-    if (
-        (url.hostname === "www.youtube.com" ||
-            url.hostname === "youtube.com") &&
-        url.pathname === "/feeds/videos.xml"
-    ) {
-        return url.searchParams.get("channel_id") || null;
+    if (!isYouTubeHost(url)) {
+        return null;
     }
-    return null;
+    if (url.pathname === "/feeds/videos.xml") {
+        const id = url.searchParams.get("channel_id");
+        return id ? youtubeChannelFeedUrl(id) : null;
+    }
+    const [, section, id] = url.pathname.split("/");
+    return section === "channel" && id && YOUTUBE_CHANNEL_ID.test(id)
+        ? youtubeChannelFeedUrl(id)
+        : null;
 }

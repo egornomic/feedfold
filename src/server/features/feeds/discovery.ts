@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { parseHttpUrl } from "../../../shared/article-links.js";
 import type { FeedDiscoveryResult } from "../../../shared/feed-preview.js";
-import { youtubeFeedChannelId } from "../../../shared/youtube.js";
+import { resolveYouTubeFeed } from "../../../shared/youtube.js";
 import { XMirrors } from "../../content/x-mirrors.js";
 import { ApplicationApiError } from "../../errors.js";
 import { PublicNetworkError } from "../../network/addresses.js";
@@ -120,21 +120,6 @@ export async function discoverFeed(
     const signal = AbortSignal.timeout(timeoutMs);
     const loadSource = (url: string) => fetchSource(url, signal, publisher);
 
-    function channel(url: string) {
-        return published(url, async () => {
-            const feed = parsePreview(await loadSource(url));
-            if (!feed) {
-                throw new FeedReadError(
-                    "Could not read the YouTube channel feed.",
-                    "parse",
-                );
-            }
-            return feed;
-        });
-    }
-    if (youtubeFeedChannelId(input)) {
-        return channel(input.href);
-    }
     const telegram = telegramChannelUrls(input.href);
     if (telegram) {
         return published(telegram.channelUrl, async () => {
@@ -155,15 +140,27 @@ export async function discoverFeed(
             }
         });
     }
-    async function visit(url: string) {
+    async function visit(address: string) {
+        const channel = resolveYouTubeFeed(address);
+        const url = channel ?? address;
         const stored = reader?.feeds.publishedSnapshot(url);
         if (stored) {
             return publishedPreview(url, stored, xMirrors);
         }
         const page = await loadSource(url);
         const feed = parsePreview(page);
-        // Redirects can resolve to a feed another reader already follows.
-        return feed ? published(page.url, async () => feed) : page;
+        if (feed) {
+            // Redirects can resolve to a feed another reader already follows.
+            const feedUrl = channel ?? resolveYouTubeFeed(page.url) ?? page.url;
+            return published(feedUrl, async () => feed);
+        }
+        if (channel) {
+            throw new FeedReadError(
+                "Could not read the YouTube channel feed.",
+                "parse",
+            );
+        }
+        return page;
     }
     const page = await visit(input.href);
     if ("kind" in page) {
@@ -219,11 +216,7 @@ export async function discoverFeed(
     }
 
     for (const candidate of candidates) {
-        const channelId = youtubeFeedChannelId(candidate);
         try {
-            if (channelId) {
-                return await channel(candidate);
-            }
             const result = await visit(candidate);
             if ("kind" in result) {
                 return result;
@@ -231,12 +224,9 @@ export async function discoverFeed(
         } catch (error) {
             // A broken alternate link should not mask the next usable feed.
             if (
-                error instanceof FeedReadError &&
-                (channelId || error.kind !== "timeout")
+                (error instanceof FeedReadError && error.kind !== "timeout") ||
+                error instanceof ResponseTooLarge
             ) {
-                continue;
-            }
-            if (!channelId && error instanceof ResponseTooLarge) {
                 continue;
             }
             throw error;

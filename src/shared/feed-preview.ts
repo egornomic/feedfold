@@ -5,7 +5,7 @@ import {
     type XPostOptions,
     xTimeline,
 } from "./x.js";
-import { youtubeFeedChannelId } from "./youtube.js";
+import { resolveYouTubeFeed } from "./youtube.js";
 
 export interface FeedEntryDate {
     publishedAt: string | null;
@@ -69,7 +69,7 @@ export function publishedFeedChoices(
     if (xTimeline(feedUrl)) {
         return { xPosts: applyXPostOptions(previous.xPosts, choices.xPosts) };
     }
-    if (youtubeFeedChannelId(feedUrl)) {
+    if (resolveYouTubeFeed(feedUrl)) {
         return {
             includeShorts:
                 choices.includeShorts ?? previous.includeShorts ?? false,

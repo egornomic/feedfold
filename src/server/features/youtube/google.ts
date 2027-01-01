@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { YOUTUBE_CHANNEL_ID } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
 import type { YouTubeConfig } from "./config.js";
 
 const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
-const channelId = z.string().regex(/^UC[\w-]{22}$/);
+const channelId = z.string().regex(YOUTUBE_CHANNEL_ID);
 const tokenResponse = z.object({
     access_token: z.string().min(1),
     refresh_token: z.string().min(1).optional(),

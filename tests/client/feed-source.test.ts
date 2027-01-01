@@ -58,12 +58,20 @@ describe("add feed source input", () => {
     expect(feedSourceUrl("youtube", `youtube.com/channel/${id}`)).toBe(
       `https://www.youtube.com/channel/${id}`,
     );
-    expect(feedSourceUrl("youtube", feed)).toBe(feed);
+    for (const host of ["www.youtube.com", "youtube.com", "m.youtube.com"]) {
+      expect(feedSourceUrl("youtube", `https://${host}/feeds/videos.xml?channel_id=${id}`)).toBe(
+        feed,
+      );
+    }
   });
 
   it.each([
     ["youtube", "https://www.youtube.com/watch?v=abc"],
     ["youtube", "https://example.com/@kurzgesagt"],
+    ["youtube", "https://example.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q"],
+    ["youtube", "https://www.youtube.com/feeds/videos.xml?playlist_id=PL123"],
+    ["youtube", "https://www.youtube.com/feeds/videos.xml?channel_id="],
+    ["youtube", "https://www.youtube.com/watch?channel_id=UCsXVk37bltHxD1rDPwtNM8Q"],
     ["telegram", "https://t.me/example/123"],
     ["telegram", "https://x.com/example"],
     ["telegram", "abcd"],

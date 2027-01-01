@@ -11,6 +11,7 @@ import {
 } from "../../../shared/api/web-feeds.js";
 import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
 import type { Feed } from "../../../shared/types.js";
+import { resolveYouTubeFeed } from "../../../shared/youtube.js";
 import { BoundedMap } from "../../bounded-map.js";
 import type { XMirrors } from "../../content/x-mirrors.js";
 import {
@@ -67,7 +68,11 @@ export class FeedService {
 
     publishedFeedUrl(value: string) {
         const url = new URL(value);
-        return this.xMirrors.timeline(url)?.feedUrl ?? url.href;
+        return (
+            this.xMirrors.timeline(url)?.feedUrl ??
+            resolveYouTubeFeed(url) ??
+            url.href
+        );
     }
 
     listFeeds(userId: number, counts?: FeedCounts): Feed[] {

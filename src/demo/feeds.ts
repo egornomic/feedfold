@@ -14,7 +14,7 @@ import { folderBranchIds, validFolderParent } from "../shared/folder-tree.js";
 import { exportOpml } from "../shared/opml.js";
 import type { Article, Feed, Folder } from "../shared/types.js";
 import { xTimeline } from "../shared/x.js";
-import { youtubeFeedChannelId } from "../shared/youtube.js";
+import { resolveYouTubeFeed } from "../shared/youtube.js";
 import type { demoArticles } from "./articles.js";
 import {
     createDemoFeed,
@@ -47,18 +47,19 @@ function discoverDemoFeed(
     articles: Article[],
 ): FeedDiscoveryResult {
     const timeline = xTimeline(url);
+    const youtube = resolveYouTubeFeed(url);
     const entries = sampleEntries(articles);
     const empty = { totalArticles: 0, articles: [] };
     return {
         kind: "published",
         preview: {
-            feedUrl: timeline?.feedUrl ?? url,
+            feedUrl: timeline?.feedUrl ?? youtube ?? url,
             title: titleFromUrl(url),
             siteUrl: timeline?.profileUrl ?? url,
             totalArticles: entries.length,
             articles: entries,
             ...(timeline && { xExtras: { replies: empty, retweets: empty } }),
-            ...(youtubeFeedChannelId(url) && { shorts: empty }),
+            ...(youtube && { shorts: empty }),
         },
     };
 }

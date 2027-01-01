@@ -8,7 +8,7 @@ import { WEB_FEED_POLL_INTERVAL_MINUTES } from "../../../shared/feed-options.js"
 import type { OpmlFeed } from "../../../shared/opml.js";
 import type { Feed } from "../../../shared/types.js";
 import { applyXPostOptions } from "../../../shared/x.js";
-import { youtubeFeedChannelId } from "../../../shared/youtube.js";
+import { resolveYouTubeFeed } from "../../../shared/youtube.js";
 import type { XMirrors } from "../../content/x-mirrors.js";
 import { now } from "../../sqlite.js";
 import type { ParsedFeed, WebFeedExtraction } from "./publication.js";
@@ -29,7 +29,7 @@ function youtubeShorts(
     feedUrl: string,
     input: Pick<NewSubscription, "includeShorts" | "importedFrom">,
 ) {
-    if (input.importedFrom === "opml" || !youtubeFeedChannelId(feedUrl)) {
+    if (input.importedFrom === "opml" || !resolveYouTubeFeed(feedUrl)) {
         return null;
     }
     if (input.importedFrom === "youtube") {

@@ -7,16 +7,7 @@ import {
 import { telegramChannelName } from "../../../shared/telegram.js";
 import type { Feed } from "../../../shared/types.js";
 import { xTimeline } from "../../../shared/x.js";
-import {
-    youtubeChannelFeedUrl,
-    youtubeFeedChannelId,
-} from "../../../shared/youtube.js";
-
-const youtubeHosts = new Set([
-    "youtube.com",
-    "www.youtube.com",
-    "m.youtube.com",
-]);
+import { isYouTubeHost, resolveYouTubeFeed } from "../../../shared/youtube.js";
 
 function websiteUrl(value: string) {
     return /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
@@ -53,16 +44,16 @@ export function feedSourceUrl(
 
     if (sourceType === "youtube") {
         const base = "https://www.youtube.com";
-        if (link && youtubeHosts.has(link.host)) {
-            const channelId = youtubeFeedChannelId(link);
-            if (channelId) {
-                return youtubeChannelFeedUrl(channelId);
-            }
+        if (link && isYouTubeHost(link)) {
             const channel = link.pathname.match(
                 /^\/(?:@[^/@]+|(?:channel|user|c)\/[^/]+)(?=\/|$)/,
             );
             if (channel) {
                 return base + channel[0];
+            }
+            const feed = resolveYouTubeFeed(link);
+            if (feed) {
+                return feed;
             }
         }
         if (/^[^\s/@?#]+$/.test(handle)) {

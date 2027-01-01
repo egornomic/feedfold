@@ -1,7 +1,7 @@
 import { telegramChannelName } from "./telegram.js";
 import type { Feed } from "./types.js";
 import { xTimeline } from "./x.js";
-import { youtubeChannelFeedUrl, youtubeFeedChannelId } from "./youtube.js";
+import { resolveYouTubeFeed } from "./youtube.js";
 
 // Only channel names are case-insensitive. Keep YouTube IDs, search
 // parameters and ordinary publisher paths exactly as supplied.
@@ -16,8 +16,7 @@ export function channelKey(url: string): string | null {
         feed.pathname = feed.pathname.toLowerCase();
         return feed.href;
     }
-    const youtube = youtubeFeedChannelId(url);
-    return youtube ? youtubeChannelFeedUrl(youtube) : null;
+    return resolveYouTubeFeed(url);
 }
 
 export function feedSourceKey(url: string): string {

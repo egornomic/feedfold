@@ -1,3 +1,4 @@
+import { resolveYouTubeFeed } from "../../../shared/youtube.js";
 import type { XMirrors } from "../../content/x-mirrors.js";
 import type {
     PublisherClient,
@@ -55,7 +56,10 @@ export async function loadFeedSource(
             );
         }
         const telegram = telegramChannelUrls(feed.feedUrl);
-        const sourceUrl = telegram?.previewUrl ?? feed.feedUrl;
+        const sourceUrl =
+            telegram?.previewUrl ??
+            resolveYouTubeFeed(feed.feedUrl) ??
+            feed.feedUrl;
         const response = await publisher.read(sourceUrl, {
             accept:
                 "application/atom+xml,application/rss+xml,application/" +
