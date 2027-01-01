@@ -1,14 +1,14 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { inputs } from "../../../shared/api/inputs.js";
+import { inputs } from "../../shared/api/inputs.js";
+import { requireResource } from "../errors.js";
+import type { AiService } from "../features/ai/service.js";
 import {
     browserDeviceId,
     idParams,
-    missing,
     recentAuthRoute,
     type UserId,
-} from "../../http/routes.js";
-import type { AiService } from "./service.js";
+} from "./routes.js";
 
 const aiProviderParams = z.object({ provider: inputs.aiProvider });
 
@@ -81,7 +81,7 @@ export async function aiRoutes(
         },
     );
 
-    app.post("/api/articles/:id/summary", async (request, reply) => {
+    app.post("/api/articles/:id/summary", async (request) => {
         const { id } = idParams.parse(request.params);
         const { promptId, regenerate, credential } =
             inputs.summarizeArticle.parse(request.body ?? {});
@@ -92,10 +92,10 @@ export async function aiRoutes(
             regenerate,
             credential,
         );
-        return summary ?? missing(reply, "Article");
+        return requireResource(summary, "Article");
     });
 
-    app.post("/api/articles/:id/translation", async (request, reply) => {
+    app.post("/api/articles/:id/translation", async (request) => {
         const { id } = idParams.parse(request.params);
         const { sourceKind, credential } = inputs.translateArticle.parse(
             request.body,
@@ -106,6 +106,6 @@ export async function aiRoutes(
             sourceKind,
             credential,
         );
-        return translation ?? missing(reply, "Article");
+        return requireResource(translation, "Article");
     });
 }

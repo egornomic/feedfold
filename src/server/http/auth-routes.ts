@@ -3,9 +3,11 @@ import type {
     RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { authInputs } from "../../../shared/api/auth-inputs.js";
-import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
-import { publicRoute } from "../../http/routes.js";
+import { authInputs } from "../../shared/api/auth-inputs.js";
+import { ApplicationApiError, InvalidRequestError } from "../errors.js";
+import type { LoginSession } from "../features/auth/sessions.js";
+import { type AccountRouteOptions, accountRoutes } from "./account-routes.js";
+import { publicRoute } from "./routes.js";
 import {
     checkLimit,
     passkeysAvailable,
@@ -14,9 +16,7 @@ import {
     sessionCookie,
     sessionToken,
     webAuthnContext,
-} from "../../http/session.js";
-import { type AccountRouteOptions, accountRoutes } from "./account-routes.js";
-import type { LoginSession } from "./sessions.js";
+} from "./session.js";
 
 export async function authRoutes(
     app: FastifyInstance,

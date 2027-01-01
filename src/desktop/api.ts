@@ -2,7 +2,6 @@ import { z } from "zod";
 import { accountActivityTouchBefore } from "../server/account-activity.js";
 import { applicationError } from "../server/application-error.js";
 import { ApplicationApiError, requireResource } from "../server/errors.js";
-import { ArticleMediaService } from "../server/features/articles/media.js";
 import {
     bootstrap,
     byId,
@@ -38,7 +37,7 @@ interface UntrustedApiRequest {
     payload?: unknown;
 }
 
-const xMediaId = byId.extend({ postId: z.string().regex(/^\d{1,30}$/) });
+const xMediaId = byId.extend({ postId: inputs.xPostId });
 const summary = inputs.summarizeArticle.extend({ id });
 const translation = inputs.translateArticle.extend({ id });
 const providerKey = inputs.saveAiProviderKey.extend({
@@ -65,11 +64,9 @@ export function desktopError(error: unknown): DesktopResponse<never> {
 }
 
 export class DesktopApi {
-    readonly #media: ArticleMediaService;
     readonly #handlers: Operations;
 
     constructor(private readonly services: DesktopServices) {
-        this.#media = new ArticleMediaService(services);
         const ai = services.aiService;
         this.#handlers = {
             ...libraryOperations(services),
@@ -108,7 +105,10 @@ export class DesktopApi {
             bootstrap: ({ userId }) => bootstrap(services, userId),
             telegramArticleMedia: async ({ userId }, payload) => {
                 const body = byId.parse(payload);
-                const items = await this.#media.telegramItems(userId, body.id);
+                const items = await services.mediaService.telegramItems(
+                    userId,
+                    body.id,
+                );
                 return {
                     items: items.map((item) => ({
                         kind: item.kind,
@@ -121,7 +121,7 @@ export class DesktopApi {
             },
             xArticleMedia: async ({ userId }, payload) => {
                 const body = xMediaId.parse(payload);
-                const media = await this.#media.xMedia(
+                const media = await services.mediaService.xMedia(
                     userId,
                     body.id,
                     body.postId,
@@ -216,6 +216,9 @@ export class DesktopApi {
     }
 
     telegramPreviewUrl(articleId: number): Promise<string> {
-        return this.#media.telegramPreviewUrl(LOCAL_USER_ID, articleId);
+        return this.services.mediaService.telegramPreviewUrl(
+            LOCAL_USER_ID,
+            articleId,
+        );
     }
 }

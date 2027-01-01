@@ -3,18 +3,18 @@ import type {
     RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { authInputs } from "../../../shared/api/auth-inputs.js";
-import type { accountActions } from "../../account-actions.js";
-import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
-import type { RequestSession } from "../../http/access.js";
-import { browserDeviceId, recentAuthRoute } from "../../http/routes.js";
+import { authInputs } from "../../shared/api/auth-inputs.js";
+import type { accountActions } from "../account-actions.js";
+import { ApplicationApiError, InvalidRequestError } from "../errors.js";
+import type { AuthService } from "../features/auth/service.js";
+import type { RequestSession } from "./access.js";
+import { browserDeviceId, recentAuthRoute } from "./routes.js";
 import {
     checkLimit,
     secureRequest,
     sessionCookie,
     webAuthnContext,
-} from "../../http/session.js";
-import type { AuthService } from "./service.js";
+} from "./session.js";
 
 const VERIFICATION_FAILED = "Authentication failed. Try again.";
 

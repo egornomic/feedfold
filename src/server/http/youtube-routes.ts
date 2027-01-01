@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { UNAVAILABLE_YOUTUBE } from "../../../shared/youtube.js";
-import { ApplicationApiError } from "../../errors.js";
-import type { RequestSession } from "../../http/access.js";
-import { secureRequest, sessionCookie } from "../../http/session.js";
-import type { YouTubeService } from "./service.js";
+import { UNAVAILABLE_YOUTUBE } from "../../shared/youtube.js";
+import { ApplicationApiError } from "../errors.js";
+import type { YouTubeService } from "../features/youtube/service.js";
+import type { RequestSession } from "./access.js";
+import { secureRequest, sessionCookie } from "./session.js";
 
 const callback = z.object({
     state: z.string().min(1).max(200),

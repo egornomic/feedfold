@@ -6,20 +6,19 @@ import Fastify, {
 } from "fastify";
 import { accountActions } from "./account-actions.js";
 import { applicationError } from "./application-error.js";
-import { aiRoutes } from "./features/ai/routes.js";
-import { ArticleMediaService } from "./features/articles/media.js";
-import { mediaRoutes } from "./features/articles/media-routes.js";
-import { authRoutes } from "./features/auth/routes.js";
 import type { AuthService } from "./features/auth/service.js";
-import { youtubeRoutes } from "./features/youtube/routes.js";
 import type { YouTubeService } from "./features/youtube/service.js";
 import { registerAccess } from "./http/access.js";
+import { aiRoutes } from "./http/ai-routes.js";
+import { authRoutes } from "./http/auth-routes.js";
 import { compressResponse } from "./http/compression.js";
 import { libraryRoutes } from "./http/library-routes.js";
 import { registerOperationalLogging } from "./http/logging.js";
+import { mediaRoutes } from "./http/media-routes.js";
 import { registerReaderEvents } from "./http/reader-events.js";
 import { registerResponsePolicy } from "./http/response-policy.js";
 import { registerSite, type SiteOptions } from "./http/site.js";
+import { youtubeRoutes } from "./http/youtube-routes.js";
 import type { ApplicationServices } from "./runtime/application-runtime.js";
 
 interface AppServices extends ApplicationServices, SiteOptions {
@@ -40,7 +39,7 @@ export async function createApp(
     registerOperationalLogging(app);
     app.addHook("onSend", compressResponse);
     registerResponsePolicy(app, services.publicOrigin);
-    const { aiService: ai, xMediaService: xMedia } = services;
+    const { aiService: ai, mediaService } = services;
     const session = registerAccess(
         app,
         services.authService,
@@ -105,8 +104,7 @@ export async function createApp(
     });
     await app.register(libraryRoutes, { services, userId, notifyReaders });
     await app.register(mediaRoutes, {
-        mediaService: new ArticleMediaService(services),
-        xMedia,
+        mediaService,
         userId,
     });
     await app.register(aiRoutes, { ai, userId, notifyReaders });

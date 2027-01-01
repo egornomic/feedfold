@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { AppDatabase } from "../database.js";
 import type { CredentialCipherLike } from "../features/ai/credential-cipher.js";
 import { AiService } from "../features/ai/service.js";
+import { ArticleMediaService } from "../features/articles/media.js";
 import { ExtractionQueue } from "../features/extraction/queue.js";
 import { FeedSourceLoader } from "../features/feeds/source-loader.js";
 import { TelegramMediaService } from "../features/feeds/telegram/media.js";
@@ -26,8 +27,7 @@ export interface ApplicationServices {
     refreshService: FeedRefreshService;
     webFeedService?: WebFeedService;
     aiService: AiService;
-    telegramMediaService: TelegramMediaService;
-    xMediaService: XMediaService;
+    mediaService: ArticleMediaService;
     feedDiscovery: { timeoutMs: number; fetcher: typeof fetchPublic };
 }
 
@@ -75,13 +75,14 @@ export function createApplicationServices({
         webFeedService,
         refreshService,
         aiService,
-        telegramMediaService: new TelegramMediaService(
-            publisher,
-            configuration.feedFetchTimeoutMs,
-        ),
-        xMediaService: new XMediaService(
-            publisher,
-            configuration.feedFetchTimeoutMs,
+        mediaService: new ArticleMediaService(
+            database.articles,
+            database.quotas,
+            new TelegramMediaService(
+                publisher,
+                configuration.feedFetchTimeoutMs,
+            ),
+            new XMediaService(publisher, configuration.feedFetchTimeoutMs),
         ),
         feedDiscovery: {
             timeoutMs: configuration.feedFetchTimeoutMs,

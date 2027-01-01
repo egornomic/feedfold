@@ -71,6 +71,19 @@ export class ArticleRepository {
         );
     }
 
+    getMediaSource(userId: number, id: number) {
+        return this.sqlite
+            .prepare(
+                `SELECT a.url, a.feed_content_html AS feedContentHtml
+             FROM library_articles l
+             JOIN articles a ON a.id = l.article_id
+             WHERE l.user_id = ? AND l.article_id = ?`,
+            )
+            .get(userId, id) as
+            | Pick<Article, "url" | "feedContentHtml">
+            | undefined;
+    }
+
     private loadArticles(
         userId: number,
         entries: { id: number; feedId?: number | null; storyId?: number }[],

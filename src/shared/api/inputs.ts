@@ -154,6 +154,7 @@ const continuation = z.strictObject({
     through: z.literal("story").exactOptional(),
 });
 export const inputs = {
+    xPostId: z.string().regex(/^\d{1,30}$/),
     url: z.object({ url: httpUrl }).strict(),
     articles: z
         .union([continuation, openList])
