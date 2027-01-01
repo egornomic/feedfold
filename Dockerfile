@@ -5,19 +5,17 @@ WORKDIR /app
 COPY package.json ./
 COPY scripts/install-npm.mjs scripts/verified-download.mjs scripts/run-command.mjs ./scripts/
 RUN node scripts/install-npm.mjs && rm -rf .npm-cache
+COPY .npmrc ./
+COPY scripts/verify-dependencies.mjs scripts/profiles.mjs ./scripts/
 
 FROM toolchain AS web
-COPY .npmrc ./
 COPY environments/web/package.json environments/web/package-lock.json ./
-COPY scripts/verify-dependencies.mjs ./scripts/
 RUN npm ci && node scripts/verify-dependencies.mjs web
 COPY . .
 RUN npm run build:client && npm run build:demo
 
 FROM toolchain AS server
-COPY .npmrc ./
 COPY environments/server/package.json environments/server/package-lock.json ./
-COPY scripts/verify-dependencies.mjs ./scripts/
 RUN npm ci && node scripts/verify-dependencies.mjs server
 COPY . .
 RUN npm run build:server
@@ -26,9 +24,7 @@ RUN node_modules/.bin/esbuild tests/image/http-feed.ts \
     && node http-feed.mjs
 
 FROM toolchain AS production-dependencies
-COPY .npmrc ./
 COPY environments/server/package.json environments/server/package-lock.json ./
-COPY scripts/verify-dependencies.mjs ./scripts/
 RUN npm ci --omit=dev && node scripts/verify-dependencies.mjs server --omit-dev
 
 FROM production-dependencies AS browser

@@ -15,6 +15,7 @@ import {
 import { release, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { profiles } from "./profiles.mjs";
 import { run } from "./run-command.mjs";
 import { coverage } from "./verify/coverage.mjs";
 import { exportTree, git, root, source } from "./verify/source.mjs";
@@ -49,8 +50,6 @@ const report = {
     skipped: [],
 };
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
-const profiles = ["main", "web", "server", "desktop", "packaging"];
-const profilePath = (name) => (name === "main" ? "." : `environments/${name}`);
 
 function save(file) {
     const temporary = `${file}.${process.pid}.tmp`;
@@ -165,7 +164,7 @@ function toolchain() {
     // Profiles install separately, but must agree on every shared direct dependency.
     const versions = new Map();
     for (const profile of profiles) {
-        const project = read(join(profilePath(profile), "package.json"));
+        const project = read(join(profile.directory, "package.json"));
         if (
             process.versions.node !== node ||
             project.engines.node !== node ||
@@ -173,7 +172,7 @@ function toolchain() {
             project.packageManager !== `npm@${npm}`
         ) {
             throw new Error(
-                `${profile} requires Node ${project.engines.node} and npm ${project.engines.npm}. Check the toolchain pins and worktree setup.`,
+                `${profile.name} requires Node ${project.engines.node} and npm ${project.engines.npm}. Check the toolchain pins and worktree setup.`,
             );
         }
         for (const [name, version] of Object.entries({
@@ -182,7 +181,7 @@ function toolchain() {
         })) {
             if (versions.has(name) && versions.get(name) !== version) {
                 throw new Error(
-                    `${profile}: ${name} must be ${versions.get(name)}, found ${version}.`,
+                    `${profile.name}: ${name} must be ${versions.get(name)}, found ${version}.`,
                 );
             }
             versions.set(name, version);
@@ -254,13 +253,13 @@ async function auditProfiles() {
     // Advisory data can change even when the code does not.
     for (const profile of profiles) {
         await command(
-            `Audit ${profile}`,
+            `Audit ${profile.name}`,
             "npm",
             "audit",
             "--package-lock-only",
             "--audit-level=high",
             "--prefix",
-            profilePath(profile),
+            profile.directory,
         );
     }
 }
