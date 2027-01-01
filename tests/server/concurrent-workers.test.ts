@@ -326,8 +326,8 @@ it("keeps a visit just before the idle deadline when another server takes over",
       expect((await first.app.inject(visit)).statusCode).toBe(200);
     } finally {
       await first.close();
-      other.close();
     }
+    other.close();
     vi.setSystemTime(idleDeadline + 100);
     expect((await app.inject(visit)).statusCode).toBe(200);
     vi.setSystemTime(expires);
@@ -335,6 +335,7 @@ it("keeps a visit just before the idle deadline when another server takes over",
   } finally {
     writer.close();
     vi.useRealTimers();
+    if (other.connection.open) other.close();
   }
   const lastVisit = database.connection.prepare("SELECT last_seen_at FROM sessions").pluck();
   await expect.poll(() => lastVisit.get()).toBe(new Date(idleDeadline - 100).toISOString());

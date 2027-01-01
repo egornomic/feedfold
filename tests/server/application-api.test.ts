@@ -121,46 +121,36 @@ describe("local application API", () => {
     }
   });
 
-  it("opens a local session during a library write and records the visit after it finishes", async () => {
+  it("records local activity and exports subscriptions without signing in", async () => {
     const databasePath = temporaryPath();
     const services = desktopServices({ databasePath });
-    const reader = desktopReader(new DesktopApi(services));
-    const sqlite = services.database.connection;
-    sqlite.pragma("busy_timeout = 25");
-    const earlier = "2000-01-01T00:00:00.000Z";
-    sqlite.prepare("UPDATE users SET last_active_at = ? WHERE id = 1").run(earlier);
-    const writer = new Sqlite(databasePath);
-    try {
-      writer.exec("BEGIN IMMEDIATE");
-      await expect(reader.session()).resolves.toMatchObject({ id: "local" });
-    } finally {
-      writer.close();
-    }
-    const active = sqlite.prepare("SELECT last_active_at FROM users WHERE id = 1").pluck();
-    await expect.poll(() => active.get()).not.toBe(earlier);
-  });
-
-  it("records local activity and exports subscriptions without signing in", async () => {
-    const services = desktopServices();
-    const { database } = services;
     const application = new DesktopApi(services);
     const reader = desktopReader(application);
+    const sqlite = services.database.connection;
+    const earlier = "2000-01-01T00:00:00.000Z";
+    const reset = sqlite.prepare("UPDATE users SET last_active_at = ? WHERE id = 1");
+    const active = sqlite.prepare("SELECT last_active_at FROM users WHERE id = 1").pluck();
 
     expect(await reader.authConfig()).toMatchObject({
       registrationAvailable: false,
       passkeysAvailable: false,
     });
-    database.connection
-      .prepare("UPDATE users SET last_active_at = '2000-01-01T00:00:00.000Z' WHERE id = 1")
-      .run();
-    await expect(reader.session()).resolves.toEqual({
-      id: "local",
-      username: "On this Mac",
-      hasPassword: false,
-    });
-    expect(
-      database.connection.prepare("SELECT last_active_at FROM users WHERE id = 1").pluck().get(),
-    ).not.toBe("2000-01-01T00:00:00.000Z");
+    const local = { id: "local", username: "On this Mac", hasPassword: false };
+    reset.run(earlier);
+    await expect(reader.session()).resolves.toEqual(local);
+    expect(active.get()).not.toBe(earlier);
+
+    // A return during a refresh must open the same local account immediately.
+    reset.run(earlier);
+    sqlite.pragma("busy_timeout = 25");
+    const writer = new Sqlite(databasePath);
+    try {
+      writer.exec("BEGIN IMMEDIATE");
+      await expect(reader.session()).resolves.toEqual(local);
+    } finally {
+      writer.close();
+    }
+    await expect.poll(() => active.get()).not.toBe(earlier);
 
     await reader.createFeed({
       sourceKind: "published",

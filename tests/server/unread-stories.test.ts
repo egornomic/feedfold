@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-import { createReaderFeed, seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { backlogArticles, createReaderFeed, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 function balancedReader() {
@@ -40,6 +40,16 @@ function balancedReader() {
   const unread = () => db.articles.listArticlePage(1, { state: "unread" }).articles;
 
   return { db, deliver, unread };
+}
+
+async function previewLibrary(items: { title: string; publishedAt: string }[]) {
+  const { db } = balancedReader();
+  await subscribeToFeed(db, "https://example.test/news.xml", {
+    title: "News",
+    siteUrl: null,
+    articles: backlogArticles("News", items),
+  });
+  return db;
 }
 
 describe("balanced unread stories", () => {
@@ -181,25 +191,25 @@ describe("balanced unread stories", () => {
     ]);
   });
 
-  it("uses older headlines to distinguish recurring phrases in a two-story preview", () => {
-    const { db, deliver } = balancedReader();
-    const [library, weather] = deliver("local", [
-      { title: "Oxford council approves library" },
-      { title: "Weekend weather forecast", hours: 1 },
-      { title: "Oxford council approves transit", hours: 2 },
-      { title: "Oxford council approves playground", hours: 72 },
-      { title: "Oxford council approves budget", hours: 80 },
-      { title: "Oxford council approves housing", hours: 90 },
-      { title: "Oxford council approves bridge", hours: 100 },
+  it("uses older headlines to distinguish recurring phrases in a two-story preview", async () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const db = await previewLibrary([
+      { title: "Oxford council approves library", publishedAt: hoursAgo(0) },
+      { title: "Weekend weather forecast", publishedAt: hoursAgo(1) },
+      { title: "Oxford council approves transit", publishedAt: hoursAgo(2) },
+      { title: "Oxford council approves playground", publishedAt: hoursAgo(72) },
+      { title: "Oxford council approves budget", publishedAt: hoursAgo(80) },
+      { title: "Oxford council approves housing", publishedAt: hoursAgo(90) },
+      { title: "Oxford council approves bridge", publishedAt: hoursAgo(100) },
     ]);
+    const [library, weather] = db.articles.listArticlePage(1, { state: "all" }).articles;
     const preview = db.articles.listArticlePage(1, { state: "unread", groupBy: "feed" });
     expect(preview.articles).toEqual([library, weather]);
   });
 
-  it("includes the full 48 hours after the second lead and keeps the cutoff article unread", () => {
-    const { db } = balancedReader();
+  it("includes the full 48 hours after the second lead and keeps the cutoff article unread", async () => {
     const cutoff = "2026-09-20T12:00:00.001Z";
-    seedReaderBacklog(db, "space", [
+    const db = await previewLibrary([
       { title: "Weather forecast", publishedAt: "2026-09-23T12:00:00.000Z" },
       { title: "Orion crew capsule lands", publishedAt: "2026-09-22T12:00:00.001Z" },
       { title: "Orion crew capsule lands safely", publishedAt: cutoff },
