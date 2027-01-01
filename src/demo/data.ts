@@ -1,3 +1,4 @@
+import type { AiSettings } from "../shared/ai.js";
 import type {
     ApiInput,
     ApiOperation,
@@ -5,7 +6,6 @@ import type {
 } from "../shared/api/operations.js";
 import type { FeedChoices } from "../shared/feed-preview.js";
 import type {
-    AiSettings,
     AppSettings,
     Article,
     Feed,

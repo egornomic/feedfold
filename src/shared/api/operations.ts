@@ -7,10 +7,12 @@ import type {
 import type { z } from "zod";
 import type {
     AiSettings,
-    AppSettings,
-    Article,
     ArticleAiSummary,
     ArticleAiTranslation,
+} from "../ai.js";
+import type {
+    AppSettings,
+    Article,
     ArticlePage,
     BootstrapData,
     Feed,
@@ -170,10 +172,7 @@ interface ApiOperations {
     updateRule: Operation<ResourceId & { input: Input<"updateRule"> }, Rule>;
     deleteRule: Operation<ResourceId, void>;
     updateSettings: Operation<Input<"updateSettings">, AppSettings>;
-    updateAiFeature: Operation<
-        { feature: Input<"aiFeature">; input: Input<"updateAiFeature"> },
-        AiSettings
-    >;
+    updateAiModel: Operation<Input<"updateAiModel">, AiSettings>;
     saveAiProviderKey: Operation<
         Input<"saveAiProviderKey"> & { provider: Input<"aiProvider"> },
         AiSettings

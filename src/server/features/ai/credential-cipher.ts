@@ -1,4 +1,4 @@
-import type { AiProvider } from "../../../shared/types.js";
+import type { AiProvider } from "../../../shared/ai.js";
 
 export interface CredentialCipherLike {
     encrypt(userId: number, provider: AiProvider, plaintext: string): string;

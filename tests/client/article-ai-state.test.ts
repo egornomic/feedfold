@@ -9,7 +9,7 @@ import {
   showOriginal,
   startSummary,
 } from "../../src/client/features/reader/article/article-ai-state.js";
-import type { ArticleAiSummary, ArticleAiTranslation } from "../../src/shared/types.js";
+import type { ArticleAiSummary, ArticleAiTranslation } from "../../src/shared/ai.js";
 
 const summary: ArticleAiSummary = {
   text: "Today's news",

@@ -1,18 +1,16 @@
-import type { AiUsage } from "../../../../shared/types.js";
+import type { AiUsage } from "../../../../shared/ai.js";
 import type { AiProviderAdapter } from "../types.js";
 import { Answer, refused, tokenCount, unfinished } from "./answer.js";
 import { endpoint, postJson, record, records } from "./http.js";
 
-const label = "Anthropic";
+const id = "anthropic";
 
 export function anthropicProvider(
     base = "https://api.anthropic.com/v1",
 ): AiProviderAdapter {
     return {
-        id: "anthropic",
-        label,
+        id,
         defaultModel: "claude-haiku-4-5",
-        models: [{ id: "claude-haiku-4-5", label: "Claude Haiku 4.5" }],
         async generateText(request) {
             const messages: Array<{
                 role: "user" | "assistant";
@@ -22,7 +20,7 @@ export function anthropicProvider(
             let response: Record<string, unknown>;
             do {
                 response = await postJson(
-                    label,
+                    id,
                     endpoint(base, "/messages"),
                     {
                         "x-api-key": request.apiKey,
@@ -67,10 +65,10 @@ export function anthropicProvider(
                 }
             } while (response.stop_reason === "pause_turn");
             if (response.stop_reason === "refusal") {
-                refused(label);
+                refused(id);
             }
             if (response.stop_reason !== "end_turn") {
-                unfinished(label);
+                unfinished(id);
             }
             const answer = new Answer();
             for (const block of records(response.content)) {
@@ -95,7 +93,7 @@ export function anthropicProvider(
                 }
                 answer.cite(offset, offset + block.text.length, sources);
             }
-            return answer.finish(label, usage);
+            return answer.finish(id, usage);
         },
     };
 }

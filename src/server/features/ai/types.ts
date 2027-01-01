@@ -1,18 +1,16 @@
-import type {
-    AiGrounding,
-    AiModelOption,
-    AiProvider,
-    AiUsage,
-} from "../../../shared/types.js";
+import type { AiGrounding, AiProvider, AiUsage } from "../../../shared/ai.js";
 
-interface AiGenerationRequest {
-    apiKey: string;
-    model: string;
+export interface TextRequest {
     system: string;
     input: string;
     videoUrl?: string;
     maxOutputTokens: number;
     webSearch: boolean;
+}
+
+interface AiGenerationRequest extends TextRequest {
+    apiKey: string;
+    model: string;
     signal: AbortSignal;
 }
 
@@ -24,8 +22,6 @@ export interface AiGenerationResult {
 
 export interface AiProviderAdapter {
     id: AiProvider;
-    label: string;
     defaultModel: string;
-    models: readonly AiModelOption[];
     generateText(request: AiGenerationRequest): Promise<AiGenerationResult>;
 }

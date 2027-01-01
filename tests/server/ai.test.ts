@@ -17,8 +17,8 @@ import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { AiService } from "../../src/server/features/ai/service.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
+import type { AiRequestCredential } from "../../src/shared/ai.js";
 import { DEFAULT_FACTCHECK_PROMPT } from "../../src/shared/ai-prompts.js";
-import type { AiRequestCredential } from "../../src/shared/types.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
@@ -241,10 +241,10 @@ describe("AI article summaries", () => {
       ]),
     };
     const encrypted = await encryptAiKey(device, String(readerId), "openai", "reader-secret-key");
-    service.setBrowserKey(readerId, device.id, "openai", encrypted);
-    service.setFeatureSetting(readerId, "article_summary", "openai");
+    service.models.setBrowserKey(readerId, device.id, "openai", encrypted);
+    service.models.setModel(readerId, "openai");
 
-    const readerSettings = service.getSettings(readerId, device.id);
+    const readerSettings = service.models.getSettings(readerId, device.id);
     expect(readerSettings).toMatchObject({
       credentialStorageAvailable: true,
       features: { articleSummary: { provider: "openai", model: "gpt-5.6-luna" } },
@@ -254,7 +254,7 @@ describe("AI article summaries", () => {
     });
     expect(JSON.stringify(readerSettings)).not.toContain("reader-secret-key");
     expect(JSON.stringify(readerSettings)).not.toContain(encrypted);
-    const partnerSettings = service.getSettings(partnerId, device.id);
+    const partnerSettings = service.models.getSettings(partnerId, device.id);
     expect(partnerSettings).toMatchObject({
       features: { articleSummary: null },
     });
@@ -269,7 +269,7 @@ describe("AI article summaries", () => {
     );
     await expect(decryptAiKey(device, String(partnerId), "openai", stored ?? "")).rejects.toThrow();
     expect(
-      service
+      service.models
         .getSettings(readerId, crypto.randomUUID())
         .providers.every((provider) => !provider.configured),
     ).toBe(true);
@@ -308,7 +308,7 @@ describe("AI article summaries", () => {
       provider: "openai",
       apiKey: "openai-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "openai");
+    service.models.setModel(readerId, "openai");
 
     await expect(
       service.summarizeArticle(readerId, articleId, null, false, credential),
@@ -442,12 +442,7 @@ describe("AI article summaries", () => {
       provider: "openai",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(
-      readerId,
-      "article_summary",
-      "openai",
-      "my-team/custom-summary-model",
-    );
+    service.models.setModel(readerId, "openai", "my-team/custom-summary-model");
     database.settings.updateSettings(readerId, { translationLanguage: "Polish" });
 
     const first = await service.translateArticle(readerId, articleId, "feed", credential);
@@ -492,7 +487,7 @@ describe("AI article summaries", () => {
       provider: "gemini",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "gemini", "grounded-model");
+    service.models.setModel(readerId, "gemini", "grounded-model");
     const promptId = "e12ad47d-efab-4a43-a930-3b0bca4f63dc";
     database.settings.updateSettings(readerId, {
       customPromptChanges: replacePrompts(database, readerId, [
@@ -557,7 +552,7 @@ describe("AI article summaries", () => {
       provider: "openai",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "openai", "grounded-model");
+    service.models.setModel(readerId, "openai", "grounded-model");
 
     const result = await service.summarizeArticle(
       readerId,
@@ -652,7 +647,7 @@ describe("AI article summaries", () => {
       provider: "anthropic",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "anthropic", "grounded-model");
+    service.models.setModel(readerId, "anthropic", "grounded-model");
 
     const result = await service.summarizeArticle(
       readerId,
@@ -710,7 +705,7 @@ describe("AI article summaries", () => {
       provider: "openai",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "openai", "shared-reader-model");
+    service.models.setModel(readerId, "openai", "shared-reader-model");
     database.settings.updateSettings(readerId, {
       translationLanguage: "Polish",
       summaryPrompt: "Write one short summary paragraph.",
@@ -806,7 +801,7 @@ describe("AI article summaries", () => {
       const { articleId } = addArticle(database, readerId);
       const { providers } = await liveOpenAiProvider();
       const service = new AiService(database, { credentialCipher: null, providers });
-      service.setFeatureSetting(readerId, "article_summary", "openai");
+      service.models.setModel(readerId, "openai");
       const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
       const custom = { id: crypto.randomUUID(), name: "Dates", prompt: "List all dates." };
       database.settings.updateSettings(readerId, {
@@ -846,7 +841,7 @@ describe("AI article summaries", () => {
       const { articleId } = addArticle(database, readerId);
       const { providers } = await liveOpenAiProvider();
       const service = new AiService(database, { credentialCipher: null, providers });
-      service.setFeatureSetting(readerId, "article_summary", "openai");
+      service.models.setModel(readerId, "openai");
       const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
       const prompt = action === "fact-check" ? DEFAULT_FACTCHECK_PROMPT.id : null;
       const run = () =>
@@ -957,7 +952,7 @@ describe("AI article summaries", () => {
       code: "AI_NOT_CONFIGURED",
       status: 422,
     });
-    service.setFeatureSetting(readerId, "article_summary", "anthropic");
+    service.models.setModel(readerId, "anthropic");
     await expect(service.summarizeArticle(readerId, articleId, null)).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
       status: 422,

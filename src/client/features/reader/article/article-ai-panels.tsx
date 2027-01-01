@@ -7,7 +7,8 @@ import {
 } from "lucide-react";
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { lazy, Suspense } from "react";
-import type { AiCustomPrompt, Article } from "../../../../shared/types";
+import type { AiCustomPrompt } from "../../../../shared/ai";
+import type { Article } from "../../../../shared/types";
 import { preloadMathFonts } from "../../../fonts/preload";
 import { surfaceTransition } from "../../../ui/motion";
 import type {

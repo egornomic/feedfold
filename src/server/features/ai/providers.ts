@@ -1,4 +1,4 @@
-import type { AiProvider } from "../../../shared/types.js";
+import type { AiProvider } from "../../../shared/ai.js";
 import { anthropicProvider } from "./providers/anthropic.js";
 import { geminiProvider } from "./providers/gemini.js";
 import { openaiProvider } from "./providers/openai.js";

@@ -2,19 +2,17 @@ import type { AiProviderAdapter } from "../types.js";
 import { Answer, refused, tokenCount, unfinished } from "./answer.js";
 import { endpoint, postJson, record, records } from "./http.js";
 
-const label = "OpenAI";
+const id = "openai";
 
 export function openaiProvider(
     base = "https://api.openai.com/v1",
 ): AiProviderAdapter {
     return {
-        id: "openai",
-        label,
+        id,
         defaultModel: "gpt-5.6-luna",
-        models: [{ id: "gpt-5.6-luna", label: "GPT-5.6 Luna" }],
         async generateText(request) {
             const response = await postJson(
-                label,
+                id,
                 endpoint(base, "/responses"),
                 { Authorization: `Bearer ${request.apiKey}` },
                 {
@@ -47,16 +45,16 @@ export function openaiProvider(
                     record(response.incomplete_details)?.reason ===
                     "content_filter"
                 ) {
-                    refused(label);
+                    refused(id);
                 }
-                unfinished(label);
+                unfinished(id);
             }
 
             const answer = new Answer();
             for (const item of records(response.output)) {
                 for (const block of records(item.content)) {
                     if (block.type === "refusal") {
-                        refused(label);
+                        refused(id);
                     }
                     if (
                         block.type !== "output_text" ||
@@ -94,7 +92,7 @@ export function openaiProvider(
                 }
             }
             const usage = record(response.usage);
-            return answer.finish(label, {
+            return answer.finish(id, {
                 inputTokens: tokenCount(usage?.input_tokens),
                 outputTokens: tokenCount(usage?.output_tokens),
             });

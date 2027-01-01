@@ -1,4 +1,4 @@
-import type { AiArticleSourceKind } from "../../../shared/types.js";
+import type { AiArticleSourceKind } from "../../../shared/ai.js";
 import { plainText } from "../../content/text.js";
 import { AiError } from "./errors.js";
 import type { AiArticleRecord } from "./records.js";

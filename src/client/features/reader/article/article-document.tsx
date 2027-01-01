@@ -13,7 +13,8 @@ import {
     useRef,
     useState,
 } from "react";
-import type { AiCustomPrompt, Article } from "../../../../shared/types";
+import type { AiCustomPrompt } from "../../../../shared/ai";
+import type { Article } from "../../../../shared/types";
 import { useInterfaceState } from "../../../session/provider";
 import {
     type AnimationOrigin,

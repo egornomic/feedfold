@@ -1,7 +1,7 @@
 import { safeStorage } from "electron";
 import type { CredentialCipherLike } from "../server/features/ai/credential-cipher.js";
 import { AiError } from "../server/features/ai/errors.js";
-import type { AiProvider } from "../shared/types.js";
+import type { AiProvider } from "../shared/ai.js";
 
 const ENVELOPE_VERSION = "desktop-v1";
 

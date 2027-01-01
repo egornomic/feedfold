@@ -1,3 +1,4 @@
+import type { ArticleAiSummary } from "../shared/ai.js";
 import type { ArticlePageRequest, ArticleQuery } from "../shared/api/inputs.js";
 import type { ApiInput, ApiOutput } from "../shared/api/operations.js";
 import {
@@ -21,11 +22,7 @@ import {
     averagePostingGap,
     recentPostTimes,
 } from "../shared/posting-frequency.js";
-import type {
-    Article,
-    ArticleAiSummary,
-    ArticlePage,
-} from "../shared/types.js";
+import type { Article, ArticlePage } from "../shared/types.js";
 
 import type { DemoData, DemoHandlers } from "./data.js";
 import {

@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AiMarkdown } from "../../src/client/features/reader/article/ai-markdown.js";
-import type { AiGrounding } from "../../src/shared/types.js";
+import type { AiGrounding } from "../../src/shared/ai.js";
 
 function renderMarkdown(text: string, grounding?: AiGrounding): DocumentFragment {
   return JSDOM.fragment(

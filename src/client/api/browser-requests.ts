@@ -100,9 +100,7 @@ export const browserRequests: {
     updateRule: ({ id, input }) => patch(`/api/rules/${id}`, input),
     deleteRule: ({ id }) => remove(`/api/rules/${id}`),
     updateSettings: (payload) => patch("/api/settings", payload),
-    updateAiFeature: ({ feature, input }) =>
-        patch(`/api/ai/features/${feature}`, input),
-    // The browser transport encrypts the key before it creates the request body.
+    updateAiModel: (input) => patch("/api/ai/features/article_summary", input),
     saveAiProviderKey: ({ provider }) => ({
         path: `/api/ai/providers/${provider}/key`,
         method: "PUT",

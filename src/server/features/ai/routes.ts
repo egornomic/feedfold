@@ -10,7 +10,6 @@ import {
 } from "../../http/routes.js";
 import type { AiService } from "./service.js";
 
-const aiFeatureParams = z.object({ feature: inputs.aiFeature });
 const aiProviderParams = z.object({ provider: inputs.aiProvider });
 
 export async function aiRoutes(
@@ -25,12 +24,10 @@ export async function aiRoutes(
         notifyReaders: (request: FastifyRequest) => void;
     },
 ): Promise<void> {
-    app.patch("/api/ai/features/:feature", async (request) => {
-        const { feature } = aiFeatureParams.parse(request.params);
-        const body = inputs.updateAiFeature.parse(request.body);
-        const settings = ai.setFeatureSetting(
+    app.patch("/api/ai/features/article_summary", async (request) => {
+        const body = inputs.updateAiModel.parse(request.body);
+        const settings = ai.models.setModel(
             userId(request),
-            feature,
             body.provider,
             body.model,
             browserDeviceId(request),
@@ -42,7 +39,7 @@ export async function aiRoutes(
     app.get("/api/ai/providers/:provider/key", async (request) => {
         const { provider } = aiProviderParams.parse(request.params);
         return {
-            encryptedApiKey: ai.browserKey(
+            encryptedApiKey: ai.models.browserKey(
                 userId(request),
                 browserDeviceId(request, true),
                 provider,
@@ -58,7 +55,7 @@ export async function aiRoutes(
             const { encryptedApiKey } = inputs.saveBrowserAiKey.parse(
                 request.body,
             );
-            const settings = ai.setBrowserKey(
+            const settings = ai.models.setBrowserKey(
                 userId(request),
                 browserDeviceId(request, true),
                 provider,
@@ -74,7 +71,7 @@ export async function aiRoutes(
         recentAuthRoute,
         async (request) => {
             const { provider } = aiProviderParams.parse(request.params);
-            const settings = ai.deleteApiKey(
+            const settings = ai.models.deleteApiKey(
                 userId(request),
                 provider,
                 browserDeviceId(request, true),

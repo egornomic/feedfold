@@ -1,11 +1,10 @@
 import type Sqlite from "better-sqlite3";
 import type {
     AiArticleSourceKind,
-    AiFeature,
-    AiFeatureSetting,
+    AiModelSelection,
     AiProvider,
     AiUsage,
-} from "../../../shared/types.js";
+} from "../../../shared/ai.js";
 import { publicXLinks } from "../../content/x-links.js";
 import { now, type Row } from "../../sqlite.js";
 import { parseArticleMedia } from "../articles/records.js";
@@ -35,56 +34,37 @@ const translationColumns = `prompt_version AS aiTranslationPromptVersion,
 export class AiRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
 
-    getAiFeatureSetting(
-        userId: number,
-        feature: AiFeature,
-    ): AiFeatureSetting | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT provider, model
-         FROM ai_feature_settings
-         WHERE user_id = ? AND feature = ?`,
-            )
-            .get(userId, feature) as Row | undefined;
-        if (!row) {
-            return null;
-        }
-        return {
-            provider: row.provider as AiProvider,
-            model: String(row.model),
-        };
+    selectedModel(userId: number): AiModelSelection | null {
+        return (
+            this.sqlite
+                .prepare<[number], AiModelSelection>(
+                    "SELECT provider, model FROM ai_feature_settings WHERE user_id = ? AND feature = 'article_summary'",
+                )
+                .get(userId) ?? null
+        );
     }
 
-    setAiFeatureSetting(
-        userId: number,
-        feature: AiFeature,
-        setting: AiFeatureSetting,
-    ): AiFeatureSetting {
+    setModel(userId: number, setting: AiModelSelection): void {
         this.sqlite
-            .prepare(
-                `INSERT INTO ai_feature_settings (user_id, feature, provider, model, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(user_id, feature) DO UPDATE SET
-           provider = excluded.provider,
-           model = excluded.model,
-           updated_at = excluded.updated_at`,
-            )
-            .run(userId, feature, setting.provider, setting.model, now());
-        return this.getAiFeatureSetting(userId, feature) as AiFeatureSetting;
+            .prepare(`
+                INSERT INTO ai_feature_settings (user_id, feature, provider, model, updated_at)
+                VALUES (?, 'article_summary', ?, ?, ?)
+                ON CONFLICT(user_id, feature) DO UPDATE SET
+                    provider = excluded.provider, model = excluded.model, updated_at = excluded.updated_at
+            `)
+            .run(userId, setting.provider, setting.model, now());
     }
 
     listConfiguredAiProviders(
         userId: number,
         deviceId = "desktop",
     ): AiProvider[] {
-        return (
-            this.sqlite
-                .prepare(
-                    "SELECT provider FROM ai_credentials WHERE user_id = " +
-                        "? AND device_id = ? ORDER BY provider",
-                )
-                .all(userId, deviceId) as Array<{ provider: AiProvider }>
-        ).map((row) => row.provider);
+        return this.sqlite
+            .prepare<[number, string], AiProvider>(
+                "SELECT provider FROM ai_credentials WHERE user_id = ? AND device_id = ? ORDER BY provider",
+            )
+            .pluck()
+            .all(userId, deviceId);
     }
 
     getEncryptedAiCredential(
@@ -92,15 +72,14 @@ export class AiRepository {
         provider: AiProvider,
         deviceId = "desktop",
     ): string | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT encrypted_api_key AS encryptedApiKey
-         FROM ai_credentials WHERE user_id = ? AND provider = ? AND device_id = ?`,
-            )
-            .get(userId, provider, deviceId) as
-            | { encryptedApiKey: string }
-            | undefined;
-        return row?.encryptedApiKey ?? null;
+        return (
+            this.sqlite
+                .prepare<[number, AiProvider, string], string>(
+                    "SELECT encrypted_api_key FROM ai_credentials WHERE user_id = ? AND provider = ? AND device_id = ?",
+                )
+                .pluck()
+                .get(userId, provider, deviceId) ?? null
+        );
     }
 
     setEncryptedAiCredential(

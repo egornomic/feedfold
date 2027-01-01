@@ -1,3 +1,4 @@
+import type { AiCustomPrompt, AiSettings, ArticleAiSummary } from "./ai.js";
 import type {
     ArticleOrdering,
     DuplicateArticleWindowDays,
@@ -43,88 +44,6 @@ export type RuleField =
     "title" | "author" | "summary" | "content" | "media" | "any";
 export type RuleAction = "hide" | "keep" | "mark_read" | "hide_content";
 export type RuleConditionOperator = "and" | "or";
-export type AiProvider = "gemini" | "openai" | "anthropic";
-export interface AiRequestCredential {
-    provider: AiProvider;
-    apiKey: string;
-}
-export type AiFeature = "article_summary";
-export type AiArticleSourceKind = "full" | "feed" | "excerpt";
-export interface AiModelOption {
-    id: string;
-    label: string;
-}
-
-interface AiProviderOption {
-    id: AiProvider;
-    label: string;
-    configured: boolean;
-    defaultModel: string;
-    models: AiModelOption[];
-}
-
-export interface AiFeatureSetting {
-    provider: AiProvider;
-    model: string;
-}
-
-export interface AiSettings {
-    credentialStorageAvailable: boolean;
-    providers: AiProviderOption[];
-    features: {
-        articleSummary: AiFeatureSetting | null;
-    };
-}
-
-export interface AiUsage {
-    inputTokens: number | null;
-    outputTokens: number | null;
-}
-
-export interface AiCustomPrompt {
-    id: string;
-    name: string;
-    prompt: string;
-}
-
-interface AiGroundingSource {
-    uri: string;
-    title: string;
-}
-
-interface AiGroundingSupport {
-    startIndex: number;
-    endIndex: number;
-    sourceIndices: number[];
-}
-
-export interface AiGrounding {
-    sources: AiGroundingSource[];
-    supports: AiGroundingSupport[];
-    searchSuggestionsHtml: string | null;
-}
-
-export interface ArticleAiSummary {
-    text: string;
-    promptId: string | null;
-    provider: AiProvider;
-    model: string;
-    sourceKind: AiArticleSourceKind;
-    generatedAt: string;
-    usage: AiUsage;
-    grounding: AiGrounding | null;
-}
-
-export interface ArticleAiTranslation {
-    html: string;
-    language: string;
-    provider: AiProvider;
-    model: string;
-    sourceKind: AiArticleSourceKind;
-    generatedAt: string;
-    usage: AiUsage;
-}
-
 export interface ArticleCondition {
     field: RuleField;
     pattern: string;

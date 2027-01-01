@@ -97,7 +97,7 @@ export async function createApp(
     await app.register(authRoutes, {
         session,
         beforeLogout: (id: number, deviceId: string) =>
-            ai.deleteDeviceKeys(id, deviceId),
+            ai.models.deleteDeviceKeys(id, deviceId),
         readerVersion: (id: number) => services.database.readers.version(id),
         beforeDeleteAccount: async (id: number) => {
             try {

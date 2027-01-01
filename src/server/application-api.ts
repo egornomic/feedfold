@@ -36,10 +36,6 @@ interface UntrustedApiRequest {
 const xMediaId = byId.extend({ postId: z.string().regex(/^\d{1,30}$/) });
 const summary = inputs.summarizeArticle.extend({ id });
 const translation = inputs.translateArticle.extend({ id });
-const aiFeature = z.strictObject({
-    feature: inputs.aiFeature,
-    input: inputs.updateAiFeature,
-});
 const providerKey = inputs.saveAiProviderKey.extend({
     provider: inputs.aiProvider,
 });
@@ -136,21 +132,19 @@ export class ApplicationApi {
                     "Article",
                 );
             },
-            updateAiFeature: ({ userId }, payload) => {
-                const { feature, input } = aiFeature.parse(payload);
-                return ai.setFeatureSetting(
-                    userId,
-                    feature,
-                    input.provider,
-                    input.model,
-                );
+            updateAiModel: ({ userId }, payload) => {
+                const { provider, model } = inputs.updateAiModel.parse(payload);
+                return ai.models.setModel(userId, provider, model);
             },
             saveAiProviderKey: ({ userId }, payload) => {
                 const { provider, apiKey } = providerKey.parse(payload);
-                return ai.setApiKey(userId, provider, apiKey);
+                return ai.models.setApiKey(userId, provider, apiKey);
             },
             deleteAiProviderKey: ({ userId }, payload) =>
-                ai.deleteApiKey(userId, aiProvider.parse(payload).provider),
+                ai.models.deleteApiKey(
+                    userId,
+                    aiProvider.parse(payload).provider,
+                ),
         };
     }
 

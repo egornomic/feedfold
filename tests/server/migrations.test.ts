@@ -846,7 +846,7 @@ describe("database migrations", () => {
   it("requires browser keys to be re-entered while retaining Mac-protected keys and AI preferences", () => {
     const database = new AppDatabase(":memory:");
     try {
-      database.ai.setAiFeatureSetting(1, "article_summary", {
+      database.ai.setModel(1, {
         provider: "openai",
         model: "chosen-model",
       });
@@ -870,7 +870,7 @@ describe("database migrations", () => {
         "desktop-v1.mac-encrypted-key",
       );
       expect(database.ai.getEncryptedAiCredential(1, "gemini", crypto.randomUUID())).toBeNull();
-      expect(database.ai.getAiFeatureSetting(1, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(1)).toEqual({
         provider: "openai",
         model: "chosen-model",
       });
@@ -1350,19 +1350,19 @@ Return only the summary in plain text.`;
         decisions,
         ...DEFAULT_CUSTOM_PROMPTS,
       ]);
-      expect(database.ai.getAiFeatureSetting(reader, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(reader)).toEqual({
         provider: "gemini",
         model: "gemini-3.6-flash",
       });
-      expect(database.ai.getAiFeatureSetting(feedReader, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(feedReader)).toEqual({
         provider: "gemini",
         model: "gemini-3.6-flash",
       });
-      expect(database.ai.getAiFeatureSetting(partner, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(partner)).toEqual({
         provider: "gemini",
         model: "gemini-custom-model",
       });
-      expect(database.ai.getAiFeatureSetting(claudeReader, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(claudeReader)).toEqual({
         provider: "anthropic",
         model: "claude-haiku-4-5",
       });

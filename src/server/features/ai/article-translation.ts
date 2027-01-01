@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import type { AiArticleSourceKind } from "../../../shared/ai.js";
 import { extractHttpLinks } from "../../../shared/article-links.js";
-import type { AiArticleSourceKind } from "../../../shared/types.js";
 import { AiError } from "./errors.js";
 import type { AiArticleRecord } from "./records.js";
 

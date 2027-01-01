@@ -11,6 +11,11 @@ import {
     X,
 } from "lucide-react";
 import { type FormEvent, type SubmitEvent, useRef, useState } from "react";
+import type {
+    AiCustomPrompt,
+    AiProvider,
+    AiSettings,
+} from "../../../shared/ai";
 import {
     AI_PROMPT_MAX_LENGTH,
     DEFAULT_ARTICLE_SUMMARY_PROMPT,
@@ -18,12 +23,7 @@ import {
 } from "../../../shared/ai-prompts";
 import type { CustomPromptChange } from "../../../shared/api/inputs";
 import type { ApiInput } from "../../../shared/api/operations";
-import type {
-    AiCustomPrompt,
-    AiProvider,
-    AiSettings,
-    AppSettings,
-} from "../../../shared/types";
+import type { AppSettings } from "../../../shared/types";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
@@ -173,7 +173,7 @@ export function AiSettingsSection({
         try {
             onAiSettings(
                 await mutateRequest(() =>
-                    api.updateAiFeature("article_summary", {
+                    api.updateAiModel({
                         provider: providerId,
                         model: modelId.trim(),
                     }),
@@ -209,7 +209,7 @@ export function AiSettingsSection({
             setShowKey(false);
             try {
                 const updated = await mutateRequest(() =>
-                    api.updateAiFeature("article_summary", {
+                    api.updateAiModel({
                         provider: providerId,
                         model: nextModel,
                     }),

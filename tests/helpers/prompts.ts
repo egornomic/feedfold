@@ -1,5 +1,5 @@
 import type { AppDatabase } from "../../src/server/database.js";
-import type { AiCustomPrompt } from "../../src/shared/types.js";
+import type { AiCustomPrompt } from "../../src/shared/ai.js";
 
 export function replacePrompts(database: AppDatabase, userId: number, prompts: AiCustomPrompt[]) {
   const current = database.settings.getSettings(userId).customPrompts;

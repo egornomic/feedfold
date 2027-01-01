@@ -3,8 +3,8 @@ import type {
     AiProvider,
     ArticleAiSummary,
     ArticleAiTranslation,
-    ArticleMedia,
-} from "../../../shared/types.js";
+} from "../../../shared/ai.js";
+import type { ArticleMedia } from "../../../shared/types.js";
 import type { Row } from "../../sqlite.js";
 
 export interface AiArticleRecord {

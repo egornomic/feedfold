@@ -1,4 +1,4 @@
-import type { AiCustomPrompt } from "./types.js";
+import type { AiCustomPrompt } from "./ai.js";
 
 export const AI_PROMPT_MAX_LENGTH = 10_000;
 

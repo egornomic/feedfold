@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AI_PROVIDER_IDS } from "../ai.js";
 import { AI_PROMPT_MAX_LENGTH } from "../ai-prompts.js";
 import {
     ARTICLE_ORDERINGS,
@@ -114,7 +115,7 @@ const ruleFields = z
         enabled: z.boolean().exactOptional(),
     })
     .strict();
-const aiProvider = z.enum(["gemini", "openai", "anthropic"]);
+const aiProvider = z.enum(AI_PROVIDER_IDS);
 const aiRequestCredential = z
     .object({
         provider: aiProvider,
@@ -278,9 +279,8 @@ export const inputs = {
             customPromptChanges: z.array(promptChange).exactOptional(),
         })
         .strict(),
-    aiFeature: z.literal("article_summary"),
     aiProvider,
-    updateAiFeature: z
+    updateAiModel: z
         .object({
             provider: aiProvider,
             model: z.string().trim().min(1).max(200).exactOptional(),

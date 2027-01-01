@@ -1,11 +1,12 @@
 import type Sqlite from "better-sqlite3";
+import type { AiCustomPrompt } from "../../../shared/ai.js";
 import type { ApiInput } from "../../../shared/api/operations.js";
 import {
     applySettings,
     changedSummaryPromptIds,
     PROMPT_CONFLICT,
 } from "../../../shared/settings.js";
-import type { AiCustomPrompt, AppSettings } from "../../../shared/types.js";
+import type { AppSettings } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
 import { type Row, toBoolean } from "../../sqlite.js";
 import type { AiRepository } from "../ai/repository.js";

@@ -3,7 +3,7 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
-import type { AiGrounding } from "../../../../shared/types.js";
+import type { AiGrounding } from "../../../../shared/ai.js";
 import { CodeBlock } from "./code-block.js";
 
 const components: Components = {

@@ -1,20 +1,21 @@
-import type { AiGrounding, AiUsage } from "../../../../shared/types.js";
+import type { AiGrounding, AiUsage } from "../../../../shared/ai.js";
+import { AI_PROVIDER_LABELS, type AiProvider } from "../../../../shared/ai.js";
 import { AiError } from "../errors.js";
 import type { AiGenerationResult } from "../types.js";
 
-export function refused(provider: string): never {
+export function refused(provider: AiProvider): never {
     throw new AiError(
         "AI_RESPONSE_REFUSED",
         422,
-        `${provider} could not process this article.`,
+        `${AI_PROVIDER_LABELS[provider]} could not process this article.`,
     );
 }
 
-export function unfinished(provider: string): never {
+export function unfinished(provider: AiProvider): never {
     throw new AiError(
         "AI_PROVIDER_FAILED",
         502,
-        `${provider} did not finish processing this article. Try again.`,
+        `${AI_PROVIDER_LABELS[provider]} did not finish processing this article. Try again.`,
     );
 }
 
@@ -63,7 +64,7 @@ export class Answer {
     }
 
     finish(
-        provider: string,
+        provider: AiProvider,
         usage: AiUsage,
         searchSuggestionsHtml: string | null = null,
     ): AiGenerationResult {
@@ -72,7 +73,7 @@ export class Answer {
             throw new AiError(
                 "AI_PROVIDER_FAILED",
                 502,
-                `${provider} returned an empty response. Try again.`,
+                `${AI_PROVIDER_LABELS[provider]} returned an empty response. Try again.`,
             );
         }
 

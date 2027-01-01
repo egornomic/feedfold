@@ -1,7 +1,8 @@
+import type { AiSettings } from "../shared/ai.js";
+import { AI_PROVIDER_IDS, AI_PROVIDER_LABELS } from "../shared/ai.js";
 import { assert } from "../shared/assert.js";
 import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
 import type {
-    AiSettings,
     AppSettings,
     Article,
     Feed,
@@ -704,29 +705,12 @@ export function createDemoData(
     };
     const aiSettings: AiSettings = {
         credentialStorageAvailable: true,
-        providers: [
-            {
-                id: "openai",
-                label: "OpenAI",
-                configured: true,
-                defaultModel: "demo",
-                models: [{ id: "demo", label: "Demo model" }],
-            },
-            {
-                id: "gemini",
-                label: "Google Gemini",
-                configured: false,
-                defaultModel: "demo",
-                models: [{ id: "demo", label: "Demo model" }],
-            },
-            {
-                id: "anthropic",
-                label: "Anthropic",
-                configured: false,
-                defaultModel: "demo",
-                models: [{ id: "demo", label: "Demo model" }],
-            },
-        ],
+        providers: AI_PROVIDER_IDS.map((id) => ({
+            id,
+            label: AI_PROVIDER_LABELS[id],
+            configured: id === "openai",
+            defaultModel: "demo",
+        })),
         features: { articleSummary: { provider: "openai", model: "demo" } },
     };
     const rules: Rule[] = [

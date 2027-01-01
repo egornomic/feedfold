@@ -18,7 +18,8 @@ import {
     Sparkles,
     Star,
 } from "lucide-react";
-import type { AiCustomPrompt, Article } from "../../../../shared/types";
+import type { AiCustomPrompt } from "../../../../shared/ai";
+import type { Article } from "../../../../shared/types";
 import { Menu, MenuItem, MenuPopup } from "../../../ui/menu";
 import type {
     ArticleSummaryViewState,

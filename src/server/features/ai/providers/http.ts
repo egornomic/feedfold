@@ -1,3 +1,4 @@
+import { AI_PROVIDER_LABELS, type AiProvider } from "../../../../shared/ai.js";
 import { AiError } from "../errors.js";
 
 export function endpoint(base: string, path: string): string {
@@ -5,14 +6,14 @@ export function endpoint(base: string, path: string): string {
 }
 
 function providerError(
-    provider: string,
+    provider: AiProvider,
     status: number,
     body: unknown,
 ): AiError {
     const details = record(record(body)?.error);
     if (
         status === 401 ||
-        (provider === "Google Gemini" &&
+        (provider === "gemini" &&
             status === 400 &&
             details?.status === "INVALID_ARGUMENT" &&
             typeof details.message === "string" &&
@@ -21,11 +22,11 @@ function providerError(
         return new AiError(
             "AI_KEY_REJECTED",
             502,
-            `${provider} rejected the saved API key. Update it in Settings.`,
+            `${AI_PROVIDER_LABELS[provider]} rejected the saved API key. Update it in Settings.`,
         );
     }
     if (
-        provider === "Google Gemini" &&
+        provider === "gemini" &&
         status === 400 &&
         details?.status === "FAILED_PRECONDITION" &&
         details.message === "User location is not supported for the API use."
@@ -42,14 +43,14 @@ function providerError(
         return new AiError(
             "AI_RATE_LIMITED",
             429,
-            `${provider} is rate limiting requests. Try again shortly.`,
+            `${AI_PROVIDER_LABELS[provider]} is rate limiting requests. Try again shortly.`,
         );
     }
     if (status === 400 || status === 403 || status === 404 || status === 422) {
         return new AiError(
             "AI_MODEL_UNAVAILABLE",
             422,
-            `The selected ${provider}` +
+            `The selected ${AI_PROVIDER_LABELS[provider]}` +
                 " model could not process this article. Check the model ID in " +
                 "Settings.",
         );
@@ -57,12 +58,12 @@ function providerError(
     return new AiError(
         "AI_PROVIDER_FAILED",
         502,
-        `${provider} could not complete this request. Try again.`,
+        `${AI_PROVIDER_LABELS[provider]} could not complete this request. Try again.`,
     );
 }
 
 export async function postJson(
-    provider: string,
+    provider: AiProvider,
     url: string,
     headers: Record<string, string>,
     body: unknown,
@@ -84,13 +85,13 @@ export async function postJson(
             throw new AiError(
                 "AI_PROVIDER_TIMEOUT",
                 504,
-                `${provider} did not respond in time. Try again.`,
+                `${AI_PROVIDER_LABELS[provider]} did not respond in time. Try again.`,
             );
         }
         throw new AiError(
             "AI_PROVIDER_FAILED",
             502,
-            `${provider} could not be reached. Try again.`,
+            `${AI_PROVIDER_LABELS[provider]} could not be reached. Try again.`,
         );
     }
     if (!response.ok) {
@@ -112,7 +113,7 @@ export async function postJson(
         throw new AiError(
             "AI_PROVIDER_FAILED",
             502,
-            `${provider} returned an unreadable response. Try again.`,
+            `${AI_PROVIDER_LABELS[provider]} returned an unreadable response. Try again.`,
         );
     }
 }

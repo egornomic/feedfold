@@ -2,6 +2,7 @@ import type {
     AuthenticationResponseJSON,
     RegistrationResponseJSON,
 } from "@simplewebauthn/browser";
+import type { AiArticleSourceKind, AiProvider } from "../../shared/ai.js";
 import type {
     ArticlePageRequest,
     FeedInput,
@@ -16,9 +17,6 @@ import type {
     PasskeySummary,
 } from "../../shared/api/operations.js";
 import type {
-    AiArticleSourceKind,
-    AiFeature,
-    AiProvider,
     ImportResult,
     Rule,
     SessionUser,
@@ -264,10 +262,8 @@ export function createApiClient(runtime: ApiRuntime) {
         updateSettings: (input: ApiInput<"updateSettings">) =>
             request("updateSettings", input),
 
-        updateAiFeature: (
-            feature: AiFeature,
-            input: { provider: AiProvider; model?: string },
-        ) => request("updateAiFeature", { feature, input }),
+        updateAiModel: (input: ApiInput<"updateAiModel">) =>
+            request("updateAiModel", input),
 
         saveAiProviderKey: (provider: AiProvider, apiKey: string) =>
             request("saveAiProviderKey", { provider, apiKey }),

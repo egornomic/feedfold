@@ -1,6 +1,7 @@
+import type { AiCustomPrompt } from "./ai.js";
 import type { CustomPromptChange } from "./api/inputs.js";
 import type { ApiInput } from "./api/operations.js";
-import type { AiCustomPrompt, AppSettings } from "./types.js";
+import type { AppSettings } from "./types.js";
 
 export const PROMPT_CONFLICT =
     "This prompt changed or was deleted elsewhere. Review your draft before saving again.";

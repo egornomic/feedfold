@@ -124,7 +124,7 @@ describe("browser-held AI keys", () => {
         const { api, vault } = window.feedfoldTest;
         const user = await api.register("reader", "reader-password");
         await api.saveAiProviderKey("openai", "FIRST_DEVICE_SECRET");
-        await api.updateAiFeature("article_summary", { provider: "openai" });
+        await api.updateAiModel({ provider: "openai" });
         const device = await vault.aiDevice(user.id);
         let exportDenied = false;
         try {

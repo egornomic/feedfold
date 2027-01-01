@@ -1,14 +1,10 @@
+import type { AiProvider, AiSettings } from "../../shared/ai.js";
 import type {
     ApiInput,
     ApiOperation,
     ApiOutput,
 } from "../../shared/api/operations.js";
-import type {
-    AiProvider,
-    AiSettings,
-    BootstrapData,
-    SessionUser,
-} from "../../shared/types.js";
+import type { BootstrapData, SessionUser } from "../../shared/types.js";
 import {
     aiDevice,
     decryptAiKey,
@@ -58,7 +54,7 @@ export function createBrowserRequest(
         const needsDevice =
             endSession ||
             operation === "bootstrap" ||
-            operation === "updateAiFeature" ||
+            operation === "updateAiModel" ||
             operation === "saveAiProviderKey" ||
             operation === "deleteAiProviderKey" ||
             aiProvider != null;
@@ -142,7 +138,7 @@ export function createBrowserRequest(
                 ).aiSettings.credentialStorageAvailable = false;
             } else if (
                 !device &&
-                ["updateAiFeature", "deleteAiProviderKey"].includes(operation)
+                ["updateAiModel", "deleteAiProviderKey"].includes(operation)
             ) {
                 (result as AiSettings).credentialStorageAvailable = false;
             }

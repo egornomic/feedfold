@@ -96,16 +96,14 @@ function geminiGrounding(
     return searchSuggestionsHtml;
 }
 
-const label = "Google Gemini";
+const id = "gemini";
 
 export function geminiProvider(
     base = "https://generativelanguage.googleapis.com/v1beta",
 ): AiProviderAdapter {
     return {
-        id: "gemini",
-        label,
+        id,
         defaultModel: "gemini-3.6-flash",
-        models: [{ id: "gemini-3.6-flash", label: "Gemini 3.6 Flash" }],
         async generateText(request) {
             const requestParts: Array<Record<string, unknown>> = [];
             if (request.videoUrl) {
@@ -118,7 +116,7 @@ export function geminiProvider(
             }
             requestParts.push({ text: request.input });
             const response = await postJson(
-                label,
+                id,
                 endpoint(
                     base,
                     `/models/${encodeURIComponent(request.model)}:generateContent`,
@@ -157,10 +155,10 @@ export function geminiProvider(
                         "IMAGE_SAFETY",
                     ].includes(reason))
             ) {
-                refused(label);
+                refused(id);
             }
             if (!first || reason !== "STOP") {
-                unfinished(label);
+                unfinished(id);
             }
             const text = records(record(first.content)?.parts)
                 .map((part) => (typeof part.text === "string" ? part.text : ""))
@@ -172,7 +170,7 @@ export function geminiProvider(
                 : null;
             const usage = record(response.usageMetadata);
             return answer.finish(
-                label,
+                id,
                 {
                     inputTokens: tokenCount(usage?.promptTokenCount),
                     outputTokens: tokenCount(usage?.candidatesTokenCount),

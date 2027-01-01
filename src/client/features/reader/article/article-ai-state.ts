@@ -1,7 +1,7 @@
 import type {
     ArticleAiSummary,
     ArticleAiTranslation,
-} from "../../../../shared/types.js";
+} from "../../../../shared/ai.js";
 
 // Each panel is in exactly one state. The latest result travels through every state, so it stays
 // readable while an update runs and reappears when the panel opens again.

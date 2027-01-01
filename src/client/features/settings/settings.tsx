@@ -7,8 +7,9 @@ import {
     Sparkles,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import type { AiSettings } from "../../../shared/ai";
 import type { SettingsCategory } from "../../../shared/app-routes";
-import type { AiSettings, AppSettings } from "../../../shared/types";
+import type { AppSettings } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
 import { settingsMutation, settingsMutationKey } from "../../library/queries";

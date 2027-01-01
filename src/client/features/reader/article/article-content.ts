@@ -1,4 +1,5 @@
-import type { AiArticleSourceKind, Article } from "../../../../shared/types.js";
+import type { AiArticleSourceKind } from "../../../../shared/ai.js";
+import type { Article } from "../../../../shared/types.js";
 
 export type ArticleContentView =
     "feed" | "summary" | "empty" | "loading" | "full" | "failed";

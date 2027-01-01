@@ -1,10 +1,9 @@
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { AiSettings, ArticleAiSummary } from "../../../shared/ai";
 import type {
-    AiSettings,
     AppSettings,
     Article,
-    ArticleAiSummary,
     BootstrapData,
 } from "../../../shared/types";
 import { api } from "../../api/api";

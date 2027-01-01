@@ -1,3 +1,4 @@
+import type { AiProvider, AiSettings } from "../shared/ai.js";
 import type {
     ApiInput,
     ApiOperation,
@@ -8,7 +9,6 @@ import {
     changedSummaryPromptIds,
     PROMPT_CONFLICT,
 } from "../shared/settings.js";
-import type { AiProvider, AiSettings } from "../shared/types.js";
 import { demoArticles } from "./articles.js";
 import type { DemoHandlers } from "./data.js";
 import { demoSubscriptions } from "./feeds.js";
@@ -84,16 +84,14 @@ export class DemoStore {
                 data.settings = next;
                 return next;
             },
-            updateAiFeature: ({ feature, input }) => {
-                if (feature === "article_summary") {
-                    const provider = data.aiSettings.providers.find(
-                        (option) => option.id === input.provider,
-                    );
-                    data.aiSettings.features.articleSummary = {
-                        provider: input.provider,
-                        model: input.model ?? provider?.defaultModel ?? "demo",
-                    };
-                }
+            updateAiModel: (input) => {
+                const provider = data.aiSettings.providers.find(
+                    (option) => option.id === input.provider,
+                );
+                data.aiSettings.features.articleSummary = {
+                    provider: input.provider,
+                    model: input.model ?? provider?.defaultModel ?? "demo",
+                };
                 return data.aiSettings;
             },
             saveAiProviderKey: ({ provider }) =>
