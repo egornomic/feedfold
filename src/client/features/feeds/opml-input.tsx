@@ -5,9 +5,11 @@ import "./opml.css";
 export function OpmlFailures({ failed }: Pick<ImportResult, "failed">) {
     return (
         <ul className="opml-failures">
-            {failed.map(({ title, url, error }) => (
-                <li key={url}>
+            {failed.map(({ title, url, error }, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: Import results stay in file order and can contain identical entries.
+                <li key={index}>
                     <strong dir="auto">{title || url}</strong>
+                    {title && title !== url && <p dir="auto">{url}</p>}
                     <p>{error}</p>
                 </li>
             ))}

@@ -98,6 +98,8 @@ it("identifies each failed subscription and lets the reader retry the same file"
       <outline text="Journal" xmlUrl="https://journal.test/feed"/>
       <outline text="Archive" xmlUrl="ftp://archive.test/feed"/>
       <outline text="Sports" xmlUrl="sports.test/rss"/>
+      <outline text="Sports" xmlUrl="sports.test/local"/>
+      <outline text="Sports" xmlUrl="sports.test/rss"/>
     </body></opml>`),
   };
   for (const fromMenu of [true, false]) {
@@ -114,8 +116,10 @@ it("identifies each failed subscription and lets the reader retry the same file"
     }
     await report.getByText("Archive", { exact: true }).waitFor();
     expect(await report.getByRole("listitem").allTextContents()).toEqual([
-      expect.stringMatching(/Archive.*https/),
-      expect.stringMatching(/Sports.*https/),
+      expect.stringMatching(/Archive.*ftp:\/\/archive\.test\/feed.*https/),
+      expect.stringMatching(/Sports.*sports\.test\/rss.*https/),
+      expect.stringMatching(/Sports.*sports\.test\/local.*https/),
+      expect.stringMatching(/Sports.*sports\.test\/rss.*https/),
     ]);
     expect(await report.innerText()).toContain("1 duplicate");
     await page.keyboard.press("Escape");
