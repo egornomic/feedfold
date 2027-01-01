@@ -45,8 +45,6 @@ const providerKey = inputs.saveAiProviderKey.extend({
 });
 const aiProvider = z.strictObject({ provider: inputs.aiProvider });
 
-export type DesktopServices = Required<ApplicationServices>;
-
 export function desktopError(error: unknown): DesktopResponse<never> {
     const known = applicationError(error);
     if (known) {
@@ -66,7 +64,7 @@ export function desktopError(error: unknown): DesktopResponse<never> {
 export class DesktopApi {
     readonly #handlers: Operations;
 
-    constructor(private readonly services: DesktopServices) {
+    constructor(private readonly services: ApplicationServices) {
         const ai = services.aiService;
         this.#handlers = {
             ...libraryOperations(services),

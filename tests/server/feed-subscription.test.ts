@@ -1,5 +1,3 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
@@ -11,6 +9,7 @@ import type { FeedInput } from "../../src/shared/api/inputs.js";
 import type { Feed } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { desktopReader } from "../helpers/desktop.js";
+import { serve } from "../helpers/publisher.js";
 import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -22,22 +21,13 @@ afterEach(async () => {
 describe("feed subscription workflow", () => {
   it("accepts the third web feed over HTTP and rejects the fourth before fetching", async () => {
     let pageLoads = 0;
-    const publisher = createServer((_request, response) => {
+    const origin = await serve((_request, response) => {
       pageLoads += 1;
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(
         '<html><body><article><h2><a href="/story">Story</a></h2></article></body></html>',
       );
     });
-    await new Promise<void>((resolve) => publisher.listen(0, "127.0.0.1", resolve));
-    cleanups.push(
-      () =>
-        new Promise<void>((resolve) => {
-          publisher.closeAllConnections();
-          publisher.close(() => resolve());
-        }),
-    );
-    const origin = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}`;
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     cleanups.push(() => database.close());
     const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
@@ -124,7 +114,7 @@ describe("feed subscription workflow", () => {
     "delivers new and cached feeds, leaves paused feeds idle, and publishes web selections through %s",
     async (transport) => {
       const requestedPaths: string[] = [];
-      const publisher = createServer((request, response) => {
+      const origin = await serve((request, response) => {
         requestedPaths.push(request.url ?? "");
         if (request.url === "/updates") {
           response.writeHead(200, { "Content-Type": "text/html" });
@@ -142,15 +132,6 @@ describe("feed subscription workflow", () => {
           <item><guid>story</guid><title>Published story</title></item>
           </channel></rss>`);
       });
-      await new Promise<void>((resolve) => publisher.listen(0, "127.0.0.1", resolve));
-      cleanups.push(
-        () =>
-          new Promise<void>((resolve) => {
-            publisher.closeAllConnections();
-            publisher.close(() => resolve());
-          }),
-      );
-      const origin = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}`;
       const database = new AppDatabase(":memory:");
       cleanups.push(() => database.close());
       const services = createApplicationServices({
@@ -262,31 +243,6 @@ describe("feed subscription workflow", () => {
         false,
       );
       expect(deliveredTitles).toHaveLength(1);
-      if (transport === "web") {
-        const { webFeedService: _webFeedService, ...servicesWithoutBrowser } = services;
-        const appWithoutBrowser = await createApp({
-          ...servicesWithoutBrowser,
-          authService: new AuthService(database.auth),
-        });
-        cleanups.push(() => appWithoutBrowser.close());
-        const response = await appWithoutBrowser.inject({
-          method: "POST",
-          url: "/api/feeds",
-          headers: { cookie },
-          payload: {
-            ...webInput,
-            feedUrl: unavailableUrl,
-            webConfig: { ...webInput.webConfig, pageUrl: unavailableUrl },
-          },
-        });
-        expect(response.statusCode).toBe(503);
-        expect(response.json()).toEqual({
-          error: "Web feed loading is unavailable. Check the server's Chromium setup.",
-        });
-        expect(database.feeds.listFeeds(1).some(({ feedUrl }) => feedUrl === unavailableUrl)).toBe(
-          false,
-        );
-      }
     },
   );
 });

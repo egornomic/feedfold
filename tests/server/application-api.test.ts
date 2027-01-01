@@ -4,11 +4,12 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, assert, describe, expect, it } from "vitest";
-import { DesktopApi, type DesktopServices } from "../../src/desktop/api.js";
+import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import {
   type ApplicationRuntimeOptions,
+  type ApplicationServices,
   createApplicationRuntime,
 } from "../../src/server/runtime/application-runtime.js";
 import { RUNTIME_CONFIGURATION } from "../../src/server/runtime/configuration.js";
@@ -24,7 +25,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-function applicationServices(options: Partial<ApplicationRuntimeOptions> = {}): DesktopServices {
+function applicationServices(
+  options: Partial<ApplicationRuntimeOptions> = {},
+): ApplicationServices {
   const runtime = createApplicationRuntime({
     servicePolicy: DESKTOP_POLICY,
     databasePath: ":memory:",
@@ -41,7 +44,7 @@ function applicationServices(options: Partial<ApplicationRuntimeOptions> = {}): 
   return runtime.services;
 }
 
-async function webRequest(services: DesktopServices) {
+async function webRequest(services: ApplicationServices) {
   const app = await createApp({
     ...services,
     authService: new AuthService(services.database.auth),
@@ -52,7 +55,7 @@ async function webRequest(services: DesktopServices) {
   return webReader(origin, cookie);
 }
 
-async function transportClient(transport: "web" | "desktop", services: DesktopServices) {
+async function transportClient(transport: "web" | "desktop", services: ApplicationServices) {
   if (transport === "web") return webRequest(services);
   return desktopReader(new DesktopApi(services));
 }

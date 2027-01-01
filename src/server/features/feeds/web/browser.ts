@@ -5,6 +5,7 @@ import {
     errors as playwrightErrors,
 } from "playwright-core";
 import type { WebFeedConfig } from "../../../../shared/types.js";
+import { ApplicationApiError } from "../../../errors.js";
 import {
     type PinnedAddress,
     PinnedPublicProxy,
@@ -88,20 +89,6 @@ function browserFailure(error: unknown): FeedReadError {
             {
                 cause: error,
             },
-        );
-    }
-    const message =
-        error instanceof Error ? error.message : "Unknown browser error";
-    if (
-        /executable doesn't exist|browser.*not found|failed to launch/i.test(
-            message,
-        )
-    ) {
-        return new FeedReadError(
-            "This feedfold server cannot load JavaScript pages. Check the server's Chromium setup.",
-            "unsupported_content",
-            null,
-            { cause: error },
         );
     }
     return new FeedReadError(
@@ -189,7 +176,14 @@ export class WebFeedBrowserLoader {
                 clear,
             );
         }
-        return this.#browserPromise;
+        try {
+            return await this.#browserPromise;
+        } catch {
+            throw new ApplicationApiError(
+                503,
+                "Web feed loading is unavailable. Check the server's Chromium setup.",
+            );
+        }
     }
 
     async load(
@@ -199,10 +193,10 @@ export class WebFeedBrowserLoader {
     ): Promise<LoadedWebFeedPage> {
         const validate = urlValidator(this.options);
         const url = await validate(inputUrl);
+        const browser = await this.#browser();
         let context: BrowserContext | null = null;
         let requests: PageRequests | undefined;
         try {
-            const browser = await this.#browser();
             context = await browser.newContext({
                 acceptDownloads: false,
                 javaScriptEnabled: true,

@@ -4,7 +4,7 @@ import type { ApiInput } from "../../shared/api/operations.js";
 import { FeedReadError } from "../features/feeds/error.js";
 import { bootstrap, libraryOperations, type Reader } from "../library.js";
 import type { ApplicationServices } from "../runtime/application-runtime.js";
-import { browserDeviceId, idParams, missing, type UserId } from "./routes.js";
+import { browserDeviceId, idParams, type UserId } from "./routes.js";
 
 const articleQuery = z.looseObject({
     feedId: z.coerce.number().optional(),
@@ -106,9 +106,6 @@ export async function libraryRoutes(
             config: { responsePolicy: "webFeedSnapshot" },
         },
         async (request, reply) => {
-            if (!webFeedService) {
-                return missing(reply, "Page preview");
-            }
             const { id } = z
                 .object({ id: z.string().min(1).max(200) })
                 .parse(request.params);

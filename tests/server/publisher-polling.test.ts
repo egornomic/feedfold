@@ -380,7 +380,14 @@ describe("publisher-aware polling over HTTP", () => {
       response.writeHead(200, { ETag: '"v1"' }).end(rss());
     });
     const { database, refresh } = await reader();
-    const subscriptions = new FeedSubscriptionService(database.feeds, refresh, database.quotas);
+    const web = new WebFeedService();
+    cleanups.push(() => web.close());
+    const subscriptions = new FeedSubscriptionService(
+      database.feeds,
+      refresh,
+      database.quotas,
+      web,
+    );
     const subscribe = async () => {
       const feed = await subscriptions.create(1, {
         sourceKind: "published",

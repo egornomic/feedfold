@@ -1,4 +1,4 @@
-import type { FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import { resourceId } from "../../shared/api/inputs.js";
 
@@ -15,10 +15,6 @@ export function browserDeviceId(
 }
 
 export const idParams = z.object({ id: z.coerce.number().pipe(resourceId) });
-
-export function missing(reply: FastifyReply, resource: string): FastifyReply {
-    return reply.code(404).send({ error: `${resource} was not found.` });
-}
 
 /**
  * Who may call an API route. Routes are account-only unless they declare otherwise:

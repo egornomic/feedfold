@@ -14,6 +14,7 @@ import type {
 } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 
+import { serve } from "../helpers/publisher.js";
 import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -76,6 +77,58 @@ function fixtureItems(mode: Exclude<FixtureMode, "http_error">): string {
 }
 
 describe("authenticated web-feed API", () => {
+  it("reports missing Chromium as a service failure and accepts the same selection after recovery", async () => {
+    const pageUrl = await serve((_request, response) => {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end(`<!doctype html><title>News</title>${fixtureItems("initial")}`);
+    });
+    const database = new AppDatabase(":memory:");
+    cleanups.push(() => database.close());
+    let executablePath: string | undefined = "/missing/feedfold/chromium";
+    const { app, close } = await createTestApp(database, new AuthService(database.auth), {
+      webFeed: {
+        allowPrivateNetworks: true,
+        settleQuietMs: 100,
+        browserFactory: () => chromium.launch(executablePath ? { executablePath } : {}),
+      },
+    });
+    cleanups.push(close);
+    const cookie = await registerReader(app);
+    const subscribe = () =>
+      app.inject({
+        method: "POST",
+        url: "/api/feeds",
+        headers: { cookie },
+        payload: {
+          sourceKind: "web",
+          feedUrl: pageUrl,
+          webConfig: {
+            pageUrl,
+            selectors: {
+              item: "article",
+              title: "h2",
+              link: "a",
+              summary: "p",
+              date: "time",
+              author: ".byline",
+              image: "img",
+            },
+          },
+        },
+      });
+
+    const failed = await subscribe();
+    expect(failed.statusCode).toBe(503);
+    expect(failed.json()).toEqual({
+      error: "Web feed loading is unavailable. Check the server's Chromium setup.",
+    });
+    expect(database.feeds.listFeeds(1)).toEqual([]);
+
+    executablePath = undefined;
+    expect((await subscribe()).statusCode).toBe(200);
+    expect(database.feeds.listFeeds(1)).toMatchObject([{ totalCount: 3 }]);
+  });
+
   it("creates, refreshes, diagnoses, and repairs a JavaScript-rendered web feed", async () => {
     let mode: FixtureMode = "initial";
     const fixtureServer = createServer((request, response) => {
