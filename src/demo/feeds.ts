@@ -6,6 +6,7 @@ import {
     webFeedPreview,
 } from "../shared/feed-preview.js";
 import { folderBranchIds, validFolderParent } from "../shared/folder-tree.js";
+import { exportOpml } from "../shared/opml.js";
 import type {
     Article,
     Feed,
@@ -225,24 +226,6 @@ export function demoSubscriptions(
         data.rules = data.rules.filter((rule) => rule.feedId !== id);
     }
 
-    function exportOpml(): string {
-        const xml = document.implementation.createDocument(null, "opml");
-        const root = xml.documentElement;
-        root.setAttribute("version", "2.0");
-        const head = root.appendChild(xml.createElement("head"));
-        head.appendChild(xml.createElement("title")).textContent =
-            "feedfold demo";
-        const body = root.appendChild(xml.createElement("body"));
-        for (const feed of data.feeds) {
-            const outline = body.appendChild(xml.createElement("outline"));
-            outline.setAttribute("text", feed.title);
-            outline.setAttribute("title", feed.title);
-            outline.setAttribute("type", "rss");
-            outline.setAttribute("xmlUrl", feed.feedUrl);
-        }
-        return new XMLSerializer().serializeToString(xml);
-    }
-
     function requireFeed(id: number): Feed {
         const feed = data.feeds.find((candidate) => candidate.id === id);
         if (!feed) {
@@ -393,7 +376,7 @@ export function demoSubscriptions(
         importOpml: () => {
             throw new Error("OPML import is unavailable in the demo.");
         },
-        exportOpml,
+        exportOpml: () => exportOpml("feedfold demo", data.folders, data.feeds),
     } satisfies Partial<DemoHandlers>;
 
     return handlers;

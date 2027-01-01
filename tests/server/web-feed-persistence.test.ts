@@ -507,7 +507,7 @@ describe("web feed persistence", () => {
       expect(
         database.feeds.updateFeed(TEST_USER_ID, feed.id, { title: "Renamed web feed" }),
       ).toMatchObject({ title: "Renamed web feed", feedUrl: pageUrl });
-      expect(database.feeds.listOpmlFeeds(TEST_USER_ID)).toEqual([]);
+      expect(database.opml.export(TEST_USER_ID)).not.toContain(pageUrl);
 
       const sourceId = database.sources.sourceIdForFeed(feed.id);
       expect(database.feeds.deleteFeed(TEST_USER_ID, feed.id)).toBe(true);
@@ -616,9 +616,9 @@ describe("web feed persistence", () => {
           },
         ),
       ).toThrow("Choose a web feed before editing a page selection.");
-      expect(database.feeds.listOpmlFeeds(TEST_USER_ID)).toMatchObject([
-        { title: "Published feed", feedUrl: "https://example.test/feed.xml" },
-      ]);
+      const exported = database.opml.export(TEST_USER_ID);
+      expect(exported).toContain('title="Published feed"');
+      expect(exported).toContain('xmlUrl="https://example.test/feed.xml"');
     } finally {
       database.close();
     }

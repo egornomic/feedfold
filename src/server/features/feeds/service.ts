@@ -66,7 +66,7 @@ export class FeedService {
     publishedFeedIds(userId: number): Map<string, number> {
         return new Map(
             this.repository
-                .publishedSubscriptions(userId)
+                .publishedFeedAddresses(userId)
                 .map(({ id, feedUrl }) => [
                     feedSourceKey(publishedFeedUrl(feedUrl)),
                     id,
@@ -317,7 +317,10 @@ export class FeedService {
         return this.sources.subscriptionNeedsRefresh(feedId);
     }
 
-    listOpmlFeeds(userId: number) {
-        return this.repository.listOpmlFeeds(userId);
+    subscriptionsForExport(userId: number) {
+        return this.sqlite.transaction(() => ({
+            folders: this.folders.folderTree(userId),
+            feeds: this.repository.publishedFeeds(userId),
+        }))();
     }
 }

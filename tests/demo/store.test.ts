@@ -29,19 +29,27 @@ describe("static demo data", () => {
     const title = 'News & "ideas" <today>';
     const feedUrl = "https://example.test/rss?a=1&b=2";
     store.invoke("updateFeed", { id: 1, input: { title, feedUrl } });
-    const { window } = new JSDOM();
-    vi.stubGlobal("document", window.document);
-    vi.stubGlobal("XMLSerializer", window.XMLSerializer);
+    const parent = store.invoke("createFolder", { name: "Journals" });
+    const nested = store.invoke("createFolder", { name: "Science", parentId: parent.id });
+    store.invoke("createFolder", { name: "Empty", parentId: parent.id });
+    store.invoke("updateFeed", { id: 1, input: { folderId: nested.id } });
     const dom = new JSDOM(store.invoke("exportOpml", undefined), {
       contentType: "application/xml",
     });
     try {
       expect(dom.window.document.documentElement.tagName).toBe("opml");
-      const exported = [...dom.window.document.querySelectorAll("outline")].map((outline) => ({
-        title: outline.getAttribute("title"),
-        text: outline.getAttribute("text"),
-        feedUrl: outline.getAttribute("xmlUrl"),
-      }));
+      const journals = dom.window.document.querySelector("body > outline[title='Journals']");
+      expect(
+        journals?.querySelector("outline[title='Science'] > outline")?.getAttribute("xmlUrl"),
+      ).toBe(feedUrl);
+      expect(journals?.querySelector("outline[title='Empty']")).toBeTruthy();
+      const exported = [...dom.window.document.querySelectorAll("outline[xmlUrl]")].map(
+        (outline) => ({
+          title: outline.getAttribute("title"),
+          text: outline.getAttribute("text"),
+          feedUrl: outline.getAttribute("xmlUrl"),
+        }),
+      );
       const feeds = store.invoke("bootstrap", undefined).feeds;
       expect(exported).toHaveLength(feeds.length);
       for (const feed of feeds) {
@@ -53,7 +61,6 @@ describe("static demo data", () => {
       }
     } finally {
       dom.window.close();
-      window.close();
     }
   });
 

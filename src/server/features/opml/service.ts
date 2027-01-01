@@ -1,6 +1,7 @@
-import { generateOpml, type Opml, parseOpml } from "feedsmith";
+import { type Opml, parseOpml } from "feedsmith";
 import { inputs } from "../../../shared/api/inputs.js";
 import { feedSourceKey } from "../../../shared/feed-identity.js";
+import { exportOpml, type OpmlFeed } from "../../../shared/opml.js";
 import type { ImportResult } from "../../../shared/types.js";
 import {
     nitterTimelineUrl,
@@ -22,6 +23,19 @@ function readOutlines(source: string): ParsedOutline[] {
             error instanceof Error ? error.message : "Invalid OPML format",
         );
     }
+}
+
+function publicSubscription(feed: OpmlFeed): OpmlFeed {
+    const timeline = xSubscription(feed.feedUrl);
+    if (!timeline) {
+        return { ...feed, feedUrl: publicXLinks(feed.feedUrl) };
+    }
+    return {
+        ...feed,
+        title: feed.title === feed.feedUrl ? timeline.profileUrl : feed.title,
+        feedUrl: nitterTimelineUrl(timeline.feedUrl),
+        siteUrl: timeline.profileUrl,
+    };
 }
 
 export interface OpmlImportOutcome extends ImportResult {
@@ -147,57 +161,11 @@ export class OpmlService {
     }
 
     export(userId: number): string {
-        const folders = this.folders.folderTree(userId);
-        const feeds = this.feeds.listOpmlFeeds(userId);
-        const outlinesByFolder = new Map<number | null, Opml.Outline<Date>[]>();
-        const children = (folderId: number | null): Opml.Outline<Date>[] => {
-            const existing = outlinesByFolder.get(folderId);
-            if (existing) {
-                return existing;
-            }
-            const created: Opml.Outline<Date>[] = [];
-            outlinesByFolder.set(folderId, created);
-            return created;
-        };
-
-        for (const feed of feeds) {
-            const timeline = xSubscription(feed.feedUrl);
-            const profile = timeline?.profileUrl;
-            const siteUrl = profile ?? feed.siteUrl;
-            const title =
-                profile && feed.title === feed.feedUrl ? profile : feed.title;
-            children(feed.folderId).push({
-                text: title,
-                title,
-                type: "rss",
-                xmlUrl: timeline
-                    ? nitterTimelineUrl(timeline.feedUrl)
-                    : publicXLinks(feed.feedUrl),
-                ...(siteUrl ? { htmlUrl: siteUrl } : {}),
-            });
-        }
-
-        const byParent = Map.groupBy(folders, (folder) => folder.parentId);
-        const buildFolder = (
-            folder: (typeof folders)[number],
-        ): Opml.Outline<Date> => ({
-            text: folder.name,
-            title: folder.name,
-            outlines: [
-                ...(byParent.get(folder.id) ?? []).map(buildFolder),
-                ...children(folder.id),
-            ],
-        });
-
-        const document: Opml.Document<Date> = {
-            head: { title: "feedfold subscriptions", dateCreated: new Date() },
-            body: {
-                outlines: [
-                    ...(byParent.get(null) ?? []).map(buildFolder),
-                    ...children(null),
-                ],
-            },
-        };
-        return generateOpml(document);
+        const { folders, feeds } = this.feeds.subscriptionsForExport(userId);
+        return exportOpml(
+            "feedfold subscriptions",
+            folders,
+            feeds.map(publicSubscription),
+        );
     }
 }

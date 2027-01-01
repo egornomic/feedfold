@@ -3,6 +3,7 @@ import type {
     FeedUpdateInput,
     PublishedFeedInput,
 } from "../../../shared/api/inputs.js";
+import type { OpmlFeed } from "../../../shared/opml.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicXLinks, xSubscription } from "../../content/x-links.js";
@@ -59,7 +60,7 @@ export class FeedRepository {
         return this.selectFeeds(userId, undefined, counts);
     }
 
-    publishedSubscriptions(userId: number) {
+    publishedFeedAddresses(userId: number) {
         return this.sqlite
             .prepare<[number], { id: number; feedUrl: string }>(
                 "SELECT feeds.id, feed_sources.feed_url AS feedUrl FROM feeds " +
@@ -483,25 +484,15 @@ export class FeedRepository {
         return newSourceId;
     }
 
-    listOpmlFeeds(userId: number): Array<{
-        title: string;
-        feedUrl: string;
-        siteUrl: string | null;
-        folderId: number | null;
-    }> {
+    publishedFeeds(userId: number) {
         return this.sqlite
-            .prepare(
+            .prepare<[number], OpmlFeed>(
                 `SELECT feeds.title, feed_sources.feed_url AS feedUrl,
-                COALESCE(feeds.site_url, feed_sources.site_url) AS siteUrl, feeds.folder_id AS folderId
-         FROM feeds JOIN feed_sources ON feed_sources.id = feeds.source_id
-         WHERE feeds.user_id = ? AND feed_sources.source_kind = 'published'
-         ORDER BY feeds.title COLLATE NOCASE`,
+                    COALESCE(feeds.site_url, feed_sources.site_url) AS siteUrl, feeds.folder_id AS folderId
+                 FROM feeds JOIN feed_sources ON feed_sources.id = feeds.source_id
+                 WHERE feeds.user_id = ? AND feed_sources.source_kind = 'published'
+                 ORDER BY feeds.title COLLATE NOCASE`,
             )
-            .all(userId) as Array<{
-            title: string;
-            feedUrl: string;
-            siteUrl: string | null;
-            folderId: number | null;
-        }>;
+            .all(userId);
     }
 }

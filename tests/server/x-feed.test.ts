@@ -370,7 +370,7 @@ describe("X RSS instances", () => {
       expect(outline?.getAttribute(field)).toBe(profile);
     }
     expect(copy.opml.import(1, opml)).toMatchObject({ imported: 1, duplicates: 0 });
-    expect(copy.feeds.listOpmlFeeds(1)).toEqual([
+    expect(copy.feeds.listFeeds(1)).toMatchObject([
       { title: profile, siteUrl: profile, feedUrl: `${profile}/rss`, folderId: null },
     ]);
     expect(db.opml.import(1, opml)).toMatchObject({ imported: 0, duplicates: 1 });

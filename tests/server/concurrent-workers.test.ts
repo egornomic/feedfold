@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import { parseOpml } from "feedsmith";
 import { expect, it, onTestFinished } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -78,13 +79,15 @@ it("downloads each queued article once when two servers resume the same library 
   expect(peak).toBe(1);
 });
 
-it("keeps the sidebar counts and feed location consistent while another server moves a feed", async () => {
+async function libraryWithMovingFeed() {
   const dir = await mkdtemp(join(tmpdir(), "feedfold-sidebar-"));
   const file = join(dir, "feedfold.db");
   const database = new AppDatabase(file);
   const { app, close } = await createTestApp(database, new AuthService(database.auth));
   const cookie = await registerReader(app);
-  const folders = ["News", "Reviews"].map((name) => database.folders.createFolder(1, { name }).id);
+  const folders = ["Current", "Archive"].map(
+    (name) => database.folders.createFolder(1, { name }).id,
+  );
   const feed = await subscribe(database, "https://journal.test", folders[0]);
   const writer = new Worker(new URL("../helpers/move-feed.ts", import.meta.url), {
     execArgv: [],
@@ -99,6 +102,11 @@ it("keeps the sidebar counts and feed location consistent while another server m
     await rm(dir, { recursive: true, force: true });
   });
   await once(writer, "message");
+  return { app, cookie, folders, database };
+}
+
+it("keeps the sidebar counts and feed location consistent while another server moves a feed", async () => {
+  const { app, cookie, folders } = await libraryWithMovingFeed();
   const seen = new Set<number>();
   for (let i = 0; i < 300; i++) {
     const response = await app.inject({ url: "/api/bootstrap", headers: { cookie } });
@@ -108,4 +116,16 @@ it("keeps the sidebar counts and feed location consistent while another server m
     if (current) seen.add(current.id);
   }
   expect(seen).toEqual(new Set(folders));
+});
+
+it("exports each subscription under its current folder during a library reorganization", async () => {
+  const { database } = await libraryWithMovingFeed();
+  for (let month = 1; month <= 48; month++) {
+    database.folders.createFolder(1, { name: `Month ${month}` });
+  }
+  for (let i = 0; i < 600; i++) {
+    const folders = parseOpml(database.opml.export(1)).body?.outlines;
+    const current = folders?.find((folder) => folder.text === "Current");
+    expect(current?.outlines?.map((feed) => feed.xmlUrl)).toEqual(["https://journal.test/feed"]);
+  }
 });
