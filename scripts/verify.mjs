@@ -92,6 +92,30 @@ function command(name, ...argv) {
 }
 const npm = (script, ...args) => command(script, "npm", "run", script, ...args);
 
+async function productionChecks(previous) {
+    // Match the Docker build stages without replacing the developer's dependencies.
+    if (isolated) {
+        await npm("install:profile", "--", "web");
+    }
+    await npm("build:client");
+    await npm("build:demo");
+    if (isolated) {
+        await npm("install:profile", "--", "server");
+    }
+    await npm("build:server");
+
+    const old = join(work, "release");
+    exportTree(previous, old);
+    await command(
+        "Production smoke, upgrade and recovery",
+        "node",
+        "scripts/verify/upgrade.mjs",
+        old,
+        directory,
+    );
+    report.upgrade = read(join(directory, "upgrade.json"));
+}
+
 async function desktopChecks() {
     await npm("install:profile", "--", "desktop");
     await npm("typecheck:desktop");
@@ -431,18 +455,7 @@ async function verify() {
             ).total;
             report.coverage = coverage(revision);
         });
-        await npm("build");
-        await npm("build:demo");
-        const old = join(work, "release");
-        exportTree(previous, old);
-        await command(
-            "Production smoke, upgrade and recovery",
-            "node",
-            "scripts/verify/upgrade.mjs",
-            old,
-            directory,
-        );
-        report.upgrade = read(join(directory, "upgrade.json"));
+        await productionChecks(previous);
     }
     if (desktop) {
         await desktopChecks();
