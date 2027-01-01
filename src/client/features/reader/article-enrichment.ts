@@ -139,11 +139,12 @@ export function useArticleEnrichment({
         article !== null && fullContentVisibleIds.has(article.id);
     const previousList = useRef(queue.listKey);
     useEffect(() => {
-        if (previousList.current === queue.listKey) {
+        const previous = previousList.current;
+        previousList.current = queue.listKey;
+        // Loading the first list around a direct link does not start a new reading session.
+        if (previous === undefined || previous === queue.listKey) {
             return;
         }
-        previousList.current = queue.listKey;
-        // A direct link can open before its surrounding list arrives.
         setFullContentVisibleIds(
             new Set(article && fullContentVisible ? [article.id] : []),
         );

@@ -5,14 +5,14 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import type { AppDatabase } from "../../src/server/database.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { replacePrompts, saveSummary } from "../helpers/prompts.js";
-import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { backlogArticles } from "../helpers/reader-backlog.js";
 import { startHostedReader } from "./hosted-reader.js";
 
 let reader: Awaited<ReturnType<typeof startHostedReader>>;
 let database: AppDatabase;
 let provider: Server;
 let context: BrowserContext;
-let backlog: ReturnType<typeof seedReaderBacklog>;
+let feedId: number;
 let pendingSummary: Promise<void> | undefined;
 
 beforeAll(async () => {
@@ -69,11 +69,16 @@ beforeAll(async () => {
   reader = await startHostedReader({ aiProviders: createAiProviders({ openai: providerUrl }) });
   database = reader.database;
   context = await reader.readerContext("ai-reader");
-  backlog = seedReaderBacklog(
-    database,
-    "AI actions",
-    Array.from({ length: 12 }, () => ({ feedContentHtml: "<p>Daily news.</p>" })),
-  );
+  const feedUrl = "https://example.test/ai.xml";
+  await database.feeds.previewSubscription(1, feedUrl, async () => ({
+    title: "AI actions",
+    siteUrl: null,
+    articles: backlogArticles(
+      "AI actions",
+      Array.from({ length: 10 }, () => ({ feedContentHtml: "<p>Daily news.</p>" })),
+    ),
+  }));
+  feedId = database.feeds.createFeed(1, { feedUrl }).id;
   database.settings.updateSettings(1, {
     singleKeyShortcuts: true,
     customPromptChanges: replacePrompts(database, 1, [
@@ -102,7 +107,7 @@ afterAll(async () => {
 async function openArticle(index: number): Promise<Page> {
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
-  await page.goto(`/feeds/${backlog.feed.id}/all`);
+  await page.goto(`/feeds/${feedId}/all`);
   await page.getByRole("button", { name: "Magazine view", exact: true }).click();
   const title = `AI actions ${String(index).padStart(4, "0")}`;
   await page.getByRole("button", { name: `Open ${title}`, exact: true }).click();
@@ -373,4 +378,40 @@ it.each(["finished", "pending"])(
     }
   },
   30_000,
+);
+
+it.each(["pending", "finished"])(
+  "keeps a direct article's %s translation when the surrounding list arrives",
+  async (progress) => {
+    const page = await context.newPage();
+    const previous = database.settings.getSettings(1).translationLanguage;
+    database.settings.updateSettings(1, { translationLanguage: "French" });
+    const marked = await context.request.patch("/api/articles/1/state", { data: { isRead: true } });
+    expect(marked.ok()).toBe(true);
+    const held = reader.holdResponse(/^\/api\/articles\?/);
+    try {
+      await page.goto("/articles/1");
+      await page.getByRole("heading", { name: /^AI actions 0000/ }).waitFor();
+      expect(await held.ready).toBe(200);
+      const translation =
+        progress === "pending" ? reader.holdResponse("/api/articles/1/translation") : null;
+      await page.keyboard.press("t");
+      const result = page.getByText("Actualités", { exact: true });
+      if (translation) expect(await translation.ready).toBe(200);
+      else await result.waitFor();
+      held.release();
+      await expect
+        .poll(() =>
+          page.getByRole("button", { name: "Next article (J)", exact: true }).first().isEnabled(),
+        )
+        .toBe(true);
+      translation?.release();
+      await expect.poll(() => result.isVisible()).toBe(true);
+    } finally {
+      held.release();
+      await page.close();
+      database.settings.updateSettings(1, { translationLanguage: previous });
+    }
+  },
+  30000,
 );

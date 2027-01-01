@@ -102,6 +102,25 @@ export function createReaderFeed(database: AppDatabase, title: string, feedUrl: 
   return feed;
 }
 
+export function backlogArticles(
+  title: string,
+  items: number | Partial<ParsedArticle>[],
+  assetOrigin = "https://example.test",
+) {
+  const length = typeof items === "number" ? items : items.length;
+  return Array.from({ length }, (_, index) => ({
+    externalId: `article-${index}`,
+    title: `${title} ${String(index).padStart(4, "0")}`,
+    url: `https://example.test/${encodeURIComponent(title)}/${index}`,
+    author: "Backlog author",
+    publishedAt: new Date(Date.UTC(2026, 8, 22, 12, 0, -index)).toISOString(),
+    summary: `Summary ${index}. ${"A variable length description. ".repeat((index % 5) + 1)}`,
+    imageUrl: null,
+    feedContentHtml: `${index === 0 ? `<img src="${assetOrigin}/delayed-image.svg" alt="Delayed landscape"><video src="${assetOrigin}/test-media/article-video.mp4" controls loop></video>` : ""}<p>Introduction ${index}.</p>${"<p>Reading continuity matters when articles have different heights and content arrives while reading.</p>".repeat((index % 12) + 1)}<p>bodyneedle${index} searchable text.</p>`,
+    ...(typeof items === "number" ? undefined : items[index]),
+  }));
+}
+
 export function seedReaderBacklog(
   database: AppDatabase,
   title = "Virtualization backlog",
@@ -115,18 +134,7 @@ export function seedReaderBacklog(
   );
   const refresh = { httpStatus: 200, etag: null };
   const sourceId = database.sources.sourceIdForFeed(feed.id);
-  const length = typeof items === "number" ? items : items.length;
-  const articles = Array.from({ length }, (_, index) => ({
-    externalId: `article-${index}`,
-    title: `${title} ${String(index).padStart(4, "0")}`,
-    url: `https://example.test/${encodeURIComponent(title)}/${index}`,
-    author: "Backlog author",
-    publishedAt: new Date(Date.UTC(2026, 8, 22, 12, 0, -index)).toISOString(),
-    summary: `Summary ${index}. ${"A variable length description. ".repeat((index % 5) + 1)}`,
-    imageUrl: null,
-    feedContentHtml: `${index === 0 ? `<img src="${assetOrigin}/delayed-image.svg" alt="Delayed landscape"><video src="${assetOrigin}/test-media/article-video.mp4" controls loop></video>` : ""}<p>Introduction ${index}.</p>${"<p>Reading continuity matters when articles have different heights and content arrives while reading.</p>".repeat((index % 12) + 1)}<p>bodyneedle${index} searchable text.</p>`,
-    ...(typeof items === "number" ? undefined : items[index]),
-  }));
+  const articles = backlogArticles(title, items, assetOrigin);
   database.ingestion.completeRefresh(sourceId, {
     ...refresh,
     parsed: { title, siteUrl: null, articles },
