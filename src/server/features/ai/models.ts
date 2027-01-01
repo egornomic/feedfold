@@ -2,7 +2,6 @@ import {
     AI_PROVIDER_LABELS,
     type AiModelSelection,
     type AiProvider,
-    type AiRequestCredential,
     type AiSettings,
     YOUTUBE_SUMMARY_PROVIDER,
 } from "../../../shared/ai.js";
@@ -14,6 +13,7 @@ import type { AiRepository } from "./repository.js";
 import type {
     AiGenerationResult,
     AiProviderAdapter,
+    AiRequestCredential,
     TextRequest,
 } from "./types.js";
 

@@ -13,9 +13,9 @@ import {
 import { AiError } from "../../src/server/features/ai/errors.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { AiService } from "../../src/server/features/ai/service.js";
+import type { AiRequestCredential } from "../../src/server/features/ai/types.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
-import type { AiRequestCredential } from "../../src/shared/ai.js";
 import { DEFAULT_FACTCHECK_PROMPT } from "../../src/shared/ai-prompts.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { liveOpenAiProvider, liveProviderEndpoint } from "../helpers/ai-provider.js";

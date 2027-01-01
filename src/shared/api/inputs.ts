@@ -117,13 +117,7 @@ const ruleFields = z
         enabled: z.boolean().exactOptional(),
     })
     .strict();
-const aiProvider = z.enum(AI_PROVIDER_IDS);
-const aiRequestCredential = z
-    .object({
-        provider: aiProvider,
-        apiKey: z.string().trim().min(1).max(10_000),
-    })
-    .strict();
+const aiProvider = z.strictObject({ provider: z.enum(AI_PROVIDER_IDS) });
 const articleFilters = z
     .object({
         state: z.enum(["all", "unread", "read", "saved", "hidden"]),
@@ -197,13 +191,11 @@ export const inputs = {
         .object({
             promptId: z.uuid().nullable(),
             regenerate: z.boolean(),
-            credential: aiRequestCredential.exactOptional(),
         })
         .strict(),
     translateArticle: z
         .object({
             sourceKind: z.enum(["full", "feed", "excerpt"]),
-            credential: aiRequestCredential.exactOptional(),
         })
         .strict(),
     refresh: z
@@ -286,23 +278,12 @@ export const inputs = {
         })
         .strict(),
     aiProvider,
-    updateAiModel: z
-        .object({
-            provider: aiProvider,
-            model: z.string().trim().min(1).max(200).exactOptional(),
-        })
-        .strict(),
-    saveAiProviderKey: z
-        .object({ apiKey: z.string().trim().min(1).max(10_000) })
-        .strict(),
-    saveBrowserAiKey: z
-        .object({
-            encryptedApiKey: z
-                .string()
-                .max(20_000)
-                .regex(/^browser-v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{23,}$/),
-        })
-        .strict(),
+    updateAiModel: aiProvider.extend({
+        model: z.string().trim().min(1).max(200).exactOptional(),
+    }),
+    saveAiProviderKey: aiProvider.extend({
+        apiKey: z.string().trim().min(1).max(10_000),
+    }),
     importOpml: z.object({ opml: z.string().min(1) }).strict(),
 };
 

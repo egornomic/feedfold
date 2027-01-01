@@ -3,7 +3,6 @@ import type Sqlite from "better-sqlite3";
 import type {
     AiArticleSourceKind,
     AiProvider,
-    AiRequestCredential,
     ArticleAiSummary,
     ArticleAiTranslation,
 } from "../../../shared/ai.js";
@@ -35,7 +34,7 @@ import type { CredentialCipherLike } from "./credential-cipher.js";
 import { AiError } from "./errors.js";
 import { AiModels } from "./models.js";
 import type { AiRepository } from "./repository.js";
-import type { AiProviderAdapter } from "./types.js";
+import type { AiProviderAdapter, AiRequestCredential } from "./types.js";
 
 function summaryPrompt(settings: AppSettings, id: string | null) {
     return id === null

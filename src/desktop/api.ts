@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { accountActivityTouchBefore } from "../server/account-activity.js";
 import { applicationError } from "../server/application-error.js";
 import { ApplicationApiError, requireResource } from "../server/errors.js";
@@ -38,11 +37,6 @@ interface UntrustedApiRequest {
 const xMediaId = byId.extend({ postId: inputs.xPostId });
 const summary = inputs.summarizeArticle.extend({ id });
 const translation = inputs.translateArticle.extend({ id });
-const providerKey = inputs.saveAiProviderKey.extend({
-    provider: inputs.aiProvider,
-});
-const aiProvider = z.strictObject({ provider: inputs.aiProvider });
-
 export function desktopError(error: unknown): DesktopResponse<never> {
     const known = applicationError(error);
     if (known) {
@@ -120,13 +114,14 @@ export class DesktopApi {
                 return ai.models.setModel(userId, provider, model);
             },
             saveAiProviderKey: ({ userId }, payload) => {
-                const { provider, apiKey } = providerKey.parse(payload);
+                const { provider, apiKey } =
+                    inputs.saveAiProviderKey.parse(payload);
                 return ai.models.setApiKey(userId, provider, apiKey);
             },
             deleteAiProviderKey: ({ userId }, payload) =>
                 ai.models.deleteApiKey(
                     userId,
-                    aiProvider.parse(payload).provider,
+                    inputs.aiProvider.parse(payload).provider,
                 ),
         };
     }

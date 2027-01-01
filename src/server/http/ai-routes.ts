@@ -11,7 +11,18 @@ import {
     type UserId,
 } from "./routes.js";
 
-const aiProviderParams = z.object({ provider: inputs.aiProvider });
+// Only a web browser supplies its device credential for a single generation.
+const credential = inputs.saveAiProviderKey.exactOptional();
+const summaryRequest = inputs.summarizeArticle.extend({ credential });
+const translationRequest = inputs.translateArticle.extend({ credential });
+const saveBrowserAiKey = z
+    .object({
+        encryptedApiKey: z
+            .string()
+            .max(20_000)
+            .regex(/^browser-v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{23,}$/),
+    })
+    .strict();
 
 export async function aiRoutes(
     app: FastifyInstance,
@@ -38,7 +49,7 @@ export async function aiRoutes(
     });
 
     app.get("/api/ai/providers/:provider/key", async (request) => {
-        const { provider } = aiProviderParams.parse(request.params);
+        const { provider } = inputs.aiProvider.parse(request.params);
         return {
             encryptedApiKey: ai.models.browserKey(
                 userId(request),
@@ -52,10 +63,8 @@ export async function aiRoutes(
         "/api/ai/providers/:provider/key",
         recentAuthRoute,
         async (request) => {
-            const { provider } = aiProviderParams.parse(request.params);
-            const { encryptedApiKey } = inputs.saveBrowserAiKey.parse(
-                request.body,
-            );
+            const { provider } = inputs.aiProvider.parse(request.params);
+            const { encryptedApiKey } = saveBrowserAiKey.parse(request.body);
             const settings = ai.models.setBrowserKey(
                 userId(request),
                 requireBrowserDevice(request),
@@ -71,7 +80,7 @@ export async function aiRoutes(
         "/api/ai/providers/:provider/key",
         recentAuthRoute,
         async (request) => {
-            const { provider } = aiProviderParams.parse(request.params);
+            const { provider } = inputs.aiProvider.parse(request.params);
             const settings = ai.models.deleteApiKey(
                 userId(request),
                 provider,
@@ -84,8 +93,9 @@ export async function aiRoutes(
 
     app.post("/api/articles/:id/summary", async (request) => {
         const { id } = idParams.parse(request.params);
-        const { promptId, regenerate, credential } =
-            inputs.summarizeArticle.parse(request.body ?? {});
+        const { promptId, regenerate, credential } = summaryRequest.parse(
+            request.body ?? {},
+        );
         const summary = await ai.summarizeArticle(
             userId(request),
             id,
@@ -98,7 +108,7 @@ export async function aiRoutes(
 
     app.post("/api/articles/:id/translation", async (request) => {
         const { id } = idParams.parse(request.params);
-        const { sourceKind, credential } = inputs.translateArticle.parse(
+        const { sourceKind, credential } = translationRequest.parse(
             request.body,
         );
         const translation = await ai.translateArticle(

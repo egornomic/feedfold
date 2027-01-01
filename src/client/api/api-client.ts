@@ -14,7 +14,6 @@ import type {
     ApiInput,
     ApiOperation,
     ApiOutput,
-    PasskeySummary,
 } from "../../shared/api/operations.js";
 import type { Rule } from "../../shared/rules.js";
 import type {
@@ -27,8 +26,8 @@ export type ReaderDataInvalidation =
     "connected" | "change" | ApiInput<"updateArticleState">;
 
 export interface ApiRequestOptions {
-    signal?: AbortSignal | null;
-    aiProvider?: AiProvider | null;
+    signal?: AbortSignal | undefined;
+    aiProvider?: AiProvider | null | undefined;
 }
 
 export interface ApiRuntime {
@@ -51,17 +50,17 @@ export interface ApiRuntime {
 export function readerApi(request: ApiRuntime["request"]) {
     return {
         bootstrap: (signal?: AbortSignal) =>
-            request("bootstrap", undefined, { signal: signal ?? null }),
+            request("bootstrap", undefined, { signal }),
 
         articles: (query: ArticlePageRequest, signal?: AbortSignal) =>
-            request("articles", query, { signal: signal ?? null }),
+            request("articles", query, { signal }),
 
         article: (id: number, signal?: AbortSignal) =>
-            request("article", { id }, { signal: signal ?? null }),
+            request("article", { id }, { signal }),
 
         async rules(signal?: AbortSignal): Promise<Rule[]> {
             const body = await request("rules", undefined, {
-                signal: signal ?? null,
+                signal,
             });
             return body.rules;
         },
@@ -127,12 +126,7 @@ export function createApiClient(runtime: ApiRuntime) {
 
         deleteAccount: () => request("deleteAccount", undefined),
 
-        async passkeys(): Promise<{
-            passkeys: PasskeySummary[];
-            hasPassword: boolean;
-        }> {
-            return request("passkeys", undefined);
-        },
+        passkeys: () => request("passkeys", undefined),
 
         passkeyRegistrationOptions: () =>
             request("passkeyRegistrationOptions", undefined),
@@ -188,14 +182,10 @@ export function createApiClient(runtime: ApiRuntime) {
             runtime.subscribeReaderDataInvalidations,
 
         telegramArticleMedia: (id: number, signal?: AbortSignal) =>
-            request("telegramArticleMedia", { id }, { signal: signal ?? null }),
+            request("telegramArticleMedia", { id }, { signal }),
 
         xArticleMedia: (id: number, postId: string, signal?: AbortSignal) =>
-            request(
-                "xArticleMedia",
-                { id, postId },
-                { signal: signal ?? null },
-            ),
+            request("xArticleMedia", { id, postId }, { signal }),
 
         loadFullContent: (id: number) => request("loadFullContent", { id }),
 
@@ -208,7 +198,7 @@ export function createApiClient(runtime: ApiRuntime) {
             request(
                 "summarizeArticle",
                 { id, promptId, regenerate },
-                { aiProvider: provider ?? null },
+                { aiProvider: provider },
             ),
 
         translateArticle: (
@@ -219,7 +209,7 @@ export function createApiClient(runtime: ApiRuntime) {
             request(
                 "translateArticle",
                 { id, sourceKind },
-                { aiProvider: provider ?? null },
+                { aiProvider: provider },
             ),
 
         updateArticleState: (
@@ -261,7 +251,7 @@ export function createApiClient(runtime: ApiRuntime) {
         deleteFolder: (id: number) => request("deleteFolder", { id }),
 
         previewRule: (input: ApiInput<"previewRule">, signal?: AbortSignal) =>
-            request("previewRule", input, { signal: signal ?? null }),
+            request("previewRule", input, { signal }),
 
         createRule: (input: ApiInput<"createRule">) =>
             request("createRule", input),

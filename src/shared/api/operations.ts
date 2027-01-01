@@ -176,14 +176,8 @@ interface ApiOperations {
     deleteRule: Operation<ResourceId, void>;
     updateSettings: Operation<Input<"updateSettings">, AppSettings>;
     updateAiModel: Operation<Input<"updateAiModel">, AiSettings>;
-    saveAiProviderKey: Operation<
-        Input<"saveAiProviderKey"> & { provider: Input<"aiProvider"> },
-        AiSettings
-    >;
-    deleteAiProviderKey: Operation<
-        { provider: Input<"aiProvider"> },
-        AiSettings
-    >;
+    saveAiProviderKey: Operation<Input<"saveAiProviderKey">, AiSettings>;
+    deleteAiProviderKey: Operation<Input<"aiProvider">, AiSettings>;
     importOpml: Operation<Input<"importOpml">, ImportResult>;
     exportOpml: Operation<undefined, string>;
 }

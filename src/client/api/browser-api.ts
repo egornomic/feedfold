@@ -1,4 +1,3 @@
-import type { AiProvider } from "../../shared/ai.js";
 import type {
     ApiInput,
     ApiOperation,
@@ -7,12 +6,7 @@ import type {
 import { assert } from "../../shared/assert.js";
 import { storageArea, storeItem } from "../platform/browser-storage.js";
 import { downloadOpml } from "../platform/opml.js";
-import {
-    aiDevice,
-    decryptAiKey,
-    encryptAiKey,
-    forgetAiDevice,
-} from "./ai-vault.js";
+import { aiDevice, forgetAiDevice } from "./ai-vault.js";
 import {
     type ApiRequestOptions,
     type ApiRuntime,
@@ -59,12 +53,6 @@ export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
         options?: ApiRequestOptions,
         startup?: StartupRead,
     ): Promise<ApiOutput<K>> {
-        const {
-            path,
-            method,
-            body: requestBody,
-        } = browserRequests[operation](payload);
-        let body = requestBody;
         const aiProvider = options?.aiProvider;
         // A late response from a previous login must never change the next reader's data.
         const signal = options?.signal
@@ -94,83 +82,35 @@ export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
             headers.set("X-Feedfold-Device", device.id);
         }
 
-        async function sendRequest<T>(url: string, init?: RequestInit) {
-            try {
-                const data = await httpRequest<T>(
-                    fetcher,
-                    url,
-                    { ...init, headers, signal },
-                    startup?.version,
-                );
-                signal.throwIfAborted();
-                return data;
-            } catch (error) {
-                signal.throwIfAborted();
-                if (
-                    !startup &&
-                    error instanceof ApiError &&
-                    error.code === "SESSION_REQUIRED"
-                ) {
-                    const expired = session && operation !== "logout";
-                    clearSession();
-                    if (expired && typeof window !== "undefined") {
-                        window.dispatchEvent(
-                            new window.Event(AUTH_REQUIRED_EVENT),
-                        );
-                    }
-                }
-                throw error;
-            }
-        }
-
-        if (operation === "saveAiProviderKey") {
-            if (!device || !account) {
-                throw new Error(
-                    "Secure key storage is unavailable in this browser. " +
-                        "Use HTTPS and allow site storage.",
-                );
-            }
-            const { provider, apiKey } = payload as {
-                provider: AiProvider;
-                apiKey: string;
-            };
-            const encryptedApiKey = await encryptAiKey(
-                device,
-                account,
-                provider,
-                apiKey.trim(),
+        const http = { fetcher, headers, signal };
+        const keys =
+            device && account
+                ? { device, account, provider: aiProvider ?? null, http }
+                : null;
+        let result: ApiOutput<K>;
+        try {
+            const message = await browserRequests[operation](payload, keys);
+            result = await httpRequest<ApiOutput<K>>(
+                http,
+                message,
+                startup?.version,
             );
-            body = { encryptedApiKey };
-        }
-
-        if (
-            (operation === "summarizeArticle" ||
-                operation === "translateArticle") &&
-            aiProvider &&
-            device &&
-            account
-        ) {
-            const { encryptedApiKey } = await sendRequest<{
-                encryptedApiKey: string | null;
-            }>(`/api/ai/providers/${aiProvider}/key`);
-            if (encryptedApiKey) {
-                const apiKey = await decryptAiKey(
-                    device,
-                    account,
-                    aiProvider,
-                    encryptedApiKey,
-                );
-                body = {
-                    ...body,
-                    credential: { provider: aiProvider, apiKey },
-                };
+            signal.throwIfAborted();
+        } catch (error) {
+            signal.throwIfAborted();
+            if (
+                !startup &&
+                error instanceof ApiError &&
+                error.code === "SESSION_REQUIRED"
+            ) {
+                const expired = session && operation !== "logout";
+                clearSession();
+                if (expired && typeof window !== "undefined") {
+                    window.dispatchEvent(new window.Event(AUTH_REQUIRED_EVENT));
+                }
             }
+            throw error;
         }
-
-        const result = await sendRequest<ApiOutput<K>>(path, {
-            method,
-            body: body === undefined ? null : JSON.stringify(body),
-        });
         if (result && typeof result === "object" && "readerVersion" in result) {
             if (session) {
                 clearSession();

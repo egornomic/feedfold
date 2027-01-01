@@ -1,5 +1,9 @@
 import type { AiGrounding, AiProvider, AiUsage } from "../../../shared/ai.js";
 
+export interface AiRequestCredential {
+    provider: AiProvider;
+    apiKey: string;
+}
 export interface TextRequest {
     system: string;
     input: string;

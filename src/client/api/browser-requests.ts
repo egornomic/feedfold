@@ -1,10 +1,11 @@
+import type { AiProvider } from "../../shared/ai.js";
 import type { ApiInput, ApiOperation } from "../../shared/api/operations.js";
-
-type BrowserRequest = {
-    path: string;
-    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-    body?: object | undefined;
-};
+import { type AiDevice, decryptAiKey, encryptAiKey } from "./ai-vault.js";
+import {
+    type BrowserHttp,
+    type BrowserRequest,
+    httpRequest,
+} from "./http-request.js";
 
 function get(path: string): BrowserRequest {
     return { path, method: "GET" };
@@ -22,8 +23,42 @@ function remove(path: string, body?: object): BrowserRequest {
     return { path, method: "DELETE", body };
 }
 
+interface BrowserKeys {
+    device: AiDevice;
+    account: string;
+    provider: AiProvider | null;
+    http: BrowserHttp;
+}
+
+function providerKeyPath(provider: AiProvider) {
+    return `/api/ai/providers/${provider}/key`;
+}
+
+async function generationBody(body: object, keys: BrowserKeys | null) {
+    if (!keys?.provider) {
+        return body;
+    }
+    const { device, account, provider, http } = keys;
+    const { encryptedApiKey } = await httpRequest<{
+        encryptedApiKey: string | null;
+    }>(http, get(providerKeyPath(provider)));
+    if (!encryptedApiKey) {
+        return body;
+    }
+    const apiKey = await decryptAiKey(
+        device,
+        account,
+        provider,
+        encryptedApiKey,
+    );
+    return { ...body, credential: { provider, apiKey } };
+}
+
 export const browserRequests: {
-    [K in ApiOperation]: (payload: ApiInput<K>) => BrowserRequest;
+    [K in ApiOperation]: (
+        payload: ApiInput<K>,
+        keys: BrowserKeys | null,
+    ) => BrowserRequest | Promise<BrowserRequest>;
 } = {
     session: () => get("/api/auth/session"),
     login: (payload) => post("/api/auth/login", payload),
@@ -75,10 +110,13 @@ export const browserRequests: {
     xArticleMedia: ({ id, postId }) =>
         get(`/api/articles/${id}/x-media/${postId}`),
     loadFullContent: ({ id }) => post(`/api/articles/${id}/extract`),
-    summarizeArticle: ({ id, ...body }) =>
-        post(`/api/articles/${id}/summary`, body),
-    translateArticle: ({ id, ...body }) =>
-        post(`/api/articles/${id}/translation`, body),
+    summarizeArticle: async ({ id, ...body }, keys) =>
+        post(`/api/articles/${id}/summary`, await generationBody(body, keys)),
+    translateArticle: async ({ id, ...body }, keys) =>
+        post(
+            `/api/articles/${id}/translation`,
+            await generationBody(body, keys),
+        ),
     updateArticleState: ({ id, state }) =>
         patch(`/api/articles/${id}/state`, state),
     previewMarkRead: (payload) =>
@@ -104,12 +142,26 @@ export const browserRequests: {
     deleteRule: ({ id }) => remove(`/api/rules/${id}`),
     updateSettings: (payload) => patch("/api/settings", payload),
     updateAiModel: (input) => patch("/api/ai/features/article_summary", input),
-    saveAiProviderKey: ({ provider }) => ({
-        path: `/api/ai/providers/${provider}/key`,
-        method: "PUT",
-    }),
-    deleteAiProviderKey: ({ provider }) =>
-        remove(`/api/ai/providers/${provider}/key`),
+    saveAiProviderKey: async ({ provider, apiKey }, keys) => {
+        if (!keys) {
+            throw new Error(
+                "Secure key storage is unavailable in this browser. " +
+                    "Use HTTPS and allow site storage.",
+            );
+        }
+        const encryptedApiKey = await encryptAiKey(
+            keys.device,
+            keys.account,
+            provider,
+            apiKey.trim(),
+        );
+        return {
+            path: providerKeyPath(provider),
+            method: "PUT",
+            body: { encryptedApiKey },
+        };
+    },
+    deleteAiProviderKey: ({ provider }) => remove(providerKeyPath(provider)),
     importOpml: (payload) => post("/api/opml/import", payload),
     exportOpml: () => get("/api/opml/export"),
 };
