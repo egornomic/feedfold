@@ -5,9 +5,7 @@ import { PublisherClient } from "../../src/server/network/publisher.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 
 export async function previewFeed(feeds: FeedService, userId: number, address: string) {
-  const result = await discoverFeed(address, 2_000, new PublisherClient(fetch), (url, load) =>
-    feeds.previewSubscription(userId, url, load),
-  );
+  const result = await discoverFeed(address, 2_000, new PublisherClient(fetch), { userId, feeds });
   if (result.kind !== "published") throw new Error("Missing published feed preview");
   return result.preview;
 }

@@ -22,7 +22,7 @@ async function startReader(outboundRequestsPerDay: number) {
   });
   const app = await createApp({
     ...services,
-    authService: new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 1 }),
+    authService: new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 2 }),
   });
   onTestFinished(async () => {
     await app.close();
@@ -30,59 +30,40 @@ async function startReader(outboundRequestsPerDay: number) {
     await services.webFeedService.close();
     database.close();
   });
-  const cookie = await registerReader(app);
-  const discover = (url: string) =>
-    app.inject({
-      method: "POST",
-      url: "/api/feeds/discover",
-      headers: { cookie },
-      payload: { url },
-    });
-  async function preview(url: string) {
-    const response = await discover(url);
-    expect(response.json()).toMatchObject({ kind: "published" });
-    return response.json<{ preview: FeedPreview }>().preview;
+  async function join(username: string) {
+    const cookie = await registerReader(app, username);
+    const discover = (url: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/feeds/discover",
+        headers: { cookie },
+        payload: { url },
+      });
+    async function preview(url: string) {
+      const response = await discover(url);
+      expect(response.json()).toMatchObject({ kind: "published" });
+      return response.json<{ preview: FeedPreview }>().preview;
+    }
+    async function follow({ feedUrl }: FeedPreview) {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/feeds",
+        headers: { cookie },
+        payload: { sourceKind: "published", feedUrl },
+      });
+      expect(response.statusCode).toBe(200);
+      await services.refreshService.waitForIdle();
+      return response.json<Feed>().id;
+    }
+    return { cookie, discover, preview, follow };
   }
-  async function follow({ feedUrl }: FeedPreview) {
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/feeds",
-      headers: { cookie },
-      payload: { sourceKind: "published", feedUrl },
-    });
-    expect(response.statusCode).toBe(200);
-    await services.refreshService.waitForIdle();
-    return response.json<Feed>().id;
-  }
-  return { app, cookie, services, discover, preview, follow };
+  return { app, services, join, ...(await join("reader")) };
 }
-
-it("reports the server limit when it runs out of requests while finding a feed", async () => {
-  const requests: string[] = [];
-  const url = await serve((request, response) => {
-    requests.push(request.url ?? "");
-    response.setHeader("Content-Type", "text/html");
-    response.end(
-      '<!doctype html><link rel="alternate" type="application/rss+xml" href="/news.xml"><title>Updates</title>',
-    );
-  });
-  const { discover } = await startReader(1);
-  // Only the first page fits in the budget. The alternate feed and a retry are both blocked.
-  for (const address of [url, `${url}/news.xml`]) {
-    const response = await discover(address);
-    expect(response.statusCode).toBe(429);
-    expect(response.json()).toMatchObject({
-      code: "quota_exceeded",
-      error: expect.stringContaining("outbound request limit"),
-    });
-  }
-  expect(requests).toEqual(["/"]);
-});
 
 const news =
   '<rss version="2.0"><channel><title>Arts</title><link>https://example.test/</link><item><title>Jazz</title><guid>jazz</guid><link>https://example.test/jazz</link></item></channel></rss>';
 
-it("delivers a linked feed when its preview used the last available publisher request", async () => {
+async function serveJournal() {
   const paths: string[] = [];
   const home = await serve((request, response) => {
     paths.push(request.url ?? "");
@@ -93,6 +74,26 @@ it("delivers a linked feed when its preview used the last available publisher re
     }
     return response.writeHead(203, { "Content-Type": "application/rss+xml" }).end(news);
   });
+  return { home, paths };
+}
+
+it("reports the server limit when it runs out of requests while finding a feed", async () => {
+  const { home, paths } = await serveJournal();
+  const { discover } = await startReader(1);
+  // Only the first page fits in the budget. The alternate feed and a retry are both blocked.
+  for (const address of [home, `${home}/news.xml`]) {
+    const response = await discover(address);
+    expect(response.statusCode).toBe(429);
+    expect(response.json()).toMatchObject({
+      code: "quota_exceeded",
+      error: expect.stringContaining("outbound request limit"),
+    });
+  }
+  expect(paths).toEqual(["/"]);
+});
+
+it("delivers a linked feed when its preview used the last available publisher request", async () => {
+  const { home, paths } = await serveJournal();
   const {
     preview,
     follow,
@@ -107,6 +108,23 @@ it("delivers a linked feed when its preview used the last available publisher re
     lastHttpStatus: 203,
     lastError: null,
   });
+});
+
+it("lets another reader preview a shared edition by direct or linked address after the publisher budget is spent", async () => {
+  const { home, paths } = await serveJournal();
+  const first = await startReader(2);
+  const edition = await first.preview(`${home}/news.xml`);
+  await first.follow(edition);
+  const second = await first.join("another-reader");
+  const linked = await second.preview(home);
+  expect(linked).toEqual(edition);
+  expect(await second.preview(edition.feedUrl)).toEqual(linked);
+  const id = await second.follow(linked);
+  expect(first.services.database.feeds.getFeed(2, id)).toMatchObject({
+    totalCount: 1,
+    lastError: null,
+  });
+  expect(paths).toEqual(["/news.xml", "/"]);
 });
 
 it("checks the preview's edition on the first refresh of a direct feed", async () => {

@@ -135,6 +135,10 @@ export class FeedService {
         return feeds.map((feed) => feed.id);
     }
 
+    publishedSnapshot(feedUrl: string) {
+        return publishedSnapshot(this.sqlite, feedUrl);
+    }
+
     // Preview the snapshot the reader will receive. For a new source, keep
     // the download briefly so following it needs no further publisher request.
     async previewSubscription(
@@ -142,7 +146,7 @@ export class FeedService {
         feedUrl: string,
         load: () => Promise<DownloadedFeed>,
     ) {
-        const shared = publishedSnapshot(this.sqlite, feedUrl);
+        const shared = this.publishedSnapshot(feedUrl);
         if (shared) {
             return shared;
         }

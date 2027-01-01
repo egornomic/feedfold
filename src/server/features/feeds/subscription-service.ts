@@ -62,8 +62,7 @@ export class FeedSubscriptionService {
             url,
             this.clients.timeoutMs,
             this.clients.publisher,
-            (feedUrl, load) =>
-                this.feeds.previewSubscription(userId, feedUrl, load),
+            { userId, feeds: this.feeds },
         );
     }
 
