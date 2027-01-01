@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { xPostId } from "../../../../shared/x.js";
+import { compareXPostIds, xPostId } from "../../../../shared/x.js";
 import { BoundedMap } from "../../../bounded-map.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
@@ -232,7 +232,7 @@ export async function fetchXThread(
                 instance,
                 replyId: null,
                 posts: [...posts.values()].sort((a, b) =>
-                    Number(BigInt(a.externalId) - BigInt(b.externalId)),
+                    compareXPostIds(a.externalId, b.externalId),
                 ),
             };
         }

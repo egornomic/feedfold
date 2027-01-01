@@ -13,6 +13,7 @@ import type { XPostKind } from "../../../shared/x.js";
 import { now } from "../../sqlite.js";
 import type { SourceSubscription } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
+import { earlierThreadRoots } from "./x/thread-roots.js";
 
 const currentEntries = `FROM source_entries entry
     JOIN articles ON articles.id = entry.article_id
@@ -75,6 +76,7 @@ export class FeedContentRepository {
         const changedArticleIds = new Set<number>();
         const idsByExternalId = new Map<string, number>();
         const retainedThreads = new Set<string>();
+        const overlaps: [string, string][] = [];
         // An external ID identifies one public article within a source.
         // For repeated entries keep the last content at the first position.
         const items = new Map(
@@ -126,6 +128,9 @@ export class FeedContentRepository {
             const xThreadId = article.xThreadId ?? existing.xThreadId;
             if (xThreadId !== null) {
                 retainedThreads.add(xThreadId);
+                if (existing.xThreadId && existing.xThreadId !== xThreadId) {
+                    overlaps.push([existing.xThreadId, xThreadId]);
+                }
             }
             const xPostKind =
                 !article.xThreadId && existing.xThreadId
@@ -226,6 +231,23 @@ export class FeedContentRepository {
                  FROM json_each(?) WHERE articles.id = value ->> 'id'`,
                 )
                 .run(JSON.stringify(edits));
+        }
+
+        // A newly visible opening also belongs to parts missing from this
+        // response, including posts already delivered to other readers.
+        for (const [later, first] of earlierThreadRoots(overlaps)) {
+            retainedThreads.delete(later);
+            retainedThreads.add(first);
+            const moved = this.sqlite
+                .prepare<[string, number, string], number>(
+                    `UPDATE articles SET x_thread_id = ?, x_post_kind = 'self-reply'
+                WHERE source_id = ? AND x_thread_id = ? RETURNING id`,
+                )
+                .pluck()
+                .all(first, sourceId, later);
+            for (const id of moved) {
+                changedArticleIds.add(id);
+            }
         }
 
         // Keep verified parts in the shared preview and initial delivery

@@ -5,6 +5,7 @@ import type {
     FeedPreview,
     FeedPreviewEntries,
 } from "../../../shared/types.js";
+import { compareXPostIds } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
 import { ApplicationApiError } from "../../errors.js";
@@ -55,7 +56,12 @@ function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
                 continue;
             }
         }
-        const opening = thread?.at(-1) ?? latest;
+        const opening =
+            thread?.reduce((first, post) =>
+                compareXPostIds(first.externalId, post.externalId) < 0
+                    ? first
+                    : post,
+            ) ?? latest;
         samples.push({
             ...publicArticleFields(opening),
             ...(opening.media?.type === "short" && { isShort: true }),

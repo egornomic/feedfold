@@ -859,6 +859,9 @@ describe("X subscriptions and Balanced Unread", () => {
           .map((_, i) => status(postId(i + 1)))
           .join("")}
       </div><div id="m">${status(postId(last), '<div class="replying-to"><a>@guest</a></div>')}</div></div>`;
+    const continuation = (previous: number, last: number) => `<div class="main-thread">
+      <div class="before-tweet">${status(postId(previous))}</div>
+      <div id="m">${status(postId(last))}</div></div>`;
     let available = false;
     // The title on a bare quote gives no indication that it's a self-reply.
     let entries = [...updates.with(3, bareQuote(4, 3 * 3600)), ...newer];
@@ -866,9 +869,11 @@ describe("X subscriptions and Balanced Unread", () => {
       if (req.url?.endsWith("/rss")) res.end(channel(...entries));
       else if (available && req.url === new URL(link(8)).pathname) res.end(page(8));
       else if (available && req.url === new URL(link(5)).pathname) res.end(page(5));
+      else if (req.url === new URL(link(13)).pathname) res.end(continuation(8, 13));
+      else if (req.url === new URL(link(14)).pathname) res.end(continuation(13, 14));
       else res.writeHead(404).end();
     });
-    const db = openReader();
+    const db = await openReaders(2);
     const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
     async function refresh() {
       await refreshTimeline(db, feed.id, origin);
@@ -902,8 +907,29 @@ describe("X subscriptions and Balanced Unread", () => {
       totalArticles: 8,
       articles: [{ url: link(1), xThreadSize: 8 }],
     });
+    // Two new pages each overlap the preceding page by one post. The
+    // timeline no longer lists the original or any of the first eight posts.
+    entries = [item(13, 13 * 3600), item(14, 14 * 3600)];
+    const continued = await preview();
+    expect(continued.totalArticles).toBe(10);
+    expect(continued.articles).toMatchObject([{ url: link(1), xThreadSize: 10 }]);
+    db.feeds.createFeed(2, { feedUrl: FEED_URL });
+    const delivered = db.articles.listArticlePage(2, { state: "unread" }).articles;
+    expect(delivered.map((part) => part.url)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8, 13, 14].map((id) => link(id)),
+    );
+    expect(delivered.every((part) => part.storyId === delivered[0]?.id)).toBe(true);
+
     entries = newer;
     expect((await preview()).totalArticles).toBe(4);
+
+    // After leaving the timeline the thread can return, but the original
+    // readers' older copies no longer belong in the public preview.
+    entries = [item(13, 13 * 3600), item(14, 14 * 3600)];
+    expect(await preview()).toMatchObject({
+      totalArticles: 3,
+      articles: [{ url: link(8), xThreadSize: 3 }],
+    });
   });
 
   it("repairs an older cutoff for a reader still partway through a thread", async () => {

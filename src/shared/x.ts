@@ -109,6 +109,11 @@ export function xTimeline(
     return { profileUrl, feedUrl: url.href, tab };
 }
 
+// Status IDs preserve the publication sequence, including posts in the same second.
+export function compareXPostIds(a: string, b: string): number {
+    return Number(BigInt(a) - BigInt(b));
+}
+
 export function xPostId(value: string | null | undefined): string | null {
     const url = value && URL.parse(value);
     if (!url || url.hostname !== X_HOST) {

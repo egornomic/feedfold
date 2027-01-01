@@ -2,6 +2,7 @@ import {
     byNewestEntry,
     INITIAL_ARTICLE_LIMIT,
 } from "../../../../shared/feed-preview.js";
+import { compareXPostIds } from "../../../../shared/x.js";
 import { firstSafeImageUrl } from "../../../content/images.js";
 import { nitterConfig, RSS_ONLY } from "../../../network/nitter.js";
 import type { PublisherClient } from "../../../network/publisher.js";
@@ -9,12 +10,13 @@ import { QuotaExceededError } from "../../../quota.js";
 import type { ParsedArticle, ParsedFeed } from "../types.js";
 import { bareQuote, postContent } from "./post.js";
 import { fetchXThread } from "./thread.js";
+import { earlierThreadRoots } from "./thread-roots.js";
 import { createTimelineLoader } from "./timeline.js";
 
 function newestFirst(left: ParsedArticle, right: ParsedArticle) {
     return (
         byNewestEntry(left, right) ||
-        Number(BigInt(right.externalId) - BigInt(left.externalId))
+        compareXPostIds(right.externalId, left.externalId)
     );
 }
 
@@ -104,6 +106,7 @@ async function completeThreads(
         );
         threads.push(...pages);
     }
+    const overlaps: [string, string][] = [];
     for (const thread of threads) {
         if (thread?.replyId) {
             const reply = posts.get(thread.replyId);
@@ -128,8 +131,21 @@ async function completeThreads(
                 };
                 posts.set(post.externalId, article);
             }
+            if (article.xThreadId) {
+                overlaps.push([article.xThreadId, first.externalId]);
+            }
             article.xThreadId = first.externalId;
-            article.xPostKind = post === first ? "post" : "self-reply";
+        }
+    }
+    const earlier = earlierThreadRoots(overlaps);
+    for (const article of posts.values()) {
+        if (article.xThreadId) {
+            article.xThreadId =
+                earlier.get(article.xThreadId) ?? article.xThreadId;
+            article.xPostKind =
+                article.externalId === article.xThreadId
+                    ? "post"
+                    : "self-reply";
         }
     }
 }
