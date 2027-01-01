@@ -13,7 +13,6 @@ type ColorPalettes = Record<ResolvedTheme, ColorPalette>;
 export type ArticleFilter = "unread" | "all";
 
 const DEFAULT_THEME = "auto" as const;
-const STARTUP_APPEARANCE_KEY = "feedfold-startup-appearance";
 
 export const ARTICLE_FONT_MIN = 16;
 export const ARTICLE_FONT_MAX = 23;
@@ -35,7 +34,6 @@ export function clearReaderPreferences(userId: string): void {
     if (!storage) {
         return;
     }
-    storage.removeItem(STARTUP_APPEARANCE_KEY);
     const settings = preferenceValues(storedPreferences(userId, storage));
     for (const setting of ["reading-progress", ...Object.keys(settings)]) {
         storage.removeItem(accountStorageKey(userId, setting));
@@ -51,17 +49,27 @@ function resolveAppearance(
     return { mode, palette: palettes[mode] };
 }
 
-export function restoreStartupAppearance() {
-    const saved = storageArea("localStorage")?.getItem(STARTUP_APPEARANCE_KEY);
-    const { theme, colorPalettes } = saved
-        ? (JSON.parse(saved) as { theme: Theme; colorPalettes: ColorPalettes })
-        : {
-              theme: DEFAULT_THEME,
-              colorPalettes: {
-                  light: DEFAULT_COLOR_PALETTE,
-                  dark: DEFAULT_COLOR_PALETTE,
-              },
-          };
+function storedAppearance(userId: string | null, storage: Storage | null) {
+    const get = (setting: string) =>
+        userId ? storage?.getItem(accountStorageKey(userId, setting)) : null;
+    return {
+        theme: (get("theme") as Theme | null) ?? DEFAULT_THEME,
+        colorPalettes: {
+            light:
+                (get("color-palette-light") as ColorPalette | null) ??
+                DEFAULT_COLOR_PALETTE,
+            dark:
+                (get("color-palette-dark") as ColorPalette | null) ??
+                DEFAULT_COLOR_PALETTE,
+        },
+    };
+}
+
+export function restoreStartupAppearance(userId: string | null) {
+    const { theme, colorPalettes } = storedAppearance(
+        userId,
+        storageArea("localStorage"),
+    );
     return applyReaderAppearance(theme, colorPalettes);
 }
 
@@ -69,11 +77,6 @@ export function applyReaderAppearance(
     theme: Theme,
     colorPalettes: ColorPalettes,
 ) {
-    storeItem(
-        storageArea("localStorage"),
-        STARTUP_APPEARANCE_KEY,
-        JSON.stringify({ theme, colorPalettes }),
-    );
     const colorScheme = window.matchMedia("(prefers-color-scheme: light)");
     const apply = () => {
         const appearance = resolveAppearance(
@@ -157,15 +160,7 @@ function storedPreferences(
         storage?.getItem(accountStorageKey(userId, setting));
     return {
         ...storedView(userId, storage),
-        theme: (get("theme") as Theme | null) ?? DEFAULT_THEME,
-        colorPalettes: {
-            light:
-                (get("color-palette-light") as ColorPalette | null) ??
-                DEFAULT_COLOR_PALETTE,
-            dark:
-                (get("color-palette-dark") as ColorPalette | null) ??
-                DEFAULT_COLOR_PALETTE,
-        },
+        ...storedAppearance(userId, storage),
         showUnreadCounts: get("show-unread-counts") === "true",
         articleFontSize: clampArticleFontSize(
             Number(get("article-font-size") ?? ARTICLE_FONT_DEFAULT),

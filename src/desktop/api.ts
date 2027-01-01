@@ -15,7 +15,7 @@ import type {
     ApiOutput,
     ApiRequest,
 } from "../shared/api/operations.js";
-import type { DesktopResponse } from "../shared/desktop.js";
+import { DESKTOP_USER, type DesktopResponse } from "../shared/desktop.js";
 import { UNAVAILABLE_YOUTUBE } from "../shared/youtube.js";
 
 function macOsAuthentication(): never {
@@ -26,12 +26,6 @@ function macOsAuthentication(): never {
 }
 
 const LOCAL_USER_ID = 1;
-const LOCAL_USER = {
-    id: "local",
-    username: "On this Mac",
-    hasPassword: false,
-} as const;
-
 /** Only the operation is known until a transport's payload has been validated. */
 interface UntrustedApiRequest {
     operation: ApiOperation;
@@ -69,9 +63,9 @@ export class DesktopApi {
         const ai = services.aiService;
         this.#handlers = {
             ...libraryOperations(services),
-            session: () => ({ user: LOCAL_USER }),
-            login: () => ({ user: LOCAL_USER }),
-            register: () => ({ user: LOCAL_USER }),
+            session: () => ({ user: DESKTOP_USER }),
+            login: () => ({ user: DESKTOP_USER }),
+            register: () => ({ user: DESKTOP_USER }),
             logout: () => undefined,
             authConfig: () => ({
                 registrationAvailable: false,

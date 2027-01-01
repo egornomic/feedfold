@@ -4,9 +4,10 @@ import type {
     ApiOutput,
     ApiRequest,
 } from "../../shared/api/operations.js";
-import type {
-    DesktopResponse,
-    FeedfoldDesktopBridge,
+import {
+    DESKTOP_USER,
+    type DesktopResponse,
+    type FeedfoldDesktopBridge,
 } from "../../shared/desktop.js";
 import type { ApiRequestOptions, ApiRuntime } from "./api-client.js";
 import { ApiError } from "./api-contract.js";
@@ -21,6 +22,7 @@ function value<T>(response: DesktopResponse<T>): T {
 
 export function desktopRuntime(bridge: FeedfoldDesktopBridge): ApiRuntime {
     return {
+        startupAccountId: () => DESKTOP_USER.id,
         async request<K extends ApiOperation>(
             operation: K,
             payload: ApiInput<NoInfer<K>>,

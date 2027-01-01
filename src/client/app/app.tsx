@@ -160,8 +160,11 @@ function Session() {
     const opening =
         session.isPending || (!!user && !needsSetup && reader.isPending);
     useLayoutEffect(
-        () => (opening ? restoreStartupAppearance() : undefined),
-        [opening],
+        () =>
+            opening
+                ? restoreStartupAppearance(user?.id ?? api.startupAccountId())
+                : undefined,
+        [opening, user?.id],
     );
     if (session.isPending) {
         return <SessionLoading checkingSession />;

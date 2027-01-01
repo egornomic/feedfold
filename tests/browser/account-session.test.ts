@@ -360,3 +360,35 @@ it("ignores an expired session response that arrives after the next reader signs
   expect((await page.request.get("/api/auth/session")).status()).toBe(200);
   expect(await page.getByRole("button", { name: "Log out current-reader" }).isVisible()).toBe(true);
 }, 20000);
+
+it("keeps the active account's theme during startup after an older tab changes its theme", async () => {
+  const first = await host.reader("earlier-theme");
+  await first.goto("/settings/appearance");
+  const dark = first.getByRole("button", { name: "Dark", exact: true });
+  await dark.waitFor();
+  const next = await first.context().newPage();
+  const signup = await next.request.post("/api/auth/register", {
+    data: { username: "next-theme", password: "reader-password" },
+  });
+  expect(signup.status()).toBe(201);
+  await next.goto("/settings/appearance");
+  const light = next.getByRole("button", { name: "Light", exact: true });
+  await light.click();
+  const theme = (page: Page) => page.locator("html").getAttribute("data-theme");
+  await expect.poll(() => theme(next)).toBe("light");
+  await dark.click();
+  await expect.poll(() => theme(first)).toBe("dark");
+  expect(await theme(next)).toBe("light");
+  const session = host.holdResponse("/api/auth/session");
+  try {
+    await next.reload({ waitUntil: "domcontentloaded" });
+    expect(await session.ready).toBe(200);
+    await next.getByRole("main", { includeHidden: true }).waitFor({ state: "attached" });
+    await next.getByRole("status", { name: "Loading", exact: true }).waitFor();
+    expect(await theme(next)).toBe("light");
+  } finally {
+    session.release();
+  }
+  await light.waitFor();
+  expect(await theme(next)).toBe("light");
+}, 20000);

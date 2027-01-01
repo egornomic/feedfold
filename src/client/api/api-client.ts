@@ -37,6 +37,7 @@ export interface ApiRuntime {
         payload: ApiInput<NoInfer<K>>,
         options?: ApiRequestOptions,
     ): Promise<ApiOutput<K>>;
+    startupAccountId: () => string | null;
     startupReader?: (session: Promise<SessionUser>) => {
         accountId: string;
         reader: ReturnType<typeof readerApi>;
@@ -181,6 +182,7 @@ export function createApiClient(runtime: ApiRuntime) {
             request("disconnectYouTube", { removeFeeds }),
 
         ...readerApi(request),
+        startupAccountId: runtime.startupAccountId,
         startupReader: runtime.startupReader,
         subscribeReaderDataInvalidations:
             runtime.subscribeReaderDataInvalidations,

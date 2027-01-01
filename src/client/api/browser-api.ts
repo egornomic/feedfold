@@ -24,6 +24,10 @@ import type { httpRequest } from "./http-request.js";
 import { subscribeToReader } from "./reader-events.js";
 
 const STARTUP_ACCOUNT = "feedfold-startup-account";
+function startupAccountId() {
+    return storageArea("localStorage")?.getItem(STARTUP_ACCOUNT) ?? null;
+}
+
 export function forgetStartupAccount(accountId?: string) {
     const storage = storageArea("localStorage");
     if (!accountId || storage?.getItem(STARTUP_ACCOUNT) === accountId) {
@@ -199,9 +203,9 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
 
     return {
         request,
+        startupAccountId,
         startupReader(verifiedUser) {
-            const accountId =
-                storageArea("localStorage")?.getItem(STARTUP_ACCOUNT);
+            const accountId = startupAccountId();
             if (!accountId) {
                 return null;
             }

@@ -3,6 +3,7 @@ import type { DemoStore } from "./store.js";
 
 export function createDemoClient(store: DemoStore, fileName: string) {
     return createApiClient({
+        startupAccountId: () => store.invoke("session", undefined).user.id,
         async request(operation, payload, init) {
             // Let a navigation cancel the request before changing the demo data.
             await Promise.resolve();
