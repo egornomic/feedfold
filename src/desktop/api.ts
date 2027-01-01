@@ -1,4 +1,3 @@
-import { recordAccountActivity } from "../server/account-activity.js";
 import { applicationError } from "../server/application-error.js";
 import { ApplicationApiError, requireResource } from "../server/errors.js";
 import {
@@ -128,7 +127,7 @@ export class DesktopApi {
         }
         try {
             const { database } = this.services;
-            recordAccountActivity(database.connection, LOCAL_USER_ID);
+            database.auth.activity.record(LOCAL_USER_ID);
             const value = await this.#handlers[request.operation](
                 {
                     userId: LOCAL_USER_ID,

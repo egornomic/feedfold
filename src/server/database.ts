@@ -132,7 +132,7 @@ export class AppDatabase {
     }
 
     close(): void {
-        this.auth.sessions.flushActivity("shutdown");
+        this.auth.activity.close();
         this.worker.close();
         this.requestLimits.close();
         this.connection.close();

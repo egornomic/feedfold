@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { recordAccountActivity } from "../../src/server/account-activity.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
@@ -86,7 +85,7 @@ describe("account activity", () => {
       setActivity.run("2026-08-25T00:00:00.000Z", second.id);
       expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
 
-      recordAccountActivity(database.connection, first.id, "2026-09-01T00:00:00.000Z");
+      database.auth.activity.record(first.id, "2026-09-01T00:00:00.000Z");
       expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([firstFeed.id]);
 
       setActivity.run("2026-08-20T00:00:00.000Z", first.id);

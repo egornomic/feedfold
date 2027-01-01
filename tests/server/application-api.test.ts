@@ -1,3 +1,4 @@
+import Sqlite from "better-sqlite3";
 import { assert, describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
@@ -118,6 +119,25 @@ describe("local application API", () => {
         await runtime.close();
       }
     }
+  });
+
+  it("opens a local session during a library write and records the visit after it finishes", async () => {
+    const databasePath = temporaryPath();
+    const services = desktopServices({ databasePath });
+    const reader = desktopReader(new DesktopApi(services));
+    const sqlite = services.database.connection;
+    sqlite.pragma("busy_timeout = 25");
+    const earlier = "2000-01-01T00:00:00.000Z";
+    sqlite.prepare("UPDATE users SET last_active_at = ? WHERE id = 1").run(earlier);
+    const writer = new Sqlite(databasePath);
+    try {
+      writer.exec("BEGIN IMMEDIATE");
+      await expect(reader.session()).resolves.toMatchObject({ id: "local" });
+    } finally {
+      writer.close();
+    }
+    const active = sqlite.prepare("SELECT last_active_at FROM users WHERE id = 1").pluck();
+    await expect.poll(() => active.get()).not.toBe(earlier);
   });
 
   it("records local activity and exports subscriptions without signing in", async () => {

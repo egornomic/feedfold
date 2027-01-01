@@ -1,14 +1,5 @@
 import type Sqlite from "better-sqlite3";
-import {
-    accountActivityTouchBefore,
-    recordAccountActivity,
-} from "../../account-activity.js";
-import {
-    BUSY,
-    BUSY_RETRY_MS,
-    tryMaintenanceWrite,
-    tryWrite,
-} from "../../background/writes.js";
+import type { AccountActivity } from "../../account-activity.js";
 import { toBoolean, writeTransaction } from "../../sqlite.js";
 import type { AccountUser } from "./users.js";
 
@@ -44,10 +35,10 @@ interface SessionRow extends Omit<AccountUser, "hasPassword"> {
 }
 
 export class SessionRepository {
-    private readonly pendingActivity = new Map<string, () => void>();
-    private retry: NodeJS.Timeout | undefined;
-
-    constructor(private readonly sqlite: Sqlite.Database) {}
+    constructor(
+        private readonly sqlite: Sqlite.Database,
+        private readonly activity: AccountActivity,
+    ) {}
 
     deleteExpired(at: string, idleCutoff: string): void {
         this.sqlite
@@ -97,68 +88,13 @@ export class SessionRepository {
             lastActiveAt,
             ...user
         } = row;
-        const touchBefore = accountActivityTouchBefore(at);
-        if (lastSeenAt <= touchBefore || lastActiveAt <= touchBefore) {
-            this.recordActivity(hash, () => {
-                if (lastSeenAt <= touchBefore) {
-                    this.sqlite
-                        .prepare(
-                            "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at = ?",
-                        )
-                        .run(at, hash, lastSeenAt);
-                }
-                recordAccountActivity(this.sqlite, user.id, at, lastActiveAt);
-            });
-        }
+        this.activity.record(user.id, at, { hash, lastSeenAt, lastActiveAt });
         return {
             tokenHash: hash,
             recentAuthAt,
             passwordEnrolledAt: user.hasPassword ? passwordEnrolledAt : null,
             user: { ...user, hasPassword: toBoolean(user.hasPassword) },
         };
-    }
-
-    // Defer only the timestamps, never the authentication decision. Use the
-    // request time even if a refresh holds the writer through several checks.
-    private recordActivity(hash: string, touch: () => void) {
-        if (this.pendingActivity.has(hash)) {
-            return;
-        }
-        if (!this.retry) {
-            const result = tryWrite(this.sqlite, () =>
-                writeTransaction(this.sqlite, touch),
-            );
-            if (result !== BUSY) {
-                return;
-            }
-            this.retry = setInterval(
-                () => this.flushActivity(),
-                BUSY_RETRY_MS,
-            ).unref();
-        }
-        this.pendingActivity.set(hash, touch);
-    }
-
-    flushActivity(mode: "background" | "shutdown" = "background") {
-        if (!this.retry) {
-            return;
-        }
-        const result = tryMaintenanceWrite(
-            this.sqlite,
-            () =>
-                writeTransaction(this.sqlite, () => {
-                    for (const touch of this.pendingActivity.values()) {
-                        touch();
-                    }
-                }),
-            mode,
-        );
-        if (result !== undefined && mode === "background") {
-            return;
-        }
-        clearInterval(this.retry);
-        this.retry = undefined;
-        this.pendingActivity.clear();
     }
 
     delete(hash: string): void {
