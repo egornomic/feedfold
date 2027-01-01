@@ -118,13 +118,14 @@ export function RenameFeedForm({
     onClose: () => void;
 }) {
     const edits = useLibraryEdits();
-    const [title, setTitle] = useState(feed.title);
+    const [draft, setDraft] = useState<string>();
+    const title = draft ?? feed.title;
     return (
         <ActionForm
             onClose={onClose}
             kind="save"
             submit="Save name"
-            disabled={!title.trim()}
+            disabled={!title.trim() || title.trim() === feed.title}
             onSubmit={async () => {
                 const updated = await edits.updateFeed(feed.id, {
                     title: title.trim(),
@@ -139,7 +140,7 @@ export function RenameFeedForm({
                     required
                     value={title}
                     maxLength={MAX_FEED_TITLE_LENGTH}
-                    onChange={(event) => setTitle(event.target.value)}
+                    onChange={(event) => setDraft(event.target.value)}
                 />
                 <small>
                     Renaming does not change the feed URL or saved articles.
@@ -300,12 +301,18 @@ export function FolderForm({
     const unavailableParentIds = initial
         ? folderBranchIds(initial.id, folders)
         : undefined;
+    const unchanged =
+        initial !== undefined &&
+        initial.name === name.trim() &&
+        initial.parentId === parentId &&
+        initial.ordering === ordering &&
+        initial.sortDirection === sortDirection;
     return (
         <ActionForm
             onClose={onClose}
             kind="save"
             submit={initial ? "Save folder" : "Create folder"}
-            disabled={!name.trim()}
+            disabled={!name.trim() || unchanged}
             onSubmit={async () => {
                 const saved = initial
                     ? await edits.updateFolder(

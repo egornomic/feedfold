@@ -42,6 +42,15 @@ function ActionItem({
     );
 }
 
+function useCanMoveFeeds() {
+    const { data } = useQuery({
+        ...bootstrapQuery(),
+        enabled: false,
+        select: ({ folders, feeds }) => folders.length > 0 && feeds.length > 0,
+    });
+    return data;
+}
+
 export function FeedActionMenuItems({
     feedId,
     sourceKind,
@@ -49,11 +58,7 @@ export function FeedActionMenuItems({
     feedId: number;
     sourceKind: FeedSourceKind;
 }) {
-    const { data: hasFolders } = useQuery({
-        ...bootstrapQuery(),
-        enabled: false,
-        select: (library) => library.folders.length > 0,
-    });
+    const canMove = useCanMoveFeeds();
     return (
         <>
             <ActionItem
@@ -73,7 +78,7 @@ export function FeedActionMenuItems({
                 icon={Edit3}
                 label="Rename feed"
             />
-            {hasFolders && (
+            {canMove && (
                 <ActionItem
                     request={{ kind: "move-feed", feedId }}
                     icon={Folder}
@@ -96,6 +101,7 @@ export function FeedActionMenuItems({
 }
 
 export function FolderActionMenuItems({ folderId }: { folderId: number }) {
+    const canMove = useCanMoveFeeds();
     return (
         <>
             <ActionItem
@@ -103,11 +109,13 @@ export function FolderActionMenuItems({ folderId }: { folderId: number }) {
                 icon={Settings}
                 label="Folder settings"
             />
-            <ActionItem
-                request={{ kind: "add-feed-to-folder", folderId }}
-                icon={Rss}
-                label="Add feed to folder"
-            />
+            {canMove && (
+                <ActionItem
+                    request={{ kind: "add-feed-to-folder", folderId }}
+                    icon={Rss}
+                    label="Add feed to folder"
+                />
+            )}
             <ActionItem
                 request={{ kind: "create-subfolder", folderId }}
                 icon={FolderPlus}

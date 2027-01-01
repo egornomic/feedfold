@@ -608,6 +608,29 @@ it.for(["feed", "parent folder", "move"] as const)(
   },
 );
 
+it("follows remote feed renames until the reader types a new name", async ({ expect }) => {
+  const { page, device, feed } = await openEditions();
+  await page.goto(`/feeds/${feed.id}/all`);
+  await page.getByRole("button", { name: "Manage Press" }).click();
+  await page.getByRole("menuitem", { name: "Rename feed" }).click();
+  const name = page.getByLabel("Feed name");
+  const save = page.getByRole("button", { name: "Save name" });
+  const rename = async (title: string) => {
+    const result = await device.request.patch(`/api/feeds/${feed.id}`, { data: { title } });
+    expect(result.ok()).toBe(true);
+    await page.getByRole("dialog").getByText(title, { exact: true }).waitFor();
+  };
+  expect(await name.inputValue()).toBe("Press");
+  await rename("Morning edition");
+  expect(await name.inputValue()).toBe("Morning edition");
+  expect(await save.isEnabled()).toBe(false);
+  await name.fill("My newspaper");
+  await rename("Evening edition");
+  expect(await name.inputValue()).toBe("My newspaper");
+  await save.click();
+  await page.getByRole("heading", { name: "My newspaper", exact: true }).waitFor();
+});
+
 it("uses the changed reading order when returning from Saved to a cached feed", async ({
   expect,
 }) => {
@@ -691,8 +714,11 @@ it("lets readers manage a folder they created before subscribing to any feeds", 
   expect(await sidebar.getByRole("button", { name: "Add your first feed" }).isVisible()).toBe(true);
   await expect.poll(() => folder.isVisible()).toBe(true);
   await folder.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Folder settings" }).waitFor();
+  expect(await page.getByRole("menuitem", { name: "Add feed to folder" }).count()).toBe(0);
   await page.getByRole("menuitem", { name: "Folder settings" }).click();
   expect(await page.getByLabel("Folder name").inputValue()).toBe("Newsletters");
+  expect(await page.getByRole("button", { name: "Save folder" }).isEnabled()).toBe(false);
 });
 
 it("opens a subscription from the mobile drawer and dismisses both panels", async () => {
