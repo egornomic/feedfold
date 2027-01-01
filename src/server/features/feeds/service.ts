@@ -3,8 +3,10 @@ import type Sqlite from "better-sqlite3";
 import type {
     FeedUpdateInput,
     PublishedFeedInput,
+    WebFeedSelectionInput,
 } from "../../../shared/api/inputs.js";
 import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
+import { WEB_SELECTION_CHANGED } from "../../../shared/feed-preview.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { BoundedMap } from "../../bounded-map.js";
 import {
@@ -28,6 +30,7 @@ import type {
 } from "./repository.js";
 import type { FeedSourceRepository } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
+import { webSelectionId } from "./web/selection.js";
 
 export function publishedFeedUrl(value: string) {
     const url = new URL(value);
@@ -219,25 +222,36 @@ export class FeedService {
         });
     }
 
-    requireWebFeed(userId: number, id: number): void {
-        const feed = requireResource(this.getFeed(userId, id), "Feed");
-        if (feed.sourceKind !== "web") {
+    webFeedSelection(userId: number, id: number, expectedId?: string) {
+        const { config } = requireResource(
+            this.repository.webFeedConfig(userId, id),
+            "Feed",
+        );
+        if (config === null) {
             throw new InvalidRequestError(
                 "Choose a web feed before editing a page selection.",
             );
         }
+        const savedSelectionId = webSelectionId(config);
+        if (expectedId !== undefined && expectedId !== savedSelectionId) {
+            throw new ApplicationApiError(409, WEB_SELECTION_CHANGED);
+        }
+        return {
+            config: JSON.parse(config) as WebFeedConfig,
+            savedSelectionId,
+        };
     }
 
     updateWebFeedSelection(
         userId: number,
         id: number,
-        configInput: WebFeedConfig,
+        input: WebFeedSelectionInput,
         parsed: ParsedFeed,
-    ): Feed | null {
-        this.requireWebFeed(userId, id);
-        const config = webSelection(configInput, parsed);
-
+    ): Feed {
+        const config = webSelection(input.config, parsed);
         return writeTransaction(this.sqlite, () => {
+            // Another tab can repair or delete the subscription during the download.
+            this.webFeedSelection(userId, id, input.savedSelectionId);
             const sourceId = this.repository.updateWebFeedSelectionRecord(
                 userId,
                 id,
@@ -250,7 +264,7 @@ export class FeedService {
                 parsed,
                 webMatchCount: parsed.articles.length,
             });
-            return this.getFeed(userId, id);
+            return requireResource(this.getFeed(userId, id), "Feed");
         });
     }
 
@@ -316,10 +330,6 @@ export class FeedService {
 
     deleteFeed(userId: number, id: number): boolean {
         return this.repository.deleteFeed(userId, id);
-    }
-
-    getWebFeedConfig(userId: number, id: number): WebFeedConfig | null {
-        return this.repository.getWebFeedConfig(userId, id);
     }
 
     subscriptionNeedsRefresh(feedId: number): boolean {

@@ -229,7 +229,7 @@ describe("feed subscription workflow", () => {
       expect(webFeed).toMatchObject({ title: "Publisher updates", totalCount: 1, folderId: null });
       expect(deliveredTitles).toHaveLength(1);
       expect(deliveredTitles[0]).toContain("Web story");
-      expect(database.feeds.getWebFeedConfig(1, webFeed.id)).toEqual(webInput.webConfig);
+      expect(database.feeds.webFeedSelection(1, webFeed.id).config).toEqual(webInput.webConfig);
 
       const unavailableUrl = `${origin}/unavailable`;
       await expect(

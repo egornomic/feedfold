@@ -1,8 +1,9 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, LoaderCircle, RefreshCw } from "lucide-react";
-import { lazy, useEffect, useState } from "react";
+import { lazy, useState } from "react";
 import { toast } from "sonner";
-import type { Feed, WebFeedConfig } from "../../../shared/types";
+import type { WebFeedSelectionInput } from "../../../shared/api/inputs";
+import type { Feed } from "../../../shared/types";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
@@ -20,34 +21,32 @@ export function WebFeedSelectionPanel({
     onClose: () => void;
 }) {
     const edits = useLibraryEdits();
-    const [selectedCandidateId, select] = useState<string | null>(null);
-    const load = useMutation({
-        mutationFn: () => api.analyzeWebFeed(feed.id),
-        onSuccess: (analysis) => {
-            select(
-                analysis.selectedCandidateId ??
-                    analysis.suggestedCandidateIds[0] ??
-                    null,
-            );
-        },
+    const [choice, select] = useState<string | null>();
+    const load = useQuery({
+        queryKey: ["web-feed-editor", feed.id],
+        queryFn: () => api.analyzeWebFeed(feed.id),
+        // A page analysis costs a browser visit. Keep it until this editor closes.
+        retry: false,
+        staleTime: Infinity,
+        gcTime: 0,
     });
     const save = useMutation({
-        mutationFn: (config: WebFeedConfig) =>
-            edits.updateWebFeedSelection(feed.id, config),
-        onSuccess: (updated) => {
-            toast(`Page selection updated for ${updated.title}`);
-            onClose();
-        },
+        mutationFn: (input: WebFeedSelectionInput) =>
+            edits.updateWebFeedSelection(feed.id, input),
+        onSuccess: (updated) =>
+            toast(`Page selection updated for ${updated.title}`),
     });
-    const { mutate: loadPage } = load;
-    useEffect(() => {
-        loadPage();
-    }, [loadPage]);
-    const analysis = load.data;
+    const analysis = load.isSuccess && !load.isFetching ? load.data : undefined;
+    const selectedCandidateId =
+        choice === undefined
+            ? (analysis?.selectedCandidateId ??
+              analysis?.suggestedCandidateIds[0] ??
+              null)
+            : choice;
     const candidate = analysis?.candidates.find(
         (item) => item.id === selectedCandidateId,
     );
-    const loading = load.isIdle || load.isPending;
+    const loading = load.isFetching;
     const saving = save.isPending;
     const error = load.error ?? save.error;
     return (
@@ -93,7 +92,8 @@ export function WebFeedSelectionPanel({
                             type="button"
                             onClick={() => {
                                 save.reset();
-                                loadPage();
+                                select(undefined);
+                                void load.refetch();
                             }}
                         >
                             <RefreshCw aria-hidden="true" size={15} />
@@ -118,7 +118,15 @@ export function WebFeedSelectionPanel({
                         type="button"
                         disabled={!candidate || saving}
                         onClick={() =>
-                            candidate && save.mutate(candidate.config)
+                            candidate &&
+                            analysis &&
+                            save.mutate(
+                                {
+                                    config: candidate.config,
+                                    savedSelectionId: analysis.savedSelectionId,
+                                },
+                                { onSuccess: onClose },
+                            )
                         }
                     >
                         {saving ? (

@@ -3,6 +3,7 @@ import {
     FEED_PREVIEW_ARTICLE_LIMIT,
     publishedFeedChoices,
     sampleEntries,
+    WEB_SELECTION_CHANGED,
     webFeedPreview,
 } from "../shared/feed-preview.js";
 import { folderBranchIds, validFolderParent } from "../shared/folder-tree.js";
@@ -292,10 +293,19 @@ export function demoSubscriptions(
         deleteFeed: ({ id }) => deleteFeed(id),
         analyzeWebFeed: ({ id }) => {
             const feed = requireFeed(id);
-            return analyzeWebPage(feed.feedUrl, feed);
+            return {
+                ...analyzeWebPage(feed.feedUrl, feed),
+                savedSelectionId: demoSelectionId(feed.feedUrl),
+            };
         },
-        updateWebFeedSelection: ({ id, input: { config } }) => {
+        updateWebFeedSelection: ({
+            id,
+            input: { config, savedSelectionId },
+        }) => {
             const feed = requireFeed(id);
+            if (savedSelectionId !== demoSelectionId(feed.feedUrl)) {
+                throw new Error(WEB_SELECTION_CHANGED);
+            }
             feed.feedUrl = config.pageUrl;
             feed.siteUrl = config.pageUrl;
             feed.lastAttemptAt = new Date().toISOString();

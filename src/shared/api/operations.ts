@@ -158,7 +158,10 @@ interface ApiOperations {
     feed: Operation<ResourceId, Feed>;
     updateFeed: Operation<ResourceId & { input: Input<"updateFeed"> }, Feed>;
     deleteFeed: Operation<ResourceId, void>;
-    analyzeWebFeed: Operation<ResourceId, WebFeedAnalysis>;
+    analyzeWebFeed: Operation<
+        ResourceId,
+        WebFeedAnalysis & { savedSelectionId: string }
+    >;
     updateWebFeedSelection: Operation<
         ResourceId & { input: Input<"updateWebFeedSelection"> },
         Feed

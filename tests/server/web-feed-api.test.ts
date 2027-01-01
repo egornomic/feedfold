@@ -380,7 +380,9 @@ describe("authenticated web-feed API", () => {
       url: `/api/feeds/${created.id}/web-feed/analyze`,
     });
     expect(repairAnalysisResponse.statusCode).toBe(200);
-    const repairAnalysis = repairAnalysisResponse.json<WebFeedPage>();
+    const repairAnalysis = repairAnalysisResponse.json<
+      WebFeedPage & { savedSelectionId: string }
+    >();
     expect(repairAnalysis.savedSelectionMatched).toBe(false);
     const replacement = repairAnalysis.candidates.find(
       ({ label }) => label === "Replacement updates",
@@ -392,7 +394,7 @@ describe("authenticated web-feed API", () => {
     const repairResponse = await request(readerCookie, {
       method: "PATCH",
       url: `/api/feeds/${created.id}/web-feed`,
-      payload: { config: replacement.config },
+      payload: { config: replacement.config, savedSelectionId: repairAnalysis.savedSelectionId },
     });
     expect(repairResponse.statusCode).toBe(200);
     expect(repairResponse.json<Feed>()).toMatchObject({

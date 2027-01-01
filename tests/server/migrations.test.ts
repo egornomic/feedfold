@@ -1245,7 +1245,8 @@ describe("database migrations", () => {
         SELECT id,id,id,'My releases',created_at,updated_at FROM feed_sources`);
     });
     try {
-      expect(database.feeds.getWebFeedConfig(1, 1)).toEqual(config);
+      const selection = database.feeds.webFeedSelection(1, 1);
+      expect(selection.config).toEqual(config);
       expect(database.feeds.getFeed(1, 1)?.lastMatchCount).toBe(3);
       const parsed = {
         title: "Releases",
@@ -1263,11 +1264,11 @@ describe("database migrations", () => {
           },
         ],
       };
-      const feed = database.feeds.updateWebFeedSelection(1, 1, config, parsed);
+      const feed = database.feeds.updateWebFeedSelection(1, 1, selection, parsed);
       expect(feed).toMatchObject({ title: "My releases", lastMatchCount: 1, totalCount: 1 });
       expect(database.sources.sourceIdForFeed(1)).toBe(1);
       expect(database.feeds.getFeed(2, 2)?.lastMatchCount).toBe(3);
-      database.feeds.updateWebFeedSelection(2, 2, config, parsed);
+      database.feeds.updateWebFeedSelection(2, 2, database.feeds.webFeedSelection(2, 2), parsed);
       expect(database.sources.sourceIdForFeed(2)).toBe(2);
       expect(() =>
         database.feeds.createWebFeed(2, {

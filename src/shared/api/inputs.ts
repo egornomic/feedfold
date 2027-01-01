@@ -219,7 +219,10 @@ export const inputs = {
         xPosts: xPosts.exactPartial().exactOptional(),
         includeShorts: z.boolean().exactOptional(),
     }),
-    updateWebFeedSelection: z.object({ config: webFeedConfig }).strict(),
+    updateWebFeedSelection: z.strictObject({
+        config: webFeedConfig,
+        savedSelectionId: z.string().min(1),
+    }),
     createFolder: folderFields,
     updateFolder: folderFields.exactPartial(),
     previewRule: ruleFields
@@ -293,6 +296,9 @@ export type PublishedFeedInput = Omit<
     "sourceKind"
 >;
 export type FeedUpdateInput = z.input<typeof inputs.updateFeed>;
+export type WebFeedSelectionInput = z.input<
+    typeof inputs.updateWebFeedSelection
+>;
 export type CustomPromptChange = z.input<typeof promptChange>;
 export type FolderInput = z.input<typeof inputs.createFolder>;
 export type RuleInput = z.input<typeof ruleFields>;

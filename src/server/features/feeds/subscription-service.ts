@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import type { FeedInput } from "../../../shared/api/inputs.js";
-import type { Feed, WebFeedConfig } from "../../../shared/types.js";
-import { InvalidRequestError, requireResource } from "../../errors.js";
+import type {
+    FeedInput,
+    WebFeedSelectionInput,
+} from "../../../shared/api/inputs.js";
+import type { Feed } from "../../../shared/types.js";
+import { InvalidRequestError } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
 import { discoverFeed } from "./discovery.js";
 import type { FeedRefreshService } from "./refresh.js";
@@ -74,30 +77,32 @@ export class FeedSubscriptionService {
         return this.clients.web.analyze(userId, url);
     }
 
-    analyzeWebFeed(userId: number, id: number) {
-        this.feeds.requireWebFeed(userId, id);
-        const config = requireResource(
-            this.feeds.getWebFeedConfig(userId, id),
-            "Page selection",
+    async analyzeWebFeed(userId: number, id: number) {
+        const { config, savedSelectionId } = this.feeds.webFeedSelection(
+            userId,
+            id,
         );
-        return this.clients.web.analyze(userId, config.pageUrl, config);
+        const analysis = await this.clients.web.analyze(
+            userId,
+            config.pageUrl,
+            config,
+        );
+        return { ...analysis, savedSelectionId };
     }
 
     async updateWebFeedSelection(
         userId: number,
         id: number,
-        config: WebFeedConfig,
+        input: WebFeedSelectionInput,
     ) {
-        this.feeds.requireWebFeed(userId, id);
-        const extracted = await this.clients.web.extract(config);
-        return requireResource(
-            this.feeds.updateWebFeedSelection(
-                userId,
-                id,
-                config,
-                extracted.parsed,
-            ),
-            "Feed",
+        // Skip the download if the editor is already out of date.
+        this.feeds.webFeedSelection(userId, id, input.savedSelectionId);
+        const extracted = await this.clients.web.extract(input.config);
+        return this.feeds.updateWebFeedSelection(
+            userId,
+            id,
+            input,
+            extracted.parsed,
         );
     }
 }

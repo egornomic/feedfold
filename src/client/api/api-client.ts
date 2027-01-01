@@ -9,6 +9,7 @@ import type {
     FeedUpdateInput,
     FolderInput,
     RuleInput,
+    WebFeedSelectionInput,
 } from "../../shared/api/inputs.js";
 import type {
     ApiInput,
@@ -16,11 +17,7 @@ import type {
     ApiOutput,
 } from "../../shared/api/operations.js";
 import type { Rule } from "../../shared/rules.js";
-import type {
-    ImportResult,
-    SessionUser,
-    WebFeedConfig,
-} from "../../shared/types.js";
+import type { ImportResult, SessionUser } from "../../shared/types.js";
 
 export type ReaderDataInvalidation =
     "connected" | "change" | ApiInput<"updateArticleState">;
@@ -240,8 +237,8 @@ export function createApiClient(runtime: ApiRuntime) {
 
         analyzeWebFeed: (id: number) => request("analyzeWebFeed", { id }),
 
-        updateWebFeedSelection: (id: number, config: WebFeedConfig) =>
-            request("updateWebFeedSelection", { id, input: { config } }),
+        updateWebFeedSelection: (id: number, input: WebFeedSelectionInput) =>
+            request("updateWebFeedSelection", { id, input }),
 
         createFolder: (input: FolderInput) => request("createFolder", input),
 

@@ -139,7 +139,7 @@ export function libraryOperations(services: ApplicationServices) {
         updateWebFeedSelection: change(
             edit(inputs.updateWebFeedSelection),
             (userId, { id, input }) =>
-                subscriptions.updateWebFeedSelection(userId, id, input.config),
+                subscriptions.updateWebFeedSelection(userId, id, input),
         ),
         deleteFeed: change(byId, (userId, { id }) =>
             requireDeleted(feeds.deleteFeed(userId, id), "Feed"),

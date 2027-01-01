@@ -45,8 +45,8 @@ export function libraryEdits(
                     input.sortDirection !== undefined,
             ),
         deleteFeed: (id) => save(api.deleteFeed(id)),
-        updateWebFeedSelection: (id, config) =>
-            save(api.updateWebFeedSelection(id, config)),
+        updateWebFeedSelection: (id, input) =>
+            save(api.updateWebFeedSelection(id, input)),
         createFolder: (input) => save(api.createFolder(input)),
         updateFolder: (id, input) => save(api.updateFolder(id, input)),
         deleteFolder: (id) => save(api.deleteFolder(id)),

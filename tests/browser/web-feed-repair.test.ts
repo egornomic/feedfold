@@ -14,8 +14,19 @@ function group(label: string, titles: string[]) {
     .join("")}</section>`;
 }
 let mode: "old" | "unavailable" | "current" = "current";
-const publisher = createServer((request, response) => {
+let downloads = 0;
+let nextPage:
+  | { requested: PromiseWithResolvers<void>; send: PromiseWithResolvers<void> }
+  | undefined;
+const publisher = createServer(async (request, response) => {
   if (request.url !== "/updates") return response.writeHead(404).end();
+  downloads++;
+  if (nextPage) {
+    const { requested, send } = nextPage;
+    nextPage = undefined;
+    requested.resolve();
+    await send.promise;
+  }
   if (mode === "unavailable") return response.writeHead(503).end();
   response.setHeader("Content-Type", "text/html");
   const groups =
@@ -33,7 +44,7 @@ beforeAll(async () => {
   pageUrl = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}/updates`;
   host = await startHostedReader({
     fetchSource: fetch,
-    webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 1500 },
+    webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 350 },
   });
 }, 20000);
 
@@ -142,6 +153,7 @@ it("selects the list containing the story when the page also offers a group of s
   const page = await host.reader("page-sections");
   try {
     await subscribe(page, "Releases");
+    const before = downloads;
     await page.goto("/feeds");
     await page.getByRole("button", { name: "Changed page actions" }).click();
     await page.getByRole("menuitem", { name: "Edit page selection" }).click();
@@ -170,7 +182,64 @@ it("selects the list containing the story when the page also offers a group of s
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await page.getByText("4 selected", { exact: true }).waitFor();
+    expect(downloads - before).toBe(1);
   } finally {
     await page.context().close();
   }
 }, 20000);
+
+it.each(["before saving", "while downloading"])(
+  "keeps the selection another tab saved %s",
+  async (when) => {
+    mode = "old";
+    const first = await reader(when === "before saving" ? "oldtab" : "slowedit");
+    const second = await first.context().newPage();
+    const gate = { requested: Promise.withResolvers<void>(), send: Promise.withResolvers<void>() };
+    try {
+      const { feed } = await subscribe(first, "Archive");
+      mode = "current";
+      async function edit(page: Page) {
+        await page.goto("/feeds");
+        await page.getByRole("button", { name: "Changed page actions" }).click();
+        await page.getByRole("menuitem", { name: "Edit page selection" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText("Choose a different group").click();
+        await dialog.getByRole("button", { name: /Cards Recommended/, pressed: true }).waitFor();
+        return dialog.getByRole("button", { name: "Save selection", exact: true });
+      }
+      const saveCards = await edit(first);
+      const saveReleases = await edit(second);
+      await second
+        .getByRole("dialog")
+        .getByRole("button", { name: /Releases/ })
+        .click();
+      const response = first.waitForResponse(
+        (resp) => resp.request().method() === "PATCH" && resp.url().endsWith("/web-feed"),
+        { timeout: 12_000 },
+      );
+      if (when === "while downloading") {
+        nextPage = gate;
+        await saveCards.click();
+        await gate.requested.promise;
+      }
+      await saveReleases.click();
+      await second.getByText("Page selection updated for Changed page", { exact: true }).waitFor();
+      if (when === "before saving") await saveCards.click();
+      gate.send.resolve();
+      const status = (await response).status();
+      const saved = await first.request.get(`/api/feeds/${feed.id}`);
+      expect((await saved.json()).lastMatchCount).toBe(3);
+      expect(status).toBe(409);
+      const dialog = first.getByRole("dialog");
+      await dialog.getByText(/selection changed/i).waitFor();
+      await dialog.getByRole("button", { name: "Reload page" }).click();
+      await dialog.getByText("3 selected", { exact: true }).waitFor();
+      await dialog.getByText("Beta", { exact: true }).waitFor();
+    } finally {
+      nextPage = undefined;
+      gate.send.resolve();
+      await first.context().close();
+    }
+  },
+  25_000,
+);

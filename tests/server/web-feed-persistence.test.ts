@@ -7,9 +7,14 @@ import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
-import type { WebFeedConfig } from "../../src/shared/types.js";
+import type { Feed, WebFeedConfig } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
 import { localFeedClients } from "../helpers/refresh.js";
+
+function selection(feed: Feed, config: WebFeedConfig) {
+  if (!feed.webSelectionId) throw new Error("Missing current selection");
+  return { savedSelectionId: feed.webSelectionId, config };
+}
 
 const directories: string[] = [];
 const TEST_USER_ID = 1;
@@ -77,7 +82,12 @@ describe("web feed persistence", () => {
       });
       refresh.request([active.id, queued.id]);
       expect(database.feeds.getFeed(TEST_USER_ID, queued.id)?.refreshing).toBe(true);
-      database.feeds.updateWebFeedSelection(TEST_USER_ID, queued.id, config(pageUrl), parsed);
+      database.feeds.updateWebFeedSelection(
+        TEST_USER_ID,
+        queued.id,
+        selection(queued, config(pageUrl)),
+        parsed,
+      );
       await refresh.stop();
       expect(database.feeds.getFeed(TEST_USER_ID, queued.id)).toMatchObject({
         refreshing: false,
@@ -130,8 +140,13 @@ describe("web feed persistence", () => {
       );
       const rss = database.feeds.createFeed(1, { feedUrl: "https://example.test/rss" });
       const changed = input(3);
-      database.feeds.updateWebFeedSelection(1, second.id, changed.config, changed.parsed);
-      expect(database.feeds.getWebFeedConfig(1, second.id)).toEqual(changed.config);
+      database.feeds.updateWebFeedSelection(
+        1,
+        second.id,
+        selection(second, changed.config),
+        changed.parsed,
+      );
+      expect(database.feeds.webFeedSelection(1, second.id).config).toEqual(changed.config);
       database.feeds.deleteFeed(1, first.id);
       const replacement = database.feeds.createWebFeed(1, input(2));
       expect(new Set(database.feeds.listFeeds(1).map((feed) => feed.id))).toEqual(
@@ -253,13 +268,18 @@ describe("web feed persistence", () => {
           imageUrl: null,
         });
 
-        database.feeds.updateWebFeedSelection(1, feed.id, config(pageUrl, "article"), {
-          ...parsed,
-          articles: [
-            article(item.externalId, "Corrected", item.url),
-            article("new", "Next", `${pageUrl}/next`),
-          ],
-        });
+        database.feeds.updateWebFeedSelection(
+          1,
+          feed.id,
+          selection(feed, config(pageUrl, "article")),
+          {
+            ...parsed,
+            articles: [
+              article(item.externalId, "Corrected", item.url),
+              article("new", "Next", `${pageUrl}/next`),
+            ],
+          },
+        );
         expect(database.articles.getArticle(1, story.id)).toMatchObject({
           title: shared ? "Original" : "Corrected",
           summary: shared ? "Original summary" : "Corrected summary",
@@ -295,7 +315,7 @@ describe("web feed persistence", () => {
         database.feeds.updateWebFeedSelection(
           1,
           later.id,
-          shared ? input.config : config(pageUrl, "article"),
+          selection(later, shared ? input.config : config(pageUrl, "article")),
           parsed,
         );
         expect(database.articles.listArticlePage(1, { state: "all" }).articles).toMatchObject([
@@ -351,8 +371,10 @@ describe("web feed persistence", () => {
         webConfig: config(pageUrl),
       });
       if (record?.sourceKind !== "web") throw new Error("Expected a stored web feed config");
-      expect(database.feeds.getWebFeedConfig(TEST_USER_ID, feed.id)).toEqual(config(pageUrl));
-      expect(database.feeds.getWebFeedConfig(999, feed.id)).toBeNull();
+      expect(database.feeds.webFeedSelection(TEST_USER_ID, feed.id).config).toEqual(
+        config(pageUrl),
+      );
+      expect(() => database.feeds.webFeedSelection(999, feed.id)).toThrow("Feed was not found.");
 
       const initialArticles = database.articles.listArticlePage(TEST_USER_ID, {
         state: "all",
@@ -400,7 +422,7 @@ describe("web feed persistence", () => {
         database.feeds.updateWebFeedSelection(
           TEST_USER_ID,
           feed.id,
-          config(pageUrl, "article.release"),
+          selection(feed, config(pageUrl, "article.release")),
           revised,
         ),
       ).toMatchObject({ lastMatchCount: 2, totalCount: 3, pollIntervalMinutes: 180 });
@@ -511,7 +533,9 @@ describe("web feed persistence", () => {
 
       const sourceId = database.sources.sourceIdForFeed(feed.id);
       expect(database.feeds.deleteFeed(TEST_USER_ID, feed.id)).toBe(true);
-      expect(database.feeds.getWebFeedConfig(TEST_USER_ID, feed.id)).toBeNull();
+      expect(() => database.feeds.webFeedSelection(TEST_USER_ID, feed.id)).toThrow(
+        "Feed was not found.",
+      );
       expect(database.articles.getArticle(TEST_USER_ID, first.id)).toMatchObject({
         feedId: null,
         isSaved: true,
@@ -608,7 +632,7 @@ describe("web feed persistence", () => {
         database.feeds.updateWebFeedSelection(
           TEST_USER_ID,
           published.id,
-          config("https://example.test/feed.xml"),
+          { config: config("https://example.test/feed.xml"), savedSelectionId: "unknown" },
           {
             title: "Not web",
             siteUrl: null,

@@ -114,7 +114,10 @@ describe("static demo data", () => {
     if (!group) throw new Error("Missing article group");
     expect(group.articles.map((article) => article.title)).toContain(story.title);
     expect(analysis.savedSelectionMatched).toBe(false);
-    const updated = store.invoke("updateWebFeedSelection", { id, input: { config: group.config } });
+    const updated = store.invoke("updateWebFeedSelection", {
+      id,
+      input: { config: group.config, savedSelectionId: analysis.savedSelectionId },
+    });
     expect(updated).toMatchObject({
       lastErrorKind: null,
       lastError: null,

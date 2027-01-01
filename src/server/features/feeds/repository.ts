@@ -251,17 +251,15 @@ export class FeedRepository {
             .run(feedId);
     }
 
-    getWebFeedConfig(userId: number, feedId: number): WebFeedConfig | null {
-        const config = this.sqlite
-            .prepare<[number, number], string>(
-                `SELECT feed_sources.web_config
-         FROM feeds
-         JOIN feed_sources ON feed_sources.id = feeds.source_id
-         WHERE feeds.id = ? AND feeds.user_id = ? AND feed_sources.source_kind = 'web'`,
-            )
-            .pluck()
-            .get(feedId, userId);
-        return config ? (JSON.parse(config) as WebFeedConfig) : null;
+    webFeedConfig(userId: number, feedId: number) {
+        return this.sqlite
+            .prepare<
+                [number, number],
+                { config: string | null }
+            >(`SELECT feed_sources.web_config AS config
+                FROM feeds JOIN feed_sources ON feed_sources.id = feeds.source_id
+                WHERE feeds.user_id = ? AND feeds.id = ?`)
+            .get(userId, feedId);
     }
 
     getUserRefreshFeeds(userId: number, requestedIds?: number[]) {

@@ -9,6 +9,8 @@ import type {
 import { applyXPostOptions, type XPostOptions, xTimeline } from "./x.js";
 import { youtubeFeedChannelId } from "./youtube.js";
 
+export const WEB_SELECTION_CHANGED =
+    "The page selection changed elsewhere. Reload the page to review the saved selection.";
 export const FEED_PREVIEW_ARTICLE_LIMIT = 3;
 export const INITIAL_ARTICLE_LIMIT = 10;
 

@@ -314,12 +314,17 @@ describe("local application API", () => {
           (article) => article.title,
         );
       expect((await titles()).sort()).toEqual(["Alpha", "Beta", "Gamma"]);
-      expect((await client.analyzeWebFeed(feed.id)).savedSelectionMatched).toBe(true);
+      const analysisForEdit = await client.analyzeWebFeed(feed.id);
+      expect(analysisForEdit.savedSelectionMatched).toBe(true);
+      const selection = {
+        savedSelectionId: analysisForEdit.savedSelectionId,
+        config: candidate.config,
+      };
       updated = true;
-      await client.updateWebFeedSelection(feed.id, candidate.config);
+      await client.updateWebFeedSelection(feed.id, selection);
       expect((await titles()).sort()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]);
       await expect(client.analyzeWebFeed(999_999)).rejects.toMatchObject({ status: 404 });
-      await expect(client.updateWebFeedSelection(999_999, candidate.config)).rejects.toMatchObject({
+      await expect(client.updateWebFeedSelection(999_999, selection)).rejects.toMatchObject({
         status: 404,
       });
       const published = services.database.feeds.createFeed(1, {
@@ -327,9 +332,9 @@ describe("local application API", () => {
         feedUrl: "https://example.test/feed.xml",
       });
       await expect(client.analyzeWebFeed(published.id)).rejects.toMatchObject({ status: 400 });
-      await expect(
-        client.updateWebFeedSelection(published.id, candidate.config),
-      ).rejects.toMatchObject({ status: 400 });
+      await expect(client.updateWebFeedSelection(published.id, selection)).rejects.toMatchObject({
+        status: 400,
+      });
       await expect(client.loadFullContent(999_999)).rejects.toMatchObject({ status: 404 });
       await expect(client.telegramArticleMedia(999_999)).rejects.toMatchObject({ status: 404 });
       await expect(client.xArticleMedia(999_999, "123")).rejects.toMatchObject({ status: 404 });
