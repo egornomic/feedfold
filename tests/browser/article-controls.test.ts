@@ -150,6 +150,28 @@ async function openArticle(feedContentHtml: string) {
   return { page, source, requests };
 }
 
+it("keeps a distant paragraph in view after jumping past short passages", async ({ expect }) => {
+  const { page } = await openArticle(
+    Array.from({ length: 220 }, (_, i) => `<p>Field note ${i + 1}.</p>`).join(""),
+  );
+  const paragraph = page.getByText("Field note 166.", { exact: true });
+  const drift = await paragraph.evaluate(async (line) => {
+    await document.fonts.ready;
+    const pane = line.closest<HTMLElement>(".article-swipe-layer");
+    if (!pane) throw new Error("Missing article");
+    const middle = pane.getBoundingClientRect().top + pane.clientHeight / 2;
+    pane.scrollTop += line.getBoundingClientRect().top - middle;
+    // Text above the destination can change height over several frames.
+    let distance = 0;
+    for (let frame = 0; frame < 12; frame++) {
+      await new Promise(requestAnimationFrame);
+      distance = Math.max(distance, Math.abs(line.getBoundingClientRect().top - middle));
+    }
+    return distance;
+  });
+  expect(drift).toBeLessThan(2);
+});
+
 it("scrolls a wide price list with the arrow keys and skips the publisher's link grid", async ({
   expect,
 }) => {
