@@ -2,6 +2,7 @@ import type { AiCustomPrompt, AiSettings, ArticleAiSummary } from "./ai.js";
 import type {
     ArticleOrdering,
     DuplicateArticleWindowDays,
+    FeedPollIntervalMinutes,
     SortDirection,
 } from "./reading-options.js";
 import type { XPostKind, XPostOptions } from "./x.js";
@@ -96,7 +97,7 @@ export interface Feed {
     lastErrorKind: FeedErrorKind | null;
     lastMatchCount: number | null;
     createdAt: string;
-    pollIntervalMinutes: number;
+    pollIntervalMinutes: FeedPollIntervalMinutes;
     unreadCount: number;
     totalCount: number;
     paused: boolean;
@@ -241,7 +242,7 @@ export interface AppSettings {
     ordering: ArticleOrdering;
     sortDirection: SortDirection;
     groupRelatedArticles: boolean;
-    pollIntervalMinutes: number;
+    pollIntervalMinutes: FeedPollIntervalMinutes;
     duplicateArticleWindowDays: DuplicateArticleWindowDays;
     singleKeyShortcuts: boolean;
     markReadOnScroll: boolean;

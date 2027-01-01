@@ -36,7 +36,8 @@ export class SettingsRepository {
             ordering: row.ordering as AppSettings["ordering"],
             sortDirection: row.sortDirection as AppSettings["sortDirection"],
             groupRelatedArticles: toBoolean(row.groupRelatedArticles),
-            pollIntervalMinutes: Number(row.pollIntervalMinutes),
+            pollIntervalMinutes:
+                row.pollIntervalMinutes as AppSettings["pollIntervalMinutes"],
             duplicateArticleWindowDays: Number(
                 row.duplicateArticleWindowDays,
             ) as AppSettings["duplicateArticleWindowDays"],

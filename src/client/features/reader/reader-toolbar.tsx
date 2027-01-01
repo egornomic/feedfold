@@ -35,8 +35,8 @@ import { ArticleSearch } from "./article-search";
 import type { ReaderNavigation } from "./navigation";
 import { readerHeading } from "./reader-state";
 
-const DropdownSelect = lazy(async () => ({
-    default: (await import("../../ui/dropdown")).DropdownSelect,
+const FeedDropdown = lazy(async () => ({
+    default: (await import("../../ui/dropdown")).DropdownSelect<number | null>,
 }));
 
 interface ReaderToolbarProps {
@@ -142,24 +142,19 @@ export function ReaderToolbar({
                     </h1>
                 </div>
                 {hidden && bootstrap.feeds.length > 1 ? (
-                    <DropdownSelect
+                    <FeedDropdown
                         className="hidden-feed-filter"
                         ariaLabel="Filter by feed"
-                        value={String(displayed.scopeId ?? "all")}
+                        value={displayed.scopeId}
                         options={[
-                            { value: "all", label: "All feeds" },
+                            { value: null, label: "All feeds" },
                             ...bootstrap.feeds.map((feed) => ({
-                                value: String(feed.id),
+                                value: feed.id,
                                 label: feed.title,
                             })),
                         ]}
                         onChange={(value) =>
-                            selectScope(
-                                feedScope(
-                                    value === "all" ? null : Number(value),
-                                ),
-                                "hidden",
-                            )
+                            selectScope(feedScope(value), "hidden")
                         }
                     />
                 ) : null}

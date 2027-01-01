@@ -167,11 +167,9 @@ export function MoveFeedForm({
                 <DropdownSelect
                     ariaLabel="Folder"
                     initialFocus
-                    value={folderId === null ? "" : String(folderId)}
+                    value={folderId}
                     options={folderOptions(folders, "Top level")}
-                    onChange={(value) =>
-                        setFolderId(value ? Number(value) : null)
-                    }
+                    onChange={setFolderId}
                 />
                 <small>
                     Choose a folder to move this feed, or choose Top level.
@@ -220,12 +218,12 @@ export function AddFeedToFolderForm({
                         ariaLabel="Feed"
                         initialFocus
                         required
-                        value={String(selected?.id ?? "")}
+                        value={selected?.id ?? null}
                         options={availableFeeds.map((feed) => ({
-                            value: String(feed.id),
+                            value: feed.id,
                             label: feed.title,
                         }))}
-                        onChange={(value) => setFeedId(Number(value))}
+                        onChange={setFeedId}
                     />
                     <small>
                         Saving moves the selected feed to {folder.name}.
@@ -327,17 +325,14 @@ export function FolderForm({
                 <span>Parent folder</span>
                 <DropdownSelect
                     ariaLabel="Parent folder"
-                    value={parentId === null ? "" : String(parentId)}
+                    value={parentId}
                     options={folderOptions(
                         folders,
                         "No parent",
                         unavailableParentIds,
                     )}
-                    onChange={(value) =>
-                        setChanges({
-                            ...changes,
-                            parentId: value ? Number(value) : null,
-                        })
+                    onChange={(parentId) =>
+                        setChanges({ ...changes, parentId })
                     }
                 />
             </div>
@@ -345,13 +340,10 @@ export function FolderForm({
                 <span>Ordering</span>
                 <DropdownSelect
                     ariaLabel="Ordering"
-                    value={ordering ?? ""}
+                    value={ordering ?? null}
                     options={options.ordering}
-                    onChange={(value) =>
-                        setChanges({
-                            ...changes,
-                            ordering: (value || null) as FolderType["ordering"],
-                        })
+                    onChange={(ordering) =>
+                        setChanges({ ...changes, ordering })
                     }
                 />
             </div>
@@ -359,14 +351,10 @@ export function FolderForm({
                 <span>Direction</span>
                 <DropdownSelect
                     ariaLabel="Direction"
-                    value={sortDirection ?? ""}
+                    value={sortDirection ?? null}
                     options={options.direction}
-                    onChange={(value) =>
-                        setChanges({
-                            ...changes,
-                            sortDirection: (value ||
-                                null) as FolderType["sortDirection"],
-                        })
+                    onChange={(sortDirection) =>
+                        setChanges({ ...changes, sortDirection })
                     }
                 />
             </div>

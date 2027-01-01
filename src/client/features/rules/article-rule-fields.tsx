@@ -10,7 +10,6 @@ import {
     ARTICLE_ACTIONS,
     RULE_FIELDS,
     RULE_PATTERN_MAX_LENGTH,
-    type RuleField,
 } from "../../../shared/rules";
 import { DropdownSelect } from "../../ui/dropdown";
 import { surfaceTransition } from "../../ui/motion";
@@ -70,9 +69,7 @@ function ConditionRow({
                     id={fieldId}
                     value={field}
                     options={fieldOptions}
-                    onChange={(value) =>
-                        onChange({ ...item, field: value as RuleField })
-                    }
+                    onChange={(field) => onChange({ ...item, field })}
                 />
             </div>
             <span className="rule-condition-comparator">contains</span>

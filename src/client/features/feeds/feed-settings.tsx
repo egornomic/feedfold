@@ -146,7 +146,7 @@ export function FeedSettingsPanel({
                             <DropdownSelect
                                 ariaLabel="Direction"
                                 disabled={disabled}
-                                value={feed.sortDirection ?? ""}
+                                value={feed.sortDirection}
                                 options={
                                     inheritedOrderOptions(
                                         bootstrap,
@@ -154,14 +154,8 @@ export function FeedSettingsPanel({
                                         "feed",
                                     ).direction
                                 }
-                                onChange={(value) =>
-                                    action.mutate({
-                                        sortDirection:
-                                            value === "oldest" ||
-                                            value === "newest"
-                                                ? value
-                                                : null,
-                                    })
+                                onChange={(sortDirection) =>
+                                    action.mutate({ sortDirection })
                                 }
                             />
                         </dd>

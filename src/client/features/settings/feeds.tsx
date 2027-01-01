@@ -1,7 +1,3 @@
-import type {
-    DuplicateArticleWindowDays,
-    FeedPollIntervalMinutes,
-} from "../../../shared/reading-options";
 import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
@@ -31,17 +27,13 @@ export function FeedSettingsSection({
                     </label>
                     <DropdownSelect
                         id="poll-interval"
-                        value={String(settings.pollIntervalMinutes)}
+                        value={settings.pollIntervalMinutes}
                         options={FEED_POLL_INTERVAL_MINUTES.map((minutes) => ({
-                            value: String(minutes),
+                            value: minutes,
                             label: formatRefreshInterval(minutes),
                         }))}
-                        onChange={(value) =>
-                            saveSettings({
-                                pollIntervalMinutes: Number(
-                                    value,
-                                ) as FeedPollIntervalMinutes,
-                            })
+                        onChange={(pollIntervalMinutes) =>
+                            saveSettings({ pollIntervalMinutes })
                         }
                     />
                 </div>
@@ -55,18 +47,14 @@ export function FeedSettingsSection({
                     </label>
                     <DropdownSelect
                         id="duplicate-article-window"
-                        value={String(settings.duplicateArticleWindowDays)}
+                        value={settings.duplicateArticleWindowDays}
                         options={DUPLICATE_ARTICLE_WINDOW_DAYS.map((days) => ({
-                            value: String(days),
+                            value: days,
                             label:
                                 days === 1 ? "Past day" : `Past ${days} days`,
                         }))}
-                        onChange={(value) =>
-                            saveSettings({
-                                duplicateArticleWindowDays: Number(
-                                    value,
-                                ) as DuplicateArticleWindowDays,
-                            })
+                        onChange={(duplicateArticleWindowDays) =>
+                            saveSettings({ duplicateArticleWindowDays })
                         }
                     />
                 </div>

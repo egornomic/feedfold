@@ -201,8 +201,7 @@ export function AiConnection({
                             value: option.id,
                             label: `${option.label}${option.configured ? " (key saved)" : ""}`,
                         }))}
-                        onChange={(value) => {
-                            const nextProviderId = value as AiProvider;
+                        onChange={(nextProviderId) => {
                             const nextProvider = aiSettings.providers.find(
                                 (option) => option.id === nextProviderId,
                             );

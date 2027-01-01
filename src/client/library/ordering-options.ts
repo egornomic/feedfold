@@ -2,6 +2,7 @@ import { folderPreferences } from "../../shared/article-ordering";
 import {
     ARTICLE_ORDERINGS,
     type ArticleOrdering,
+    SORT_DIRECTIONS,
     type SortDirection,
 } from "../../shared/reading-options";
 import type { BootstrapData } from "../../shared/types";
@@ -19,9 +20,10 @@ const directionLabels: Record<SortDirection, string> = {
     newest: "Newest first",
     oldest: "Oldest first",
 };
-export const directionOptions = Object.entries(directionLabels).map(
-    ([value, label]) => ({ value, label }),
-);
+export const directionOptions = SORT_DIRECTIONS.map((value) => ({
+    value,
+    label: directionLabels[value],
+}));
 
 export function inheritedOrderOptions(
     { settings, folders }: Pick<BootstrapData, "settings" | "folders">,
@@ -39,7 +41,7 @@ export function inheritedOrderOptions(
               ? "folder direction"
               : "parent folder";
     const inherited = (label: string) => ({
-        value: "",
+        value: null,
         label: `Use ${source} (${label})`,
     });
     return {

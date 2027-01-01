@@ -36,7 +36,7 @@ function bootstrap(): BootstrapData {
       feed(13, { title: "Loose notes" }),
     ],
     settings: {
-      pollIntervalMinutes: 20,
+      pollIntervalMinutes: 30,
       ordering: "chronological",
       sortDirection: "newest",
       groupRelatedArticles: true,

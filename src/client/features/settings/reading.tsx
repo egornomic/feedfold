@@ -1,7 +1,3 @@
-import type {
-    ArticleOrdering,
-    SortDirection,
-} from "../../../shared/reading-options";
 import {
     directionOptions,
     orderingOptions,
@@ -75,11 +71,7 @@ export function ReadingSettingsSection({
                         id="feed-ordering"
                         value={settings.ordering}
                         options={orderingOptions}
-                        onChange={(value) =>
-                            saveSettings({
-                                ordering: value as ArticleOrdering,
-                            })
-                        }
+                        onChange={(ordering) => saveSettings({ ordering })}
                     />
                 </div>
                 <div className="setting-row">
@@ -94,10 +86,8 @@ export function ReadingSettingsSection({
                         id="article-direction"
                         value={settings.sortDirection}
                         options={directionOptions}
-                        onChange={(value) =>
-                            saveSettings({
-                                sortDirection: value as SortDirection,
-                            })
+                        onChange={(sortDirection) =>
+                            saveSettings({ sortDirection })
                         }
                     />
                 </div>

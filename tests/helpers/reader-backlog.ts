@@ -33,7 +33,7 @@ export function feed(id: number, overrides: Partial<Feed> = {}): Feed {
     nextPollAt: null,
     refreshing: false,
     paused: false,
-    pollIntervalMinutes: 20,
+    pollIntervalMinutes: 30,
     lastPostAt: null,
     createdAt: "2026-07-27T12:00:00.000Z",
     unreadCount: 1,

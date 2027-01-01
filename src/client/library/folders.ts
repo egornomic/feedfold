@@ -63,11 +63,11 @@ export function folderOptions(
 ) {
     const { label } = folderTree(folders);
     return [
-        { value: "", label: root },
+        { value: null, label: root },
         ...folders
             .filter((folder) => !excluded?.has(folder.id))
             .map((folder) => ({
-                value: String(folder.id),
+                value: folder.id,
                 label: label(folder.id),
             })),
     ];

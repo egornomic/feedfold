@@ -5,6 +5,7 @@ import {
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
     DEFAULT_CUSTOM_PROMPTS,
 } from "../../../shared/ai-prompts.js";
+import type { FeedPollIntervalMinutes } from "../../../shared/reading-options.js";
 import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
 
 const LEGACY_OWNER = "__legacy_owner__";
@@ -47,7 +48,7 @@ export function createUser(
         passwordHash: string;
         hasPassword: boolean;
         at: string;
-        pollIntervalMinutes: number;
+        pollIntervalMinutes: FeedPollIntervalMinutes;
     },
 ): AccountUser {
     const publicId = randomBytes(16).toString("hex");

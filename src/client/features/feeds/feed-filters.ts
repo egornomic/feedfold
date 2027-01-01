@@ -1,17 +1,16 @@
 import type { Feed, FeedSourceKind } from "../../../shared/types.js";
 
-export type FeedTypeFilter = "all" | FeedSourceKind;
-export type FeedStatusFilter =
-    "all" | "healthy" | "needs_attention" | "paused" | "refreshing";
-
-export type VisibleFeedStatus = Exclude<FeedStatusFilter, "all">;
-
-export const FEED_STATUS_LABELS: Record<VisibleFeedStatus, string> = {
+export const FEED_STATUS_LABELS = {
     healthy: "Healthy",
     needs_attention: "Needs attention",
     paused: "Paused",
     refreshing: "Refreshing",
 };
+
+export type VisibleFeedStatus = keyof typeof FEED_STATUS_LABELS;
+export const FEED_STATUSES = Object.keys(
+    FEED_STATUS_LABELS,
+) as VisibleFeedStatus[];
 
 export function visibleFeedStatus(
     feed: Pick<
@@ -64,8 +63,8 @@ export function feedStatusLabel(feed: Feed, status: VisibleFeedStatus): string {
 
 export interface FeedFilters {
     query: string;
-    type: FeedTypeFilter;
-    status: FeedStatusFilter;
+    type: "all" | FeedSourceKind;
+    status: "all" | VisibleFeedStatus;
 }
 
 export function filterFeeds(

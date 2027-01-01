@@ -5,18 +5,20 @@ import { Check, ChevronDown } from "lucide-react";
 const { GroupLabel } = Select;
 const POPUP_CLASS = "overlay-menu dropdown-select-menu dropdown-menu-surface";
 
-interface DropdownOption {
-    value: string;
+type OptionValue = string | number | null;
+
+interface DropdownOption<Value extends OptionValue> {
+    value: Value;
     label: string;
     group?: string;
     disabled?: boolean;
 }
 
-interface DropdownSelectProps {
+interface DropdownSelectProps<Value extends OptionValue> {
     id?: string;
-    value: string;
-    options: readonly DropdownOption[];
-    onChange: (value: string) => void;
+    value: NoInfer<Value> | null;
+    options: readonly DropdownOption<Value>[];
+    onChange: (value: NoInfer<Value>) => void;
     disabled?: boolean;
     required?: boolean;
     className?: string;
@@ -38,7 +40,7 @@ interface DropdownComboboxProps {
     ariaDescribedBy?: string;
 }
 
-export function DropdownSelect({
+export function DropdownSelect<const Value extends OptionValue>({
     id,
     value,
     options,
@@ -50,8 +52,8 @@ export function DropdownSelect({
     ariaLabelledBy,
     ariaDescribedBy,
     initialFocus = false,
-}: DropdownSelectProps) {
-    const groups: { label?: string; options: DropdownOption[] }[] = [];
+}: DropdownSelectProps<Value>) {
+    const groups: { label?: string; options: DropdownOption<Value>[] }[] = [];
     for (const option of options) {
         const previous = groups.at(-1);
         if (previous && previous.label === option.group) {
@@ -66,12 +68,15 @@ export function DropdownSelect({
 
     return (
         <div className={`dropdown-select${className ? ` ${className}` : ""}`}>
-            <Select.Root
+            <Select.Root<Value>
                 value={value}
                 items={options}
                 onValueChange={(next) => {
-                    if (next !== null) {
-                        onChange(next);
+                    const selected = options.find(
+                        (option) => option.value === next,
+                    );
+                    if (selected) {
+                        onChange(selected.value);
                     }
                 }}
                 disabled={disabled}
@@ -108,7 +113,7 @@ export function DropdownSelect({
                                     <Select.Group
                                         key={
                                             group.label ??
-                                            group.options[0]?.value
+                                            String(group.options[0]?.value)
                                         }
                                         className="dropdown-select-group"
                                     >
@@ -119,7 +124,7 @@ export function DropdownSelect({
                                         ) : null}
                                         {group.options.map((option) => (
                                             <Select.Item
-                                                key={option.value}
+                                                key={String(option.value)}
                                                 value={option.value}
                                                 disabled={option.disabled}
                                                 className="dropdown-select-option"

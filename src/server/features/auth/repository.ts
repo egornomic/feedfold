@@ -1,4 +1,5 @@
 import type Sqlite from "better-sqlite3";
+import type { FeedPollIntervalMinutes } from "../../../shared/reading-options.js";
 import type { QuotaService } from "../../quota.js";
 import type { RequestLimits } from "../../request-limits.js";
 import { writeTransaction } from "../../sqlite.js";
@@ -54,7 +55,7 @@ export type Signup =
 interface Registration {
     signup: Signup;
     passwordHash: string;
-    pollIntervalMinutes: number;
+    pollIntervalMinutes: FeedPollIntervalMinutes;
     session: StoredSession;
     maxAccounts: number | undefined;
     inviteHash: string | null;

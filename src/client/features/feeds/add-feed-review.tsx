@@ -98,12 +98,10 @@ function FeedConfirmationBar({
                     <span>Folder</span>
                     <DropdownSelect
                         ariaLabel="Folder"
-                        value={folderId === null ? "" : String(folderId)}
+                        value={folderId}
                         disabled={disabled}
                         options={folderOptions(folders, "No folder")}
-                        onChange={(value) =>
-                            onFolderChange(value ? Number(value) : null)
-                        }
+                        onChange={onFolderChange}
                     />
                 </div>
             </div>

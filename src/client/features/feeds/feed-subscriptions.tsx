@@ -20,12 +20,10 @@ import { formatNumber } from "../../ui/number-format";
 import { FeedSourceIcon } from "./feed-favicon";
 import {
     FEED_STATUS_LABELS,
+    FEED_STATUSES,
     type FeedFilters,
-    type FeedStatusFilter,
-    type FeedTypeFilter,
     feedStatusLabel,
     filterFeeds,
-    type VisibleFeedStatus,
     visibleFeedStatus,
 } from "./feed-filters";
 import {
@@ -72,16 +70,7 @@ export function FeedSubscriptions({
         (feed) => feed.sourceKind === "published",
     ).length;
     const webFeedCount = feeds.length - publishedFeedCount;
-    const statusCounts: Record<VisibleFeedStatus, number> = {
-        healthy: 0,
-        needs_attention: 0,
-        paused: 0,
-        refreshing: 0,
-    };
-    for (const feed of feeds) {
-        statusCounts[visibleFeedStatus(feed)] += 1;
-    }
-
+    const feedsByStatus = Map.groupBy(feeds, visibleFeedStatus);
     const filtersActive = searchQuery.trim() !== "" || activeFilterCount > 0;
     return (
         <div
@@ -174,7 +163,7 @@ export function FeedSubscriptions({
                                     onChange={(value) =>
                                         setFilters({
                                             ...filters,
-                                            type: value as FeedTypeFilter,
+                                            type: value,
                                         })
                                     }
                                 />
@@ -192,21 +181,15 @@ export function FeedSubscriptions({
                                                 `${formatNumber(feeds.length)}` +
                                                 ")",
                                         },
-                                        ...Object.entries(
-                                            FEED_STATUS_LABELS,
-                                        ).map(([status, label]) => ({
+                                        ...FEED_STATUSES.map((status) => ({
                                             value: status,
-                                            label: `${label} (${formatNumber(
-                                                statusCounts[
-                                                    status as VisibleFeedStatus
-                                                ],
-                                            )})`,
+                                            label: `${FEED_STATUS_LABELS[status]} (${formatNumber(feedsByStatus.get(status)?.length ?? 0)})`,
                                         })),
                                     ]}
                                     onChange={(value) =>
                                         setFilters({
                                             ...filters,
-                                            status: value as FeedStatusFilter,
+                                            status: value,
                                         })
                                     }
                                 />
