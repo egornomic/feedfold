@@ -2,7 +2,6 @@ import { ArrowLeft } from "lucide-react";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
 import type { BootstrapData } from "../../../shared/types";
 import { PageHeader } from "../../library/page-header";
-import type { LibraryMutations } from "../../library/use-library";
 import { ConnectYouTube } from "../youtube/connect";
 import { useYouTube } from "../youtube/use-youtube";
 import { AddFeedForm } from "./add-feed-form";
@@ -31,14 +30,12 @@ export default function AddFeedPage({
     bootstrap,
     initialSourceUrl,
     initialSourceType,
-    createFeed,
     onBack,
 }: {
     userId: string;
     bootstrap: BootstrapData;
     initialSourceUrl: string;
     initialSourceType?: AddFeedSourceType | undefined;
-    createFeed: LibraryMutations["createFeed"];
     onBack: () => void;
 }) {
     return (
@@ -63,7 +60,6 @@ export default function AddFeedPage({
                 feeds={bootstrap.feeds}
                 folders={bootstrap.folders}
                 initialSourceUrl={initialSourceUrl}
-                createFeed={createFeed}
                 onExit={onBack}
                 youtubeSuggestion={<YouTubeSyncSuggestion userId={userId} />}
             />

@@ -3,11 +3,12 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import type { BootstrapData, Feed } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { useLibraryEdits } from "../../library/edits";
 import { folderTree } from "../../library/folders";
 import { readerKeys } from "../../library/queries";
-import type { LibraryMutations } from "../../library/use-library";
 
-export function useMoveFeed(updateFeed: LibraryMutations["updateFeed"]) {
+export function useMoveFeed() {
+    const { updateFeed } = useLibraryEdits();
     const client = useQueryClient();
     return useCallback(
         async (feed: Feed, folderId: number | null) => {
@@ -30,5 +31,3 @@ export function useMoveFeed(updateFeed: LibraryMutations["updateFeed"]) {
         [client, updateFeed],
     );
 }
-
-export type MoveFeed = ReturnType<typeof useMoveFeed>;

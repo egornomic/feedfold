@@ -26,6 +26,7 @@ import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
 import { hideShortsRule, isShortsRule } from "../../../shared/youtube.js";
 import { api } from "../../api/api.js";
 import { errorMessage } from "../../api/api-contract.js";
+import { libraryEdits } from "../../library/edits.js";
 import { folderTree } from "../../library/folders.js";
 import { readerKeys } from "../../library/queries.js";
 import { useLibrary } from "../../library/use-library.js";
@@ -112,7 +113,9 @@ export default function Onboarding({
         (source === "rss" && !!xTimeline(feedSourceUrl(source, address)));
     const { addressLabel, heading } = onboardingSources[source];
     const SourceIcon = feedSources[source].icon;
-    const { data: mutations, bootstrap, rules } = useLibrary();
+    const { bootstrap, rules } = useLibrary();
+    const client = useQueryClient();
+    const edits = useMemo(() => libraryEdits(client), [client]);
     const feeds = bootstrap.data?.feeds ?? [];
     const folders = bootstrap.data?.folders ?? [];
     const folderLabel = useMemo(() => folderTree(folders).label, [folders]);
@@ -176,7 +179,7 @@ export default function Onboarding({
     async function add(
         sourceFeed: Pick<Feed, "title" | "feedUrl" | "siteUrl">,
     ) {
-        const feed = await mutations.createFeed(
+        const feed = await edits.createFeed(
             publishedSubscription(sourceFeed, {
                 ...(addingX && { xPosts }),
                 ...(source === "youtube" && { includeShorts }),
@@ -209,7 +212,7 @@ export default function Onboarding({
 
     function remove(feed: Feed, fromList = false) {
         perform(feedSourceKey(feed.feedUrl), async () => {
-            await mutations.deleteFeed(feed.id);
+            await edits.deleteFeed(feed.id);
             if (feeds.length === 1) {
                 setExpanded(false);
             }
@@ -223,7 +226,7 @@ export default function Onboarding({
     async function importFile(file: File) {
         setExpanded(false);
         headingRef.current?.focus();
-        const result = await mutations.importOpml(file);
+        const result = await edits.importOpml(file);
         setFailed(result.failed);
         setNotice(
             `${result.imported} imported · ${result.duplicates} already added`,

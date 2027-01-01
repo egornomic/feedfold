@@ -14,7 +14,6 @@ import type { AppSettings } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
 import { settingsMutation, settingsMutationKey } from "../../library/settings";
-import type { LibraryMutations } from "../../library/use-library";
 import { isDesktopApp } from "../../platform/desktop";
 import { AccountSettingsSection } from "./account";
 import { AiConnection } from "./ai-connection";
@@ -46,7 +45,6 @@ function SettingsPage({
     settings,
     pending,
     aiSettings,
-    mutations,
     onCategory,
     onAccountDeleted,
 }: {
@@ -55,7 +53,6 @@ function SettingsPage({
     settings: AppSettings;
     pending: SettingsChange[];
     aiSettings: AiSettings;
-    mutations: LibraryMutations;
     onCategory: (
         category: SettingsCategory,
         historyMode?: "push" | "replace",
@@ -202,7 +199,6 @@ function SettingsPage({
                         userId={userId}
                         settings={settings}
                         saveSettings={saveSettings}
-                        mutations={mutations}
                     />
                 </div>
             ) : null}

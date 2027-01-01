@@ -15,7 +15,7 @@ import type {
     RuleField,
 } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
-import type { LibraryMutations } from "../../library/use-library";
+import { useLibraryEdits } from "../../library/edits";
 import { DropdownSelect } from "../../ui/dropdown";
 import { collapseWhileExiting, motionExitDuration } from "../../ui/motion";
 import { PassageFold } from "../../ui/passage-fold";
@@ -45,17 +45,16 @@ export function RuleForm({
     bootstrap,
     initial,
     preset,
-    mutations,
     onCancel,
     onSaved,
 }: {
     bootstrap: BootstrapData;
     initial?: Rule | undefined;
     preset?: RuleFormPreset | undefined;
-    mutations: LibraryMutations;
     onCancel: () => void;
     onSaved: (rule: Rule) => Promise<void> | void;
 }) {
+    const edits = useLibraryEdits();
     const source = initial ?? preset;
     const [name, setName] = useState(() => {
         const savedName = initial?.name;
@@ -329,8 +328,8 @@ export function RuleForm({
                 };
                 setSaving(true);
                 const save = initial
-                    ? mutations.updateRule(initial.id, input)
-                    : mutations.createRule(input);
+                    ? edits.updateRule(initial.id, input)
+                    : edits.createRule(input);
                 void save
                     .then(onSaved)
                     .catch((error) =>

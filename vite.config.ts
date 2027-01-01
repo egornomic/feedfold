@@ -365,17 +365,12 @@ export default defineConfig(({ command, mode }) => ({
                             test: "node_modules/lucide-react/",
                             minShareCount: 2,
                         },
+                        // Split entry screens by the imports they share. New
+                        // setup dependencies must not pull in the whole reader.
                         {
-                            name: "forms",
-                            test: /src\/client\/(ui\/dialog|api\/use-request-mutation)\./,
-                        },
-                        {
-                            name: "reader-data",
-                            test: /shared\/(telegram|x)\.ts$|(library\/(use-library|folders)|features\/feeds\/(feed-favicon|feed-source-options|feed-format))\./,
-                        },
-                        {
-                            name: "swipe",
-                            test: "src/client/ui/swipe.ts",
+                            name: "entry",
+                            test: /src\/client\/features\/(auth|landing|onboarding)\//,
+                            entriesAware: true,
                         },
                         {
                             name: "reader",

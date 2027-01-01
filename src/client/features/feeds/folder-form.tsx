@@ -4,26 +4,25 @@ import { toast } from "sonner";
 import { folderBranchIds } from "../../../shared/folder-tree";
 import type { BootstrapData, Folder } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { useLibraryEdits } from "../../library/edits";
 import { folderOptions } from "../../library/folders";
 import { inheritedOrderOptions } from "../../library/ordering-options";
-import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
 
 export function FolderForm({
     bootstrap,
     initial,
     defaultParentId = null,
-    mutations,
     onCancel,
     onSaved,
 }: {
     bootstrap: BootstrapData;
     initial: Folder | undefined;
     defaultParentId?: number | null;
-    mutations: LibraryMutations;
     onCancel: () => void;
     onSaved: (folder: Folder) => Promise<void> | void;
 }) {
+    const edits = useLibraryEdits();
     const { folders } = bootstrap;
     const [name, setName] = useState(initial?.name ?? "");
     const [parentId, setParentId] = useState<number | null>(
@@ -54,8 +53,8 @@ export function FolderForm({
                     sortDirection,
                 };
                 const save = initial
-                    ? mutations.updateFolder(initial.id, input)
-                    : mutations.createFolder(input);
+                    ? edits.updateFolder(initial.id, input)
+                    : edits.createFolder(input);
                 void save
                     .then(onSaved)
                     .catch((error) =>

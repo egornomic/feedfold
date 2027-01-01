@@ -42,7 +42,6 @@ import {
     useFeedDropTarget,
 } from "../feeds/feed-drag";
 import { visibleFeedStatus } from "../feeds/feed-filters";
-import type { MoveFeed } from "../feeds/move-feed";
 import { useRefreshFeeds } from "../feeds/refresh";
 import { useDrawerSwipe } from "./drawer-swipe";
 import { jumpShortcut } from "./jump";
@@ -65,7 +64,6 @@ interface SidebarProps {
     scopeButton: ScopeButton;
     onAddSubscription: (sourceType?: AddFeedSourceType) => void;
     onNavigate: (view: AppView) => void;
-    onMoveFeed: MoveFeed;
     onSignedOut: () => void;
 }
 
@@ -103,7 +101,7 @@ function LogoutButton({
 
 export function Sidebar(props: SidebarProps) {
     return (
-        <FeedDragProvider onMoveFeed={props.onMoveFeed}>
+        <FeedDragProvider>
             <SidebarContent {...props} />
         </FeedDragProvider>
     );

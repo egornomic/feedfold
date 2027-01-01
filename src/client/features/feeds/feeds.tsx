@@ -9,7 +9,6 @@ import { useMemo, useState } from "react";
 import type { BootstrapData } from "../../../shared/types";
 import { byFolderName, folderTree } from "../../library/folders";
 import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
-import type { LibraryMutations } from "../../library/use-library";
 import { useInterfaceState } from "../../session/provider";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
@@ -17,13 +16,12 @@ import { FeedDragProvider, type FeedDropTarget } from "./feed-drag";
 import { FeedFolders } from "./feed-folders";
 import { AnchoredPopover } from "./feed-management";
 import { defaultFilters, FeedSubscriptions } from "./feed-subscriptions";
-import type { MoveFeed } from "./move-feed";
 import { ExportOpmlLink, ImportOpmlButton } from "./opml";
 import "./feeds.css";
 
 type FeedsPageTab = "subscriptions" | "folders";
 
-function FeedTransferMenu({ mutations }: { mutations: LibraryMutations }) {
+function FeedTransferMenu() {
     return (
         <AnchoredPopover
             label="Import or export feeds"
@@ -36,22 +34,18 @@ function FeedTransferMenu({ mutations }: { mutations: LibraryMutations }) {
             }
             variant="transfer"
         >
-            <ImportOpmlButton menuItem mutations={mutations} />
+            <ImportOpmlButton menuItem />
             <ExportOpmlLink menuItem />
         </AnchoredPopover>
     );
 }
 
 function FeedsPage({
-    onMoveFeed,
     bootstrap,
-    mutations,
     onAddFeed,
 }: {
     bootstrap: BootstrapData;
-    mutations: LibraryMutations;
     onAddFeed: () => void;
-    onMoveFeed: MoveFeed;
 }) {
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
@@ -81,7 +75,7 @@ function FeedsPage({
                 actions={
                     activeTab === "subscriptions" ? (
                         <div className="feed-page-actions">
-                            <FeedTransferMenu mutations={mutations} />
+                            <FeedTransferMenu />
                             <button
                                 className="primary-button"
                                 type="button"
@@ -156,7 +150,7 @@ function FeedsPage({
                     onAddFeed={onAddFeed}
                 />
             ) : (
-                <FeedDragProvider onMoveFeed={onMoveFeed}>
+                <FeedDragProvider>
                     <FeedFolders
                         tree={tree}
                         feedCount={bootstrap.feeds.length}

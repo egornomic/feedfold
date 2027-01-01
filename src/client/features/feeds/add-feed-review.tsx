@@ -31,8 +31,8 @@ import type {
 } from "../../../shared/types";
 import { DEFAULT_X_POSTS } from "../../../shared/x";
 import { errorMessage } from "../../api/api-contract";
+import { useLibraryEdits } from "../../library/edits";
 import { folderOptions } from "../../library/folders";
-import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
 import { ShortsChoice, XPostChoices } from "./feed-choices";
 import { FeedEntriesPreview, FeedLink } from "./feed-entries-preview";
@@ -146,7 +146,6 @@ export type FeedReview =
 export interface SubscriptionProps {
     feeds: Feed[];
     folders: Folder[];
-    createFeed: LibraryMutations["createFeed"];
     youtubeSuggestion: ReactNode;
     onExit: () => void;
 }
@@ -158,7 +157,6 @@ export function AddFeedReview({
     folderId,
     onFolderChange,
     sourceType,
-    createFeed,
     youtubeSuggestion,
     onBack,
     onExit,
@@ -169,6 +167,7 @@ export function AddFeedReview({
     sourceType: AddFeedSourceType;
     onBack: () => void;
 }) {
+    const edits = useLibraryEdits();
     const published = review.kind === "published" ? review.preview : null;
     const web = review.kind === "web" ? review.analysis : null;
     const source =
@@ -198,7 +197,7 @@ export function AddFeedReview({
         headingRef.current?.focus();
     }, []);
     const subscribe = useMutation({
-        mutationFn: createFeed,
+        mutationFn: edits.createFeed,
         onSuccess: (feed) => toast(`Subscribed to ${feed.title}`),
     });
     const saving = subscribe.isPending;

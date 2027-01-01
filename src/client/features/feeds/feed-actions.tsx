@@ -10,12 +10,11 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import type { Feed, Folder as FolderType } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { useLibraryEdits } from "../../library/edits";
 import { folderOptions } from "../../library/folders";
-import type { LibraryMutations } from "../../library/use-library";
 import { DialogError } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
-
-import type { MoveFeed } from "./move-feed";
+import { useMoveFeed } from "./move-feed";
 
 function ActionForm({
     children,
@@ -102,13 +101,12 @@ function ActionForm({
 
 export function RenameFeedForm({
     feed,
-    mutations,
     onClose,
 }: {
     feed: Feed;
-    mutations: LibraryMutations;
     onClose: () => void;
 }) {
+    const edits = useLibraryEdits();
     const [title, setTitle] = useState(feed.title);
     return (
         <ActionForm
@@ -117,7 +115,7 @@ export function RenameFeedForm({
             submit="Save name"
             disabled={!title.trim()}
             onSubmit={async () => {
-                const updated = await mutations.updateFeed(feed.id, {
+                const updated = await edits.updateFeed(feed.id, {
                     title: title.trim(),
                 });
                 toast(`Renamed feed to ${updated.title}`);
@@ -142,21 +140,20 @@ export function RenameFeedForm({
 export function MoveFeedForm({
     feed,
     folders,
-    onMoveFeed,
     onClose,
 }: {
     feed: Feed;
     folders: FolderType[];
-    onMoveFeed: MoveFeed;
     onClose: () => void;
 }) {
+    const moveFeed = useMoveFeed();
     const [folderId, setFolderId] = useState(feed.folderId);
     return (
         <ActionForm
             onClose={onClose}
             kind="move"
             submit="Save folder"
-            onSubmit={() => onMoveFeed(feed, folderId)}
+            onSubmit={() => moveFeed(feed, folderId)}
         >
             <div className="field">
                 <span>Folder</span>
@@ -180,14 +177,13 @@ export function MoveFeedForm({
 export function AddFeedToFolderForm({
     folder,
     feeds,
-    onMoveFeed,
     onClose,
 }: {
     folder: FolderType;
     feeds: Feed[];
-    onMoveFeed: MoveFeed;
     onClose: () => void;
 }) {
+    const moveFeed = useMoveFeed();
     const availableFeeds = feeds.filter((feed) => feed.folderId !== folder.id);
     const [feedId, setFeedId] = useState(availableFeeds[0]?.id);
     const selected = availableFeeds.find((feed) => feed.id === feedId);
@@ -201,7 +197,7 @@ export function AddFeedToFolderForm({
             disabled={!selected}
             onSubmit={async () => {
                 if (selected) {
-                    await onMoveFeed(selected, folder.id);
+                    await moveFeed(selected, folder.id);
                 }
             }}
         >
@@ -236,14 +232,13 @@ export function AddFeedToFolderForm({
 export function UnsubscribeForm({
     feed,
     onClose,
-    mutations,
     onUnsubscribed,
 }: {
     feed: Feed;
     onClose: () => void;
-    mutations: LibraryMutations;
     onUnsubscribed: (feedId: number) => void;
 }) {
+    const edits = useLibraryEdits();
     return (
         <ActionForm
             onClose={onClose}
@@ -251,7 +246,7 @@ export function UnsubscribeForm({
             cancel="Keep feed"
             submit="Unsubscribe from feed"
             onSubmit={async () => {
-                await mutations.deleteFeed(feed.id);
+                await edits.deleteFeed(feed.id);
                 toast(`Unsubscribed from ${feed.title}`);
                 onUnsubscribed(feed.id);
             }}
@@ -266,13 +261,12 @@ export function UnsubscribeForm({
 
 export function DeleteFolderForm({
     folder,
-    mutations,
     onClose,
 }: {
     folder: FolderType;
-    mutations: LibraryMutations;
     onClose: () => void;
 }) {
+    const edits = useLibraryEdits();
     return (
         <ActionForm
             onClose={onClose}
@@ -280,7 +274,7 @@ export function DeleteFolderForm({
             cancel="Keep folder"
             submit="Delete folder"
             onSubmit={async () => {
-                await mutations.deleteFolder(folder.id);
+                await edits.deleteFolder(folder.id);
                 toast(`Deleted folder ${folder.name}`);
             }}
         >

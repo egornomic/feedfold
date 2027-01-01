@@ -11,9 +11,7 @@ import {
 } from "../features/feeds/feed-actions";
 import { WebFeedSelectionPanel } from "../features/feeds/feed-selection";
 import { FeedSettingsPanel } from "../features/feeds/feed-settings";
-import type { MoveFeed } from "../features/feeds/move-feed";
 import type { RuleFormPreset } from "../features/rules/rule-draft";
-import type { LibraryMutations } from "../library/use-library";
 import type { ManagementRequest } from "../session/interface";
 import { Modal, useDialog } from "../ui/dialog";
 import "../ui/editor.css";
@@ -60,24 +58,14 @@ function DialogHeading({
 interface LibraryDialogProps {
     request: ManagementRequest;
     bootstrap: BootstrapData;
-    mutations: LibraryMutations;
     onClose: () => void;
-    onMoveFeed: MoveFeed;
     onUnsubscribed: (feedId: number) => void;
 }
 
 function editorFor(
-    {
-        request,
-        bootstrap,
-        mutations,
-        onMoveFeed,
-        onUnsubscribed,
-    }: LibraryDialogProps,
+    { request, bootstrap, onUnsubscribed }: LibraryDialogProps,
     close: () => void,
 ) {
-    const form = { mutations, onClose: close };
-
     function editor(
         title: string,
         detail: string,
@@ -107,7 +95,6 @@ function editorFor(
                 <RuleForm
                     bootstrap={bootstrap}
                     preset={preset}
-                    mutations={mutations}
                     onCancel={close}
                     onSaved={(saved) => {
                         toast(`Added ${saved.name}`);
@@ -128,7 +115,6 @@ function editorFor(
                     bootstrap={bootstrap}
                     initial={initial}
                     defaultParentId={defaultParentId}
-                    mutations={mutations}
                     onCancel={close}
                     onSaved={(saved) => {
                         toast(`${initial ? "Saved" : "Created"} ${saved.name}`);
@@ -151,7 +137,7 @@ function editorFor(
                     "Feed details and refresh status",
                     <Rss size={16} />,
                     <FeedSettingsPanel
-                        {...form}
+                        onClose={close}
                         bootstrap={bootstrap}
                         feed={feed}
                     />,
@@ -161,14 +147,14 @@ function editorFor(
                     "Edit page selection",
                     feed.title,
                     <MousePointer2 size={16} />,
-                    <WebFeedSelectionPanel {...form} feed={feed} />,
+                    <WebFeedSelectionPanel onClose={close} feed={feed} />,
                 );
             case "rename-feed":
                 return editor(
                     "Rename feed",
                     feed.title,
                     <Rss size={16} />,
-                    <RenameFeedForm {...form} feed={feed} />,
+                    <RenameFeedForm onClose={close} feed={feed} />,
                 );
             case "move-feed":
                 return editor(
@@ -178,7 +164,6 @@ function editorFor(
                     <MoveFeedForm
                         feed={feed}
                         folders={bootstrap.folders}
-                        onMoveFeed={onMoveFeed}
                         onClose={close}
                     />,
                 );
@@ -189,7 +174,7 @@ function editorFor(
                     <Trash2 size={16} />,
                     <UnsubscribeForm
                         feed={feed}
-                        {...form}
+                        onClose={close}
                         onUnsubscribed={onUnsubscribed}
                     />,
                 );
@@ -241,7 +226,7 @@ function editorFor(
                 "Delete this folder?",
                 folder.name,
                 <Trash2 size={16} />,
-                <DeleteFolderForm {...form} folder={folder} />,
+                <DeleteFolderForm onClose={close} folder={folder} />,
             );
         case "add-feed-to-folder":
             return editor(
@@ -251,7 +236,6 @@ function editorFor(
                 <AddFeedToFolderForm
                     folder={folder}
                     feeds={bootstrap.feeds}
-                    onMoveFeed={onMoveFeed}
                     onClose={close}
                 />,
             );

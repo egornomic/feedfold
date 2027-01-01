@@ -15,9 +15,9 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { useLibraryEdits } from "../../library/edits";
 import { folderTree } from "../../library/folders";
 import { PageHeader } from "../../library/page-header";
-import type { LibraryMutations } from "../../library/use-library";
 import { Modal, useDialog } from "../../ui/dialog";
 import { useDelayedPending } from "../../ui/loading";
 import { triggerCenter } from "../../ui/motion";
@@ -88,7 +88,6 @@ function RulesPage({
     loading,
     error,
     draft,
-    mutations,
     onShowHidden,
     onReturnToArticle,
     onRetry,
@@ -98,7 +97,6 @@ function RulesPage({
     loading: boolean;
     error: string | null;
     draft: RuleFormDraft | null;
-    mutations: LibraryMutations;
     onShowHidden: () => void;
     onReturnToArticle: (draft: RuleFormDraft) => void;
     onRetry: () => Promise<void> | void;
@@ -182,7 +180,6 @@ function RulesPage({
                               }
                             : undefined
                     }
-                    mutations={mutations}
                     onCancel={dialog.close}
                     onSaved={(rule) => {
                         toast(
@@ -312,7 +309,6 @@ function RulesPage({
                                         <RuleRow
                                             key={row.rule.id}
                                             row={row}
-                                            mutations={mutations}
                                             onDeleted={() =>
                                                 addRuleRef.current?.focus()
                                             }
@@ -333,15 +329,14 @@ function RulesPage({
 
 function RuleRow({
     row,
-    mutations,
     onDeleted,
     onEdit,
 }: {
     row: ReturnType<typeof describeRule>;
-    mutations: LibraryMutations;
     onDeleted: () => void;
     onEdit: (trigger: HTMLButtonElement) => void;
 }) {
+    const edits = useLibraryEdits();
     const [busy, setBusy] = useState(false);
     const { rule, title, detail, action, scope, description } = row;
     const ScopeIcon = rule.feedId ? Rss : rule.folderId ? Folder : Layers;
@@ -359,7 +354,7 @@ function RuleRow({
                         disabled={busy}
                         onClick={() => {
                             setBusy(true);
-                            void mutations
+                            void edits
                                 .updateRule(rule.id, { enabled: !rule.enabled })
                                 .then(() =>
                                     toast(
@@ -425,7 +420,7 @@ function RuleRow({
                             return;
                         }
                         setBusy(true);
-                        void mutations
+                        void edits
                             .deleteRule(rule.id)
                             .then(() => {
                                 onDeleted();

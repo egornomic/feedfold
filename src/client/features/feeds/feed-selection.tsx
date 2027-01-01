@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import type { Feed, WebFeedConfig } from "../../../shared/types";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
-import type { LibraryMutations } from "../../library/use-library";
+import { useLibraryEdits } from "../../library/edits";
 import { DialogError } from "../../ui/dialog";
 import { FeedPreviewSkeleton } from "./feed-entries-preview";
 
@@ -14,13 +14,12 @@ const WebFeedSetup = lazy(async () => ({
 }));
 export function WebFeedSelectionPanel({
     feed,
-    mutations,
     onClose,
 }: {
     feed: Feed;
-    mutations: LibraryMutations;
     onClose: () => void;
 }) {
+    const edits = useLibraryEdits();
     const [selectedCandidateId, select] = useState<string | null>(null);
     const load = useMutation({
         mutationFn: () => api.analyzeWebFeed(feed.id),
@@ -34,7 +33,7 @@ export function WebFeedSelectionPanel({
     });
     const save = useMutation({
         mutationFn: (config: WebFeedConfig) =>
-            mutations.updateWebFeedSelection(feed.id, config),
+            edits.updateWebFeedSelection(feed.id, config),
         onSuccess: (updated) => {
             toast(`Page selection updated for ${updated.title}`);
             onClose();

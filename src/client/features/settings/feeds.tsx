@@ -6,7 +6,6 @@ import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
 } from "../../../shared/reading-options";
-import type { LibraryMutations } from "../../library/use-library";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatRefreshInterval } from "../feeds/feed-format";
 import { ExportOpmlLink, ImportOpmlButton } from "../feeds/opml";
@@ -18,10 +17,8 @@ export function FeedSettingsSection({
     userId,
     settings,
     saveSettings,
-    mutations,
 }: SettingsPreferencesProps & {
     userId: string;
-    mutations: LibraryMutations;
 }) {
     return (
         <>
@@ -90,7 +87,7 @@ export function FeedSettingsSection({
                         </p>
                     </div>
                     <div className="settings-actions">
-                        <ImportOpmlButton mutations={mutations} />
+                        <ImportOpmlButton />
                         <ExportOpmlLink />
                     </div>
                 </div>

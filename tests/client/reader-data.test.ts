@@ -20,6 +20,7 @@ async function dataFixture(count = 1) {
     "@tanstack/react-query"
   );
   const queries = await import("../../src/client/library/queries.js");
+  const { libraryEdits } = await import("../../src/client/library/edits.js");
   const { useLibrary } = await import("../../src/client/library/use-library.js");
   const { beginRefresh } = await import("../../src/client/library/refresh.js");
   const client = queries.createQueryClient();
@@ -53,6 +54,7 @@ async function dataFixture(count = 1) {
     ...fixture,
     client,
     queries,
+    edits: libraryEdits(client),
     refresh(scope: ReaderScope) {
       const library = current?.bootstrap.data;
       if (!library) throw new Error("Missing reader library");
@@ -412,8 +414,8 @@ describe("reader query coordination", () => {
         ).toBe(0);
         await act(async () => {
           if (kind === "feed")
-            await fixture.current.data.updateFeed(fixture.feed.id, { folderId: destination.id });
-          else await fixture.current.data.updateFolder(source.id, { parentId: destination.id });
+            await fixture.edits.updateFeed(fixture.feed.id, { folderId: destination.id });
+          else await fixture.edits.updateFolder(source.id, { parentId: destination.id });
         });
         await waitFor("hidden article", () => fixture.titles.length === 0);
         expect(fixture.current.bootstrap.data?.counts.unread).toBe(0);
@@ -648,7 +650,9 @@ describe("reader query coordination", () => {
         fixture.client.getQueryData(fixture.queries.bootstrapQuery().queryKey)?.settings
           .singleKeyShortcuts,
       ).toBe(false);
-      await act(async () => fixture.current.data.loadBootstrap());
+      await act(async () => {
+        await fixture.current.bootstrap.refetch();
+      });
       expect(fixture.current.bootstrap.data?.settings.singleKeyShortcuts).toBe(false);
     } finally {
       await fixture.close();

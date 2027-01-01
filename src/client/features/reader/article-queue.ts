@@ -12,6 +12,7 @@ import {
     useEffect,
     useLayoutEffect,
     useMemo,
+    useReducer,
     useRef,
     useState,
 } from "react";
@@ -90,13 +91,11 @@ type ListAnchor =
 
 interface ArticleQueueOptions {
     route: AppRouteController;
-    mutationRevision: number;
     groupRelatedArticles: boolean;
 }
 
 export function useArticleQueue({
     route,
-    mutationRevision,
     groupRelatedArticles,
 }: ArticleQueueOptions) {
     const readingMode = useReaderPreferences((state) => state.readingMode);
@@ -104,8 +103,10 @@ export function useArticleQueue({
         (state) => state.setReadingMode,
     );
     const client = useQueryClient();
-    const [reloadRevision, setReloadRevision] = useState(0);
-    const reconciliationRevision = mutationRevision + reloadRevision;
+    const [reconciliationRevision, reconcile] = useReducer(
+        (revision: number) => revision + 1,
+        0,
+    );
     const { data: articles = [] } = useQuery<Article[]>({
         queryKey: readerKeys.queue,
         initialData: [] as Article[],
@@ -417,7 +418,7 @@ export function useArticleQueue({
 
     const loadArticles = useCallback(async () => {
         await client.invalidateQueries({ queryKey: readerKeys.lists });
-        setReloadRevision((revision) => revision + 1);
+        reconcile();
     }, [client]);
     const articleReady = activeArticleIndex >= 0;
     const loading =
@@ -463,6 +464,7 @@ export function useArticleQueue({
         activeArticleIndex,
         listKey: applied.current?.key,
         loadArticles,
+        reconcile,
         loadMoreArticles,
         preserveContextArticle: (
             article: Article,

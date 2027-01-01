@@ -1,8 +1,15 @@
-import { lazy, Suspense, useCallback, useDeferredValue, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+    lazy,
+    Suspense,
+    useCallback,
+    useDeferredValue,
+    useMemo,
+    useRef,
+} from "react";
 import { appRoutePath, DEFAULT_READER_ROUTE } from "../../shared/app-routes";
 import type { SessionUser } from "../../shared/types";
 import { errorMessage } from "../api/api-contract";
-import { useMoveFeed } from "../features/feeds/move-feed";
 import { JumpDialog } from "../features/navigation/jump-dialog";
 import { usePageFocus } from "../features/navigation/page-focus";
 import { Sidebar } from "../features/navigation/sidebar";
@@ -12,6 +19,7 @@ import { useArticleQueue } from "../features/reader/article-queue";
 import { useReaderNavigation } from "../features/reader/navigation";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-draft";
+import { LibraryEditsContext, libraryEdits } from "../library/edits";
 import { usePendingSettings } from "../library/settings";
 import { useLibrary } from "../library/use-library";
 import { isDesktopApp } from "../platform/desktop";
@@ -68,12 +76,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
     );
-    const {
-        data: dataResource,
-        bootstrap: bootstrapResult,
-        rules: rulesResult,
-        mutationRevision,
-    } = useLibrary();
+    const { bootstrap: bootstrapResult, rules: rulesResult } = useLibrary();
     const confirmedBootstrap = bootstrapResult.data ?? null;
     const { bootstrap, pendingSettings } = usePendingSettings(
         user.id,
@@ -91,7 +94,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
 
     const queue = useArticleQueue({
         route,
-        mutationRevision,
         groupRelatedArticles: bootstrap?.settings.groupRelatedArticles === true,
     });
     const articleEnrichment = useArticleEnrichment({
@@ -128,7 +130,12 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         [queue, route],
     );
 
-    const moveFeed = useMoveFeed(dataResource.updateFeed);
+    const client = useQueryClient();
+    const edits = useMemo(
+        () => libraryEdits(client, queue.reconcile),
+        [client, queue.reconcile],
+    );
+
     function onUnsubscribed(feedId: number) {
         const current = route.current();
         if (
@@ -154,7 +161,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         return bootstrapError ? (
             <StartupError
                 message={bootstrapError}
-                retry={() => void dataResource.loadBootstrap()}
+                retry={() => void bootstrapResult.refetch()}
             />
         ) : (
             <SessionLoading />
@@ -162,172 +169,172 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     }
 
     return (
-        <div
-            className={
-                "app-shell" +
-                `${route.view === "reader" ? "" : " is-management-view"}` +
-                `${readerOpen ? " is-reading-article" : ""}` +
-                `${desktopSidebarCollapsed ? " is-sidebar-collapsed" : ""}`
-            }
-        >
-            <a className="skip-link" href="#main-content" inert={drawerOpen}>
-                {route.view === "reader"
-                    ? "Skip to articles"
-                    : "Skip to main content"}
-            </a>
-            <Sidebar
-                compact={compact}
-                drawerOpen={drawerOpen}
-                onClose={closeDrawer}
-                bootstrap={bootstrap}
-                user={user}
-                localApp={isDesktopApp}
-                sourceUrl={DEMO_SOURCE_URL}
-                selection={route.readerRoute}
-                currentView={
-                    route.view === "reader" &&
-                    route.readerRoute.state === "hidden"
-                        ? "rules"
-                        : route.view
+        <LibraryEditsContext value={edits}>
+            <div
+                className={
+                    "app-shell" +
+                    `${route.view === "reader" ? "" : " is-management-view"}` +
+                    `${readerOpen ? " is-reading-article" : ""}` +
+                    `${desktopSidebarCollapsed ? " is-sidebar-collapsed" : ""}`
                 }
-                scopeButton={route.scopeButton}
-                onAddSubscription={route.addSubscription}
-                onNavigate={route.navigateToView}
-                onMoveFeed={moveFeed}
-                onSignedOut={onSignedOut}
-            />
-
-            <JumpDialog
-                bootstrap={bootstrap}
-                onJump={(destination) => {
-                    focusAfterJump();
-                    route.jumpTo(destination);
-                }}
-            />
-            {showRouteLoading ? (
-                <div className="route-loading-status" role="status">
-                    Opening page…
-                </div>
-            ) : null}
-            <main
-                ref={mainRef}
-                id="main-content"
-                className="main-column"
-                tabIndex={-1}
-                onFocus={({ target, currentTarget, relatedTarget }) => {
-                    if (target === currentTarget) {
-                        currentTarget.toggleAttribute(
-                            "data-skip-target",
-                            relatedTarget?.matches(".skip-link") ?? false,
-                        );
-                    }
-                }}
-                // Article transitions remain interactive so a swipe can reverse mid-animation.
-                inert={
-                    drawerOpen ||
-                    (route.pending &&
-                        (route.route.kind !== route.current().kind ||
-                            (route.route.kind !== "article" &&
-                                route.route.kind !== "settings")))
-                }
-                aria-busy={route.pending}
             >
-                {route.view === "reader" ? (
-                    <ReaderWorkspace
-                        bootstrap={bootstrap}
-                        rules={rulesLoading ? null : (rules ?? [])}
-                        queue={queue}
-                        articleActions={articleActions}
-                        articleEnrichment={articleEnrichment}
-                        route={route}
-                        readingWorkspaceRef={readingWorkspaceRef}
-                    />
-                ) : route.route.kind === "add-feed" ? (
-                    <AddFeedPage
-                        userId={user.id}
-                        bootstrap={bootstrap}
-                        initialSourceUrl={route.route.sourceUrl}
-                        initialSourceType={route.route.sourceType}
-                        createFeed={dataResource.createFeed}
-                        onBack={() =>
-                            route.navigate({ kind: "feeds" }, "replace")
-                        }
-                    />
-                ) : route.view === "feeds" ? (
-                    <FeedsPage
-                        bootstrap={bootstrap}
-                        mutations={dataResource}
-                        onAddFeed={() => route.addSubscription()}
-                        onMoveFeed={moveFeed}
-                    />
-                ) : route.view === "rules" ? (
-                    <RulesPage
-                        bootstrap={bootstrap}
-                        rules={rules}
-                        loading={rulesLoading}
-                        error={rulesError}
-                        draft={route.ruleDraft}
-                        mutations={dataResource}
-                        onShowHidden={() =>
-                            route.navigate({
-                                ...DEFAULT_READER_ROUTE,
-                                state: "hidden",
-                            })
-                        }
-                        onReturnToArticle={returnToContextArticle}
-                        onRetry={() => void rulesResult.refetch()}
-                    />
-                ) : (
-                    <SettingsPage
-                        userId={user.id}
-                        category={
-                            route.route.kind === "settings"
-                                ? route.route.category
-                                : "appearance"
-                        }
-                        settings={bootstrap.settings}
-                        pending={pendingSettings}
-                        aiSettings={bootstrap.aiSettings}
-                        mutations={dataResource}
-                        onCategory={(category, historyMode) =>
-                            route.navigate(
-                                { kind: "settings", category },
-                                historyMode,
-                            )
-                        }
-                        onAccountDeleted={onSignedOut}
-                    />
-                )}
-            </main>
-
-            <Suspense fallback={null}>
-                <ShortcutHelp
-                    enabled={bootstrap.settings.singleKeyShortcuts}
-                    groupRelatedArticles={
-                        bootstrap.settings.groupRelatedArticles
+                <a
+                    className="skip-link"
+                    href="#main-content"
+                    inert={drawerOpen}
+                >
+                    {route.view === "reader"
+                        ? "Skip to articles"
+                        : "Skip to main content"}
+                </a>
+                <Sidebar
+                    compact={compact}
+                    drawerOpen={drawerOpen}
+                    onClose={closeDrawer}
+                    bootstrap={bootstrap}
+                    user={user}
+                    localApp={isDesktopApp}
+                    sourceUrl={DEMO_SOURCE_URL}
+                    selection={route.readerRoute}
+                    currentView={
+                        route.view === "reader" &&
+                        route.readerRoute.state === "hidden"
+                            ? "rules"
+                            : route.view
                     }
-                    manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
+                    scopeButton={route.scopeButton}
+                    onAddSubscription={route.addSubscription}
+                    onNavigate={route.navigateToView}
+                    onSignedOut={onSignedOut}
                 />
-            </Suspense>
-            {managementRequest ? (
-                <Suspense fallback={null}>
-                    <LibraryDialog
-                        key={
-                            "feedId" in managementRequest
-                                ? `${managementRequest.kind}:${managementRequest.feedId}`
-                                : "folderId" in managementRequest
-                                  ? `${managementRequest.kind}:${managementRequest.folderId}`
-                                  : managementRequest.kind
+
+                <JumpDialog
+                    bootstrap={bootstrap}
+                    onJump={(destination) => {
+                        focusAfterJump();
+                        route.jumpTo(destination);
+                    }}
+                />
+                {showRouteLoading ? (
+                    <div className="route-loading-status" role="status">
+                        Opening page…
+                    </div>
+                ) : null}
+                <main
+                    ref={mainRef}
+                    id="main-content"
+                    className="main-column"
+                    tabIndex={-1}
+                    onFocus={({ target, currentTarget, relatedTarget }) => {
+                        if (target === currentTarget) {
+                            currentTarget.toggleAttribute(
+                                "data-skip-target",
+                                relatedTarget?.matches(".skip-link") ?? false,
+                            );
                         }
-                        request={managementRequest}
-                        bootstrap={bootstrap}
-                        mutations={dataResource}
-                        onClose={() => setManagementRequest(null)}
-                        onMoveFeed={moveFeed}
-                        onUnsubscribed={onUnsubscribed}
+                    }}
+                    // Article transitions remain interactive so a swipe can reverse mid-animation.
+                    inert={
+                        drawerOpen ||
+                        (route.pending &&
+                            (route.route.kind !== route.current().kind ||
+                                (route.route.kind !== "article" &&
+                                    route.route.kind !== "settings")))
+                    }
+                    aria-busy={route.pending}
+                >
+                    {route.view === "reader" ? (
+                        <ReaderWorkspace
+                            bootstrap={bootstrap}
+                            rules={rulesLoading ? null : (rules ?? [])}
+                            queue={queue}
+                            articleActions={articleActions}
+                            articleEnrichment={articleEnrichment}
+                            route={route}
+                            readingWorkspaceRef={readingWorkspaceRef}
+                        />
+                    ) : route.route.kind === "add-feed" ? (
+                        <AddFeedPage
+                            userId={user.id}
+                            bootstrap={bootstrap}
+                            initialSourceUrl={route.route.sourceUrl}
+                            initialSourceType={route.route.sourceType}
+                            onBack={() =>
+                                route.navigate({ kind: "feeds" }, "replace")
+                            }
+                        />
+                    ) : route.view === "feeds" ? (
+                        <FeedsPage
+                            bootstrap={bootstrap}
+                            onAddFeed={() => route.addSubscription()}
+                        />
+                    ) : route.view === "rules" ? (
+                        <RulesPage
+                            bootstrap={bootstrap}
+                            rules={rules}
+                            loading={rulesLoading}
+                            error={rulesError}
+                            draft={route.ruleDraft}
+                            onShowHidden={() =>
+                                route.navigate({
+                                    ...DEFAULT_READER_ROUTE,
+                                    state: "hidden",
+                                })
+                            }
+                            onReturnToArticle={returnToContextArticle}
+                            onRetry={() => void rulesResult.refetch()}
+                        />
+                    ) : (
+                        <SettingsPage
+                            userId={user.id}
+                            category={
+                                route.route.kind === "settings"
+                                    ? route.route.category
+                                    : "appearance"
+                            }
+                            settings={bootstrap.settings}
+                            pending={pendingSettings}
+                            aiSettings={bootstrap.aiSettings}
+                            onCategory={(category, historyMode) =>
+                                route.navigate(
+                                    { kind: "settings", category },
+                                    historyMode,
+                                )
+                            }
+                            onAccountDeleted={onSignedOut}
+                        />
+                    )}
+                </main>
+
+                <Suspense fallback={null}>
+                    <ShortcutHelp
+                        enabled={bootstrap.settings.singleKeyShortcuts}
+                        groupRelatedArticles={
+                            bootstrap.settings.groupRelatedArticles
+                        }
+                        manualRefreshEnabled={
+                            bootstrap.capabilities.manualRefresh
+                        }
                     />
                 </Suspense>
-            ) : null}
-        </div>
+                {managementRequest ? (
+                    <Suspense fallback={null}>
+                        <LibraryDialog
+                            key={
+                                "feedId" in managementRequest
+                                    ? `${managementRequest.kind}:${managementRequest.feedId}`
+                                    : "folderId" in managementRequest
+                                      ? `${managementRequest.kind}:${managementRequest.folderId}`
+                                      : managementRequest.kind
+                            }
+                            request={managementRequest}
+                            bootstrap={bootstrap}
+                            onClose={() => setManagementRequest(null)}
+                            onUnsubscribed={onUnsubscribed}
+                        />
+                    </Suspense>
+                ) : null}
+            </div>
+        </LibraryEditsContext>
     );
 }

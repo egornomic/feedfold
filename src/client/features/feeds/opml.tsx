@@ -3,16 +3,11 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
-import type { LibraryMutations } from "../../library/use-library";
+import { useLibraryEdits } from "../../library/edits";
 import { Menu as BaseMenu } from "../../ui/menu";
 
-export function ImportOpmlButton({
-    menuItem = false,
-    mutations,
-}: {
-    menuItem?: boolean;
-    mutations: LibraryMutations;
-}) {
+export function ImportOpmlButton({ menuItem = false }: { menuItem?: boolean }) {
+    const edits = useLibraryEdits();
     const [busy, setBusy] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const Button = menuItem ? MenuButton : "button";
@@ -31,7 +26,7 @@ export function ImportOpmlButton({
                         return;
                     }
                     setBusy(true);
-                    void mutations
+                    void edits
                         .importOpml(file)
                         .then((result) => {
                             const notes = [

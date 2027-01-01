@@ -13,9 +13,9 @@ import type { BootstrapData, Feed } from "../../../shared/types";
 import type { XPostOptions } from "../../../shared/x";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
+import { useLibraryEdits } from "../../library/edits";
 import { inheritedOrderOptions } from "../../library/ordering-options";
 import { UnreadIndicator } from "../../library/unread-indicator";
-import type { LibraryMutations } from "../../library/use-library";
 import { DialogError } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatNumber } from "../../ui/number-format";
@@ -27,15 +27,14 @@ import { useRefreshFeeds } from "./refresh";
 
 export function FeedSettingsPanel({
     feed: initial,
-    mutations,
     bootstrap,
     onClose,
 }: {
     feed: Feed;
-    mutations: LibraryMutations;
     bootstrap: BootstrapData;
     onClose: () => void;
 }) {
+    const edits = useLibraryEdits();
     const refresh = useRefreshFeeds();
     const details = useQuery({
         queryKey: ["reader", "feed", initial.id],
@@ -61,7 +60,7 @@ export function FeedSettingsPanel({
 
             const input =
                 change === "togglePause" ? { paused: !feed.paused } : change;
-            const updated = await mutations.updateFeed(feed.id, input);
+            const updated = await edits.updateFeed(feed.id, input);
             if ("paused" in input) {
                 toast(
                     updated.paused
