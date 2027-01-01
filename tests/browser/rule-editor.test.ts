@@ -106,3 +106,33 @@ it("saves with the keyboard immediately after removing a blank condition", async
     .toMatchObject([{ conditions: [{ field: "title", pattern: "spring" }] }]);
   await dialog.waitFor({ state: "detached" });
 }, 30_000);
+
+it("keeps the rule search focused when a previous deletion finishes", async () => {
+  const { host, page, add, save, dialog, condition } = await openRuleEditor();
+  await save.click();
+  await dialog.waitFor({ state: "detached" });
+  await add.click();
+  await condition.fill("autumn");
+  await save.click();
+  await dialog.waitFor({ state: "detached" });
+
+  page.once("dialog", (confirmation) => confirmation.accept());
+  const pending = host.holdResponse(/^\/api\/rules\/\d+$/);
+  const search = page.getByRole("searchbox", { name: "Search rules" });
+  try {
+    await page.getByRole("button", { name: "Delete Filter: spring" }).click();
+    expect(await pending.ready).toBe(204);
+    await search.fill("aut");
+  } finally {
+    pending.release();
+  }
+  await page.getByText("Deleted Filter: spring", { exact: true }).waitFor();
+  await page.keyboard.type("umn");
+  expect(await search.inputValue()).toBe("autumn");
+  expect(await page.getByRole("button", { name: "Edit Filter: autumn" }).isVisible()).toBe(true);
+
+  page.once("dialog", (confirmation) => confirmation.accept());
+  await page.getByRole("button", { name: "Delete Filter: autumn" }).press("Enter");
+  await page.getByText("No rules yet", { exact: true }).waitFor();
+  expect(await add.evaluate((button) => button === document.activeElement)).toBe(true);
+}, 30_000);

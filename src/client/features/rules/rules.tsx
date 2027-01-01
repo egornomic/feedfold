@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import {
     AlertTriangle,
     Edit3,
@@ -329,8 +330,33 @@ function RuleRow({
     onEdit: (trigger: HTMLButtonElement) => void;
 }) {
     const edits = useLibraryEdits();
-    const [busy, setBusy] = useState(false);
     const { rule, title, detail, action, scope, description } = row;
+    const change = useMutation({
+        mutationFn: async (operation: "update" | "delete") => {
+            if (operation === "delete") {
+                await edits.deleteRule(rule.id);
+                return null;
+            }
+            return edits.updateRule(rule.id, { enabled: !rule.enabled });
+        },
+        onSuccess(saved) {
+            if (saved) {
+                toast(
+                    `${saved.enabled ? "Enabled" : "Disabled"} ${saved.name}`,
+                );
+                return;
+            }
+            if (document.activeElement === document.body) {
+                onDeleted();
+            }
+            toast(`Deleted ${rule.name}`);
+        },
+        onError(error, operation) {
+            toast.error(
+                `Could not ${operation} ${rule.name}: ${errorMessage(error)}`,
+            );
+        },
+    });
     const ScopeIcon = rule.feedId ? Rss : rule.folderId ? Folder : Layers;
 
     return (
@@ -343,25 +369,8 @@ function RuleRow({
                         role="switch"
                         aria-label={`Enable ${rule.name}`}
                         aria-checked={rule.enabled}
-                        disabled={busy}
-                        onClick={() => {
-                            setBusy(true);
-                            void edits
-                                .updateRule(rule.id, { enabled: !rule.enabled })
-                                .then(() =>
-                                    toast(
-                                        rule.enabled
-                                            ? `Disabled ${rule.name}`
-                                            : `Enabled ${rule.name}`,
-                                    ),
-                                )
-                                .catch((error) =>
-                                    toast(
-                                        `Could not update ${rule.name}: ${errorMessage(error)}`,
-                                    ),
-                                )
-                                .finally(() => setBusy(false));
-                        }}
+                        disabled={change.isPending}
+                        onClick={() => change.mutate("update")}
                     >
                         <span />
                     </button>
@@ -394,6 +403,7 @@ function RuleRow({
             <td className="row-actions">
                 <button
                     type="button"
+                    disabled={change.isPending}
                     onClick={(event) => onEdit(event.currentTarget)}
                     aria-label={`Edit ${rule.name}`}
                 >
@@ -402,28 +412,15 @@ function RuleRow({
                 <button
                     className="danger-action"
                     type="button"
-                    disabled={busy}
+                    disabled={change.isPending}
                     onClick={() => {
                         if (
-                            !window.confirm(
+                            window.confirm(
                                 `Delete rule “${rule.name}”? This cannot be undone.`,
                             )
                         ) {
-                            return;
+                            change.mutate("delete");
                         }
-                        setBusy(true);
-                        void edits
-                            .deleteRule(rule.id)
-                            .then(() => {
-                                onDeleted();
-                                toast(`Deleted ${rule.name}`);
-                            })
-                            .catch((error) =>
-                                toast(
-                                    `Could not delete ${rule.name}: ${errorMessage(error)}`,
-                                ),
-                            )
-                            .finally(() => setBusy(false));
                     }}
                     aria-label={`Delete ${rule.name}`}
                 >
