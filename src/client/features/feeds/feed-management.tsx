@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
     Edit3,
     Folder,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FeedSourceKind } from "../../../shared/types";
+import { bootstrapQuery } from "../../library/queries";
 import type { ManagementRequest } from "../../session/interface";
 import { useInterfaceState } from "../../session/provider";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
@@ -47,6 +49,11 @@ export function FeedActionMenuItems({
     feedId: number;
     sourceKind: FeedSourceKind;
 }) {
+    const { data: hasFolders } = useQuery({
+        ...bootstrapQuery(),
+        enabled: false,
+        select: (library) => library.folders.length > 0,
+    });
     return (
         <>
             <ActionItem
@@ -66,11 +73,13 @@ export function FeedActionMenuItems({
                 icon={Edit3}
                 label="Rename feed"
             />
-            <ActionItem
-                request={{ kind: "move-feed", feedId }}
-                icon={Folder}
-                label="Move to folder"
-            />
+            {hasFolders && (
+                <ActionItem
+                    request={{ kind: "move-feed", feedId }}
+                    icon={Folder}
+                    label="Move to folder"
+                />
+            )}
             <ActionItem
                 request={{ kind: "create-feed-rule", feedId }}
                 icon={ListFilter}

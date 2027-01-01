@@ -159,12 +159,19 @@ export function MoveFeedForm({
     onClose: () => void;
 }) {
     const moveFeed = useMoveFeed();
-    const [folderId, setFolderId] = useState(feed.folderId);
+    const [destination, setDestination] = useState<number | null>();
+    const options = folderOptions(folders, "Top level");
+    const folderId =
+        destination !== undefined &&
+        options.some(({ value }) => value === destination)
+            ? destination
+            : feed.folderId;
     return (
         <ActionForm
             onClose={onClose}
             kind="move"
             submit="Save folder"
+            disabled={folderId === feed.folderId}
             onSubmit={() => moveFeed(feed, folderId)}
         >
             <div className="field">
@@ -173,8 +180,8 @@ export function MoveFeedForm({
                     ariaLabel="Folder"
                     initialFocus
                     value={folderId}
-                    options={folderOptions(folders, "Top level")}
-                    onChange={setFolderId}
+                    options={options}
+                    onChange={setDestination}
                 />
                 <small>
                     Choose a folder to move this feed, or choose Top level.

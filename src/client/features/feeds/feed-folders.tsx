@@ -78,10 +78,12 @@ export function FeedFolders({
             <div className="folder-section-heading">
                 <div>
                     <h2 id="folders-heading">Folder structure</h2>
-                    <p>
-                        Expand folders to see feeds, then drag a feed onto
-                        another folder.
-                    </p>
+                    {tree.paths.size > 0 && feedCount > 0 && (
+                        <p>
+                            Expand folders to see feeds, then drag a feed onto
+                            another folder.
+                        </p>
+                    )}
                 </div>
                 <span>
                     {formatNumber(tree.paths.size)}{" "}
@@ -90,7 +92,7 @@ export function FeedFolders({
                         `${feedCount === 1 ? "feed" : "feeds"}`}
                 </span>
             </div>
-            {tree.paths.size === 0 && feedCount === 0 ? (
+            {tree.paths.size === 0 ? (
                 <div className="section-empty">
                     <FolderIcon aria-hidden="true" size={22} />
                     <h3>No folders yet</h3>

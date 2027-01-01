@@ -57,6 +57,7 @@ export function SidebarTree({
             <TreeItems
                 {...props}
                 selectedFolderPathIds={selectedFolderPathIds}
+                canMove={tree.roots.length > 0}
                 folders={tree.roots}
                 feeds={tree.topLevel.feeds}
             />
@@ -67,9 +68,11 @@ export function SidebarTree({
 function TreeItems({
     folders,
     feeds,
+    canMove = true,
     ...props
-}: TreeProps & { folders: FolderBranch[]; feeds: Feed[] }) {
+}: TreeProps & { folders: FolderBranch[]; feeds: Feed[]; canMove?: boolean }) {
     const feedDrag = useFeedDrag();
+    const FeedRow = canMove ? DraggableSidebarFeed : SidebarFeed;
     return (
         <>
             {folders.map((branch) => (
@@ -80,7 +83,7 @@ function TreeItems({
                 />
             ))}
             {feeds.map((feed) => (
-                <SidebarFeed
+                <FeedRow
                     key={feed.id}
                     feed={feed}
                     selected={
@@ -202,23 +205,36 @@ const SidebarFolder = memo(function SidebarFolder({
     );
 });
 
+interface SidebarFeedProps {
+    feed: Feed;
+    selected: boolean;
+    feedDrag: FeedDragState;
+    scopeButton: ScopeButton;
+    onOpenMenu: TreeProps["onOpenMenu"];
+}
+
+const DraggableSidebarFeed = memo(function DraggableSidebarFeed(
+    props: SidebarFeedProps,
+) {
+    const { ref, isDragging } = useFeedDraggable(props.feed);
+    return <SidebarFeed {...props} dragRef={ref} dragging={isDragging} />;
+});
+
 const SidebarFeed = memo(function SidebarFeed({
     feed,
     selected,
     feedDrag,
     scopeButton,
     onOpenMenu,
-}: {
-    feed: Feed;
-    selected: boolean;
-    feedDrag: FeedDragState;
-    scopeButton: ScopeButton;
-    onOpenMenu: TreeProps["onOpenMenu"];
+    dragRef,
+    dragging,
+}: SidebarFeedProps & {
+    dragRef?: React.Ref<HTMLButtonElement>;
+    dragging?: boolean;
 }) {
     const menu = itemMenu({ kind: "feed", feed }, onOpenMenu);
     const status = visibleFeedStatus(feed);
     const healthLabel = FEED_STATUS_LABELS[status];
-    const { ref: dragRef, isDragging: dragging } = useFeedDraggable(feed);
     const moving = feedDrag.movingFeedId === feed.id;
 
     return (

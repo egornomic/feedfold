@@ -1,6 +1,7 @@
 import type { BrowserContext, Locator, Page } from "playwright-core";
 import { describe, expect, it, type TestContext } from "vitest";
 import type { BootstrapData, Feed, Folder } from "../../src/shared/types.js";
+import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { openTestReader } from "./hosted-reader.js";
 
 type Input = "mouse" | "touch" | "keyboard";
@@ -162,6 +163,49 @@ async function drag(
   }
   await dragging.waitFor({ state: "detached" });
 }
+
+it("opens a feed with Space until there is a folder to move it to", async () => {
+  const host = await openTestReader();
+  const page = await host.reader("drag-reader");
+  const { feed } = seedReaderBacklog(host.database, "Dispatch", 3);
+  await page.goto("/articles/all");
+  const sidebar = page.getByRole("complementary", { name: "Primary navigation" });
+  const source = sidebar
+    .getByRole("button")
+    .filter({ has: page.getByTitle("Dispatch", { exact: true }) });
+  await source.press("Space");
+  await page.waitForURL(`**/feeds/${feed.id}/unread`);
+  await source.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename feed" }).waitFor();
+  expect(await page.getByRole("menuitem", { name: "Move to folder" }).count()).toBe(0);
+  await page.keyboard.press("Escape");
+
+  await sidebar.getByRole("button", { name: "Add subscription or folder" }).click();
+  await page.getByRole("menuitem", { name: "New folder" }).click();
+  await page.getByLabel("Folder name").fill("News");
+  await page.getByRole("button", { name: "Create folder" }).click();
+  await openMove(page, "sidebar", source);
+  await selectMoveFolder(page, "News");
+  await page.getByRole("button", { name: "Save folder" }).click();
+  await page.getByText("Moved Dispatch to News", { exact: true }).waitFor();
+});
+
+it("keeps an untouched move dialog in sync with a move on another device", async ({ expect }) => {
+  const { page, context, source, first, second, feed } = await setup("sidebar", false);
+  await openMove(page, "sidebar", source);
+  const save = page.getByRole("button", { name: "Save folder" });
+  const folder = page.getByRole("combobox", { name: "Folder" });
+  expect(await folder.innerText()).toBe("Top level");
+  const update = await context.request.patch(`/api/feeds/${feed.id}`, {
+    data: { folderId: first.id },
+  });
+  expect(update.ok()).toBe(true);
+  await expect.poll(() => folder.innerText()).toBe(first.name);
+  expect(await save.isEnabled()).toBe(false);
+  await selectMoveFolder(page, second.name);
+  await save.click();
+  await expect.poll(() => location(context, feed)).toBe(second.id);
+});
 
 for (const surface of ["sidebar", "folders"] as const) {
   describe(`${surface} feed moves`, () => {
