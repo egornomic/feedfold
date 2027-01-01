@@ -13,6 +13,7 @@ import {
     type WebFeedServiceOptions,
 } from "../features/feeds/web/service.js";
 import { XMediaService } from "../features/feeds/x/media.js";
+import { XThreads } from "../features/feeds/x/thread.js";
 import { PinnedPublicProxy } from "../network/proxy.js";
 import { PublisherClient, type PublisherFetch } from "../network/publisher.js";
 import {
@@ -61,6 +62,7 @@ export function createApplicationServices({
     const feedClients = {
         publisher,
         web: webFeedService,
+        xThreads: new XThreads(),
         timeoutMs: configuration.feedFetchTimeoutMs,
     };
     const refreshService = new FeedRefreshService(database, feedClients);

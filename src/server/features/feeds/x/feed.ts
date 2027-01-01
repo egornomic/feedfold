@@ -9,7 +9,7 @@ import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
 import type { DownloadedFeed, ParsedArticle } from "../publication.js";
 import { bareQuote, postContent } from "./post.js";
-import { fetchXThread } from "./thread.js";
+import { XThreads } from "./thread.js";
 import { earlierThreadRoots } from "./thread-roots.js";
 import { createTimelineLoader } from "./timeline.js";
 
@@ -85,28 +85,11 @@ function threadCandidates(posts: Iterable<ParsedArticle>) {
         .sort((a, b) => priority(a) - priority(b));
 }
 
-async function completeThreads(
+function mergeThreads(
     posts: Map<string, ParsedArticle>,
-    account: string,
+    threads: Awaited<ReturnType<XThreads["load"]>>,
     xMirrors: XMirrors,
-    publisher: PublisherClient,
-    timeoutMs: number,
 ) {
-    const baseUrls = xMirrors.threadUrls;
-    const candidates = threadCandidates(posts.values());
-    const signal = AbortSignal.timeout(Math.min(timeoutMs, 5_000));
-    const threads = [];
-    // Share one deadline across the timeline, with at most three pages
-    // in flight. Cached pages remain usable after the deadline.
-    for (let i = 0; i < candidates.length; i += 3) {
-        const batch = candidates.slice(i, i + 3);
-        const pages = await Promise.all(
-            batch.map(({ externalId }) =>
-                fetchXThread(account, externalId, baseUrls, publisher, signal),
-            ),
-        );
-        threads.push(...pages);
-    }
     const overlaps: [string, string][] = [];
     for (const thread of threads) {
         if (thread?.replyId) {
@@ -160,6 +143,7 @@ export async function fetchXFeed(
     timeoutMs: number,
     publisher: PublisherClient,
     xMirrors: XMirrors,
+    threads = new XThreads(),
 ): Promise<DownloadedFeed> {
     const account = new URL(feedUrl).pathname.match(/^\/(\w+)\/rss$/)?.[1];
     const load = createTimelineLoader(timeoutMs, publisher, xMirrors);
@@ -197,7 +181,15 @@ export async function fetchXFeed(
     if (!primary) {
         throw failure;
     }
-    await completeThreads(posts, account, xMirrors, publisher, timeoutMs);
+    const ids = threadCandidates(posts.values()).map((post) => post.externalId);
+    const pages = await threads.load(
+        account,
+        ids,
+        xMirrors.threadUrls,
+        publisher,
+        timeoutMs,
+    );
+    mergeThreads(posts, pages, xMirrors);
     const articles = [...posts.values()];
     if (articles.every((article) => article.publishedAt)) {
         articles.sort(newestFirst);

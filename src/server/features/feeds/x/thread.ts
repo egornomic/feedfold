@@ -145,97 +145,129 @@ type ThreadPage = NonNullable<ReturnType<typeof parseXThread>>;
 // Recheck active conversations every half hour, older ones once a day.
 // A new self-reply in either feed has a new ID and is checked immediately.
 const DAY = 24 * 60 * 60_000;
-const verified = new BoundedMap<
-    string,
-    { page: ThreadPage; expiresAt: number }
->(256);
+export class XThreads {
+    private readonly verified = new BoundedMap<
+        string,
+        { page: ThreadPage; expiresAt: number }
+    >(256);
 
-async function fetchPage(
-    instance: string,
-    account: string,
-    postId: string,
-    publisher: PublisherClient,
-    signal: AbortSignal,
-) {
-    const url = `${instance}/${account}/status/${postId}`;
-    const cached = verified.get(url);
-    if (cached && cached.expiresAt > Date.now()) {
-        return cached.page;
-    }
-    if (signal.aborted) {
-        return null;
-    }
-    try {
-        const response = await publisher.read(url, {
-            accept: "text/html",
-            signal,
-        });
-        if (!response.ok) {
+    private async fetchPage(
+        instance: string,
+        account: string,
+        postId: string,
+        publisher: PublisherClient,
+        signal: AbortSignal,
+    ) {
+        const url = `${instance}/${account}/status/${postId}`;
+        const cached = this.verified.get(url);
+        if (cached && cached.expiresAt > Date.now()) {
+            return cached.page;
+        }
+        if (signal.aborted) {
             return null;
         }
-        const page = parseXThread(response.source, account, postId);
-        if (page) {
-            const now = Date.now();
-            const latest = page.posts.at(-1)?.publishedAt;
-            const active = latest && now - Date.parse(latest) < DAY;
-            verified.set(url, {
-                page,
-                expiresAt: now + (active ? 30 * 60_000 : DAY),
-            });
-        }
-        return page;
-    } catch (error) {
-        if (error instanceof QuotaExceededError) {
-            throw error;
-        }
-        // A missing conversation page must not discard the RSS posts.
-        return null;
-    }
-}
-
-export async function fetchXThread(
-    account: string,
-    postId: string,
-    instances: readonly string[],
-    publisher: PublisherClient,
-    signal: AbortSignal,
-) {
-    for (const instance of instances) {
-        const posts = new Map<string, ThreadPage["posts"][number]>();
-        // Allow two continuation pages within the same time budget.
-        const queue = new Set([postId]);
-        for (const id of queue) {
-            const page = await fetchPage(
-                instance,
-                account,
-                id,
-                publisher,
+        try {
+            const response = await publisher.read(url, {
+                accept: "text/html",
                 signal,
-            );
-            if (!page) {
-                continue;
+            });
+            if (!response.ok) {
+                return null;
             }
-            if (page.replyId === postId) {
-                return { ...page, instance };
+            const page = parseXThread(response.source, account, postId);
+            if (page) {
+                const now = Date.now();
+                const latest = page.posts.at(-1)?.publishedAt;
+                const active = latest && now - Date.parse(latest) < DAY;
+                this.verified.set(url, {
+                    page,
+                    expiresAt: now + (active ? 30 * 60_000 : DAY),
+                });
             }
-            for (const post of page.posts) {
-                posts.set(post.externalId, post);
+            return page;
+        } catch (error) {
+            if (error instanceof QuotaExceededError) {
+                throw error;
             }
-            for (const next of page.more) {
-                if (queue.size < 3) {
-                    queue.add(next);
+            // A missing conversation page must not discard the RSS posts.
+            return null;
+        }
+    }
+
+    private async fetchThread(
+        account: string,
+        postId: string,
+        instances: readonly string[],
+        publisher: PublisherClient,
+        signal: AbortSignal,
+    ) {
+        for (const instance of instances) {
+            const posts = new Map<string, ThreadPage["posts"][number]>();
+            // Allow two continuation pages within the same time budget.
+            const queue = new Set([postId]);
+            for (const id of queue) {
+                const page = await this.fetchPage(
+                    instance,
+                    account,
+                    id,
+                    publisher,
+                    signal,
+                );
+                if (!page) {
+                    continue;
+                }
+                if (page.replyId === postId) {
+                    return { ...page, instance };
+                }
+                for (const post of page.posts) {
+                    posts.set(post.externalId, post);
+                }
+                for (const next of page.more) {
+                    if (queue.size < 3) {
+                        queue.add(next);
+                    }
                 }
             }
+            if (posts.size) {
+                return {
+                    instance,
+                    replyId: null,
+                    posts: [...posts.values()].sort((a, b) =>
+                        compareXPostIds(a.externalId, b.externalId),
+                    ),
+                };
+            }
         }
-        if (posts.size) {
-            return {
-                instance,
-                replyId: null,
-                posts: [...posts.values()].sort((a, b) =>
-                    compareXPostIds(a.externalId, b.externalId),
-                ),
-            };
-        }
+        return null;
     }
-    return null;
+
+    async load(
+        account: string,
+        postIds: string[],
+        instances: readonly string[],
+        publisher: PublisherClient,
+        timeoutMs: number,
+    ) {
+        // All posts in the timeline share a deadline. Use at most three pages
+        // in flight. Cached pages remain usable after the deadline.
+        const signal = AbortSignal.timeout(Math.min(timeoutMs, 5_000));
+        const threads = [];
+        for (let i = 0; i < postIds.length; i += 3) {
+            const pages = await Promise.all(
+                postIds
+                    .slice(i, i + 3)
+                    .map((id) =>
+                        this.fetchThread(
+                            account,
+                            id,
+                            instances,
+                            publisher,
+                            signal,
+                        ),
+                    ),
+            );
+            threads.push(...pages);
+        }
+        return threads;
+    }
 }

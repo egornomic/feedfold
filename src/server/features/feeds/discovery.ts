@@ -17,6 +17,7 @@ import {
     telegramChannelUrls,
 } from "./telegram/feed.js";
 import { fetchXFeed } from "./x/feed.js";
+import type { XThreads } from "./x/thread.js";
 
 const FEED_ACCEPT =
     "application/atom+xml,application/rss+xml,application/" +
@@ -99,7 +100,7 @@ export async function discoverFeed(
     inputUrl: string,
     timeoutMs: number,
     publisher: PublisherClient,
-    reader?: { userId: number; feeds: FeedService },
+    reader?: { userId: number; feeds: FeedService; xThreads?: XThreads },
 ): Promise<FeedDiscoveryResult> {
     const xMirrors = reader?.feeds.xMirrors ?? new XMirrors();
     async function published(url: string, load: () => Promise<DownloadedFeed>) {
@@ -113,7 +114,7 @@ export async function discoverFeed(
     const xUrl = xMirrors.timeline(input)?.feedUrl;
     if (xUrl) {
         return published(xUrl, () =>
-            fetchXFeed(xUrl, timeoutMs, publisher, xMirrors),
+            fetchXFeed(xUrl, timeoutMs, publisher, xMirrors, reader?.xThreads),
         );
     }
     const signal = AbortSignal.timeout(timeoutMs);

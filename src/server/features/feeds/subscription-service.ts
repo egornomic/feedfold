@@ -62,7 +62,7 @@ export class FeedSubscriptionService {
             url,
             this.clients.timeoutMs,
             this.clients.publisher,
-            { userId, feeds: this.feeds },
+            { userId, feeds: this.feeds, xThreads: this.clients.xThreads },
         );
     }
 

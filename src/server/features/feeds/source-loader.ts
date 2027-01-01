@@ -18,10 +18,12 @@ import {
 } from "./telegram/feed.js";
 import type { WebFeedService } from "./web/service.js";
 import { fetchXFeed } from "./x/feed.js";
+import type { XThreads } from "./x/thread.js";
 
 export interface FeedClients {
     publisher: PublisherClient;
     web: WebFeedService;
+    xThreads: XThreads;
     timeoutMs: number;
 }
 
@@ -42,7 +44,13 @@ export async function loadFeedSource(
         const xUrl = xMirrors.timeline(feed.feedUrl)?.feedUrl;
         if (xUrl) {
             return downloadedSnapshot(
-                await fetchXFeed(xUrl, clients.timeoutMs, publisher, xMirrors),
+                await fetchXFeed(
+                    xUrl,
+                    clients.timeoutMs,
+                    publisher,
+                    xMirrors,
+                    clients.xThreads,
+                ),
             );
         }
         const telegram = telegramChannelUrls(feed.feedUrl);
