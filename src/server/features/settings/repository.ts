@@ -8,14 +8,29 @@ import {
 } from "../../../shared/settings.js";
 import type { AppSettings } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
-import { type Row, toBoolean, writeTransaction } from "../../sqlite.js";
+import { toBoolean, writeTransaction } from "../../sqlite.js";
+
+type SettingsRow = Omit<
+    AppSettings,
+    | "groupRelatedArticles"
+    | "singleKeyShortcuts"
+    | "markReadOnScroll"
+    | "showYouTubeDescriptions"
+    | "customPrompts"
+> & {
+    groupRelatedArticles: number;
+    singleKeyShortcuts: number;
+    markReadOnScroll: number;
+    showYouTubeDescriptions: number;
+    customPrompts: string;
+};
 
 export class SettingsRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
 
     findSettings(userId: number): AppSettings | null {
         const row = this.sqlite
-            .prepare(
+            .prepare<[number], SettingsRow>(
                 `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles,
                 poll_interval_minutes AS pollIntervalMinutes,
                 duplicate_article_window_days AS duplicateArticleWindowDays,
@@ -25,31 +40,20 @@ export class SettingsRepository {
                 translation_language AS translationLanguage,
                 summary_prompt AS summaryPrompt,
                 translation_prompt AS translationPrompt,
-                custom_prompts_json AS customPromptsJson
+                custom_prompts_json AS customPrompts
          FROM settings WHERE user_id = ?`,
             )
-            .get(userId) as Row | undefined;
+            .get(userId);
         if (!row) {
             return null;
         }
         return {
-            ordering: row.ordering as AppSettings["ordering"],
-            sortDirection: row.sortDirection as AppSettings["sortDirection"],
+            ...row,
             groupRelatedArticles: toBoolean(row.groupRelatedArticles),
-            pollIntervalMinutes:
-                row.pollIntervalMinutes as AppSettings["pollIntervalMinutes"],
-            duplicateArticleWindowDays: Number(
-                row.duplicateArticleWindowDays,
-            ) as AppSettings["duplicateArticleWindowDays"],
             singleKeyShortcuts: toBoolean(row.singleKeyShortcuts),
             markReadOnScroll: toBoolean(row.markReadOnScroll),
             showYouTubeDescriptions: toBoolean(row.showYouTubeDescriptions),
-            translationLanguage: String(row.translationLanguage),
-            summaryPrompt: String(row.summaryPrompt),
-            translationPrompt: String(row.translationPrompt),
-            customPrompts: JSON.parse(
-                String(row.customPromptsJson),
-            ) as AiCustomPrompt[],
+            customPrompts: JSON.parse(row.customPrompts) as AiCustomPrompt[],
         };
     }
 
@@ -101,30 +105,26 @@ export class SettingsRepository {
     }
 
     private saveSettings(userId: number, settings: AppSettings): void {
+        const row: SettingsRow = {
+            ...settings,
+            groupRelatedArticles: Number(settings.groupRelatedArticles),
+            singleKeyShortcuts: Number(settings.singleKeyShortcuts),
+            markReadOnScroll: Number(settings.markReadOnScroll),
+            showYouTubeDescriptions: Number(settings.showYouTubeDescriptions),
+            customPrompts: JSON.stringify(settings.customPrompts),
+        };
         this.sqlite
             .prepare(
-                `UPDATE settings
-         SET ordering = ?, sort_direction = ?, group_related_articles = ?,
-             poll_interval_minutes = ?, duplicate_article_window_days = ?,
-             single_key_shortcuts = ?, mark_read_on_scroll = ?, show_youtube_descriptions = ?,
-             translation_language = ?, summary_prompt = ?, translation_prompt = ?,
-             custom_prompts_json = ?
-         WHERE user_id = ?`,
+                `UPDATE settings SET
+                    ordering = @ordering, sort_direction = @sortDirection,
+                    group_related_articles = @groupRelatedArticles, poll_interval_minutes = @pollIntervalMinutes,
+                    duplicate_article_window_days = @duplicateArticleWindowDays,
+                    single_key_shortcuts = @singleKeyShortcuts, mark_read_on_scroll = @markReadOnScroll,
+                    show_youtube_descriptions = @showYouTubeDescriptions,
+                    translation_language = @translationLanguage, summary_prompt = @summaryPrompt,
+                    translation_prompt = @translationPrompt, custom_prompts_json = @customPrompts
+                 WHERE user_id = @userId`,
             )
-            .run(
-                settings.ordering,
-                settings.sortDirection,
-                settings.groupRelatedArticles ? 1 : 0,
-                settings.pollIntervalMinutes,
-                settings.duplicateArticleWindowDays,
-                settings.singleKeyShortcuts ? 1 : 0,
-                settings.markReadOnScroll ? 1 : 0,
-                settings.showYouTubeDescriptions ? 1 : 0,
-                settings.translationLanguage,
-                settings.summaryPrompt,
-                settings.translationPrompt,
-                JSON.stringify(settings.customPrompts),
-                userId,
-            );
+            .run({ userId, ...row });
     }
 }

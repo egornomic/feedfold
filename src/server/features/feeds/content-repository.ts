@@ -4,9 +4,13 @@ import {
     INITIAL_ARTICLE_LIMIT,
 } from "../../../shared/feed-preview.js";
 import { POSTING_GAP_LIMIT } from "../../../shared/posting-frequency.js";
-import type { FeedEntryDate, FeedSourceKind } from "../../../shared/types.js";
+import type {
+    Article,
+    FeedEntryDate,
+    FeedSourceKind,
+} from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
-import { now, type Row } from "../../sqlite.js";
+import { now } from "../../sqlite.js";
 import type { SourceSubscription } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
 
@@ -41,6 +45,25 @@ const eligibleEntries = `WHERE ${matchesSubscription} AND ((${eligiblePost}) OR 
 
 type SnapshotEntry = FeedEntryDate & { externalId: string };
 
+type ExistingEntry = Pick<
+    Article,
+    | "id"
+    | "title"
+    | "url"
+    | "author"
+    | "publishedAt"
+    | "summary"
+    | "imageUrl"
+    | "feedContentHtml"
+    | "extractionStatus"
+> & {
+    mediaJson: string | null;
+    xPostKind: XPostKind | null;
+    xQuotedId: string | null;
+    xThreadId: string | null;
+    xRepostSortAt: string | null;
+};
+
 export class FeedContentRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
 
@@ -69,7 +92,10 @@ export class FeedContentRepository {
             lastSuccessAt: string | null;
         };
         const observedAt = now();
-        const findExisting = this.sqlite.prepare(
+        const findExisting = this.sqlite.prepare<
+            [number, string],
+            ExistingEntry
+        >(
             `SELECT id, title, url, author, published_at AS publishedAt, summary,
               image_url AS imageUrl, media_json AS mediaJson,
               x_post_kind AS xPostKind, x_quoted_id AS xQuotedId, x_thread_id AS xThreadId,
@@ -81,9 +107,7 @@ export class FeedContentRepository {
             "INSERT OR IGNORE INTO source_posts(source_id, posted_at) VALUES (?, ?)",
         );
         for (const article of items.values()) {
-            const existing = findExisting.get(sourceId, article.externalId) as
-                | Row
-                | undefined;
+            const existing = findExisting.get(sourceId, article.externalId);
             if (!existing) {
                 additions.push(article);
                 const postedAt =
@@ -96,11 +120,11 @@ export class FeedContentRepository {
                 continue;
             }
 
-            const id = Number(existing.id);
+            const { id } = existing;
             idsByExternalId.set(article.externalId, id);
             // A later RSS-only response cannot disprove a verified thread.
             const xThreadId = article.xThreadId ?? existing.xThreadId;
-            if (typeof xThreadId === "string") {
+            if (xThreadId !== null) {
                 retainedThreads.add(xThreadId);
             }
             const xPostKind =

@@ -266,7 +266,7 @@ describe("database migrations", () => {
         feedContentHtml: "<p>Third</p>",
         aiSummary: { text: "Private summary" },
       });
-      expect(database.ai.getArticleAiTranslation(1, 3, "French", "feed")?.html).toBe(
+      expect(database.ai.getArticleAiTranslation(1, 3, "French", "feed")?.translation.html).toBe(
         "<p>Trois</p>",
       );
       expect(database.ai.getArticleAiTranslation(2, 3, "French", "feed")).toBeNull();

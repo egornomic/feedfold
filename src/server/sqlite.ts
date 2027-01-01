@@ -9,12 +9,10 @@ export function writeTransaction<T>(
     return connection.transaction(change).immediate();
 }
 
-export type Row = Record<string, unknown>;
-
 export function now(): string {
     return new Date().toISOString();
 }
 
-export function toBoolean(value: unknown): boolean {
+export function toBoolean(value: number): boolean {
     return value === 1;
 }

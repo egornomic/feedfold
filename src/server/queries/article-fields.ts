@@ -1,48 +1,31 @@
-import type {
-    AiArticleSourceKind,
-    AiProvider,
-    ArticleAiSummary,
-} from "../../shared/ai.js";
+import type { AiUsage, ArticleAiSummary } from "../../shared/ai.js";
 import type { ArticleMedia } from "../../shared/types.js";
-import type { Row } from "../sqlite.js";
 
-export function parseArticleMedia(value: unknown): ArticleMedia | null {
-    return value === null ? null : (JSON.parse(String(value)) as ArticleMedia);
+export function parseArticleMedia(value: string | null): ArticleMedia | null {
+    return value === null ? null : (JSON.parse(value) as ArticleMedia);
 }
 
-export const articleSummaryColumns = `article_ai_summaries.prompt_id AS aiSummaryPromptId,
-    article_ai_summaries.source_kind AS aiSummarySourceKind,
-    article_ai_summaries.provider AS aiSummaryProvider,
-    article_ai_summaries.model AS aiSummaryModel,
-    article_ai_summaries.summary_text AS aiSummaryText,
-    article_ai_summaries.input_tokens AS aiSummaryInputTokens,
-    article_ai_summaries.output_tokens AS aiSummaryOutputTokens,
-    article_ai_summaries.generated_at AS aiSummaryGeneratedAt`;
+// The same projection is used in the reader, when generating answers and after a save.
+export type SummaryRow = Omit<ArticleAiSummary, "usage" | "grounding"> &
+    AiUsage;
 
-export function mapArticleAiSummary(row: Row): ArticleAiSummary | null {
-    if (row.aiSummaryText === null || row.aiSummaryText === undefined) {
-        return null;
-    }
+export const articleSummaryColumns = `article_ai_summaries.prompt_id AS promptId,
+    article_ai_summaries.source_kind AS sourceKind,
+    article_ai_summaries.provider, article_ai_summaries.model,
+    article_ai_summaries.summary_text AS text,
+    article_ai_summaries.input_tokens AS inputTokens,
+    article_ai_summaries.output_tokens AS outputTokens,
+    article_ai_summaries.generated_at AS generatedAt`;
+
+export function mapArticleAiSummary(row: SummaryRow): ArticleAiSummary {
     return {
-        text: String(row.aiSummaryText),
-        promptId:
-            row.aiSummaryPromptId === null
-                ? null
-                : String(row.aiSummaryPromptId),
-        provider: row.aiSummaryProvider as AiProvider,
-        model: String(row.aiSummaryModel),
-        sourceKind: row.aiSummarySourceKind as AiArticleSourceKind,
-        generatedAt: String(row.aiSummaryGeneratedAt),
-        usage: {
-            inputTokens:
-                row.aiSummaryInputTokens === null
-                    ? null
-                    : Number(row.aiSummaryInputTokens),
-            outputTokens:
-                row.aiSummaryOutputTokens === null
-                    ? null
-                    : Number(row.aiSummaryOutputTokens),
-        },
+        text: row.text,
+        promptId: row.promptId,
+        provider: row.provider,
+        model: row.model,
+        sourceKind: row.sourceKind,
+        generatedAt: row.generatedAt,
+        usage: { inputTokens: row.inputTokens, outputTokens: row.outputTokens },
         grounding: null,
     };
 }

@@ -6,7 +6,7 @@ import type { Rule, RuleCondition } from "../../../shared/rules.js";
 import type { Article } from "../../../shared/types.js";
 import { parseArticleMedia } from "../../queries/article-fields.js";
 import { folderBranchSql } from "../../queries/folder-branch.js";
-import { type Row, toBoolean } from "../../sqlite.js";
+import { toBoolean } from "../../sqlite.js";
 
 export const ruleColumns = `id, name, feed_id AS feedId, folder_id AS folderId,
     conditions_json AS conditionsJson, condition_operator AS conditionOperator,
@@ -20,7 +20,11 @@ export type RuleRow = Omit<Rule, "conditions" | "enabled" | "matchedCount"> & {
     enabled: number;
 };
 export type CountedRule = RuleRow & { matchedCount: number };
-type ArticleRow = Row & Pick<Article, "id">;
+type ArticleRow = Pick<Article, "id" | "title" | "author" | "summary"> & {
+    feed_text?: string;
+    content_text?: string;
+    media_json?: string | null;
+};
 
 export function mapRule<T extends RuleRow>({
     conditionsJson,
@@ -72,11 +76,11 @@ export class RuleArticles {
                 assert(content, "The article is missing");
                 return content;
             },
-            title: String(article.title ?? ""),
-            author: String(article.author ?? ""),
-            summary: String(article.summary ?? ""),
-            feed_text: String(article.feed_text ?? ""),
-            content_text: String(article.content_text ?? ""),
+            title: article.title,
+            author: article.author ?? "",
+            summary: article.summary,
+            feed_text: article.feed_text ?? "",
+            content_text: article.content_text ?? "",
             media: parseArticleMedia(article.media_json ?? null),
         };
     }

@@ -1,67 +1,43 @@
 import type {
-    AiArticleSourceKind,
-    AiProvider,
+    AiUsage,
     ArticleAiSummary,
     ArticleAiTranslation,
 } from "../../../shared/ai.js";
-import type { ArticleMedia } from "../../../shared/types.js";
-import { mapArticleAiSummary } from "../../queries/article-fields.js";
-import type { Row } from "../../sqlite.js";
+import type { Article } from "../../../shared/types.js";
+import type { SummaryRow } from "../../queries/article-fields.js";
 
-export interface AiArticleRecord {
-    id: number;
+export interface AiArticleRecord
+    extends Pick<
+        Article,
+        | "id"
+        | "title"
+        | "url"
+        | "author"
+        | "media"
+        | "contentHtml"
+        | "feedContentHtml"
+    > {
     revision: number;
-    title: string;
-    url: string | null;
-    author: string | null;
-    media: ArticleMedia | null;
-    contentHtml: string | null;
-    feedContentHtml: string | null;
     excerpt: string;
-    currentSummary: StoredArticleAiSummary | null;
+    currentSummary: { promptVersion: number; summary: ArticleAiSummary } | null;
 }
 
-export interface StoredArticleAiSummary extends ArticleAiSummary {
-    promptVersion: number;
-}
+export type AiArticleRow = Omit<AiArticleRecord, "media" | "currentSummary"> & {
+    mediaJson: string | null;
+} & ((SummaryRow & { promptVersion: number }) | { text: null });
 
-export interface StoredArticleAiTranslation extends ArticleAiTranslation {
-    promptVersion: number;
-}
+export type TranslationRow = Omit<ArticleAiTranslation, "usage"> &
+    AiUsage & { promptVersion: number };
 
-export function mapStoredArticleAiSummary(
-    row: Row,
-): StoredArticleAiSummary | null {
-    const summary = mapArticleAiSummary(row);
-    if (!summary) {
-        return null;
-    }
-    return {
-        ...summary,
-        promptVersion: Number(row.aiSummaryPromptVersion),
+export function mapTranslation({
+    promptVersion,
+    inputTokens,
+    outputTokens,
+    ...answer
+}: TranslationRow) {
+    const translation: ArticleAiTranslation = {
+        ...answer,
+        usage: { inputTokens, outputTokens },
     };
-}
-
-export function mapStoredArticleAiTranslation(
-    row: Row,
-): StoredArticleAiTranslation {
-    return {
-        html: String(row.aiTranslationHtml),
-        language: String(row.aiTranslationLanguage),
-        provider: row.aiTranslationProvider as AiProvider,
-        model: String(row.aiTranslationModel),
-        sourceKind: row.aiTranslationSourceKind as AiArticleSourceKind,
-        promptVersion: Number(row.aiTranslationPromptVersion),
-        generatedAt: String(row.aiTranslationGeneratedAt),
-        usage: {
-            inputTokens:
-                row.aiTranslationInputTokens === null
-                    ? null
-                    : Number(row.aiTranslationInputTokens),
-            outputTokens:
-                row.aiTranslationOutputTokens === null
-                    ? null
-                    : Number(row.aiTranslationOutputTokens),
-        },
-    };
+    return { promptVersion, translation };
 }

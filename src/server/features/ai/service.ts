@@ -34,10 +34,6 @@ import {
 import type { CredentialCipherLike } from "./credential-cipher.js";
 import { AiError } from "./errors.js";
 import { AiModels } from "./models.js";
-import type {
-    StoredArticleAiSummary,
-    StoredArticleAiTranslation,
-} from "./records.js";
 import type { AiRepository } from "./repository.js";
 import type { AiProviderAdapter } from "./types.js";
 
@@ -87,33 +83,6 @@ interface AiServiceOptions {
     credentialCipher: CredentialCipherLike | null;
     currentDate?: () => Date;
     providers?: ReadonlyMap<AiProvider, AiProviderAdapter>;
-}
-
-function publicSummary(summary: StoredArticleAiSummary): ArticleAiSummary {
-    return {
-        text: summary.text,
-        promptId: summary.promptId,
-        provider: summary.provider,
-        model: summary.model,
-        sourceKind: summary.sourceKind,
-        generatedAt: summary.generatedAt,
-        usage: summary.usage,
-        grounding: summary.grounding,
-    };
-}
-
-function publicTranslation(
-    translation: StoredArticleAiTranslation,
-): ArticleAiTranslation {
-    return {
-        html: translation.html,
-        language: translation.language,
-        provider: translation.provider,
-        model: translation.model,
-        sourceKind: translation.sourceKind,
-        generatedAt: translation.generatedAt,
-        usage: translation.usage,
-    };
 }
 
 export class AiService {
@@ -184,9 +153,9 @@ export class AiService {
             !regenerate &&
             !useWebSearch &&
             current?.promptVersion === version &&
-            current.promptId === promptId
+            current.summary.promptId === promptId
         ) {
-            return publicSummary(current);
+            return current.summary;
         }
         return shareRequest(this.summariesInFlight, key, async () => {
             const prepared = videoUrl
@@ -246,7 +215,7 @@ export class AiService {
                 if (!saved) {
                     throw articleChanged("summarized");
                 }
-                return publicSummary(saved);
+                return saved;
             };
             // Search results are transient. For saved results, another device must
             // not change the prompt between the check and the write.
@@ -287,7 +256,7 @@ export class AiService {
             sourceKind,
         );
         if (current?.promptVersion === version) {
-            return publicTranslation(current);
+            return current.translation;
         }
         return shareRequest(this.translationsInFlight, key, async () => {
             const prepared = prepareArticleTranslation(
@@ -329,7 +298,7 @@ export class AiService {
                 if (!saved) {
                     throw articleChanged("translated");
                 }
-                return publicTranslation(saved);
+                return saved;
             });
         });
     }

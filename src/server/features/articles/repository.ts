@@ -15,9 +15,9 @@ import type { Article, ArticlePage } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
 import { articleSummaryColumns } from "../../queries/article-fields.js";
 import { hiddenRuleIds, visibleClause } from "../../queries/visibility.js";
-import { now, type Row, writeTransaction } from "../../sqlite.js";
+import { now, writeTransaction } from "../../sqlite.js";
 import { loadReadingOrder } from "./reading-order.js";
-import { mapArticle } from "./records.js";
+import { type ArticleRow, mapArticle } from "./records.js";
 import {
     firstMembership,
     olderUnreadSelection,
@@ -102,7 +102,7 @@ export class ArticleRepository {
                  ON article_ai_summaries.article_id = articles.id AND article_ai_summaries.user_id = library.user_id`
             : "";
         const rows = this.sqlite
-            .prepare(
+            .prepare<[string, { userId: number }], ArticleRow>(
                 `SELECT articles.id, page.value ->> 'storyId' AS storyId,
                 articles.content_revision AS contentRevision,
                 feeds.id AS feedId,
@@ -139,7 +139,7 @@ export class ArticleRepository {
              ${summaries}
              ORDER BY page.key`,
             )
-            .all(JSON.stringify(entries), { userId }) as Row[];
+            .all(JSON.stringify(entries), { userId });
         return rows.map(mapArticle);
     }
 

@@ -834,9 +834,9 @@ describe("AI article summaries", () => {
     expect(database.articles.getArticle(readerId, articleId)?.aiSummary?.text).toBe(
       "Stored summary",
     );
-    expect(database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")?.html).toBe(
-      "<p>Traduction</p>",
-    );
+    expect(
+      database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")?.translation.html,
+    ).toBe("<p>Traduction</p>");
 
     completeFeedRefresh(database, feedId, {
       httpStatus: 200,
