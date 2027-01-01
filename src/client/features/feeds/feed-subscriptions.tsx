@@ -1,6 +1,5 @@
 import {
     AlertTriangle,
-    ListFilter,
     LoaderCircle,
     MoreHorizontal,
     Plus,
@@ -21,12 +20,7 @@ import { useInterfaceState } from "../../session/provider";
 import { Menu, MenuPopup } from "../../ui/menu";
 import { triggerCenter } from "../../ui/motion";
 import { FeedSourceIcon } from "./feed-favicon";
-import {
-    defaultFilters,
-    FeedFilterBar,
-    type FeedFilters,
-    filterFeeds,
-} from "./feed-filters";
+import { FeedFilterBar, type FeedFilters, filterFeeds } from "./feed-filters";
 import {
     feedHost,
     formatDate,
@@ -99,15 +93,14 @@ export function FeedSubscriptions({
                     Subscriptions
                 </h2>
 
-                {feeds.length > 0 && (
+                {feeds.length > 0 ? (
                     <FeedFilterBar
                         feeds={feeds}
                         filters={filters}
                         setFilters={setFilters}
                         count={filteredFeeds.length}
                     />
-                )}
-                {feeds.length === 0 ? (
+                ) : (
                     <div className="section-empty">
                         <Rss aria-hidden="true" size={22} />
                         <h3>No feeds yet</h3>
@@ -124,20 +117,7 @@ export function FeedSubscriptions({
                             Add your first feed
                         </button>
                     </div>
-                ) : filteredFeeds.length === 0 ? (
-                    <div className="section-empty filtered-empty">
-                        <ListFilter aria-hidden="true" size={22} />
-                        <h3>No matching feeds</h3>
-                        <p>Try another search or reset the current filters.</p>
-                        <button
-                            className="secondary-button"
-                            type="button"
-                            onClick={() => setFilters(defaultFilters)}
-                        >
-                            Reset view
-                        </button>
-                    </div>
-                ) : null}
+                )}
                 {scrollParent && filteredFeeds.length > 0 && (
                     <div className="feed-management-list">
                         <div

@@ -10,6 +10,7 @@ import type { ReaderRoute } from "../../../shared/app-routes";
 import { ARTICLE_SEARCH_MAX_LENGTH } from "../../../shared/reading-options";
 import { useInterfaceState } from "../../session/provider";
 import { useMotionPresence } from "../../ui/motion";
+import { useFindShortcut } from "../navigation/page-focus";
 
 interface ArticleSearchProps {
     route: ReaderRoute;
@@ -22,7 +23,6 @@ export function ArticleSearch({
     onSearch,
     readingArticle,
 }: ArticleSearchProps) {
-    const navOpen = useInterfaceState((state) => state.navOpen);
     const searchOpen = useInterfaceState((state) => state.searchOpen);
     const setSearchOpen = useInterfaceState((state) => state.setSearchOpen);
     const [input, setInput] = useState(route.search);
@@ -52,25 +52,7 @@ export function ArticleSearch({
         searchInputRef.current?.focus();
     }, [searchExpanded, setSearchOpen]);
 
-    useEffect(() => {
-        const find = (event: KeyboardEvent) => {
-            if (
-                (event.metaKey || event.ctrlKey) &&
-                event.key.toLowerCase() === "f" &&
-                !(
-                    event.target instanceof Element &&
-                    event.target.closest('[role="dialog"]')
-                ) &&
-                !readingArticle &&
-                !navOpen
-            ) {
-                event.preventDefault();
-                openSearch();
-            }
-        };
-        window.addEventListener("keydown", find);
-        return () => window.removeEventListener("keydown", find);
-    }, [navOpen, readingArticle, openSearch]);
+    useFindShortcut(readingArticle ? null : openSearch);
 
     function closeSearch() {
         setSearchOpen(false);

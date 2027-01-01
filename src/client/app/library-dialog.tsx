@@ -226,6 +226,10 @@ function editorFor(
 
 // A moved or removed item may no longer have its original menu trigger.
 function restoreFocus(original: Element | null, request: ManagementRequest) {
+    // The reader may have focused another control during the closing animation.
+    if (document.activeElement && document.activeElement !== document.body) {
+        return;
+    }
     const feedSelector =
         "feedId" in request
             ? `[data-management-feed-id="${request.feedId}"]`

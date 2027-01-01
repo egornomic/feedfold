@@ -1,5 +1,5 @@
 import { ListFilter, Search, X } from "lucide-react";
-import { useState } from "react";
+import { type MouseEvent, useCallback, useRef, useState } from "react";
 import type { Feed, FeedSourceKind } from "../../../shared/types.js";
 import {
     FEED_STATUS_LABELS,
@@ -8,6 +8,7 @@ import {
 } from "../../library/feed-status.js";
 import { DropdownSelect } from "../../ui/dropdown.js";
 import { formatNumber } from "../../ui/number-format.js";
+import { useFindShortcut } from "../navigation/page-focus.js";
 
 const FEED_STATUSES = Object.keys(FEED_STATUS_LABELS) as VisibleFeedStatus[];
 
@@ -68,6 +69,21 @@ export function FeedFilterBar({
     count: number;
 }) {
     const [open, setOpen] = useState(false);
+    const searchRef = useRef<HTMLInputElement>(null);
+    const findFeed = useCallback(() => {
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        searchRef.current?.scrollIntoView({ block: "nearest" });
+    }, []);
+    useFindShortcut(findFeed);
+
+    function reset(event: MouseEvent, query = "") {
+        setFilters({ ...defaultFilters, query });
+        if (event.detail === 0) {
+            searchRef.current?.focus();
+        }
+    }
+
     const { query, type, status } = filters;
     const active = Number(type !== "all") + Number(status !== "all");
     const published = feeds.filter(
@@ -76,12 +92,13 @@ export function FeedFilterBar({
     const byStatus = Map.groupBy(feeds, visibleFeedStatus);
     const total = formatNumber(feeds.length);
 
-    return (
+    const tools = (
         <div className="feed-tools">
             <label className="management-search feed-search-field">
                 <Search aria-hidden="true" size={16} />
                 <span className="sr-only">Search feeds or folders</span>
                 <input
+                    ref={searchRef}
                     type="search"
                     value={query}
                     placeholder="Feeds or folders"
@@ -159,7 +176,7 @@ export function FeedFilterBar({
                     <button
                         className="quiet-button feed-filter-clear"
                         type="button"
-                        onClick={() => setFilters({ ...defaultFilters, query })}
+                        onClick={(event) => reset(event, query)}
                     >
                         <X aria-hidden="true" size={14} />
                         Clear
@@ -179,5 +196,25 @@ export function FeedFilterBar({
                 )}
             </p>
         </div>
+    );
+    if (count > 0) {
+        return tools;
+    }
+    return (
+        <>
+            {tools}
+            <div className="section-empty filtered-empty">
+                <ListFilter aria-hidden="true" size={22} />
+                <h3>No matching feeds</h3>
+                <p>Try another search or reset the current filters.</p>
+                <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={reset}
+                >
+                    Reset view
+                </button>
+            </div>
+        </>
     );
 }

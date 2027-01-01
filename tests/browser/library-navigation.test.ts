@@ -66,19 +66,25 @@ async function openLongSubscriptionList() {
 it("edits a feed outside the first screen and shows its new position when the filter is cleared", async () => {
   const { page, list } = await openLongSubscriptionList();
   const search = page.getByRole("searchbox", { name: "Search feeds or folders" });
-  await search.fill("Publication 199");
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("Publication 199");
+  expect(await search.inputValue()).toBe("Publication 199");
   await list.getByRole("button", { name: "Publication 199 actions" }).click();
   await page.getByRole("menuitem", { name: "Rename feed" }).click();
-  await page.getByRole("textbox", { name: /^Feed name/ }).fill("Arts weekly");
+  const name = page.getByRole("textbox", { name: /^Feed name/ });
+  await name.focus();
+  await page.keyboard.press("Control+f");
+  expect(await name.evaluate((node) => node === document.activeElement)).toBe(true);
+  await name.fill("Arts weekly");
   await page.getByRole("button", { name: "Save name" }).click();
   await page.getByRole("heading", { name: "No matching feeds" }).waitFor();
-  await page.getByRole("button", { name: "Reset view" }).click();
+  await page.getByRole("button", { name: "Reset view" }).press("Enter");
   await list
     .getByRole("listitem")
     .first()
     .getByRole("button", { name: "Arts weekly actions" })
     .waitFor();
-  await search.fill("Publication 198");
+  await page.keyboard.type("Publication 198");
   await list.getByRole("button", { name: "Publication 198 actions" }).waitFor();
   expect(await list.getByRole("listitem").count()).toBe(1);
 });
