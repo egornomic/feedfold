@@ -1,23 +1,27 @@
 import type Sqlite from "better-sqlite3";
 import { writeTransaction } from "../sqlite.js";
+import { scheduleWrite, tryWrite } from "./writes.js";
 
 const WORKER_LEASE_MS = 120_000;
 
 export class WorkerLease {
     readonly id: number;
-    private timer?: NodeJS.Timeout;
+    private stopRenewal?: () => void;
 
     constructor(private readonly connection: Sqlite.Database) {
         this.id = this.register(null).id;
     }
 
     start(onRequeued: () => void): void {
-        this.timer = setInterval(() => {
-            if (this.renew()) {
-                onRequeued();
-            }
-        }, WORKER_LEASE_MS / 2);
-        this.timer.unref();
+        this.stopRenewal = scheduleWrite(
+            this.connection,
+            WORKER_LEASE_MS / 2,
+            () => {
+                if (this.renew()) {
+                    onRequeued();
+                }
+            },
+        );
     }
 
     // Opening another connection must not cancel an active download. Only
@@ -57,9 +61,12 @@ export class WorkerLease {
     }
 
     close(): void {
-        clearInterval(this.timer);
-        this.connection
-            .prepare("DELETE FROM background_workers WHERE id = ?")
-            .run(this.id);
+        this.stopRenewal?.();
+        // A locked database will reclaim the lease at its normal expiry.
+        tryWrite(this.connection, () =>
+            this.connection
+                .prepare("DELETE FROM background_workers WHERE id = ?")
+                .run(this.id),
+        );
     }
 }

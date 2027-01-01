@@ -1,5 +1,7 @@
+import type { Database } from "better-sqlite3";
 import type { RefreshResult } from "../../../shared/types.js";
 import { WorkerPool } from "../../background/workers.js";
+import { scheduleWrite, tryWrite } from "../../background/writes.js";
 import type { XMirrors } from "../../content/x-mirrors.js";
 import type { ReaderChanges } from "../../reader-changes.js";
 import type { ServicePolicy } from "../../service-policy.js";
@@ -21,10 +23,11 @@ interface RefreshJob {
 export class FeedRefreshService {
     private readonly pending: RefreshJob[] = [];
     private readonly workers: WorkerPool<RefreshJob>;
-    private timer?: NodeJS.Timeout;
+    private stopPolling?: () => void;
 
     constructor(
         private readonly library: {
+            connection: Database;
             sources: FeedSourceRepository;
             ingestion: FeedIngestionService;
             servicePolicy: ServicePolicy;
@@ -37,6 +40,7 @@ export class FeedRefreshService {
             .maxPendingRefreshes ?? Number.POSITIVE_INFINITY,
     ) {
         this.workers = new WorkerPool(
+            library.connection,
             concurrency,
             () => this.pending.shift(),
             (job) => this.refresh(job),
@@ -44,14 +48,17 @@ export class FeedRefreshService {
     }
 
     start(): void {
-        if (this.timer || this.workers.stopped) {
+        if (this.stopPolling || this.workers.stopped) {
             return;
         }
         const poll = () =>
             this.requestScheduled(this.library.sources.getDueFeedIds());
-        poll();
-        this.timer = setInterval(poll, 30_000);
-        this.timer.unref();
+        this.stopPolling = scheduleWrite(
+            this.library.connection,
+            30_000,
+            poll,
+            "now",
+        );
     }
 
     request(feedIds: number[]): RefreshResult {
@@ -66,29 +73,20 @@ export class FeedRefreshService {
         if (this.workers.stopped) {
             return { requested: 0, refreshingFeedIds: [] };
         }
-        const available = this.maxPending - this.pending.length;
-        if (available <= 0) {
-            return { requested: 0, refreshingFeedIds: [] };
-        }
-        const candidates = this.library.sources.getRefreshCandidates(feedIds);
+        const claims = this.library.sources.claimRefreshes(
+            feedIds,
+            this.maxPending - this.pending.length,
+        );
         const accepted = new Set<number>();
-        let requested = 0;
-        for (const { feedIds: subscriptions, ...feed } of candidates) {
-            if (requested >= available) {
-                break;
-            }
-            const refreshId = this.library.sources.claimRefresh(feed.id);
-            if (refreshId) {
-                this.pending.push({ refreshId, feed, scheduled });
-                requested++;
-                for (const id of subscriptions) {
-                    accepted.add(id);
-                }
+        for (const { refreshId, feedIds: subscriptions, ...feed } of claims) {
+            this.pending.push({ refreshId, feed, scheduled });
+            for (const id of subscriptions) {
+                accepted.add(id);
             }
         }
         this.workers.start();
         return {
-            requested,
+            requested: claims.length,
             refreshingFeedIds: feedIds.filter((id) => accepted.has(id)),
         };
     }
@@ -102,6 +100,11 @@ export class FeedRefreshService {
         if (!sources.isCurrentRefresh(feed.id, refreshId)) {
             return;
         }
+        const save = (write: () => void) =>
+            this.workers.save(() => {
+                sources.polling.saveCooldowns();
+                write();
+            });
         let httpStatus: number | null = null;
         let changed: ReadonlySet<number> | null = null;
         try {
@@ -113,25 +116,31 @@ export class FeedRefreshService {
                 this.library.xMirrors,
             );
             httpStatus = result.httpStatus;
-            changed = ingestion.completeRefresh(feed.id, {
-                ...result,
-                scheduled,
-                refreshId,
+            await save(() => {
+                changed = ingestion.completeRefresh(feed.id, {
+                    ...result,
+                    scheduled,
+                    refreshId,
+                });
             });
         } catch (error) {
             if (error instanceof FeedRequestDeferred) {
-                if (sources.isCurrentRefresh(feed.id, refreshId)) {
-                    sources.polling.defer(feed.id, refreshId, error.until);
-                }
+                await save(() => {
+                    if (sources.isCurrentRefresh(feed.id, refreshId)) {
+                        sources.polling.defer(feed.id, refreshId, error.until);
+                    }
+                });
                 return;
             }
             const failure = feedReadError(error, httpStatus);
-            sources.markFeedFailure(feed.id, {
-                httpStatus: failure.httpStatus,
-                errorKind: failure.kind,
-                error: failure.message.slice(0, 500),
-                refreshId,
-            });
+            await save(() =>
+                sources.markFeedFailure(feed.id, {
+                    httpStatus: failure.httpStatus,
+                    errorKind: failure.kind,
+                    error: failure.message.slice(0, 500),
+                    refreshId,
+                }),
+            );
         } finally {
             for (const userId of sources.readersForRefresh(feed.id, changed)) {
                 readers.publish(userId);
@@ -144,15 +153,17 @@ export class FeedRefreshService {
     }
 
     stop() {
-        clearInterval(this.timer);
+        this.stopPolling?.();
         const stopped = this.workers.stop();
         for (const job of this.pending.splice(0)) {
-            this.library.sources.markFeedFailure(job.feed.id, {
-                refreshId: job.refreshId,
-                httpStatus: null,
-                error: "The refresh stopped because the server shut down. Refresh the feed again.",
-                errorKind: "network",
-            });
+            tryWrite(this.library.connection, () =>
+                this.library.sources.markFeedFailure(job.feed.id, {
+                    refreshId: job.refreshId,
+                    httpStatus: null,
+                    error: "The refresh stopped because the server shut down. Refresh the feed again.",
+                    errorKind: "network",
+                }),
+            );
         }
         return stopped;
     }

@@ -46,9 +46,6 @@ export class FeedSourceRepository {
     }
 
     getRefreshCandidates(feedIds: number[]): RefreshCandidate[] {
-        if (feedIds.length === 0) {
-            return [];
-        }
         const rows = this.sqlite
             .prepare<[string], RefreshRow>(
                 `SELECT feed_sources.id, feed_sources.feed_url AS feedUrl,
@@ -75,6 +72,28 @@ export class FeedSourceRepository {
                       };
             },
         );
+    }
+
+    // Expose the batch to the queue only after every claim has committed.
+    // Otherwise an interrupted request can leave feeds marked as refreshing
+    // without a worker to finish them.
+    claimRefreshes(feedIds: number[], limit: number) {
+        if (!feedIds.length || limit <= 0) {
+            return [];
+        }
+        return writeTransaction(this.sqlite, () => {
+            const claims: (RefreshCandidate & { refreshId: string })[] = [];
+            for (const feed of this.getRefreshCandidates(feedIds)) {
+                const refreshId = this.claimRefresh(feed.id);
+                if (refreshId) {
+                    claims.push({ ...feed, refreshId });
+                }
+                if (claims.length >= limit) {
+                    break;
+                }
+            }
+            return claims;
+        });
     }
 
     getDueFeedIds(at = now()): number[] {

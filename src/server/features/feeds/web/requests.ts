@@ -141,7 +141,7 @@ export class PageRequests {
         if (quotas) {
             if (target === "redirect") {
                 // A redirect uses the original request's slot, but visits a new URL.
-                quotas.countOutboundRequest();
+                await quotas.countRedirect(signal);
             } else {
                 const release = await quotas.startOutboundRequest(signal);
                 if (target === "socket") {
@@ -153,7 +153,7 @@ export class PageRequests {
             }
         }
         signal.throwIfAborted();
-        policy?.beforeRequest(url);
+        await policy?.beforeRequest(url, signal);
     }
 
     async #route(route: Route) {

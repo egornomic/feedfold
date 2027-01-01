@@ -428,7 +428,7 @@ describe("service policy", () => {
   });
 
   it("keeps a concurrency slot for work that runs longer than the crash-recovery lease", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.useFakeTimers();
     afterTest(() => {
       vi.useRealTimers();
     });

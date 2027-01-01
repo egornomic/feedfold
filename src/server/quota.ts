@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type Sqlite from "better-sqlite3";
+import {
+    BUSY,
+    BUSY_RETRY_MS,
+    scheduleWrite,
+    tryWrite,
+    writeBeforeRequest,
+} from "./background/writes.js";
 import { ApplicationApiError } from "./errors.js";
 import type { ServicePolicy } from "./service-policy.js";
 import { writeTransaction } from "./sqlite.js";
@@ -136,6 +143,9 @@ export class QuotaService {
     private acquire(resource: ConcurrentResource): (() => void) | null {
         const limit = this.concurrentLimit(resource);
         if (limit === null) {
+            if (resource === "outbound_request") {
+                this.countOutboundRequest();
+            }
             return () => {};
         }
         const id = randomUUID();
@@ -156,6 +166,9 @@ export class QuotaService {
             if (active >= limit) {
                 return false;
             }
+            if (resource === "outbound_request") {
+                this.countOutboundRequest();
+            }
             this.sqlite
                 .prepare(
                     "INSERT INTO quota_leases (id, resource, expires_at) VALUES (?, ?, ?)",
@@ -166,17 +179,25 @@ export class QuotaService {
         if (!acquired) {
             return null;
         }
-        const renewal = setInterval(() => {
+        const stopRenewal = scheduleWrite(this.sqlite, LEASE_MS / 2, () => {
             this.sqlite
                 .prepare("UPDATE quota_leases SET expires_at = ? WHERE id = ?")
                 .run(leaseUntil(), id);
-        }, LEASE_MS / 2);
-        renewal.unref();
-        return () => {
-            clearInterval(renewal);
+        });
+        // A completed response is still valid when another writer delays
+        // the release of its slot. Closed libraries let the lease expire.
+        const remove = () =>
             this.sqlite
                 .prepare("DELETE FROM quota_leases WHERE id = ?")
                 .run(id);
+        const release = () => {
+            if (this.sqlite.open && tryWrite(this.sqlite, remove) === BUSY) {
+                setTimeout(release, BUSY_RETRY_MS).unref();
+            }
+        };
+        return () => {
+            stopRenewal();
+            release();
         };
     }
 
@@ -200,8 +221,14 @@ export class QuotaService {
         return runWithLease(await this.startOutboundRequest(), task);
     }
 
-    countOutboundRequest() {
+    private countOutboundRequest() {
         this.consumeDaily("outbound_request", "global");
+    }
+
+    countRedirect(signal: AbortSignal) {
+        return writeBeforeRequest(this.sqlite, signal, () =>
+            this.countOutboundRequest(),
+        );
     }
 
     private async waitForSlot(
@@ -210,30 +237,23 @@ export class QuotaService {
     ): Promise<() => void> {
         const timeout = AbortSignal.timeout(120_000);
         const waiting = signal ? AbortSignal.any([signal, timeout]) : timeout;
-        waiting.throwIfAborted();
-        let release = this.acquire(resource);
-        for (let attempt = 0; !release; attempt += 1) {
+        for (let attempt = 0; ; attempt += 1) {
+            waiting.throwIfAborted();
+            const release = tryWrite(this.sqlite, () => this.acquire(resource));
+            if (release !== null && release !== BUSY) {
+                return release;
+            }
             // Vary retries so workers do not all recheck the same SQLite rows at once.
             const step = Math.min(
                 MAX_WAIT_STEP_MS,
                 FIRST_WAIT_STEP_MS * 2 ** attempt,
             );
             await delay(Math.random() * step, undefined, { signal: waiting });
-            waiting.throwIfAborted();
-            release = this.acquire(resource);
         }
-        return release;
     }
 
-    async startOutboundRequest(signal?: AbortSignal): Promise<() => void> {
-        const release = await this.waitForSlot("outbound_request", signal);
-        try {
-            this.countOutboundRequest();
-            return release;
-        } catch (error) {
-            release();
-            throw error;
-        }
+    startOutboundRequest(signal?: AbortSignal) {
+        return this.waitForSlot("outbound_request", signal);
     }
 
     assertAccountStorage(userId: number, additionalBytes = 0): void {

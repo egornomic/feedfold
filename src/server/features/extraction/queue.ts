@@ -1,3 +1,4 @@
+import type { Database } from "better-sqlite3";
 import { WorkerPool } from "../../background/workers.js";
 import type { XMirrors } from "../../content/x-mirrors.js";
 import type { PublisherClient } from "../../network/publisher.js";
@@ -11,6 +12,7 @@ export class ExtractionQueue {
     private readonly workers: WorkerPool<ExtractionJob>;
 
     constructor(
+        database: Database,
         private readonly extractions: ExtractionRepository,
         private readonly quotas: QuotaService,
         private readonly publisher: PublisherClient,
@@ -18,6 +20,7 @@ export class ExtractionQueue {
         private readonly xMirrors: XMirrors,
     ) {
         this.workers = new WorkerPool(
+            database,
             quotas.concurrentLimit("article_extraction") ?? 2,
             () => this.take(),
             (job) => this.process(job),
@@ -42,7 +45,8 @@ export class ExtractionQueue {
 
     private take() {
         while (this.priority.length) {
-            const job = this.extractions.claimExtraction(this.priority.pop());
+            const job = this.extractions.claimExtraction(this.priority.at(-1));
+            this.priority.pop();
             if (job) {
                 return job;
             }
@@ -59,10 +63,15 @@ export class ExtractionQueue {
                     this.publisher,
                     this.xMirrors,
                 );
-                this.extractions.completeExtraction(job, outcome);
+                await this.workers.save(() =>
+                    this.extractions.completeExtraction(job, outcome),
+                );
             });
         } catch (error) {
-            this.extractions.completeExtraction(job, extractionFailure(error));
+            const failure = extractionFailure(error);
+            await this.workers.save(() =>
+                this.extractions.completeExtraction(job, failure),
+            );
         }
     }
 

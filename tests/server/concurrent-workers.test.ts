@@ -3,6 +3,7 @@ import { Worker } from "node:worker_threads";
 import Sqlite from "better-sqlite3";
 import { parseOpml } from "feedsmith";
 import { expect, it } from "vitest";
+import { AppDatabase } from "../../src/server/database.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { BootstrapData, Feed } from "../../src/shared/types.js";
@@ -13,6 +14,15 @@ import { addJournal } from "../helpers/reader-backlog.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
+
+async function openPublisherReader(file: string) {
+  const database = openTestDatabase(file, 30, serverPolicy({ articleExtractionsConcurrent: 1 }));
+  const { services, close } = await createTestApp(database, createTestAuth(database), {
+    fetchSource: fetch,
+  });
+  afterTest(close);
+  return services;
+}
 
 it("downloads each queued article once when two servers resume the same library with one slot", async () => {
   const requests: string[] = [];
@@ -28,17 +38,8 @@ it("downloads each queued article once when two servers resume the same library 
     }, 30);
   });
   const file = temporaryPath();
-  const policy = serverPolicy({ articleExtractionsConcurrent: 1 });
-  const open = async () => {
-    const database = openTestDatabase(file, 30, policy);
-    const { services, close } = await createTestApp(database, createTestAuth(database), {
-      fetchSource: fetch,
-    });
-    afterTest(close);
-    return services;
-  };
-  const first = await open();
-  const second = await open();
+  const first = await openPublisherReader(file);
+  const second = await openPublisherReader(file);
   const { database } = first;
 
   await addJournal(database, origin);
@@ -54,12 +55,119 @@ it("downloads each queued article once when two servers resume the same library 
   expect(peak).toBe(1);
 });
 
+const newEdition = `<rss version="2.0"><channel><title>News</title>
+  <link>https://journal.test/</link><description>News</description>
+  <item><guid>new</guid><title>Overnight progress</title>
+  <link>https://journal.test/new</link></item></channel></rss>`;
+
+it.each(["startup", "download"])(
+  "finishes a queued article despite a long write during %s",
+  async (phase) => {
+    const file = temporaryPath();
+    const { database, extractionQueue } = await openPublisherReader(file);
+    database.connection.pragma("busy_timeout = 25");
+    let downloads = 0;
+    const origin = await serve(async (_request, response) => {
+      downloads++;
+      if (phase === "download") await changeLanguage(file);
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end(`<article><p>${"Reporting from the field. ".repeat(50)}</p></article>`);
+    });
+    await addJournal(database, origin);
+    const [article] = database.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!article) throw new Error("Missing journal entry");
+    database.extractions.requestExtraction(1, article.id);
+    if (phase === "startup") await changeLanguage(file);
+    expect(() => extractionQueue.start()).not.toThrow();
+    await expect
+      .poll(() => database.articles.getArticle(1, article.id))
+      .toMatchObject({
+        extractionStatus: "complete",
+        contentHtml: expect.stringContaining("Reporting from the field"),
+      });
+    await extractionQueue.waitForIdle();
+    expect(downloads).toBe(1);
+    expect(database.settings.getSettings(1).translationLanguage).toBe("Swedish");
+  },
+);
+
+it("resumes scheduled feed checks after a busy startup", async () => {
+  const { file, database, services } = await library({ fetchSource: fetch });
+  database.connection.pragma("busy_timeout = 25");
+  const origin = await serve((_request, response) => {
+    response.writeHead(200, { "Content-Type": "application/rss+xml" });
+    response.end(newEdition);
+  });
+  const feed = database.feeds.createFeed(1, { feedUrl: origin });
+  await changeLanguage(file);
+  expect(() => services.refreshService.start()).not.toThrow();
+  await expect.poll(() => database.feeds.getFeed(1, feed.id)?.totalCount).toBe(1);
+});
+
+it("keeps a completed feed download across a long library write", async () => {
+  const file = temporaryPath();
+  const { database, refreshService } = await openPublisherReader(file);
+  database.connection.pragma("busy_timeout = 25");
+  let downloads = 0;
+  const origin = await serve(async (_request, response) => {
+    downloads++;
+    await changeLanguage(file);
+    response.writeHead(200, { "Content-Type": "application/rss+xml" });
+    response.end(newEdition);
+  });
+  const feed = await addJournal(database, origin);
+  refreshService.request([feed.id]);
+  await refreshService.waitForIdle();
+  const stories = database.articles.listArticlePage(1, { state: "all" }).articles;
+  expect(stories.map((story) => story.title)).toContain("Overnight progress");
+  expect(database.feeds.getFeed(1, feed.id)?.refreshing).toBe(false);
+  expect(downloads).toBe(1);
+  expect(database.settings.getSettings(1).translationLanguage).toBe("Swedish");
+});
+
+it("keeps a publisher's pause when another process writes during the response", async () => {
+  const file = temporaryPath();
+  const { database, refreshService } = await openPublisherReader(file);
+  database.connection.pragma("busy_timeout = 25");
+  const requests: string[] = [];
+  const origin = await serve(async (request, response) => {
+    requests.push(request.url ?? "");
+    await changeLanguage(file);
+    response.writeHead(429, { "Retry-After": "300" });
+    response.end();
+  });
+  const first = database.feeds.createFeed(1, { feedUrl: `${origin}/first` });
+  const next = database.feeds.createFeed(1, { feedUrl: `${origin}/next` });
+  refreshService.request([first.id]);
+  await refreshService.waitForIdle();
+  expect(database.feeds.getFeed(1, first.id)?.lastHttpStatus).toBe(429);
+  refreshService.request([next.id]);
+  await refreshService.waitForIdle();
+  expect(requests).toEqual(["/first"]);
+  expect(database.feeds.getFeed(1, next.id)?.refreshing).toBe(false);
+});
+
+it("closes a reader while a second process is committing a change", async () => {
+  const file = temporaryPath();
+  const database = new AppDatabase(file);
+  database.connection.pragma("busy_timeout = 25");
+  const { finished } = await changeLanguage(file);
+  try {
+    expect(() => database.close()).not.toThrow();
+    expect(database.connection.open).toBe(false);
+  } finally {
+    await finished;
+    if (database.connection.open) database.close();
+  }
+  expect(openTestDatabase(file).settings.getSettings(1).translationLanguage).toBe("Swedish");
+});
+
 async function library(options?: Parameters<typeof createTestApp>[2]) {
   const file = temporaryPath();
   const database = openTestDatabase(file);
-  const { app, close } = await createTestApp(database, createTestAuth(database), options);
+  const { app, services, close } = await createTestApp(database, createTestAuth(database), options);
   afterTest(close);
-  return { file, database, app, cookie: await registerReader(app) };
+  return { file, database, app, services, cookie: await registerReader(app) };
 }
 
 it("reads the last committed settings while another server is writing", async () => {
@@ -106,6 +214,14 @@ it("reports a busy library and accepts the edit once the other writer finishes",
   expect((await save()).statusCode).toBe(200);
   expect(language()).toBe("Norwegian");
 });
+
+function changeLanguage(file: string) {
+  return editLibrary(
+    file,
+    "UPDATE settings SET translation_language = ? WHERE user_id = 1",
+    "Swedish",
+  );
+}
 
 async function editLibrary(file: string, sql: string, ...values: (string | number)[]) {
   const writer = new Worker(new URL("../helpers/commit-edit.ts", import.meta.url), {

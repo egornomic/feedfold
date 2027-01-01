@@ -394,8 +394,8 @@ describe("database migrations", () => {
         feedUrl: "https://example.test/gone",
       });
       expect(fresh.lastSuccessAt).toBeNull();
-      const policy = database.sources.polling.forSource(database.sources.sourceIdForFeed(fresh.id));
-      expect(() => policy.beforeRequest(fresh.feedUrl)).not.toThrow();
+      const sourceId = database.sources.sourceIdForFeed(fresh.id);
+      expect(() => database.sources.polling.startAttempt(sourceId, fresh.feedUrl)).not.toThrow();
     } finally {
       database.close();
     }
@@ -761,16 +761,13 @@ describe("database migrations", () => {
           SELECT 1, id, title, created_at, updated_at FROM feed_sources;
       `);
       migrateDatabase(database);
-      const policy = new FeedPollingPolicy(database).forSource(1);
-      expect(() => policy.beforeRequest("https://primary.example/reader/rss")).toThrow(
-        FeedRequestDeferred,
-      );
-      expect(() => policy.beforeRequest("https://fallback.example/reader/rss")).not.toThrow();
-      expect(() => policy.beforeRequest("https://primary.example/reader/rss")).toThrow(
-        FeedRequestDeferred,
-      );
+      const policy = new FeedPollingPolicy(database);
+      const request = (url: string) => policy.startAttempt(1, url);
+      expect(() => request("https://primary.example/reader/rss")).toThrow(FeedRequestDeferred);
+      expect(() => request("https://fallback.example/reader/rss")).not.toThrow();
+      expect(() => request("https://primary.example/reader/rss")).toThrow(FeedRequestDeferred);
       vi.setSystemTime(new Date("2026-09-28T13:00:00.000Z"));
-      expect(() => policy.beforeRequest("https://primary.example/reader/rss")).not.toThrow();
+      expect(() => request("https://primary.example/reader/rss")).not.toThrow();
     } finally {
       database.close();
     }

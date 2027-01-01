@@ -11,7 +11,7 @@ export type PublisherFetch = (
 ) => Promise<Response>;
 
 export interface PublisherPolicy {
-    beforeRequest(url: string): void;
+    beforeRequest(url: string, signal: AbortSignal): Promise<void>;
     afterResponse(url: string, status: number, retryAfter: string | null): void;
 }
 
@@ -47,9 +47,9 @@ export class PublisherClient {
         try {
             for (let redirects = 0; redirects <= 20; redirects++) {
                 signal.throwIfAborted();
-                this.policy?.beforeRequest(url);
+                await this.policy?.beforeRequest(url, signal);
                 if (redirects) {
-                    this.quotas?.countOutboundRequest();
+                    await this.quotas?.countRedirect(signal);
                 }
                 const response = await this.fetcher(url, {
                     headers: {

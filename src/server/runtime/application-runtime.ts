@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { scheduleWrite } from "../background/writes.js";
 import { AppDatabase } from "../database.js";
 import { AiService } from "../features/ai/service.js";
 import type { AiCredentialCipher } from "../features/ai/types.js";
@@ -56,6 +57,7 @@ export function createApplicationServices({
         quotas: database.quotas,
     });
     const extractionQueue = new ExtractionQueue(
+        database.connection,
         database.extractions,
         database.quotas,
         publisher,
@@ -125,26 +127,26 @@ export function createApplicationRuntime({
         configuration,
     });
     const { extractionQueue, refreshService } = services;
-    let retentionTimer: ReturnType<typeof setInterval> | undefined;
+    let stopPruning: (() => void) | undefined;
 
     return {
         ...services,
         start(): void {
-            database.auth.invitations.pruneHistory();
-            retentionTimer = setInterval(
+            stopPruning = scheduleWrite(
+                database.connection,
+                60 * 60 * 1_000,
                 () => {
                     database.auth.invitations.pruneHistory();
                     database.articles.snapshots.prune();
                 },
-                60 * 60 * 1_000,
+                "now",
             );
-            retentionTimer.unref();
             database.worker.start(() => extractionQueue.start());
             extractionQueue.start();
             refreshService.start();
         },
         async close(): Promise<void> {
-            clearInterval(retentionTimer);
+            stopPruning?.();
             await services.close();
             database.close();
         },
