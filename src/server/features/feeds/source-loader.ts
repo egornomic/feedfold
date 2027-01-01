@@ -10,14 +10,35 @@ import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram/feed.js";
-import type { FeedRecord, ParsedFeed } from "./types.js";
+import type {
+    DownloadedFeed,
+    FeedRecord,
+    FeedResponse,
+    ParsedFeed,
+} from "./types.js";
 import type { WebFeedService } from "./web/service.js";
 import { fetchXFeed } from "./x/feed.js";
 
-export interface LoadedFeedSource {
-    httpStatus: number | null;
-    etag: string | null;
+export interface LoadedFeedSource extends FeedResponse {
     parsed?: ParsedFeed;
+}
+
+export function downloadedSnapshot({
+    httpStatus,
+    etag,
+    ...parsed
+}: DownloadedFeed) {
+    return { httpStatus, etag, parsed };
+}
+
+export function feedResponse({
+    status,
+    headers,
+}: {
+    status: number;
+    headers: Headers;
+}): FeedResponse {
+    return { httpStatus: status, etag: headers.get("etag") };
 }
 
 export interface FeedClients {
@@ -34,23 +55,16 @@ export async function loadFeedSource(
     let httpStatus: number | null = null;
     try {
         if (feed.sourceKind === "web") {
-            const result = await clients.web.extract(feed.webConfig, policy);
-            return {
-                httpStatus: result.httpStatus,
-                etag: null,
-                parsed: result.parsed,
-            };
+            const page = await clients.web.extract(feed.webConfig, policy);
+            return { ...page, etag: null };
         }
 
         const publisher = clients.publisher.withPolicy(policy);
         const xUrl = xSubscription(feed.feedUrl)?.feedUrl;
         if (xUrl) {
-            const parsed = await fetchXFeed(xUrl, clients.timeoutMs, publisher);
-            return {
-                httpStatus: 200,
-                etag: null,
-                parsed,
-            };
+            return downloadedSnapshot(
+                await fetchXFeed(xUrl, clients.timeoutMs, publisher),
+            );
         }
         const telegram = telegramChannelUrls(feed.feedUrl);
         const sourceUrl = telegram?.previewUrl ?? feed.feedUrl;
@@ -63,10 +77,7 @@ export async function loadFeedSource(
             signal: AbortSignal.timeout(clients.timeoutMs),
         });
         httpStatus = response.status;
-        const metadata = {
-            httpStatus,
-            etag: response.headers.get("etag"),
-        };
+        const metadata = feedResponse(response);
         if (httpStatus === 304) {
             return metadata;
         }

@@ -71,6 +71,8 @@ beforeAll(async () => {
   context = await reader.readerContext("ai-reader");
   const feedUrl = "https://example.test/ai.xml";
   await database.feeds.previewSubscription(1, feedUrl, async () => ({
+    httpStatus: 200,
+    etag: null,
     title: "AI actions",
     siteUrl: null,
     articles: backlogArticles(

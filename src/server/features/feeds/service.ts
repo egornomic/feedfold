@@ -28,7 +28,7 @@ import type {
     NewSubscription,
     WebSubscription,
 } from "./repository.js";
-import type { ParsedFeed, WebFeedExtraction } from "./types.js";
+import type { DownloadedFeed, ParsedFeed, WebFeedExtraction } from "./types.js";
 import { webSelectionId } from "./web/selection.js";
 
 export function publishedFeedUrl(value: string) {
@@ -50,8 +50,8 @@ function webSelection(
 
 export class FeedService {
     private readonly previews = new BoundedMap<
-        number,
-        { feedUrl: string; parsed: ParsedFeed; expiresAt: number }
+        string,
+        { feed: DownloadedFeed; expiresAt: number }
     >(8);
 
     constructor(
@@ -132,23 +132,22 @@ export class FeedService {
     }
 
     // Preview the snapshot the reader will receive. For a new source, keep
-    // the timeline briefly so the first import doesn't need a second fetch.
+    // the download briefly so following it needs no further publisher request.
     async previewSubscription(
         userId: number,
         feedUrl: string,
-        load: () => Promise<ParsedFeed>,
+        load: () => Promise<DownloadedFeed>,
     ) {
         const shared = publishedSnapshot(this.sqlite, feedUrl);
         if (shared) {
             return shared;
         }
-        const parsed = await load();
-        this.previews.set(userId, {
-            feedUrl,
-            parsed,
+        const feed = await load();
+        this.previews.set(`${userId}:${feedUrl}`, {
+            feed,
             expiresAt: Date.now() + 2 * 60_000,
         });
-        return parsed;
+        return feed;
     }
 
     createFeed(userId: number, input: PublishedFeedInput): Feed {
@@ -178,15 +177,15 @@ export class FeedService {
         this.folders.assertFolderExists(userId, input.folderId);
         const id = this.repository.createFeed(userId, input);
         if (!input.paused) {
-            const preview = this.previews.get(userId);
+            const key = `${userId}:${input.feedUrl}`;
+            const preview = this.previews.get(key);
             this.ingestion.deliverSnapshot(
                 id,
-                preview?.feedUrl === input.feedUrl &&
-                    preview.expiresAt > Date.now()
-                    ? preview.parsed
+                preview && preview.expiresAt > Date.now()
+                    ? preview.feed
                     : undefined,
             );
-            this.previews.delete(userId);
+            this.previews.delete(key);
         }
         return id;
     }

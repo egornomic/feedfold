@@ -11,14 +11,31 @@ import {
     type SourceSubscription,
 } from "./queries.js";
 import { storeSnapshot } from "./snapshot.js";
-import type { LoadedFeedSource } from "./source-loader.js";
+import { downloadedSnapshot, type LoadedFeedSource } from "./source-loader.js";
 import type { FeedSourceRepository } from "./source-repository.js";
-import type { ParsedFeed } from "./types.js";
+import type { DownloadedFeed, ParsedFeed } from "./types.js";
 
 interface SuccessfulFeedRefresh extends LoadedFeedSource {
-    httpStatus: number;
     scheduled?: boolean;
     refreshId?: string;
+}
+
+function publicFeed(feed: ParsedFeed): ParsedFeed {
+    return {
+        ...feed,
+        title: publicXLinks(feed.title),
+        siteUrl: publicXLinks(feed.siteUrl),
+        articles: feed.articles.map((article) => ({
+            ...article,
+            ...publicArticleFields(article),
+            feedContentHtml: article.feedContentHtml
+                ? cleanArticleHtml(
+                      article.feedContentHtml,
+                      article.url ?? feed.siteUrl ?? undefined,
+                  )
+                : null,
+        })),
+    };
 }
 
 export class FeedIngestionService {
@@ -32,18 +49,14 @@ export class FeedIngestionService {
         this.deliveries = new FeedDeliveryRepository(sqlite);
     }
 
-    deliverSnapshot(feedId: number, preview?: ParsedFeed): void {
+    deliverSnapshot(feedId: number, preview?: DownloadedFeed): void {
         const subscription = feedSubscription(this.sqlite, feedId);
         const { sourceId } = subscription;
         // A shared snapshot can have advanced since discovery.
         if (this.sources.hasSnapshot(sourceId)) {
             this.deliver(subscription, new Set());
         } else if (preview) {
-            this.completeRefresh(sourceId, {
-                httpStatus: 200,
-                etag: null,
-                parsed: preview,
-            });
+            this.completeRefresh(sourceId, downloadedSnapshot(preview));
         }
     }
 
@@ -91,25 +104,7 @@ export class FeedIngestionService {
         sourceId: number,
         input: SuccessfulFeedRefresh,
     ): ReadonlySet<number> | null {
-        const parsed = input.parsed
-            ? {
-                  ...input.parsed,
-                  title: publicXLinks(input.parsed.title),
-                  siteUrl: publicXLinks(input.parsed.siteUrl),
-                  articles: input.parsed.articles.map((article) => ({
-                      ...article,
-                      ...publicArticleFields(article),
-                      feedContentHtml: article.feedContentHtml
-                          ? cleanArticleHtml(
-                                article.feedContentHtml,
-                                article.url ??
-                                    input.parsed?.siteUrl ??
-                                    undefined,
-                            )
-                          : null,
-                  })),
-              }
-            : undefined;
+        const parsed = input.parsed && publicFeed(input.parsed);
 
         return writeTransaction(this.sqlite, () => {
             if (

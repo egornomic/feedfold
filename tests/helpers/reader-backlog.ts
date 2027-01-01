@@ -77,6 +77,8 @@ export async function addJournal(
 ) {
   const feedUrl = `${origin}/feed`;
   await database.feeds.previewSubscription(1, feedUrl, async () => ({
+    httpStatus: 200,
+    etag: null,
     title: "News",
     siteUrl: origin,
     articles: ["spring", "summer", "autumn"].map((name) => ({

@@ -120,6 +120,8 @@ it("updates the open reader when its setup filter finishes late", async () => {
   const save = page.waitForRequest(isRuleSave);
   const feedUrl = "https://journal.test/feed";
   await host.database.feeds.previewSubscription(1, feedUrl, async () => ({
+    httpStatus: 200,
+    etag: null,
     title: "Mixed reading",
     siteUrl: "https://journal.test",
     articles: backlogArticles("Journal", [

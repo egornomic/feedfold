@@ -46,3 +46,10 @@ export interface WebFeedExtraction {
     parsed: ParsedFeed;
     httpStatus: number;
 }
+
+export interface FeedResponse {
+    httpStatus: number;
+    etag: string | null;
+}
+
+export type DownloadedFeed = ParsedFeed & FeedResponse;

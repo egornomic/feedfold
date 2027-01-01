@@ -8,7 +8,7 @@ import { QuotaExceededError } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
 import { parseAndNormalizeFeed } from "../parser.js";
 import { FeedRequestDeferred } from "../polling-policy.js";
-import type { ParsedFeed } from "../types.js";
+import type { DownloadedFeed, ParsedFeed } from "../types.js";
 import {
     postContent,
     xPostKind,
@@ -100,7 +100,7 @@ async function fetchTimeline(
     publisher: PublisherClient,
     baseUrls: readonly string[],
     bodies: PostBodies,
-): Promise<ParsedFeed> {
+): Promise<DownloadedFeed> {
     const failures = new Set<string>();
     let kind: FeedErrorKind = "network";
     let status: number | null = null;
@@ -127,13 +127,18 @@ async function fetchTimeline(
             }
             const { source } = response;
             kind = "parse";
-            return parseTimeline(
-                source,
-                feedUrl,
-                baseUrl,
-                response.url,
-                bodies,
-            );
+            return {
+                ...parseTimeline(
+                    source,
+                    feedUrl,
+                    baseUrl,
+                    response.url,
+                    bodies,
+                ),
+                httpStatus: response.status,
+                // The merged timeline represents multiple requests and mirrors.
+                etag: null,
+            };
         } catch (error) {
             if (error instanceof QuotaExceededError) {
                 throw error;

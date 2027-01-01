@@ -15,11 +15,12 @@ import { PublisherClient } from "../../network/publisher.js";
 import { ResponseTooLarge } from "../../network/response.js";
 import { FeedReadError, feedHttpError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
+import { feedResponse } from "./source-loader.js";
 import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram/feed.js";
-import type { ParsedArticle, ParsedFeed } from "./types.js";
+import type { DownloadedFeed, ParsedArticle, ParsedFeed } from "./types.js";
 import { fetchXFeed } from "./x/feed.js";
 
 const FEED_ACCEPT =
@@ -119,9 +120,14 @@ function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
     };
 }
 
-function parsePreview(source: string, feedUrl: string): FeedPreview | null {
+function parsePreview(
+    page: Awaited<ReturnType<PublisherClient["read"]>>,
+): DownloadedFeed | null {
     try {
-        return preview(parseAndNormalizeFeed(source, feedUrl), feedUrl);
+        return {
+            ...parseAndNormalizeFeed(page.source, page.url),
+            ...feedResponse(page),
+        };
     } catch {
         return null;
     }
@@ -188,61 +194,64 @@ export async function discoverFeed(
     publisher = new PublisherClient(),
     loadPreview: (
         feedUrl: string,
-        load: () => Promise<ParsedFeed>,
+        load: () => Promise<DownloadedFeed>,
     ) => Promise<ParsedFeed> = (_, load) => load(),
 ): Promise<FeedDiscoveryResult> {
+    async function published(
+        url: string,
+        load: () => Promise<DownloadedFeed>,
+    ): Promise<FeedDiscoveryResult> {
+        const parsed = await loadPreview(url, load);
+        return { kind: "published", preview: preview(parsed, url) };
+    }
+
     const input = new URL(inputUrl);
     const xUrl = xSubscription(input)?.feedUrl;
     if (xUrl) {
-        const parsed = await loadPreview(xUrl, () =>
-            fetchXFeed(xUrl, timeoutMs, publisher),
-        );
-        return { kind: "published", preview: preview(parsed, xUrl) };
+        return published(xUrl, () => fetchXFeed(xUrl, timeoutMs, publisher));
     }
     const signal = AbortSignal.timeout(timeoutMs);
     const loadSource = (url: string) => fetchSource(url, signal, publisher);
 
-    async function channel(url: string): Promise<FeedDiscoveryResult> {
-        const parsed = await loadPreview(url, async () => {
-            const page = await loadSource(url);
-            try {
-                return parseAndNormalizeFeed(page.source, url);
-            } catch {
+    function channel(url: string) {
+        return published(url, async () => {
+            const feed = parsePreview(await loadSource(url));
+            if (!feed) {
                 throw new FeedReadError(
                     "Could not read the YouTube channel feed.",
                     "parse",
                 );
             }
+            return feed;
         });
-        return { kind: "published", preview: preview(parsed, url) };
     }
     if (youtubeFeedChannelId(input)) {
         return channel(input.href);
     }
     const telegram = telegramChannelUrls(input.href);
-    const page = await loadSource(telegram?.previewUrl ?? input.href);
     if (telegram) {
-        try {
-            return {
-                kind: "published",
-                preview: preview(
-                    parseAndNormalizeTelegramFeed(
+        return published(telegram.channelUrl, async () => {
+            const page = await loadSource(telegram.previewUrl);
+            try {
+                return {
+                    ...parseAndNormalizeTelegramFeed(
                         page.source,
                         telegram.channelUrl,
                     ),
-                    telegram.channelUrl,
-                ),
-            };
-        } catch {
-            throw new FeedReadError(
-                "Could not read a public Telegram channel at this address.",
-                "parse",
-            );
-        }
+                    ...feedResponse(page),
+                };
+            } catch {
+                throw new FeedReadError(
+                    "Could not read a public Telegram channel at this address.",
+                    "parse",
+                );
+            }
+        });
     }
-    const direct = parsePreview(page.source, page.url);
+    const page = await loadSource(input.href);
+    const direct = parsePreview(page);
     if (direct) {
-        return { kind: "published", preview: direct };
+        return published(page.url, async () => direct);
     }
 
     const candidates: string[] = [];
@@ -299,9 +308,9 @@ export async function discoverFeed(
                 return await channel(candidate);
             }
             const result = await loadSource(candidate);
-            const found = parsePreview(result.source, result.url);
+            const found = parsePreview(result);
             if (found) {
-                return { kind: "published", preview: found };
+                return published(result.url, async () => found);
             }
         } catch (error) {
             // A broken alternate link should not mask the next usable feed.

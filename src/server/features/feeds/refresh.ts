@@ -110,7 +110,6 @@ export class FeedRefreshService {
             httpStatus = result.httpStatus;
             changed = ingestion.completeRefresh(feed.id, {
                 ...result,
-                httpStatus: result.httpStatus ?? 200,
                 scheduled,
                 refreshId,
             });

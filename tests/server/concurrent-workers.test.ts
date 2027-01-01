@@ -271,6 +271,8 @@ it("previews the channel name and latest report from the same refresh", async ()
   const { file, database, app, cookie } = await library();
   const feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q";
   await database.feeds.previewSubscription(1, feedUrl, async () => ({
+    httpStatus: 200,
+    etag: null,
     title: "Morning",
     siteUrl: null,
     articles: ["Morning", "Evening"].map((name) => ({

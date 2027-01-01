@@ -13,6 +13,8 @@ it("keeps the active settings page when a slow subscription finishes in the back
     url: "https://www.youtube.com/watch?v=hf6ZkXurc9c",
   });
   await host.database.feeds.previewSubscription(1, url, async () => ({
+    httpStatus: 200,
+    etag: null,
     title: "Office updates",
     siteUrl: null,
     articles: [{ ...article, externalId: "winter" }],

@@ -7,7 +7,7 @@ import { firstSafeImageUrl } from "../../../content/images.js";
 import { nitterConfig, RSS_ONLY } from "../../../network/nitter.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
-import type { ParsedArticle, ParsedFeed } from "../types.js";
+import type { DownloadedFeed, ParsedArticle } from "../types.js";
 import { bareQuote, postContent } from "./post.js";
 import { fetchXThread } from "./thread.js";
 import { earlierThreadRoots } from "./thread-roots.js";
@@ -155,7 +155,7 @@ export async function fetchXFeed(
     timeoutMs: number,
     publisher: PublisherClient,
     baseUrls = nitterConfig().urls,
-): Promise<ParsedFeed> {
+): Promise<DownloadedFeed> {
     const account = new URL(feedUrl).pathname.match(/^\/(\w+)\/rss$/)?.[1];
     const load = createTimelineLoader(timeoutMs, publisher, baseUrls);
     if (!account) {
@@ -164,10 +164,10 @@ export async function fetchXFeed(
 
     // Neither tab is a superset. Read them in sequence to respect Retry-After.
     const posts = new Map<string, ParsedArticle>();
-    let primary: ParsedFeed | undefined;
+    let primary: DownloadedFeed | undefined;
     let failure: unknown;
     for (const url of [`https://x.com/${account}/with_replies/rss`, feedUrl]) {
-        let feed: ParsedFeed;
+        let feed: DownloadedFeed;
         try {
             feed = await load(url);
         } catch (error) {

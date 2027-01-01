@@ -476,7 +476,7 @@ describe("X RSS instances", () => {
     let fallback = "";
     fallback = await serve((request, response) => {
       requests.push(`fallback:${request.url}`);
-      response.end(rss(fallback, [POST_ID, "2095678312773554534"]));
+      response.writeHead(203).end(rss(fallback, [POST_ID, "2095678312773554534"]));
     });
     let replacement = "";
     replacement = await serve((request, response) => {
@@ -505,6 +505,7 @@ describe("X RSS instances", () => {
     expect(database.feeds.getFeed(1, feed.id)).toMatchObject({
       feedUrl: FEED_URL,
       totalCount: 2,
+      lastHttpStatus: 203,
       lastErrorKind: null,
     });
     expect(database.articles.getArticle(1, article.id)).toMatchObject({
@@ -519,6 +520,7 @@ describe("X RSS instances", () => {
     expect(database.feeds.getFeed(1, feed.id)).toMatchObject({
       feedUrl: FEED_URL,
       totalCount: 3,
+      lastHttpStatus: 200,
       lastErrorKind: null,
     });
     expect(database.articles.getArticle(1, article.id)).toMatchObject({
@@ -583,7 +585,7 @@ describe("X subscriptions and Balanced Unread", () => {
   it("keeps the first reader's preview when another reader checks the profile again", async () => {
     let latest = item(1, 0);
     const origin = await serve((request, response) => {
-      if (request.url?.endsWith("/rss")) response.end(channel(latest));
+      if (request.url?.endsWith("/rss")) response.writeHead(203).end(channel(latest));
       else response.writeHead(404).end();
     });
     vi.stubEnv("NITTER_BASE_URLS", origin);
@@ -595,7 +597,8 @@ describe("X subscriptions and Balanced Unread", () => {
     const repeated = await previewFeed(db.feeds, 8, FEED_URL);
     expect(repeated.articles.map((post) => post.url)).toEqual([link(2)]);
 
-    db.feeds.createFeed(1, { feedUrl: first.feedUrl });
+    const saved = db.feeds.createFeed(1, { feedUrl: first.feedUrl });
+    expect(saved.lastHttpStatus).toBe(203);
     const { articles } = db.articles.listArticlePage(1, { state: "all" });
     expect(articles.map((post) => post.url)).toEqual([link(1)]);
   });

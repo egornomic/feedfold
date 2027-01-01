@@ -4,6 +4,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
+import type { Feed, FeedPreview } from "../../src/shared/types.js";
 import { serve } from "../helpers/publisher.js";
 import { registerReader } from "../helpers/session.js";
 
@@ -30,7 +31,30 @@ async function startReader(outboundRequestsPerDay: number) {
     database.close();
   });
   const cookie = await registerReader(app);
-  return { app, cookie, services };
+  const discover = (url: string) =>
+    app.inject({
+      method: "POST",
+      url: "/api/feeds/discover",
+      headers: { cookie },
+      payload: { url },
+    });
+  async function preview(url: string) {
+    const response = await discover(url);
+    expect(response.json()).toMatchObject({ kind: "published" });
+    return response.json<{ preview: FeedPreview }>().preview;
+  }
+  async function follow({ feedUrl }: FeedPreview) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/feeds",
+      headers: { cookie },
+      payload: { sourceKind: "published", feedUrl },
+    });
+    expect(response.statusCode).toBe(200);
+    await services.refreshService.waitForIdle();
+    return response.json<Feed>().id;
+  }
+  return { app, cookie, services, discover, preview, follow };
 }
 
 it("reports the server limit when it runs out of requests while finding a feed", async () => {
@@ -42,15 +66,10 @@ it("reports the server limit when it runs out of requests while finding a feed",
       '<!doctype html><link rel="alternate" type="application/rss+xml" href="/news.xml"><title>Updates</title>',
     );
   });
-  const { app, cookie } = await startReader(1);
+  const { discover } = await startReader(1);
   // Only the first page fits in the budget. The alternate feed and a retry are both blocked.
   for (const address of [url, `${url}/news.xml`]) {
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/feeds/discover",
-      headers: { cookie },
-      payload: { url: address },
-    });
+    const response = await discover(address);
     expect(response.statusCode).toBe(429);
     expect(response.json()).toMatchObject({
       code: "quota_exceeded",
@@ -63,6 +82,85 @@ it("reports the server limit when it runs out of requests while finding a feed",
 const news =
   '<rss version="2.0"><channel><title>Arts</title><link>https://example.test/</link><item><title>Jazz</title><guid>jazz</guid><link>https://example.test/jazz</link></item></channel></rss>';
 
+it("delivers a linked feed when its preview used the last available publisher request", async () => {
+  const paths: string[] = [];
+  const home = await serve((request, response) => {
+    paths.push(request.url ?? "");
+    if (request.url === "/") {
+      return response
+        .writeHead(200, { "Content-Type": "text/html" })
+        .end('<link rel="alternate" type="application/rss+xml" href="/news.xml">');
+    }
+    return response.writeHead(203, { "Content-Type": "application/rss+xml" }).end(news);
+  });
+  const {
+    preview,
+    follow,
+    services: { database },
+  } = await startReader(2);
+  const feed = await preview(home);
+  expect(feed.title).toBe("Arts");
+  const id = await follow(feed);
+  expect(paths).toEqual(["/", "/news.xml"]);
+  expect(database.feeds.getFeed(1, id)).toMatchObject({
+    totalCount: 1,
+    lastHttpStatus: 203,
+    lastError: null,
+  });
+});
+
+it("checks the preview's edition on the first refresh of a direct feed", async () => {
+  const tags: (string | undefined)[] = [];
+  const address = await serve((request, response) => {
+    const tag = request.headers["if-none-match"];
+    tags.push(tag);
+    if (tag === '"spring"') return response.writeHead(304).end();
+    return response
+      .writeHead(200, { "Content-Type": "application/rss+xml", ETag: '"spring"' })
+      .end(news);
+  });
+  const {
+    preview,
+    follow,
+    services: { database, refreshService },
+  } = await startReader(10);
+  const id = await follow(await preview(`${address}/feed`));
+  refreshService.request([id]);
+  await refreshService.waitForIdle();
+  expect(tags).toEqual([undefined, '"spring"']);
+  expect(database.feeds.getFeed(1, id)).toMatchObject({
+    totalCount: 1,
+    lastHttpStatus: 304,
+    lastError: null,
+  });
+});
+
+it("keeps both feeds when the reader follows the earlier of two previews first", async () => {
+  const origin = await serve((request, response) => {
+    response.writeHead(200, { "Content-Type": "application/rss+xml" });
+    response.end(
+      request.url === "/music"
+        ? news
+        : news.replace("Arts", "Books").replaceAll("Jazz", "Novel").replaceAll("jazz", "novel"),
+    );
+  });
+  const {
+    preview,
+    follow,
+    services: { database },
+  } = await startReader(2);
+  const music = await preview(`${origin}/music`);
+  const books = await preview(`${origin}/books`);
+  const musicFeed = await follow(music);
+  const bookFeed = await follow(books);
+  const titles = (feedId: number) =>
+    database.articles
+      .listArticlePage(1, { state: "all", feedId })
+      .articles.map(({ title }) => title);
+  expect(titles(musicFeed)).toEqual(["Jazz"]);
+  expect(titles(bookFeed)).toEqual(["Novel"]);
+});
+
 it("counts an RSS redirect before requesting the new address during discovery", async () => {
   const requests: string[] = [];
   const origin = await serve((request, response) => {
@@ -70,13 +168,8 @@ it("counts an RSS redirect before requesting the new address during discovery", 
     if (request.url === "/old") return response.writeHead(301, { Location: "/new.xml" }).end();
     return response.writeHead(200, { "Content-Type": "application/rss+xml" }).end(news);
   });
-  const { app, cookie } = await startReader(1);
-  const response = await app.inject({
-    method: "POST",
-    url: "/api/feeds/discover",
-    headers: { cookie },
-    payload: { url: `${origin}/old` },
-  });
+  const { discover } = await startReader(1);
+  const response = await discover(`${origin}/old`);
   expect(response.statusCode).toBe(429);
   expect(requests).toEqual(["/old"]);
 });
@@ -93,16 +186,11 @@ it("keeps a slow refresh and a feed preview within one download slot until the b
       response.end(news.slice(20));
     }, 150);
   });
-  const { app, cookie, services } = await startReader(2);
+  const { discover, services } = await startReader(2);
   const { refreshService, database } = services;
   const feed = database.feeds.createFeed(1, { feedUrl: `${origin}/following.xml` });
   refreshService.request([feed.id]);
-  const preview = await app.inject({
-    method: "POST",
-    url: "/api/feeds/discover",
-    headers: { cookie },
-    payload: { url: `${origin}/preview.xml` },
-  });
+  const preview = await discover(`${origin}/preview.xml`);
   await refreshService.waitForIdle();
   expect(preview.statusCode).toBe(200);
   expect(preview.json()).toMatchObject({ kind: "published", preview: { title: "Arts" } });
