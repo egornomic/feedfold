@@ -4,7 +4,6 @@ import Sqlite from "better-sqlite3";
 import { parseOpml } from "feedsmith";
 import { expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { BootstrapData, Feed } from "../../src/shared/types.js";
@@ -31,20 +30,17 @@ it("downloads each queued article once when two servers resume the same library 
   });
   const file = temporaryPath();
   const policy = serverPolicy({ articleExtractionsConcurrent: 1 });
-  const open = () =>
-    createApplicationServices({
-      database: openTestDatabase(file, 30, policy),
-      credentialCipher: null,
-      feedFetcher: fetch,
+  const open = async () => {
+    const database = openTestDatabase(file, 30, policy);
+    const { services, close } = await createTestApp(database, new AuthService(database.auth), {
+      fetchSource: fetch,
     });
-  const first = open();
-  const second = open();
+    afterTest(close);
+    return services;
+  };
+  const first = await open();
+  const second = await open();
   const { database } = first;
-  afterTest(async () => {
-    for (const worker of [first, second]) {
-      await worker.extractionQueue.stop();
-    }
-  });
 
   await addJournal(database, origin);
   const stories = () => database.articles.listArticlePage(1, { state: "all" }).articles;
