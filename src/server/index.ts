@@ -54,9 +54,12 @@ const staticDir = fileURLToPath(new URL("../client", import.meta.url));
 const demoDir = fileURLToPath(new URL("../demo", import.meta.url));
 const publicOrigin = configuredPublicOrigin(process.env.FEEDFOLD_PUBLIC_ORIGIN);
 
-const maxAccounts = registrationAccountCap(process.env.FEEDFOLD_MAX_ACCOUNTS);
 const runtime = createApplicationRuntime({
-    servicePolicy: serverPolicy({ registeredAccounts: maxAccounts || null }),
+    servicePolicy: serverPolicy({
+        registeredAccounts: registrationAccountCap(
+            process.env.FEEDFOLD_MAX_ACCOUNTS,
+        ),
+    }),
     databasePath,
     credentialCipher: null,
 });
@@ -65,7 +68,6 @@ const authService = new AuthService(
     database.auth,
     RUNTIME_CONFIGURATION.pollIntervalMinutes,
     {
-        maxAccounts,
         registrationMode: registrationMode(
             process.env.FEEDFOLD_REGISTRATION_MODE,
         ),

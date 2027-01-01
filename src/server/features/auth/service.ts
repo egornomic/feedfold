@@ -6,7 +6,7 @@ import {
 } from "../../../shared/reading-options.js";
 import type { RegistrationMode } from "../../../shared/types.js";
 import { OperationForbiddenError } from "../../errors.js";
-import { ACCOUNT_LIMIT_MESSAGE, QuotaExceededError } from "../../quota.js";
+import { QuotaExceededError } from "../../quota.js";
 import { now } from "../../sqlite.js";
 import { Invitations } from "./invitations.js";
 import { AuthLimits, type AuthRateLimitOptions } from "./limits.js";
@@ -27,6 +27,9 @@ import {
     tokenHash,
 } from "./sessions.js";
 
+const ACCOUNT_LIMIT_MESSAGE =
+    "This feedfold server is not accepting more accounts.";
+
 export interface AuthOptions {
     registrationMode?: RegistrationMode;
     maxAccounts?: number;
@@ -35,7 +38,7 @@ export interface AuthOptions {
 }
 
 export class AuthService {
-    private readonly maxAccounts: number;
+    private readonly maxAccounts: number | undefined;
     readonly registrationMode: RegistrationMode;
     readonly sessions: AuthSessions;
     readonly passkeys: Passkeys;
@@ -48,7 +51,7 @@ export class AuthService {
         private readonly defaultPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
         options: AuthOptions = {},
     ) {
-        this.maxAccounts = options.maxAccounts ?? 1;
+        this.maxAccounts = options.maxAccounts;
         this.registrationMode = options.registrationMode ?? "open";
         this.sessions = new AuthSessions(
             repository,
@@ -123,6 +126,9 @@ export class AuthService {
             session: stored,
             maxAccounts: this.maxAccounts,
         });
+        if (result.status === "quota") {
+            throw new QuotaExceededError(ACCOUNT_LIMIT_MESSAGE);
+        }
         if (result.status === "invite-unavailable") {
             return this.inviteUnavailable();
         }

@@ -50,7 +50,8 @@ export function createApplicationServices({
         quotas: database.quotas,
     });
     const extractionQueue = new ExtractionQueue(
-        database,
+        database.extractions,
+        database.quotas,
         publisher,
         configuration.articleFetchTimeoutMs,
     );

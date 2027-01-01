@@ -6,8 +6,8 @@ import { InvitationRepository } from "./invitation-repository.js";
 import { type NewPasskey, PasskeyRepository } from "./passkey-repository.js";
 import {
     type AccountUser,
+    accountCounts,
     createUser,
-    hasAccountSlot,
     type StoredUser,
 } from "./users.js";
 
@@ -56,13 +56,13 @@ interface Registration {
     passwordHash: string;
     pollIntervalMinutes: number;
     session: StoredSession;
-    maxAccounts: number;
+    maxAccounts: number | undefined;
     inviteHash: string | null;
 }
 
 type StoredRegistrationResult =
     | { status: "created"; user: AccountUser }
-    | { status: "unavailable" }
+    | { status: "unavailable" | "quota" }
     | { status: "invite-unavailable" };
 
 export type StorePendingRegistrationResult =
@@ -83,6 +83,7 @@ export class AuthRepository {
         private readonly sqlite: Sqlite.Database,
         private readonly quotas: QuotaService,
         readonly requestLimits: RequestLimits,
+        private readonly registeredAccounts: number | null,
     ) {
         this.invitations = new InvitationRepository(sqlite);
         this.passkeys = new PasskeyRepository(sqlite);
@@ -105,11 +106,20 @@ export class AuthRepository {
             .run(at, idleCutoff);
     }
 
-    registrationStatus(maxAccounts: number): "available" | "full" | "quota" {
-        if (!this.quotas.canRegisterAccount()) {
+    registrationStatus(
+        maxActiveAccounts = this.registeredAccounts ?? 1,
+    ): "available" | "full" | "quota" {
+        if (maxActiveAccounts <= 0) {
+            return "full";
+        }
+        const { active, registered } = accountCounts(this.sqlite);
+        if (
+            this.registeredAccounts !== null &&
+            registered >= this.registeredAccounts
+        ) {
             return "quota";
         }
-        return hasAccountSlot(this.sqlite, maxAccounts) ? "available" : "full";
+        return active < maxActiveAccounts ? "available" : "full";
     }
 
     private usernameTaken(username: string) {
@@ -131,14 +141,18 @@ export class AuthRepository {
             ) {
                 return { status: "invite-unavailable" };
             }
-            this.quotas.assertCanRegisterAccount();
+            const capacity = this.registrationStatus(maxAccounts);
+            if (capacity === "quota") {
+                return { status: "quota" };
+            }
+            this.quotas.assertGlobalStorage();
             const account =
                 signup.kind === "passkey"
                     ? this.consumeRegistration(signup.idHash, session.createdAt)
                     : signup;
             if (
                 !account ||
-                !hasAccountSlot(this.sqlite, maxAccounts) ||
+                capacity === "full" ||
                 this.usernameTaken(account.username) ||
                 (signup.kind === "passkey" &&
                     this.passkeys.exists(signup.passkey.id))
@@ -172,7 +186,7 @@ export class AuthRepository {
 
     storePendingRegistration(
         pending: StoredPendingRegistration,
-        maxAccounts: number,
+        maxAccounts: number | undefined,
     ): StorePendingRegistrationResult {
         return writeTransaction(this.sqlite, () => {
             if (

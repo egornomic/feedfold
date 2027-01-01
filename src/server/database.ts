@@ -91,6 +91,7 @@ export class AppDatabase {
             this.connection,
             this.quotas,
             this.requestLimits,
+            servicePolicy.quotas.registeredAccounts,
         );
         this.opml = new OpmlService(
             this.connection,

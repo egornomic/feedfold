@@ -19,9 +19,6 @@ const LEASE_MS = 120_000;
 const FIRST_WAIT_STEP_MS = 25;
 const MAX_WAIT_STEP_MS = 500;
 
-export const ACCOUNT_LIMIT_MESSAGE =
-    "This feedfold server is not accepting more accounts.";
-
 export class QuotaExceededError extends ApplicationApiError {
     constructor(message: string) {
         super(429, message, "quota_exceeded");
@@ -70,7 +67,7 @@ export class QuotaService {
         }
     }
 
-    private concurrentLimit(resource: ConcurrentResource): number | null {
+    concurrentLimit(resource: ConcurrentResource): number | null {
         const quotas = this.policy.quotas;
         switch (resource) {
             case "chromium":
@@ -237,29 +234,6 @@ export class QuotaService {
             release();
             throw error;
         }
-    }
-
-    canRegisterAccount(): boolean {
-        const limit = this.policy.quotas.registeredAccounts;
-        if (limit === null) {
-            return true;
-        }
-        const count = Number(
-            this.sqlite
-                .prepare(
-                    "SELECT COUNT(*) FROM users WHERE username <> '__legacy_owner__'",
-                )
-                .pluck()
-                .get(),
-        );
-        return count < limit;
-    }
-
-    assertCanRegisterAccount(): void {
-        if (!this.canRegisterAccount()) {
-            throw new QuotaExceededError(ACCOUNT_LIMIT_MESSAGE);
-        }
-        this.assertGlobalStorage();
     }
 
     assertAccountStorage(userId: number, additionalBytes = 0): void {

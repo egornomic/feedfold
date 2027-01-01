@@ -22,18 +22,14 @@ export interface StoredUser extends AccountUser {
     webauthnUserId: Buffer;
 }
 
-export function hasAccountSlot(
-    sqlite: Sqlite.Database,
-    maxAccounts: number,
-): boolean {
-    if (maxAccounts <= 0) {
-        return false;
-    }
-    const count = sqlite
-        .prepare("SELECT COUNT(*) FROM users WHERE enabled = 1")
-        .pluck()
-        .get() as number;
-    return count < maxAccounts;
+export function accountCounts(sqlite: Sqlite.Database) {
+    // A disabled account still takes a server slot. The unclaimed library
+    // becomes the first reader's account at signup.
+    return sqlite
+        .prepare(`SELECT COUNT(*) FILTER (WHERE enabled = 1) AS active,
+                                 COUNT(*) FILTER (WHERE username <> ?) AS registered
+                          FROM users`)
+        .get(LEGACY_OWNER) as { active: number; registered: number };
 }
 
 export function createUser(

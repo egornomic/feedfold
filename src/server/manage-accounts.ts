@@ -7,7 +7,7 @@ import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/reading-options.js
 
 import { setInvitationOwner } from "./features/auth/invitation-repository.js";
 import { hashPassword } from "./features/auth/password.js";
-import { createUser, hasAccountSlot } from "./features/auth/users.js";
+import { accountCounts, createUser } from "./features/auth/users.js";
 import { now, writeTransaction } from "./sqlite.js";
 
 const USAGE =
@@ -37,7 +37,7 @@ function parseCommand(args: string[]): AccountCommand {
 }
 
 function requireEmptyServer(connection: Sqlite.Database) {
-    if (!hasAccountSlot(connection, 1)) {
+    if (accountCounts(connection).active > 0) {
         throw new Error(
             "Owner setup requires an empty server. Use list and set-owner for an existing account.",
         );

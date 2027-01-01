@@ -1,8 +1,8 @@
 import { WorkerPool } from "../../background/workers.js";
-import type { AppDatabase } from "../../database.js";
 import type { PublisherClient } from "../../network/publisher.js";
+import type { QuotaService } from "../../quota.js";
 import { extractArticle, extractionFailure } from "./article.js";
-import type { ExtractionJob } from "./repository.js";
+import type { ExtractionJob, ExtractionRepository } from "./repository.js";
 
 export class ExtractionQueue {
     // SQLite owns pending work. Only the reader's latest priorities are local.
@@ -10,15 +10,13 @@ export class ExtractionQueue {
     private readonly workers: WorkerPool<ExtractionJob>;
 
     constructor(
-        private readonly library: Pick<
-            AppDatabase,
-            "extractions" | "quotas" | "servicePolicy"
-        >,
+        private readonly extractions: ExtractionRepository,
+        private readonly quotas: QuotaService,
         private readonly publisher: PublisherClient,
         private readonly timeoutMs: number,
     ) {
         this.workers = new WorkerPool(
-            library.servicePolicy.quotas.articleExtractionsConcurrent ?? 2,
+            quotas.concurrentLimit("article_extraction") ?? 2,
             () => this.take(),
             (job) => this.process(job),
         );
@@ -41,29 +39,27 @@ export class ExtractionQueue {
     }
 
     private take() {
-        const { extractions } = this.library;
         while (this.priority.length) {
-            const job = extractions.claimExtraction(this.priority.pop());
+            const job = this.extractions.claimExtraction(this.priority.pop());
             if (job) {
                 return job;
             }
         }
-        return extractions.claimExtraction();
+        return this.extractions.claimExtraction();
     }
 
     private async process(job: ExtractionJob) {
-        const { extractions, quotas } = this.library;
         try {
-            await quotas.runArticleExtraction(async () => {
+            await this.quotas.runArticleExtraction(async () => {
                 const outcome = await extractArticle(
                     job.url,
                     this.timeoutMs,
                     this.publisher,
                 );
-                extractions.completeExtraction(job, outcome);
+                this.extractions.completeExtraction(job, outcome);
             });
         } catch (error) {
-            extractions.completeExtraction(job, extractionFailure(error));
+            this.extractions.completeExtraction(job, extractionFailure(error));
         }
     }
 
