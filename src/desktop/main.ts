@@ -11,8 +11,8 @@ import {
     protocol,
     safeStorage,
 } from "electron";
-import { chromium } from "playwright-core";
 import { ApplicationApiError } from "../server/errors.js";
+import { launchWebFeedBrowser } from "../server/features/feeds/web/browser.js";
 import { createApplicationRuntime } from "../server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../server/service-policy.js";
 import {
@@ -72,14 +72,7 @@ function createDesktopRuntime() {
                 process.env.FEEDFOLD_DESKTOP_SMOKE_ALLOW_PRIVATE_NETWORKS ===
                     "1",
             browserFactory: () =>
-                chromium.launch({
-                    executablePath: desktopBrowserExecutable(),
-                    args: [
-                        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-                    ],
-                    headless: true,
-                    chromiumSandbox: process.platform === "linux",
-                }),
+                launchWebFeedBrowser(desktopBrowserExecutable()),
         },
     });
     const application = new DesktopApi(shared.services);

@@ -125,7 +125,7 @@ describe("web-feed browser loading and network security", () => {
     const baseUrl = await listen(server);
     const service = new WebFeedService({ allowPrivateNetworks: true, quotas: database.quotas });
     cleanups.push(() => service.close());
-    const analysis = await service.analyze("1", baseUrl);
+    const analysis = await service.analyze(1, baseUrl);
     expect(analysis.candidates.some((candidate) => candidate.itemCount === 12)).toBe(true);
     expect(completed).toBe(12);
     expect(peak).toBe(2);
@@ -161,7 +161,7 @@ describe("web-feed browser loading and network security", () => {
     const baseUrl = await listen(server);
     const service = new WebFeedService({ allowPrivateNetworks: true, quotas: database.quotas });
     cleanups.push(() => service.close());
-    const analysis = service.analyze("1", baseUrl);
+    const analysis = service.analyze(1, baseUrl);
     const rejected = expect(analysis).rejects.toBeInstanceOf(Error);
     await started;
     await service.close();
@@ -210,7 +210,7 @@ describe("web-feed browser loading and network security", () => {
     });
     cleanups.push(() => service.close());
 
-    const analysis = await service.analyze("owner", baseUrl);
+    const analysis = await service.analyze(1, baseUrl);
     expect(analysis).toMatchObject({
       pageUrl: `${baseUrl}/`,
       title: "feedfold fixture",
@@ -226,15 +226,15 @@ describe("web-feed browser loading and network security", () => {
       "Gamma researcher",
     ]);
 
-    const snapshot = service.snapshot("owner", analysis.snapshotId);
+    const snapshot = service.snapshot(1, analysis.snapshotId);
     expect(snapshot).toContain("display: grid");
     expect(snapshot).toContain("background-color: rgb(231, 239, 247)");
-    expect(() => service.snapshot("someone-else", analysis.snapshotId)).toThrowError(
+    expect(() => service.snapshot(2, analysis.snapshotId)).toThrowError(
       expect.objectContaining({ kind: "inaccessible" }),
     );
 
     now += 1_001;
-    expect(() => service.snapshot("owner", analysis.snapshotId)).toThrowError(
+    expect(() => service.snapshot(1, analysis.snapshotId)).toThrowError(
       expect.objectContaining({ kind: "inaccessible" }),
     );
   }, 15_000);
@@ -248,7 +248,7 @@ describe("web-feed browser loading and network security", () => {
     });
     cleanups.push(() => service.close());
 
-    await expect(service.analyze("owner", "http://127.0.0.1/private")).rejects.toMatchObject({
+    await expect(service.analyze(1, "http://127.0.0.1/private")).rejects.toMatchObject({
       kind: "inaccessible",
     } satisfies Partial<FeedReadError>);
     expect(launched).toBe(false);
@@ -280,7 +280,7 @@ describe("web-feed browser loading and network security", () => {
     });
     cleanups.push(() => service.close());
 
-    const analysis = await service.analyze("owner", baseUrl);
+    const analysis = await service.analyze(1, baseUrl);
     expect(analysis.candidates[0]).toMatchObject({
       itemCount: 3,
       articles: [{ title: "Release one" }, { title: "Release two" }, { title: "Release three" }],
@@ -462,9 +462,7 @@ describe("web-feed browser loading and network security", () => {
     });
     cleanups.push(() => service.close());
 
-    await expect(service.analyze("owner", `http://example.com:${port}`)).rejects.toBeInstanceOf(
-      Error,
-    );
+    await expect(service.analyze(1, `http://example.com:${port}`)).rejects.toBeInstanceOf(Error);
     expect(internalHits).toBe(0);
   });
 
@@ -503,7 +501,7 @@ describe("web-feed browser loading and network security", () => {
     });
     cleanups.push(() => service.close());
 
-    await expect(service.analyze("owner", `http://public.test:${pagePort}`)).rejects.toMatchObject({
+    await expect(service.analyze(1, `http://public.test:${pagePort}`)).rejects.toMatchObject({
       kind: "unsupported_content",
     });
     expect(articleHits).toBe(0);
@@ -539,7 +537,7 @@ describe("web-feed browser loading and network security", () => {
     await service.extract(config);
     stalled = true;
 
-    await expect(service.analyze("owner", baseUrl)).rejects.toMatchObject({
+    await expect(service.analyze(1, baseUrl)).rejects.toMatchObject({
       kind: "javascript_timeout",
       httpStatus: 200,
     });
@@ -564,7 +562,7 @@ describe("web-feed browser loading and network security", () => {
     });
     cleanups.push(() => service.close());
 
-    await expect(service.analyze("owner", baseUrl)).rejects.toMatchObject({
+    await expect(service.analyze(1, baseUrl)).rejects.toMatchObject({
       kind: "access_blocked",
       httpStatus: 200,
     });

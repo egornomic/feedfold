@@ -1,6 +1,8 @@
 import type { Page } from "playwright-core";
 import { FeedReadError } from "../error.js";
 
+const MAX_DOCUMENT_BYTES = 5 * 1_024 * 1_024;
+const MAX_ELEMENTS = 50_000;
 const MAX_INLINE_STYLE_BYTES = 2 * 1_024 * 1_024;
 const STYLE_PROPERTIES = [
     "accent-color",
@@ -190,19 +192,21 @@ function captureDocument({
     return { html: doctype + root.innerHTML, hasShadowText };
 }
 
-export async function capturePage(
-    page: Page,
-    status: number,
-    maxDocumentBytes: number,
-    maxElements: number,
-) {
+export function checkDocumentSize(bytes: number, status: number) {
+    if (bytes > MAX_DOCUMENT_BYTES) {
+        throw new FeedReadError(
+            "This page is too large to become a reliable web feed. Choose another page.",
+            "unsupported_content",
+            status,
+        );
+    }
+}
+
+export async function capturePage(page: Page, status: number) {
     const document = await page.evaluate(captureDocument, {
         properties: STYLE_PROPERTIES,
-        maxElements,
-        styleBudget: Math.min(
-            MAX_INLINE_STYLE_BYTES,
-            Math.floor(maxDocumentBytes / 2),
-        ),
+        maxElements: MAX_ELEMENTS,
+        styleBudget: MAX_INLINE_STYLE_BYTES,
     });
     if (!document) {
         throw new FeedReadError(
@@ -211,12 +215,6 @@ export async function capturePage(
             status,
         );
     }
-    if (Buffer.byteLength(document.html, "utf8") > maxDocumentBytes) {
-        throw new FeedReadError(
-            "This page is too large to become a reliable web feed. Choose another page.",
-            "unsupported_content",
-            status,
-        );
-    }
+    checkDocumentSize(Buffer.byteLength(document.html, "utf8"), status);
     return document;
 }

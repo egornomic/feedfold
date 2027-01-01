@@ -21,16 +21,16 @@ const MAX_SUGGESTIONS = 8;
 const MAX_SELECTABLE_CANDIDATES = 100;
 const MIN_CANDIDATE_SCORE = 28;
 
-const REPEATED_ITEM_TAGS = new Set([
+export const REPEATED_ITEM_TAGS = [
     "a",
     "article",
     "div",
     "li",
     "section",
     "tr",
-]);
+];
 const HIDDEN_SELECTOR = '[aria-hidden="true"], [hidden]';
-const EXCLUDED_REGION_SELECTOR =
+export const EXCLUDED_REGION_SELECTOR =
     'nav, header, footer, aside, [role="navigation"], [role="menu"], ' +
     HIDDEN_SELECTOR;
 const EXCLUDED_REGION_NAME =
@@ -369,7 +369,7 @@ export function analyzeWebFeedDocument(
             continue;
         }
         const eligible = [...parent.children].filter((child) => {
-            if (!REPEATED_ITEM_TAGS.has(child.tagName.toLowerCase())) {
+            if (!REPEATED_ITEM_TAGS.includes(child.tagName.toLowerCase())) {
                 return false;
             }
             if (isExcludedRegion(child)) {

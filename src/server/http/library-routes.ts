@@ -113,10 +113,7 @@ export async function libraryRoutes(
                 .object({ id: z.string().min(1).max(200) })
                 .parse(request.params);
             try {
-                const snapshot = webFeedService.snapshot(
-                    String(userId(request)),
-                    id,
-                );
+                const snapshot = webFeedService.snapshot(userId(request), id);
                 return reply.type("text/html; charset=utf-8").send(snapshot);
             } catch (error) {
                 if (error instanceof FeedReadError) {

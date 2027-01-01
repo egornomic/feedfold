@@ -91,7 +91,7 @@ export class FeedSubscriptionService {
     }
 
     analyzeWebPage(userId: number, url: string) {
-        return this.webFeeds().analyze(String(userId), url);
+        return this.webFeeds().analyze(userId, url);
     }
 
     analyzeWebFeed(userId: number, id: number) {
@@ -101,7 +101,7 @@ export class FeedSubscriptionService {
             this.feeds.getWebFeedConfig(userId, id),
             "Page selection",
         );
-        return webFeeds.analyze(String(userId), config.pageUrl, config);
+        return webFeeds.analyze(userId, config.pageUrl, config);
     }
 
     async updateWebFeedSelection(

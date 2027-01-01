@@ -3,7 +3,12 @@ import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { serve } from "../helpers/publisher.js";
 
 async function publisher(body: () => string) {
-  const url = await serve((_req, response) => {
+  const url = await serve((request, response) => {
+    if (request.url === "/live") {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.write("[");
+      return;
+    }
     response.setHeader("Content-Type", "text/html");
     response.end(`<!doctype html><title>Arts centre</title>${body()}`);
   });
@@ -21,19 +26,22 @@ it("discovers and refreshes the event list inside nested web components", async 
   const { url, reader } = await publisher(
     () => `${highlights}<events-page></events-page>
     <script>
+      fetch("/live");
       const page = document.querySelector("events-page").attachShadow({mode:"open"});
       page.innerHTML = "<event-list></event-list>";
       const list = page.querySelector("event-list").attachShadow({mode:"open"});
       list.innerHTML = '<section id="events" aria-label="This week"><article><a href="/jazz">Jazz night</a></article><article><a href="/dance">Dance class</a></article></section>';
     </script>`,
   );
-  const analysis = await reader.analyze("owner", url);
+  const analysis = await reader.analyze(1, url);
   const events = analysis.candidates.find(({ label }) => label === "This week");
   assert.isDefined(events);
   expect(events.articles.map((item) => item.title)).toEqual(["Jazz night", "Dance class"]);
-  expect(reader.snapshot("owner", analysis.snapshotId)).toContain("Dance class");
+  expect(reader.snapshot(1, analysis.snapshotId)).toContain("Dance class");
   highlights = "";
-  const refreshed = await reader.extract(events.config);
+  const updating = reader.extract(events.config);
+  await expect(updating).resolves.toMatchObject({ matchCount: 2 });
+  const refreshed = await updating;
   expect(refreshed.parsed.articles.map((item) => item.url)).toEqual([
     `${url}/jazz`,
     `${url}/dance`,
@@ -55,7 +63,7 @@ it("excludes hidden cards and whole hidden lists from suggestions and subsequent
      </section>
     </main>`,
   );
-  const analysis = await reader.analyze("owner", url);
+  const analysis = await reader.analyze(1, url);
   expect(analysis.candidates.map((item) => item.label)).toEqual(["Performances"]);
   const selection = analysis.candidates[0];
   assert.isDefined(selection);

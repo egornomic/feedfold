@@ -2,45 +2,40 @@ import {
     type Browser,
     type BrowserContext,
     chromium,
-    type Page,
     errors as playwrightErrors,
 } from "playwright-core";
 import type { WebFeedConfig } from "../../../../shared/types.js";
-import { singleLine } from "../../../content/text.js";
 import {
     type PinnedAddress,
     PinnedPublicProxy,
+    type PublicAddressResolver,
     PublicNetworkError,
+    publicHostname,
+    publicHttpUrl,
     publicProxyUrl,
     resolvePublicAddress,
 } from "../../../network/public.js";
 import type { QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
 import type { FeedRequestPolicy } from "../polling-policy.js";
-import { capturePage } from "./capture.js";
+import type { RankedWebFeedCandidate } from "./dom.js";
+import { type RenderTiming, renderPage } from "./render.js";
 import { PageRequests } from "./requests.js";
 
-const DEFAULT_TIMEOUT_MS = 15_000;
-const DEFAULT_SETTLE_QUIET_MS = 500;
-const DEFAULT_SETTLE_TIMEOUT_MS = 8_000;
-const DEFAULT_MAX_DOCUMENT_BYTES = 5 * 1_024 * 1_024;
-const DEFAULT_MAX_RESOURCE_BYTES = 32 * 1_024 * 1_024;
-const DEFAULT_MAX_ELEMENTS = 50_000;
-const DEFAULT_MAX_REQUESTS = 300;
-type HostValidationCache = Map<string, Promise<void>>;
-
-export interface WebFeedBrowserLoaderOptions {
+export interface WebFeedBrowserLoaderOptions extends Partial<RenderTiming> {
     allowPrivateNetworks?: boolean;
     browserFactory?: () => Promise<Browser>;
-    publicAddressResolver?: (hostname: string) => Promise<PinnedAddress>;
-    timeoutMs?: number;
-    settleQuietMs?: number;
-    settleTimeoutMs?: number;
-    maxDocumentBytes?: number;
-    maxResourceBytes?: number;
-    maxElements?: number;
-    maxRequests?: number;
+    publicAddressResolver?: PublicAddressResolver;
     quotas?: QuotaService;
+}
+
+export function launchWebFeedBrowser(executablePath?: string) {
+    return chromium.launch({
+        ...(executablePath ? { executablePath } : {}),
+        args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+        headless: true,
+        chromiumSandbox: process.platform === "linux",
+    });
 }
 
 export interface LoadedWebFeedPage {
@@ -52,95 +47,32 @@ export interface LoadedWebFeedPage {
     contentError: FeedReadError | null;
 }
 
-function finitePositive(value: number | undefined, fallback: number): number {
-    return value !== undefined && Number.isFinite(value) && value > 0
-        ? value
-        : fallback;
-}
-
-function pageUrl(value: string): URL {
-    let url: URL;
-    try {
-        url = new URL(value);
-    } catch {
-        throw new FeedReadError(
-            "Enter a valid public page URL.",
-            "inaccessible",
-        );
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-        throw new FeedReadError(
-            "Enter a public URL that begins with http:// or https://.",
-            "inaccessible",
-        );
-    }
-    if (url.username || url.password) {
-        throw new FeedReadError(
-            "Remove the username and password from this URL. Web feeds only support public pages.",
-            "inaccessible",
-        );
-    }
-    return url;
-}
-
-async function assertPublicPageUrl(
-    value: string,
-    allowPrivateNetworks: boolean,
-    cache: HostValidationCache,
-    addressResolver: (hostname: string) => Promise<PinnedAddress>,
-): Promise<void> {
-    const url = pageUrl(value);
-    if (allowPrivateNetworks) {
-        return;
-    }
-    const hostname = url.hostname
-        .replace(/^\[|\]$/g, "")
-        .toLowerCase()
-        .replace(/\.$/, "");
-    let validation = cache.get(hostname);
-    if (!validation) {
-        validation = addressResolver(hostname)
-            .then(() => undefined)
-            .catch((error: unknown) => {
-                if (error instanceof PublicNetworkError) {
-                    throw new FeedReadError(error.message, error.kind);
+function urlValidator({
+    allowPrivateNetworks,
+    publicAddressResolver = resolvePublicAddress,
+}: WebFeedBrowserLoaderOptions) {
+    const cache = new Map<string, Promise<PinnedAddress>>();
+    return async (value: string) => {
+        try {
+            const url = publicHttpUrl(value);
+            if (!allowPrivateNetworks) {
+                const hostname = publicHostname(url.hostname);
+                let resolution = cache.get(hostname);
+                if (!resolution) {
+                    resolution = publicAddressResolver(hostname);
+                    cache.set(hostname, resolution);
                 }
-                throw error;
-            });
-        cache.set(hostname, validation);
-    }
-    await validation;
-}
-
-async function readPageText(page: Page, status: number) {
-    const { title, excerpt, hasText } = await page.evaluate(() => {
-        // biome-ignore lint/performance/useDomNodeTextContent: Only visible text can indicate a challenge or readable content.
-        const text = document.body?.innerText ?? "";
-        return {
-            title: document.title,
-            excerpt: text.slice(0, 50_000),
-            hasText: !!text.trim(),
-        };
-    });
-    const pageText = `${title}\n${excerpt}`.toLowerCase();
-    const challenges = [
-        "verify you are human",
-        "checking your browser",
-        "complete the security check",
-    ];
-    if (challenges.some((phrase) => pageText.includes(phrase))) {
-        throw new FeedReadError(
-            "This page requires a CAPTCHA or bot check that " +
-                "feedfold cannot complete. Choose another page.",
-            "access_blocked",
-            status,
-        );
-    }
-    return {
-        title:
-            singleLine(title) ||
-            new URL(page.url()).hostname.replace(/^www\./, ""),
-        hasText,
+                await resolution;
+            }
+            return url.href;
+        } catch (error) {
+            if (error instanceof PublicNetworkError) {
+                throw new FeedReadError(error.message, error.kind, null, {
+                    cause: error,
+                });
+            }
+            throw error;
+        }
     };
 }
 
@@ -181,64 +113,23 @@ function browserFailure(error: unknown): FeedReadError {
 }
 
 export class WebFeedBrowserLoader {
-    readonly #allowPrivateNetworks: boolean;
-    readonly #addressResolver: (hostname: string) => Promise<PinnedAddress>;
-    readonly #browserFactory: () => Promise<Browser>;
-    readonly #usesSharedPublicProxy: boolean;
-    readonly #timeoutMs: number;
-    readonly #settleQuietMs: number;
-    readonly #settleTimeoutMs: number;
-    readonly #maxDocumentBytes: number;
-    readonly #maxResourceBytes: number;
-    readonly #maxElements: number;
-    readonly #maxRequests: number;
-    readonly #quotas: QuotaService | undefined;
+    readonly #timing: RenderTiming;
+    readonly #customPublicProxy: PinnedPublicProxy | undefined;
     #browserPromise: Promise<Browser> | null = null;
-    #customPublicProxy: PinnedPublicProxy | null = null;
     #closed = false;
 
-    constructor(options: WebFeedBrowserLoaderOptions = {}) {
-        this.#allowPrivateNetworks = options.allowPrivateNetworks ?? false;
-        this.#addressResolver =
-            options.publicAddressResolver ?? resolvePublicAddress;
-        this.#usesSharedPublicProxy =
-            options.publicAddressResolver === undefined;
-        this.#browserFactory =
-            options.browserFactory ??
-            (() =>
-                chromium.launch({
-                    args: [
-                        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-                    ],
-                    headless: true,
-                    chromiumSandbox: process.platform === "linux",
-                }));
-        this.#timeoutMs = finitePositive(options.timeoutMs, DEFAULT_TIMEOUT_MS);
-        this.#settleQuietMs = finitePositive(
-            options.settleQuietMs,
-            DEFAULT_SETTLE_QUIET_MS,
-        );
-        this.#settleTimeoutMs = finitePositive(
-            options.settleTimeoutMs,
-            DEFAULT_SETTLE_TIMEOUT_MS,
-        );
-        this.#maxDocumentBytes = finitePositive(
-            options.maxDocumentBytes,
-            DEFAULT_MAX_DOCUMENT_BYTES,
-        );
-        this.#maxResourceBytes = finitePositive(
-            options.maxResourceBytes,
-            DEFAULT_MAX_RESOURCE_BYTES,
-        );
-        this.#maxElements = finitePositive(
-            options.maxElements,
-            DEFAULT_MAX_ELEMENTS,
-        );
-        this.#maxRequests = finitePositive(
-            options.maxRequests,
-            DEFAULT_MAX_REQUESTS,
-        );
-        this.#quotas = options.quotas;
+    constructor(private readonly options: WebFeedBrowserLoaderOptions) {
+        this.#timing = {
+            timeoutMs: options.timeoutMs ?? 15_000,
+            settleQuietMs: options.settleQuietMs ?? 500,
+            settleTimeoutMs: options.settleTimeoutMs ?? 8_000,
+        };
+        if (options.publicAddressResolver && !options.allowPrivateNetworks) {
+            this.#customPublicProxy = new PinnedPublicProxy(
+                this.#timing.timeoutMs,
+                options.publicAddressResolver,
+            );
+        }
     }
 
     async close(): Promise<void> {
@@ -250,53 +141,31 @@ export class WebFeedBrowserLoader {
             await browser?.close().catch(() => undefined);
         }
         await this.#customPublicProxy?.close();
-        this.#customPublicProxy = null;
     }
 
-    async publicCandidates<T extends { articleUrls: string[] }>(
-        candidates: T[],
-    ): Promise<T[]> {
-        if (this.#allowPrivateNetworks) {
-            return candidates;
-        }
-        const cache: HostValidationCache = new Map();
+    async publicCandidates(candidates: RankedWebFeedCandidate[]) {
+        const validate = urlValidator(this.options);
         const accessible = await Promise.all(
-            candidates.map((candidate) =>
-                this.#validateUrls(candidate.articleUrls, cache).then(
-                    () => true,
-                    (error: unknown) => {
-                        if (
-                            error instanceof FeedReadError &&
-                            error.kind === "inaccessible"
-                        ) {
-                            return false;
-                        }
-                        throw error;
-                    },
-                ),
-            ),
+            candidates.map(async ({ articleUrls }) => {
+                try {
+                    await Promise.all(articleUrls.map(validate));
+                    return true;
+                } catch (error) {
+                    if (
+                        error instanceof FeedReadError &&
+                        error.kind === "inaccessible"
+                    ) {
+                        return false;
+                    }
+                    throw error;
+                }
+            }),
         );
         return candidates.filter((_, index) => accessible[index]);
     }
 
     async validateArticleUrls(urls: string[]): Promise<void> {
-        await this.#validateUrls(urls, new Map());
-    }
-
-    async #validateUrls(
-        urls: string[],
-        cache: HostValidationCache,
-    ): Promise<void> {
-        await Promise.all(
-            urls.map((url) =>
-                assertPublicPageUrl(
-                    url,
-                    this.#allowPrivateNetworks,
-                    cache,
-                    this.#addressResolver,
-                ),
-            ),
-        );
+        await Promise.all(urls.map(urlValidator(this.options)));
     }
 
     async #browser(): Promise<Browser> {
@@ -307,39 +176,20 @@ export class WebFeedBrowserLoader {
             );
         }
         if (!this.#browserPromise) {
-            const browserPromise = this.#browserFactory();
+            const browserPromise =
+                this.options.browserFactory?.() ?? launchWebFeedBrowser();
             this.#browserPromise = browserPromise;
+            const clear = () => {
+                if (this.#browserPromise === browserPromise) {
+                    this.#browserPromise = null;
+                }
+            };
             void browserPromise.then(
-                (browser) => {
-                    browser.once("disconnected", () => {
-                        if (this.#browserPromise === browserPromise) {
-                            this.#browserPromise = null;
-                        }
-                    });
-                },
-                () => {
-                    if (this.#browserPromise === browserPromise) {
-                        this.#browserPromise = null;
-                    }
-                },
+                (browser) => browser.once("disconnected", clear),
+                clear,
             );
         }
-        try {
-            return await this.#browserPromise;
-        } catch (error) {
-            throw browserFailure(error);
-        }
-    }
-
-    async #proxyUrl(): Promise<string> {
-        if (this.#usesSharedPublicProxy) {
-            return publicProxyUrl();
-        }
-        this.#customPublicProxy ??= new PinnedPublicProxy(
-            this.#timeoutMs,
-            this.#addressResolver,
-        );
-        return this.#customPublicProxy.url();
+        return this.#browserPromise;
     }
 
     async load(
@@ -347,24 +197,24 @@ export class WebFeedBrowserLoader {
         expectedConfig: WebFeedConfig | null = null,
         policy?: FeedRequestPolicy,
     ): Promise<LoadedWebFeedPage> {
-        const validationCache: HostValidationCache = new Map();
-        await assertPublicPageUrl(
-            inputUrl,
-            this.#allowPrivateNetworks,
-            validationCache,
-            this.#addressResolver,
-        );
-        const browser = await this.#browser();
+        const validate = urlValidator(this.options);
+        const url = await validate(inputUrl);
         let context: BrowserContext | null = null;
         let requests: PageRequests | undefined;
         try {
+            const browser = await this.#browser();
             context = await browser.newContext({
                 acceptDownloads: false,
                 javaScriptEnabled: true,
                 permissions: [],
-                ...(this.#allowPrivateNetworks
+                ...(this.options.allowPrivateNetworks
                     ? {}
-                    : { proxy: { server: await this.#proxyUrl() } }),
+                    : {
+                          proxy: {
+                              server: await (this.#customPublicProxy?.url() ??
+                                  publicProxyUrl()),
+                          },
+                      }),
                 serviceWorkers: "block",
                 viewport: { width: 900, height: 900 },
             });
@@ -373,332 +223,20 @@ export class WebFeedBrowserLoader {
             page.on("download", (download) => void download.cancel());
             page.on("popup", (popup) => void popup.close());
             requests = new PageRequests(page, {
-                quotas: this.#quotas,
+                quotas: this.options.quotas,
                 policy,
-                maxRequests: this.#maxRequests,
-                maxResourceBytes: this.#maxResourceBytes,
-                validate: (url) =>
-                    assertPublicPageUrl(
-                        url,
-                        this.#allowPrivateNetworks,
-                        validationCache,
-                        this.#addressResolver,
-                    ),
+                validate,
             });
             await requests.install();
-            const pendingRequestBinding = requests.pendingBinding;
-            const response = await page.goto(pageUrl(inputUrl).toString(), {
-                timeout: this.#timeoutMs,
-                waitUntil: "commit",
-            });
-            requests.check();
-            if (!response) {
-                throw new FeedReadError(
-                    "Could not load this page. Check the address, then try again.",
-                    "network",
-                );
-            }
-            const status = response.status();
-            if (status === 401 || status === 407) {
-                throw new FeedReadError(
-                    "This page is not public. Use a page that does not require sign-in.",
-                    "inaccessible",
-                    status,
-                );
-            }
-            if (status === 403 || status === 429) {
-                throw new FeedReadError(
-                    "This page blocked automated loading. Choose another page, or try again later.",
-                    "access_blocked",
-                    status,
-                );
-            }
-            if (status >= 400) {
-                throw new FeedReadError(
-                    `This page returned HTTP ${status}. Try again later.`,
-                    "http",
-                    status,
-                );
-            }
-            const headers = response.headers();
-            const contentType = headers["content-type"]
-                ?.split(";", 1)[0]
-                ?.trim()
-                .toLowerCase();
-            if (
-                contentType &&
-                contentType !== "text/html" &&
-                contentType !== "application/xhtml+xml"
-            ) {
-                throw new FeedReadError(
-                    "This URL does not return an HTML page. Choose a website page instead.",
-                    "unsupported_content",
-                    status,
-                );
-            }
-            if (/attachment/i.test(headers["content-disposition"] ?? "")) {
-                throw new FeedReadError(
-                    "This URL starts a download. Choose an HTML page instead.",
-                    "unsupported_content",
-                    status,
-                );
-            }
-            const declaredDocumentBytes = Number(headers["content-length"]);
-            if (
-                Number.isFinite(declaredDocumentBytes) &&
-                declaredDocumentBytes > this.#maxDocumentBytes
-            ) {
-                throw new FeedReadError(
-                    "This page is too large to become a reliable web feed. Choose another page.",
-                    "unsupported_content",
-                    status,
-                );
-            }
-            const domContentLoaded = await page
-                .waitForLoadState("domcontentloaded", {
-                    timeout: Math.min(5_000, this.#timeoutMs),
-                })
-                .then(
-                    () => true,
-                    () => false,
-                );
-            await readPageText(page, status);
-            const quietMs = this.#settleQuietMs;
-            const timeoutMs = this.#settleTimeoutMs;
-            const minimumWaitMs = Math.min(
-                timeoutMs,
-                Math.max(expectedConfig ? 1_000 : 3_000, quietMs, 250),
-            );
-            const settled = await page.evaluate(
-                ({
-                    expectedConfig: config,
-                    minimumWaitMs,
-                    pendingRequestBinding: binding,
-                    quietMs,
-                    timeoutMs,
-                }) =>
-                    new Promise<
-                        "ready" | "quiet_missing_selection" | "timeout"
-                    >((resolve) => {
-                        const root = document.documentElement;
-                        if (!root) {
-                            resolve("ready");
-                            return;
-                        }
-                        const startedAt = performance.now();
-                        let lastMutationAt = startedAt;
-                        let repeatedItemsCheckedAt = -1;
-                        let repeatedItemsReady = false;
-                        const observer = new MutationObserver(() => {
-                            lastMutationAt = performance.now();
-                        });
-                        observer.observe(root, {
-                            childList: true,
-                            subtree: true,
-                            characterData: true,
-                        });
-                        const timer = setInterval(
-                            async () => {
-                                const now = performance.now();
-                                const quiet = now - lastMutationAt >= quietMs;
-                                const pendingRequestCount = Reflect.get(
-                                    window,
-                                    binding,
-                                ) as () => Promise<number>;
-                                const pendingRequests =
-                                    await pendingRequestCount();
-                                if (
-                                    config === null &&
-                                    pendingRequests > 0 &&
-                                    now - startedAt >= minimumWaitMs &&
-                                    quiet &&
-                                    repeatedItemsCheckedAt !== lastMutationAt
-                                ) {
-                                    repeatedItemsCheckedAt = lastMutationAt;
-                                    for (const parent of document.querySelectorAll(
-                                        "body, body *",
-                                    )) {
-                                        if (
-                                            parent.closest(
-                                                "nav, header, footer, " +
-                                                    'aside, [role="navigatio' +
-                                                    'n"], [role="menu"], ' +
-                                                    '[aria-hidden="true"], ' +
-                                                    "[hidden]",
-                                            )
-                                        ) {
-                                            continue;
-                                        }
-                                        const counts = new Map<
-                                            string,
-                                            number
-                                        >();
-                                        for (const child of parent.children) {
-                                            const tag =
-                                                child.tagName.toLowerCase();
-                                            if (
-                                                ![
-                                                    "a",
-                                                    "article",
-                                                    "div",
-                                                    "li",
-                                                    "section",
-                                                    "tr",
-                                                ].includes(tag)
-                                            ) {
-                                                continue;
-                                            }
-                                            const link = child.matches(
-                                                "a[href]",
-                                            )
-                                                ? child
-                                                : child.querySelector(
-                                                      "a[href]",
-                                                  );
-                                            const rawHref =
-                                                link?.getAttribute("href");
-                                            if (!rawHref) {
-                                                continue;
-                                            }
-                                            try {
-                                                const url = new URL(
-                                                    rawHref,
-                                                    location.href,
-                                                );
-                                                if (
-                                                    url.protocol !== "http:" &&
-                                                    url.protocol !== "https:"
-                                                ) {
-                                                    continue;
-                                                }
-                                            } catch {
-                                                continue;
-                                            }
-                                            const count =
-                                                (counts.get(tag) ?? 0) + 1;
-                                            counts.set(tag, count);
-                                            if (count >= 2) {
-                                                repeatedItemsReady = true;
-                                                break;
-                                            }
-                                        }
-                                        if (repeatedItemsReady) {
-                                            break;
-                                        }
-                                    }
-                                }
-                                let expectedSelectionReady = config === null;
-                                if (config) {
-                                    try {
-                                        let matches = 0;
-                                        for (const item of document.querySelectorAll(
-                                            config.selectors.item,
-                                        )) {
-                                            const link =
-                                                config.selectors.link ===
-                                                ":scope"
-                                                    ? item
-                                                    : item.querySelector(
-                                                          config.selectors.link,
-                                                      );
-                                            const rawHref =
-                                                link?.getAttribute("href") ??
-                                                link?.getAttribute("data-href");
-                                            if (!rawHref) {
-                                                continue;
-                                            }
-                                            const url = new URL(
-                                                rawHref,
-                                                location.href,
-                                            );
-                                            if (
-                                                url.protocol !== "http:" &&
-                                                url.protocol !== "https:"
-                                            ) {
-                                                continue;
-                                            }
-                                            matches += 1;
-                                            if (matches >= 1) {
-                                                expectedSelectionReady = true;
-                                                break;
-                                            }
-                                        }
-                                    } catch {
-                                        expectedSelectionReady = false;
-                                    }
-                                }
-                                if (
-                                    now - startedAt >= minimumWaitMs &&
-                                    quiet &&
-                                    expectedSelectionReady &&
-                                    (config !== null ||
-                                        pendingRequests === 0 ||
-                                        repeatedItemsReady)
-                                ) {
-                                    clearInterval(timer);
-                                    observer.disconnect();
-                                    resolve("ready");
-                                } else if (now - startedAt >= timeoutMs) {
-                                    clearInterval(timer);
-                                    observer.disconnect();
-                                    resolve(
-                                        config !== null &&
-                                            quiet &&
-                                            pendingRequests === 0
-                                            ? "quiet_missing_selection"
-                                            : "timeout",
-                                    );
-                                }
-                            },
-                            Math.min(100, quietMs),
-                        );
-                    }),
-                {
-                    expectedConfig,
-                    minimumWaitMs,
-                    pendingRequestBinding,
-                    quietMs,
-                    timeoutMs,
-                },
-            );
-            if (settled === "timeout") {
-                throw new FeedReadError(
-                    "This page's JavaScript did not finish in time. Try again.",
-                    "javascript_timeout",
-                    status,
-                );
-            }
-            requests.check();
-            const { title, hasText } = await readPageText(page, status);
-            const { html, hasShadowText } = await capturePage(
+            const rendered = await renderPage(
                 page,
-                status,
-                this.#maxDocumentBytes,
-                this.#maxElements,
+                url,
+                expectedConfig,
+                requests.pendingBinding,
+                this.#timing,
             );
-            if (!hasText && !hasShadowText) {
-                if (!domContentLoaded) {
-                    throw new FeedReadError(
-                        "This page did not finish loading before feedfold " +
-                            "could read it. Try again.",
-                        "javascript_timeout",
-                        status,
-                    );
-                }
-                throw new FeedReadError(
-                    "This page did not contain readable entries. Choose another page.",
-                    "unsupported_content",
-                    status,
-                );
-            }
-            return {
-                html,
-                pageUrl: page.url(),
-                title,
-                httpStatus: status,
-                domContentLoaded,
-                contentError: requests.contentError,
-            };
+            requests.check();
+            return { ...rendered, contentError: requests.contentError };
         } catch (error) {
             requests?.check();
             throw browserFailure(error);

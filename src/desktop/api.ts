@@ -212,7 +212,7 @@ export class DesktopApi {
     }
 
     snapshot(id: string): string {
-        return this.services.webFeedService.snapshot(String(LOCAL_USER_ID), id);
+        return this.services.webFeedService.snapshot(LOCAL_USER_ID, id);
     }
 
     telegramPreviewUrl(articleId: number): Promise<string> {

@@ -13,12 +13,12 @@ import {
     type FeedRequestPolicy,
 } from "../polling-policy.js";
 
+const MAX_RESOURCE_BYTES = 32 * 1_024 * 1_024;
+const MAX_REQUESTS = 300;
 const CONTENT_REQUEST_TYPES = new Set(["fetch", "script", "xhr"]);
 
 interface RequestOptions {
-    maxResourceBytes: number;
-    maxRequests: number;
-    validate: (url: string) => Promise<void>;
+    validate: (url: string) => Promise<string>;
     quotas: QuotaService | undefined;
     policy: FeedRequestPolicy | undefined;
 }
@@ -79,10 +79,7 @@ export class PageRequests {
     }
 
     #checkBytes() {
-        if (
-            Math.max(this.#declared, this.#transferred) >
-            this.options.maxResourceBytes
-        ) {
+        if (Math.max(this.#declared, this.#transferred) > MAX_RESOURCE_BYTES) {
             this.#stop(
                 new FeedReadError(
                     "This page loads too much data to become a reliable web feed. Choose another page.",
@@ -118,7 +115,7 @@ export class PageRequests {
     }
 
     async #begin(url: string, request?: Request) {
-        if (++this.#requestCount > this.options.maxRequests) {
+        if (++this.#requestCount > MAX_REQUESTS) {
             const error = new FeedReadError(
                 "This page makes too many requests to become a reliable web feed. Choose another page.",
                 "unsupported_content",
@@ -207,11 +204,16 @@ export class PageRequests {
         });
         page.on("requestfinished", async (request) => {
             this.#pendingContent.delete(request);
-            // Playwright attaches the redirect target as it delivers the response.
-            const response = await request.response();
-            if (!response || !request.redirectedTo()) {
-                this.#release(request);
+            const status = request.existingResponse()?.status();
+            if (status && status >= 300 && status < 400) {
+                // Playwright attaches the redirect target after requestfinished.
+                // Closing the page during a redirect also ends the chain.
+                await request.response().catch(() => null);
+                if (request.redirectedTo()) {
+                    return;
+                }
             }
+            this.#release(request);
         });
         page.on("requestfailed", (request) => {
             this.#release(request);

@@ -82,13 +82,17 @@ export function isBlockedNetworkAddress(address: string): boolean {
     return true;
 }
 
-export async function resolvePublicAddress(
-    hostnameInput: string,
-): Promise<PinnedAddress> {
-    const hostname = hostnameInput
+export function publicHostname(hostnameInput: string): string {
+    return hostnameInput
         .replace(/^\[|\]$/g, "")
         .toLowerCase()
         .replace(/\.$/, "");
+}
+
+export async function resolvePublicAddress(
+    hostnameInput: string,
+): Promise<PinnedAddress> {
+    const hostname = publicHostname(hostnameInput);
     if (
         !hostname ||
         hostname === "localhost" ||
@@ -144,7 +148,7 @@ export async function resolvePublicAddress(
     );
 }
 
-function publicHttpUrl(value: string): URL {
+export function publicHttpUrl(value: string): URL {
     let url: URL;
     try {
         url = new URL(value);
