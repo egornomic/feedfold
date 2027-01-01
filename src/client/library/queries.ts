@@ -16,7 +16,12 @@ import {
 import type { Article, ArticlePage } from "../../shared/types.js";
 import { api } from "../api/api.js";
 import type { ReaderDataInvalidation } from "../api/api-client.js";
-import { articleStates, patchReaderData, readerKeys } from "./cache.js";
+import {
+    articleStates,
+    patchReaderData,
+    postMediaKey,
+    readerKeys,
+} from "./cache.js";
 
 export const authConfigQuery = queryOptions({
     queryKey: ["auth-config"],
@@ -43,12 +48,12 @@ export const articleQuery = (
     });
 export const xArticleMediaQuery = (articleId: number, postId: string) =>
     queryOptions({
-        queryKey: ["article-media", articleId, "x", postId],
+        queryKey: [...postMediaKey, articleId, "x", postId],
         queryFn: ({ signal }) => api.xArticleMedia(articleId, postId, signal),
     });
 export const telegramArticleMediaQuery = (articleId: number) =>
     queryOptions({
-        queryKey: ["article-media", articleId, "telegram"],
+        queryKey: [...postMediaKey, articleId, "telegram"],
         queryFn: ({ signal }) => api.telegramArticleMedia(articleId, signal),
     });
 

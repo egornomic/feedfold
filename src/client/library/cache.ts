@@ -37,6 +37,12 @@ export function createQueryClient() {
             mutations: { retry: false, networkMode: "always" },
         },
     });
+    // The server checks every publisher in one attempt. Reuse a failed
+    // preload when opening the post. The reader can retry from the article.
+    client.setQueryDefaults(postMediaKey, {
+        retry: false,
+        retryOnMount: false,
+    });
     // A background download can finish after extraction has already
     // supplied a newer body. Compare revisions at the point of cache write.
     client.setQueryDefaults(readerKeys.details, {
@@ -72,6 +78,8 @@ export function createQueryClient() {
     });
     return client;
 }
+
+export const postMediaKey = ["article-media"] as const;
 
 export const readerKeys = {
     all: ["reader"] as const,
