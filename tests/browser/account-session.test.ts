@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { startHostedReader } from "./hosted-reader.js";
@@ -8,15 +9,20 @@ beforeEach(async () => {
 }, 20000);
 afterEach(async () => host?.close());
 
+async function saveDeviceKey(page: Page) {
+  await page.goto("/settings/ai");
+  await page.locator("#ai-api-key").fill(crypto.randomUUID());
+  await page.getByRole("button", { name: "Save key", exact: true }).click();
+  const replace = page.getByRole("button", { name: "Replace key", exact: true });
+  await replace.waitFor();
+
+  return replace;
+}
+
 it("keeps the saved AI key when the reader cancels verification for account deletion", async () => {
   const page = await host.reader("keep-account");
   try {
-    await page.goto("/settings/ai");
-    await page.locator("#ai-api-key").fill(crypto.randomUUID());
-    await page.getByRole("button", { name: "Save key", exact: true }).click();
-    const replace = page.getByRole("button", { name: "Replace key", exact: true });
-    await replace.waitFor();
-
+    const replace = await saveDeviceKey(page);
     const reader = host.database.auth.findEnabledUser("keep-account");
     if (!reader) throw new Error("Missing reader");
     host.database.connection
@@ -182,6 +188,32 @@ it("prevents a second tab from restoring preferences after account deletion", as
     await second.reload();
     await second.getByLabel("Username").waitFor();
     expect(await accountItems()).toBe(0);
+  } finally {
+    await page.context().close();
+  }
+}, 20000);
+
+it("preserves the saved device key when the server cannot end the session", async () => {
+  const page = await host.reader("retry-device");
+  try {
+    const replace = await saveDeviceKey(page);
+    const logout = page.getByRole("button", { name: "Log out retry-device" });
+    host.database.connection.exec(`
+      CREATE TEMP TRIGGER reject_logout BEFORE DELETE ON sessions
+      BEGIN SELECT RAISE(ABORT, 'session still in use'); END;
+    `);
+    const attempt = page.waitForResponse("**/api/auth/logout");
+    await logout.click();
+    expect((await attempt).status()).toBe(500);
+    expect((await page.request.get("/api/auth/session")).status()).toBe(200);
+    await page.goto("/settings/ai");
+    await page.locator("#ai-api-key").waitFor();
+    expect(await replace.isVisible()).toBe(true);
+
+    host.database.connection.exec("DROP TRIGGER reject_logout");
+    await logout.click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+    expect((await page.request.get("/api/auth/session")).status()).toBe(401);
   } finally {
     await page.context().close();
   }

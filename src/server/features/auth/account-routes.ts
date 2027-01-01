@@ -4,6 +4,7 @@ import type {
 } from "@simplewebauthn/server";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { authInputs } from "../../../shared/api/auth-inputs.js";
+import type { accountActions } from "../../account-actions.js";
 import { ApplicationApiError, InvalidRequestError } from "../../errors.js";
 import type { RequestSession } from "../../http/access.js";
 import { browserDeviceId, recentAuthRoute } from "../../http/routes.js";
@@ -21,9 +22,8 @@ export interface AccountRouteOptions {
     authService: AuthService;
     session: RequestSession;
     closeExpiredSessions: (request: FastifyRequest) => void;
-    beforeLogout: (id: number, deviceId: string) => void;
+    actions: ReturnType<typeof accountActions>;
     configuredOrigin?: string;
-    deleteAccount: (userId: number) => Promise<boolean>;
 }
 
 export function accountRoutes(
@@ -32,8 +32,7 @@ export function accountRoutes(
         authService,
         session,
         closeExpiredSessions,
-        beforeLogout,
-        deleteAccount,
+        actions,
         configuredOrigin,
     }: AccountRouteOptions,
 ) {
@@ -82,9 +81,7 @@ export function accountRoutes(
     });
 
     app.post("/api/auth/logout", async (request, reply) => {
-        const { user, token } = session(request);
-        beforeLogout(user.id, browserDeviceId(request));
-        authService.sessions.end(token);
+        actions.logout(session(request), browserDeviceId(request));
         return clearSession(request, reply);
     });
 
@@ -147,9 +144,7 @@ export function accountRoutes(
 
     app.delete("/api/auth/account", recentAuthRoute, async (request, reply) => {
         const { user } = session(request);
-        if (!(await deleteAccount(user.id))) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
+        await actions.deleteAccount(user.id);
         return clearSession(request, reply);
     });
 

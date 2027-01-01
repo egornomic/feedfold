@@ -121,10 +121,8 @@ export class AuthSessions {
         };
     }
 
-    end(token: string | null): void {
-        if (token) {
-            this.repository.deleteSession(tokenHash(token));
-        }
+    end(token: string): void {
+        this.repository.deleteSession(tokenHash(token));
     }
 
     beginSensitiveOperation(

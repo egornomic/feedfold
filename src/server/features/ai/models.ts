@@ -116,10 +116,6 @@ export class AiModels {
         );
     }
 
-    deleteDeviceKeys(userId: number, deviceId: string): void {
-        this.repository.deleteDeviceAiCredentials(userId, deviceId);
-    }
-
     deleteApiKey(
         userId: number,
         provider: AiProvider,

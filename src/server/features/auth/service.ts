@@ -252,8 +252,4 @@ export class AuthService {
             throw lastSignInMethodError();
         }
     }
-
-    deleteAccount(userId: number): boolean {
-        return this.repository.deleteAccount(userId);
-    }
 }

@@ -153,7 +153,7 @@ describe("shared feed sources", () => {
     if (!article) throw new Error("Missing shared article");
     const source = database.ai.getArticleForAi(previous.userId, article.id);
     if (!source) throw new Error("Missing summary source");
-    expect(auth.deleteAccount(previous.userId)).toBe(true);
+    expect(database.auth.deleteAccount(previous.userId)).toBe(true);
     const current = await subscribe("current");
     expect(database.articles.getArticle(current.userId, article.id)).not.toBeNull();
     const result = database.ai.saveArticleAiSummary(previous.userId, article.id, source.revision, {
