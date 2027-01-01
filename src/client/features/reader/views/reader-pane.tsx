@@ -6,7 +6,6 @@ import { useDelayedPending } from "../../../ui/loading";
 import type { AnimationOrigin } from "../../../ui/motion";
 import { MINIMUM_SWIPE_DISTANCE } from "../../../ui/swipe";
 import { ArticleActionBar } from "../article/article-action-bar";
-import { articleText } from "../article/article-content";
 import { ArticleDocument } from "../article/article-document";
 import { ArticleGroup } from "../article/article-group";
 import type { ArticleActions } from "../article-actions";
@@ -43,7 +42,7 @@ export function ReaderPane({
         story: queue.activeStory,
         contentLoaded,
         contentError,
-        text: articleText(article, enrichment.showFullContent),
+        text: enrichment.textFor(article),
         summaryState: enrichment.summaryState,
         translationState: enrichment.translationState,
     };

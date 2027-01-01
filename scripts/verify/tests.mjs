@@ -67,6 +67,10 @@ export async function fastTests(source, directory) {
             /reader\/views\/|reading-position|article-queue/,
             ["reader-virtualization"],
         ],
+        [
+            /extraction|article-(content|detail|enrichment|action-bar|body)|shortcuts/,
+            ["reader-download"],
+        ],
         [/sync|delivery|reader-events|refresh/, ["reader-sync"]],
         [
             /gesture|motion|transition|swipe|(?:navigation|reader)\/.*\.css/,

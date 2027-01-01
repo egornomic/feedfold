@@ -10,19 +10,19 @@ import {
     settleTranslation,
     showOriginal,
 } from "./article-ai-state";
-import { articleText } from "./article-content";
+import type { ArticleText } from "./article-content";
 import { useArticlePanels } from "./use-article-panels";
 
 const translations = ["enrichment", "translation"];
 
 export function useArticleTranslations({
     active,
-    fullContentRequests,
+    textFor,
     language,
     provider,
 }: {
     active: Article | null;
-    fullContentRequests: ReadonlySet<number>;
+    textFor: (article: Article) => ArticleText;
     language: string | undefined;
     provider: AiProvider | undefined;
 }) {
@@ -55,10 +55,7 @@ export function useArticleTranslations({
             update(article, showOriginal);
             return;
         }
-        const { source: sourceKind } = articleText(
-            article,
-            fullContentRequests.has(article.id),
-        );
+        const { source: sourceKind } = textFor(article);
         const { translation } = state;
         if (
             translation !== null &&
