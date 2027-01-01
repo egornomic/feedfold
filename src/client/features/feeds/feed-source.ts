@@ -1,5 +1,11 @@
+import type { FeedInput } from "../../../shared/api/inputs.js";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
+import {
+    type FeedChoices,
+    publishedFeedChoices,
+} from "../../../shared/feed-preview.js";
 import { telegramChannelName } from "../../../shared/telegram.js";
+import type { Feed } from "../../../shared/types.js";
 import { xTimeline } from "../../../shared/x.js";
 import {
     youtubeChannelFeedUrl,
@@ -82,4 +88,23 @@ export function feedSourceUrl(
         return timeline.profileUrl;
     }
     throw new Error("Enter an X profile URL or @handle.");
+}
+
+export function sourceAddresses(
+    website = "",
+): Record<AddFeedSourceType, string> {
+    return { rss: website, youtube: "", telegram: "", x: "" };
+}
+
+export function publishedSubscription(
+    { title, feedUrl, siteUrl }: Pick<Feed, "title" | "feedUrl" | "siteUrl">,
+    choices: FeedChoices,
+): FeedInput {
+    return {
+        sourceKind: "published",
+        title,
+        feedUrl,
+        siteUrl,
+        ...publishedFeedChoices(feedUrl, choices),
+    };
 }

@@ -31,7 +31,7 @@ export default function AddFeedPage({
     bootstrap,
     initialSourceUrl,
     initialSourceType,
-    mutations,
+    createFeed,
     onBack,
     showToast,
 }: {
@@ -39,7 +39,7 @@ export default function AddFeedPage({
     bootstrap: BootstrapData;
     initialSourceUrl: string;
     initialSourceType?: AddFeedSourceType | undefined;
-    mutations: LibraryMutations;
+    createFeed: LibraryMutations["createFeed"];
     onBack: () => void;
     showToast: (message: string) => void;
 }) {
@@ -65,13 +65,10 @@ export default function AddFeedPage({
                 feeds={bootstrap.feeds}
                 folders={bootstrap.folders}
                 initialSourceUrl={initialSourceUrl}
-                mutations={mutations}
-                onCancel={onBack}
+                createFeed={createFeed}
+                onExit={onBack}
                 youtubeSuggestion={<YouTubeSyncSuggestion userId={userId} />}
-                onSaved={(feed) => {
-                    showToast(`Subscribed to ${feed.title}`);
-                    onBack();
-                }}
+                showToast={showToast}
             />
         </div>
     );

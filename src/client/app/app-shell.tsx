@@ -702,7 +702,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         bootstrap={bootstrap}
                         initialSourceUrl={route.route.sourceUrl}
                         initialSourceType={route.route.sourceType}
-                        mutations={dataResource}
+                        createFeed={dataResource.createFeed}
                         onBack={() =>
                             route.navigate({ kind: "feeds" }, "replace")
                         }

@@ -6,6 +6,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { launchBrowser } from "./diagnostics.js";
+import { installResponseDelay } from "./response-delay.js";
 import { startBrowserServer } from "./vite-server.js";
 
 export async function startHostedReader(options?: Parameters<typeof createTestApp>[2]) {
@@ -13,6 +14,7 @@ export async function startHostedReader(options?: Parameters<typeof createTestAp
   const database = new AppDatabase(":memory:");
   const auth = new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 8 });
   const server = await createTestApp(database, auth, options);
+  const holdResponse = installResponseDelay(server.app);
   const api = await server.app.listen({ host: "127.0.0.1", port: 0 });
   const { vite, origin: address } = await startBrowserServer(directory, api);
   // Chromium accepts passkeys on localhost but rejects an IP address.
@@ -33,6 +35,7 @@ export async function startHostedReader(options?: Parameters<typeof createTestAp
     database,
     origin,
     readerContext,
+    holdResponse,
     async reader(username: string, viewport?: { width: number; height: number }) {
       const account = await readerContext(username, viewport);
       return account.newPage();

@@ -77,6 +77,7 @@ export async function fastTests(source, directory) {
             /feeds|folders|feed-drag|dropdown|overlays\.css/,
             ["feed-drag-sidebar", "feed-drag-folders"],
         ],
+        [/feeds|onboarding/, ["add-feed", "web-feed-repair", "sign-in"]],
         [/web-feed/, ["web-feed-repair"]],
         [/youtube/, ["youtube-settings"]],
         [/content-filter|rules/, ["content-filters"]],

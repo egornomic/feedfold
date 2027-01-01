@@ -6,6 +6,8 @@ import type {
     FeedPreviewEntries,
     WebFeedField,
 } from "./types.js";
+import { DEFAULT_X_POSTS, xTimeline } from "./x.js";
+import { youtubeFeedChannelId } from "./youtube.js";
 
 export const FEED_PREVIEW_ARTICLE_LIMIT = 3;
 export const INITIAL_ARTICLE_LIMIT = 10;
@@ -17,6 +19,19 @@ export function byNewestEntry(a: FeedEntryDate, b: FeedEntryDate): number {
 }
 
 export type FeedChoices = Pick<Feed, "xPosts" | "includeShorts">;
+
+export function publishedFeedChoices(
+    feedUrl: string,
+    choices: FeedChoices,
+): FeedChoices {
+    if (xTimeline(feedUrl)) {
+        return { xPosts: { ...(choices.xPosts ?? DEFAULT_X_POSTS) } };
+    }
+    if (youtubeFeedChannelId(feedUrl)) {
+        return { includeShorts: choices.includeShorts ?? false };
+    }
+    return {};
+}
 
 export function selectedPreview(
     preview: FeedPreview,

@@ -1,6 +1,7 @@
 import type { FeedUpdateInput } from "../shared/api/inputs.js";
 import {
     FEED_PREVIEW_ARTICLE_LIMIT,
+    publishedFeedChoices,
     sampleEntries,
     webFeedPreview,
 } from "../shared/feed-preview.js";
@@ -19,7 +20,6 @@ import {
     createDemoFeed,
     type DemoData,
     type DemoHandlers,
-    demoFeedChoices,
     idAfter,
 } from "./data.js";
 import type { demoRules } from "./rules.js";
@@ -182,7 +182,7 @@ export function demoSubscriptions(
     function updateFeed(id: number, input: FeedUpdateInput): Feed {
         const feed = requireFeed(id);
         const next = { ...feed, ...input };
-        const choices = demoFeedChoices(
+        const choices = publishedFeedChoices(
             next.feedUrl,
             next.feedUrl === feed.feedUrl ? next : input,
         );
@@ -295,7 +295,7 @@ export function demoSubscriptions(
                 pollIntervalMinutes: data.settings.pollIntervalMinutes,
                 paused: input.sourceKind === "published" && !!input.paused,
                 ...(input.sourceKind === "published" && {
-                    ...demoFeedChoices(input.feedUrl, input),
+                    ...publishedFeedChoices(input.feedUrl, input),
                 }),
             });
             data.feeds.push(feed);

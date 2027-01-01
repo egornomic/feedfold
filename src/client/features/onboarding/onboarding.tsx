@@ -7,7 +7,6 @@ import {
     LoaderCircle,
     Minus,
     Plus,
-    Rss,
     Upload,
     X,
 } from "lucide-react";
@@ -24,11 +23,7 @@ import type {
     SessionUser,
 } from "../../../shared/types.js";
 import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
-import {
-    hideShortsRule,
-    isShortsRule,
-    youtubeFeedChannelId,
-} from "../../../shared/youtube.js";
+import { hideShortsRule, isShortsRule } from "../../../shared/youtube.js";
 import { api } from "../../api/api.js";
 import { errorMessage } from "../../api/api-contract.js";
 import { folderTree } from "../../library/folders.js";
@@ -38,8 +33,15 @@ import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
 import { feedHost } from "../feeds/feed-format.js";
-import { feedSourceUrl } from "../feeds/feed-source.js";
-import { ADD_FEED_SOURCE_OPTIONS } from "../feeds/feed-source-options.js";
+import {
+    feedSourceUrl,
+    publishedSubscription,
+    sourceAddresses,
+} from "../feeds/feed-source.js";
+import {
+    ADD_FEED_SOURCE_OPTIONS,
+    feedSources,
+} from "../feeds/feed-source-options.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { useYouTube } from "../youtube/use-youtube.js";
 import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
@@ -85,12 +87,7 @@ export default function Onboarding({
     const [source, setSource] = useState<AddFeedSourceType>(
         () => onboardingSource(user.id) ?? "rss",
     );
-    const [addresses, setAddresses] = useState({
-        rss: "",
-        youtube: "",
-        telegram: "",
-        x: "",
-    });
+    const [addresses, setAddresses] = useState(() => sourceAddresses());
     const [expanded, setExpanded] = useState(false);
     const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
     const [includeShorts, setIncludeShorts] = useState(false);
@@ -114,10 +111,7 @@ export default function Onboarding({
         source === "x" ||
         (source === "rss" && !!xTimeline(feedSourceUrl(source, address)));
     const { addressLabel, heading } = onboardingSources[source];
-    const SourceIcon =
-        ADD_FEED_SOURCE_OPTIONS.find((option) => option.value === source)
-            ?.icon ?? Rss;
-
+    const SourceIcon = feedSources[source].icon;
     const { data: mutations, bootstrap, rules } = useLibrary();
     const feeds = bootstrap.data?.feeds ?? [];
     const folders = bootstrap.data?.folders ?? [];
@@ -179,20 +173,15 @@ export default function Onboarding({
         request.mutate({ key, run });
     }
 
-    async function add({
-        title,
-        feedUrl,
-        siteUrl,
-    }: Pick<Feed, "title" | "feedUrl" | "siteUrl">) {
-        const feed = await mutations.createFeed({
-            sourceKind: "published",
-            title,
-            feedUrl,
-            siteUrl,
-            ...(addingX && xTimeline(feedUrl) && { xPosts }),
-            ...(source === "youtube" &&
-                youtubeFeedChannelId(feedUrl) && { includeShorts }),
-        });
+    async function add(
+        sourceFeed: Pick<Feed, "title" | "feedUrl" | "siteUrl">,
+    ) {
+        const feed = await mutations.createFeed(
+            publishedSubscription(sourceFeed, {
+                ...(addingX && { xPosts }),
+                ...(source === "youtube" && { includeShorts }),
+            }),
+        );
         setXPosts(DEFAULT_X_POSTS);
         setIncludeShorts(false);
         return feed;

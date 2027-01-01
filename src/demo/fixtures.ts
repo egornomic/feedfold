@@ -1,6 +1,7 @@
 import type { AiSettings } from "../shared/ai.js";
 import { AI_PROVIDER_IDS, AI_PROVIDER_LABELS } from "../shared/ai.js";
 import { assert } from "../shared/assert.js";
+import { publishedFeedChoices } from "../shared/feed-preview.js";
 import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
 import type {
     AppSettings,
@@ -10,7 +11,7 @@ import type {
     Rule,
 } from "../shared/types.js";
 import { youtubeMediaFromUrl } from "../shared/youtube.js";
-import { createDemoFeed, type DemoData, demoFeedChoices } from "./data.js";
+import { createDemoFeed, type DemoData } from "./data.js";
 
 export const DEMO_CLIPPING_PROMPT_ID = "clipping";
 export const DEMO_RELEASE_ARTICLE_ID = 17;
@@ -197,7 +198,7 @@ function createFeed(
         createdAt,
         pollIntervalMinutes: 30,
         paused: false,
-        ...demoFeedChoices(feedUrl, {}),
+        ...publishedFeedChoices(feedUrl, {}),
     });
 }
 

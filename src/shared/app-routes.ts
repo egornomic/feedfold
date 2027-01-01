@@ -3,7 +3,7 @@ import { xTimeline } from "./x.js";
 
 export const ACCOUNT_PATHS = ["/login", "/join", "/onboarding"];
 
-const feedSourceTypes = ["rss", "youtube", "telegram", "x"] as const;
+export const feedSourceTypes = ["rss", "youtube", "telegram", "x"] as const;
 export type AddFeedSourceType = (typeof feedSourceTypes)[number];
 
 export function parseFeedSourceType(value: string | null) {

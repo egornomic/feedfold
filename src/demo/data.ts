@@ -12,8 +12,6 @@ import type {
     Folder,
     Rule,
 } from "../shared/types.js";
-import { DEFAULT_X_POSTS, xTimeline } from "../shared/x.js";
-import { youtubeFeedChannelId } from "../shared/youtube.js";
 
 export type DemoHandlers = {
     [K in ApiOperation]: (payload: ApiInput<K>) => ApiOutput<K>;
@@ -40,19 +38,6 @@ export interface DemoData {
 
 export function idAfter(items: Array<{ id: number }>): number {
     return Math.max(0, ...items.map((item) => item.id)) + 1;
-}
-
-export function demoFeedChoices(
-    feedUrl: string,
-    choices: FeedChoices,
-): FeedChoices {
-    if (xTimeline(feedUrl)) {
-        return { xPosts: { ...(choices.xPosts ?? DEFAULT_X_POSTS) } };
-    }
-    if (youtubeFeedChannelId(feedUrl)) {
-        return { includeShorts: choices.includeShorts ?? false };
-    }
-    return {};
 }
 
 export function createDemoFeed(
