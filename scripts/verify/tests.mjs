@@ -201,8 +201,13 @@ export async function regressionTests(source, files, pattern, directory) {
         "--includeTaskLocation",
         `--json=${list}`,
     ]);
+    // Reindenting a block can make Git pair repeated lines from different tests.
+    // Match the surrounding code before locating new test declarations.
     const added = new Map(
-        selected.map((file) => [file, changedLines(source, file)]),
+        selected.map((file) => [
+            file,
+            changedLines(source, file, { ignoreSpaceChange: true }),
+        ]),
     );
     const locations = new Set();
     for (const test of read(list)) {

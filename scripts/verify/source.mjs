@@ -65,7 +65,11 @@ export function source(mode, ref, baseRef) {
     return { commit, base, tree, dirty, changed };
 }
 
-export function changedLines({ base, tree }, file) {
+export function changedLines(
+    { base, tree },
+    file,
+    { ignoreSpaceChange = false } = {},
+) {
     if (
         !tree &&
         git("ls-files", "--others", "--exclude-standard", "--", file)
@@ -77,6 +81,7 @@ export function changedLines({ base, tree }, file) {
         "diff",
         "--unified=0",
         "--no-renames",
+        ...(ignoreSpaceChange ? ["--ignore-space-change"] : []),
         base,
         ...(tree ? [tree] : []),
         "--",
