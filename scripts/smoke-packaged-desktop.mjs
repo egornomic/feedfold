@@ -1,12 +1,13 @@
-import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { _electron as electron } from "playwright-core";
+import { run } from "./run-command.mjs";
 
 const development = process.argv.includes("--development");
-const application = development
-    ? process.execPath
+const executablePath = development
+    ? undefined
     : join(
           process.cwd(),
           "release",
@@ -16,12 +17,16 @@ const application = development
           "MacOS",
           "feedfold",
       );
+if (development) {
+    await run(process.execPath, ["scripts/prepare-browser.mjs", "--desktop"]);
+}
+
 const smokeDirectory = await mkdtemp(
     join(tmpdir(), "feedfold-packaged-smoke-"),
 );
 const userData = join(smokeDirectory, "feedfold");
 await mkdir(userData);
-const page = `<!doctype html>
+const publisher = `<!doctype html>
 <html>
     <head><title>Rendered reading list</title></head>
     <body>
@@ -40,7 +45,7 @@ const page = `<!doctype html>
 </html>`;
 const server = createServer((_request, response) => {
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    response.end(page);
+    response.end(publisher);
 });
 
 await new Promise((resolve, reject) => {
@@ -52,45 +57,74 @@ if (!address || typeof address === "string") {
     throw new Error("The smoke server did not start.");
 }
 
-try {
-    await new Promise((resolve, reject) => {
-        const env = {
+async function withReader(check) {
+    const app = await electron.launch({
+        executablePath,
+        args: development ? ["."] : [],
+        env: {
             ...process.env,
             FEEDFOLD_DESKTOP_SMOKE: "1",
             FEEDFOLD_DESKTOP_SMOKE_ALLOW_PRIVATE_NETWORKS: "1",
-            FEEDFOLD_DESKTOP_SMOKE_WEB_FEED_URL: `http://127.0.0.1:${address.port}/`,
             FEEDFOLD_DESKTOP_USER_DATA: userData,
-        };
-        const child = spawn(
-            application,
-            development ? ["scripts/run-desktop.mjs"] : [],
-            {
-                env,
-                stdio: "inherit",
-            },
-        );
-        const timeout = setTimeout(() => {
-            child.kill("SIGTERM");
-            reject(new Error("The packaged desktop smoke test timed out."));
-        }, 60_000);
-        child.once("error", (error) => {
-            clearTimeout(timeout);
-            reject(error);
-        });
-        child.once("exit", (code, signal) => {
-            clearTimeout(timeout);
-            if (signal) {
-                reject(new Error(`The packaged app stopped with ${signal}.`));
-            } else if (code === 0) {
-                resolve();
-            } else {
-                reject(
-                    new Error(
-                        `The packaged app exited with status ${code ?? "unknown"}.`,
-                    ),
+        },
+        timeout: 20_000,
+    });
+    try {
+        const page = await app.firstWindow({ timeout: 15_000 });
+        page.setDefaultTimeout(10_000);
+        await page.getByLabel("Primary navigation").waitFor();
+        await check(page);
+    } finally {
+        await app.close();
+    }
+}
+
+try {
+    await withReader(async (page) => {
+        await page
+            .getByRole("heading", { name: "Add your first feed" })
+            .waitFor();
+        await page.evaluate(async (url) => {
+            async function invoke(operation, payload) {
+                const response = await window.feedfoldDesktop.invoke({
+                    operation,
+                    payload,
+                });
+                if (!response.ok) {
+                    throw new Error(response.error.message);
+                }
+                return response.value;
+            }
+            const { candidates } = await invoke("analyzeWebPage", { url });
+            if (!candidates.length) {
+                throw new Error(
+                    "The packaged browser did not find the rendered entries.",
                 );
             }
-        });
+            await invoke("createFeed", {
+                sourceKind: "web",
+                feedUrl: url,
+                webConfig: candidates[0].config,
+            });
+        }, `http://127.0.0.1:${address.port}/`);
+        await page
+            .getByRole("button", { name: "Open Story 1", exact: true })
+            .click();
+        await page
+            .getByRole("button", { name: "Save article (S)", exact: true })
+            .click();
+        await page
+            .getByRole("button", { name: "Remove from Saved (S)", exact: true })
+            .waitFor();
+        console.log("FEEDFOLD_DESKTOP_WEB_FEED_SMOKE_OK");
+    });
+
+    await withReader(async (page) => {
+        await page.getByRole("button", { name: /^Saved\b/ }).click();
+        await page
+            .getByRole("button", { name: "Open Story 1", exact: true })
+            .waitFor();
+        console.log("FEEDFOLD_DESKTOP_SMOKE_OK");
     });
 } finally {
     await new Promise((resolve) => server.close(resolve));
