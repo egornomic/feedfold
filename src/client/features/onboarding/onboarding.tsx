@@ -1,69 +1,31 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     ArrowRight,
     Check,
     ChevronDown,
     Link2,
     LoaderCircle,
-    Minus,
     Plus,
     Upload,
-    X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
-import {
-    feedSourceKey,
-    subscriptionKey,
-} from "../../../shared/feed-identity.js";
-import type { Feed, ImportResult, SessionUser } from "../../../shared/types.js";
+import type { Feed, SessionUser } from "../../../shared/types.js";
 import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
-import { api } from "../../api/api.js";
 import { errorMessage } from "../../api/api-contract.js";
-import { libraryEdits } from "../../library/edits.js";
-import { folderTree } from "../../library/folders.js";
-import { useLibraryOverview } from "../../library/use-library.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
-import { FeedFavicon } from "../feeds/feed-favicon.js";
-import { feedHost } from "../feeds/feed-format.js";
-import {
-    feedSourceUrl,
-    publishedSubscription,
-    sourceAddresses,
-} from "../feeds/feed-source.js";
+import { feedSourceUrl, sourceAddresses } from "../feeds/feed-source.js";
 import {
     ADD_FEED_SOURCE_OPTIONS,
     feedSources,
 } from "../feeds/feed-source-options.js";
 import { OpmlInput } from "../feeds/opml-input.js";
 import { AccountBrand } from "../landing/entry-motion";
-import { useYouTube } from "../youtube/use-youtube.js";
-import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
+import { AddedFeeds, SuggestedFeeds } from "./onboarding-feeds.js";
+import { onboardingSources } from "./onboarding-sources.js";
 import { onboardingSource, saveOnboardingSource } from "./onboarding-state.js";
+import { useSetupLibrary } from "./use-setup-library.js";
 import "./onboarding.css";
-
-function useSetupLibrary(userId: string) {
-    const { bootstrap } = useLibraryOverview();
-    const client = useQueryClient();
-    const edits = useMemo(() => libraryEdits(client), [client]);
-    // A reader may already have skipped setup when this change reaches the server.
-    const defaultRule = useMutation({
-        mutationKey: ["onboarding-default-rule", userId],
-        mutationFn: () => edits.createRule({ preset: "hide-shorts" }),
-    });
-    useEffect(() => {
-        if (
-            defaultRule.isIdle &&
-            client.isMutating({
-                mutationKey: ["onboarding-default-rule", userId],
-            }) === 0
-        ) {
-            defaultRule.mutate();
-        }
-    }, [defaultRule.mutate, defaultRule.isIdle, client, userId]);
-    return { bootstrap, edits, defaultRule };
-}
 
 export default function Onboarding({
     user,
@@ -81,7 +43,7 @@ export default function Onboarding({
     const [expanded, setExpanded] = useState(false);
     const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
     const [includeShorts, setIncludeShorts] = useState(false);
-    const [notice, setNotice] = useState(() => {
+    const [connectionNotice, setConnectionNotice] = useState(() => {
         if (!youtubeResult) {
             return "";
         }
@@ -91,7 +53,6 @@ export default function Onboarding({
               ? "YouTube connection cancelled."
               : "YouTube could not connect. Try again.";
     });
-    const [failed, setFailed] = useState<ImportResult["failed"]>([]);
     const headingRef = useRef<HTMLHeadingElement>(null);
     const countRef = useRef<HTMLButtonElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -102,30 +63,28 @@ export default function Onboarding({
         (source === "rss" && !!xTimeline(feedSourceUrl(source, address)));
     const { addressLabel, heading } = onboardingSources[source];
     const SourceIcon = feedSources[source].icon;
-    const { bootstrap, edits, defaultRule } = useSetupLibrary(user.id);
-    const feeds = bootstrap.data?.feeds ?? [];
-    const folders = bootstrap.data?.folders ?? [];
-    const folderLabel = useMemo(() => folderTree(folders).label, [folders]);
-    const subscriptions = useMemo(
-        () => new Map(feeds.map((feed) => [subscriptionKey(feed), feed])),
-        [feeds],
-    );
-    const { status: youtube, connect } = useYouTube(source === "youtube");
-    const request = useMutation({
-        mutationFn: ({ run }: { key: string; run: () => Promise<unknown> }) =>
-            run(),
-    });
-    const busy = request.isPending ? request.variables.key : null;
+    const {
+        feeds,
+        folders,
+        subscriptions,
+        youtube,
+        request,
+        pending,
+        pendingFeedKey,
+        disabled,
+        error,
+        retry,
+    } = useSetupLibrary(user.id, source);
+    const busy = pending?.kind ?? null;
     const showProgress = useDelayedPending(request.isPending, busy);
-    const disabled = !!busy || !bootstrap.data;
-    const setupError =
-        bootstrap.error ??
-        defaultRule.error ??
-        (source === "youtube" ? youtube.error : null);
-    const error =
-        request.error ??
-        setupError ??
-        (source === "youtube" ? youtube.data?.error : null);
+    const notice = request.isIdle
+        ? connectionNotice
+        : (request.data?.message ?? "");
+    const failed = request.data?.failed ?? [];
+    const choices = {
+        ...(addingX && { xPosts }),
+        ...(source === "youtube" && { includeShorts }),
+    };
     const feedback =
         showProgress && busy === "address"
             ? "Looking for a feed…"
@@ -149,123 +108,29 @@ export default function Onboarding({
 
     function clearMessages() {
         request.reset();
-        setNotice("");
-        setFailed([]);
+        setConnectionNotice("");
     }
 
-    function perform(key: string, run: () => Promise<unknown>) {
-        clearMessages();
-        request.mutate({ key, run });
-    }
-
-    async function add(
-        sourceFeed: Pick<Feed, "title" | "feedUrl" | "siteUrl">,
-    ) {
-        const feed = await edits.createFeed(
-            publishedSubscription(sourceFeed, {
-                ...(addingX && { xPosts }),
-                ...(source === "youtube" && { includeShorts }),
-            }),
-        );
+    function resetChoices() {
         setXPosts(DEFAULT_X_POSTS);
         setIncludeShorts(false);
-        return feed;
-    }
-
-    async function addAddress() {
-        const url = feedSourceUrl(source, address);
-        const result = await api.discoverFeed(url);
-        if (result.kind !== "published") {
-            throw new Error(
-                "No published feed found. Try a direct feed URL. You can set up a web feed later in the reader.",
-            );
-        }
-        const existing = subscriptions.get(
-            feedSourceKey(result.preview.feedUrl),
-        );
-        if (existing) {
-            setNotice(`${existing.title} is already in your feeds.`);
-        } else {
-            const feed = await add(result.preview);
-            setNotice(`${feed.title} added.`);
-        }
-        setAddresses({ ...addresses, [source]: "" });
     }
 
     function remove(feed: Feed, fromList = false) {
-        perform(feedSourceKey(feed.feedUrl), async () => {
-            await edits.deleteFeed(feed.id);
-            if (feeds.length === 1) {
-                setExpanded(false);
-            }
-            if (fromList) {
-                const target = feeds.length === 1 ? headingRef : countRef;
-                target.current?.focus();
-            }
-        });
-    }
-
-    async function importFile(file: File) {
-        setExpanded(false);
-        headingRef.current?.focus();
-        const result = await edits.importOpml(file);
-        setFailed(result.failed);
-        setNotice(
-            `${result.imported} imported · ${result.duplicates} already added`,
-        );
-    }
-
-    function renderSuggestion(item: Suggestion) {
-        const key = feedSourceKey(item.feedUrl);
-        const feed = subscriptions.get(key);
-        const working = busy === key;
-        function toggle() {
-            if (feed) {
-                remove(feed);
-            } else {
-                perform(key, () => add(item));
-            }
-        }
-
-        return (
-            <li key={item.feedUrl}>
-                <FeedFavicon title={item.title} iconUrl={item.iconUrl} />
-                <div>
-                    <strong>{item.title}</strong>
-                    {item.topic}
-                </div>
-                <button
-                    className="secondary-button onboarding-toggle"
-                    type="button"
-                    aria-label={`${feed ? "Remove" : "Add"} ${item.title}`}
-                    aria-pressed={!!feed}
-                    aria-busy={working}
-                    aria-disabled={working || undefined}
-                    disabled={disabled && !working}
-                    onClick={working ? undefined : toggle}
-                >
-                    {working && showProgress ? (
-                        <LoaderCircle
-                            className="spin"
-                            size={16}
-                            aria-hidden="true"
-                        />
-                    ) : feed ? (
-                        <>
-                            <span className="onboarding-added">
-                                <Check size={16} aria-hidden="true" /> Added
-                            </span>
-                            <span className="onboarding-remove">
-                                <Minus size={16} aria-hidden="true" /> Remove
-                            </span>
-                        </>
-                    ) : (
-                        <span>
-                            <Plus size={16} aria-hidden="true" /> Add
-                        </span>
-                    )}
-                </button>
-            </li>
+        request.mutate(
+            { kind: "remove", feed },
+            {
+                onSuccess() {
+                    if (feeds.length === 1) {
+                        setExpanded(false);
+                    }
+                    if (fromList) {
+                        const target =
+                            feeds.length === 1 ? headingRef : countRef;
+                        target.current?.focus();
+                    }
+                },
+            },
         );
     }
 
@@ -299,38 +164,31 @@ export default function Onboarding({
                     </div>
                 </div>
                 {expanded && feeds.length > 0 && (
-                    <ul className="onboarding-chosen" aria-label="Added feeds">
-                        {feeds.map((feed) => {
-                            const host = feedHost(feed.siteUrl ?? feed.feedUrl);
-                            return (
-                                <li key={feed.id}>
-                                    <span>
-                                        {feed.folderId !== null && (
-                                            <small>
-                                                {folderLabel(feed.folderId)} /{" "}
-                                            </small>
-                                        )}
-                                        {feed.title} <small>{host}</small>
-                                    </span>
-                                    <button
-                                        className="icon-button"
-                                        disabled={disabled}
-                                        type="button"
-                                        aria-label={`Remove ${feed.title} from ${host}`}
-                                        onClick={() => remove(feed, true)}
-                                    >
-                                        <X size={16} aria-hidden="true" />
-                                    </button>
-                                </li>
-                            );
-                        })}
-                    </ul>
+                    <AddedFeeds
+                        feeds={feeds}
+                        folders={folders}
+                        disabled={disabled}
+                        onRemove={(feed) => remove(feed, true)}
+                    />
                 )}
                 <form
                     className="onboarding-address"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        perform("address", addAddress);
+                        request.mutate(
+                            { kind: "address", address, choices },
+                            {
+                                onSuccess(result) {
+                                    if (result?.added) {
+                                        resetChoices();
+                                    }
+                                    setAddresses({
+                                        ...addresses,
+                                        [source]: "",
+                                    });
+                                },
+                            },
+                        );
                     }}
                 >
                     <label className="form-field">
@@ -457,21 +315,11 @@ export default function Onboarding({
                             {typeof error === "string"
                                 ? error
                                 : errorMessage(error)}
-                            {error === setupError && (
+                            {retry && (
                                 <button
                                     className="quiet-button"
                                     type="button"
-                                    onClick={() => {
-                                        if (bootstrap.error) {
-                                            void bootstrap.refetch();
-                                        }
-                                        if (youtube.error) {
-                                            void youtube.refetch();
-                                        }
-                                        if (defaultRule.isError) {
-                                            defaultRule.reset();
-                                        }
-                                    }}
+                                    onClick={retry}
                                 >
                                     Retry
                                 </button>
@@ -483,14 +331,14 @@ export default function Onboarding({
                     </div>
                     {source === "youtube" && (
                         <div className="onboarding-youtube">
-                            {youtube.data?.available &&
-                                (youtube.data.connected ? (
+                            {youtube?.available &&
+                                (youtube.connected ? (
                                     <span
                                         className="onboarding-synced"
                                         title="YouTube channels synced"
                                     >
                                         <Check size={16} aria-hidden="true" />
-                                        {youtube.data.feedCount}{" "}
+                                        {youtube.feedCount}{" "}
                                         <span>channels synced</span>
                                     </span>
                                 ) : (
@@ -501,9 +349,10 @@ export default function Onboarding({
                                         aria-label="Connect YouTube"
                                         title="Connect YouTube to sync subscriptions daily with read-only access"
                                         onClick={() =>
-                                            perform("youtube", () =>
-                                                connect(!includeShorts),
-                                            )
+                                            request.mutate({
+                                                kind: "youtube",
+                                                filterShorts: !includeShorts,
+                                            })
                                         }
                                     >
                                         <Link2 size={16} aria-hidden="true" />
@@ -521,24 +370,29 @@ export default function Onboarding({
                     )}
                 </div>
                 {/* Keep loaded icons mounted when revisiting a source. */}
-                <div className="onboarding-suggestions">
-                    {ADD_FEED_SOURCE_OPTIONS.map(({ value }) => (
-                        <ul
-                            key={value}
-                            hidden={value !== source}
-                            aria-labelledby="suggestions-heading"
-                        >
-                            {onboardingSources[value].suggestions.map(
-                                renderSuggestion,
-                            )}
-                        </ul>
-                    ))}
-                </div>
+                <SuggestedFeeds
+                    source={source}
+                    subscriptions={subscriptions}
+                    disabled={disabled}
+                    pendingFeedKey={pendingFeedKey}
+                    showProgress={showProgress}
+                    onAdd={(item) =>
+                        request.mutate(
+                            { kind: "suggestion", item, choices },
+                            { onSuccess: resetChoices },
+                        )
+                    }
+                    onRemove={remove}
+                />
             </div>
             <footer className="onboarding-footer">
                 <OpmlInput
                     ref={fileRef}
-                    onFile={(file) => perform("import", () => importFile(file))}
+                    onFile={(file) => {
+                        setExpanded(false);
+                        headingRef.current?.focus();
+                        request.mutate({ kind: "import", file });
+                    }}
                 />
                 <button
                     className="quiet-button onboarding-import"
