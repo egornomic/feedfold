@@ -148,19 +148,6 @@ export function parseTelegramPostMedia(
     }
 }
 
-export function removeTelegramFeedImages(html: string): string {
-    if (!/<img\b/i.test(html)) {
-        return html;
-    }
-    const fragment = JSDOM.fragment(html);
-    for (const image of fragment.querySelectorAll("img")) {
-        image.remove();
-    }
-    const container = fragment.ownerDocument.createElement("div");
-    container.append(fragment);
-    return container.innerHTML.trim();
-}
-
 export function parseAndNormalizeTelegramFeed(
     source: string,
     channelUrl: string,

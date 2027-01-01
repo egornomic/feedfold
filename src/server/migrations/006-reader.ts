@@ -1,11 +1,8 @@
 import type Sqlite from "better-sqlite3";
+import { JSDOM } from "jsdom";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "../../shared/feed-options.js";
-import {
-    cleanArticleHtml,
-    removeGeneratedArticleQuoteMarkers,
-    removeStoredSrcsetsWithFallback,
-} from "../content/html.js";
-import { removeTelegramFeedImages } from "../features/feeds/telegram/feed.js";
+import { cleanArticleHtml } from "../content/html.js";
+import { serializeFragment } from "../content/text.js";
 import {
     addFactcheck,
     addPromptSettings,
@@ -15,79 +12,90 @@ import {
 } from "./ai-settings.js";
 import type { Migration } from "./migration.js";
 
-type ArticleStructureTag = "blockquote" | "table";
+const articleColumns = ["feed_content_html", "content_html"] as const;
 
-function recleanStructuredArticleHtml(
+// Work in primary-key order. A library can contain many megabytes of text,
+// and we must finish reading each batch before updating its rows.
+function rewriteArticleHtml(
     database: Sqlite.Database,
-    tags: ArticleStructureTag[],
-    prepareHtml?: (html: string) => string,
-): void {
-    for (const column of ["feed_content_html", "content_html"] as const) {
-        const structureCondition = tags
-            .map((tag) => `${column} LIKE '%<${tag}%'`)
-            .join(" OR ");
-        const selectBatch = database.prepare(
-            `SELECT id, url, ${column} AS html
-       FROM articles
-       WHERE id > ? AND (${structureCondition})
-       ORDER BY id
-       LIMIT 50`,
-        );
-        const update = database.prepare(
-            `UPDATE articles SET ${column} = ? WHERE id = ?`,
-        );
-        let lastId = 0;
-        while (true) {
-            const rows = selectBatch.all(lastId) as Array<{
-                id: number;
-                url: string | null;
-                html: string;
-            }>;
-            if (rows.length === 0) {
-                break;
+    column: (typeof articleColumns)[number],
+    condition: string,
+    rewrite: (html: string, url?: string) => string,
+) {
+    const select = database.prepare<
+        [number],
+        { id: number; html: string; url: string | null }
+    >(
+        `SELECT id, url, ${column} AS html
+           FROM articles WHERE id > ? AND (${condition})
+           ORDER BY id LIMIT 50`,
+    );
+    const update = database.prepare(
+        `UPDATE articles SET ${column} = ? WHERE id = ?`,
+    );
+    let lastId = 0;
+    while (true) {
+        const rows = select.all(lastId);
+        if (!rows.length) {
+            return;
+        }
+        for (const row of rows) {
+            const html = rewrite(row.html, row.url ?? undefined);
+            if (html !== row.html) {
+                update.run(html, row.id);
             }
-            for (const row of rows) {
-                const html = prepareHtml ? prepareHtml(row.html) : row.html;
-                update.run(
-                    cleanArticleHtml(html, row.url ?? undefined),
-                    row.id,
-                );
-            }
-            lastId = rows.at(-1)?.id ?? lastId;
+            lastId = row.id;
         }
     }
 }
 
-function repairStoredArticleSrcsets(database: Sqlite.Database): void {
-    for (const column of ["feed_content_html", "content_html"] as const) {
-        const selectBatch = database.prepare(
-            `SELECT id, ${column} AS html
-       FROM articles
-       WHERE id > ? AND ${column} LIKE '%srcset=%'
-       ORDER BY id
-       LIMIT 50`,
-        );
-        const update = database.prepare(
-            `UPDATE articles SET ${column} = ? WHERE id = ?`,
-        );
-        let lastId = 0;
-        while (true) {
-            const rows = selectBatch.all(lastId) as Array<{
-                id: number;
-                html: string;
-            }>;
-            if (rows.length === 0) {
-                break;
-            }
-            for (const row of rows) {
-                const repairedHtml = removeStoredSrcsetsWithFallback(row.html);
-                if (repairedHtml !== row.html) {
-                    update.run(repairedHtml, row.id);
-                }
-            }
-            lastId = rows.at(-1)?.id ?? lastId;
+function cleanStructuredArticles(...tags: ("blockquote" | "table")[]) {
+    return (database: Sqlite.Database) => {
+        for (const column of articleColumns) {
+            const condition = tags
+                .map((tag) => `${column} LIKE '%<${tag}%'`)
+                .join(" OR ");
+            rewriteArticleHtml(database, column, condition, cleanArticleHtml);
+        }
+    };
+}
+
+function removeStoredSrcsetsWithFallback(html: string): string {
+    if (!/\bsrcset\s*=/i.test(html)) {
+        return html;
+    }
+
+    const fragment = JSDOM.fragment(html);
+    let changed = false;
+    for (const image of fragment.querySelectorAll("img[src][srcset]")) {
+        image.removeAttribute("srcset");
+        changed = true;
+    }
+    for (const picture of fragment.querySelectorAll("picture")) {
+        if (!picture.querySelector("img[src]")) {
+            continue;
+        }
+        for (const source of picture.querySelectorAll("source[srcset]")) {
+            source.remove();
+            changed = true;
         }
     }
+
+    if (!changed) {
+        return html;
+    }
+    return serializeFragment(fragment);
+}
+
+function removeTelegramFeedImages(html: string): string {
+    if (!/<img\b/i.test(html)) {
+        return html;
+    }
+    const fragment = JSDOM.fragment(html);
+    for (const image of fragment.querySelectorAll("img")) {
+        image.remove();
+    }
+    return serializeFragment(fragment);
 }
 
 export const reader: Migration[] = [
@@ -109,46 +117,38 @@ export const reader: Migration[] = [
           END,
           extraction_error = NULL;
     `,
+        after: (database) =>
+            rewriteArticleHtml(
+                database,
+                "feed_content_html",
+                "feed_content_html IS NOT NULL",
+                cleanArticleHtml,
+            ),
+    },
+    {
+        version: 7,
+        after: cleanStructuredArticles("blockquote", "table"),
+    },
+    {
+        version: 8,
+        after: cleanStructuredArticles("blockquote"),
+    },
+    {
+        version: 9,
         after: (database) => {
-            const rows = database
-                .prepare(
-                    `SELECT id, url, feed_content_html AS feedContentHtml
-           FROM articles WHERE feed_content_html IS NOT NULL`,
-                )
-                .all() as Array<{
-                id: number;
-                url: string | null;
-                feedContentHtml: string;
-            }>;
-            const update = database.prepare(
-                "UPDATE articles SET feed_content_html = ? WHERE id = ?",
-            );
-            for (const row of rows) {
-                update.run(
-                    cleanArticleHtml(row.feedContentHtml, row.url ?? undefined),
-                    row.id,
+            for (const column of articleColumns) {
+                rewriteArticleHtml(
+                    database,
+                    column,
+                    `${column} LIKE '%srcset=%'`,
+                    removeStoredSrcsetsWithFallback,
                 );
             }
         },
     },
     {
-        version: 7,
-        after: (database) =>
-            recleanStructuredArticleHtml(database, ["blockquote", "table"]),
-    },
-    {
-        version: 8,
-        after: (database) =>
-            recleanStructuredArticleHtml(database, ["blockquote"]),
-    },
-    {
-        version: 9,
-        after: repairStoredArticleSrcsets,
-    },
-    {
         version: 10,
-        after: (database) =>
-            recleanStructuredArticleHtml(database, ["blockquote"]),
+        after: cleanStructuredArticles("blockquote"),
     },
     {
         version: 11,
@@ -309,25 +309,14 @@ export const reader: Migration[] = [
     },
     {
         version: 21,
-        after: (database) => {
-            const rows = database
-                .prepare(
-                    `SELECT id, feed_content_html AS feedContentHtml
-           FROM articles
-           WHERE feed_content_html LIKE '%<img%'
+        after: (database) =>
+            rewriteArticleHtml(
+                database,
+                "feed_content_html",
+                `feed_content_html LIKE '%<img%'
              AND (lower(url) LIKE 'https://t.me/%' OR lower(url) LIKE 'http://t.me/%')`,
-                )
-                .all() as Array<{ id: number; feedContentHtml: string }>;
-            const update = database.prepare(
-                "UPDATE articles SET feed_content_html = ? WHERE id = ?",
-            );
-            for (const row of rows) {
-                update.run(
-                    removeTelegramFeedImages(row.feedContentHtml),
-                    row.id,
-                );
-            }
-        },
+                removeTelegramFeedImages,
+            ),
     },
     {
         version: 22,
@@ -427,22 +416,15 @@ export const reader: Migration[] = [
     },
     {
         version: 32,
-        after: (database) =>
-            recleanStructuredArticleHtml(database, ["blockquote"]),
+        after: cleanStructuredArticles("blockquote"),
     },
     {
         version: 33,
-        after: (database) =>
-            recleanStructuredArticleHtml(
-                database,
-                ["blockquote"],
-                removeGeneratedArticleQuoteMarkers,
-            ),
+        after: cleanStructuredArticles("blockquote"),
     },
     {
         version: 34,
-        after: (database) =>
-            recleanStructuredArticleHtml(database, ["blockquote"]),
+        after: cleanStructuredArticles("blockquote"),
     },
     {
         version: 35,

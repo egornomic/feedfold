@@ -31,3 +31,10 @@ export function plainText(value: string | null): string {
         .replace(/\s+/g, " ")
         .trim();
 }
+
+// Serializing moves the nodes out of the fragment. Do this after the last edit.
+export function serializeFragment(fragment: DocumentFragment): string {
+    const container = fragment.ownerDocument.createElement("div");
+    container.append(fragment);
+    return container.innerHTML.trim();
+}

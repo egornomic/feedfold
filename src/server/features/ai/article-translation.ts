@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import type { AiArticleSourceKind } from "../../../shared/ai.js";
 import { extractHttpLinks } from "../../../shared/article-links.js";
-import { escapeHtml } from "../../content/text.js";
+import { escapeHtml, serializeFragment } from "../../content/text.js";
 import { AiError } from "./errors.js";
 import type { AiArticleRecord } from "./records.js";
 
@@ -25,12 +25,6 @@ interface TranslationSegment {
 
 const UNTRANSLATED_ELEMENTS = new Set(["CODE", "KBD", "PRE", "SAMP", "VAR"]);
 const URL_ONLY_PATTERN = /^(?:https?:\/\/|mailto:)[^\s]+$/iu;
-
-function fragmentHtml(fragment: DocumentFragment): string {
-    const container = fragment.ownerDocument.createElement("div");
-    container.append(fragment);
-    return container.innerHTML.trim();
-}
 
 function htmlText(value: string): string {
     return escapeHtml(value).replaceAll("\n", "<br>");
@@ -153,7 +147,7 @@ export function prepareArticleTranslation(
         }
     }
     const prompt = {
-        html: fragmentHtml(fragment),
+        html: serializeFragment(fragment),
         segmentCount: segments.length,
     };
     if (prompt.segmentCount === 0) {
@@ -205,5 +199,5 @@ export function renderArticleTranslation(
     for (const [id, segment] of segments.entries()) {
         segment.node.data = `${segment.prefix}${translated[id]}${segment.suffix}`;
     }
-    return fragmentHtml(fragment);
+    return serializeFragment(fragment);
 }

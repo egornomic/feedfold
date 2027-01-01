@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import parseSrcset from "parse-srcset";
 import sanitizeHtml from "sanitize-html";
 import { markFootnotes } from "./footnotes.js";
-import { plainText } from "./text.js";
+import { plainText, serializeFragment } from "./text.js";
 import { publicXLinks } from "./x-links.js";
 
 const TABLE_SCROLL_CLASS = "article-table-scroll";
@@ -11,12 +11,6 @@ const PROSE_QUOTE_MARKED_CLASS = "article-prose-quote-marked";
 const QUOTE_MARK_CLASS = "article-quote-mark";
 const SCROLLABLE_TABLE_LABEL = "Scrollable table";
 const SOURCE_OPENING_QUOTE_PATTERN = /^\p{Quotation_Mark}/u;
-
-function fragmentHtml(fragment: DocumentFragment): string {
-    const container = fragment.ownerDocument.createElement("div");
-    container.append(fragment);
-    return container.innerHTML.trim();
-}
 
 const sanitizeOptions: sanitizeHtml.IOptions = {
     allowedTags: [
@@ -140,7 +134,7 @@ function removeMarginToggles(html: string): string {
             label.remove();
         }
     }
-    return fragmentHtml(fragment);
+    return serializeFragment(fragment);
 }
 
 export function feedSummary(html: string | null): string {
@@ -179,10 +173,10 @@ function prepareArticleHtml(html: string, baseUrl?: string): string {
             ),
         );
     }
-    return fragmentHtml(fragment);
+    return serializeFragment(fragment);
 }
 
-export function removeGeneratedArticleQuoteMarkers(html: string): string {
+function removeGeneratedArticleQuoteMarkers(html: string): string {
     if (!html.includes(QUOTE_MARK_CLASS)) {
         return html;
     }
@@ -201,7 +195,7 @@ export function removeGeneratedArticleQuoteMarkers(html: string): string {
             marker.remove();
         }
     }
-    return fragmentHtml(fragment);
+    return serializeFragment(fragment);
 }
 
 function absoluteUrl(value: string, baseUrl: string): string {
@@ -222,30 +216,6 @@ function absoluteSrcset(value: string, baseUrl: string): string {
                 (candidate.d ? ` ${candidate.d}x` : ""),
         )
         .join(", ");
-}
-
-export function removeStoredSrcsetsWithFallback(html: string): string {
-    if (!/\bsrcset\s*=/i.test(html)) {
-        return html;
-    }
-
-    const fragment = JSDOM.fragment(html);
-    let changed = false;
-    for (const image of fragment.querySelectorAll("img[src][srcset]")) {
-        image.removeAttribute("srcset");
-        changed = true;
-    }
-    for (const picture of fragment.querySelectorAll("picture")) {
-        if (!picture.querySelector("img[src]")) {
-            continue;
-        }
-        for (const source of picture.querySelectorAll("source[srcset]")) {
-            source.remove();
-            changed = true;
-        }
-    }
-
-    return changed ? fragmentHtml(fragment) : html;
 }
 
 export function cleanArticleHtml(html: string, baseUrl?: string): string {
@@ -434,5 +404,5 @@ export function cleanArticleHtml(html: string, baseUrl?: string): string {
         );
     }
 
-    return fragmentHtml(fragment);
+    return serializeFragment(fragment);
 }
