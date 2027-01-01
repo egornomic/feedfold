@@ -34,7 +34,7 @@ function FeedTransferMenu() {
             triggerContent={
                 <>
                     <MoreHorizontal aria-hidden="true" size={17} />
-                    <span>Import / export</span>
+                    <span>Import or export</span>
                 </>
             }
             variant="transfer"

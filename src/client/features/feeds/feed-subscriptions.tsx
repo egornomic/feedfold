@@ -205,13 +205,12 @@ const FeedRowContent = memo(function FeedRowContent({
                             <span className="feed-type-badge">Web</span>
                         ) : null}
                     </span>
-                    <a
-                        href={sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Open ${feed.title} website`}
-                    >
+                    <a href={sourceUrl} target="_blank" rel="noreferrer">
                         {feedHost(sourceUrl)}
+                        <span className="sr-only">
+                            {" "}
+                            for {feed.title} (opens in a new tab)
+                        </span>
                     </a>
                 </div>
             </div>
