@@ -1,6 +1,10 @@
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AiSettings, ArticleAiSummary } from "../../../shared/ai";
+import {
+    type AiSettings,
+    type ArticleAiSummary,
+    YOUTUBE_SUMMARY_PROVIDER,
+} from "../../../shared/ai";
 import type {
     AppSettings,
     Article,
@@ -250,7 +254,9 @@ export function useArticleEnrichment({
                                 article.id,
                                 promptId,
                                 regenerate,
-                                isYouTubeVideo ? "gemini" : feature?.provider,
+                                isYouTubeVideo
+                                    ? YOUTUBE_SUMMARY_PROVIDER
+                                    : feature?.provider,
                             ),
                         ),
                     staleTime: regenerate ? 0 : Infinity,

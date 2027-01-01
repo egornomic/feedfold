@@ -1,28 +1,9 @@
-import type { BrowserContext, Page } from "playwright-core";
+import type { BrowserContext } from "playwright-core";
 import { expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import type { ApiInput } from "../../src/shared/api/operations.js";
-import type { AppSettings, BootstrapData } from "../../src/shared/types.js";
-import { replacePrompts } from "../helpers/prompts.js";
+import type { BootstrapData } from "../../src/shared/types.js";
 import { browser, context, database, holdResponse, origin } from "./reader-browser-fixture.js";
-
-async function refreshSettings(page: Page, check: (data: BootstrapData) => boolean) {
-  const refreshed = page.waitForEvent("requestfinished", async (request) => {
-    if (!request.url().endsWith("/api/bootstrap")) return false;
-    const response = await request.response();
-    return response?.ok() ? check((await response.json()) as BootstrapData) : false;
-  });
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await refreshed;
-  // Let React apply the response before checking the draft.
-  await page.evaluate(() => new Promise(requestAnimationFrame));
-}
-
-async function updateSettings(change: ApiInput<"updateSettings">) {
-  const response = await context.request.patch("/api/settings", { data: change });
-  expect(response.status()).toBe(200);
-  return (await response.json()) as AppSettings;
-}
+import { refreshSettings, updateSettings } from "./settings-requests.js";
 
 it("keeps reading controls usable and saves the last choice while a previous change is pending", async () => {
   const page = await context.newPage();
@@ -106,7 +87,7 @@ it.each(["gemini", "openai"] as const)(
 );
 
 it("refreshes an untouched translation language, including after a local save", async () => {
-  await updateSettings({ translationLanguage: "English" });
+  await updateSettings(context, { translationLanguage: "English" });
   const page = await context.newPage();
   page.setDefaultTimeout(3000);
   try {
@@ -114,13 +95,13 @@ it("refreshes an untouched translation language, including after a local save", 
     const language = page.getByRole("combobox", { name: "Translation language", exact: true });
     const save = page.getByRole("button", { name: "Save language", exact: true });
     expect(await language.inputValue()).toBe("English");
-    await updateSettings({ translationLanguage: "German" });
+    await updateSettings(context, { translationLanguage: "German" });
     await refreshSettings(page, (data) => data.settings.translationLanguage === "German");
     expect(await language.inputValue()).toBe("German");
     expect(await save.isDisabled()).toBe(true);
 
     await language.fill("Unfinished language");
-    await updateSettings({ translationLanguage: "Polish" });
+    await updateSettings(context, { translationLanguage: "Polish" });
     await refreshSettings(page, (data) => data.settings.translationLanguage === "Polish");
     expect(await language.inputValue()).toBe("Unfinished language");
     await language.fill("German");
@@ -132,7 +113,7 @@ it("refreshes an untouched translation language, including after a local save", 
     await language.press("Escape");
     await save.click();
     await page.getByText("Settings saved", { exact: true }).waitFor();
-    await updateSettings({ translationLanguage: "French" });
+    await updateSettings(context, { translationLanguage: "French" });
     await refreshSettings(page, (data) => data.settings.translationLanguage === "French");
     expect(await language.inputValue()).toBe("French");
     expect(await save.isDisabled()).toBe(true);
@@ -168,51 +149,6 @@ it("keeps a pending API key attached to its selected provider during refresh", a
     expect(await page.getByRole("button", { name: "Save model", exact: true }).isDisabled()).toBe(
       true,
     );
-  } finally {
-    await page.close();
-  }
-});
-
-it("keeps default prompt drafts during refresh and loads saved values on reopening", async () => {
-  const page = await context.newPage();
-  page.setDefaultTimeout(3000);
-  try {
-    await page.goto(`${origin}settings/ai`);
-    await page.getByRole("button", { name: "Edit defaults", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit default prompts", exact: true });
-    const summary = dialog.locator("#ai-summary-prompt");
-    const translation = dialog.locator("#ai-translation-prompt");
-    await summary.fill("My unfinished summary instructions");
-    await translation.fill("My unfinished translation instructions");
-
-    const saved = await updateSettings({
-      summaryPrompt: "Summary instructions saved in another tab",
-      translationPrompt: "Translation instructions saved in another tab",
-    });
-    await refreshSettings(page, (data) => data.settings.summaryPrompt === saved.summaryPrompt);
-    expect(await summary.inputValue()).toBe("My unfinished summary instructions");
-    expect(await translation.inputValue()).toBe("My unfinished translation instructions");
-
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: "Edit defaults", exact: true }).click();
-    expect(await summary.inputValue()).toBe(saved.summaryPrompt);
-    expect(await translation.inputValue()).toBe(saved.translationPrompt);
-
-    await summary.fill("My saved summary instructions");
-    const updated = await updateSettings({
-      translationPrompt: "Keep names in the original language",
-    });
-    await refreshSettings(
-      page,
-      (data) => data.settings.translationPrompt === updated.translationPrompt,
-    );
-    expect(await translation.inputValue()).toBe(updated.translationPrompt);
-    await dialog.getByRole("button", { name: "Save prompts", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
-    const bootstrap = (await (await context.request.get("/api/bootstrap")).json()) as BootstrapData;
-    expect(bootstrap.settings.summaryPrompt).toBe("My saved summary instructions");
-    expect(bootstrap.settings.translationPrompt).toBe(updated.translationPrompt);
   } finally {
     await page.close();
   }
@@ -266,7 +202,7 @@ it("keeps a translation language draft during refresh and saves it", async () =>
     await page.goto(`${origin}settings/reading`);
     const language = page.getByRole("combobox", { name: "Translation language", exact: true });
     await language.fill("Japanese");
-    await updateSettings({ translationLanguage: "French" });
+    await updateSettings(context, { translationLanguage: "French" });
     await refreshSettings(page, (data) => data.settings.translationLanguage === "French");
     expect(await language.inputValue()).toBe("Japanese");
     await language.press("Escape");
@@ -286,123 +222,10 @@ it("keeps a translation language draft during refresh and saves it", async () =>
     await page.getByRole("tab", { name: "Feeds", selected: true }).waitFor();
     await page.keyboard.press("ArrowRight");
     await page.getByRole("tab", { name: "AI", selected: true }).waitFor();
-    await updateSettings({ translationLanguage: "Polish" });
+    await updateSettings(context, { translationLanguage: "Polish" });
     await refreshSettings(page, (data) => data.settings.translationLanguage === "Polish");
     await page.getByRole("tab", { name: "Reading", exact: true }).click();
     expect(await language.inputValue()).toBe("Polish");
-  } finally {
-    await page.close();
-  }
-});
-
-it("keeps custom prompt drafts and saves them alongside another tab's changes", async () => {
-  const prompt = { id: crypto.randomUUID(), name: "Original prompt", prompt: "Original task" };
-  database.settings.updateSettings(1, {
-    customPromptChanges: replacePrompts(database, 1, [prompt]),
-  });
-  const page = await context.newPage();
-  page.setDefaultTimeout(3000);
-  try {
-    await page.goto(`${origin}settings/ai`);
-    await page.getByRole("button", { name: "Edit Original prompt", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit custom prompt", exact: true });
-    await dialog.locator("#custom-prompt-name").fill("My draft name");
-    await dialog.locator("#custom-prompt-text").fill("My draft task");
-
-    const otherPrompt = { id: crypto.randomUUID(), name: "Another prompt", prompt: "Another task" };
-    await updateSettings({
-      customPromptChanges: [
-        { edit: prompt, name: "Updated elsewhere", prompt: "Changed task" },
-        { add: otherPrompt },
-      ],
-    });
-    await refreshSettings(page, (data) => data.settings.customPrompts.length === 2);
-    expect(await dialog.locator("#custom-prompt-name").inputValue()).toBe("My draft name");
-    expect(await dialog.locator("#custom-prompt-text").inputValue()).toBe("My draft task");
-    await dialog.getByRole("button", { name: "Save prompt", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
-    const bootstrap = (await (await context.request.get("/api/bootstrap")).json()) as BootstrapData;
-    expect(bootstrap.settings.customPrompts).toEqual([
-      { ...prompt, name: "My draft name", prompt: "My draft task" },
-      otherPrompt,
-    ]);
-  } finally {
-    await page.close();
-  }
-});
-
-it.each(["add", "edit", "remove"] as const)(
-  "handles a concurrent prompt %s before the reader receives a change notification",
-  async (action) => {
-    const original = { id: crypto.randomUUID(), name: "Dates", prompt: "List dates" };
-    const other = { id: crypto.randomUUID(), name: "People", prompt: "List names" };
-    database.settings.updateSettings(1, {
-      customPromptChanges: replacePrompts(database, 1, [original]),
-    });
-    const page = await context.newPage();
-    page.setDefaultTimeout(5000);
-    try {
-      await page.goto(`${origin}settings/ai`);
-      await page.getByRole("button", { name: "Edit Dates", exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: "Edit custom prompt" });
-      const input = dialog.locator("#custom-prompt-text");
-      await input.fill("List past dates");
-      const elsewhere = {
-        add: { add: other },
-        edit: { edit: original, name: original.name, prompt: "List future dates" },
-        remove: { remove: original },
-      };
-      await page.route(
-        "**/api/settings",
-        async (route) => {
-          database.settings.updateSettings(1, { customPromptChanges: [elsewhere[action]] });
-          await route.continue();
-        },
-        { times: 1 },
-      );
-      await dialog.getByRole("button", { name: "Save prompt", exact: true }).click();
-      if (action === "add") {
-        await dialog.waitFor({ state: "hidden" });
-        expect(database.settings.getSettings(1).customPrompts).toEqual([
-          { ...original, prompt: "List past dates" },
-          other,
-        ]);
-      } else {
-        await dialog.getByRole("alert").waitFor();
-        expect(await input.inputValue()).toBe("List past dates");
-        expect(database.settings.getSettings(1).customPrompts).toEqual(
-          action === "edit" ? [{ ...original, prompt: "List future dates" }] : [],
-        );
-        if (action === "remove") {
-          await dialog.getByRole("button", { name: "Save as new" }).waitFor();
-        }
-      }
-    } finally {
-      await page.close();
-    }
-  },
-);
-
-it("offers to save a draft as a new prompt when another tab deletes the original", async () => {
-  const prompt = { id: crypto.randomUUID(), name: "Outline", prompt: "List all dates" };
-  database.settings.updateSettings(1, {
-    customPromptChanges: replacePrompts(database, 1, [prompt]),
-  });
-  const page = await context.newPage();
-  page.setDefaultTimeout(5000);
-  try {
-    await page.goto(`${origin}settings/ai`);
-    await page.getByRole("button", { name: "Edit Outline" }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit custom prompt" });
-    await dialog.locator("#custom-prompt-text").fill("List countries");
-    await updateSettings({ customPromptChanges: [{ remove: prompt }] });
-    await refreshSettings(page, (data) => data.settings.customPrompts.length === 0);
-    await dialog.getByRole("alert").waitFor();
-    await dialog.getByRole("button", { name: "Save as new" }).click();
-    await dialog.waitFor({ state: "hidden" });
-    const saved = database.settings.getSettings(1).customPrompts;
-    expect(saved).toMatchObject([{ name: "Outline", prompt: "List countries" }]);
-    expect(saved[0]?.id).not.toBe(prompt.id);
   } finally {
     await page.close();
   }

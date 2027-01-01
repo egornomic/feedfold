@@ -4,6 +4,7 @@ import {
     type AiProvider,
     type AiRequestCredential,
     type AiSettings,
+    YOUTUBE_SUMMARY_PROVIDER,
 } from "../../../shared/ai.js";
 import type { QuotaService } from "../../quota.js";
 import type { CredentialCipherLike } from "./credential-cipher.js";
@@ -166,7 +167,9 @@ export class AiModels {
         credential?: AiRequestCredential,
     ): Promise<AiGenerationResult & AiModelSelection> {
         const selected = this.selection(userId);
-        const id = request.videoUrl ? "gemini" : selected?.provider;
+        const id = request.videoUrl
+            ? YOUTUBE_SUMMARY_PROVIDER
+            : selected?.provider;
         if (!id) {
             throw new AiError(
                 "AI_NOT_CONFIGURED",
@@ -183,7 +186,7 @@ export class AiModels {
                 "AI_KEY_MISSING",
                 422,
                 request.videoUrl
-                    ? "Add a Google Gemini API key in Settings to summarize YouTube videos."
+                    ? `Add a ${AI_PROVIDER_LABELS[id]} API key in Settings to summarize YouTube videos.`
                     : `Add an API key for ${AI_PROVIDER_LABELS[id]} on this device in Settings, then try again.`,
             );
         }

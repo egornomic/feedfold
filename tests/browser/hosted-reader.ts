@@ -17,17 +17,23 @@ export async function startHostedReader(options?: Parameters<typeof createTestAp
   const { vite, origin } = await startBrowserServer(directory, api);
   const browser = await launchBrowser();
 
+  async function readerContext(username: string, viewport = { width: 1280, height: 900 }) {
+    const context = await browser.newContext({ baseURL: origin, viewport });
+    context.setDefaultTimeout(5000);
+    const response = await context.request.post("/api/auth/register", {
+      data: { username, password: "reader-password" },
+    });
+    expect(response.status()).toBe(201);
+    return context;
+  }
+
   return {
     database,
     origin,
-    async reader(username: string, viewport = { width: 1280, height: 900 }) {
-      const page = await browser.newPage({ baseURL: origin, viewport });
-      page.setDefaultTimeout(5000);
-      const response = await page.request.post("/api/auth/register", {
-        data: { username, password: "reader-password" },
-      });
-      expect(response.status()).toBe(201);
-      return page;
+    readerContext,
+    async reader(username: string, viewport?: { width: number; height: number }) {
+      const account = await readerContext(username, viewport);
+      return account.newPage();
     },
     async close() {
       await browser.close();

@@ -6,6 +6,8 @@ export const AI_PROVIDER_LABELS = {
 export type AiProvider = keyof typeof AI_PROVIDER_LABELS;
 export const AI_PROVIDER_IDS = Object.keys(AI_PROVIDER_LABELS) as AiProvider[];
 
+export const YOUTUBE_SUMMARY_PROVIDER: AiProvider = "gemini";
+
 export interface AiRequestCredential {
     provider: AiProvider;
     apiKey: string;

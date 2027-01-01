@@ -16,11 +16,12 @@ import { settingsMutation, settingsMutationKey } from "../../library/queries";
 import type { LibraryMutations } from "../../library/use-library";
 import { isDesktopApp } from "../../platform/desktop";
 import { AccountSettingsSection } from "./account";
-import { AiSettingsSection } from "./ai";
+import { AiConnection } from "./ai-connection";
 import { AppearanceSettingsSection } from "./appearance";
 import { FeedSettingsSection } from "./feeds";
 import { SavingLabel, type SettingsChange } from "./fields";
 import { InvitationsSection } from "./invitations";
+import { PromptSettings } from "./prompts";
 import { ReadingSettingsSection } from "./reading";
 import { useSensitiveAction } from "./security";
 import "../../ui/editor.css";
@@ -189,13 +190,16 @@ function SettingsPage({
                     role="tabpanel"
                     aria-labelledby="settings-ai-tab"
                 >
-                    <AiSettingsSection
-                        settings={settings}
+                    <AiConnection
                         aiSettings={aiSettings}
-                        onSettings={onSettings}
                         onAiSettings={onAiSettings}
                         showToast={showToast}
                         runSensitive={runSensitive}
+                    />
+                    <PromptSettings
+                        settings={settings}
+                        onSettings={onSettings}
+                        showToast={showToast}
                     />
                 </div>
             ) : null}

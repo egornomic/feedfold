@@ -1,4 +1,4 @@
-import { LoaderCircle } from "lucide-react";
+import { AlertTriangle, LoaderCircle } from "lucide-react";
 import {
     type ReactNode,
     useId,
@@ -97,5 +97,14 @@ export function SettingsSection({
             </div>
             <div className="settings-group">{children}</div>
         </section>
+    );
+}
+
+export function SettingsError({ message }: { message: string }) {
+    return (
+        <div className="settings-error" role="alert">
+            <AlertTriangle aria-hidden="true" size={16} />
+            <span>{message}</span>
+        </div>
     );
 }

@@ -27,7 +27,7 @@ import { authConfigQuery } from "../../library/queries";
 import { clearReaderPreferences } from "../../session/preferences";
 import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
-import { SettingsSection, useFocusAfterSave } from "./fields";
+import { SettingsError, SettingsSection, useFocusAfterSave } from "./fields";
 import { type SensitiveAction, submitOrigin } from "./security";
 
 export function AccountSettingsSection({
@@ -543,12 +543,7 @@ export function AccountSettingsSection({
                     </button>
                 </div>
             </SettingsSection>
-            {error ? (
-                <div className="ai-settings-error" role="alert">
-                    <AlertTriangle aria-hidden="true" size={16} />
-                    <span>{error}</span>
-                </div>
-            ) : null}
+            {error ? <SettingsError message={error} /> : null}
             <Modal
                 dialog={accountDialog}
                 className="management-dialog passkey-dialog"

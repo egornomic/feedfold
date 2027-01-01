@@ -244,11 +244,11 @@
     font-weight: var(--weight-regular);
 }
 
-.settings-group > :is(.ai-settings-warning, .ai-settings-error) {
+.settings-group > :is(.ai-settings-warning, .settings-error) {
     margin-block: var(--space-16);
 }
 .ai-settings-warning,
-.ai-settings-error {
+.settings-error {
     display: flex;
     align-items: center;
     gap: var(--space-8);
@@ -268,7 +268,7 @@
     font-weight: var(--weight-semibold);
 }
 
-.ai-settings-error {
+.settings-error {
     background: rgb(from var(--text) r g b / 10%);
     color: var(--text);
 }

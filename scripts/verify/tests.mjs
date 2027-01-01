@@ -80,7 +80,7 @@ export async function fastTests(source, directory) {
         [/web-feed/, ["web-feed-repair"]],
         [/youtube/, ["youtube-settings"]],
         [/content-filter|rules/, ["content-filters"]],
-        [/\/ai[/-]/, ["reader-ai-actions"]],
+        [/\/ai[/-]|prompt|settings/, ["reader-ai-actions", "ai-prompts"]],
         [/worker|static-files|vite\.config/, ["pwa-update"]],
     ];
     const inputs = source.changed.filter(
