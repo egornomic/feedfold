@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import type { AppDatabase } from "../../src/server/database.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { replacePrompts, saveSummary } from "../helpers/prompts.js";
-import { backlogArticles } from "../helpers/reader-backlog.js";
+import { backlogArticles, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { startHostedReader } from "./hosted-reader.js";
 
 let reader: Awaited<ReturnType<typeof startHostedReader>>;
@@ -70,17 +70,15 @@ beforeAll(async () => {
   database = reader.database;
   context = await reader.readerContext("ai-reader");
   const feedUrl = "https://example.test/ai.xml";
-  await database.feeds.previewSubscription(1, feedUrl, async () => ({
-    httpStatus: 200,
-    etag: null,
+  const feed = await subscribeToFeed(database, feedUrl, {
     title: "AI actions",
     siteUrl: null,
     articles: backlogArticles(
       "AI actions",
       Array.from({ length: 10 }, () => ({ feedContentHtml: "<p>Daily news.</p>" })),
     ),
-  }));
-  feedId = database.feeds.createFeed(1, { feedUrl }).id;
+  });
+  feedId = feed.id;
   database.settings.updateSettings(1, {
     singleKeyShortcuts: true,
     customPromptChanges: replacePrompts(database, 1, [

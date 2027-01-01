@@ -61,7 +61,7 @@ export function ReaderPane({
         view,
         {
             canPrevious: activeArticleIndex > 0,
-            canNext: queue.queueReady && !queue.loading && !queue.loadingMore,
+            canNext: !!nextArticle || queue.canCheckForMore,
             moveArticle: actions.moveArticle,
         },
         waiting && !loading && !article.media && !view.story,
@@ -241,8 +241,7 @@ export function ReaderPane({
                                             onOpen={actions.openArticle}
                                             onAdvance={actions.moveArticle}
                                             hasNext={
-                                                !!nextArticle ||
-                                                !!queue.nextCursor
+                                                !!nextArticle || queue.hasMore
                                             }
                                             singleKeyShortcuts={
                                                 settings.singleKeyShortcuts

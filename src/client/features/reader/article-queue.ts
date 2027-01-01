@@ -411,10 +411,15 @@ export function useArticleQueue({
               ? errorMessage(pages.error)
               : null;
 
+    const hasMore = nextCursor !== null;
+    const queueReady =
+        pages.data !== undefined && applied.current?.key === requestKey;
     return {
         loadMoreError: pages.isFetchNextPageError,
-        queueReady:
-            pages.data !== undefined && applied.current?.key === requestKey,
+        hasMore,
+        // Next can join a pending page request. Only the final delivery
+        // check needs the open article's queue to be established first.
+        canCheckForMore: hasMore || (queueReady && !loading),
         readingMode: displayedReadingMode,
         articles,
         stories,
@@ -423,9 +428,8 @@ export function useArticleQueue({
         loading,
         showLoading: loading && (route.route.kind !== "reader" || showLoading),
         loadedReaderRoute,
-        loadingMore: pages.isFetchingNextPage || (!!listed && pages.isPending),
+        loadingMore: pages.isFetchingNextPage,
         error,
-        nextCursor,
         activeArticle: detail.activeArticle,
         contentLoaded: !!detail.body,
         contentError: detail.error,

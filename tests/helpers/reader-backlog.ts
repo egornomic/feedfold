@@ -1,5 +1,5 @@
 import type { AppDatabase } from "../../src/server/database.js";
-import type { ParsedArticle } from "../../src/server/features/feeds/publication.js";
+import type { ParsedArticle, ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import type { Article, Feed, Folder } from "../../src/shared/types.js";
 
 export function folder(id: number, name: string, parentId: number | null = null): Folder {
@@ -70,29 +70,45 @@ export function readerArticle(overrides: Partial<Article> = {}): Article {
   };
 }
 
+export async function subscribeToFeed(
+  database: AppDatabase,
+  feedUrl: string,
+  edition: ParsedFeed,
+  folderId: number | null = null,
+) {
+  await database.feeds.previewSubscription(1, feedUrl, async () => ({
+    ...edition,
+    httpStatus: 200,
+    etag: null,
+  }));
+  return database.feeds.createFeed(1, { feedUrl, folderId });
+}
+
 export async function addJournal(
   database: AppDatabase,
   origin: string,
   folderId: number | null = null,
 ) {
   const feedUrl = `${origin}/feed`;
-  await database.feeds.previewSubscription(1, feedUrl, async () => ({
-    httpStatus: 200,
-    etag: null,
-    title: "News",
-    siteUrl: origin,
-    articles: ["spring", "summer", "autumn"].map((name) => ({
-      externalId: name,
-      title: name,
-      url: `${origin}/${name}`,
-      author: null,
-      publishedAt: null,
-      summary: "",
-      imageUrl: null,
-      feedContentHtml: `<p>Journal report for ${name}.</p>`,
-    })),
-  }));
-  return database.feeds.createFeed(1, { feedUrl, folderId });
+  return subscribeToFeed(
+    database,
+    feedUrl,
+    {
+      title: "News",
+      siteUrl: origin,
+      articles: ["spring", "summer", "autumn"].map((name) => ({
+        externalId: name,
+        title: name,
+        url: `${origin}/${name}`,
+        author: null,
+        publishedAt: null,
+        summary: "",
+        imageUrl: null,
+        feedContentHtml: `<p>Journal report for ${name}.</p>`,
+      })),
+    },
+    folderId,
+  );
 }
 
 export function createReaderFeed(database: AppDatabase, title: string, feedUrl: string) {

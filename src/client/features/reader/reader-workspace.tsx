@@ -194,7 +194,7 @@ export function ReaderWorkspace({
                                 enabled={!queue.loading && !readerOpen}
                                 focusArticleId={returnArticle?.id}
                                 hasMore={
-                                    queue.nextCursor !== null &&
+                                    queue.hasMore &&
                                     queue.readingMode === readingMode
                                 }
                             />

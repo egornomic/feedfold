@@ -1,5 +1,5 @@
 import { expect, it, onTestFinished } from "vitest";
-import { readerArticle } from "../helpers/reader-backlog.js";
+import { readerArticle, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { startHostedReader } from "./hosted-reader.js";
 
 it("keeps the active settings page when a slow subscription finishes in the background", async () => {
@@ -12,14 +12,11 @@ it("keeps the active settings page when a slow subscription finishes in the back
     title: "January hours",
     url: "https://www.youtube.com/watch?v=hf6ZkXurc9c",
   });
-  await host.database.feeds.previewSubscription(1, url, async () => ({
-    httpStatus: 200,
-    etag: null,
+  await subscribeToFeed(host.database, url, {
     title: "Office updates",
     siteUrl: null,
     articles: [{ ...article, externalId: "winter" }],
-  }));
-  host.database.feeds.createFeed(1, { title: "Office updates", feedUrl: url });
+  });
   const page = await host.reader("background-feed");
   await page.goto("/feeds/add");
   await page.getByRole("button", { name: /^Website or feed/ }).click();

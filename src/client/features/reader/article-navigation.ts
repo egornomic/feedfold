@@ -157,7 +157,7 @@ export function useArticleNavigation({
                 skipped,
                 "Could not mark skipped articles as read",
             );
-            if (nextIndex === queue.articles.length && !queue.nextCursor) {
+            if (nextIndex === queue.articles.length && !queue.hasMore) {
                 returnToQueue(keyboard);
                 return true;
             }
@@ -170,10 +170,7 @@ export function useArticleNavigation({
         if (direction === -1) {
             return false;
         }
-        if (
-            !queue.nextCursor &&
-            (queue.loading || queue.loadingMore || !queue.queueReady)
-        ) {
+        if (!queue.canCheckForMore) {
             return false;
         }
         const next = await queue.loadMoreArticles();
@@ -182,7 +179,7 @@ export function useArticleNavigation({
         }
         if (next) {
             openArticle(next, keyboard);
-        } else if (queue.nextCursor) {
+        } else if (queue.hasMore) {
             return false;
         } else {
             route.navigate(

@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import { expect, it, onTestFinished } from "vitest";
-import { addJournal } from "../helpers/reader-backlog.js";
+import { addJournal, backlogArticles, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { startHostedReader } from "./hosted-reader.js";
 
 async function openLibrary() {
@@ -193,6 +193,55 @@ it("cancels the bulk read confirmation when the reader leaves the feed before th
     (await (await page.request.get("/api/articles?state=unread")).json()).articles,
   ).toHaveLength(3);
   expect(confirmations).toEqual([]);
+}, 20000);
+
+it("keeps Next usable after opening the penultimate result while another page loads", async () => {
+  const host = await startHostedReader();
+  onTestFinished(() => host.close());
+  const page = await host.reader("navigator");
+  for (let index = 0; index < 11; index++) {
+    const title = `Journal ${index}`;
+    await subscribeToFeed(host.database, `https://journal.test/${index}.xml`, {
+      title,
+      siteUrl: null,
+      articles: backlogArticles(title, 10),
+    });
+  }
+  const { articles } = host.database.articles.listArticlePage(1, { state: "all", limit: 100 });
+  const held = host.holdResponse(/\/api\/articles\?cursor=/);
+  try {
+    await page.goto("/articles/all");
+    const open = (title: string) =>
+      page.getByRole("button", { name: `Open ${title}`, exact: true });
+    const first = articles[0];
+    const previous = articles.at(-2);
+    const last = articles.at(-1);
+    if (!first || !previous || !last) throw new Error("Missing journal entries");
+    await open(first.title).hover();
+    await expect
+      .poll(
+        async () => {
+          await page.mouse.wheel(0, 100000);
+          return open(previous.title).isVisible();
+        },
+        { timeout: 5000 },
+      )
+      .toBe(true);
+    expect(await held.ready).toBe(200);
+    await open(previous.title).click();
+    await page.getByRole("heading", { name: previous.title }).waitFor();
+    const next = page.getByRole("button", { name: /^Next article/ });
+    await expect.poll(() => next.isEnabled()).toBe(true);
+    await next.click();
+    await page.getByRole("heading", { name: last.title }).waitFor();
+    await next.click();
+    const pending = page.waitForResponse(/\/api\/articles\?cursor=/);
+    held.release();
+    const more = await (await pending).json();
+    await page.getByRole("heading", { name: more.articles[0].title }).waitFor();
+  } finally {
+    held.release();
+  }
 }, 20000);
 
 it("resumes a search on reconnect without repeating its failed requests offline", async () => {

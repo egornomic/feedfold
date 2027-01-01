@@ -1,6 +1,6 @@
 import type { Page, Request } from "playwright-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { backlogArticles } from "../helpers/reader-backlog.js";
+import { backlogArticles, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { register, startHostedReader } from "./hosted-reader.js";
 
 let host: Awaited<ReturnType<typeof startHostedReader>>;
@@ -119,9 +119,7 @@ it("updates the open reader when its setup filter finishes late", async () => {
   const release = await delayRules(page, "POST");
   const save = page.waitForRequest(isRuleSave);
   const feedUrl = "https://journal.test/feed";
-  await host.database.feeds.previewSubscription(1, feedUrl, async () => ({
-    httpStatus: 200,
-    etag: null,
+  await subscribeToFeed(host.database, feedUrl, {
     title: "Mixed reading",
     siteUrl: "https://journal.test",
     articles: backlogArticles("Journal", [
@@ -138,8 +136,7 @@ it("updates the open reader when its setup filter finishes late", async () => {
       },
       { title: "Ordinary article" },
     ]),
-  }));
-  host.database.feeds.createFeed(1, { feedUrl });
+  });
   const clip = page.getByRole("button", { name: "Open Clip", exact: true });
   const regular = page.getByRole("button", { name: "Open Ordinary article", exact: true });
   try {
