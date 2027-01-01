@@ -139,7 +139,7 @@ describe("authenticated web-feed API", () => {
     const directDeliveryCounts: number[] = [];
     cleanups.push(
       database.readers.subscribe(1, () => {
-        directDeliveryCounts.push(database.bootstrap.getBootstrap(1).counts.unread);
+        directDeliveryCounts.push(database.getBootstrap(1).counts.unread);
       }),
     );
     const request = (cookie: string, options: InjectOptions) =>

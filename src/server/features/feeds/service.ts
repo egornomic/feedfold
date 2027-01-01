@@ -11,8 +11,8 @@ import {
     OperationForbiddenError,
     requireResource,
 } from "../../errors.js";
+import type { FeedCounts } from "../../queries/counts.js";
 import type { ServicePolicy } from "../../service-policy.js";
-import type { FeedCounts } from "../articles/counts.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { RuleRepository } from "../rules/repository.js";
 import type { FeedIngestionService } from "./ingestion-service.js";

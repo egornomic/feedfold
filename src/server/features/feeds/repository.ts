@@ -6,8 +6,8 @@ import type {
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicXLinks, xSubscription } from "../../content/x-links.js";
+import { type FeedCounts, feedCounts } from "../../queries/counts.js";
 import { now, toBoolean } from "../../sqlite.js";
-import { articleCounts, type FeedCounts } from "../articles/counts.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./schedule.js";
 import type { FeedSourceRepository } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
@@ -90,7 +90,7 @@ export class FeedRepository {
     private selectFeeds(
         userId: number,
         feedId?: number,
-        counts: FeedCounts = articleCounts(this.sqlite, userId, feedId).feeds,
+        counts: FeedCounts = feedCounts(this.sqlite, userId, feedId),
     ): Feed[] {
         const feedIdClause = feedId === undefined ? "" : "AND feeds.id = ?";
         const rows = this.sqlite

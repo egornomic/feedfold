@@ -136,7 +136,7 @@ describe("service policy", () => {
         .run(feed.id);
 
       expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([feed.id]);
-      expect(database.bootstrap.getBootstrap(1).capabilities.manualRefresh).toBe(true);
+      expect(database.getBootstrap(1).capabilities.manualRefresh).toBe(true);
     } finally {
       database.close();
     }

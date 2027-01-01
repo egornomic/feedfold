@@ -527,7 +527,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await expect
           .poll(
             () =>
-              database.bootstrap.getBootstrap(1).feeds.find((feed) => feed.id === sample.feed.id)
+              database.getBootstrap(1).feeds.find((feed) => feed.id === sample.feed.id)
                 ?.unreadCount,
           )
           .toBe(1);
@@ -538,7 +538,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         await expect
           .poll(
             () =>
-              database.bootstrap.getBootstrap(1).feeds.find((feed) => feed.id === sample.feed.id)
+              database.getBootstrap(1).feeds.find((feed) => feed.id === sample.feed.id)
                 ?.unreadCount,
           )
           .toBe(0);

@@ -54,7 +54,7 @@ export function bootstrap(
     deviceId?: string,
 ) {
     return {
-        ...services.database.bootstrap.getBootstrap(userId),
+        ...services.database.getBootstrap(userId),
         aiSettings: services.aiService.models.getSettings(userId, deviceId),
     };
 }

@@ -269,7 +269,7 @@ describe("shared feed sources", () => {
         conditionOperator: "and",
         action: "hide",
       });
-      return { feed, unread: () => database.bootstrap.getBootstrap(userId).counts.unread };
+      return { feed, unread: () => database.getBootstrap(userId).counts.unread };
     }
 
     const first = await subscribe("first-reader", "Draft");

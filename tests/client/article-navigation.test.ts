@@ -150,7 +150,7 @@ describe("reader navigation", () => {
           "read article",
           () =>
             !!fixture.container.querySelector('[aria-label="Mark as unread (U)"]') &&
-            fixture.database.bootstrap.getBootstrap(1).counts.unread === 0,
+            fixture.database.getBootstrap(1).counts.unread === 0,
         );
         await act(async () => {
           if (input === "button") {
@@ -431,7 +431,7 @@ describe("reader navigation", () => {
       await waitFor("updated feed", () =>
         fixture.container.textContent.includes("Reconnected feed"),
       );
-      expect(fixture.database.bootstrap.getBootstrap(1).counts.unread).toBe(10);
+      expect(fixture.database.getBootstrap(1).counts.unread).toBe(10);
       const key = (key: string) =>
         fixture.dom.window.dispatchEvent(
           new fixture.dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
@@ -439,14 +439,11 @@ describe("reader navigation", () => {
       await act(async () => key("s"));
       await waitFor("save failure", () => body.textContent.includes("Could not save the article"));
       expect(body.textContent).not.toContain("article save rejected");
-      expect(fixture.database.bootstrap.getBootstrap(1).counts.saved).toBe(0);
+      expect(fixture.database.getBootstrap(1).counts.saved).toBe(0);
       expect(fixture.dom.window.document.body.textContent).not.toContain("Article saved");
       expect(fixture.container.querySelector('[aria-label="Save article (S)"]')).not.toBeNull();
       await act(async () => key("u"));
-      await waitFor(
-        "explicit read",
-        () => fixture.database.bootstrap.getBootstrap(1).counts.unread === 9,
-      );
+      await waitFor("explicit read", () => fixture.database.getBootstrap(1).counts.unread === 9);
       await waitFor(
         "read success",
         () =>
@@ -464,14 +461,14 @@ describe("reader navigation", () => {
       await fixture.mount();
       await detail.waitForRequest();
       await waitFor("previews", () => !!fixture.container.querySelector(".article-open-button"));
-      expect(fixture.database.bootstrap.getBootstrap(1).counts.unread).toBe(10);
+      expect(fixture.database.getBootstrap(1).counts.unread).toBe(10);
       await act(async () =>
         fixture.container.querySelector<HTMLButtonElement>(".article-open-button")?.click(),
       );
       const reader = () => fixture.container.querySelector(".article-swipe-layer.is-active");
       await waitFor(
         "read before download",
-        () => fixture.database.bootstrap.getBootstrap(1).counts.unread === 9,
+        () => fixture.database.getBootstrap(1).counts.unread === 9,
       );
       await waitFor(
         "loading indicator",
@@ -483,10 +480,7 @@ describe("reader navigation", () => {
           .querySelector<HTMLButtonElement>('[aria-label="Save article (S)"]')
           ?.click(),
       );
-      await waitFor(
-        "persisted save",
-        () => fixture.database.bootstrap.getBootstrap(1).counts.saved === 1,
-      );
+      await waitFor("persisted save", () => fixture.database.getBootstrap(1).counts.saved === 1);
       await act(async () => detail.release());
       await waitFor(
         "full article content",

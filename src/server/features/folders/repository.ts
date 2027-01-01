@@ -4,10 +4,9 @@ import type { FolderInput } from "../../../shared/api/inputs.js";
 import { validFolderParent } from "../../../shared/folder-tree.js";
 import type { Folder } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
+import { unreadInFolder } from "../../queries/counts.js";
 import { now } from "../../sqlite.js";
 import type { RuleRepository } from "../rules/repository.js";
-import { visibleClause } from "../rules/visibility.js";
-import { folderBranchSql } from "./branch.js";
 
 type FolderDetails = Omit<Folder, "unreadCount">;
 const folderColumns =
@@ -41,18 +40,7 @@ export class FolderRepository {
         if (!folder) {
             return null;
         }
-        const unreadCount = Number(
-            this.sqlite
-                .prepare(
-                    `SELECT count(DISTINCT feed_articles.article_id) FROM feeds
-                 JOIN feed_articles ON feed_articles.feed_id = feeds.id
-                 JOIN library_articles library ON library.user_id = feeds.user_id AND library.article_id = feed_articles.article_id
-                 WHERE feeds.user_id = @userId AND feeds.folder_id IN (${folderBranchSql})
-                   AND library.is_read = 0 AND ${visibleClause}`,
-                )
-                .pluck()
-                .get({ userId }, id, userId, userId),
-        );
+        const unreadCount = unreadInFolder(this.sqlite, userId, id);
         return { ...folder, unreadCount };
     }
 

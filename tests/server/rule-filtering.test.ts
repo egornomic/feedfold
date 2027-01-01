@@ -143,20 +143,20 @@ describe("article filtering rules", () => {
       conditionOperator: "and",
       action: "hide",
     });
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 5,
       saved: 2,
       all: 6,
     });
     database.feeds.updateFeed(TEST_USER_ID, scopedFeedId, { paused: true });
     database.feeds.deleteFeed(TEST_USER_ID, outsideFeedId);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 4,
       saved: 2,
       all: 5,
     });
     database.feeds.deleteFeed(TEST_USER_ID, scopedFeedId);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 0,
       saved: 2,
       all: 0,
@@ -277,7 +277,7 @@ describe("article filtering rules", () => {
       matchedCount: 1,
     });
     expect(titles(database)).toEqual(["Alpha Rust", "Outside unmatched"]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 2,
       saved: 0,
       all: 2,
@@ -302,7 +302,7 @@ describe("article filtering rules", () => {
       "Rust report",
       "Other",
     ]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 5,
       saved: 0,
       all: 5,
@@ -361,7 +361,7 @@ describe("article filtering rules", () => {
       { title: "Plain", hiddenByRuleIds: [keepAlpha.id, keepAvery.id] },
     ]);
     expect(titles(database)).toEqual(["Alpha only", "Outside unmatched", "Other"]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 3,
       saved: 0,
       all: 3,
@@ -391,7 +391,7 @@ describe("article filtering rules", () => {
       { title: "Rust only", hiddenByRuleIds: [hideRust.id] },
     ]);
     expect(titles(database)).toEqual(["Alpha only", "Outside unmatched", "Other", "Plain"]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 4,
       saved: 0,
       all: 4,
@@ -429,7 +429,7 @@ describe("article filtering rules", () => {
       "Other",
       "Plain",
     ]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 5,
       saved: 0,
       all: 7,

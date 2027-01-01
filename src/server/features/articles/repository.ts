@@ -30,12 +30,11 @@ import type {
     Feed,
 } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
+import { folderBranchSql } from "../../queries/folder-branch.js";
+import { hiddenRuleIds, visibleClause } from "../../queries/visibility.js";
 import { now, type Row, toBoolean } from "../../sqlite.js";
 import { articleSummaryColumns } from "../ai/records.js";
 import { recentSourcePosts } from "../feeds/schedule.js";
-import { folderBranchSql } from "../folders/branch.js";
-import { hiddenRuleIds, visibleClause } from "../rules/visibility.js";
-import { articleCounts } from "./counts.js";
 import { mapArticle } from "./records.js";
 
 const firstMembership = `SELECT feed_id FROM feed_articles JOIN feeds ON feeds.id = feed_articles.feed_id
@@ -55,29 +54,6 @@ export class ArticleRepository {
     readonly snapshots = new ArticleSnapshots();
 
     constructor(private readonly sqlite: Sqlite.Database) {}
-
-    getSavedCount(userId: number): number {
-        return Number(
-            this.sqlite
-                .prepare(
-                    "SELECT COUNT(*) FROM library_articles WHERE user_id = ? AND saved_at IS NOT NULL",
-                )
-                .pluck()
-                .get(userId),
-        );
-    }
-
-    getCounts(userId: number) {
-        const { feeds, folders, all, unread } = articleCounts(
-            this.sqlite,
-            userId,
-        );
-        return {
-            feeds,
-            folders,
-            counts: { all, unread, saved: this.getSavedCount(userId) },
-        };
-    }
 
     private selection(userId: number, query: ArticleQuery, ids?: number[]) {
         const saved = query.state === "saved";

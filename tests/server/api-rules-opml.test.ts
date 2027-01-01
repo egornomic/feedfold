@@ -316,7 +316,7 @@ describe("live API, OPML, and filtering rules", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json<ImportResult>().imported).toBe(1);
-    const { feeds, folders } = database.bootstrap.getBootstrap(session.user.id);
+    const { feeds, folders } = database.getBootstrap(session.user.id);
     expect(folders).toMatchObject([{ name: "News" }]);
     expect(feeds).toMatchObject([{ title: "https://example.test/feed", folderId: folders[0]?.id }]);
   });
@@ -332,7 +332,7 @@ describe("live API, OPML, and filtering rules", () => {
     </body></opml>`,
     );
     expect(result.imported).toBe(2);
-    const { feeds, folders } = database.bootstrap.getBootstrap(1);
+    const { feeds, folders } = database.getBootstrap(1);
     expect(folders).toHaveLength(1);
     expect(feeds).toMatchObject([
       { title: "One", folderId: folders[0]?.id, siteUrl: null },

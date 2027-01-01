@@ -91,7 +91,7 @@ describe("feed refresh delivery events", () => {
     const firstUserUnreadCounts: number[] = [];
     let secondUserNotifications = 0;
     database.readers.subscribe(firstUser.id, () => {
-      firstUserUnreadCounts.push(database.bootstrap.getBootstrap(firstUser.id).counts.unread);
+      firstUserUnreadCounts.push(database.getBootstrap(firstUser.id).counts.unread);
     });
     database.readers.subscribe(secondUser.id, () => {
       secondUserNotifications += 1;
@@ -102,7 +102,7 @@ describe("feed refresh delivery events", () => {
 
     expect(firstUserUnreadCounts).toEqual([1]);
     expect(secondUserNotifications).toBe(0);
-    expect(database.bootstrap.getBootstrap(secondUser.id).counts.unread).toBe(0);
+    expect(database.getBootstrap(secondUser.id).counts.unread).toBe(0);
   });
 
   it("authenticates the hosted event stream, emits delivery changes, and closes cleanly", async () => {
@@ -195,7 +195,7 @@ describe("feed refresh delivery events", () => {
     await refresh.waitForIdle();
 
     expect(await within(nextEvent())).toBe("data: changed");
-    expect(database.bootstrap.getBootstrap(accountId).counts.unread).toBe(1);
+    expect(database.getBootstrap(accountId).counts.unread).toBe(1);
 
     const sourceResponse = await fetch(`${origin}/api/refresh/events?reader=source-tab`, {
       headers: { Cookie: cookie },

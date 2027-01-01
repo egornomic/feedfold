@@ -11,9 +11,9 @@ import {
 } from "../../../shared/article-rules.js";
 import type { Article, Rule, RuleCondition } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
+import { folderBranchSql } from "../../queries/folder-branch.js";
 import { now, type Row, toBoolean } from "../../sqlite.js";
 import { parseArticleMedia } from "../articles/records.js";
-import { folderBranchSql } from "../folders/branch.js";
 
 const ruleColumns = `id, name, feed_id AS feedId, folder_id AS folderId,
     conditions_json AS conditionsJson, condition_operator AS conditionOperator,

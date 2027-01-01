@@ -268,14 +268,14 @@ describe("web feed persistence", () => {
           isRead: true,
           isSaved: true,
         });
-        expect(database.bootstrap.getBootstrap(1).counts).toEqual({ all: 2, unread: 1, saved: 1 });
+        expect(database.getBootstrap(1).counts).toEqual({ all: 2, unread: 1, saved: 1 });
         if (shared) {
           expect(database.articles.getArticle(other.user.id, story.id)).toMatchObject({
             title: "Original",
             isRead: false,
             isSaved: false,
           });
-          expect(database.bootstrap.getBootstrap(other.user.id).counts.all).toBe(1);
+          expect(database.getBootstrap(other.user.id).counts.all).toBe(1);
         }
         database.feeds.deleteFeed(1, feed.id);
         expect(database.articles.getArticle(1, story.id)).toMatchObject({

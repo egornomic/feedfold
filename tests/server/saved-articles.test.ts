@@ -452,7 +452,7 @@ describe("account-owned Saved", () => {
       expect(database.articles.getArticle(reader.user.id, kept.id)?.feedContentHtml).toBe(
         `<p>${kept.title} in full.</p>`,
       );
-      expect(database.articles.getSavedCount(reader.user.id)).toBe(1);
+      expect(database.getBootstrap(reader.user.id).counts.saved).toBe(1);
       expect(
         (await request(`/api/articles/${kept.id}/state`, "PATCH", { isSaved: false })).status,
       ).toBe(200);
@@ -736,7 +736,7 @@ describe("account-owned Saved", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ updated: 33002 });
     expect((await saved()).map(({ isRead }) => isRead)).toEqual([true, true]);
-    expect(database.bootstrap.getBootstrap(reader.user.id).counts.unread).toBe(0);
+    expect(database.getBootstrap(reader.user.id).counts.unread).toBe(0);
   });
 
   it("leaves the saved articles unread if an additional article matches after preview", async () => {
@@ -824,7 +824,9 @@ describe("account-owned Saved", () => {
       (await request(`/api/feeds/${otherFeed.id}`, "DELETE", undefined, stranger.token)).status,
     ).toBe(204);
     expect(database.auth.deleteAccount(reader.user.id)).toBe(true);
-    expect(database.articles.getSavedCount(reader.user.id)).toBe(0);
+    for (const saved of articles) {
+      expect(database.articles.getArticle(reader.user.id, saved.id)).toBeNull();
+    }
     expect((await request(`/api/articles/${article.id}`)).status).toBe(401);
     const detail = await request(`/api/articles/${article.id}`, "GET", undefined, stranger.token);
     expect(detail.status).toBe(200);

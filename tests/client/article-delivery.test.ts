@@ -196,20 +196,20 @@ describe("live article delivery", () => {
       await waitFor(
         "opened story",
         () =>
-          database.bootstrap.getBootstrap(1).counts.unread === 0 &&
+          database.getBootstrap(1).counts.unread === 0 &&
           !!container.querySelector(".save-state-action"),
       );
       const save = fixture.hold("updateArticleState");
       await act(async () => key("s"));
       await save.waitForRequest();
-      expect(database.bootstrap.getBootstrap(1).counts.saved).toBe(1);
+      expect(database.getBootstrap(1).counts.saved).toBe(1);
       await act(async () => {
         key("u");
         key("s");
         save.release();
       });
       await waitFor("both edits", () => {
-        const { unread, saved } = database.bootstrap.getBootstrap(1).counts;
+        const { unread, saved } = database.getBootstrap(1).counts;
         return unread === 1 && saved === 0;
       });
       expect(container.querySelector('[aria-label="Save article (S)"]')).not.toBeNull();
@@ -308,7 +308,7 @@ describe("live article delivery", () => {
       await act(async () => openArticleButton(container, "Article 1").click());
       await waitFor("first story", () => articleHeading(container) === "Article 1");
       await act(async () => nextArticleButton(container).click());
-      await waitFor("end of queue", () => database.bootstrap.getBootstrap(1).counts.unread === 0);
+      await waitFor("end of queue", () => database.getBootstrap(1).counts.unread === 0);
       await act(async () =>
         container.querySelector<HTMLButtonElement>('[aria-label="Refresh this view (R)"]')?.click(),
       );

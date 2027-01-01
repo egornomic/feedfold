@@ -3,11 +3,11 @@ import {
     DEFAULT_ARTICLE_ORDERING,
     normalizeFeedPollInterval,
 } from "../shared/reading-options.js";
+import type { BootstrapData } from "../shared/types.js";
 import { WorkerLease } from "./background/lease.js";
 import { AiRepository } from "./features/ai/repository.js";
 import { ArticleRepository } from "./features/articles/repository.js";
 import { AuthRepository } from "./features/auth/repository.js";
-import { BootstrapService } from "./features/bootstrap/service.js";
 import { ExtractionRepository } from "./features/extraction/repository.js";
 import { FeedIngestionService } from "./features/feeds/ingestion-service.js";
 import { FeedRepository } from "./features/feeds/repository.js";
@@ -18,6 +18,7 @@ import { OpmlService } from "./features/opml/service.js";
 import { RuleRepository } from "./features/rules/repository.js";
 import { SettingsRepository } from "./features/settings/repository.js";
 import { migrateDatabase } from "./migrations.js";
+import { articleCounts } from "./queries/counts.js";
 import { QuotaService } from "./quota.js";
 import { ReaderChanges } from "./reader-changes.js";
 import { RequestLimits } from "./request-limits.js";
@@ -69,7 +70,6 @@ export class AppDatabase {
     readonly articles: ArticleRepository;
     readonly auth: AuthRepository;
     readonly requestLimits: RequestLimits;
-    readonly bootstrap: BootstrapService;
     readonly extractions: ExtractionRepository;
     readonly feeds: FeedService;
     readonly sources: FeedSourceRepository;
@@ -130,14 +130,27 @@ export class AppDatabase {
             this.quotas,
             this.requestLimits,
         );
-        this.bootstrap = new BootstrapService(
-            this.articles,
-            this.feeds,
-            this.folders,
-            this.settings,
-            servicePolicy,
-        );
         this.opml = new OpmlService(this.feeds, this.folders, this.quotas);
+    }
+
+    getBootstrap(userId: number): Omit<BootstrapData, "aiSettings"> {
+        // A refresh in another process must not change subscriptions between
+        // reading their counts and loading the matching rows.
+        return this.connection.transaction(() => {
+            const { counts, feeds, folders } = articleCounts(
+                this.connection,
+                userId,
+            );
+            return {
+                folders: this.folders.listFolders(userId, folders),
+                feeds: this.feeds.listFeeds(userId, feeds),
+                settings: this.settings.getSettings(userId),
+                counts,
+                capabilities: {
+                    manualRefresh: this.servicePolicy.manualRefresh,
+                },
+            };
+        })();
     }
 
     close(): void {

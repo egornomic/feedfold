@@ -92,7 +92,7 @@ describe("local application API", () => {
     const reader = desktopReader(application);
     const observedNames: string[][] = [];
     application.onDataChanged(() => {
-      observedNames.push(database.bootstrap.getBootstrap(1).folders.map(({ name }) => name));
+      observedNames.push(database.getBootstrap(1).folders.map(({ name }) => name));
     });
     const folder = await reader.createFolder({ name: "Reading" });
     expect(observedNames).toEqual([["Reading"]]);

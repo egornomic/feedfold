@@ -341,7 +341,7 @@ describe("reader state", () => {
       const [first, second] = page.articles;
       assert.isDefined(first);
       assert.isDefined(second);
-      client.setQueryData(readerKeys.bootstrap, database.bootstrap.getBootstrap(1));
+      client.setQueryData(readerKeys.bootstrap, database.getBootstrap(1));
       client.setQueryData(readerKeys.queue, [first]);
       client.setQueryData(readerKeys.article(second.id), second);
 
@@ -355,7 +355,7 @@ describe("reader state", () => {
       database.articles.updateArticleState(1, second.id, { isSaved: true });
       undo();
 
-      expect(client.getQueryData(readerKeys.bootstrap)).toEqual(database.bootstrap.getBootstrap(1));
+      expect(client.getQueryData(readerKeys.bootstrap)).toEqual(database.getBootstrap(1));
       expect(client.getQueryData(readerKeys.queue)).toMatchObject([
         { id: first.id, isRead: false },
       ]);
@@ -383,13 +383,13 @@ describe("reader state", () => {
       database.feeds.updateFeed(1, feed.id, { folderId: child.id });
       const [story] = database.articles.listArticlePage(1, { state: "all" }).articles;
       assert.isDefined(story);
-      client.setQueryData(readerKeys.bootstrap, database.bootstrap.getBootstrap(1));
+      client.setQueryData(readerKeys.bootstrap, database.getBootstrap(1));
       for (const isRead of [true, false]) {
         updateReaderArticleStates(client, [story], { isRead });
         updateReaderArticleStates(client, [story], { isRead });
         database.articles.updateArticleState(1, story.id, { isRead });
         const preview = client.getQueryData<BootstrapData>(readerKeys.bootstrap);
-        const persisted = database.bootstrap.getBootstrap(1);
+        const persisted = database.getBootstrap(1);
         expect(preview?.counts).toEqual(persisted.counts);
         expect(preview?.folders).toEqual(persisted.folders);
         expect(preview?.feeds).toEqual(persisted.feeds);
