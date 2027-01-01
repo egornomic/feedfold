@@ -35,7 +35,7 @@ function outdatedSummary(
 export function useArticleSummaries(
     active: Article | null,
     settings: AiSettings | undefined,
-    fullContentVisible: boolean,
+    showingFullText: boolean,
 ) {
     const client = useQueryClient();
     const {
@@ -62,10 +62,10 @@ export function useArticleSummaries(
     );
 
     useEffect(() => {
-        if (fullContentVisible && active?.extractionStatus === "complete") {
+        if (showingFullText && active) {
             update(active, dropFeedTextSummary);
         }
-    }, [active, fullContentVisible, update]);
+    }, [active, showingFullText, update]);
 
     async function generate(
         article: Article,

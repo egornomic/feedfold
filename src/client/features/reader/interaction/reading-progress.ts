@@ -2,10 +2,7 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 import type { Article } from "../../../../shared/types";
 import { BEFORE_UPDATE } from "../../../platform/updates";
 import { useReaderPreferences } from "../../../session/provider";
-import {
-    articleContentView,
-    fullContentToggleAction,
-} from "../article/article-content";
+import type { ArticleText } from "../article/article-content";
 
 export function scrollArticlePage(
     workspace: HTMLElement | null,
@@ -44,11 +41,11 @@ export function useReadingProgress(
     documentRef: RefObject<HTMLElement | null>,
     enabled: boolean,
     article: Article,
-    fullContentVisible: boolean,
+    text: ArticleText | undefined,
     toggleFullContent: (article: Article) => void,
 ) {
     const { id } = article;
-    const full = articleContentView(article, fullContentVisible) === "full";
+    const full = text?.source === "full";
     const progress = useReaderPreferences((state) => state.progress);
     // Restore the text once on open. The reader can then switch versions.
     const opened = useRef<number | null>(null);
@@ -57,15 +54,11 @@ export function useReadingProgress(
             opened.current = null;
         } else if (opened.current !== id) {
             opened.current = id;
-            if (
-                fullContentToggleAction(article, fullContentVisible) ===
-                    "show" &&
-                progress.get(id)?.full
-            ) {
+            if (text?.fullContent === "cached" && progress.get(id)?.full) {
                 toggleFullContent(article);
             }
         }
-    }, [enabled, id, article, progress, fullContentVisible, toggleFullContent]);
+    }, [enabled, id, article, progress, text?.fullContent, toggleFullContent]);
 
     useLayoutEffect(() => {
         const root = documentRef.current;

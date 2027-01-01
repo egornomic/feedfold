@@ -1,78 +1,39 @@
-import type { AiArticleSourceKind } from "../../../../shared/ai.js";
 import type { Article } from "../../../../shared/types.js";
 
-type ArticleContentView =
-    "feed" | "summary" | "empty" | "loading" | "full" | "failed";
-type FullContentToggleAction = "hide" | "show" | "load" | "wait";
+export type ArticleText =
+    | { source: "full"; fullContent: "visible" }
+    | {
+          source: "feed" | "excerpt";
+          fullContent:
+              | "unavailable"
+              | "available"
+              | "loading"
+              | "failed"
+              | "cached";
+      };
 
-function feedContentView(article: Article): ArticleContentView {
-    if (article.feedContentHtml) {
-        return "feed";
+// A download in progress or a failed one leaves the feed text readable and translatable.
+export function articleText(article: Article, showFull: boolean): ArticleText {
+    const source = article.feedContentHtml ? "feed" : "excerpt";
+    if (!article.url || article.media) {
+        return { source, fullContent: "unavailable" };
     }
-    if (article.summary) {
-        return "summary";
-    }
-    return "empty";
-}
-
-export function articleContentView(
-    article: Article,
-    fullContentVisible: boolean,
-): ArticleContentView {
-    if (!fullContentVisible) {
-        return feedContentView(article);
+    const { extractionStatus } = article;
+    if (extractionStatus === "complete" && article.contentHtml) {
+        return showFull
+            ? { source: "full", fullContent: "visible" }
+            : { source, fullContent: "cached" };
     }
     if (
-        article.extractionStatus === "pending" ||
-        article.extractionStatus === "processing"
+        showFull &&
+        (extractionStatus === "pending" || extractionStatus === "processing")
     ) {
-        return "loading";
+        return { source, fullContent: "loading" };
     }
-    if (article.extractionStatus === "complete" && article.contentHtml) {
-        return "full";
+    if (showFull && extractionStatus === "failed") {
+        return { source, fullContent: "failed" };
     }
-    if (article.extractionStatus === "failed") {
-        return "failed";
-    }
-    return feedContentView(article);
-}
-
-export function fullContentToggleAction(
-    article: Article,
-    fullContentVisible: boolean,
-): FullContentToggleAction {
-    if (fullContentVisible) {
-        if (
-            article.extractionStatus === "pending" ||
-            article.extractionStatus === "processing"
-        ) {
-            return "wait";
-        }
-        if (article.extractionStatus === "complete" && article.contentHtml) {
-            return "hide";
-        }
-    }
-    if (article.extractionStatus === "complete" && article.contentHtml) {
-        return "show";
-    }
-    return "load";
-}
-
-export function articleTranslationSourceKind(
-    article: Article,
-    fullContentVisible: boolean,
-): AiArticleSourceKind {
-    if (
-        fullContentVisible &&
-        article.extractionStatus === "complete" &&
-        article.contentHtml
-    ) {
-        return "full";
-    }
-    if (article.feedContentHtml) {
-        return "feed";
-    }
-    return "excerpt";
+    return { source, fullContent: "available" };
 }
 
 export function shouldShowArticleDescription(

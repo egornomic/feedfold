@@ -8,7 +8,7 @@ import {
 } from "../../../../shared/x";
 import type { ArticleTranslationViewState } from "./article-ai-state";
 import {
-    articleContentView,
+    type ArticleText,
     shouldShowArticleDescription,
 } from "./article-content";
 import { ArticleHtml, HiddenPassage } from "./article-html";
@@ -19,14 +19,14 @@ import { LinkifiedText } from "./linkified-text";
 export function ArticleBody({
     article,
     filteredHtml,
-    fullContentVisible,
+    text,
     translationState,
     showYouTubeDescriptions,
     onToggleFullContent,
 }: {
     article: Article;
     filteredHtml: string | undefined;
-    fullContentVisible: boolean;
+    text: ArticleText;
     translationState: ArticleTranslationViewState;
     showYouTubeDescriptions: boolean;
     onToggleFullContent: (article: Article) => void;
@@ -39,10 +39,9 @@ export function ArticleBody({
         : null;
     const translationVisible =
         translationState.kind === "translated" && translation !== null;
-    const contentView = articleContentView(article, fullContentVisible);
-    const inlineXVideos = contentView !== "full" && !translationVisible;
+    const inlineXVideos = text.source !== "full" && !translationVisible;
     const feedHtml =
-        contentView === "full" || filteredHtml === undefined
+        text.source === "full" || filteredHtml === undefined
             ? article.feedContentHtml || null
             : filteredHtml;
     const videoPostIds = xVideoPostIds(article.url, feedHtml);
@@ -54,11 +53,11 @@ export function ArticleBody({
         />
     );
     let original = feedText;
-    if (contentView === "full" && article.contentHtml) {
+    if (text.source === "full" && article.contentHtml) {
         original = (
             <ArticleHtml sanitizedHtml={filteredHtml ?? article.contentHtml} />
         );
-    } else if (contentView === "loading") {
+    } else if (text.fullContent === "loading") {
         original = (
             <>
                 <div
@@ -81,7 +80,7 @@ export function ArticleBody({
                 {feedText}
             </>
         );
-    } else if (contentView === "failed") {
+    } else if (text.fullContent === "failed") {
         original = (
             <>
                 <div

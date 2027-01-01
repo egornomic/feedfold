@@ -34,7 +34,6 @@ import {
     ArticleTranslationNotice,
 } from "./article-ai-panels";
 import { ArticleBody } from "./article-body";
-import { articleContentView } from "./article-content";
 import { ArticleHeader } from "./article-header";
 import { ArticleMediaPlayer } from "./article-media";
 import { useFilteredContent } from "./content-rules";
@@ -73,12 +72,11 @@ export function ArticleDocument({
         origin: AnimationOrigin,
     ) => void;
 }) {
-    const fullContentVisible = view?.fullContentVisible ?? false;
     const documentRef = useRef<HTMLDivElement>(null);
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
     );
-    const full = articleContentView(article, fullContentVisible) === "full";
+    const full = view?.text.source === "full";
     const { loading, filtered } = useFilteredContent(article, full);
     const placeholder =
         contentPlaceholder ?? (loading ? <ArticleContentSkeleton /> : null);
@@ -86,7 +84,7 @@ export function ArticleDocument({
         documentRef,
         active && !!view?.contentLoaded,
         article,
-        fullContentVisible,
+        view?.text,
         onToggleFullContent,
     );
     useLayoutEffect(() => {
@@ -246,7 +244,7 @@ export function ArticleDocument({
                                     <ArticleBody
                                         article={article}
                                         filteredHtml={filtered}
-                                        fullContentVisible={fullContentVisible}
+                                        text={view.text}
                                         translationState={view.translationState}
                                         showYouTubeDescriptions={
                                             showYouTubeDescriptions

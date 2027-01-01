@@ -24,8 +24,21 @@ import type { ArticleActions } from "../article-actions";
 import type { ArticleEnrichmentController } from "../article-enrichment";
 import type { ArticleView } from "../interaction/article-transition";
 
+const fullTextButtons = {
+    loading: { label: "Loading the full article", Icon: LoaderCircle },
+    visible: { label: "Show feed text", Icon: Rss },
+    failed: { label: "Retry full article", Icon: RefreshCw },
+    cached: { label: "Show full article", Icon: FileText },
+    available: { label: "Load full article", Icon: Download },
+};
+
 export function ArticleActionBar({
-    view: { article, fullContentVisible, summaryState, translationState },
+    view: {
+        article,
+        text: { fullContent },
+        summaryState,
+        translationState,
+    },
     settings: { translationLanguage, customPrompts },
     actions,
     enrichment,
@@ -46,34 +59,9 @@ export function ArticleActionBar({
 }) {
     const summaryMenuId = `article-${article.id}-summary-menu`;
     const moreMenuId = `article-${article.id}-more-menu`;
-    const fullContentAvailable = Boolean(article.url) && !article.media;
-    const cachedFullContent =
-        article.extractionStatus === "complete" && Boolean(article.contentHtml);
-    const fullContentLoading =
-        fullContentVisible &&
-        (article.extractionStatus === "pending" ||
-            article.extractionStatus === "processing");
-    const fullContentLoaded = fullContentVisible && cachedFullContent;
-    const fullContentFailed =
-        fullContentVisible && article.extractionStatus === "failed";
-    const fullContentLabel = fullContentLoading
-        ? "Loading the full article"
-        : fullContentLoaded
-          ? "Show feed text"
-          : fullContentFailed
-            ? "Retry full article"
-            : cachedFullContent
-              ? "Show full article"
-              : "Load full article";
-    const FullContentIcon = fullContentLoading
-        ? LoaderCircle
-        : fullContentLoaded
-          ? Rss
-          : fullContentFailed
-            ? RefreshCw
-            : cachedFullContent
-              ? FileText
-              : Download;
+    const fullText =
+        fullContent === "unavailable" ? null : fullTextButtons[fullContent];
+    const fullContentLoading = fullContent === "loading";
     const summaryOpen = summaryState.kind !== "closed";
     const translationLabel =
         translationState.kind === "translating"
@@ -116,17 +104,17 @@ export function ArticleActionBar({
                 <ArrowRight aria-hidden="true" size={16} />
             </button>
             <span className="action-divider" aria-hidden="true" />
-            {fullContentAvailable ? (
+            {fullText ? (
                 <button
                     className="full-content-action"
                     type="button"
                     disabled={fullContentLoading}
-                    aria-pressed={fullContentLoaded}
+                    aria-pressed={fullContent === "visible"}
                     onClick={() => void enrichment.toggleFullContent(article)}
-                    aria-label={`${fullContentLabel} (W)`}
-                    data-tooltip={`${fullContentLabel} (W)`}
+                    aria-label={`${fullText.label} (W)`}
+                    data-tooltip={`${fullText.label} (W)`}
                 >
-                    <FullContentIcon
+                    <fullText.Icon
                         className={fullContentLoading ? "spin" : undefined}
                         aria-hidden="true"
                         size={16}
@@ -278,7 +266,7 @@ export function ArticleActionBar({
                     className="article-more-menu context-action-menu"
                     aria-label="More article actions"
                 >
-                    {fullContentAvailable ? (
+                    {fullText ? (
                         <>
                             <MenuItem
                                 disabled={fullContentLoading}
@@ -286,14 +274,14 @@ export function ArticleActionBar({
                                     void enrichment.toggleFullContent(article);
                                 }}
                             >
-                                <FullContentIcon
+                                <fullText.Icon
                                     className={
                                         fullContentLoading ? "spin" : undefined
                                     }
                                     aria-hidden="true"
                                     size={15}
                                 />
-                                <span>{fullContentLabel}</span>
+                                <span>{fullText.label}</span>
                                 <kbd>W</kbd>
                             </MenuItem>
                             <hr className="context-menu-separator" />

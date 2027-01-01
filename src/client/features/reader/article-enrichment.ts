@@ -6,7 +6,7 @@ import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import { readerKeys } from "../../library/cache";
 import { articleSettingsInvalidation } from "./article/article-ai-state";
-import { fullContentToggleAction } from "./article/article-content";
+import { articleText } from "./article/article-content";
 import { useArticleSummaries } from "./article/use-summaries";
 import { useArticleTranslations } from "./article/use-translations";
 
@@ -22,38 +22,35 @@ export function useArticleEnrichment({
     bootstrap,
 }: ArticleEnrichmentOptions) {
     const client = useQueryClient();
-    const [fullContentVisibleIds, setFullContentVisibleIds] = useState(
+    const [fullContentRequests, setFullContentRequests] = useState(
         () => new Set<number>(),
     );
-    const fullContentVisible =
-        article !== null && fullContentVisibleIds.has(article.id);
+    const showFullContent =
+        article !== null && fullContentRequests.has(article.id);
     const { invalidatePrompts, ...summaries } = useArticleSummaries(
         article,
         bootstrap?.aiSettings,
-        fullContentVisible,
+        !!article && articleText(article, showFullContent).source === "full",
     );
     const { clearTranslations, resetText, ...translations } =
         useArticleTranslations({
             active: article,
-            fullContentVisibleIds,
+            fullContentRequests,
             language: bootstrap?.settings.translationLanguage,
             provider: bootstrap?.aiSettings.features.articleSummary?.provider,
         });
 
-    const setFullContentVisible = useCallback(
-        (id: number, visible: boolean) => {
-            setFullContentVisibleIds((current) => {
-                const next = new Set(current);
-                if (visible) {
-                    next.add(id);
-                } else {
-                    next.delete(id);
-                }
-                return next;
-            });
-        },
-        [],
-    );
+    const setShowFullContent = useCallback((id: number, visible: boolean) => {
+        setFullContentRequests((current) => {
+            const next = new Set(current);
+            if (visible) {
+                next.add(id);
+            } else {
+                next.delete(id);
+            }
+            return next;
+        });
+    }, []);
     const previousList = useRef(listKey);
     useEffect(() => {
         const previous = previousList.current;
@@ -62,11 +59,11 @@ export function useArticleEnrichment({
         if (previous === undefined || previous === listKey) {
             return;
         }
-        setFullContentVisibleIds(
-            new Set(article && fullContentVisible ? [article.id] : []),
+        setFullContentRequests(
+            new Set(article && showFullContent ? [article.id] : []),
         );
         clearTranslations();
-    }, [listKey, article, fullContentVisible, clearTranslations]);
+    }, [listKey, article, showFullContent, clearTranslations]);
 
     useEffect(
         () => () => client.removeQueries({ queryKey: ["enrichment"] }),
@@ -91,36 +88,33 @@ export function useArticleEnrichment({
 
     const toggleFullContent = useCallback(
         async (article: Article) => {
-            if (!article.url || article.media) {
-                return;
-            }
-            const action = fullContentToggleAction(
+            const { fullContent } = articleText(
                 article,
-                fullContentVisibleIds.has(article.id),
+                fullContentRequests.has(article.id),
             );
-            if (action === "wait") {
+            if (fullContent === "unavailable" || fullContent === "loading") {
                 return;
             }
             resetText(article);
-            setFullContentVisible(article.id, action !== "hide");
-            if (action !== "load") {
+            setShowFullContent(article.id, fullContent !== "visible");
+            if (fullContent === "visible" || fullContent === "cached") {
                 return;
             }
             try {
                 const extracted = await api.loadFullContent(article.id);
                 client.setQueryData(readerKeys.article(article.id), extracted);
             } catch (caught) {
-                setFullContentVisible(article.id, false);
+                setShowFullContent(article.id, false);
                 toast(
                     `Could not load the full article: ${errorMessage(caught)}`,
                 );
             }
         },
-        [client, fullContentVisibleIds, setFullContentVisible, resetText],
+        [client, fullContentRequests, setShowFullContent, resetText],
     );
 
     return {
-        fullContentVisible,
+        showFullContent,
         toggleFullContent,
         ...summaries,
         ...translations,

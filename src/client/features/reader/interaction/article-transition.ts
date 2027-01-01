@@ -18,6 +18,7 @@ import type {
     ArticleSummaryViewState,
     ArticleTranslationViewState,
 } from "../article/article-ai-state";
+import type { ArticleText } from "../article/article-content";
 import type { StoryGroup } from "../article/article-format";
 
 // Preserve what each page displayed until it leaves the swipe surface.
@@ -26,7 +27,7 @@ export interface ArticleView {
     story: StoryGroup | undefined;
     contentLoaded: boolean;
     contentError: string | null;
-    fullContentVisible: boolean;
+    text: ArticleText;
     summaryState: ArticleSummaryViewState;
     translationState: ArticleTranslationViewState;
 }
