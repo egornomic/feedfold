@@ -7,7 +7,7 @@ import { firstSafeImageUrl } from "../../../content/images.js";
 import { nitterConfig, RSS_ONLY } from "../../../network/nitter.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
-import type { DownloadedFeed, ParsedArticle } from "../types.js";
+import type { DownloadedFeed, ParsedArticle } from "../publication.js";
 import { bareQuote, postContent } from "./post.js";
 import { fetchXThread } from "./thread.js";
 import { earlierThreadRoots } from "./thread-roots.js";

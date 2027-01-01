@@ -9,8 +9,8 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { extractArticle } from "../../src/server/features/extraction/article.js";
+import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
-import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
 import { sessionCookie } from "../../src/server/http/session.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
@@ -528,15 +528,9 @@ describe("feed refresh and full-text extraction", () => {
         feedContentHtml: `<p>Readable feed content ${index}</p>`,
       })),
     };
-    completeFeedRefresh(database, feed.id, {
-      httpStatus: 200,
-      etag: null,
-    });
-    completeFeedRefresh(database, feed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed,
-    });
+    const response = { httpStatus: 200, etag: null };
+    completeFeedRefresh(database, feed.id, { ...response, parsed: { ...parsed, articles: [] } });
+    completeFeedRefresh(database, feed.id, { ...response, parsed });
 
     const firstPage = database.articles.listArticlePage(TEST_USER_ID, { state: "all", limit: 100 });
     expect(firstPage.articles).toHaveLength(100);

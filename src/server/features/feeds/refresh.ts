@@ -6,12 +6,14 @@ import { feedReadError } from "./error.js";
 import type { FeedIngestionService } from "./ingestion-service.js";
 import { FeedRequestDeferred } from "./polling-policy.js";
 import { type FeedClients, loadFeedSource } from "./source-loader.js";
-import type { FeedSourceRepository } from "./source-repository.js";
-import type { FeedRecord } from "./types.js";
+import type {
+    FeedSourceRepository,
+    RefreshSource,
+} from "./source-repository.js";
 
 interface RefreshJob {
     refreshId: string;
-    feed: FeedRecord;
+    feed: RefreshSource;
     scheduled: boolean;
 }
 

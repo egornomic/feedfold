@@ -6,19 +6,23 @@ import { writeTransaction } from "../../sqlite.js";
 import type { RuleMatches } from "../rules/matches.js";
 import { FeedDeliveryRepository } from "./delivery-repository.js";
 import {
+    type DownloadedFeed,
+    downloadedSnapshot,
+    type FeedUpdate,
+    type ParsedFeed,
+} from "./publication.js";
+import {
     activeSubscriptions,
     feedSubscription,
     type SourceSubscription,
 } from "./queries.js";
 import { storeSnapshot } from "./snapshot.js";
-import { downloadedSnapshot, type LoadedFeedSource } from "./source-loader.js";
 import type { FeedSourceRepository } from "./source-repository.js";
-import type { DownloadedFeed, ParsedFeed } from "./types.js";
 
-interface SuccessfulFeedRefresh extends LoadedFeedSource {
+type SuccessfulFeedRefresh = FeedUpdate & {
     scheduled?: boolean;
     refreshId?: string;
-}
+};
 
 function publicFeed(feed: ParsedFeed): ParsedFeed {
     return {

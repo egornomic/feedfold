@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { ArticleRepository } from "../../src/server/features/articles/repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import type { ParsedArticle } from "../../src/server/features/feeds/types.js";
+import type { ParsedArticle } from "../../src/server/features/feeds/publication.js";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import { visibleClause } from "../../src/server/queries/visibility.js";

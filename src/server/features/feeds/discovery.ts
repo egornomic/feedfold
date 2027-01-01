@@ -15,12 +15,16 @@ import { PublisherClient } from "../../network/publisher.js";
 import { ResponseTooLarge } from "../../network/response.js";
 import { FeedReadError, feedHttpError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
-import { feedResponse } from "./source-loader.js";
+import type {
+    DownloadedFeed,
+    ParsedArticle,
+    ParsedFeed,
+} from "./publication.js";
+import { feedResponse } from "./publication.js";
 import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram/feed.js";
-import type { DownloadedFeed, ParsedArticle, ParsedFeed } from "./types.js";
 import { fetchXFeed } from "./x/feed.js";
 
 const FEED_ACCEPT =

@@ -4,7 +4,7 @@ import { type XPostKind, xPostId } from "../../../../shared/x.js";
 import { youtubeVideoId } from "../../../../shared/youtube.js";
 import { feedSummary } from "../../../content/html.js";
 import { publicXLinks, xContentUrl } from "../../../content/x-links.js";
-import type { ParsedFeed } from "../types.js";
+import type { ParsedFeed } from "../publication.js";
 // Nitter shows minutes on the page and whole seconds in RSS. X IDs
 // encode milliseconds, so even posts in the same second stay in order.
 export function xPublishedAt(id: string, rssDate?: string) {

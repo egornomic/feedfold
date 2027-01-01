@@ -5,7 +5,7 @@ import { BoundedMap } from "../../../bounded-map.js";
 import type { PublisherPolicy } from "../../../network/publisher.js";
 import type { QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
-import type { WebFeedExtraction } from "../types.js";
+import type { WebFeedExtraction } from "../publication.js";
 import {
     type LoadedWebFeedPage,
     WebFeedBrowserLoader,

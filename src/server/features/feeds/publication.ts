@@ -1,20 +1,5 @@
-import type {
-    ArticleMedia,
-    FeedEntryDate,
-    WebFeedConfig,
-} from "../../../shared/types.js";
+import type { ArticleMedia, FeedEntryDate } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
-
-export type FeedRecord = {
-    id: number;
-    feedUrl: string;
-    etag: string | null;
-} & (
-    | { sourceKind: "published"; webConfig: null }
-    | { sourceKind: "web"; webConfig: WebFeedConfig }
-);
-
-export type RefreshCandidate = FeedRecord & { feedIds: number[] };
 
 export interface ParsedArticle extends FeedEntryDate {
     externalId: string;
@@ -53,3 +38,22 @@ export interface FeedResponse {
 }
 
 export type DownloadedFeed = ParsedFeed & FeedResponse;
+
+export type FeedUpdate =
+    | (FeedResponse & { parsed: ParsedFeed })
+    | { httpStatus: 304; etag: string | null; parsed?: never };
+
+export function downloadedSnapshot({
+    httpStatus,
+    etag,
+    ...parsed
+}: DownloadedFeed) {
+    return { httpStatus, etag, parsed };
+}
+
+export function feedResponse({
+    status,
+    headers,
+}: Pick<Response, "status" | "headers">): FeedResponse {
+    return { httpStatus: status, etag: headers.get("etag") };
+}

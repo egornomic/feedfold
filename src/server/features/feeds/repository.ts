@@ -10,8 +10,8 @@ import { applyXPostOptions } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicXLinks } from "../../content/x-links.js";
 import { now } from "../../sqlite.js";
+import type { ParsedFeed, WebFeedExtraction } from "./publication.js";
 import type { FeedSourceRepository } from "./source-repository.js";
-import type { ParsedFeed, WebFeedExtraction } from "./types.js";
 
 export type ImportSource = "opml" | "youtube";
 export type NewSubscription = PublishedFeedInput & {

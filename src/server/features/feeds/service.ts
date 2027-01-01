@@ -21,6 +21,11 @@ import type { ServicePolicy } from "../../service-policy.js";
 import { writeTransaction } from "../../sqlite.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { FeedIngestionService } from "./ingestion-service.js";
+import type {
+    DownloadedFeed,
+    ParsedFeed,
+    WebFeedExtraction,
+} from "./publication.js";
 import { feedSubscription, publishedSnapshot, selectFeeds } from "./queries.js";
 import type {
     FeedRepository,
@@ -28,7 +33,6 @@ import type {
     NewSubscription,
     WebSubscription,
 } from "./repository.js";
-import type { DownloadedFeed, ParsedFeed, WebFeedExtraction } from "./types.js";
 import { webSelectionId } from "./web/selection.js";
 
 export function publishedFeedUrl(value: string) {

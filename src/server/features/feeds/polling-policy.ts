@@ -1,6 +1,6 @@
 import type Sqlite from "better-sqlite3";
 import type { PublisherPolicy } from "../../network/publisher.js";
-import type { PublisherHints } from "./types.js";
+import type { PublisherHints } from "./publication.js";
 
 const HOUR_MS = 3_600_000;
 const DAYS = [

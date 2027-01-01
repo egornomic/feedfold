@@ -5,7 +5,7 @@ import {
 } from "../../../../shared/telegram.js";
 import { firstSafeImageUrl } from "../../../content/images.js";
 import { plainText } from "../../../content/text.js";
-import type { ParsedArticle, ParsedFeed } from "../types.js";
+import type { ParsedArticle, ParsedFeed } from "../publication.js";
 
 const TELEGRAM_HOST = "t.me";
 const POST_ID = /^\d+$/;

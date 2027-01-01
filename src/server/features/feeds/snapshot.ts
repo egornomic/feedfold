@@ -9,7 +9,7 @@ import type {
 } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
 import { now } from "../../sqlite.js";
-import type { ParsedArticle, ParsedFeed } from "./types.js";
+import type { ParsedArticle, ParsedFeed } from "./publication.js";
 import { earlierThreadRoots } from "./x/thread-roots.js";
 
 type SnapshotEntry = FeedEntryDate & { externalId: string };

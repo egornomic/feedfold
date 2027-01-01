@@ -5,7 +5,7 @@ import { youtubeMediaFromUrl } from "../../../shared/youtube.js";
 import { feedSummary } from "../../content/html.js";
 import { firstSafeImageUrl } from "../../content/images.js";
 import { escapeHtml } from "../../content/text.js";
-import type { ParsedArticle, ParsedFeed } from "./types.js";
+import type { ParsedArticle, ParsedFeed } from "./publication.js";
 
 function url(value: string | undefined, baseUrl: string): string | null {
     return value ? (URL.parse(value, baseUrl)?.href ?? null) : null;

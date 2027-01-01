@@ -8,7 +8,7 @@ import { QuotaExceededError } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
 import { parseAndNormalizeFeed } from "../parser.js";
 import { FeedRequestDeferred } from "../polling-policy.js";
-import type { DownloadedFeed, ParsedFeed } from "../types.js";
+import type { DownloadedFeed, ParsedFeed } from "../publication.js";
 import {
     postContent,
     xPostKind,

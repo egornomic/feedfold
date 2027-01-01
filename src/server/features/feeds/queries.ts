@@ -6,7 +6,7 @@ import { xSubscription } from "../../network/nitter.js";
 import { parseArticleMedia } from "../../queries/article-fields.js";
 import { type FeedCounts, feedCounts } from "../../queries/counts.js";
 import { toBoolean } from "../../sqlite.js";
-import type { ParsedArticle, ParsedFeed } from "./types.js";
+import type { ParsedArticle, ParsedFeed } from "./publication.js";
 import { webSelectionId } from "./web/selection.js";
 
 type FeedRow = Omit<

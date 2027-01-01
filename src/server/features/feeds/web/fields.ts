@@ -2,7 +2,7 @@ import type { WebFeedSelectors } from "../../../../shared/types.js";
 import { imageThumbnailUrl } from "../../../content/images.js";
 import { escapeHtml, singleLine } from "../../../content/text.js";
 import { FeedReadError } from "../error.js";
-import type { ParsedArticle } from "../types.js";
+import type { ParsedArticle } from "../publication.js";
 
 export function invalidSelection() {
     return new FeedReadError(

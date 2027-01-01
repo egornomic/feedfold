@@ -7,39 +7,17 @@ import { feedHttpError, feedReadError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
 import { FeedRequestDeferred } from "./polling-policy.js";
 import {
+    downloadedSnapshot,
+    type FeedUpdate,
+    feedResponse,
+} from "./publication.js";
+import type { RefreshSource } from "./source-repository.js";
+import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
 } from "./telegram/feed.js";
-import type {
-    DownloadedFeed,
-    FeedRecord,
-    FeedResponse,
-    ParsedFeed,
-} from "./types.js";
 import type { WebFeedService } from "./web/service.js";
 import { fetchXFeed } from "./x/feed.js";
-
-export interface LoadedFeedSource extends FeedResponse {
-    parsed?: ParsedFeed;
-}
-
-export function downloadedSnapshot({
-    httpStatus,
-    etag,
-    ...parsed
-}: DownloadedFeed) {
-    return { httpStatus, etag, parsed };
-}
-
-export function feedResponse({
-    status,
-    headers,
-}: {
-    status: number;
-    headers: Headers;
-}): FeedResponse {
-    return { httpStatus: status, etag: headers.get("etag") };
-}
 
 export interface FeedClients {
     publisher: PublisherClient;
@@ -49,9 +27,9 @@ export interface FeedClients {
 
 export async function loadFeedSource(
     clients: FeedClients,
-    feed: FeedRecord,
+    feed: RefreshSource,
     policy: PublisherPolicy,
-): Promise<LoadedFeedSource> {
+): Promise<FeedUpdate> {
     let httpStatus: number | null = null;
     try {
         if (feed.sourceKind === "web") {
@@ -79,7 +57,7 @@ export async function loadFeedSource(
         httpStatus = response.status;
         const metadata = feedResponse(response);
         if (httpStatus === 304) {
-            return metadata;
+            return { httpStatus, etag: metadata.etag };
         }
         if (!response.ok) {
             throw feedHttpError(httpStatus);

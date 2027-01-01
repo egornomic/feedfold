@@ -5,15 +5,26 @@ import type { FeedErrorKind, WebFeedConfig } from "../../../shared/types.js";
 import { accountActivityCutoff } from "../../account-activity.js";
 import { now, writeTransaction } from "../../sqlite.js";
 import { FeedPollingPolicy } from "./polling-policy.js";
+import type { FeedResponse } from "./publication.js";
 import { feedSubscription } from "./queries.js";
 import {
     failureRetryAt,
     sourcePollInterval,
     staggeredPollAt,
 } from "./schedule.js";
-import type { FeedRecord, RefreshCandidate } from "./types.js";
 
-type RefreshRow = Pick<FeedRecord, "id" | "feedUrl" | "etag"> & {
+export type RefreshSource = {
+    id: number;
+    feedUrl: string;
+    etag: string | null;
+} & (
+    | { sourceKind: "published"; webConfig: null }
+    | { sourceKind: "web"; webConfig: WebFeedConfig }
+);
+
+type RefreshCandidate = RefreshSource & { feedIds: number[] };
+
+type RefreshRow = Pick<RefreshSource, "id" | "feedUrl" | "etag"> & {
     feedIds: string;
     webConfig: string | null;
 };
@@ -145,11 +156,7 @@ export class FeedSourceRepository {
 
     completeSuccessfulRefresh(
         sourceId: number,
-        input: {
-            httpStatus: number;
-            etag: string | null;
-            scheduled: boolean;
-        },
+        input: FeedResponse & { scheduled: boolean },
     ): void {
         const completedAt = now();
         const previous = this.sqlite
