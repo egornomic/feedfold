@@ -282,7 +282,7 @@ it("keeps an equation visible while moving between two references to the same fo
   const preview = page.getByRole("dialog", { name: "Footnote 1" });
   await references.first().hover();
   const equation = preview.getByRole("math");
-  await equation.waitFor();
+  await expect.poll(() => equation.isVisible(), { timeout: 5000 }).toBe(true);
   const start = await preview.boundingBox();
   await references.last().hover();
   await expect.poll(async () => (await preview.boundingBox())?.x).toBeGreaterThan(start?.x ?? 0);
