@@ -10,7 +10,7 @@ import type { ParsedArticle, ParsedFeed } from "../types.js";
 const TELEGRAM_HOST = "t.me";
 const POST_ID = /^\d+$/;
 
-export interface TelegramChannelUrls {
+interface TelegramChannelUrls {
     channelUrl: string;
     previewUrl: string;
 }

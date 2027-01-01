@@ -7,9 +7,9 @@ import {
 } from "../ui/color-palettes.js";
 import { createReadingProgress } from "./reading-positions.js";
 
-export type Theme = "auto" | "dark" | "light";
-export type ResolvedTheme = Exclude<Theme, "auto">;
-export type ColorPalettes = Record<ResolvedTheme, ColorPalette>;
+type Theme = "auto" | "dark" | "light";
+type ResolvedTheme = Exclude<Theme, "auto">;
+type ColorPalettes = Record<ResolvedTheme, ColorPalette>;
 export type ArticleFilter = "unread" | "all";
 
 const DEFAULT_THEME = "auto" as const;

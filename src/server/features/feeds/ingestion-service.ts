@@ -11,7 +11,7 @@ import type {
     SourceSubscription,
 } from "./source-repository.js";
 
-export interface SuccessfulFeedRefresh extends LoadedFeedSource {
+interface SuccessfulFeedRefresh extends LoadedFeedSource {
     httpStatus: number;
     scheduled?: boolean;
     refreshId?: string;

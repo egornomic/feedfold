@@ -14,7 +14,7 @@ export const swipeSpring = {
     restSpeed: 5,
 } as const;
 
-export type MotionState = "open" | "closed";
+type MotionState = "open" | "closed";
 
 export type AnimationOrigin = { x: number; y: number };
 

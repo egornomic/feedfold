@@ -9,7 +9,7 @@ import type { AiArticleRecord } from "./records.js";
 export const ARTICLE_TRANSLATION_PROMPT_VERSION = 2;
 export const ARTICLE_TRANSLATION_MAX_OUTPUT_TOKENS = 32_000;
 
-export interface PreparedArticleTranslation {
+interface PreparedArticleTranslation {
     input: string;
     sourceKind: AiArticleSourceKind;
     sourceHtml: string;

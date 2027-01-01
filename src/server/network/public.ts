@@ -54,7 +54,7 @@ for (const [network, prefix] of [
     blockedIpv6Addresses.addSubnet(network, prefix, "ipv6");
 }
 
-export type PublicNetworkErrorKind = "inaccessible" | "network";
+type PublicNetworkErrorKind = "inaccessible" | "network";
 
 export class PublicNetworkError extends Error {
     constructor(

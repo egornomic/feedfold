@@ -81,7 +81,7 @@ export function updateReaderArticleStates(
     };
 }
 
-export interface ArticleCountChange {
+interface ArticleCountChange {
     article: Pick<Article, "feedId" | "memberships" | "hiddenByRuleIds">;
     unreadDelta: number;
     savedDelta: number;

@@ -17,7 +17,7 @@ import type {
     ReadingMode,
 } from "../../../shared/types.js";
 
-export interface ArticleSettingsInvalidation {
+interface ArticleSettingsInvalidation {
     resetTranslationState: boolean;
     invalidatedSummaryPromptIds: ReadonlySet<string | null>;
 }

@@ -24,7 +24,7 @@ import { RUNTIME_CONFIGURATION } from "./configuration.js";
 
 export type ApplicationServices = ReturnType<typeof createApplicationServices>;
 
-export interface ApplicationServicesOptions {
+interface ApplicationServicesOptions {
     database: AppDatabase;
     credentialCipher: CredentialCipherLike | null;
     configuration?: typeof RUNTIME_CONFIGURATION;

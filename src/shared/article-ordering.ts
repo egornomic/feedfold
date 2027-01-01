@@ -8,7 +8,7 @@ export type FolderOrder = Pick<Folder, "id" | "parentId" | keyof Preferences>;
 type FeedOrder = Pick<Feed, "id" | "folderId" | "sortDirection">;
 
 // Streams take turns inside a folder, then folders take turns across the queue.
-export interface ArticleStream {
+interface ArticleStream {
     balanced?: true;
     group: number;
     stream: number;

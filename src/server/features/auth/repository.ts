@@ -26,7 +26,7 @@ export interface AuthenticatedSession {
     passwordEnrolledAt: string | null;
 }
 
-export interface StoredPendingRegistration {
+interface StoredPendingRegistration {
     inviteHash: string | null;
     idHash: string;
     username: string;
@@ -37,7 +37,7 @@ export interface StoredPendingRegistration {
     expiresAt: string;
 }
 
-export interface StoredAuthOperation {
+interface StoredAuthOperation {
     idHash: string;
     sessionHash: string;
     userId: number;
@@ -65,7 +65,7 @@ type StoredRegistrationResult =
     | { status: "unavailable" | "quota" }
     | { status: "invite-unavailable" };
 
-export type StorePendingRegistrationResult =
+type StorePendingRegistrationResult =
     "stored" | "unavailable" | "invite-unavailable";
 
 function booleanRow<T extends { hasPassword: number }>(

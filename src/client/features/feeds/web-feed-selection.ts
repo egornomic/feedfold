@@ -1,12 +1,12 @@
-export const WEB_FEED_SELECT_MESSAGE = "feedfold:web-feed-select";
+const WEB_FEED_SELECT_MESSAGE = "feedfold:web-feed-select";
 const WEB_FEED_HIGHLIGHT_MESSAGE = "feedfold:web-feed-highlight";
 
-export type WebFeedSelectionAction = {
+type WebFeedSelectionAction = {
     kind: "select";
     candidateId: string | null;
 };
 
-export interface WebFeedHighlightMessage {
+interface WebFeedHighlightMessage {
     type: typeof WEB_FEED_HIGHLIGHT_MESSAGE;
     messageToken: string;
     candidateId: string | null;

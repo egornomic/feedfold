@@ -7,13 +7,13 @@ import { QuotaExceededError } from "../../../quota.js";
 
 import { cachedPostMedia } from "../post-media.js";
 
-export interface XPostMedia {
+interface XPostMedia {
     url: string;
     posterUrl: string | null;
     aspectRatio: number | null;
 }
 
-export interface XVideoResponse {
+interface XVideoResponse {
     response: Response;
     cancel: () => void;
 }

@@ -16,7 +16,7 @@ const WEB_SEARCH_TASK = new RegExp(
     "iu",
 );
 
-export interface PreparedArticleSummary {
+interface PreparedArticleSummary {
     input: string;
     sourceKind: AiArticleSourceKind;
 }

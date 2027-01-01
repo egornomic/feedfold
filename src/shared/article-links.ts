@@ -1,4 +1,4 @@
-export interface TextLink {
+interface TextLink {
     href: string;
     label: string;
     start: number;

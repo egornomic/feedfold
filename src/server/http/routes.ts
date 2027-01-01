@@ -20,7 +20,7 @@ export const idParams = z.object({ id: z.coerce.number().pipe(resourceId) });
  * Who may call an API route. Routes are account-only unless they declare otherwise:
  * "public" skips sign-in, and "recent-auth" also requires a recent sign-in.
  */
-export type RouteAccess = "public" | "account" | "recent-auth";
+type RouteAccess = "public" | "account" | "recent-auth";
 
 declare module "fastify" {
     interface FastifyContextConfig {

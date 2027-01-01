@@ -1,6 +1,6 @@
 import { ApplicationApiError } from "../../errors.js";
 
-export type AiErrorCode =
+type AiErrorCode =
     | "AI_NOT_CONFIGURED"
     | "AI_KEY_MISSING"
     | "AI_CREDENTIAL_STORAGE_UNAVAILABLE"

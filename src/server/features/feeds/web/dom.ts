@@ -349,7 +349,7 @@ function candidateFromConfig(
     }
 }
 
-export interface WebFeedDocumentAnalysis {
+interface WebFeedDocumentAnalysis {
     candidates: RankedWebFeedCandidate[];
     savedCandidateId: string | null;
 }

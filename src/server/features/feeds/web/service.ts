@@ -26,7 +26,7 @@ export interface WebFeedServiceOptions extends WebFeedBrowserLoaderOptions {
     now?: () => number;
 }
 
-export interface WebFeedExtraction {
+interface WebFeedExtraction {
     parsed: ParsedFeed;
     matchCount: number;
     httpStatus: number | null;

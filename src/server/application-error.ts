@@ -4,7 +4,7 @@ import { SnapshotExpired } from "../shared/article-page.js";
 import { ApplicationApiError } from "./errors.js";
 import { FeedReadError } from "./features/feeds/error.js";
 
-export interface ApplicationErrorResponse {
+interface ApplicationErrorResponse {
     status: number;
     message: string;
     code: string | null;

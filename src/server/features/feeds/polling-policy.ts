@@ -23,7 +23,7 @@ export class FeedRequestDeferred extends Error {
     }
 }
 
-export function retryAfterDeadline(
+function retryAfterDeadline(
     value: string | null,
     receivedAt: number,
 ): number | null {
@@ -60,10 +60,7 @@ export function retryAfterDeadline(
         : null;
 }
 
-export function allowedPollingTime(
-    earliest: number,
-    hints: PublisherHints,
-): number {
+function allowedPollingTime(earliest: number, hints: PublisherHints): number {
     let candidate = earliest;
     // RSS has a weekly repeating schedule. No allowed hour in a week means no polling window.
     for (let hour = 0; hour <= 7 * 24; hour += 1) {

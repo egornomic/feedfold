@@ -46,7 +46,7 @@ function publicSubscription(feed: OpmlFeed): OpmlFeed {
     };
 }
 
-export interface OpmlImportOutcome extends ImportResult {
+interface OpmlImportOutcome extends ImportResult {
     feedIds: number[];
 }
 
