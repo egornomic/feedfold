@@ -130,28 +130,6 @@ export class AiRepository {
             .run(userId, deviceId);
     }
 
-    deleteArticleSummaries(
-        userId: number,
-        promptIds: Iterable<string | null>,
-    ): void {
-        const deleteSummaries = this.sqlite.prepare(
-            `DELETE FROM article_ai_summaries
-       WHERE prompt_id IS ? AND user_id = ?`,
-        );
-        for (const promptId of promptIds) {
-            deleteSummaries.run(promptId, userId);
-        }
-    }
-
-    deleteArticleTranslations(userId: number): void {
-        this.sqlite
-            .prepare(
-                `DELETE FROM article_ai_translations
-         WHERE user_id = ?`,
-            )
-            .run(userId);
-    }
-
     getArticleForAi(userId: number, id: number): AiArticleRecord | null {
         const row = this.sqlite
             .prepare(

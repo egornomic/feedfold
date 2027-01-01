@@ -52,7 +52,7 @@ export class AppDatabase {
         this.ai = new AiRepository(this.connection);
         this.articles = new ArticleRepository(this.connection);
         this.rules = new RuleRepository(this.connection);
-        this.settings = new SettingsRepository(this.connection, this.ai);
+        this.settings = new SettingsRepository(this.connection);
         this.folders = new FolderRepository(
             this.connection,
             this.rules.matches,

@@ -1,6 +1,4 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
@@ -8,13 +6,12 @@ import { type BrowserContext, chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type * as vault from "../../src/client/api/ai-vault.js";
 import type { api } from "../../src/client/api/api.js";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
-import { AiService } from "../../src/server/features/ai/service.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { productionLogger } from "../../src/server/http/logging.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { liveProviderEndpoint } from "../helpers/ai-provider.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
 declare global {
@@ -27,46 +24,21 @@ describe("browser-held AI keys", () => {
   it("automatically uses keys after restart, isolates devices, and forgets them on logout", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-browser-keys-"));
     const providerKeys: string[] = [];
-    const provider = createServer(async (request, response) => {
-      let body = "";
-      for await (const chunk of request) body += chunk;
+    const { baseUrl } = await liveProviderEndpoint((body, request) => {
       providerKeys.push(request.headers.authorization ?? "");
-      response.setHeader("Content-Type", "application/json");
-      response.end(
-        JSON.stringify({
-          status: "completed",
-          output: [
-            {
-              type: "message",
-              content: [
-                {
-                  type: "output_text",
-                  text: body.includes("data-translation-id")
-                    ? JSON.stringify({ "0": "Przetłumaczony artykuł." })
-                    : "An encrypted-key request reached the provider.",
-                },
-              ],
-            },
-          ],
-        }),
-      );
+      const text = String(body.input).includes("data-translation-id")
+        ? JSON.stringify({ "0": "Przetłumaczony artykuł." })
+        : "An encrypted-key request reached the provider.";
+      return {
+        status: "completed",
+        output: [{ type: "message", content: [{ type: "output_text", text }] }],
+      };
     });
-    await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
-    const providerUrl = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
     const database = new AppDatabase(join(directory, "app.db"));
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     let logs = "";
-    const services = createApplicationServices({
-      credentialCipher: null,
-      database,
-      aiService: new AiService(database, {
-        credentialCipher: null,
-        providers: createAiProviders({ openai: providerUrl }),
-      }),
-    });
-    const app = await createApp({
-      ...services,
-      authService,
+    const { app, close } = await createTestApp(database, authService, {
+      aiProviders: createAiProviders({ openai: baseUrl }),
       logger: productionLogger({
         write: (line) => {
           logs += line;
@@ -90,8 +62,7 @@ describe("browser-held AI keys", () => {
     app.get("/probe.js", (_, reply) =>
       reply.type("text/javascript").send(bundle.outputFiles[0]?.text),
     );
-    await app.listen({ host: "127.0.0.1", port: 0 });
-    const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+    const base = await app.listen({ host: "127.0.0.1", port: 0 });
     const contexts: BrowserContext[] = [];
     const openBrowser = async (profile: string) => {
       const context = await chromium.launchPersistentContext(join(directory, profile), {
@@ -293,12 +264,8 @@ describe("browser-held AI keys", () => {
         expect(logs).not.toContain(key);
     } finally {
       await Promise.all(contexts.map((context) => context.close()));
-      await app.close();
-      await services.stop();
+      await close();
       database.close();
-      await new Promise<void>((resolve, reject) =>
-        provider.close((error) => (error ? reject(error) : resolve())),
-      );
       await rm(directory, { recursive: true, force: true });
     }
   }, 60_000);

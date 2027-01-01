@@ -1,38 +1,21 @@
-import { mkdtemp, rm } from "node:fs/promises";
 import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
-import type { ViteDevServer } from "vite";
+import type { BrowserContext, Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
-import { AppDatabase } from "../../src/server/database.js";
+import type { AppDatabase } from "../../src/server/database.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
-import { AiService } from "../../src/server/features/ai/service.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { replacePrompts, saveSummary } from "../helpers/prompts.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import { launchBrowser } from "./diagnostics.js";
-import { installResponseDelay } from "./response-delay.js";
-import { startBrowserServer } from "./vite-server.js";
+import { startHostedReader } from "./hosted-reader.js";
 
-let directory: string;
+let reader: Awaited<ReturnType<typeof startHostedReader>>;
 let database: AppDatabase;
 let provider: Server;
-let app: Awaited<ReturnType<typeof createApp>>;
-let holdResponse: ReturnType<typeof installResponseDelay>;
-let vite: ViteDevServer;
-let browser: Browser;
 let context: BrowserContext;
-let origin: string;
 let backlog: ReturnType<typeof seedReaderBacklog>;
 let pendingSummary: Promise<void> | undefined;
 
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "feedfold-ai-actions-"));
-  database = new AppDatabase(join(directory, "feedfold.db"));
   provider = createHttpServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => {
@@ -83,26 +66,9 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const providerUrl = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
-  app = await createApp({
-    ...createApplicationServices({
-      credentialCipher: null,
-      database,
-      aiService: new AiService(database, {
-        credentialCipher: null,
-        providers: createAiProviders({ openai: providerUrl }),
-      }),
-    }),
-    authService: new AuthService(database.auth, 20, { registrationMode: "open" }),
-  });
-  holdResponse = installResponseDelay(app);
-  const apiOrigin = await app.listen({ host: "127.0.0.1", port: 0 });
-  ({ vite, origin } = await startBrowserServer(directory, apiOrigin));
-  browser = await launchBrowser();
-  context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });
-  const registered = await context.request.post("/api/auth/register", {
-    data: { username: "ai-reader", password: "reader-password" },
-  });
-  expect(registered.status()).toBe(201);
+  reader = await startHostedReader({ aiProviders: createAiProviders({ openai: providerUrl }) });
+  database = reader.database;
+  context = await reader.readerContext("ai-reader");
   backlog = seedReaderBacklog(
     database,
     "AI actions",
@@ -121,7 +87,7 @@ beforeAll(async () => {
   expect(feature.status()).toBe(200);
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
-  await page.goto(`${origin}settings/ai`);
+  await page.goto("/settings/ai");
   await page.locator("#ai-api-key").fill("test-key");
   await page.getByRole("button", { name: "Save key", exact: true }).click();
   await page.getByText("API key saved", { exact: false }).waitFor();
@@ -129,18 +95,14 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  await browser?.close();
-  await vite?.close();
-  await app?.close();
-  await new Promise((resolve) => provider?.close(resolve));
-  database?.close();
-  if (directory) await rm(directory, { recursive: true, force: true });
+  await reader?.close();
+  await new Promise((resolve) => provider.close(resolve));
 }, 30_000);
 
 async function openArticle(index: number): Promise<Page> {
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
-  await page.goto(`${origin}feeds/${backlog.feed.id}/all`);
+  await page.goto(`/feeds/${backlog.feed.id}/all`);
   await page.getByRole("button", { name: "Magazine view", exact: true }).click();
   const title = `AI actions ${String(index).padStart(4, "0")}`;
   await page.getByRole("button", { name: `Open ${title}`, exact: true }).click();
@@ -276,7 +238,7 @@ it.each(["language", "content"])(
     if (change === "content") loadFullArticle(id);
     const page = await openArticle(id - 1);
     const endpoint = `/api/articles/${id}/translation`;
-    const first = holdResponse(endpoint);
+    const first = reader.holdResponse(endpoint);
     try {
       await page.keyboard.press("t");
       expect(await first.ready).toBe(200);
@@ -291,7 +253,7 @@ it.each(["language", "content"])(
         await page.getByText("Corrected article text.", { exact: true }).waitFor();
       }
 
-      const second = holdResponse(endpoint);
+      const second = reader.holdResponse(endpoint);
       await page.keyboard.press("t");
       expect(await second.ready).toBe(200);
       const old = page.waitForResponse(endpoint);
@@ -318,7 +280,7 @@ it("keeps the result for the full article when the feed summary arrives last", a
   const id = 7;
   const page = await openArticle(id - 1);
   const endpoint = `/api/articles/${id}/summary`;
-  const pending = holdResponse(endpoint);
+  const pending = reader.holdResponse(endpoint);
   try {
     await runAction(page, "Summarize");
     expect(await pending.ready).toBe(200);
@@ -361,7 +323,7 @@ it("keeps the new prompt when a delayed save returns the old summary", async () 
   saveSummary(database, 1, id);
   const page = await openArticle(id - 1);
   const endpoint = `/api/articles/${id}/state`;
-  const pending = holdResponse(endpoint);
+  const pending = reader.holdResponse(endpoint);
   try {
     await page.keyboard.press("s");
     expect(await pending.ready).toBe(200);
@@ -390,7 +352,7 @@ it.each(["finished", "pending"])(
     const previous = database.settings.getSettings(1).summaryPrompt;
     saveSummary(database, 1, id);
     const endpoint = `/api/articles/${id}`;
-    const pending = download === "pending" ? holdResponse(endpoint) : null;
+    const pending = download === "pending" ? reader.holdResponse(endpoint) : null;
     const ready =
       pending?.ready ??
       context.waitForEvent("requestfinished", (request) => request.url().endsWith(endpoint));

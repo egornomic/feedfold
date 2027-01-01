@@ -11,6 +11,7 @@ import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { BootstrapData } from "../../src/shared/types.js";
+import { liveOpenAiProvider } from "../helpers/ai-provider.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { addJournal } from "../helpers/reader-backlog.js";
@@ -62,11 +63,11 @@ it("downloads each queued article once when two servers resume the same library 
   expect(peak).toBe(1);
 });
 
-async function library() {
+async function library(options?: Parameters<typeof createTestApp>[2]) {
   const dir = await mkdtemp(join(tmpdir(), "feedfold-library-"));
   const file = join(dir, "feedfold.db");
   const database = new AppDatabase(file);
-  const { app, close } = await createTestApp(database, new AuthService(database.auth));
+  const { app, close } = await createTestApp(database, new AuthService(database.auth), options);
   onTestFinished(async () => {
     await close();
     database.close();
@@ -94,20 +95,74 @@ it("reads the last committed settings while another server is writing", async ()
   }
 });
 
-it("keeps both changes when one device saves an article as another marks it read", async () => {
-  const { database, file } = await library();
-  await addJournal(database, "https://journal.test");
-  const story = database.articles.listArticlePage(1, { state: "unread" }).articles[0];
-  if (!story) throw new Error("Missing journal entry");
-  const writer = new Worker(new URL("../helpers/read-article.ts", import.meta.url), {
+async function editLibrary(file: string, sql: string, ...values: (string | number)[]) {
+  const writer = new Worker(new URL("../helpers/commit-edit.ts", import.meta.url), {
     execArgv: [],
-    workerData: { file, articleId: story.id },
+    workerData: { file, sql, values },
   });
   const finished = once(writer, "exit");
   onTestFinished(async () => {
     await finished;
   });
   await once(writer, "message");
+  return { finished };
+}
+
+it.each(["summary", "translation"] as const)(
+  "discards the %s if another device is committing a prompt change",
+  async (action) => {
+    const { providers, requests } = await liveOpenAiProvider();
+    const { file, database, app, cookie } = await library({ aiProviders: providers });
+    await addJournal(database, "https://journal.test");
+    const article = database.articles.listArticlePage(1, { state: "all" }).articles[0];
+    if (!article) throw new Error("Missing journal entry");
+    const model = await app.inject({
+      method: "PATCH",
+      url: "/api/ai/features/article_summary",
+      headers: { cookie },
+      payload: { provider: "openai" },
+    });
+    expect(model.statusCode).toBe(200);
+    const generate = () =>
+      app.inject({
+        method: "POST",
+        url: `/api/articles/${article.id}/${action}`,
+        headers: { cookie },
+        payload: {
+          credential: { provider: "openai", apiKey: crypto.randomUUID() },
+          ...(action === "summary"
+            ? { promptId: null, regenerate: false }
+            : { sourceKind: "feed" }),
+        },
+      });
+    const { finished } = await editLibrary(
+      file,
+      "UPDATE settings SET summary_prompt = ?, translation_prompt = ? WHERE user_id = 1",
+      "Give a title.",
+      "Use short sentences.",
+    );
+    const answer = await generate();
+    await finished;
+    expect(answer.statusCode).toBe(409);
+    expect(answer.json()).toMatchObject({ code: "PROMPT_CHANGED" });
+    expect(database.articles.getArticle(1, article.id)?.aiSummary).toBeNull();
+    expect(database.ai.getArticleAiTranslation(1, article.id, "English", "feed")).toBeNull();
+    expect((await generate()).statusCode).toBe(200);
+    expect(requests).toHaveLength(2);
+  },
+);
+
+it("keeps both changes when one device saves an article as another marks it read", async () => {
+  const { database, file } = await library();
+  await addJournal(database, "https://journal.test");
+  const story = database.articles.listArticlePage(1, { state: "unread" }).articles[0];
+  if (!story) throw new Error("Missing journal entry");
+  const { finished } = await editLibrary(
+    file,
+    "UPDATE library_articles SET is_read = 1, read_at = ? WHERE user_id = 1 AND article_id = ?",
+    new Date().toISOString(),
+    story.id,
+  );
   expect(() => database.articles.updateArticleState(1, story.id, { isSaved: true })).not.toThrow();
   await finished;
   expect(database.articles.getArticle(1, story.id)).toMatchObject({ isRead: true, isSaved: true });

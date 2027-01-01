@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type Sqlite from "better-sqlite3";
 import type {
     AiArticleSourceKind,
     AiProvider,
@@ -11,8 +12,10 @@ import {
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
 } from "../../../shared/ai-prompts.js";
 import type { AppSettings } from "../../../shared/types.js";
-import type { AppDatabase } from "../../database.js";
 import { shareRequest } from "../../network/share-request.js";
+import type { QuotaService } from "../../quota.js";
+import { writeTransaction } from "../../sqlite.js";
+import type { SettingsRepository } from "../settings/repository.js";
 import {
     ARTICLE_GROUNDED_MAX_OUTPUT_TOKENS,
     ARTICLE_SUMMARY_MAX_OUTPUT_TOKENS,
@@ -35,6 +38,7 @@ import type {
     StoredArticleAiSummary,
     StoredArticleAiTranslation,
 } from "./records.js";
+import type { AiRepository } from "./repository.js";
 import type { AiProviderAdapter } from "./types.js";
 
 function summaryPrompt(settings: AppSettings, id: string | null) {
@@ -125,10 +129,12 @@ export class AiService {
     >();
 
     constructor(
-        private readonly database: Pick<
-            AppDatabase,
-            "ai" | "settings" | "quotas"
-        >,
+        private readonly database: {
+            connection: Sqlite.Database;
+            ai: AiRepository;
+            settings: SettingsRepository;
+            quotas: QuotaService;
+        },
         options: AiServiceOptions,
     ) {
         this.models = new AiModels(
@@ -205,51 +211,48 @@ export class AiService {
                 request,
                 credential,
             );
-            const settings = this.database.settings.findSettings(userId);
-            if (!settings) {
-                return null;
-            }
-            requireCurrentPrompt(prompt, summaryPrompt(settings, promptId));
-            if (useWebSearch) {
-                // Search results skip storage, so they need the same check here.
-                if (
-                    !this.database.ai.isCurrentArticle(
-                        userId,
-                        article.id,
-                        article.revision,
-                    )
-                ) {
+            const summary = {
+                ...generated,
+                promptId,
+                sourceKind: prepared.sourceKind,
+            };
+            const finish = () => {
+                const settings = this.database.settings.findSettings(userId);
+                if (!settings) {
+                    return null;
+                }
+                requireCurrentPrompt(prompt, summaryPrompt(settings, promptId));
+                if (useWebSearch) {
+                    if (
+                        !this.database.ai.isCurrentArticle(
+                            userId,
+                            article.id,
+                            article.revision,
+                        )
+                    ) {
+                        throw articleChanged("summarized");
+                    }
+                    return {
+                        ...summary,
+                        generatedAt: this.currentDate().toISOString(),
+                    };
+                }
+                const saved = this.database.ai.saveArticleAiSummary(
+                    userId,
+                    article.id,
+                    article.revision,
+                    { ...summary, promptVersion: version },
+                );
+                if (!saved) {
                     throw articleChanged("summarized");
                 }
-                return {
-                    text: generated.text,
-                    promptId,
-                    provider: generated.provider,
-                    model: generated.model,
-                    sourceKind: prepared.sourceKind,
-                    generatedAt: this.currentDate().toISOString(),
-                    usage: generated.usage,
-                    grounding: generated.grounding,
-                };
-            }
-            const saved = this.database.ai.saveArticleAiSummary(
-                userId,
-                article.id,
-                article.revision,
-                {
-                    promptVersion: version,
-                    promptId,
-                    sourceKind: prepared.sourceKind,
-                    provider: generated.provider,
-                    model: generated.model,
-                    text: generated.text,
-                    usage: generated.usage,
-                },
-            );
-            if (!saved) {
-                throw articleChanged("summarized");
-            }
-            return publicSummary(saved);
+                return publicSummary(saved);
+            };
+            // Search results are transient. For saved results, another device must
+            // not change the prompt between the check and the write.
+            return useWebSearch
+                ? finish()
+                : writeTransaction(this.database.connection, finish);
         });
     }
 
@@ -302,30 +305,32 @@ export class AiService {
                 },
                 credential,
             );
-            const settings = this.database.settings.findSettings(userId);
-            if (!settings) {
-                return null;
-            }
-            requireCurrentPrompt(prompt, settings.translationPrompt);
             const html = renderArticleTranslation(prepared, generated.text);
-            const saved = this.database.ai.saveArticleAiTranslation(
-                userId,
-                article.id,
-                article.revision,
-                {
-                    promptVersion: version,
-                    language,
-                    sourceKind: prepared.sourceKind,
-                    provider: generated.provider,
-                    model: generated.model,
-                    html,
-                    usage: generated.usage,
-                },
-            );
-            if (!saved) {
-                throw articleChanged("translated");
-            }
-            return publicTranslation(saved);
+            return writeTransaction(this.database.connection, () => {
+                const settings = this.database.settings.findSettings(userId);
+                if (!settings) {
+                    return null;
+                }
+                requireCurrentPrompt(prompt, settings.translationPrompt);
+                const saved = this.database.ai.saveArticleAiTranslation(
+                    userId,
+                    article.id,
+                    article.revision,
+                    {
+                        promptVersion: version,
+                        language,
+                        sourceKind: prepared.sourceKind,
+                        provider: generated.provider,
+                        model: generated.model,
+                        html,
+                        usage: generated.usage,
+                    },
+                );
+                if (!saved) {
+                    throw articleChanged("translated");
+                }
+                return publicTranslation(saved);
+            });
         });
     }
 }

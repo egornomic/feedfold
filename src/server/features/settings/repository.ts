@@ -9,13 +9,9 @@ import {
 import type { AppSettings } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
 import { type Row, toBoolean, writeTransaction } from "../../sqlite.js";
-import type { AiRepository } from "../ai/repository.js";
 
 export class SettingsRepository {
-    constructor(
-        private readonly sqlite: Sqlite.Database,
-        private readonly ai: AiRepository,
-    ) {}
+    constructor(private readonly sqlite: Sqlite.Database) {}
 
     findSettings(userId: number): AppSettings | null {
         const row = this.sqlite
@@ -75,15 +71,32 @@ export class SettingsRepository {
                 throw new ApplicationApiError(409, PROMPT_CONFLICT);
             }
             this.saveSettings(userId, next);
-            this.ai.deleteArticleSummaries(
-                userId,
-                changedSummaryPromptIds(current, next),
-            );
-            if (next.translationPrompt !== current.translationPrompt) {
-                this.ai.deleteArticleTranslations(userId);
-            }
+            this.discardOutdatedResults(userId, current, next);
             return next;
         });
+    }
+
+    private discardOutdatedResults(
+        userId: number,
+        previous: AppSettings,
+        next: AppSettings,
+    ) {
+        const ids = changedSummaryPromptIds(previous, next);
+        if (ids.size) {
+            const remove = this.sqlite.prepare(
+                "DELETE FROM article_ai_summaries WHERE prompt_id IS ? AND user_id = ?",
+            );
+            for (const id of ids) {
+                remove.run(id, userId);
+            }
+        }
+        if (previous.translationPrompt !== next.translationPrompt) {
+            this.sqlite
+                .prepare(
+                    "DELETE FROM article_ai_translations WHERE user_id = ?",
+                )
+                .run(userId);
+        }
     }
 
     private saveSettings(userId: number, settings: AppSettings): void {
