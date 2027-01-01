@@ -47,6 +47,49 @@ afterEach(() => {
 });
 
 describe("database migrations", () => {
+  it("shares cached YouTube uploads after an upgrade without merging existing subscriptions", async () => {
+    const channel = "/feeds/videos.xml?channel_id=UCYO_jab_esuFRV4b17AJtAw";
+    const other = "/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q";
+    const database = await upgradeFrom(80, (previous) => {
+      previous.exec(`
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
+          VALUES (1,'https://youtube.com${channel}','published','Math','2026-01-01','2026-01-01'),
+                 (2,'https://www.youtube.com${other}','published','Science','2026-01-01','2026-01-01'),
+                 (3,'https://m.youtube.com${other}','published','Archive','2026-01-01','2026-01-01');
+        INSERT INTO feeds (id,user_id,source_id,title,created_at,updated_at,initialized_at)
+          SELECT id,1,id,'My ' || title,created_at,updated_at,created_at FROM feed_sources;
+        INSERT INTO source_snapshots (source_id) SELECT id FROM feed_sources;
+        INSERT INTO articles (id,source_id,external_id,title,discovered_at)
+          SELECT id,id,'video-' || id,title,created_at FROM feed_sources;
+        INSERT INTO source_entries (article_id,source_id,position) SELECT id,id,0 FROM feed_sources;
+        INSERT INTO library_articles (user_id,article_id,is_read,saved_at,saved_feed_title)
+          SELECT 1,id,1,created_at,title FROM feeds;
+        INSERT INTO feed_articles (user_id,feed_id,article_id,delivered_at)
+          SELECT 1,id,id,created_at FROM feeds;
+      `);
+    });
+    try {
+      const auth = createTestAuth(database, { maxAccounts: 2 });
+      await auth.register("reader", "reader-password");
+      const neighbor = await auth.register("neighbor", "reader-password");
+      if (!neighbor) throw new Error("Missing reader");
+      const followed = database.feeds.createFeed(neighbor.user.id, {
+        feedUrl: `https://www.youtube.com${channel}`,
+      });
+      expect(followed).toMatchObject({ title: "Math", totalCount: 1, unreadCount: 1 });
+      expect(database.feeds.listFeeds(1).map((feed) => feed.title)).toEqual([
+        "My Archive",
+        "My Math",
+        "My Science",
+      ]);
+      for (const id of [1, 2, 3]) {
+        expect(database.articles.getArticle(1, id)).toMatchObject({ isSaved: true, isRead: true });
+      }
+    } finally {
+      database.close();
+    }
+  });
+
   it("keeps a reader's copy of the old setup rule when a new channel includes Shorts", async () => {
     const database = await upgradeFrom(77, (previous) => {
       previous.exec(`

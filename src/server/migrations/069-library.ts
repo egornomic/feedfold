@@ -1,4 +1,5 @@
 import { xPostId } from "../../shared/x.js";
+import { resolveYouTubeFeed } from "../../shared/youtube.js";
 import { xPostKind, xQuotedId } from "../features/feeds/x/post.js";
 import { RuleRepository } from "../features/rules/repository.js";
 import { accountLibrary } from "./account-library.js";
@@ -182,5 +183,33 @@ export const library: Migration[] = [
         // to insert it again, the worker could not release the claim.
         sql: `DROP INDEX feed_sources_due_idx;
               ALTER TABLE feed_sources ADD COLUMN delivery_error TEXT;`,
+    },
+    {
+        version: 81,
+        after(database) {
+            // Look up existing snapshots under the same address as new
+            // subscriptions. Never merge two sources with distinct histories.
+            const sources = database
+                .prepare<[], { id: number; address: string }>(
+                    "SELECT id, feed_url AS address FROM feed_sources WHERE source_kind = 'published'",
+                )
+                .all();
+            const update = database.prepare(
+                "UPDATE OR IGNORE feed_sources SET feed_url = ? WHERE id = ?",
+            );
+            const placeholder = database.prepare(
+                "UPDATE feeds SET title = ? WHERE source_id = ? AND title = ?",
+            );
+            for (const { id, address } of sources) {
+                const url = resolveYouTubeFeed(address);
+                if (!url || url === address) {
+                    continue;
+                }
+                const { changes } = update.run(url, id);
+                if (changes) {
+                    placeholder.run(url, id, address);
+                }
+            }
+        },
     },
 ];

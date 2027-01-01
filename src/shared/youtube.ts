@@ -80,8 +80,8 @@ export function youtubeChannelFeedUrl(channelId: string): string {
 // A channel page with an ID already identifies its Atom feed. Handles and
 // named pages need discovery via the publisher's alternate link.
 export function resolveYouTubeFeed(input: string | URL): string | null {
-    const url = typeof input === "string" ? new URL(input) : input;
-    if (!isYouTubeHost(url)) {
+    const url = typeof input === "string" ? URL.parse(input) : input;
+    if (!url || !isYouTubeHost(url)) {
         return null;
     }
     if (url.pathname === "/feeds/videos.xml") {
