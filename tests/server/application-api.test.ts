@@ -146,7 +146,10 @@ describe("local application API", () => {
     const writer = new Sqlite(databasePath);
     try {
       writer.exec("BEGIN IMMEDIATE");
-      await expect(reader.session()).resolves.toEqual(local);
+      expect(await application.invoke({ operation: "session" })).toMatchObject({
+        ok: true,
+        value: { user: local },
+      });
     } finally {
       writer.close();
     }
