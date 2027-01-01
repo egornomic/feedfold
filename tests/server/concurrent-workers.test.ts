@@ -242,13 +242,18 @@ it("shares the sign-in limit across servers while a feed refresh holds the write
   expect((await restarted.inject({ url: "/api/auth/config" })).statusCode).toBe(429);
 });
 
+function previousVisit(sqlite: Sqlite.Database) {
+  const earlier = new Date(Date.now() - 6 * 60_000).toISOString();
+  sqlite.prepare("UPDATE sessions SET last_seen_at = ?").run(earlier);
+  sqlite.prepare("UPDATE users SET last_active_at = ?").run(earlier);
+  return earlier;
+}
+
 async function returningReader() {
   const reader = await library();
   const sqlite = reader.database.connection;
   sqlite.pragma("busy_timeout = 25");
-  const earlier = new Date(Date.now() - 6 * 60_000).toISOString();
-  sqlite.prepare("UPDATE sessions SET last_seen_at = ?").run(earlier);
-  sqlite.prepare("UPDATE users SET last_active_at = ?").run(earlier);
+  const earlier = previousVisit(sqlite);
   const writer = new Sqlite(reader.file);
   afterTest(() => {
     writer.close();
@@ -271,6 +276,29 @@ it("opens the reader immediately and records the visit when the writer finishes"
      WHERE last_seen_at BETWEEN ? AND ? AND last_active_at BETWEEN ? AND ?`,
   );
   await expect.poll(() => activity.get(start, end, start, end)).toBeDefined();
+});
+
+it("records the last visit when a reader quits during a library write", async () => {
+  const file = temporaryPath();
+  const database = new AppDatabase(file);
+  const { app, close } = await createTestApp(database, createTestAuth(database));
+  const cookie = await registerReader(app);
+  const earlier = previousVisit(database.connection);
+  const { finished } = await changeLanguage(file);
+  try {
+    const visit = await app.inject({ url: "/api/auth/session", headers: { cookie } });
+    expect(visit.statusCode).toBe(200);
+  } finally {
+    await close();
+    database.close();
+  }
+  await finished;
+  const reopened = openTestDatabase(file);
+  const visit = reopened.connection.prepare(
+    `SELECT 1 FROM sessions JOIN users ON user_id = users.id
+     WHERE last_seen_at > ? AND last_active_at > ?`,
+  );
+  expect(visit.get(earlier, earlier)).toBeDefined();
 });
 
 it("keeps the account active after another server signs out a returning reader", async () => {

@@ -139,18 +139,21 @@ export class SessionRepository {
         this.pendingActivity.set(hash, touch);
     }
 
-    flushActivity(closing = false) {
+    flushActivity(mode: "background" | "shutdown" = "background") {
         if (!this.retry) {
             return;
         }
-        const result = tryMaintenanceWrite(this.sqlite, () =>
-            writeTransaction(this.sqlite, () => {
-                for (const touch of this.pendingActivity.values()) {
-                    touch();
-                }
-            }),
+        const result = tryMaintenanceWrite(
+            this.sqlite,
+            () =>
+                writeTransaction(this.sqlite, () => {
+                    for (const touch of this.pendingActivity.values()) {
+                        touch();
+                    }
+                }),
+            mode,
         );
-        if (result !== undefined && !closing) {
+        if (result !== undefined && mode === "background") {
             return;
         }
         clearInterval(this.retry);

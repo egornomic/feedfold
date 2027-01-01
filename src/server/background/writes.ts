@@ -6,6 +6,17 @@ export const BUSY_RETRY_MS = 250;
 export const FULL = Symbol("full");
 export const BUSY = Symbol("busy");
 
+function attempt<T>(write: () => T): T | typeof BUSY {
+    try {
+        return write();
+    } catch (error) {
+        if (error instanceof SqliteError && error.code === "SQLITE_BUSY") {
+            return BUSY;
+        }
+        throw error;
+    }
+}
+
 // Only retry background writes. An interactive edit must report the lock
 // to the reader instead of applying an old edit later.
 export function tryWrite<T>(
@@ -17,12 +28,7 @@ export function tryWrite<T>(
     const timeout = database.pragma("busy_timeout", { simple: true });
     database.pragma("busy_timeout = 0");
     try {
-        return write();
-    } catch (error) {
-        if (error instanceof SqliteError && error.code === "SQLITE_BUSY") {
-            return BUSY;
-        }
-        throw error;
+        return attempt(write);
     } finally {
         database.pragma(`busy_timeout = ${timeout}`);
     }
@@ -31,9 +37,15 @@ export function tryWrite<T>(
 // A failed download must still release its claim. When SQLite cannot
 // even store the error, wait for space before trying that local write again.
 // Ordinary writes propagate SQLITE_FULL so the caller can report it.
-export function tryMaintenanceWrite<T>(database: Database, write: () => T) {
+export function tryMaintenanceWrite<T>(
+    database: Database,
+    write: () => T,
+    mode: "background" | "shutdown" = "background",
+) {
     try {
-        return tryWrite(database, write);
+        // After the last request, allow the normal SQLite timeout for
+        // the final write. There will be no timer to retry it.
+        return mode === "shutdown" ? attempt(write) : tryWrite(database, write);
     } catch (error) {
         if (isStorageFull(error)) {
             return FULL;
