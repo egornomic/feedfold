@@ -201,7 +201,6 @@ function SidebarContent({
                 onPointerCancel={drawerSwipe.onPointerCancel}
                 className={
                     `sidebar${drawerOpen ? " is-open" : ""}` +
-                    `${collapsed ? " is-collapsed" : ""}` +
                     `${draggedFeed ? " is-dragging-feed" : ""}`
                 }
                 aria-label="Primary navigation"

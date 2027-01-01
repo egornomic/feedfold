@@ -318,3 +318,28 @@ it("lets readers manage a folder they created before subscribing to any feeds", 
   await page.getByRole("menuitem", { name: "Folder settings" }).click();
   expect(await page.getByLabel("Folder name").inputValue()).toBe("Newsletters");
 });
+
+it("keeps the compact navigation drawer readable after hiding the desktop sidebar with reduced motion", async () => {
+  const { page } = await openLibrary();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/articles/unread");
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+
+  async function drawerImage() {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Primary navigation" });
+    await drawer.getByText("Journals", { exact: true }).waitFor();
+    return drawer.screenshot({ animations: "disabled" });
+  }
+
+  const expanded = await drawerImage();
+  await page.getByRole("button", { name: "Close navigation", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
+  await page.getByRole("button", { name: "Show sidebar", exact: true }).waitFor();
+  // The desktop preference must not expose the articles behind the drawer.
+  const collapsed = await drawerImage();
+  expect(collapsed.equals(expanded)).toBe(true);
+});

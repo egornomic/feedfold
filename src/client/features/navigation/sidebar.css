@@ -441,11 +441,13 @@
 }
 
 @media (min-width: 1021px) {
-    .sidebar.is-collapsed::before {
+    .is-sidebar-collapsed .sidebar::before {
         transform: translateX(-100%);
     }
 
-    .sidebar.is-collapsed :is(.brand, .sidebar-navigation, .sidebar-footer) {
+    .is-sidebar-collapsed
+        .sidebar
+        :is(.brand, .sidebar-navigation, .sidebar-footer) {
         visibility: hidden;
         opacity: 0;
         transform: translateX(-100%);
@@ -454,12 +456,6 @@
             opacity var(--duration-surface) var(--ease-out),
             transform var(--duration-surface) var(--ease-in-out),
             visibility 0s linear var(--duration-surface);
-    }
-
-    .sidebar.is-collapsed .sidebar-collapse-button {
-        right: auto;
-        left: 8px;
-        pointer-events: auto;
     }
 
     .app-shell .sidebar-collapse-button {
@@ -471,7 +467,8 @@
             translate var(--duration-surface) var(--ease-in-out);
     }
 
-    .app-shell .sidebar.is-collapsed .sidebar-collapse-button {
+    .app-shell.is-sidebar-collapsed .sidebar .sidebar-collapse-button {
+        pointer-events: auto;
         translate: 0 0;
     }
 }
@@ -539,7 +536,7 @@
         background: inherit;
     }
     @media (min-width: 1021px) {
-        .sidebar.is-collapsed {
+        .is-sidebar-collapsed .sidebar {
             overflow: visible;
             background: transparent;
         }
@@ -627,15 +624,19 @@
 
     .sidebar::before,
     :where(.brand, .sidebar-navigation, .sidebar-footer),
-    .sidebar.is-collapsed :is(.brand, .sidebar-navigation, .sidebar-footer) {
+    .is-sidebar-collapsed
+        .sidebar
+        :is(.brand, .sidebar-navigation, .sidebar-footer) {
         transform: none;
         transition:
             opacity var(--duration-reduced) ease,
             visibility 0s linear var(--duration-reduced);
     }
 
-    .sidebar.is-collapsed::before {
-        opacity: 0;
+    @media (min-width: 1021px) {
+        .is-sidebar-collapsed .sidebar::before {
+            opacity: 0;
+        }
     }
 
     .nav-scrim {
