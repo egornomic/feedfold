@@ -4,8 +4,8 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ServicePolicy } from "../../src/server/service-policy.js";
 import { createTestApp } from "../helpers/app.js";
+import { installResponseDelay } from "../helpers/response-delay.js";
 import { launchBrowser } from "./diagnostics.js";
-import { installResponseDelay } from "./response-delay.js";
 import { startBrowserServer } from "./vite-server.js";
 
 export async function register(page: Page, username: string) {

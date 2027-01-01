@@ -8,9 +8,9 @@ import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { fetchFrom } from "../helpers/publisher.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { installResponseDelay } from "../helpers/response-delay.js";
 import { launchBrowser } from "./diagnostics.js";
 import { mediaRoutes, registerReaderMedia } from "./reader-media.js";
-import { installResponseDelay } from "./response-delay.js";
 import { type BrowserServer, startBrowserServer } from "./vite-server.js";
 
 declare module "vitest" {

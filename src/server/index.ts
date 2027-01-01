@@ -87,26 +87,11 @@ const app = await createApp({
     ...(publicOrigin === undefined ? {} : { publicOrigin }),
 });
 
-let shuttingDown = false;
-async function shutdown(signal: NodeJS.Signals): Promise<void> {
-    if (shuttingDown) {
-        return;
-    }
-    shuttingDown = true;
-    app.log.info({ signal }, "Stopping feedfold");
-    try {
-        await app.close();
-    } catch {
-        app.log.error(
-            { event: "shutdown_failed" },
-            "feedfold did not shut down cleanly",
-        );
-        process.exitCode = 1;
-    }
-}
-
-process.once("SIGINT", () => void shutdown("SIGINT"));
-process.once("SIGTERM", () => void shutdown("SIGTERM"));
+// A stop signal can arrive while the host name is still being resolved.
+// Finish opening the listener before closing its connections and services.
+const shutdown = Promise.withResolvers<NodeJS.Signals>();
+process.once("SIGINT", shutdown.resolve);
+process.once("SIGTERM", shutdown.resolve);
 
 try {
     runtime.start();
@@ -115,8 +100,19 @@ try {
         port,
         listenTextResolver: productionListenMessage,
     });
+    const signal = await shutdown.promise;
+    app.log.info({ signal }, "Stopping feedfold");
 } catch {
     app.log.error({ event: "startup_failed" }, "feedfold failed to start");
+    process.exitCode = 1;
+}
+
+try {
     await app.close();
+} catch {
+    app.log.error(
+        { event: "shutdown_failed" },
+        "feedfold did not shut down cleanly",
+    );
     process.exitCode = 1;
 }

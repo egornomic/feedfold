@@ -9,8 +9,8 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { installResponseDelay } from "../helpers/response-delay.js";
 import { expectPageErrors, launchBrowser } from "./diagnostics.js";
-import { installResponseDelay } from "./response-delay.js";
 
 // Re-create the old client contract and its shared React root, without changing the live API.
 const legacyEntry = `

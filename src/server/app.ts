@@ -38,6 +38,13 @@ export async function createApp(
         trustProxy: ["loopback", "linklocal", "uniquelocal"],
     });
     app.addHook("onClose", services.close);
+    app.addHook("onResponse", async () => {
+        // Node closes idle connections when shutdown starts. Active requests
+        // become idle only after we send their responses.
+        if (!app.server.listening) {
+            app.server.closeIdleConnections();
+        }
+    });
     registerOperationalLogging(app);
     registerRequestErrors(app);
     app.addHook("onSend", compressResponse);
