@@ -865,8 +865,8 @@ describe("database migrations", () => {
         DELETE FROM migrations WHERE version = 46;
       `);
       migrateDatabase(database.connection);
-      expect(database.ai.getEncryptedAiCredential(1, "openai")).toBeNull();
-      expect(database.ai.getEncryptedAiCredential(1, "gemini")).toBe(
+      expect(database.ai.getEncryptedAiCredential(1, "openai", "desktop")).toBeNull();
+      expect(database.ai.getEncryptedAiCredential(1, "gemini", "desktop")).toBe(
         "desktop-v1.mac-encrypted-key",
       );
       expect(database.ai.getEncryptedAiCredential(1, "gemini", crypto.randomUUID())).toBeNull();

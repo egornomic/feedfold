@@ -55,10 +55,7 @@ export class AiRepository {
             .run(userId, setting.provider, setting.model, now());
     }
 
-    listConfiguredAiProviders(
-        userId: number,
-        deviceId = "desktop",
-    ): AiProvider[] {
+    listConfiguredAiProviders(userId: number, deviceId: string): AiProvider[] {
         return this.sqlite
             .prepare<[number, string], AiProvider>(
                 "SELECT provider FROM ai_credentials WHERE user_id = ? AND device_id = ? ORDER BY provider",
@@ -70,7 +67,7 @@ export class AiRepository {
     getEncryptedAiCredential(
         userId: number,
         provider: AiProvider,
-        deviceId = "desktop",
+        deviceId: string,
     ): string | null {
         return (
             this.sqlite
@@ -86,7 +83,7 @@ export class AiRepository {
         userId: number,
         provider: AiProvider,
         encryptedApiKey: string,
-        deviceId = "desktop",
+        deviceId: string,
     ): void {
         const timestamp = now();
         this.sqlite
@@ -111,7 +108,7 @@ export class AiRepository {
     deleteAiCredential(
         userId: number,
         provider: AiProvider,
-        deviceId = "desktop",
+        deviceId: string,
     ): void {
         this.sqlite
             .prepare(

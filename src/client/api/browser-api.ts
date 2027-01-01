@@ -1,11 +1,10 @@
-import type { AiProvider, AiSettings } from "../../shared/ai.js";
+import type { AiProvider } from "../../shared/ai.js";
 import type {
     ApiInput,
     ApiOperation,
     ApiOutput,
 } from "../../shared/api/operations.js";
 import { assert } from "../../shared/assert.js";
-import type { BootstrapData } from "../../shared/types.js";
 import { storageArea, storeItem } from "../platform/browser-storage.js";
 import { downloadOpml } from "../platform/opml.js";
 import {
@@ -182,15 +181,6 @@ export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
                 STARTUP_ACCOUNT,
                 result.user.id,
             );
-        }
-        if (!device && operation === "bootstrap") {
-            (result as BootstrapData).aiSettings.credentialStorageAvailable =
-                false;
-        } else if (
-            !device &&
-            ["updateAiModel", "deleteAiProviderKey"].includes(operation)
-        ) {
-            (result as AiSettings).credentialStorageAvailable = false;
         }
         // A request for fresh verification leaves the current account and its keys intact.
         if (endSession) {

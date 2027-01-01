@@ -7,6 +7,7 @@ import {
     browserDeviceId,
     idParams,
     recentAuthRoute,
+    requireBrowserDevice,
     type UserId,
 } from "./routes.js";
 
@@ -41,7 +42,7 @@ export async function aiRoutes(
         return {
             encryptedApiKey: ai.models.browserKey(
                 userId(request),
-                browserDeviceId(request, true),
+                requireBrowserDevice(request),
                 provider,
             ),
         };
@@ -57,7 +58,7 @@ export async function aiRoutes(
             );
             const settings = ai.models.setBrowserKey(
                 userId(request),
-                browserDeviceId(request, true),
+                requireBrowserDevice(request),
                 provider,
                 encryptedApiKey,
             );
@@ -74,7 +75,7 @@ export async function aiRoutes(
             const settings = ai.models.deleteApiKey(
                 userId(request),
                 provider,
-                browserDeviceId(request, true),
+                requireBrowserDevice(request),
             );
             notifyReaders(request);
             return settings;

@@ -50,7 +50,7 @@ function requireDeleted(deleted: boolean, resource: string): void {
 export function bootstrap(
     services: ApplicationServices,
     userId: number,
-    deviceId?: string,
+    deviceId?: string | null,
 ) {
     return {
         ...services.database.getBootstrap(userId),

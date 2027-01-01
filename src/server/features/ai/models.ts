@@ -17,6 +17,7 @@ import type {
     TextRequest,
 } from "./types.js";
 
+const DESKTOP_DEVICE = "desktop";
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 const VIDEO_REQUEST_TIMEOUT_MS = 240_000;
 
@@ -38,13 +39,20 @@ export class AiModels {
             : null;
     }
 
-    getSettings(userId: number, deviceId?: string): AiSettings {
+    getSettings(
+        userId: number,
+        deviceId: string | null = DESKTOP_DEVICE,
+    ): AiSettings {
         const configured = new Set(
-            this.repository.listConfiguredAiProviders(userId, deviceId),
+            deviceId
+                ? this.repository.listConfiguredAiProviders(userId, deviceId)
+                : [],
         );
         return {
             credentialStorageAvailable:
-                deviceId !== undefined || this.cipher !== null,
+                deviceId === DESKTOP_DEVICE
+                    ? this.cipher !== null
+                    : deviceId !== null,
             providers: [...this.providers.values()].map(
                 ({ id, defaultModel }) => ({
                     id,
@@ -61,7 +69,7 @@ export class AiModels {
         userId: number,
         provider: AiProvider,
         model?: string,
-        deviceId?: string,
+        deviceId?: string | null,
     ): AiSettings {
         const adapter = this.provider(provider);
         this.repository.setModel(userId, {
@@ -85,7 +93,12 @@ export class AiModels {
             );
         }
         const encrypted = cipher.encrypt(userId, provider, apiKey.trim());
-        this.repository.setEncryptedAiCredential(userId, provider, encrypted);
+        this.repository.setEncryptedAiCredential(
+            userId,
+            provider,
+            encrypted,
+            DESKTOP_DEVICE,
+        );
         return this.getSettings(userId);
     }
 
@@ -119,7 +132,7 @@ export class AiModels {
     deleteApiKey(
         userId: number,
         provider: AiProvider,
-        deviceId?: string,
+        deviceId = DESKTOP_DEVICE,
     ): AiSettings {
         this.repository.deleteAiCredential(userId, provider, deviceId);
         return this.getSettings(userId, deviceId);
@@ -151,6 +164,7 @@ export class AiModels {
         const encrypted = this.repository.getEncryptedAiCredential(
             userId,
             provider,
+            DESKTOP_DEVICE,
         );
         return encrypted
             ? this.cipher.decrypt(userId, provider, encrypted)

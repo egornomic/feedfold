@@ -46,6 +46,28 @@ describe("hosted account authentication", () => {
     await expect(api.session()).rejects.toMatchObject({ status: 401 });
   });
 
+  it("reports key storage only on devices that can access provider keys", async () => {
+    const { app } = await authApp();
+    const cookie = await registerReader(app);
+    for (const device of [crypto.randomUUID(), null]) {
+      const headers = device ? { cookie, "x-feedfold-device": device } : { cookie };
+      const readKey = await app.inject({ url: "/api/ai/providers/openai/key", headers });
+      expect(readKey.statusCode).toBe(device ? 200 : 400);
+      const initial = await app.inject({ url: "/api/bootstrap", headers });
+      const selected = await app.inject({
+        method: "PATCH",
+        url: "/api/ai/features/article_summary",
+        headers,
+        payload: { provider: "openai" },
+      });
+      expect([initial.statusCode, selected.statusCode]).toEqual([200, 200]);
+      expect([
+        initial.json().aiSettings.credentialStorageAvailable,
+        selected.json().credentialStorageAvailable,
+      ]).toEqual([!!device, !!device]);
+    }
+  });
+
   it("uses opaque public account IDs and atomically enforces the account cap", async () => {
     const { app, database } = await authApp(undefined, { maxAccounts: 2 });
     const attempts = await Promise.all(

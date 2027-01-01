@@ -18,9 +18,11 @@ export function accountActions(
     onRevocationFailure: () => void,
 ) {
     return {
-        logout({ user, token }: LoginSession, deviceId: string) {
+        logout({ user, token }: LoginSession, deviceId: string | null) {
             writeTransaction(database.connection, () => {
-                database.ai.deleteDeviceAiCredentials(user.id, deviceId);
+                if (deviceId) {
+                    database.ai.deleteDeviceAiCredentials(user.id, deviceId);
+                }
                 authService.sessions.end(token);
             });
         },
