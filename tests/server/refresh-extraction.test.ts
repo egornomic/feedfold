@@ -92,11 +92,7 @@ describe("feed refresh and full-text extraction", () => {
         </article></body></html>`);
     });
     const baseUrl = await listen(server);
-    const outcome = await extractArticle(
-      { id: 1, url: baseUrl },
-      2_000,
-      new PublisherClient(fetch),
-    );
+    const outcome = await extractArticle(baseUrl, 2_000, new PublisherClient(fetch));
     expect(outcome.status).toBe("complete");
     const text = JSDOM.fragment(outcome.contentHtml ?? "").textContent;
     expect(text).toContain(`The function is \\(${inline}\\).`);
@@ -122,7 +118,7 @@ describe("feed refresh and full-text extraction", () => {
         </footer></body></html>`);
     });
     const url = await listen(server);
-    const outcome = await extractArticle({ id: 1, url }, 2_000, new PublisherClient(fetch));
+    const outcome = await extractArticle(url, 2_000, new PublisherClient(fetch));
     expect(outcome.status).toBe("complete");
     const content = JSDOM.fragment(outcome.contentHtml ?? "");
     expect(content.textContent).not.toContain("Unrelated footer text.");
@@ -308,24 +304,14 @@ describe("feed refresh and full-text extraction", () => {
       database.close();
     });
 
-    const media = await extractArticle(
-      {
-        id: 100,
-        url: `${baseUrl}/video`,
-      },
-      20_000,
-      new PublisherClient(fetch),
-    );
+    const media = await extractArticle(`${baseUrl}/video`, 20_000, new PublisherClient(fetch));
     expect(media).toMatchObject({
       status: "failed",
       contentSource: null,
       error: "The source returned video/mp4 instead of an HTML page.",
     });
     const oversized = await extractArticle(
-      {
-        id: 101,
-        url: `${baseUrl}/oversized`,
-      },
+      `${baseUrl}/oversized`,
       20_000,
       new PublisherClient(fetch),
     );
@@ -341,7 +327,6 @@ describe("feed refresh and full-text extraction", () => {
     await extraction.waitForIdle();
     expect(articleRequests).toBe(0);
     expect(missingRequests).toBe(0);
-    expect(database.extractions.getPendingExtractionIds()).toEqual([]);
 
     const articles = database.articles
       .listArticlePage(TEST_USER_ID, {
@@ -565,12 +550,6 @@ describe("feed refresh and full-text extraction", () => {
       parsed,
     });
 
-    const count = database.connection
-      .prepare("SELECT COUNT(*) AS count FROM articles WHERE extraction_status = 'feed'")
-      .get() as { count: number };
-    expect(count.count).toBe(125);
-    expect(database.extractions.getPendingExtractionIds()).toHaveLength(0);
-
     const firstPage = database.articles.listArticlePage(TEST_USER_ID, { state: "all", limit: 100 });
     expect(firstPage.articles).toHaveLength(100);
     assert(firstPage.nextCursor !== null);
@@ -581,6 +560,7 @@ describe("feed refresh and full-text extraction", () => {
     expect(secondPage.nextCursor).toBeNull();
     const fullQueue = [...firstPage.articles, ...secondPage.articles];
     expect(new Set(fullQueue.map((article) => article.id)).size).toBe(125);
+    expect(fullQueue.every((article) => article.extractionStatus === "feed")).toBe(true);
 
     const targetIndex = 112;
     const target = fullQueue[targetIndex];
@@ -1074,7 +1054,7 @@ describe("feed refresh and full-text extraction", () => {
     });
     const baseUrl = await listen(server);
 
-    const outcome = await extractArticle({ id: 1, url: baseUrl });
+    const outcome = await extractArticle(baseUrl);
 
     expect(outcome).toMatchObject({
       status: "failed",

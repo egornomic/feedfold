@@ -1,4 +1,5 @@
 import type { RefreshResult } from "../../../shared/types.js";
+import { WorkerPool } from "../../background/workers.js";
 import type { AppDatabase } from "../../database.js";
 import { feedReadError } from "../feeds/error.js";
 import { FeedRequestDeferred } from "../feeds/polling-policy.js";
@@ -9,19 +10,12 @@ interface RefreshJob {
     refreshId: string;
     feed: FeedRecord;
     scheduled: boolean;
-    phase: "queued" | "running";
 }
 
-type QueueLifecycle =
-    | { phase: "created" }
-    | { phase: "polling"; timer: NodeJS.Timeout }
-    | { phase: "stopped" };
-
 export class FeedRefreshService {
-    // Keep insertion order so the oldest queued job runs first.
-    private readonly jobs = new Set<RefreshJob>();
-    private lifecycle: QueueLifecycle = { phase: "created" };
-    private idleResolvers: Array<() => void> = [];
+    private readonly pending: RefreshJob[] = [];
+    private readonly workers: WorkerPool<RefreshJob>;
+    private timer?: NodeJS.Timeout;
 
     constructor(
         private readonly library: Pick<
@@ -29,21 +23,26 @@ export class FeedRefreshService {
             "sources" | "ingestion" | "servicePolicy" | "readers"
         >,
         private readonly sourceLoader: FeedSourceLoader,
-        private readonly concurrency = 3,
+        concurrency = 3,
         private readonly maxPending = library.servicePolicy
             .maxPendingRefreshes ?? Number.POSITIVE_INFINITY,
-    ) {}
+    ) {
+        this.workers = new WorkerPool(
+            concurrency,
+            () => this.pending.shift(),
+            (job) => this.refresh(job),
+        );
+    }
 
     start(): void {
-        if (this.lifecycle.phase !== "created") {
+        if (this.timer || this.workers.stopped) {
             return;
         }
-        this.requestScheduled(this.library.sources.getDueFeedIds());
-        const timer = setInterval(() => {
+        const poll = () =>
             this.requestScheduled(this.library.sources.getDueFeedIds());
-        }, 30_000);
-        timer.unref();
-        this.lifecycle = { phase: "polling", timer };
+        poll();
+        this.timer = setInterval(poll, 30_000);
+        this.timer.unref();
     }
 
     request(feedIds: number[]): RefreshResult {
@@ -55,10 +54,10 @@ export class FeedRefreshService {
     }
 
     private enqueue(feedIds: number[], scheduled: boolean): RefreshResult {
-        if (this.lifecycle.phase === "stopped") {
+        if (this.workers.stopped) {
             return { requested: 0, refreshingFeedIds: [] };
         }
-        const available = this.maxPending - this.jobsIn("queued").length;
+        const available = this.maxPending - this.pending.length;
         if (available <= 0) {
             return { requested: 0, refreshingFeedIds: [] };
         }
@@ -71,41 +70,18 @@ export class FeedRefreshService {
             }
             const refreshId = this.library.sources.claimRefresh(feed.id);
             if (refreshId) {
-                this.jobs.add({ refreshId, feed, scheduled, phase: "queued" });
+                this.pending.push({ refreshId, feed, scheduled });
                 requested++;
                 for (const id of subscriptions) {
                     accepted.add(id);
                 }
             }
         }
-        this.pump();
+        this.workers.start();
         return {
             requested,
             refreshingFeedIds: feedIds.filter((id) => accepted.has(id)),
         };
-    }
-
-    private jobsIn(phase: RefreshJob["phase"]): RefreshJob[] {
-        return [...this.jobs].filter((job) => job.phase === phase);
-    }
-
-    private pump(): void {
-        let running = this.jobsIn("running").length;
-        for (const job of this.jobs) {
-            if (running >= this.concurrency) {
-                break;
-            }
-            if (job.phase !== "queued") {
-                continue;
-            }
-            job.phase = "running";
-            running += 1;
-            void this.refresh(job).finally(() => {
-                this.jobs.delete(job);
-                this.pump();
-            });
-        }
-        this.resolveIdleIfNeeded();
     }
 
     private async refresh({
@@ -153,20 +129,14 @@ export class FeedRefreshService {
         }
     }
 
-    async waitForIdle(): Promise<void> {
-        if (this.jobs.size === 0) {
-            return;
-        }
-        await new Promise<void>((resolve) => this.idleResolvers.push(resolve));
+    waitForIdle() {
+        return this.workers.waitForIdle();
     }
 
-    async stop(): Promise<void> {
-        if (this.lifecycle.phase === "polling") {
-            clearInterval(this.lifecycle.timer);
-        }
-        this.lifecycle = { phase: "stopped" };
-        for (const job of this.jobsIn("queued")) {
-            this.jobs.delete(job);
+    stop() {
+        clearInterval(this.timer);
+        const stopped = this.workers.stop();
+        for (const job of this.pending.splice(0)) {
             this.library.sources.markFeedFailure(job.feed.id, {
                 refreshId: job.refreshId,
                 httpStatus: null,
@@ -174,17 +144,6 @@ export class FeedRefreshService {
                 errorKind: "network",
             });
         }
-        await this.waitForIdle();
-    }
-
-    private resolveIdleIfNeeded(): void {
-        if (this.jobs.size > 0) {
-            return;
-        }
-        const resolvers = this.idleResolvers;
-        this.idleResolvers = [];
-        for (const resolve of resolvers) {
-            resolve();
-        }
+        return stopped;
     }
 }

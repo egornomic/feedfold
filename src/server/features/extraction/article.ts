@@ -6,8 +6,28 @@ import { cleanArticleHtml } from "../../content/html.js";
 import { firstSafeImageUrl } from "../../content/images.js";
 import { PublisherClient } from "../../network/publisher.js";
 import { readResponseText } from "../../network/response.js";
-import type { ExtractionOutcome, ExtractionRecord } from "./repository.js";
-import { MAX_EXTRACTED_ARTICLE_BYTES } from "./service.js";
+export const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
+
+export type ExtractionOutcome = {
+    contentHtml: string | null;
+    imageUrl: string | null;
+    contentSource: "article" | null;
+    status: "complete" | "failed";
+    error: string | null;
+};
+
+export function extractionFailure(error: unknown): ExtractionOutcome {
+    return {
+        contentHtml: null,
+        imageUrl: null,
+        contentSource: null,
+        status: "failed",
+        error: (error instanceof Error ? error.message : String(error)).slice(
+            0,
+            500,
+        ),
+    };
+}
 
 const articleVirtualConsole = new VirtualConsole().forwardTo(console, {
     jsdomErrors: ["not-implemented", "resource-loading", "unhandled-exception"],
@@ -37,85 +57,61 @@ async function readHtml(response: Response) {
 }
 
 export async function extractArticle(
-    record: ExtractionRecord,
+    url: string | null,
     timeoutMs = 20_000,
     publisher = new PublisherClient(),
 ): Promise<ExtractionOutcome> {
-    if (record.url) {
-        try {
-            const response = await publisher.read(
-                record.url,
-                {
-                    accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
-                    signal: AbortSignal.timeout(timeoutMs),
-                },
-                readHtml,
-            );
-            if (!response.ok) {
-                throw new Error(
-                    `The source page returned HTTP ${response.status}.`,
-                );
-            }
-            const html = response.source;
-            const dom = new JSDOM(html, {
-                url: response.url,
-                virtualConsole: articleVirtualConsole,
-            });
-            try {
-                const result = new Readability(dom.window.document, {
-                    serializer: articleSerializer(dom.window.document),
-                    classesToPreserve: ["katex", "katex-display"],
-                }).parse();
-                if (!result?.content) {
-                    throw new Error(
-                        "The source page did not contain readable article text.",
-                    );
-                }
-                const contentHtml = cleanArticleHtml(
-                    result.content,
-                    response.url,
-                );
-                if (
-                    !(
-                        sanitizeHtml(contentHtml, {
-                            allowedTags: [],
-                            allowedAttributes: {},
-                        }).trim().length > 0
-                    )
-                ) {
-                    throw new Error(
-                        "The extracted article did not contain text.",
-                    );
-                }
-                return {
-                    contentHtml,
-                    imageUrl: firstSafeImageUrl(contentHtml, response.url),
-                    contentSource: "article",
-                    status: "complete",
-                    error: null,
-                };
-            } finally {
-                dom.window.close();
-            }
-        } catch (error) {
-            return {
-                contentHtml: null,
-                imageUrl: null,
-                contentSource: null,
-                status: "failed",
-                error: (error instanceof Error
-                    ? error.message
-                    : String(error)
-                ).slice(0, 500),
-            };
-        }
+    if (!url) {
+        return extractionFailure("This article has no source link.");
     }
-
-    return {
-        contentHtml: null,
-        imageUrl: null,
-        contentSource: null,
-        status: "failed",
-        error: "This article has no source link.",
-    };
+    try {
+        const response = await publisher.read(
+            url,
+            {
+                accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+                signal: AbortSignal.timeout(timeoutMs),
+            },
+            readHtml,
+        );
+        if (!response.ok) {
+            throw new Error(
+                `The source page returned HTTP ${response.status}.`,
+            );
+        }
+        const html = response.source;
+        const dom = new JSDOM(html, {
+            url: response.url,
+            virtualConsole: articleVirtualConsole,
+        });
+        try {
+            const result = new Readability(dom.window.document, {
+                serializer: articleSerializer(dom.window.document),
+                classesToPreserve: ["katex", "katex-display"],
+            }).parse();
+            if (!result?.content) {
+                throw new Error(
+                    "The source page did not contain readable article text.",
+                );
+            }
+            const contentHtml = cleanArticleHtml(result.content, response.url);
+            const text = sanitizeHtml(contentHtml, {
+                allowedTags: [],
+                allowedAttributes: {},
+            }).trim();
+            if (!text) {
+                throw new Error("The extracted article did not contain text.");
+            }
+            return {
+                contentHtml,
+                imageUrl: firstSafeImageUrl(contentHtml, response.url),
+                contentSource: "article",
+                status: "complete",
+                error: null,
+            };
+        } finally {
+            dom.window.close();
+        }
+    } catch (error) {
+        return extractionFailure(error);
+    }
 }

@@ -1,122 +1,78 @@
+import { WorkerPool } from "../../background/workers.js";
+import type { AppDatabase } from "../../database.js";
 import type { PublisherClient } from "../../network/publisher.js";
-import { extractArticle } from "./article.js";
-import type { ExtractionService } from "./service.js";
+import { extractArticle, extractionFailure } from "./article.js";
+import type { ExtractionJob } from "./repository.js";
 
 export class ExtractionQueue {
-    private readonly pending: number[] = [];
-    private readonly enqueued = new Set<number>();
-    private active = 0;
-    private stopped = false;
-    private idleResolvers: Array<() => void> = [];
+    // SQLite owns pending work. Only the reader's latest priorities are local.
+    private readonly priority: number[] = [];
+    private readonly workers: WorkerPool<ExtractionJob>;
 
     constructor(
-        private readonly extractions: ExtractionService,
+        private readonly library: Pick<
+            AppDatabase,
+            "extractions" | "quotas" | "servicePolicy"
+        >,
         private readonly publisher: PublisherClient,
-        private readonly concurrency: number,
         private readonly timeoutMs: number,
-    ) {}
-
-    start(): void {
-        this.refill();
-        this.pump();
+    ) {
+        this.workers = new WorkerPool(
+            library.servicePolicy.quotas.articleExtractionsConcurrent ?? 2,
+            () => this.take(),
+            (job) => this.process(job),
+        );
     }
 
-    private refill(): void {
-        if (this.stopped) {
+    start() {
+        this.workers.start();
+    }
+
+    prioritize(articleId: number) {
+        if (this.workers.stopped) {
             return;
         }
-        for (const articleId of this.extractions.getPendingExtractionIds()) {
-            if (this.enqueued.has(articleId)) {
-                continue;
+        const index = this.priority.indexOf(articleId);
+        if (index !== -1) {
+            this.priority.splice(index, 1);
+        }
+        this.priority.push(articleId);
+        this.start();
+    }
+
+    private take() {
+        const { extractions } = this.library;
+        while (this.priority.length) {
+            const job = extractions.claimExtraction(this.priority.pop());
+            if (job) {
+                return job;
             }
-            this.enqueued.add(articleId);
-            this.pending.push(articleId);
         }
+        return extractions.claimExtraction();
     }
 
-    prioritize(articleId: number): void {
-        if (this.stopped) {
-            return;
-        }
-        const queuedIndex = this.pending.indexOf(articleId);
-        if (queuedIndex >= 0) {
-            this.pending.splice(queuedIndex, 1);
-        } else if (this.enqueued.has(articleId)) {
-            return;
-        } else {
-            this.enqueued.add(articleId);
-        }
-        this.pending.unshift(articleId);
-        this.pump();
-    }
-
-    private pump(): void {
-        while (
-            !this.stopped &&
-            this.active < this.concurrency &&
-            this.pending.length > 0
-        ) {
-            const articleId = this.pending.shift();
-            if (articleId === undefined) {
-                break;
-            }
-            this.active += 1;
-            void this.process(articleId).finally(() => {
-                this.active -= 1;
-                this.enqueued.delete(articleId);
-                this.refill();
-                this.pump();
-            });
-        }
-        this.resolveIdleIfNeeded();
-    }
-
-    private async process(articleId: number): Promise<void> {
-        const job = this.extractions.claimExtraction(articleId);
-        if (!job) {
-            return;
-        }
+    private async process(job: ExtractionJob) {
+        const { extractions, quotas } = this.library;
         try {
-            await this.extractions.runExtraction(async () => {
+            await quotas.runArticleExtraction(async () => {
                 const outcome = await extractArticle(
-                    job,
+                    job.url,
                     this.timeoutMs,
                     this.publisher,
                 );
-                this.extractions.completeExtraction(job, outcome);
+                extractions.completeExtraction(job, outcome);
             });
         } catch (error) {
-            this.extractions.completeExtraction(job, {
-                contentHtml: null,
-                imageUrl: null,
-                contentSource: null,
-                status: "failed",
-                error: error instanceof Error ? error.message : String(error),
-            });
+            extractions.completeExtraction(job, extractionFailure(error));
         }
     }
 
-    async waitForIdle(): Promise<void> {
-        if (this.pending.length === 0 && this.active === 0) {
-            return;
-        }
-        await new Promise<void>((resolve) => this.idleResolvers.push(resolve));
+    waitForIdle() {
+        return this.workers.waitForIdle();
     }
 
-    async stop(): Promise<void> {
-        this.stopped = true;
-        this.pending.length = 0;
-        await this.waitForIdle();
-    }
-
-    private resolveIdleIfNeeded(): void {
-        if (this.pending.length > 0 || this.active > 0) {
-            return;
-        }
-        const resolvers = this.idleResolvers;
-        this.idleResolvers = [];
-        for (const resolve of resolvers) {
-            resolve();
-        }
+    stop() {
+        this.priority.length = 0;
+        return this.workers.stop();
     }
 }

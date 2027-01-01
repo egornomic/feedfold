@@ -198,12 +198,12 @@ describe("publisher-aware polling over HTTP", () => {
     cleanups.push(() => second.close());
     expect(second.extractions.claimExtraction(article.id)).toBeUndefined();
     at(start + minute);
-    app.database.recoverInterruptedWork();
+    app.database.worker.renew();
     at(start + 2 * minute);
-    expect(second.recoverInterruptedWork()).toBe(false);
+    expect(second.worker.renew()).toBe(false);
     expect(second.sources.claimRefresh(source)).toBeNull();
     at(start + 3 * minute);
-    expect(second.recoverInterruptedWork()).toBe(true);
+    expect(second.worker.renew()).toBe(true);
     expect(second.sources.claimRefresh(source)).toBeTruthy();
     expect(app.database.sources.isCurrentRefresh(source, refresh)).toBe(false);
     expect(second.extractions.claimExtraction(article.id)).toBeDefined();

@@ -315,13 +315,15 @@ describe("account-owned Saved", () => {
     const job = database.extractions.claimExtraction(active.id);
     if (!job) throw new Error("Missing extraction request");
     database.feeds.deleteFeed(reader.user.id, feed.id);
-    expect(database.extractions.getPendingExtractionIds()).toEqual([queued.id]);
+    expect(database.articles.getArticle(reader.user.id, queued.id)?.extractionStatus).toBe(
+      "pending",
+    );
     for (const { id } of articles) {
       expect((await request(`/api/articles/${id}/state`, "PATCH", { isSaved: false })).status).toBe(
         200,
       );
     }
-    expect(database.extractions.getPendingExtractionIds()).toEqual([]);
+    expect(database.extractions.claimExtraction()).toBeUndefined();
     database.extractions.completeExtraction(job, {
       contentHtml: "<p>Late</p>",
       contentSource: "article",

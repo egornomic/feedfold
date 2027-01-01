@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { AppDatabase, WORKER_LEASE_MS } from "../database.js";
+import { AppDatabase } from "../database.js";
 import type { CredentialCipherLike } from "../features/ai/credential-cipher.js";
 import { AiService } from "../features/ai/service.js";
 import { ExtractionQueue } from "../features/extraction/queue.js";
@@ -56,9 +56,8 @@ export function createApplicationServices({
         quotas: database.quotas,
     });
     const extractionQueue = new ExtractionQueue(
-        database.extractions,
+        database,
         publisher,
-        database.servicePolicy.quotas.articleExtractionsConcurrent ?? 2,
         configuration.articleFetchTimeoutMs,
     );
     const refreshService = new FeedRefreshService(
@@ -125,7 +124,6 @@ export function createApplicationRuntime({
     });
     const { extractionQueue, refreshService } = services;
     let retentionTimer: ReturnType<typeof setInterval> | undefined;
-    let workerTimer: ReturnType<typeof setInterval> | undefined;
 
     return {
         services,
@@ -139,18 +137,12 @@ export function createApplicationRuntime({
                 60 * 60 * 1_000,
             );
             retentionTimer.unref();
-            workerTimer = setInterval(() => {
-                if (database.recoverInterruptedWork()) {
-                    extractionQueue.start();
-                }
-            }, WORKER_LEASE_MS / 2);
-            workerTimer.unref();
+            database.worker.start(() => extractionQueue.start());
             extractionQueue.start();
             refreshService.start();
         },
         async close(): Promise<void> {
             clearInterval(retentionTimer);
-            clearInterval(workerTimer);
             await services.stop();
             await closePublicNetwork();
             database.close();
