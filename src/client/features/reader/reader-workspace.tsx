@@ -91,11 +91,6 @@ export function ReaderWorkspace({
         }
     }
 
-    function clearSearch() {
-        route.setSearchInput("");
-        route.navigate({ ...route.readerRoute, search: "" });
-    }
-
     useLayoutEffect(() => {
         const current = route.route;
         if (current.kind !== "reader" || route.pending) {
@@ -170,8 +165,8 @@ export function ReaderWorkspace({
                         : null
                 }
                 unreadCount={unreadCount}
-                searchInput={route.searchInput}
-                searchActive={Boolean(route.readerRoute.search)}
+                searchRoute={route.readerRoute}
+                onSearch={route.searchArticles}
                 mode={displayedMode}
                 refreshing={bootstrap.feeds.some((feed) => feed.refreshing)}
                 markReadPending={
@@ -183,15 +178,6 @@ export function ReaderWorkspace({
                     setArticleFilter(state);
                     selectScope(displayedReaderRoute, state);
                 }}
-                onSearchInput={route.setSearchInput}
-                onSearch={(event) => {
-                    event.preventDefault();
-                    route.navigate({
-                        ...route.readerRoute,
-                        search: route.searchInput.trim(),
-                    });
-                }}
-                onClearSearch={clearSearch}
                 onModeChange={changeReadingMode}
                 onRefresh={() => void refresh(route.readerRoute)}
                 onRefreshAll={() => void refresh(ALL_FEEDS)}
@@ -248,7 +234,7 @@ export function ReaderWorkspace({
                             );
                         }}
                         onManageFeeds={() => route.navigate({ kind: "feeds" })}
-                        onClearSearch={clearSearch}
+                        onClearSearch={() => route.searchArticles("")}
                     />
                 ) : (
                     <>

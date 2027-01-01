@@ -83,7 +83,7 @@ export async function fastTests(source, directory) {
             ["account-session"],
         ],
         [
-            /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail)|library-dialog|feed-actions|ui\/dialog/,
+            /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail|search)|library-dialog|feed-actions|ui\/dialog/,
             ["reader-navigation", "library-navigation"],
         ],
         [

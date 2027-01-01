@@ -244,3 +244,28 @@ it("keeps the shortcut heading in place before and after a visit to Settings", a
   await page.goBack();
   expect(await shortcutTitlePosition()).toBeCloseTo(before, 0);
 });
+
+it("lets J open the first search result after returning from Settings with G A", async () => {
+  const { page, feed, story } = await openLibrary();
+  await page.goto(`/feeds/${feed.id}/all`);
+  const spring = page.getByRole("button", { name: "Open spring" });
+  await spring.waitFor();
+  await page.keyboard.press("Control+f");
+  const search = page.getByRole("searchbox", { name: "Search articles" });
+  await search.fill("spring");
+  await search.press("Enter");
+  await page.waitForURL(`**/feeds/${feed.id}/all?q=spring`);
+  await page.getByRole("button", { name: "Open summer" }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.getByRole("tab", { name: "Appearance" }).waitFor();
+  await page.keyboard.press("g");
+  await page.keyboard.press("a");
+  await page.waitForURL("**/articles/all?q=spring");
+  await spring.waitFor();
+  expect(await search.inputValue()).toBe("spring");
+  await page.keyboard.press("j");
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/articles/${story.id}`);
+  await page.goBack();
+  await spring.waitFor();
+  expect(await search.inputValue()).toBe("spring");
+});

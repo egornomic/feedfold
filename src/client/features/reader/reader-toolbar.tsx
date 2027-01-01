@@ -8,19 +8,11 @@ import {
     Menu as MenuIcon,
     RefreshCw,
     Rss,
-    Search,
-    X,
 } from "lucide-react";
-import {
-    type FormEvent,
-    lazy,
-    useEffect,
-    useLayoutEffect,
-    useRef,
-} from "react";
+import { lazy } from "react";
+import type { ReaderRoute } from "../../../shared/app-routes";
 import type { ArticleState } from "../../../shared/article-query";
 import {
-    ARTICLE_SEARCH_MAX_LENGTH,
     MARK_READ_AGE_DAYS,
     type MarkReadAgeDays,
 } from "../../../shared/reading-options";
@@ -30,7 +22,8 @@ import { UnreadIndicator } from "../../library/unread-indicator";
 import { useInterfaceState } from "../../session/provider";
 import { IconButton } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
-import { triggerCenter, useMotionPresence } from "../../ui/motion";
+import { triggerCenter } from "../../ui/motion";
+import { ArticleSearch } from "./article-search";
 
 const DropdownSelect = lazy(async () => ({
     default: (await import("../../ui/dropdown")).DropdownSelect,
@@ -46,17 +39,14 @@ interface ReaderToolbarProps {
     } | null;
     articleState: ArticleState;
     unreadCount: number;
-    searchInput: string;
-    searchActive: boolean;
+    searchRoute: ReaderRoute;
     mode: ReadingMode;
     refreshing: boolean;
     markReadPending: boolean;
     readingArticle: boolean;
     manualRefreshEnabled: boolean;
     onArticleStateChange: (state: "unread" | "all") => void;
-    onSearchInput: (value: string) => void;
-    onSearch: (event: FormEvent) => void;
-    onClearSearch: () => void;
+    onSearch: (query: string) => void;
     onModeChange: (mode: ReadingMode) => void;
     onRefresh: () => void;
     onRefreshAll: () => void;
@@ -77,81 +67,35 @@ export function ReaderToolbar({
     hiddenFilter,
     articleState,
     unreadCount,
-    searchInput,
-    searchActive,
+    searchRoute,
     mode,
     refreshing,
     markReadPending,
     readingArticle,
     manualRefreshEnabled,
     onArticleStateChange,
-    onSearchInput,
     onSearch,
-    onClearSearch,
     onModeChange,
     onRefresh,
     onRefreshAll,
     onMarkRead,
     onMarkReadByAge,
 }: ReaderToolbarProps) {
-    const navOpen = useInterfaceState((state) => state.navOpen);
     const setNavOpen = useInterfaceState((state) => state.setNavOpen);
     const setShortcutHelpOpen = useInterfaceState(
         (state) => state.setShortcutHelpOpen,
     );
-    const searchOpen = useInterfaceState((state) => state.searchOpen);
-    const setSearchOpen = useInterfaceState((state) => state.setSearchOpen);
-    const searchInputRef = useRef<HTMLInputElement>(null);
-    const searchToggleRef = useRef<HTMLButtonElement>(null);
-    const searchExpanded = searchOpen || searchActive || Boolean(searchInput);
-    const searchPresence = useMotionPresence(searchExpanded, { subtree: true });
-    const searchTooLong = searchInput.trim().length > ARTICLE_SEARCH_MAX_LENGTH;
     const showArticleStateSwitcher =
         !readingArticle &&
         (articleState === "unread" || articleState === "all");
 
-    useLayoutEffect(() => {
-        if (searchOpen) {
-            searchInputRef.current?.focus();
-        }
-    }, [searchOpen]);
-
-    useEffect(() => {
-        const find = (event: KeyboardEvent) => {
-            if (
-                (event.metaKey || event.ctrlKey) &&
-                event.key.toLowerCase() === "f" &&
-                !(
-                    event.target instanceof Element &&
-                    event.target.closest('[role="dialog"]')
-                ) &&
-                !readingArticle &&
-                !navOpen
-            ) {
-                event.preventDefault();
-                setSearchOpen(true);
-                searchInputRef.current?.focus();
-            }
-        };
-        window.addEventListener("keydown", find);
-        return () => window.removeEventListener("keydown", find);
-    }, [navOpen, readingArticle, setSearchOpen]);
-
-    function closeSearch() {
-        setSearchOpen(false);
-        onClearSearch();
-        searchToggleRef.current?.focus();
-    }
-
     return (
         <header
-            className={`reader-toolbar${
+            className={
                 readingArticle
-                    ? " is-reading-article"
-                    : searchPresence.present
-                      ? " is-search-open"
-                      : ""
-            }`}
+                    ? "reader-toolbar is-reading-article"
+                    : "reader-toolbar"
+            }
         >
             <div className="reader-title-row">
                 {hiddenFilter ? (
@@ -219,107 +163,11 @@ export function ReaderToolbar({
                         </button>
                     </fieldset>
                 ) : null}
-                <button
-                    ref={searchToggleRef}
-                    className="icon-button search-toggle"
-                    type="button"
-                    aria-label={
-                        searchExpanded ? "Close search" : "Search articles"
-                    }
-                    aria-expanded={searchExpanded}
-                    aria-controls={
-                        searchExpanded ? "article-search-form" : undefined
-                    }
-                    data-tooltip={
-                        searchExpanded ? "Close search" : "Search articles"
-                    }
-                    onClick={() =>
-                        searchExpanded ? closeSearch() : setSearchOpen(true)
-                    }
-                >
-                    {searchExpanded ? (
-                        <X aria-hidden="true" size={19} />
-                    ) : (
-                        <Search aria-hidden="true" size={19} />
-                    )}
-                </button>
-                {searchPresence.present ? (
-                    <div
-                        className="search-presence"
-                        data-motion-state={searchPresence.state}
-                        ref={searchPresence.ref}
-                    >
-                        <form
-                            id="article-search-form"
-                            className="search-form"
-                            data-motion-state={searchPresence.state}
-                            inert={!searchExpanded}
-                            aria-label="Article search"
-                            onSubmit={(event) => {
-                                if (searchTooLong) {
-                                    event.preventDefault();
-                                    searchInputRef.current?.focus();
-                                    return;
-                                }
-                                onSearch(event);
-                            }}
-                            onKeyDown={(event) => {
-                                if (event.key !== "Escape") {
-                                    return;
-                                }
-                                event.preventDefault();
-                                event.stopPropagation();
-                                closeSearch();
-                            }}
-                        >
-                            <Search aria-hidden="true" size={16} />
-                            <label className="sr-only" htmlFor="article-search">
-                                Search articles
-                            </label>
-                            <input
-                                ref={searchInputRef}
-                                id="article-search"
-                                type="search"
-                                value={searchInput}
-                                placeholder="Search titles and article text"
-                                aria-invalid={searchTooLong || undefined}
-                                aria-describedby={
-                                    searchTooLong
-                                        ? "article-search-error"
-                                        : undefined
-                                }
-                                onChange={(event) =>
-                                    onSearchInput(event.target.value)
-                                }
-                            />
-                            {searchInput || searchActive ? (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setSearchOpen(true);
-                                        onClearSearch();
-                                        searchInputRef.current?.focus();
-                                    }}
-                                    aria-label="Clear search"
-                                >
-                                    <X aria-hidden="true" size={15} />
-                                </button>
-                            ) : null}
-                            <button className="search-submit" type="submit">
-                                Search
-                            </button>
-                        </form>
-                        <div
-                            id="article-search-error"
-                            className="search-error"
-                            role="status"
-                        >
-                            {searchTooLong
-                                ? `Use ${ARTICLE_SEARCH_MAX_LENGTH} characters or fewer.`
-                                : null}
-                        </div>
-                    </div>
-                ) : null}
+                <ArticleSearch
+                    route={searchRoute}
+                    onSearch={onSearch}
+                    readingArticle={readingArticle}
+                />
                 <fieldset className="segmented-control view-switcher">
                     <legend className="sr-only">Reading view</legend>
                     {readingViews.map(

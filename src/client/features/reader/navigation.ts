@@ -100,9 +100,12 @@ export function useReaderNavigation() {
         [filter, onIntent, prepareScope, readerRoute.search, selectScope],
     );
 
+    function searchArticles(search: string) {
+        navigate({ ...readerRoute, search: search.trim() });
+    }
+
     function jumpTo({ scope, id }: Destination) {
         setSearchOpen(false);
-        route.setSearchInput("");
         selectScope({ scope, scopeId: id }, filter, "");
     }
 
@@ -162,6 +165,7 @@ export function useReaderNavigation() {
         selectScope,
         scopeButton,
         jumpTo,
+        searchArticles,
         addSubscription,
         changeReadingMode,
     };

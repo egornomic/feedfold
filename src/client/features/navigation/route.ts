@@ -75,14 +75,10 @@ export function useAppRoute(filter: ArticleFilter) {
     // React keeps the previous screen visible during a page transition.
     const latest = useRef(location);
     const [pending, startTransition] = useTransition();
-    const [searchInput, setSearchInput] = useState(readerRoute.search);
 
     const applyRoute = useCallback((nextRoute: Screen) => {
         const next = locationFor(nextRoute, latest.current.readerRoute);
         latest.current = next;
-        if (nextRoute.kind === "reader") {
-            setSearchInput(nextRoute.search);
-        }
         startTransition(() => setLocation(next));
     }, []);
 
@@ -167,7 +163,6 @@ export function useAppRoute(filter: ArticleFilter) {
             const next = { ...latest.current, readerRoute: nextReaderRoute };
             latest.current = next;
             setLocation(next);
-            setSearchInput(nextReaderRoute.search);
         },
         [],
     );
@@ -251,8 +246,6 @@ export function useAppRoute(filter: ArticleFilter) {
         view,
         pending,
         routedArticleId: route.kind === "article" ? route.articleId : null,
-        searchInput,
-        setSearchInput,
         navigate,
         navigateToView,
         setArticleContext,

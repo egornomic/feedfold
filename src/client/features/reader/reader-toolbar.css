@@ -364,7 +364,8 @@
 
 /* Keep search on the same row while the sidebar moves. */
 @media (max-width: 1268px) {
-    .reader-toolbar.is-search-open .reader-title-row {
+    .reader-toolbar:not(.is-reading-article)
+        .reader-title-row:has(> .search-presence) {
         flex-wrap: wrap;
     }
     .reader-title-row > .search-presence {
@@ -426,7 +427,8 @@
         padding: var(--space-4) var(--space-8) var(--space-8);
         transition: row-gap var(--duration-surface) var(--ease-out);
     }
-    .reader-toolbar.is-search-open .reader-title-row {
+    .reader-toolbar:not(.is-reading-article)
+        .reader-title-row:has(> .search-presence) {
         grid-template-areas: "menu title search-toggle options" "search search search search";
     }
     .reader-title-row:has(> .search-presence[data-motion-state="closed"]) {
