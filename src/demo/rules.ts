@@ -6,7 +6,7 @@ import {
     ruleMatcher,
 } from "../shared/article-rules.js";
 import { articleSearchText } from "../shared/article-search.js";
-import { folderPath, ruleScope } from "../shared/folder-tree.js";
+import { changedFolderScopes, ruleScope } from "../shared/folder-tree.js";
 import type { Article, Rule } from "../shared/types.js";
 
 import { type DemoData, type DemoHandlers, idAfter } from "./data.js";
@@ -85,15 +85,13 @@ export function demoRules(data: DemoData) {
         parentId: number | null,
         articles: Article[],
     ): void {
-        const previous = new Set(folderPath(previousParentId, data.folders));
-        const added = folderPath(parentId, data.folders).filter(
-            (folder) => !previous.has(folder),
+        const { entered } = changedFolderScopes(
+            previousParentId,
+            parentId,
+            data.folders,
         );
         for (const rule of data.rules) {
-            if (
-                rule.folderId !== null &&
-                added.some((folder) => folder.id === rule.folderId)
-            ) {
+            if (rule.folderId !== null && entered.includes(rule.folderId)) {
                 applyReadRule(rule, articles);
             }
         }

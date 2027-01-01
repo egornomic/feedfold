@@ -93,7 +93,10 @@ export class AppDatabase {
         this.articles = new ArticleRepository(this.connection);
         this.rules = new RuleRepository(this.connection);
         this.settings = new SettingsRepository(this.connection, this.ai);
-        this.folders = new FolderRepository(this.connection, this.rules);
+        this.folders = new FolderRepository(
+            this.connection,
+            this.rules.matches,
+        );
         this.sources = new FeedSourceRepository(
             this.connection,
             servicePolicy.accountActivityWindowDays,
@@ -102,7 +105,7 @@ export class AppDatabase {
         this.ingestion = new FeedIngestionService(
             this.connection,
             this.sources,
-            this.rules,
+            this.rules.matches,
             this.quotas,
         );
         const feedRepository = new FeedRepository(
@@ -112,14 +115,13 @@ export class AppDatabase {
         this.extractions = new ExtractionRepository(
             this.connection,
             this.worker.id,
-            this.rules,
+            this.rules.matches,
             this.quotas,
         );
         this.feeds = new FeedService(
             this.connection,
             feedRepository,
             this.folders,
-            this.rules,
             servicePolicy,
             this.sources,
             this.ingestion,

@@ -14,7 +14,6 @@ import {
 import type { FeedCounts } from "../../queries/counts.js";
 import type { ServicePolicy } from "../../service-policy.js";
 import type { FolderRepository } from "../folders/repository.js";
-import type { RuleRepository } from "../rules/repository.js";
 import type { FeedIngestionService } from "./ingestion-service.js";
 import type {
     FeedRepository,
@@ -51,7 +50,6 @@ export class FeedService {
         private readonly sqlite: Sqlite.Database,
         private readonly repository: FeedRepository,
         private readonly folders: FolderRepository,
-        private readonly rules: RuleRepository,
         private readonly servicePolicy: ServicePolicy,
         private readonly sources: FeedSourceRepository,
         private readonly ingestion: FeedIngestionService,
@@ -293,7 +291,12 @@ export class FeedService {
                 input.folderId !== undefined &&
                 input.folderId !== existing.folderId
             ) {
-                this.rules.recomputeFolderRules(userId, id);
+                this.folders.updateRuleScopes(
+                    userId,
+                    existing.folderId,
+                    input.folderId,
+                    id,
+                );
             }
             if (resumedSource !== null) {
                 this.ingestion.deliverSnapshot(userId, id, resumedSource);

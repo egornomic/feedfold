@@ -15,7 +15,8 @@ export const library: Migration[] = [
         foreignKeysOff: true,
         sql: accountLibrary,
         // Rebuild the derived matches without replaying mark-as-read actions.
-        after: (database) => new RuleRepository(database).rebuildMatches(),
+        after: (database) =>
+            new RuleRepository(database).matches.rebuildMatches(),
     },
     {
         version: 70,

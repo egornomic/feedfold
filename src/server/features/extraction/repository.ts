@@ -1,7 +1,7 @@
 import type Sqlite from "better-sqlite3";
 
 import type { QuotaService } from "../../quota.js";
-import type { RuleRepository } from "../rules/repository.js";
+import type { RuleMatches } from "../rules/matches.js";
 import {
     type ExtractionOutcome,
     MAX_EXTRACTED_ARTICLE_BYTES,
@@ -17,7 +17,7 @@ export class ExtractionRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly workerId: number,
-        private readonly rules: RuleRepository,
+        private readonly matches: RuleMatches,
         private readonly quotas: QuotaService,
     ) {}
 
@@ -96,7 +96,7 @@ export class ExtractionRepository {
                     attempt,
                 ).changes;
             if (updated > 0) {
-                this.rules.recomputeRulesForArticle(id);
+                this.matches.updateArticles([id]);
                 this.quotas.assertGlobalStorage();
             }
         })();

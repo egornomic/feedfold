@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
 import type { FolderInput } from "../../../shared/api/inputs.js";
-import { validFolderParent } from "../../../shared/folder-tree.js";
+import {
+    changedFolderScopes,
+    validFolderParent,
+} from "../../../shared/folder-tree.js";
 import type { Folder } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
 import { unreadInFolder } from "../../queries/counts.js";
 import { now } from "../../sqlite.js";
-import type { RuleRepository } from "../rules/repository.js";
+import type { RuleMatches } from "../rules/matches.js";
 
 type FolderDetails = Omit<Folder, "unreadCount">;
 const folderColumns =
@@ -15,7 +18,7 @@ const folderColumns =
 export class FolderRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
-        private readonly rules: RuleRepository,
+        private readonly matches: RuleMatches,
     ) {}
 
     listFolders(userId: number, counts: ReadonlyMap<number, number>): Folder[] {
@@ -124,7 +127,11 @@ export class FolderRepository {
                 input.parentId !== undefined &&
                 input.parentId !== existing.parentId
             ) {
-                this.rules.recomputeFolderRules(userId);
+                this.updateRuleScopes(
+                    userId,
+                    existing.parentId,
+                    input.parentId,
+                );
             }
             return this.getFolder(userId, id);
         })();
@@ -171,15 +178,34 @@ export class FolderRepository {
 
     deleteFolder(userId: number, id: number): boolean {
         return this.sqlite.transaction(() => {
-            const deleted =
-                this.sqlite
-                    .prepare("DELETE FROM folders WHERE id = ? AND user_id = ?")
-                    .run(id, userId).changes > 0;
-            if (deleted) {
-                this.rules.recomputeFolderRules(userId);
+            const deleted = this.sqlite
+                .prepare<[number, number], { parentId: number | null }>(
+                    "DELETE FROM folders WHERE id = ? AND user_id = ? RETURNING parent_id AS parentId",
+                )
+                .get(id, userId);
+            if (!deleted) {
+                return false;
             }
-            return deleted;
+            // Direct rules are removed by the foreign key. Children return to the root.
+            if (deleted.parentId !== null) {
+                this.updateRuleScopes(userId, deleted.parentId, null);
+            }
+            return true;
         })();
+    }
+
+    updateRuleScopes(
+        userId: number,
+        before: number | null,
+        after: number | null,
+        feedId?: number,
+    ) {
+        const { entered, left } = changedFolderScopes(
+            before,
+            after,
+            this.folderTree(userId),
+        );
+        this.matches.updateFolderRules(userId, [...entered, ...left], feedId);
     }
 
     folderTree(

@@ -342,13 +342,14 @@ describe("live API, OPML, and filtering rules", () => {
 
   it("imports nested folders, refreshes subscriptions, applies parent-folder rules, and exports OPML", async () => {
     let feedBase = "";
+    let edition = 1;
     const feedServer = createServer((request, response) => {
       if (request.url === "/feed") {
         response.writeHead(200, { "Content-Type": "application/rss+xml" });
         response.end(`<?xml version="1.0"?><rss version="2.0"><channel>
           <title>Remote feed title</title><link>${feedBase}</link><description>Example</description>
           <item><guid>noise</guid><title>Noisy weekly roundup</title><link>${feedBase}/missing-noise</link>
-            <description><![CDATA[<p>Feed fallback for noise.</p>]]></description></item>
+            <description><![CDATA[<p>Roundup edition ${edition}.</p>]]></description></item>
           <item><guid>keep</guid><title>Keep this story</title><link>${feedBase}/missing-keep</link>
             <description><![CDATA[<p>Feed fallback worth reading.</p><img src="/keep.jpg" alt="Keep">]]></description></item>
         </channel></rss>`);
@@ -460,18 +461,17 @@ describe("live API, OPML, and filtering rules", () => {
     });
     expect(rule.matchedCount).toBe(1);
     expect(await preview()).toMatchObject({ total: 2, matchedCount: 1 });
-    database.rules.recomputeRulesForArticle(
-      database.connection
-        .prepare("SELECT id FROM articles WHERE external_id = 'noise'")
-        .pluck()
-        .get() as number,
-    );
-    database.rules.recomputeRulesForArticle(
-      database.connection
-        .prepare("SELECT id FROM articles WHERE external_id = 'noise'")
-        .pluck()
-        .get() as number,
-    );
+    const subscription = bootstrap.feeds[0];
+    if (!subscription) throw new Error("Missing subscription");
+    for (const issue of [2, 3]) {
+      edition = issue;
+      refresh.request([subscription.id]);
+      await refresh.waitForIdle();
+      const page = await asReader<{ articles: Article[] }>("/api/articles?state=hidden");
+      expect(page.articles).toMatchObject([
+        { summary: `Roundup edition ${issue}.`, hiddenByRuleIds: [rule.id] },
+      ]);
+    }
     const rules = await asReader<{ rules: Rule[] }>("/api/rules");
     expect(rules.rules[0]?.matchedCount).toBe(1);
     const hidden = (filter = "") =>

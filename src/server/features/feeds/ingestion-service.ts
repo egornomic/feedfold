@@ -3,7 +3,7 @@ import { cleanArticleHtml } from "../../content/html.js";
 import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
 import { now } from "../../sqlite.js";
-import type { RuleRepository } from "../rules/repository.js";
+import type { RuleMatches } from "../rules/matches.js";
 import { FeedContentRepository } from "./content-repository.js";
 import type { LoadedFeedSource } from "./source-loader.js";
 import type {
@@ -22,7 +22,7 @@ export class FeedIngestionService {
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly sources: FeedSourceRepository,
-        private readonly rules: RuleRepository,
+        private readonly matches: RuleMatches,
         private readonly quotas: QuotaService,
     ) {
         this.content = new FeedContentRepository(sqlite);
@@ -75,7 +75,7 @@ export class FeedIngestionService {
         }
         // Changed content is matched for every owner after delivery. Existing
         // readers get the new feed's filters without replaying read actions.
-        this.rules.matchDelivery(
+        this.matches.matchDelivery(
             userId,
             feedId,
             added.filter((id) => !changed.has(id)),
@@ -142,7 +142,7 @@ export class FeedIngestionService {
             )) {
                 this.deliver(sourceId, subscription, changedArticleIds);
             }
-            this.rules.recomputeRulesForArticles(changedArticleIds);
+            this.matches.updateArticles(changedArticleIds);
             return changedArticleIds;
         })();
     }

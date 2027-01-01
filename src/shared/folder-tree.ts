@@ -19,6 +19,22 @@ export function folderPath<T extends FolderNode>(
     return path;
 }
 
+// Only rules on ancestors the item enters or leaves can change after a move.
+export function changedFolderScopes(
+    before: number | null,
+    after: number | null,
+    folders: readonly FolderNode[],
+) {
+    const pathIds = (id: number | null) =>
+        new Set(folderPath(id, folders).map((folder) => folder.id));
+    const previous = pathIds(before);
+    const current = pathIds(after);
+    return {
+        entered: [...current].filter((id) => !previous.has(id)),
+        left: [...previous].filter((id) => !current.has(id)),
+    };
+}
+
 export function folderBranchIds(
     rootId: number,
     folders: readonly FolderNode[],
