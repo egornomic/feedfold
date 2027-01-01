@@ -3,7 +3,8 @@ import type { ReaderScope } from "../../shared/app-routes.js";
 import { folderBranchIds } from "../../shared/folder-tree.js";
 import type { BootstrapData } from "../../shared/types.js";
 import { api } from "../api/api.js";
-import { invalidateReader, readerKeys } from "./queries.js";
+import { readerKeys } from "./cache.js";
+import { invalidateReader } from "./queries.js";
 
 export function refreshFeedIds(
     bootstrap: BootstrapData,

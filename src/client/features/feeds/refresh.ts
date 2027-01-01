@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { ReaderScope } from "../../../shared/app-routes.js";
 import type { BootstrapData } from "../../../shared/types.js";
 import { errorMessage } from "../../api/api-contract.js";
-import { readerKeys } from "../../library/queries.js";
+import { readerKeys } from "../../library/cache.js";
 import { beginRefresh, type RefreshOutcome } from "../../library/refresh.js";
 
 function resultMessage(result: RefreshOutcome) {

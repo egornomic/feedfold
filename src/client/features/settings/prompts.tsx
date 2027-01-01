@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import type { AiCustomPrompt } from "../../../shared/ai";
 import type { AppSettings } from "../../../shared/types";
 import { ApiError, errorMessage } from "../../api/api-contract";
-import { readerKeys } from "../../library/queries";
+import { readerKeys } from "../../library/cache";
 import { settingsMutation } from "../../library/settings";
 import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";

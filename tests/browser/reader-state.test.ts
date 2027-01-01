@@ -588,9 +588,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     const page = await open("magazine");
     try {
       await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await expect
-        .poll(() => page.locator(".article-list-title").first().innerText())
-        .toBe(posts[0]);
+      expect(await page.locator(".article-list-title").first().innerText()).toBe(posts[0]);
       await page.getByRole("button", { name: "Open Update 1", exact: true }).click();
       const group = page.getByRole("navigation", { name: "In this group" });
       const previews = () => group.getByRole("listitem").allInnerTexts();

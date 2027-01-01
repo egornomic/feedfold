@@ -15,7 +15,8 @@ import {
     pendingArticleEdits,
 } from "../../library/article-edits";
 import { useEditArticles } from "../../library/article-state";
-import { articleQuery, articleStates, readerKeys } from "../../library/queries";
+import { articleStates, readerKeys } from "../../library/cache";
+import { articleQuery } from "../../library/queries";
 import { copyText } from "../../platform/clipboard";
 import { useReaderPreferences } from "../../session/provider";
 import type { AppRouteController } from "../navigation/route";

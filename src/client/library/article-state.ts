@@ -14,7 +14,7 @@ import {
     counterMutationKey,
     editValues,
 } from "./article-edits.js";
-import { articleStates, patchReaderData, readerKeys } from "./queries.js";
+import { articleStates, patchReaderData, readerKeys } from "./cache.js";
 
 function updateCounts(client: QueryClient, counts: ArticleCountChange[]) {
     // Keep the open queue stable. Reopening a cached list that gained

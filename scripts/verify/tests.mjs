@@ -56,7 +56,7 @@ export async function fastTests(source, directory) {
             ["reader-state"],
         ],
         [
-            /reader\/article\/|reader\.css|overlays\.css|shared\/x\.ts/,
+            /reader\/article\/|article-detail|reader\.css|overlays\.css|shared\/x\.ts/,
             ["reader-content"],
         ],
         [
@@ -76,7 +76,7 @@ export async function fastTests(source, directory) {
             ["account-session"],
         ],
         [
-            /navigation|shortcuts|sidebar|app-shell|reader-state|article-queue|library-dialog|feed-actions/,
+            /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail)|library-dialog|feed-actions/,
             ["reader-navigation", "library-navigation"],
         ],
         [/settings|library-dialog|editor\.css|pages\.css/, ["settings"]],

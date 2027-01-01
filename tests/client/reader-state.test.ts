@@ -18,11 +18,8 @@ import {
   updateBootstrapCounts,
   updateReaderArticleStates,
 } from "../../src/client/library/article-state.js";
-import {
-  articleStates,
-  invalidateArticleSummaries,
-  readerKeys,
-} from "../../src/client/library/queries.js";
+import { articleStates, readerKeys } from "../../src/client/library/cache.js";
+import { invalidateArticleSummaries } from "../../src/client/library/queries.js";
 import { refreshFeedIds } from "../../src/client/library/refresh.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { ALL_FEEDS, feedScope, readerRoute } from "../../src/shared/app-routes.js";

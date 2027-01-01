@@ -19,11 +19,12 @@ async function dataFixture(count = 1) {
   const { QueryClientProvider, useInfiniteQuery, useIsMutating, useMutation } = await import(
     "@tanstack/react-query"
   );
+  const cache = await import("../../src/client/library/cache.js");
   const queries = await import("../../src/client/library/queries.js");
   const { libraryEdits } = await import("../../src/client/library/edits.js");
   const { useLibrary } = await import("../../src/client/library/use-library.js");
   const { beginRefresh } = await import("../../src/client/library/refresh.js");
-  const client = queries.createQueryClient();
+  const client = cache.createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 5 } });
   const { counterMutationKey } = await import("../../src/client/library/article-edits.js");
   const { useEditArticles } = await import("../../src/client/library/article-state.js");
@@ -54,6 +55,7 @@ async function dataFixture(count = 1) {
     ...fixture,
     client,
     queries,
+    cache,
     edits: libraryEdits(client),
     refresh(scope: ReaderScope) {
       const library = current?.bootstrap.data;
@@ -184,7 +186,7 @@ describe("reader query coordination", () => {
       await waitFor("newer save", () => detail.getCurrentResult().data?.isSaved === true);
       const current = detail.getCurrentResult().data;
       if (!current) throw new Error("Missing saved article");
-      expect(queries.articleStates(client).current(current)).toMatchObject({
+      expect(fixture.cache.articleStates(client).current(current)).toMatchObject({
         isSaved: true,
         aiSummary: null,
       });
@@ -210,7 +212,7 @@ describe("reader query coordination", () => {
 
       const [row] = (await list).pages[0]?.articles ?? [];
       if (!row) throw new Error("Missing list article");
-      const flags = queries.articleStates(client);
+      const flags = fixture.cache.articleStates(client);
       expect(flags.current(row).isSaved).toBe(true);
       expect(flags.current(detail).isSaved).toBe(true);
     } finally {
@@ -236,7 +238,7 @@ describe("reader query coordination", () => {
       });
       await act(async () => client.removeQueries({ queryKey: list.queryKey, exact: true }));
 
-      const flags = queries.articleStates(client);
+      const flags = fixture.cache.articleStates(client);
       const returned = await client.fetchInfiniteQuery(all);
       expect(returned.pages[0]?.articles.map(flags.current)[0]?.isSaved).toBe(true);
       expect(flags.current(await client.fetchQuery(detail)).isSaved).toBe(true);
@@ -262,10 +264,10 @@ describe("reader query coordination", () => {
         await delivery.waitForRequest();
         const change = { isRead: true, isSaved: true };
         fixture.database.articles.updateArticleState(1, first.id, change);
-        const flags = fixture.queries.articleStates(fixture.client);
+        const flags = fixture.cache.articleStates(fixture.client);
         flags.change([{ id: first.id, ...change }]);
         if (outcome === "is cancelled") {
-          await fixture.client.cancelQueries({ queryKey: fixture.queries.readerKeys.lists });
+          await fixture.client.cancelQueries({ queryKey: fixture.cache.readerKeys.lists });
         }
         delivery.release();
         const articles = (await next).data?.pages.flatMap((page) => page.articles);
@@ -300,7 +302,7 @@ describe("reader query coordination", () => {
       const initial = (await list.refetch()).data?.pages[0]?.articles;
       const story = initial?.[1];
       if (!story) throw new Error("Missing last visible article");
-      client.setQueryData(queries.readerKeys.queue, initial);
+      client.setQueryData(fixture.cache.readerKeys.queue, initial);
       await act(async () => fixture.deliver("Breaking news"));
       await waitFor("new arrival", () => fixture.titles.length === 5);
       await list.refetch();
@@ -325,7 +327,7 @@ describe("reader query coordination", () => {
       const expected = { id: story.id, isRead: true, isSaved: true };
       expect(database.articles.getArticle(1, story.id)).toMatchObject(expected);
       expect(
-        (await next).data?.pages[1]?.articles.map(queries.articleStates(client).current)[0],
+        (await next).data?.pages[1]?.articles.map(fixture.cache.articleStates(client).current)[0],
       ).toMatchObject(expected);
     } finally {
       list.destroy();
@@ -346,7 +348,7 @@ describe("reader query coordination", () => {
       const visible = () =>
         list
           .getCurrentResult()
-          .data?.pages[0]?.articles.map(queries.articleStates(client).current) ?? [];
+          .data?.pages[0]?.articles.map(fixture.cache.articleStates(client).current) ?? [];
       await waitFor("first two unread stories", () => visible().length === 2);
       const first = visible()[0];
       if (!first) throw new Error("Missing first story");

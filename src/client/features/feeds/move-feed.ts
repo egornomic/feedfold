@@ -3,9 +3,9 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import type { BootstrapData, Feed } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { readerKeys } from "../../library/cache";
 import { useLibraryEdits } from "../../library/edits";
 import { folderTree } from "../../library/folders";
-import { readerKeys } from "../../library/queries";
 
 export function useMoveFeed() {
     const { updateFeed } = useLibraryEdits();

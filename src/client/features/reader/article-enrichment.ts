@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { Article, BootstrapData } from "../../../shared/types";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
-import { readerKeys } from "../../library/queries";
+import { readerKeys } from "../../library/cache";
 import { articleSettingsInvalidation } from "./article/article-ai-state";
 import { fullContentToggleAction } from "./article/article-content";
 import { useArticleSummaries } from "./article/use-summaries";

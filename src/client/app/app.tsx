@@ -19,12 +19,11 @@ import { forgetStartupAccount } from "../api/browser-api";
 import { startupRoute } from "../features/navigation/route";
 import { onboardingSource } from "../features/onboarding/onboarding-state";
 import { readerPageQuery } from "../features/reader/reader-state";
+import { createQueryClient, readerKeys } from "../library/cache";
 import {
     articlePagesQuery,
     articleQuery,
     bootstrapQuery,
-    createQueryClient,
-    readerKeys,
     rulesQuery,
 } from "../library/queries";
 import { appUrl } from "../platform/app-url";

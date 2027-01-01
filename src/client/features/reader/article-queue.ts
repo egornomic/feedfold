@@ -21,25 +21,31 @@ import {
     appRoutePath,
     feedScope,
     type ReaderRoute,
+    readerRoute,
 } from "../../../shared/app-routes";
 import {
     articleMatchesState,
     groupsByFeed,
 } from "../../../shared/article-query";
-import type { AppSettings, Article, ArticlePage } from "../../../shared/types";
+import type {
+    AppSettings,
+    Article,
+    ArticlePage,
+    ReadingMode,
+} from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { counterMutationsForFeed } from "../../library/article-edits";
 import {
-    articlePagesQuery,
-    articleQuery,
     articleStates,
     expiredArticlePage,
     readerKeys,
-} from "../../library/queries";
+} from "../../library/cache";
+import { articlePagesQuery } from "../../library/queries";
 import { useReaderPreferences } from "../../session/provider";
 import { useDelayedPending } from "../../ui/loading";
 import type { AppRouteController } from "../navigation/route";
 import { storyGroups } from "./article/article-format";
+import { useArticleDetail } from "./article-detail";
 import { useArticlePreload } from "./article-preload";
 import {
     firstUnseenArticlePage,
@@ -47,27 +53,6 @@ import {
     readerPageQuery,
     reconcileArticles,
 } from "./reader-state";
-
-// A detail request has no feed filter. Keep the menu and rule explanation
-// for the subscription the reader opened while that link still exists.
-function detailInQueue(detail: Article, listed: Article): Article {
-    if (
-        detail.feedId === listed.feedId ||
-        !detail.memberships?.some(({ feedId }) => feedId === listed.feedId)
-    ) {
-        return detail;
-    }
-    const { feedId, feedTitle, folderId, memberships, hiddenByRuleIds } =
-        listed;
-    return {
-        ...detail,
-        feedId,
-        feedTitle,
-        folderId,
-        memberships,
-        hiddenByRuleIds,
-    };
-}
 
 // Direct links and rule returns can precede their list. Keep only the row
 // here so the query cache can release the body when the reader moves on.
@@ -81,13 +66,6 @@ function articleRow(article: Article): Article {
 }
 
 export type ArticleQueueController = ReturnType<typeof useArticleQueue>;
-
-// An article opened by link loads before its list; the list then loads around that article
-// until the reader returns to it.
-type ListAnchor =
-    | { phase: "awaiting-article"; articleId: number }
-    | { phase: "around-article"; articleId: number }
-    | { phase: "unanchored" };
 
 interface ArticleQueueOptions {
     route: AppRouteController;
@@ -127,20 +105,20 @@ export function useArticleQueue({
         },
         [client],
     );
-    const [displayedReadingMode, setDisplayedReadingMode] =
-        useState(readingMode);
-    const [loadedReaderRoute, setLoadedReaderRoute] =
-        useState<ReaderRoute | null>(null);
+    const [displayed, setDisplayed] = useState<{
+        route: ReaderRoute | null;
+        readingMode: ReadingMode;
+    }>({ route: null, readingMode });
+    const { route: loadedReaderRoute, readingMode: displayedReadingMode } =
+        displayed;
     const contextReturn = useRef<
         (QueuePosition & { route: ReaderRoute }) | null
     >(null);
-    const [listAnchor, setListAnchor] = useState<ListAnchor>(() =>
-        route.routedArticleId === null
-            ? { phase: "unanchored" }
-            : { phase: "awaiting-article", articleId: route.routedArticleId },
-    );
-    const anchor =
-        listAnchor.phase === "unanchored" ? null : listAnchor.articleId;
+    // A direct link loads its article first. Request the surrounding list
+    // once the article identifies the feed, then keep it until the list opens.
+    const [linkedArticle, setLinkedArticle] = useState(route.routedArticleId);
+    const anchor = route.routedArticleId === null ? null : linkedArticle;
+    const waitingForContext = anchor !== null && loadedReaderRoute === null;
     const applied = useRef<{
         key: string;
         data: unknown;
@@ -157,24 +135,12 @@ export function useArticleQueue({
                 route.routedArticleId === null ? request.feedId : null,
             ),
         ) > 0;
-    const detail = useQuery({
-        ...articleQuery(route.routedArticleId ?? 0),
-        enabled: route.routedArticleId !== null && !changingCounters,
-        refetchInterval: ({ state }) => {
-            const status = state.data?.extractionStatus;
-            return status === "pending" || status === "processing"
-                ? 2_000
-                : false;
-        },
-    });
     const options = articlePagesQuery(request);
     const requestKey = JSON.stringify(options.queryKey);
     const pages = useInfiniteQuery({
         ...options,
         enabled:
-            listAnchor.phase !== "awaiting-article" &&
-            route.view === "reader" &&
-            !changingCounters,
+            !waitingForContext && route.view === "reader" && !changingCounters,
     });
 
     // A cached group must not accept Shift+J while the new order loads.
@@ -187,66 +153,46 @@ export function useArticleQueue({
         [articles, route.routedArticleId],
     );
     const listed = articles[activeArticleIndex];
-    const outdated = !!(
-        listed &&
-        detail.data &&
-        listed.contentRevision > detail.data.contentRevision
+    const detail = useArticleDetail(
+        route.routedArticleId,
+        listed,
+        changingCounters,
     );
-    const body = outdated ? undefined : detail.data;
-    const activeArticle = useMemo(() => {
-        if (!listed) {
-            return null;
-        }
-        return flags.current(body ? detailInQueue(body, listed) : listed);
-    }, [body, flags, listed]);
-
-    // A publisher can correct the story between the list and body requests.
-    useEffect(() => {
-        if (outdated && !detail.isFetching && !detail.isError) {
-            void client.invalidateQueries(
-                { queryKey: readerKeys.article(listed.id) },
-                { cancelRefetch: false },
-            );
-        }
-    }, [client, outdated, listed?.id, detail.isFetching, detail.isError]);
 
     useLayoutEffect(() => {
-        const article = detail.data;
+        const article = detail.body;
         if (!article || article.id !== route.routedArticleId) {
             return;
         }
         if (!listed) {
             setArticles([articleRow(flags.current(article)), ...getArticles()]);
         }
-        if (listAnchor.phase !== "awaiting-article") {
+        if (!waitingForContext) {
             return;
         }
         const context = route.articleContext();
-        const surrounding: ReaderRoute = context?.route ?? {
-            kind: "reader",
-            ...feedScope(article.feedId),
-            state:
+        const surrounding =
+            context?.route ??
+            readerRoute(
+                feedScope(article.feedId),
                 article.feedId === null
                     ? "saved"
                     : article.hiddenByRuleIds
                       ? "hidden"
                       : "all",
-            search: "",
-        };
+                "",
+            );
         route.setArticleContext(surrounding, context?.articleIndex);
-        setLoadedReaderRoute(surrounding);
-        setListAnchor({
-            phase: "around-article",
-            articleId: listAnchor.articleId,
-        });
+        setDisplayed({ route: surrounding, readingMode });
     }, [
         listed,
         setArticles,
         getArticles,
         flags,
-        detail.data,
+        detail.body,
         route.routedArticleId,
-        listAnchor,
+        waitingForContext,
+        readingMode,
         route.articleContext,
         route.setArticleContext,
     ]);
@@ -261,7 +207,7 @@ export function useArticleQueue({
             return;
         }
         visitingArticle.current = false;
-        setListAnchor({ phase: "unanchored" });
+        setLinkedArticle(null);
         if (grouped) {
             // The open article may have been outside its feed's latest pair.
             applied.current = null;
@@ -340,8 +286,7 @@ export function useArticleQueue({
             reconciliationRevision,
         };
         setArticles(articles);
-        setLoadedReaderRoute(route.readerRoute);
-        setDisplayedReadingMode(readingMode);
+        setDisplayed({ route: route.readerRoute, readingMode });
         if (returning) {
             contextReturn.current = null;
         }
@@ -447,24 +392,25 @@ export function useArticleQueue({
         }
     }, [client, savedSettings, loadArticles]);
 
-    const articleReady = activeArticleIndex >= 0;
     const loading =
-        route.routedArticleId !== null
-            ? !articleReady && detail.isPending
-            : pages.isPending;
+        route.routedArticleId !== null ? detail.pending : pages.isPending;
     // With no selection the next article is the first row in the list.
     useArticlePreload(loading ? undefined : articles[activeArticleIndex + 1]);
-    useArticlePreload(body ? articles[activeArticleIndex - 1] : undefined);
-    useArticlePreload(body ? articles[activeArticleIndex + 2] : undefined);
+    useArticlePreload(
+        detail.body ? articles[activeArticleIndex - 1] : undefined,
+    );
+    useArticlePreload(
+        detail.body ? articles[activeArticleIndex + 2] : undefined,
+    );
     const showLoading = useDelayedPending(
         loading && route.route.kind === "reader",
         requestKey,
     );
     const error =
         route.routedArticleId !== null
-            ? !articleReady && detail.error
-                ? errorMessage(detail.error)
-                : null
+            ? listed
+                ? null
+                : detail.error
             : pages.error && !pages.data
               ? errorMessage(pages.error)
               : null;
@@ -481,13 +427,12 @@ export function useArticleQueue({
         loading,
         showLoading: loading && (route.route.kind !== "reader" || showLoading),
         loadedReaderRoute,
-        loadingMore:
-            pages.isFetchingNextPage || (articleReady && pages.isPending),
+        loadingMore: pages.isFetchingNextPage || (!!listed && pages.isPending),
         error,
         nextCursor,
-        activeArticle,
-        contentLoaded: !!body,
-        contentError: !body && detail.error ? errorMessage(detail.error) : null,
+        activeArticle: detail.activeArticle,
+        contentLoaded: !!detail.body,
+        contentError: detail.error,
         activeArticleIndex,
         listKey: applied.current?.key,
         loadArticles,
@@ -504,8 +449,6 @@ export function useArticleQueue({
                 route: returnRoute,
             };
         },
-        retryRoutedArticle: () => {
-            void detail.refetch();
-        },
+        retryRoutedArticle: detail.retry,
     };
 }

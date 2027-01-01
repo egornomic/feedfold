@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import type { ApiInput } from "../../shared/api/operations.js";
 import type { BootstrapData } from "../../shared/types.js";
 import { api } from "../api/api.js";
-import { patchReaderData, readerKeys } from "./queries.js";
+import { patchReaderData, readerKeys } from "./cache.js";
 
 type Change = ApiInput<"updateSettings">;
 
