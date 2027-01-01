@@ -242,18 +242,18 @@ it("shares the sign-in limit across servers while a feed refresh holds the write
   expect((await restarted.inject({ url: "/api/auth/config" })).statusCode).toBe(429);
 });
 
-function previousVisit(sqlite: Sqlite.Database) {
+function previousVisit(sqlite: Sqlite.Database, accountVisit?: string) {
   const earlier = new Date(Date.now() - 6 * 60_000).toISOString();
   sqlite.prepare("UPDATE sessions SET last_seen_at = ?").run(earlier);
-  sqlite.prepare("UPDATE users SET last_active_at = ?").run(earlier);
+  sqlite.prepare("UPDATE users SET last_active_at = ?").run(accountVisit ?? earlier);
   return earlier;
 }
 
-async function returningReader() {
+async function returningReader(accountVisit?: string) {
   const reader = await library();
   const sqlite = reader.database.connection;
   sqlite.pragma("busy_timeout = 25");
-  const earlier = previousVisit(sqlite);
+  const earlier = previousVisit(sqlite, accountVisit);
   const writer = new Sqlite(reader.file);
   afterTest(() => {
     writer.close();
@@ -276,6 +276,34 @@ it("opens the reader immediately and records the visit when the writer finishes"
      WHERE last_seen_at BETWEEN ? AND ? AND last_active_at BETWEEN ? AND ?`,
   );
   await expect.poll(() => activity.get(start, end, start, end)).toBeDefined();
+});
+
+it("keeps the session and account on separate five-minute intervals during a refresh", async () => {
+  const otherDevice = Date.now();
+  const { writer, sqlite, get } = await returningReader(new Date(otherDevice).toISOString());
+  const interval = 5 * 60_000;
+  const first = otherDevice + interval - 100;
+  const second = first + 200;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    // The session is due first. The other device kept the account active longer.
+    for (const time of [first, second, first + interval]) {
+      vi.setSystemTime(time);
+      expect((await get("/api/auth/session")).statusCode).toBe(200);
+    }
+    writer.exec("COMMIT");
+  } finally {
+    vi.useRealTimers();
+  }
+  const activity = sqlite.prepare(
+    "SELECT last_seen_at, last_active_at FROM sessions JOIN users ON user_id = users.id",
+  );
+  await expect
+    .poll(() => activity.get())
+    .toEqual({
+      last_seen_at: new Date(first + interval).toISOString(),
+      last_active_at: new Date(second).toISOString(),
+    });
 });
 
 it("keeps a visit just before the idle deadline when another server takes over", async () => {

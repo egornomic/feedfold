@@ -71,29 +71,45 @@ export class AccountActivity {
             return;
         }
 
-        const visit = {
-            userId,
-            // An account-only touch must not displace a later session touch.
-            key: sessionDue ? session.hash : `user:${userId}`,
-            lastSeenAt: sessionDue ? session.lastSeenAt : null,
-            at,
-        };
-        if (!this.retry) {
-            const result = tryWrite(library, () =>
-                writeTransaction(library, () => this.save(visit)),
-            );
-            if (result !== BUSY) {
-                return;
-            }
+        // A visit on another device can put these on different intervals.
+        const visits: Visit[] = [];
+        if (sessionDue) {
+            visits.push({
+                userId,
+                key: session.hash,
+                lastSeenAt: session.lastSeenAt,
+                at,
+            });
+        }
+        if (accountDue) {
+            visits.push({
+                userId,
+                key: `user:${userId}`,
+                lastSeenAt: null,
+                at,
+            });
+        }
+        if (
+            !this.retry &&
+            tryWrite(library, () => this.save(visits)) !== BUSY
+        ) {
+            return;
         }
 
-        // Keep the first visit during the lock, even across a server restart.
-        this.database.connection
-            .prepare(
-                `INSERT OR IGNORE INTO pending_activity (user_id, visit_key, last_seen_at, visited_at)
-                 VALUES (@userId, @key, @lastSeenAt, @at)`,
-            )
-            .run(visit);
+        // Apply the same five-minute interval while the writer is busy.
+        const { connection } = this.database;
+        writeTransaction(connection, () => {
+            const queue = connection.prepare(
+                `INSERT INTO pending_activity (user_id, visit_key, last_seen_at, visited_at)
+                 VALUES (@userId, @key, @lastSeenAt, @at)
+                 ON CONFLICT(visit_key) DO UPDATE SET
+                    last_seen_at = excluded.last_seen_at, visited_at = excluded.visited_at
+                 WHERE pending_activity.visited_at <= @cutoff`,
+            );
+            for (const visit of visits) {
+                queue.run({ ...visit, cutoff });
+            }
+        });
         this.retryPending();
     }
 
@@ -109,26 +125,31 @@ export class AccountActivity {
         }, BUSY_RETRY_MS).unref();
     }
 
-    private save({ userId, key, lastSeenAt, at }: Visit) {
+    private save(visits: Visit[]) {
         const { library } = this.database;
-        if (lastSeenAt) {
-            library
-                .prepare(
-                    "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at = ?",
-                )
-                .run(at, key, lastSeenAt);
-        }
-        library
-            .prepare(
-                "UPDATE users SET last_active_at = ? WHERE id = ? AND last_active_at <= ?",
-            )
-            .run(at, userId, before(at, TOUCH_INTERVAL_MS));
+        writeTransaction(library, () => {
+            for (const { userId, key, lastSeenAt, at } of visits) {
+                if (lastSeenAt !== null) {
+                    library
+                        .prepare(
+                            "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at = ?",
+                        )
+                        .run(at, key, lastSeenAt);
+                } else {
+                    library
+                        .prepare(
+                            "UPDATE users SET last_active_at = ? WHERE id = ? AND last_active_at <= ?",
+                        )
+                        .run(at, userId, before(at, TOUCH_INTERVAL_MS));
+                }
+            }
+        });
     }
 
     // Commit the visits before removing them. The timestamp guards make
     // it safe for another server to finish the same batch.
     flush() {
-        const { connection, library } = this.database;
+        const { connection } = this.database;
         const visits = connection
             .prepare<[], Visit>(
                 `SELECT user_id AS userId, visit_key AS key, last_seen_at AS lastSeenAt,
@@ -138,11 +159,7 @@ export class AccountActivity {
         if (!visits.length) {
             return;
         }
-        writeTransaction(library, () => {
-            for (const visit of visits) {
-                this.save(visit);
-            }
-        });
+        this.save(visits);
         writeTransaction(connection, () => {
             const remove = connection.prepare(
                 "DELETE FROM pending_activity WHERE visit_key = ? AND visited_at = ?",

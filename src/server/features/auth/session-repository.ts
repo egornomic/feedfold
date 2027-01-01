@@ -90,13 +90,7 @@ export class SessionRepository {
             lastActiveAt,
             ...user
         } = row;
-        if (lastSeenAt !== pending) {
-            this.activity.record(user.id, at, {
-                hash,
-                lastSeenAt,
-                lastActiveAt,
-            });
-        }
+        this.activity.record(user.id, at, { hash, lastSeenAt, lastActiveAt });
         return {
             tokenHash: hash,
             recentAuthAt,
