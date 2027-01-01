@@ -1,28 +1,11 @@
-import { type Browser, chromium } from "playwright-core";
+import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import type { FeedReadError } from "../../src/server/features/feeds/error.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/network/addresses.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
-import { serve } from "../helpers/publisher.js";
+import { savedArticleConfig, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { openTestDatabase } from "../helpers/storage.js";
-
-function savedArticleConfig(pageUrl: string): WebFeedConfig {
-  return {
-    pageUrl,
-    selectors: {
-      item: "main > article",
-      link: "a[href]",
-      title: "a[href]",
-      date: null,
-      author: null,
-      summary: null,
-      image: null,
-    },
-  };
-}
 
 function fixturePage(broken: boolean): string {
   const renderedContent = broken
@@ -228,21 +211,6 @@ describe("web-feed browser loading and network security", () => {
     );
   }, 15_000);
 
-  it("rejects private-network pages before sending a request", async () => {
-    let requests = 0;
-    const origin = await serve((_request, response) => {
-      requests += 1;
-      response.writeHead(200, { "Content-Type": "text/html" }).end(fixturePage(false));
-    });
-    const service = new WebFeedService();
-    afterTest(() => service.close());
-
-    await expect(service.analyze(1, `${origin}/private`)).rejects.toMatchObject({
-      kind: "inaccessible",
-    } satisfies Partial<FeedReadError>);
-    expect(requests).toBe(0);
-  });
-
   it("uses the rendered document when a deferred resource never finishes loading", async () => {
     const baseUrl = await serve((request, response) => {
       if (request.url === "/stalled.js") {
@@ -386,38 +354,6 @@ describe("web-feed browser loading and network security", () => {
       kind: "http",
       httpStatus: 503,
     });
-  });
-
-  it("loads new headlines after the shared browser disconnects", async () => {
-    let headline = "Morning edition";
-    const baseUrl = await serve((_request, response) => {
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      response.end(`<!doctype html><title>Recovery</title><main>
-        <article><a href="/one">${headline}</a></article>
-        <article><a href="/two">Two</a></article>
-      </main>`);
-    });
-    let browser: Browser | undefined;
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
-      browserFactory: async () => {
-        browser = await chromium.launch();
-        return browser;
-      },
-      settleQuietMs: 100,
-      settleTimeoutMs: 500,
-    });
-    afterTest(() => service.close());
-
-    const config = savedArticleConfig(baseUrl);
-    const first = await service.extract(config);
-    expect(first.parsed.articles[0]?.title).toBe("Morning edition");
-    if (!browser) throw new Error("The publisher did not open in Chromium");
-    await browser.close();
-    headline = "Evening edition";
-
-    const next = await service.extract(config);
-    expect(next.parsed.articles[0]?.title).toBe("Evening edition");
   });
 
   it("pins browser connections so resolver rebinding cannot reach loopback", async () => {

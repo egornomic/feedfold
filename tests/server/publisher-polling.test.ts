@@ -4,8 +4,7 @@ import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
-import { serve } from "../helpers/publisher.js";
+import { savedArticleConfig, serve } from "../helpers/publisher.js";
 import { localFeedClients, openPollingReader } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
 import { createTestAuth } from "../helpers/session.js";
@@ -740,18 +739,7 @@ describe("publisher policy at the actual request destination", sharedClock, () =
       });
       afterTest(() => web.close());
       const app = openPollingReader({ web });
-      const config: WebFeedConfig = {
-        pageUrl: `${source.origin}/start`,
-        selectors: {
-          item: "main > article",
-          link: "a",
-          title: "a",
-          date: null,
-          author: null,
-          summary: null,
-          image: null,
-        },
-      };
+      const config = savedArticleConfig(`${source.origin}/start`);
       const initial = await web.extract(config);
       const feed = app.database.feeds.createWebFeed(1, {
         title: "News",

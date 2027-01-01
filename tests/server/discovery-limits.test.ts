@@ -4,7 +4,7 @@ import { serverPolicy } from "../../src/server/service-policy.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { Feed } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
-import { serve } from "../helpers/publisher.js";
+import { savedArticleConfig, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { createTestAuth, registerReader } from "../helpers/session.js";
 
@@ -289,18 +289,7 @@ it("defers a web feed's live connection during a publisher cooldown and reconnec
       payload: {
         sourceKind: "web",
         feedUrl: pageUrl,
-        webConfig: {
-          pageUrl,
-          selectors: {
-            item: "main > article",
-            link: "a",
-            title: "a",
-            date: null,
-            author: null,
-            summary: null,
-            image: null,
-          },
-        },
+        webConfig: savedArticleConfig(pageUrl),
       },
     });
     expect(response.statusCode).toBe(200);
