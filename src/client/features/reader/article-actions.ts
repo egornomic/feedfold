@@ -39,6 +39,17 @@ interface QueueFocus {
     index: number;
 }
 
+function articleUpdateFailure(change: ArticleStateChange) {
+    if (change.isSaved !== undefined) {
+        return change.isSaved
+            ? "Could not save the article"
+            : "Could not remove the article from Saved";
+    }
+    return change.isRead
+        ? "Could not mark the article as read"
+        : "Could not mark the article as unread";
+}
+
 function articleQuantity(count: number) {
     return `${count} ${count === 1 ? "article" : "articles"}`;
 }
@@ -78,7 +89,7 @@ export function useArticleActions({
             candidates: Article[],
             change: ArticleStateChange,
             request: (ids: number[]) => Promise<{ updated: number } | Article>,
-            failureMessage: string,
+            failureMessage = articleUpdateFailure(change),
         ): Promise<boolean> => {
             try {
                 const result = await dataResource.runCounterMutation(
@@ -105,33 +116,28 @@ export function useArticleActions({
     );
     const changeArticleState = useCallback(
         (article: Article, change: ArticleStateChange) =>
-            changeArticlesState(
-                [article],
-                change,
-                async () => {
-                    const key = readerKeys.article(article.id);
-                    const settings = () =>
-                        client.getQueryData<BootstrapData>(readerKeys.bootstrap)
-                            ?.settings;
-                    const before = settings();
-                    const updated = await api.updateArticleState(
-                        article.id,
-                        change,
-                    );
-                    // The first read can supply a missing body. Later state
-                    // replies must never replace a newer extraction or summary.
-                    const cached = client.getQueryState(key);
-                    if (
-                        !cached?.data &&
-                        !cached?.isInvalidated &&
-                        (!updated.aiSummary || settings() === before)
-                    ) {
-                        client.setQueryData(key, updated);
-                    }
-                    return updated;
-                },
-                "Could not update the article",
-            ),
+            changeArticlesState([article], change, async () => {
+                const key = readerKeys.article(article.id);
+                const settings = () =>
+                    client.getQueryData<BootstrapData>(readerKeys.bootstrap)
+                        ?.settings;
+                const before = settings();
+                const updated = await api.updateArticleState(
+                    article.id,
+                    change,
+                );
+                // The first read can supply a missing body. Later state
+                // replies must never replace a newer extraction or summary.
+                const cached = client.getQueryState(key);
+                if (
+                    !cached?.data &&
+                    !cached?.isInvalidated &&
+                    (!updated.aiSummary || settings() === before)
+                ) {
+                    client.setQueryData(key, updated);
+                }
+                return updated;
+            }),
         [changeArticlesState, client],
     );
 
@@ -176,7 +182,6 @@ export function useArticleActions({
                     [article],
                     { isRead: true },
                     (articleIds) => api.markRead({ articleIds, opened: true }),
-                    "Could not update the article",
                 );
                 // A queued write must not hold up the next story.
                 if (pending.size && !detail?.data) {

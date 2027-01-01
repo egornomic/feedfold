@@ -657,13 +657,10 @@ describe("reader query coordination", () => {
     try {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
-      const added = await fixture.application.invoke({
-        operation: "createFeed",
-        payload: {
-          sourceKind: "published",
-          title: "New subscription",
-          feedUrl: "https://example.test/added.xml",
-        },
+      const added = await fixture.reader.createFeed({
+        sourceKind: "published",
+        title: "New subscription",
+        feedUrl: "https://example.test/added.xml",
       });
       await act(async () => fixture.services.database.readers.publish(1));
       await waitFor(

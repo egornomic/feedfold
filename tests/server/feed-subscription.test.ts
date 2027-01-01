@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
-import { ApplicationApi } from "../../src/server/application-api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
@@ -13,6 +13,7 @@ import { createApplicationServices } from "../../src/server/runtime/application-
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { FeedInput } from "../../src/shared/api/inputs.js";
 import type { Feed } from "../../src/shared/types.js";
+import { desktopReader } from "../helpers/desktop.js";
 import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -202,13 +203,13 @@ describe("feed subscription workflow", () => {
         refreshService,
         webFeedService,
       });
-      const application = new ApplicationApi(services);
+      const reader = desktopReader(new DesktopApi(services));
       const app = await createApp({ ...services, authService: new AuthService(database.auth) });
       cleanups.push(() => app.close());
       const cookie = await registerReader(app, "subscriber");
       const createFeed = async (input: FeedInput): Promise<Feed> => {
         if (transport === "desktop") {
-          return (await application.invoke({ operation: "createFeed", payload: input })) as Feed;
+          return reader.createFeed(input);
         }
         const response = await app.inject({
           method: "POST",

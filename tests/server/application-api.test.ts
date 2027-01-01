@@ -4,11 +4,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, assert, describe, expect, it } from "vitest";
-import { type ApiRuntime, createApiClient } from "../../src/client/api/api-client.js";
-import { ApiError } from "../../src/client/api/api-contract.js";
+import { DesktopApi, type DesktopServices } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
-import { ApplicationApi, type ApplicationApiServices } from "../../src/server/application-api.js";
-import { applicationError } from "../../src/server/application-error.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import {
   type ApplicationRuntimeOptions,
@@ -16,6 +13,7 @@ import {
 } from "../../src/server/runtime/application-runtime.js";
 import { RUNTIME_CONFIGURATION } from "../../src/server/runtime/configuration.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
+import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { webReader } from "../helpers/reader-api.js";
 import { registerReader } from "../helpers/session.js";
@@ -26,9 +24,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-function applicationServices(
-  options: Partial<ApplicationRuntimeOptions> = {},
-): ApplicationApiServices {
+function applicationServices(options: Partial<ApplicationRuntimeOptions> = {}): DesktopServices {
   const runtime = createApplicationRuntime({
     servicePolicy: DESKTOP_POLICY,
     databasePath: ":memory:",
@@ -45,7 +41,7 @@ function applicationServices(
   return runtime.services;
 }
 
-async function webRequest(services: ApplicationApiServices) {
+async function webRequest(services: DesktopServices) {
   const app = await createApp({
     ...services,
     authService: new AuthService(services.database.auth),
@@ -56,91 +52,55 @@ async function webRequest(services: ApplicationApiServices) {
   return webReader(origin, cookie);
 }
 
-function desktopRequest(services: ApplicationApiServices): ApiRuntime["request"] {
-  const application = new ApplicationApi(services);
-  return async (operation, payload) => {
-    try {
-      return await application.invoke({ operation, payload });
-    } catch (error) {
-      const known = applicationError(error);
-      if (known) throw new ApiError(known.message, known.status, known.code);
-      throw error;
-    }
-  };
-}
-
-async function transportClient(transport: "web" | "desktop", services: ApplicationApiServices) {
+async function transportClient(transport: "web" | "desktop", services: DesktopServices) {
   if (transport === "web") return webRequest(services);
-  return createApiClient({
-    request: desktopRequest(services),
-    subscribeReaderDataInvalidations: () => () => {},
-    exportOpml: async () => {},
-  });
+  return desktopReader(new DesktopApi(services));
 }
 
 describe("local application API", () => {
   it("preserves omitted folder fields, rejects undefined edits, and clears an explicit parent", async () => {
     const services = applicationServices();
-    const application = new ApplicationApi(services);
-    const parent = await application.invoke({
-      operation: "createFolder",
-      payload: { name: "Reading" },
-    });
-    const child = await application.invoke({
-      operation: "createFolder",
-      payload: { name: "News", parentId: parent.id },
-    });
+    const application = new DesktopApi(services);
+    const reader = desktopReader(application);
+    const parent = await reader.createFolder({ name: "Reading" });
+    const child = await reader.createFolder({ name: "News", parentId: parent.id });
 
-    await expect(
-      application.invoke({
-        operation: "updateFolder",
-        payload: { id: child.id, input: { name: "Daily" } },
-      }),
-    ).resolves.toMatchObject({ name: "Daily", parentId: parent.id });
-    await expect(
-      application.invoke({
-        operation: "updateFolder",
-        payload: { id: child.id, input: { name: "Invalid", parentId: undefined } },
-      }),
-    ).rejects.toThrow();
-    expect(services.database.folders.getFolder(1, child.id)).toMatchObject({
+    await expect(reader.updateFolder(child.id, { name: "Daily" })).resolves.toMatchObject({
       name: "Daily",
       parentId: parent.id,
     });
     await expect(
       application.invoke({
         operation: "updateFolder",
-        payload: { id: child.id, input: { parentId: null } },
+        payload: { id: child.id, input: { name: "Invalid", parentId: undefined } },
       }),
-    ).resolves.toMatchObject({ name: "Daily", parentId: null });
+    ).resolves.toMatchObject({ ok: false, error: { status: 400 } });
+    expect(services.database.folders.getFolder(1, child.id)).toMatchObject({
+      name: "Daily",
+      parentId: parent.id,
+    });
+    await expect(reader.updateFolder(child.id, { parentId: null })).resolves.toMatchObject({
+      name: "Daily",
+      parentId: null,
+    });
   });
 
   it("publishes committed management changes and leaves failed edits silent", async () => {
     const services = applicationServices();
     const { database } = services;
-    const application = new ApplicationApi(services);
+    const application = new DesktopApi(services);
+    const reader = desktopReader(application);
     const observedNames: string[][] = [];
-    services.database.readers.subscribe(1, () => {
+    application.onDataChanged(() => {
       observedNames.push(database.bootstrap.getBootstrap(1).folders.map(({ name }) => name));
     });
-    const folder = await application.invoke({
-      operation: "createFolder",
-      payload: { name: "Reading" },
-    });
+    const folder = await reader.createFolder({ name: "Reading" });
     expect(observedNames).toEqual([["Reading"]]);
-    await expect(
-      application.invoke({
-        operation: "updateFolder",
-        payload: { id: folder.id, input: { parentId: folder.id } },
-      }),
-    ).rejects.toThrow();
-    await application.invoke({ operation: "bootstrap" });
+    await expect(reader.updateFolder(folder.id, { parentId: folder.id })).rejects.toThrow();
+    await reader.bootstrap();
     expect(observedNames).toEqual([["Reading"]]);
-    await application.invoke({
-      operation: "updateFolder",
-      payload: { id: folder.id, input: { name: "News" } },
-    });
-    await application.invoke({ operation: "deleteFolder", payload: { id: folder.id } });
+    await reader.updateFolder(folder.id, { name: "News" });
+    await reader.deleteFolder(folder.id);
     expect(observedNames).toEqual([["Reading"], ["News"], []]);
   });
 
@@ -156,8 +116,8 @@ describe("local application API", () => {
         credentialCipher: null,
       });
       try {
-        const application = new ApplicationApi(runtime.services);
-        expect((await application.invoke({ operation: "bootstrap" })).feeds, launch).toEqual([]);
+        const reader = desktopReader(new DesktopApi(runtime.services));
+        expect((await reader.bootstrap()).feeds, launch).toEqual([]);
       } finally {
         await runtime.close();
       }
@@ -167,33 +127,36 @@ describe("local application API", () => {
   it("records local activity and exports subscriptions without signing in", async () => {
     const services = applicationServices();
     const { database } = services;
-    const application = new ApplicationApi(services);
+    const application = new DesktopApi(services);
+    const reader = desktopReader(application);
 
-    expect(await application.invoke({ operation: "authConfig" })).toMatchObject({
+    expect(await reader.authConfig()).toMatchObject({
       registrationAvailable: false,
       passkeysAvailable: false,
     });
     database.connection
       .prepare("UPDATE users SET last_active_at = '2000-01-01T00:00:00.000Z' WHERE id = 1")
       .run();
-    await expect(application.invoke({ operation: "session" })).resolves.toEqual({
-      user: { id: "local", username: "On this Mac", hasPassword: false },
+    await expect(reader.session()).resolves.toEqual({
+      id: "local",
+      username: "On this Mac",
+      hasPassword: false,
     });
     expect(
       database.connection.prepare("SELECT last_active_at FROM users WHERE id = 1").pluck().get(),
     ).not.toBe("2000-01-01T00:00:00.000Z");
 
-    await application.invoke({
-      operation: "createFeed",
-      payload: {
-        sourceKind: "published",
-        title: "Desktop feed",
-        feedUrl: "https://example.test/feed.xml",
-        paused: true,
-      },
+    await reader.createFeed({
+      sourceKind: "published",
+      title: "Desktop feed",
+      feedUrl: "https://example.test/feed.xml",
+      paused: true,
     });
     const opml = await application.invoke({ operation: "exportOpml" });
-    expect(opml).toContain('xmlUrl="https://example.test/feed.xml"');
+    expect(opml).toMatchObject({
+      ok: true,
+      value: expect.stringContaining('xmlUrl="https://example.test/feed.xml"'),
+    });
   });
 
   it.each(["web", "desktop"] as const)(

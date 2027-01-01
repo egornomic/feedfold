@@ -1,17 +1,22 @@
 import { z } from "zod";
-import { resourceId as id, inputs } from "../shared/api/inputs.js";
-import type { ApiOperation, ApiOutput } from "../shared/api/operations.js";
-import { accountActivityTouchBefore } from "./account-activity.js";
-import { ApplicationApiError, requireResource } from "./errors.js";
-import { ArticleMediaService } from "./features/articles/media.js";
-import type { WebFeedService } from "./features/feeds/web/service.js";
+import { accountActivityTouchBefore } from "../server/account-activity.js";
+import { applicationError } from "../server/application-error.js";
+import { ApplicationApiError, requireResource } from "../server/errors.js";
+import { ArticleMediaService } from "../server/features/articles/media.js";
 import {
     bootstrap,
     byId,
     libraryOperations,
     type Operations,
-} from "./library.js";
-import type { ApplicationServices } from "./runtime/application-runtime.js";
+} from "../server/library.js";
+import type { ApplicationServices } from "../server/runtime/application-runtime.js";
+import { resourceId as id, inputs } from "../shared/api/inputs.js";
+import type {
+    ApiOperation,
+    ApiOutput,
+    ApiRequest,
+} from "../shared/api/operations.js";
+import type { DesktopResponse } from "../shared/desktop.js";
 
 function macOsAuthentication(): never {
     throw new ApplicationApiError(
@@ -20,7 +25,7 @@ function macOsAuthentication(): never {
     );
 }
 
-export const LOCAL_USER_ID = 1;
+const LOCAL_USER_ID = 1;
 const LOCAL_USER = {
     id: "local",
     username: "On this Mac",
@@ -41,19 +46,29 @@ const providerKey = inputs.saveAiProviderKey.extend({
 });
 const aiProvider = z.strictObject({ provider: inputs.aiProvider });
 
-export interface ApplicationApiServices extends ApplicationServices {
-    webFeedService: WebFeedService;
+export type DesktopServices = Required<ApplicationServices>;
+
+export function desktopError(error: unknown): DesktopResponse<never> {
+    const known = applicationError(error);
+    if (known) {
+        return { ok: false, error: known };
+    }
+    console.error("feedfold desktop request failed");
+    return {
+        ok: false,
+        error: {
+            message: "feedfold could not complete the request. Try again.",
+            status: 500,
+            code: null,
+        },
+    };
 }
 
-/**
- * The single-user application boundary used by local desktop transports.
- * It intentionally has no HTTP, cookies, or account lifecycle.
- */
-export class ApplicationApi {
+export class DesktopApi {
     readonly #media: ArticleMediaService;
     readonly #handlers: Operations;
 
-    constructor(private readonly services: ApplicationApiServices) {
+    constructor(private readonly services: DesktopServices) {
         this.#media = new ArticleMediaService(services);
         const ai = services.aiService;
         this.#handlers = {
@@ -148,32 +163,51 @@ export class ApplicationApi {
         };
     }
 
-    validRequest(value: unknown): value is UntrustedApiRequest {
+    onDataChanged(listener: () => void) {
+        return this.services.database.readers.subscribe(
+            LOCAL_USER_ID,
+            listener,
+        );
+    }
+
+    invoke<K extends ApiOperation>(
+        request: ApiRequest<K>,
+    ): Promise<DesktopResponse<ApiOutput<K>>>;
+    invoke(request: unknown): Promise<DesktopResponse>;
+    async invoke(request: unknown): Promise<DesktopResponse> {
+        if (!this.validRequest(request)) {
+            return desktopError(
+                new ApplicationApiError(400, "The desktop request is invalid."),
+            );
+        }
+        try {
+            const { database } = this.services;
+            const activityAt = new Date().toISOString();
+            database.auth.touchUserActivity(
+                LOCAL_USER_ID,
+                activityAt,
+                accountActivityTouchBefore(activityAt),
+            );
+            const value = await this.#handlers[request.operation](
+                {
+                    userId: LOCAL_USER_ID,
+                    changed: () => database.readers.publish(LOCAL_USER_ID),
+                },
+                request.payload,
+            );
+            return { ok: true, value };
+        } catch (error) {
+            return desktopError(error);
+        }
+    }
+
+    private validRequest(value: unknown): value is UntrustedApiRequest {
         return (
             typeof value === "object" &&
             value !== null &&
             "operation" in value &&
             typeof value.operation === "string" &&
             Object.hasOwn(this.#handlers, value.operation)
-        );
-    }
-
-    async invoke<K extends ApiOperation>(
-        request: UntrustedApiRequest & { operation: K },
-    ): Promise<ApiOutput<K>> {
-        const { database } = this.services;
-        const activityAt = new Date().toISOString();
-        database.auth.touchUserActivity(
-            LOCAL_USER_ID,
-            activityAt,
-            accountActivityTouchBefore(activityAt),
-        );
-        return this.#handlers[request.operation](
-            {
-                userId: LOCAL_USER_ID,
-                changed: () => database.readers.publish(LOCAL_USER_ID),
-            },
-            request.payload,
         );
     }
 

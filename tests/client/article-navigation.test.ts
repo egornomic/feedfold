@@ -4,6 +4,15 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
+function rejectArticleChanges(fixture: ReturnType<typeof readerFixture>) {
+  fixture.database.connection.exec(`
+        CREATE TRIGGER reject_article_state BEFORE UPDATE OF is_read ON library_articles WHEN NEW.is_read <> OLD.is_read
+        BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
+        CREATE TRIGGER reject_save BEFORE UPDATE OF saved_at ON library_articles WHEN NEW.saved_at IS NOT OLD.saved_at
+        BEGIN SELECT RAISE(ABORT, 'article save rejected'); END;
+      `);
+}
+
 async function clickBackWithPointer(fixture: ReturnType<typeof readerFixture>) {
   const back = fixture.container.querySelector<HTMLButtonElement>(
     '[aria-label="Back to articles"]',
@@ -69,10 +78,7 @@ describe("reader navigation", () => {
           () => fixture.container.querySelectorAll(".article-open-button").length === 3,
         );
         const mutation = fixture.hold("markRead", true);
-        fixture.database.connection.exec(`
-        CREATE TRIGGER reject_article_state BEFORE UPDATE ON library_articles
-        BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
-      `);
+        rejectArticleChanges(fixture);
         await act(async () =>
           fixture.container
             .querySelector<HTMLButtonElement>('[aria-label="Mark loaded articles as read"]')
@@ -101,10 +107,7 @@ describe("reader navigation", () => {
         await waitFor("bulk read error", () =>
           fixture.dom.window.document.body.textContent.includes("Could not mark articles as read"),
         );
-        const persisted = await fixture.application.invoke({
-          operation: "articles",
-          payload: { state: "unread" },
-        });
+        const persisted = await fixture.reader.articles({ state: "unread" });
         expect(persisted.articles).toHaveLength(3);
         await waitFor(
           "local bulk rollback",
@@ -307,10 +310,7 @@ describe("reader navigation", () => {
             state: "all",
             limit: 500,
           }).articles) {
-            await fixture.application.invoke({
-              operation: "updateArticleState",
-              payload: { id: article.id, state: { isSaved: true } },
-            });
+            await fixture.reader.updateArticleState(article.id, { isSaved: true });
           }
         }
         await fixture.mount();
@@ -367,10 +367,7 @@ describe("reader navigation", () => {
       try {
         const selected = fixture.database.articles.listArticlePage(1, { state: "all" }).articles[0];
         if (!selected) throw new Error("The fixture has no article");
-        await fixture.application.invoke({
-          operation: "updateArticleState",
-          payload: { id: selected.id, state: { isRead: true, isSaved: true } },
-        });
+        await fixture.reader.updateArticleState(selected.id, { isRead: true, isSaved: true });
         await fixture.mount();
         const row = () =>
           fixture.container.querySelector<HTMLButtonElement>(".article-open-button");
@@ -388,14 +385,16 @@ describe("reader navigation", () => {
           "the optimistically filtered queue",
           () => fixture.dom.window.location.pathname === `/articles/${state}` && row() === null,
         );
-        await act(async () => mutation.fail());
+        rejectArticleChanges(fixture);
+        await act(async () => mutation.release());
+        const message =
+          state === "saved"
+            ? "Could not remove the article from Saved"
+            : "Could not mark the article as unread";
         await waitFor("update error", () =>
-          fixture.dom.window.document.body.textContent.includes("Could not update the article"),
+          fixture.dom.window.document.body.textContent.includes(message),
         );
-        const persisted = await fixture.application.invoke({
-          operation: "article",
-          payload: { id: selected.id },
-        });
+        const persisted = await fixture.reader.article(selected.id);
         expect(persisted.isSaved).toBe(true);
         expect(persisted.isRead).toBe(true);
         await waitFor("the restored article", () => row()?.textContent === "Open Article 1");
@@ -408,12 +407,7 @@ describe("reader navigation", () => {
   it("keeps a failed automatic read unread and permits an explicit retry", async () => {
     const fixture = readerFixture();
     try {
-      fixture.database.connection.exec(`
-        CREATE TRIGGER reject_article_state BEFORE UPDATE OF is_read ON library_articles WHEN NEW.is_read <> OLD.is_read
-        BEGIN SELECT RAISE(ABORT, 'article state write rejected'); END;
-        CREATE TRIGGER reject_save BEFORE UPDATE OF saved_at ON library_articles WHEN NEW.saved_at IS NOT OLD.saved_at
-        BEGIN SELECT RAISE(ABORT, 'article save rejected'); END;
-      `);
+      rejectArticleChanges(fixture);
       await fixture.mount();
       await waitFor("articles", () => !!fixture.container.querySelector(".article-open-button"));
       await act(async () =>
@@ -421,8 +415,9 @@ describe("reader navigation", () => {
       );
       const body = fixture.dom.window.document.body;
       await waitFor("read failure", () =>
-        body.textContent.includes("article state write rejected"),
+        body.textContent.includes("Could not mark the article as read"),
       );
+      expect(body.textContent).not.toContain("article state write rejected");
       await waitFor(
         "unread rollback",
         () => !!fixture.container.querySelector('[aria-label="Mark as read (U)"]'),
@@ -442,7 +437,9 @@ describe("reader navigation", () => {
           new fixture.dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
         );
       await act(async () => key("s"));
-      await waitFor("save failure", () => body.textContent.includes("article save rejected"));
+      await waitFor("save failure", () => body.textContent.includes("Could not save the article"));
+      expect(body.textContent).not.toContain("article save rejected");
+      expect(fixture.database.bootstrap.getBootstrap(1).counts.saved).toBe(0);
       expect(fixture.dom.window.document.body.textContent).not.toContain("Article saved");
       expect(fixture.container.querySelector('[aria-label="Save article (S)"]')).not.toBeNull();
       await act(async () => key("u"));

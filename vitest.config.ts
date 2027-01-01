@@ -55,7 +55,7 @@ export default defineConfig({
                 "src/server/**/*.ts",
                 "src/shared/**/*.ts",
                 "src/demo/{api,client,store,data,articles,feeds,rules}.ts",
-                "src/desktop/youtube-player.ts",
+                "src/desktop/{api,youtube-player}.ts",
             ],
             exclude: [
                 "**/*.d.ts",

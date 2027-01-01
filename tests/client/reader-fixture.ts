@@ -3,15 +3,14 @@ import { act, createElement, type ReactElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { VirtuosoMockContext } from "react-virtuoso";
 import { vi } from "vitest";
-import { ApplicationApi } from "../../src/server/application-api.js";
+import { DesktopApi, desktopError } from "../../src/desktop/api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { ApplicationApiError } from "../../src/server/errors.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import type { fetchPublic } from "../../src/server/network/public.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/operations.js";
 import type { DesktopResponse, FeedfoldDesktopBridge } from "../../src/shared/desktop.js";
+import { desktopBridge, desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
@@ -44,23 +43,18 @@ export function readerFixture(
       })),
     },
   });
-  const loader = new DefaultFeedSourceLoader(
-    (task) => database.quotas.runOutbound(task),
-    1_000,
-    undefined,
-    fetchSource,
-  );
   const services = createApplicationServices({
     database,
     credentialCipher: null,
-    refreshService: new FeedRefreshService(database, loader, 1),
+    feedFetcher: fetchSource,
   });
-  const application = new ApplicationApi(services);
+  const application = new DesktopApi(services);
   const gates = new Map<
     ApiOperation,
     { wait: () => Promise<void>; release: () => void; beforeRequest: boolean }
   >();
   const bridge: FeedfoldDesktopBridge = {
+    ...desktopBridge(application),
     invoke: async <K extends ApiOperation>(
       request: ApiRequest<K>,
     ): Promise<DesktopResponse<ApiOutput<K>>> => {
@@ -69,24 +63,15 @@ export function readerFixture(
         if (gate?.beforeRequest) {
           await gate.wait();
         }
-        const value = await application.invoke(request);
+        const response = await application.invoke<K>(request);
         if (gate && !gate.beforeRequest) {
           await gate.wait();
         }
-        return { ok: true, value };
+        return response;
       } catch (error) {
-        return {
-          ok: false,
-          error: {
-            message: error instanceof Error ? error.message : String(error),
-            status: error instanceof ApplicationApiError ? error.status : 500,
-            code: error instanceof ApplicationApiError ? error.code : null,
-          },
-        };
+        return desktopError(error);
       }
     },
-    exportOpml: async () => ({ ok: true, value: undefined }),
-    onDataChanged: (listener) => services.database.readers.subscribe(1, listener),
   };
   const dom = new JSDOM('<div id="app"></div>', {
     pretendToBeVisual: true,
@@ -110,7 +95,7 @@ export function readerFixture(
     database,
     services,
     feed,
-    application,
+    reader: desktopReader(application),
     container,
     dom,
     hold(operation: ApiOperation, beforeRequest = false) {

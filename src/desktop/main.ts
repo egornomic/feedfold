@@ -17,8 +17,6 @@ import {
     shell,
 } from "electron";
 import { chromium } from "playwright-core";
-import { ApplicationApi, LOCAL_USER_ID } from "../server/application-api.js";
-import { applicationError } from "../server/application-error.js";
 import { ApplicationApiError } from "../server/errors.js";
 import { createApplicationRuntime } from "../server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../server/service-policy.js";
@@ -26,6 +24,7 @@ import {
     DESKTOP_DATA_CHANGED_CHANNEL,
     type DesktopResponse,
 } from "../shared/desktop.js";
+import { DesktopApi, desktopError } from "./api.js";
 import { DesktopCredentialCipher } from "./credential-cipher.js";
 import { youtubeEmbedRequestHeaders } from "./youtube-player.js";
 
@@ -101,11 +100,8 @@ function createDesktopRuntime() {
                 }),
         },
     });
-    const application = new ApplicationApi(shared.services);
-    const unsubscribe = shared.services.database.readers.subscribe(
-        LOCAL_USER_ID,
-        notifyRendererDataChanged,
-    );
+    const application = new DesktopApi(shared.services);
+    const unsubscribe = application.onDataChanged(notifyRendererDataChanged);
     return {
         application,
         start: shared.start,
@@ -224,22 +220,6 @@ function trackWindowState(
     };
 }
 
-function errorResponse(error: unknown): DesktopResponse {
-    const known = applicationError(error);
-    if (known) {
-        return { ok: false, error: known };
-    }
-    console.error("feedfold desktop request failed");
-    return {
-        ok: false,
-        error: {
-            message: "feedfold could not complete the request. Try again.",
-            status: 500,
-            code: null,
-        },
-    };
-}
-
 function trustedRenderer(url: string): boolean {
     if (url.startsWith(`${DESKTOP_ORIGIN}/`)) {
         return true;
@@ -276,7 +256,15 @@ function notifyRendererDataChanged(): void {
     frame.send(DESKTOP_DATA_CHANGED_CHANNEL);
 }
 
-async function invoke(request: unknown): Promise<DesktopResponse> {
+async function invoke(
+    event: IpcMainInvokeEvent,
+    request: unknown,
+): Promise<DesktopResponse> {
+    if (!trustedIpcSender(event)) {
+        return desktopError(
+            new ApplicationApiError(403, "This request is not allowed."),
+        );
+    }
     if (!runtime) {
         return {
             ok: false,
@@ -287,16 +275,7 @@ async function invoke(request: unknown): Promise<DesktopResponse> {
             },
         };
     }
-    if (!runtime.application.validRequest(request)) {
-        return errorResponse(
-            new ApplicationApiError(400, "The desktop request is invalid."),
-        );
-    }
-    try {
-        return { ok: true, value: await runtime.application.invoke(request) };
-    } catch (error) {
-        return errorResponse(error);
-    }
+    return runtime.application.invoke(request);
 }
 
 const contentTypes: Record<string, string> = {
@@ -545,31 +524,11 @@ if (!hasInstanceLock) {
         .then(async () => {
             runtime = createDesktopRuntime();
             runtime.start();
-            ipcMain.handle(
-                "feedfold:invoke",
-                async (event, request: unknown) => {
-                    if (!trustedIpcSender(event)) {
-                        return errorResponse(
-                            new ApplicationApiError(
-                                403,
-                                "This request is not allowed.",
-                            ),
-                        );
-                    }
-                    return invoke(request);
-                },
-            );
-
+            ipcMain.handle("feedfold:invoke", invoke);
             ipcMain.handle("feedfold:export-opml", async (event) => {
-                if (!trustedIpcSender(event)) {
-                    return errorResponse(
-                        new ApplicationApiError(
-                            403,
-                            "This request is not allowed.",
-                        ),
-                    );
-                }
-                const response = await invoke({ operation: "exportOpml" });
+                const response = await invoke(event, {
+                    operation: "exportOpml",
+                });
                 if (!response.ok || typeof response.value !== "string") {
                     return response;
                 }
