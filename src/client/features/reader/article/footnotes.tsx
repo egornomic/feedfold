@@ -1,5 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { useCallback } from "react";
+import { bindArticleGallery } from "./article-images.js";
+import type { ImageLightboxState } from "./image-lightbox.js";
 
 export interface Footnote {
     reference: HTMLAnchorElement;
@@ -185,6 +187,7 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
 function connectPreview(
     reference: HTMLAnchorElement,
     panel: HTMLDivElement,
+    onPreviewImage: (gallery: ImageLightboxState) => void,
     onClose: () => void,
 ) {
     let timeout: number;
@@ -208,11 +211,15 @@ function connectPreview(
             onClose();
         }
     };
-    // Place the portal's links immediately after the reference in the tab order.
-    const links = [
+    // Place the portal's controls immediately after the reference in the tab order.
+    const controls = [
         reference,
-        ...panel.querySelectorAll<HTMLAnchorElement>("a[href]"),
+        ...panel.querySelectorAll<HTMLElement>("a[href], button"),
     ];
+    const unbindGallery = bindArticleGallery(panel, (gallery) => {
+        onClose();
+        onPreviewImage({ ...gallery, returnFocus: reference });
+    });
     reference.onkeydown = panel.onkeydown = (event) => {
         if (event.key === "Escape") {
             event.stopPropagation();
@@ -220,14 +227,11 @@ function connectPreview(
             onClose();
             return;
         }
-        if (
-            event.key !== "Tab" ||
-            !(event.target instanceof HTMLAnchorElement)
-        ) {
+        if (event.key !== "Tab" || !(event.target instanceof HTMLElement)) {
             return;
         }
-        const index = links.indexOf(event.target);
-        const next = links[index + (event.shiftKey ? -1 : 1)];
+        const index = controls.indexOf(event.target);
+        const next = controls[index + (event.shiftKey ? -1 : 1)];
         if (next) {
             event.preventDefault();
             next.focus();
@@ -238,6 +242,7 @@ function connectPreview(
         }
     };
     return () => {
+        unbindGallery();
         window.clearTimeout(timeout);
         reference.onpointerleave = panel.onpointerleave = null;
         reference.onblur = reference.onkeydown = panel.onkeydown = null;
@@ -246,9 +251,11 @@ function connectPreview(
 
 export function FootnotePreview({
     footnote: { reference, note },
+    onPreviewImage,
     onClose,
 }: {
     footnote: Footnote;
+    onPreviewImage: (gallery: ImageLightboxState) => void;
     onClose: () => void;
 }) {
     const setContent = useCallback(
@@ -279,7 +286,12 @@ export function FootnotePreview({
                     <Popover.Popup
                         ref={(panel) =>
                             panel
-                                ? connectPreview(reference, panel, onClose)
+                                ? connectPreview(
+                                      reference,
+                                      panel,
+                                      onPreviewImage,
+                                      onClose,
+                                  )
                                 : undefined
                         }
                         className="article-content footnote-preview"

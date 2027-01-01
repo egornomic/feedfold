@@ -79,11 +79,7 @@ function galleryItem(image: HTMLImageElement): ImageLightboxItem {
     };
 }
 
-function enablePreview(
-    image: HTMLImageElement,
-    number: number,
-    open: (trigger: HTMLElement) => void,
-) {
+function prepareImageTrigger(image: HTMLImageElement, number: number) {
     const label = imageLabel(image) || `Image ${number}`;
     const link = image.closest<HTMLAnchorElement>("a[href]");
     const content = image.closest("picture") ?? image;
@@ -113,23 +109,10 @@ function enablePreview(
     if (!originalLabel && !trigger.textContent?.trim()) {
         trigger.setAttribute("aria-label", `Enlarge image: ${label}`);
     }
-    const activate = (event: MouseEvent) => {
-        if (
-            event.target !== image &&
-            event.target !== content &&
-            event.target !== trigger
-        ) {
-            return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        open(trigger);
-    };
     const checkSize = () => {
         if (isPreviewableImage(image)) {
             return;
         }
-        trigger.removeEventListener("click", activate);
         delete trigger.dataset.imageLightboxTrigger;
         if (originalLabel === null) {
             trigger.removeAttribute("aria-label");
@@ -138,7 +121,6 @@ function enablePreview(
             trigger.replaceWith(content);
         }
     };
-    trigger.addEventListener("click", activate);
     image.addEventListener("load", checkSize, { once: true });
 }
 
@@ -163,7 +145,6 @@ function reserveSpace(image: HTMLImageElement, content: DocumentFragment) {
 export function prepareArticleImages(
     content: DocumentFragment,
     container: HTMLElement,
-    open: (gallery: ImageLightboxState) => void,
 ) {
     // Native lazy loading can request several screens at once on slow links.
     // Leave picture and srcset selection to the browser.
@@ -188,15 +169,7 @@ export function prepareArticleImages(
                 image.removeAttribute("src");
             }
         }
-        enablePreview(image, ++number, (returnFocus) => {
-            const images = Array.from(container.querySelectorAll("img")).filter(
-                isPreviewableImage,
-            );
-            const index = images.indexOf(image);
-            if (index >= 0) {
-                open({ images: images.map(galleryItem), index, returnFocus });
-            }
-        });
+        prepareImageTrigger(image, ++number);
     }
     if (!pending.length) {
         return;
@@ -220,4 +193,51 @@ export function prepareArticleImages(
         observer.observe(image);
     }
     return () => observer.disconnect();
+}
+
+// Footnotes display copies of the article markup. Listen on each reading
+// surface so its buttons work even when their images came from a copy.
+export function bindArticleGallery(
+    container: HTMLElement,
+    open: (gallery: ImageLightboxState) => void,
+) {
+    function activate(event: MouseEvent) {
+        const target = event.target;
+        if (!(target instanceof Element)) {
+            return;
+        }
+        const trigger = target.closest<HTMLElement>(
+            "[data-image-lightbox-trigger]",
+        );
+        if (!trigger) {
+            return;
+        }
+        // Keep the link's normal keyboard and text action when it also contains a caption.
+        if (
+            trigger.matches("a") &&
+            trigger.textContent?.trim() &&
+            !target.matches("img, picture")
+        ) {
+            return;
+        }
+        const image =
+            target instanceof HTMLImageElement
+                ? target
+                : trigger.querySelector("img");
+        if (!image) {
+            return;
+        }
+        const images = Array.from(container.querySelectorAll("img")).filter(
+            isPreviewableImage,
+        );
+        const index = images.indexOf(image);
+        if (index < 0) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        open({ images: images.map(galleryItem), index, returnFocus: trigger });
+    }
+    container.addEventListener("click", activate);
+    return () => container.removeEventListener("click", activate);
 }

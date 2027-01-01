@@ -10,7 +10,11 @@ import {
 import { createPortal } from "react-dom";
 import { preloadMathFonts } from "../../../fonts/preload.js";
 import { PassageToggle } from "../../../ui/passage-fold.js";
-import { loadImage, prepareArticleImages } from "./article-images.js";
+import {
+    bindArticleGallery,
+    loadImage,
+    prepareArticleImages,
+} from "./article-images.js";
 import { CopyCodeButton } from "./code-block.js";
 import { type Footnote, FootnotePreview, linkFootnotes } from "./footnotes.js";
 import { ImageLightbox, type ImageLightboxState } from "./image-lightbox.js";
@@ -104,13 +108,13 @@ export const ArticleHtml = memo(function ArticleHtml({
                 setFootnote(preview);
             });
         }
-        const stopObserving = prepareArticleImages(
-            template.content,
-            container,
-            setLightbox,
-        );
+        const stopObserving = prepareArticleImages(template.content, container);
         container.replaceChildren(template.content);
-        return stopObserving;
+        const unbindGallery = bindArticleGallery(container, setLightbox);
+        return () => {
+            stopObserving?.();
+            unbindGallery();
+        };
     }, [sanitizedHtml]);
 
     useEffect(() => {
@@ -218,6 +222,7 @@ export const ArticleHtml = memo(function ArticleHtml({
         footnote
             ? createElement(FootnotePreview, {
                   footnote,
+                  onPreviewImage: setLightbox,
                   onClose: () => setFootnote(null),
               })
             : null,

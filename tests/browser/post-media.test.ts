@@ -110,11 +110,15 @@ it("navigates the photos inside the post when J follows Enter immediately", asyn
   }
 }, 15000);
 
-it("opens a photo supplied only in several sizes and selects later pictures on demand", async () => {
+async function openPhotoEssay(feedContentHtml: string) {
   const requests: string[] = [];
   const source = await serve((request, response) => {
     requests.push(request.url ?? "");
-    response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(mural);
+    if (request.url === "/visit")
+      return response
+        .writeHead(200, { "Content-Type": "text/html" })
+        .end("<title>Original edition</title>");
+    return response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(mural);
   });
   const reader = await startHostedReader();
   onTestFinished(() => reader.close());
@@ -131,16 +135,22 @@ it("opens a photo supplied only in several sizes and selects later pictures on d
         publishedAt: null,
         summary: "",
         imageUrl: null,
-        feedContentHtml: `<img srcset="/detail.svg 640w, /full.svg 1600w" sizes="320px" alt="Mural">
-        ${"<p>Along the river.</p>".repeat(240)}
-        <picture><source media="(min-width: 800px)" srcset="/river.svg">
-          <img alt="River" src="/fallback.svg"></picture>
-        <picture><source srcset="/bridge.svg"><img alt="Bridge"></picture>`,
+        feedContentHtml,
       },
     ],
   });
   await page.goto(`/feeds/${id}/all`);
   await page.getByRole("button", { name: "Open Winter light", exact: true }).click();
+  return { page, source, requests };
+}
+
+it("opens a photo supplied only in several sizes and selects later pictures on demand", async () => {
+  const { page, source, requests } =
+    await openPhotoEssay(`<img srcset="/detail.svg 640w, /full.svg 1600w" sizes="320px" alt="Mural">
+        ${"<p>Along the river.</p>".repeat(240)}
+        <picture><source media="(min-width: 800px)" srcset="/river.svg">
+          <img alt="River" src="/fallback.svg"></picture>
+        <picture><source srcset="/bridge.svg"><img alt="Bridge"></picture>`);
   const photo = page.getByRole("img", { name: "Mural" });
   await photo.evaluate((img: HTMLImageElement) => img.decode());
   expect(await photo.evaluate((img: HTMLImageElement) => img.currentSrc)).toBe(
@@ -163,4 +173,38 @@ it("opens a photo supplied only in several sizes and selects later pictures on d
     expect(await image.evaluate((img: HTMLImageElement) => img.currentSrc)).toBe(source + path);
   }
   expect(requests).not.toContain("/fallback.svg");
+});
+
+it("follows a linked photo's caption with Enter and enlarges just the image on click", async () => {
+  const { page, source } = await openPhotoEssay(
+    '<p><a href="/visit"><img src="/gallery.svg" alt="Mural">Visit the gallery</a></p>',
+  );
+  const link = page.getByRole("link", { name: /Visit the gallery/ });
+  await link.press("Enter");
+  const visit = () =>
+    page
+      .context()
+      .pages()
+      .find((tab) => tab.url() === `${source}/visit`);
+  await expect.poll(visit).toBeDefined();
+  await visit()?.close();
+  await link.getByRole("img").click();
+  const viewer = page.getByRole("dialog", { name: "Image preview" });
+  await expect.poll(() => viewer.getByRole("img", { name: "Mural" }).isVisible()).toBe(true);
+});
+
+it("enlarges a photo in a footnote preview and returns to the reference", async () => {
+  const { page } = await openPhotoEssay(
+    `<p>Gallery plan<sup><a href="#fn:1">1</a></sup></p>
+       <ol><li id="fn:1"><p>North entrance.<img src="/gallery.svg" alt="Plan"></p></li></ol>`,
+  );
+  const reference = page.getByRole("link", { name: "1", exact: true });
+  await reference.hover();
+  const preview = page.getByRole("dialog", { name: "Footnote 1" });
+  await preview.getByRole("button", { name: "Enlarge image: Plan" }).click();
+  const viewer = page.getByRole("dialog", { name: "Image preview" });
+  await expect.poll(() => viewer.getByRole("img", { name: "Plan" }).isVisible()).toBe(true);
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({ state: "hidden" });
+  await expect.poll(() => reference.evaluate((link) => document.activeElement === link)).toBe(true);
 });

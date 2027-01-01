@@ -35,7 +35,8 @@ img[data-image-lightbox-trigger],
         var(--font-ui);
 }
 
-[data-image-lightbox-trigger] {
+[data-image-lightbox-trigger]:not(a),
+a[data-image-lightbox-trigger] img {
     cursor: zoom-in;
 }
 
