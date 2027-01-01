@@ -8,6 +8,7 @@ import {
     type Request,
 } from "playwright-core";
 import type { WebFeedConfig } from "../../../../shared/types.js";
+import { singleLine } from "../../../content/text.js";
 import {
     type PinnedAddress,
     PinnedPublicProxy,
@@ -21,6 +22,7 @@ import {
     FeedRequestDeferred,
     type FeedRequestPolicy,
 } from "../polling-policy.js";
+import { capturePage } from "./capture.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_SETTLE_QUIET_MS = 500;
@@ -29,7 +31,6 @@ const DEFAULT_MAX_DOCUMENT_BYTES = 5 * 1_024 * 1_024;
 const DEFAULT_MAX_RESOURCE_BYTES = 32 * 1_024 * 1_024;
 const DEFAULT_MAX_ELEMENTS = 50_000;
 const DEFAULT_MAX_REQUESTS = 300;
-const MAX_INLINE_STYLE_BYTES = 2 * 1_024 * 1_024;
 const CONTENT_REQUEST_TYPES = new Set(["fetch", "script", "xhr"]);
 
 type HostValidationCache = Map<string, Promise<void>>;
@@ -66,10 +67,6 @@ function finitePositive(value: number | undefined, fallback: number): number {
     return value !== undefined && Number.isFinite(value) && value > 0
         ? value
         : fallback;
-}
-
-function singleLine(value: string | null | undefined): string {
-    return (value ?? "").replace(/\s+/g, " ").trim();
 }
 
 function pageUrl(value: string): URL {
@@ -898,210 +895,13 @@ export class WebFeedBrowserLoader {
                 throw fatalError;
             }
             const { title, hasText } = await readPageText(page, status);
-            const initialElementCount = await page.locator("*").count();
-            if (initialElementCount > this.#maxElements) {
-                throw new FeedReadError(
-                    "This page has too many elements to become a reliable " +
-                        "web feed. Choose another page.",
-                    "unsupported_content",
-                    status,
-                );
-            }
-            const byteLimit = Math.min(
-                MAX_INLINE_STYLE_BYTES,
-                Math.floor(this.#maxDocumentBytes / 2),
+            const { html, hasShadowText } = await capturePage(
+                page,
+                status,
+                this.#maxDocumentBytes,
+                this.#maxElements,
             );
-            await page.evaluate((byteLimit) => {
-                const properties = [
-                    "accent-color",
-                    "align-content",
-                    "align-items",
-                    "align-self",
-                    "aspect-ratio",
-                    "background-color",
-                    "border-bottom-color",
-                    "border-bottom-left-radius",
-                    "border-bottom-right-radius",
-                    "border-bottom-style",
-                    "border-bottom-width",
-                    "border-left-color",
-                    "border-left-style",
-                    "border-left-width",
-                    "border-right-color",
-                    "border-right-style",
-                    "border-right-width",
-                    "border-top-color",
-                    "border-top-left-radius",
-                    "border-top-right-radius",
-                    "border-top-style",
-                    "border-top-width",
-                    "box-shadow",
-                    "box-sizing",
-                    "clear",
-                    "color",
-                    "column-gap",
-                    "display",
-                    "flex-basis",
-                    "flex-direction",
-                    "flex-grow",
-                    "flex-shrink",
-                    "flex-wrap",
-                    "float",
-                    "font-family",
-                    "font-size",
-                    "font-style",
-                    "font-weight",
-                    "gap",
-                    "grid-auto-columns",
-                    "grid-auto-flow",
-                    "grid-auto-rows",
-                    "grid-template-columns",
-                    "grid-template-rows",
-                    "height",
-                    "justify-content",
-                    "justify-items",
-                    "justify-self",
-                    "letter-spacing",
-                    "line-height",
-                    "list-style-position",
-                    "list-style-type",
-                    "margin-bottom",
-                    "margin-left",
-                    "margin-right",
-                    "margin-top",
-                    "max-height",
-                    "max-width",
-                    "min-height",
-                    "min-width",
-                    "object-fit",
-                    "opacity",
-                    "order",
-                    "overflow-wrap",
-                    "overflow-x",
-                    "overflow-y",
-                    "padding-bottom",
-                    "padding-left",
-                    "padding-right",
-                    "padding-top",
-                    "position",
-                    "row-gap",
-                    "table-layout",
-                    "text-align",
-                    "text-decoration-color",
-                    "text-decoration-line",
-                    "text-decoration-style",
-                    "text-indent",
-                    "text-overflow",
-                    "text-transform",
-                    "transform",
-                    "transform-origin",
-                    "vertical-align",
-                    "visibility",
-                    "white-space",
-                    "width",
-                    "word-break",
-                    "z-index",
-                ];
-                const elements: Element[] = [];
-                const roots: Array<Document | ShadowRoot> = [document];
-                while (roots.length > 0) {
-                    const root = roots.pop();
-                    if (!root) {
-                        continue;
-                    }
-                    for (const element of root.querySelectorAll("*")) {
-                        elements.push(element);
-                        if (element.shadowRoot) {
-                            roots.push(element.shadowRoot);
-                        }
-                    }
-                }
-                const captured: Array<{
-                    element: HTMLElement | SVGElement;
-                    cssText: string;
-                }> = [];
-                let capturedBytes = 0;
-                for (const element of elements) {
-                    if (
-                        !(
-                            element instanceof HTMLElement ||
-                            element instanceof SVGElement
-                        )
-                    ) {
-                        continue;
-                    }
-                    if (
-                        element.matches(
-                            "script, noscript, iframe, frame, object, embed, template, style, link",
-                        )
-                    ) {
-                        continue;
-                    }
-                    const computed = getComputedStyle(element);
-                    const hidden =
-                        computed.display === "none" ||
-                        computed.visibility === "hidden";
-                    const selectedProperties = hidden
-                        ? ["display", "visibility"]
-                        : properties;
-                    const cssText = selectedProperties
-                        .map(
-                            (property) =>
-                                `${property}:${computed.getPropertyValue(property)};`,
-                        )
-                        .join("");
-                    const nextBytes = new TextEncoder().encode(
-                        cssText,
-                    ).byteLength;
-                    if (capturedBytes + nextBytes > byteLimit) {
-                        break;
-                    }
-                    capturedBytes += nextBytes;
-                    captured.push({ element, cssText });
-                }
-                for (const { element, cssText } of captured) {
-                    element.style.cssText = cssText;
-                }
-            }, byteLimit);
-            await page.evaluate(() => {
-                const roots: Array<Document | ShadowRoot> = [document];
-                while (roots.length > 0) {
-                    const root = roots.pop();
-                    if (!root) {
-                        continue;
-                    }
-                    for (const element of root.querySelectorAll("*")) {
-                        if (!element.shadowRoot) {
-                            continue;
-                        }
-                        roots.push(element.shadowRoot);
-                        const container = document.createElement("div");
-                        container.setAttribute("data-feedfold-shadow-root", "");
-                        for (const child of element.shadowRoot.childNodes) {
-                            container.append(child.cloneNode(true));
-                        }
-                        element.append(container);
-                    }
-                }
-            });
-            const elementCount = await page.locator("*").count();
-            if (elementCount > this.#maxElements) {
-                throw new FeedReadError(
-                    "This page has too many elements to become a reliable " +
-                        "web feed. Choose another page.",
-                    "unsupported_content",
-                    status,
-                );
-            }
-            const html = await page.content();
-            if (Buffer.byteLength(html, "utf8") > this.#maxDocumentBytes) {
-                throw new FeedReadError(
-                    "This page is too large to become a reliable web feed. Choose another page.",
-                    "unsupported_content",
-                    status,
-                );
-            }
-            if (!hasText) {
+            if (!hasText && !hasShadowText) {
                 if (!domContentLoaded) {
                     throw new FeedReadError(
                         "This page did not finish loading before feedfold " +

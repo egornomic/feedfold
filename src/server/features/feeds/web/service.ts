@@ -177,9 +177,7 @@ export class WebFeedService {
                 );
             }
             await this.#loader.validateArticleUrls(
-                extracted.articles.flatMap((article) =>
-                    article.url ? [article.url] : [],
-                ),
+                extracted.articles.map((article) => article.url),
             );
             return {
                 parsed: {

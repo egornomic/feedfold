@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import type { AiArticleSourceKind } from "../../../shared/ai.js";
 import { extractHttpLinks } from "../../../shared/article-links.js";
+import { escapeHtml } from "../../content/text.js";
 import { AiError } from "./errors.js";
 import type { AiArticleRecord } from "./records.js";
 
@@ -29,15 +30,6 @@ function fragmentHtml(fragment: DocumentFragment): string {
     const container = fragment.ownerDocument.createElement("div");
     container.append(fragment);
     return container.innerHTML.trim();
-}
-
-function escapeHtml(value: string): string {
-    return value
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
 }
 
 function htmlText(value: string): string {

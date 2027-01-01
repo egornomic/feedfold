@@ -198,6 +198,23 @@ describe("web-feed DOM analysis", () => {
     ]);
   });
 
+  it("offers a small list even when the archive on the same page is too large to follow", () => {
+    const archive = Array.from(
+      { length: 2001 },
+      (_, i) => `<article><a href="/history/${i}">Report ${i}</a></article>`,
+    ).join("");
+    const document = documentFor(`<section aria-label="This week">
+      <article><a href="/first">Monday</a></article>
+      <article><a href="/next">Friday</a></article>
+    </section><main aria-label="Archive">${archive}</main>`);
+    const labels: string[] = [];
+    expect(() => {
+      const { candidates } = analyzeWebFeedDocument(document, PAGE_URL);
+      for (const { candidate } of candidates) labels.push(candidate.label);
+    }).not.toThrow();
+    expect(labels).toEqual(["This week"]);
+  });
+
   it("reports malformed saved selectors without involving a browser", () => {
     const document = documentFor(`
       <main>

@@ -4,7 +4,7 @@ import { DomUtils, parseDocument } from "htmlparser2";
 import { youtubeMediaFromUrl } from "../../../shared/youtube.js";
 import { removeMarginToggles } from "../../content/html.js";
 import { firstSafeImageUrl } from "../../content/images.js";
-import { plainText } from "../../content/text.js";
+import { escapeHtml, plainText } from "../../content/text.js";
 import type { ParsedArticle, ParsedFeed } from "./types.js";
 
 function url(value: string | undefined, baseUrl: string): string | null {
@@ -115,13 +115,7 @@ export function parseAndNormalizeFeed(
             const feedContentHtml =
                 contentHtml ??
                 (contentText
-                    ? `<p>${contentText
-                          .replaceAll("&", "&amp;")
-                          .replaceAll("<", "&lt;")
-                          .replaceAll(">", "&gt;")
-                          .replaceAll('"', "&quot;")
-                          .replaceAll("'", "&#39;")
-                          .replaceAll("\n", "<br>")}</p>`
+                    ? `<p>${escapeHtml(contentText).replaceAll("\n", "<br>")}</p>`
                     : null);
             const summary = item.summary ?? contentText ?? contentHtml ?? null;
             const itemTitle = item.title ?? "";
