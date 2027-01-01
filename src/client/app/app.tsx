@@ -30,8 +30,7 @@ import {
 import { appUrl } from "../platform/app-url";
 import {
     restoreStartupAppearance,
-    storedArticleFilter,
-    storedReadingMode,
+    startupReadingOptions,
 } from "../session/preferences";
 import { screenQuery } from "../ui/loading";
 import { SessionLoading, StartupError } from "../ui/startup";
@@ -47,11 +46,8 @@ function preloadReader(
     accountId: string,
     reader: ReturnType<typeof readerApi>,
 ) {
-    const storage = window.localStorage;
-    const mode = storedReadingMode(accountId, storage);
-    const route = startupRoute(
-        storedArticleFilter(accountId, storage, mode) ?? "unread",
-    );
+    const { mode, filter } = startupReadingOptions(accountId);
+    const route = startupRoute(filter);
     void client.prefetchQuery({ ...bootstrapQuery(reader), retry: false });
     void client.prefetchQuery({ ...rulesQuery(reader), retry: false });
     if (route.kind === "reader") {

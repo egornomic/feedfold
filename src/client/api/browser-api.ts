@@ -6,6 +6,7 @@ import type {
 } from "../../shared/api/operations.js";
 import type { BootstrapData } from "../../shared/types.js";
 import { appUrl } from "../platform/app-url.js";
+import { storageArea, storeItem } from "../platform/browser-storage.js";
 import {
     aiDevice,
     decryptAiKey,
@@ -24,11 +25,7 @@ import { subscribeToReader } from "./reader-events.js";
 
 const STARTUP_ACCOUNT = "feedfold-startup-account";
 export function forgetStartupAccount() {
-    try {
-        localStorage.removeItem(STARTUP_ACCOUNT);
-    } catch {
-        // Browsers that block cookies can also deny access to local storage.
-    }
+    storageArea("localStorage")?.removeItem(STARTUP_ACCOUNT);
 }
 
 interface StartupRead {
@@ -147,7 +144,8 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
         }
         if (result && typeof result === "object" && "readerVersion" in result) {
             session = result;
-            globalThis.window?.localStorage.setItem(
+            storeItem(
+                storageArea("localStorage"),
                 STARTUP_ACCOUNT,
                 result.user.id,
             );
@@ -176,7 +174,8 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
     return {
         request,
         startupReader(verifiedUser) {
-            const accountId = localStorage.getItem(STARTUP_ACCOUNT);
+            const accountId =
+                storageArea("localStorage")?.getItem(STARTUP_ACCOUNT);
             if (!accountId) {
                 return null;
             }

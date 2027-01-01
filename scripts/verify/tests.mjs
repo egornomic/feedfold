@@ -59,7 +59,10 @@ export async function fastTests(source, directory) {
             /reader\/article\/|reader\.css|overlays\.css|shared\/x\.ts/,
             ["reader-content"],
         ],
-        [/preferences|reader\.css|client\/styles\//, ["reader-appearance"]],
+        [
+            /preferences|browser-storage|reader\.css|client\/styles\//,
+            ["reader-appearance"],
+        ],
         [
             /reader\/views\/|reading-position|article-queue/,
             ["reader-virtualization"],
@@ -68,7 +71,7 @@ export async function fastTests(source, directory) {
         [/gesture|motion|transition|swipe/, ["reader-motion"]],
         [/auth|session|onboarding/, ["sign-in"]],
         [
-            /auth|session|browser-api|sidebar|settings\/(account|security|passkeys)/,
+            /auth|session|browser-api|browser-storage|sidebar|settings\/(account|security|passkeys)/,
             ["account-session"],
         ],
         [

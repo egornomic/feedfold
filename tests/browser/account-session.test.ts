@@ -92,3 +92,48 @@ it("shows the current passkey after another device renames it and the reader rem
     await page.context().close();
   }
 }, 20000);
+
+it("opens the reader with a full browser storage area without removing other site data", async () => {
+  const page = await host.reader("full-storage");
+  try {
+    await page.goto("/api/auth/config");
+    const filled = await page.evaluate(() => {
+      // Another app on the same origin has used the remaining Web Storage quota.
+      let used = "";
+      for (let size = 1024 * 1024; size >= 1; size = Math.floor(size / 2)) {
+        const part = "a".repeat(size);
+        for (;;) {
+          try {
+            localStorage.setItem("other-app", used + part);
+            used += part;
+          } catch (error) {
+            if (!(error instanceof DOMException && error.name === "QuotaExceededError")) {
+              throw error;
+            }
+            break;
+          }
+        }
+      }
+      return used.length;
+    });
+    expect(filled).toBeGreaterThan(0);
+    await page.goto("/settings/appearance");
+    const dark = page.getByRole("button", { name: "Dark", exact: true });
+    await expect.poll(() => dark.isVisible(), { timeout: 2500 }).toBe(true);
+    await dark.click();
+    expect(await dark.getAttribute("aria-pressed")).toBe("true");
+    await page
+      .getByText("Could not save your preferences. Changes apply only in this tab.")
+      .waitFor();
+    expect(await page.evaluate(() => localStorage.getItem("other-app")?.length)).toBe(filled);
+    await page.evaluate(() => localStorage.removeItem("other-app"));
+    const light = page.getByRole("button", { name: "Light", exact: true });
+    await light.click();
+    await page.reload();
+    await light.waitFor();
+    expect(await light.getAttribute("aria-pressed")).toBe("true");
+    expect((await page.request.get("/api/auth/session")).status()).toBe(200);
+  } finally {
+    await page.context().close();
+  }
+}, 20000);

@@ -6,6 +6,7 @@ import {
     useLayoutEffect,
     useState,
 } from "react";
+import { toast } from "sonner";
 import { assert } from "../../shared/assert";
 import { useStore } from "../platform/store.js";
 import { createInterfaceStore } from "./interface";
@@ -32,7 +33,12 @@ export function SessionStateProvider({
 }) {
     const [stores] = useState(() => ({
         interface: createInterfaceStore(),
-        preferences: createReaderPreferencesStore(userId),
+        preferences: createReaderPreferencesStore(userId, () => {
+            toast(
+                "Could not save your preferences. Changes apply only in this tab.",
+                { id: "preferences" },
+            );
+        }),
     }));
     useEffect(
         () => followReaderPreferences(stores.preferences, userId),
