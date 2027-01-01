@@ -51,7 +51,14 @@ it("exports the current subscriptions and stops an old tab from downloading the 
 it("imports subscriptions from Manage feeds after the transfer menu closes", async ({ expect }) => {
   const host = await openTestReader();
   const page = await host.reader("importer");
+  await follow(page, "dispatch");
   await page.goto("/feeds");
+  const search = page.getByRole("searchbox", { name: "Search feeds or folders" });
+  await search.fill("dispatch");
+  await page.getByRole("button", { name: "dispatch actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Unsubscribe from feed" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Unsubscribe from feed" }).click();
+  await page.getByRole("heading", { name: "No feeds yet" }).waitFor();
   const transfers = page.getByRole("button", { name: "Import or export feeds" });
   await transfers.click();
   const chooser = page.waitForEvent("filechooser");
@@ -73,4 +80,6 @@ it("imports subscriptions from Manage feeds after the transfer menu closes", asy
     )
     .toEqual(["Journal"]);
   await page.getByText("OPML imported: 1 imported, 0 duplicates").waitFor();
+  expect(await search.inputValue()).toBe("");
+  await page.getByRole("button", { name: "Journal actions", exact: true }).waitFor();
 }, 20000);

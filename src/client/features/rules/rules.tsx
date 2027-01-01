@@ -104,6 +104,9 @@ function RulesPage({
 }) {
     const showLoading = useDelayedPending(rules === null && !error, "rules");
     const [query, setQuery] = useState("");
+    if (rules?.length === 0 && query) {
+        setQuery("");
+    }
     const words = query.trim().toLocaleLowerCase().split(/\s+/);
     const { paths } = folderTree(bootstrap.folders);
     const titles = new Map(

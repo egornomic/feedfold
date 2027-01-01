@@ -185,4 +185,11 @@ it("keeps the rule search focused when a previous deletion finishes", async () =
   await page.getByRole("button", { name: "Delete Filter: autumn" }).press("Enter");
   await page.getByText("No rules yet", { exact: true }).waitFor();
   expect(await add.evaluate((button) => button === document.activeElement)).toBe(true);
+
+  await add.click();
+  await condition.fill("summer");
+  await save.click();
+  await dialog.waitFor({ state: "detached" });
+  expect(await search.inputValue()).toBe("");
+  await page.getByRole("button", { name: "Edit Filter: summer" }).waitFor();
 }, 30_000);

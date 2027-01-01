@@ -60,6 +60,9 @@ function FeedsPage({
             origin: triggerCenter(trigger),
         });
     const [filters, setFilters] = useState(defaultFilters);
+    if (!bootstrap.feeds.length && filters !== defaultFilters) {
+        setFilters(defaultFilters);
+    }
     const [activeTab, setActiveTab] = useState<FeedsPageTab>("subscriptions");
     const { page, pageRef } = useTabbedPage(`${activeTab}-tab`);
     const tree = useMemo(
