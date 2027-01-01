@@ -1,4 +1,3 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import {
     ArrowUpRight,
     ChevronDown,
@@ -9,7 +8,7 @@ import {
     SearchX,
     SlidersHorizontal,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { ApiInput } from "../../../shared/api/operations";
 import { normalizeSearchText } from "../../../shared/article-search";
 import {
@@ -17,8 +16,6 @@ import {
     escapeSearchPattern,
 } from "../../../shared/content-filter";
 import type { RulePreview as Preview, RuleAction } from "../../../shared/rules";
-import { api } from "../../api/api";
-import { rulePreviewKey } from "../../library/cache";
 import { routeUrl } from "../../platform/app-url";
 import { isDesktopApp } from "../../platform/desktop";
 import { formatNumber } from "../../ui/number-format";
@@ -28,32 +25,13 @@ import {
     type SelectedPassage,
 } from "./content-preview";
 
+import { MoreMatches, useRuleMatches } from "./rule-matches";
 import "./rule-preview.css";
 
 const COLLAPSED_MATCHES = 3;
 
 function showCurrentArticle(button: HTMLButtonElement | null) {
     button?.scrollIntoView({ block: "nearest" });
-}
-
-function useRuleMatches(criteria: ApiInput<"previewRule">, complete: boolean) {
-    return useInfiniteQuery({
-        queryKey: [...rulePreviewKey, criteria],
-        enabled: complete,
-        initialPageParam: undefined as ApiInput<"previewRule">["cursor"],
-        queryFn: async ({ signal, pageParam }) => {
-            if (pageParam === undefined) {
-                await new Promise((resolve) => window.setTimeout(resolve, 300));
-                signal.throwIfAborted();
-                return api.previewRule(criteria, signal);
-            }
-            return api.previewRule({ ...criteria, cursor: pageParam }, signal);
-        },
-        getNextPageParam: (page) => page.nextCursor,
-        placeholderData: (previous) => (complete ? previous : undefined),
-        gcTime: 0,
-        retry: false,
-    });
 }
 
 export function RulePreview({
@@ -75,58 +53,21 @@ export function RulePreview({
     const [previewId, setPreviewId] = useState<number>();
     const toggle = useRef<HTMLButtonElement>(null);
     const {
-        data,
-        isError,
-        isPlaceholderData,
-        isRefetching,
-        refetch,
-        fetchNextPage,
-        hasNextPage,
-        isFetchingNextPage,
-        isFetchNextPageError,
+        checking,
+        first,
+        matches: all,
+        retry,
+        next,
     } = useRuleMatches(criteria, complete);
-    const failed = complete && isError && !isFetchNextPageError;
-    const checking =
-        complete && !failed && (!data || isPlaceholderData || isRefetching);
-    const pages = complete && !failed ? data?.pages : undefined;
-    const first = pages?.[0];
     const count = first?.matchedCount ?? 0;
     const highlights = filter?.pattern ?? highlightPattern(criteria);
     const canExpand = count > (filter ? 1 : COLLAPSED_MATCHES);
     const showAll = canExpand && expanded;
-    const all = pages?.flatMap((page) => page.matches) ?? [];
     const matches = showAll ? all : all.slice(0, COLLAPSED_MATCHES);
     const selected = all.find((match) => match.id === previewId);
     const previewArticleId = selected?.id ?? current?.article.id ?? all[0]?.id;
     const selection = current?.article.id === previewArticleId ? current : null;
     const showExample = filter && !showAll && previewArticleId !== undefined;
-    const canLoadMore = showAll && hasNextPage && !checking;
-    const loadMore = useRef<HTMLButtonElement>(null);
-    useEffect(() => {
-        const button = loadMore.current;
-        if (
-            !button ||
-            !canLoadMore ||
-            isFetchingNextPage ||
-            isFetchNextPageError
-        ) {
-            return;
-        }
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (entry?.isIntersecting) {
-                    void fetchNextPage();
-                }
-            },
-            {
-                root: button.closest(".rule-preview-results"),
-                rootMargin: "200px 0px",
-            },
-        );
-        observer.observe(button);
-        return () => observer.disconnect();
-    }, [canLoadMore, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
-
     const blocks = first?.blockCount ?? 0;
     const articles = `${formatNumber(count)} article${count === 1 ? "" : "s"}`;
     const passages =
@@ -217,13 +158,13 @@ export function RulePreview({
                         action={action}
                     />
                 )}
-                {failed && (
+                {retry && (
                     <div className="rule-preview-error">
                         <p>Preview unavailable.</p>
                         <button
                             className="quiet-button"
                             type="button"
-                            onClick={() => void refetch()}
+                            onClick={() => void retry()}
                         >
                             Try again
                         </button>
@@ -266,21 +207,7 @@ export function RulePreview({
                                     </li>
                                 ))}
                             </ul>
-                            {canLoadMore && (
-                                <button
-                                    ref={loadMore}
-                                    className="quiet-button"
-                                    type="button"
-                                    onClick={() => void fetchNextPage()}
-                                    disabled={isFetchingNextPage}
-                                >
-                                    {isFetchingNextPage
-                                        ? "Loading…"
-                                        : isFetchNextPageError
-                                          ? "Try again"
-                                          : "Load more matches"}
-                                </button>
-                            )}
+                            {showAll && next && <MoreMatches {...next} />}
                         </div>
                     )
                 )}
