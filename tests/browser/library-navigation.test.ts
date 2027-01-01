@@ -195,7 +195,7 @@ it("cancels the bulk read confirmation when the reader leaves the feed before th
   expect(confirmations).toEqual([]);
 }, 20000);
 
-it("keeps Next usable after opening the penultimate result while another page loads", async () => {
+async function openLongQueue() {
   const host = await startHostedReader();
   onTestFinished(() => host.close());
   const page = await host.reader("navigator");
@@ -204,19 +204,22 @@ it("keeps Next usable after opening the penultimate result while another page lo
     await subscribeToFeed(host.database, `https://journal.test/${index}.xml`, {
       title,
       siteUrl: null,
-      articles: backlogArticles(title, 10),
+      articles: backlogArticles(
+        title,
+        Array.from({ length: 10 }, () => ({ feedContentHtml: "<p>Daily news.</p>" })),
+      ),
     });
   }
-  const { articles } = host.database.articles.listArticlePage(1, { state: "all", limit: 100 });
-  const held = host.holdResponse(/\/api\/articles\?cursor=/);
-  try {
-    await page.goto("/articles/all");
-    const open = (title: string) =>
-      page.getByRole("button", { name: `Open ${title}`, exact: true });
-    const first = articles[0];
-    const previous = articles.at(-2);
-    const last = articles.at(-1);
-    if (!first || !previous || !last) throw new Error("Missing journal entries");
+  const { articles } = host.database.articles.listArticlePage(1, { state: "all", limit: 101 });
+  const first = articles[0];
+  const previous = articles[98];
+  const last = articles[99];
+  const following = articles[100];
+  if (!first || !previous || !last || !following) throw new Error("Missing journal entries");
+  const open = (title: string) => page.getByRole("button", { name: `Open ${title}`, exact: true });
+  await page.goto("/articles/all");
+  await open(first.title).waitFor();
+  const scrollToEnd = async () => {
     await open(first.title).hover();
     await expect
       .poll(
@@ -227,6 +230,15 @@ it("keeps Next usable after opening the penultimate result while another page lo
         { timeout: 5000 },
       )
       .toBe(true);
+  };
+  return { host, page, open, previous, last, following, scrollToEnd };
+}
+
+it("keeps Next usable after opening the penultimate result while another page loads", async () => {
+  const { host, page, open, previous, last, scrollToEnd } = await openLongQueue();
+  const held = host.holdResponse(/\/api\/articles\?cursor=/);
+  try {
+    await scrollToEnd();
     expect(await held.ready).toBe(200);
     await open(previous.title).click();
     await page.getByRole("heading", { name: previous.title }).waitFor();
@@ -243,6 +255,26 @@ it("keeps Next usable after opening the penultimate result while another page lo
     held.release();
   }
 }, 20000);
+
+it("continues from the current article after other lists evict its reading order", async () => {
+  const { page, open, last, following, scrollToEnd } = await openLongQueue();
+  // Another device opens enough queues to displace this one.
+  for (let n = 0; n < 20; n++) {
+    const other = await page.request.get(`/api/articles?state=unread&limit=2&anchorId=${n + 1}`);
+    expect(other.ok()).toBe(true);
+  }
+  const expired = page.waitForResponse((response) => response.status() === 410);
+  await scrollToEnd();
+  await open(last.title).click();
+  await expired;
+  const heading = (name: string) => page.getByRole("heading", { name });
+  await heading(last.title).waitFor();
+  await page.keyboard.press("j");
+  await heading(following.title).waitFor();
+  await page.keyboard.press("k");
+  await heading(last.title).waitFor();
+  expect(await page.getByText(/Could not load more articles/).count()).toBe(0);
+});
 
 it("resumes a search on reconnect without repeating its failed requests offline", async () => {
   const { page } = await openLibrary();
@@ -393,6 +425,95 @@ it("lets readers manage a folder they created before subscribing to any feeds", 
   await folder.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Folder settings" }).click();
   expect(await page.getByLabel("Folder name").inputValue()).toBe("Newsletters");
+});
+
+it("opens a subscription from the mobile drawer and dismisses both panels", async () => {
+  const { page, feed } = await openLibrary();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/articles/all");
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await page.getByRole("button", { name: /Jump to/ }).click();
+  await page.getByRole("option", { name: /News/ }).click();
+  await page.getByRole("heading", { name: feed.title, exact: true }).waitFor();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  expect(new URL(page.url()).pathname).toBe(`/feeds/${feed.id}/unread`);
+  await page.keyboard.press("g");
+  await page.keyboard.press("f");
+  await page.getByRole("heading", { name: "Manage feeds", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Primary navigation" });
+  await drawer.waitFor();
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  expect(new URL(page.url()).pathname).toBe("/feeds");
+});
+
+it("keeps keyboard focus in the mobile navigation drawer", async () => {
+  const { page, feed } = await openLibrary();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/feeds/${feed.id}/all`);
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  const opener = page.getByRole("button", { name: "Open navigation", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Primary navigation" });
+  const close = drawer.getByRole("button", { name: "Close navigation", exact: true });
+  const isFocused = (element: typeof close) =>
+    element.evaluateAll((nodes) => nodes.some((node) => node === document.activeElement));
+
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  expect(await isFocused(close)).toBe(true);
+  await page.locator(".reader-options-trigger").focus();
+  expect(await isFocused(close)).toBe(true);
+  await page.keyboard.press("Enter");
+  await drawer.waitFor({ state: "hidden" });
+  expect(await isFocused(opener)).toBe(true);
+
+  const article = page.getByRole("button", { name: "Open spring" });
+  await article.focus();
+  await page.keyboard.press("Enter");
+  const title = page.locator(".article-swipe-layer.is-active h2");
+  await title.waitFor();
+  const articleUrl = page.url();
+  const articleTitle = await title.textContent();
+  await opener.focus();
+  await page.keyboard.press("Enter");
+
+  expect(await isFocused(close)).toBe(true);
+  await page.keyboard.press("ArrowRight");
+  expect(page.url()).toBe(articleUrl);
+
+  const logout = drawer.getByRole("button", { name: "Log out navigator" });
+  const brand = drawer.locator(".brand");
+  await page.keyboard.press("Shift+Tab");
+  expect(await isFocused(brand)).toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  expect(await isFocused(logout)).toBe(true);
+  await page.keyboard.press("Tab");
+  expect(await isFocused(brand)).toBe(true);
+  await page.keyboard.press("Tab");
+  expect(await isFocused(close)).toBe(true);
+
+  const add = drawer.getByRole("button", { name: "Add subscription or folder" });
+  await add.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Add subscription or folder" });
+  await menu.waitFor();
+  await expect
+    .poll(() => menu.evaluate((node) => node.contains(document.activeElement)))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await expect.poll(() => isFocused(add)).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  expect(page.url()).toBe(articleUrl);
+  expect(await title.textContent()).toBe(articleTitle);
+  expect(await isFocused(opener)).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/feeds/${feed.id}/all`);
+  await expect.poll(() => isFocused(article)).toBe(true);
 });
 
 it("keeps the compact navigation drawer readable after hiding the desktop sidebar with reduced motion", async () => {

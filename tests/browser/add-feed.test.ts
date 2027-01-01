@@ -37,3 +37,24 @@ it("keeps the active settings page when a slow subscription finishes in the back
   const data = await (await page.request.get("/api/bootstrap")).json();
   expect(data.feeds).toMatchObject([{ title: "Winter timetable", totalCount: 1 }]);
 }, 20000);
+
+it("opens feed management from an empty All articles queue", async () => {
+  const host = await startHostedReader();
+  onTestFinished(() => host.close());
+  const page = await host.reader("navigator", { width: 390, height: 844 });
+  await subscribeToFeed(host.database, "https://journal.test/empty.xml", {
+    title: "Empty subscription",
+    siteUrl: null,
+    articles: [],
+  });
+  await page.goto("/articles/all");
+  const empty = page.locator(".empty-state");
+  await empty.getByRole("heading", { name: "No articles in this view" }).waitFor();
+  await empty.getByRole("button", { name: "Manage feeds", exact: true }).click();
+  await page.waitForURL("/feeds");
+  await page.getByRole("heading", { name: "Manage feeds", exact: true }).waitFor();
+  await page
+    .getByRole("list", { name: "Subscriptions", exact: true })
+    .getByText("Empty subscription", { exact: true })
+    .waitFor();
+});

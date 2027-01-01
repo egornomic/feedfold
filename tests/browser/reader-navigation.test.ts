@@ -71,100 +71,6 @@ describe("Reader navigation", () => {
     }
   });
 
-  it("opens a subscription from the mobile drawer and dismisses both panels", async () => {
-    const page = await open("magazine");
-    try {
-      await page.setViewportSize({ width: 320, height: 700 });
-      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-      await page.getByRole("button", { name: /Jump to/ }).click();
-      await page.getByRole("option", { name: /Other queue/ }).click();
-      await page.getByRole("heading", { name: "Other queue", exact: true }).waitFor();
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
-      expect(new URL(page.url()).pathname).toMatch(/^\/feeds\/\d+\/unread$/);
-      await page.keyboard.press("g");
-      await page.keyboard.press("f");
-      await page.getByRole("heading", { name: "Manage feeds", exact: true }).waitFor();
-      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-      const drawer = page.getByRole("dialog", { name: "Primary navigation" });
-      await drawer.waitFor();
-      await page.keyboard.press("Escape");
-      await drawer.waitFor({ state: "hidden" });
-      expect(new URL(page.url()).pathname).toBe("/feeds");
-    } finally {
-      await page.close();
-    }
-  });
-
-  it("keeps keyboard focus in the mobile navigation drawer", async () => {
-    const page = await open("magazine");
-    try {
-      await page.setViewportSize({ width: 320, height: 800 });
-      const opener = page.getByRole("button", { name: "Open navigation", exact: true });
-      const drawer = page.getByRole("dialog", { name: "Primary navigation" });
-      const close = drawer.getByRole("button", { name: "Close navigation", exact: true });
-      const isFocused = (element: typeof close) =>
-        element.evaluateAll((nodes) => nodes.some((node) => node === document.activeElement));
-
-      await opener.focus();
-      await page.keyboard.press("Enter");
-      expect(await isFocused(close)).toBe(true);
-      await page.locator(".reader-options-trigger").focus();
-      expect(await isFocused(close)).toBe(true);
-      await page.keyboard.press("Enter");
-      await drawer.waitFor({ state: "hidden" });
-      expect(await isFocused(opener)).toBe(true);
-
-      const article = page.locator(".article-open-button").first();
-      await article.focus();
-      await page.keyboard.press("Enter");
-      const title = page.locator(".article-swipe-layer.is-active h2");
-      await title.waitFor();
-      const articleUrl = page.url();
-      const articleTitle = await title.textContent();
-      await opener.focus();
-      await page.keyboard.press("Enter");
-
-      expect(await isFocused(close)).toBe(true);
-      await page.keyboard.press("ArrowRight");
-      expect(page.url()).toBe(articleUrl);
-
-      const logout = drawer.getByRole("button", { name: "Log out virtual-reader" });
-      const brand = drawer.locator(".brand");
-      await page.keyboard.press("Shift+Tab");
-      expect(await isFocused(brand)).toBe(true);
-      await page.keyboard.press("Shift+Tab");
-      expect(await isFocused(logout)).toBe(true);
-      await page.keyboard.press("Tab");
-      expect(await isFocused(brand)).toBe(true);
-      await page.keyboard.press("Tab");
-      expect(await isFocused(close)).toBe(true);
-
-      const add = drawer.getByRole("button", { name: "Add subscription or folder" });
-      await add.focus();
-      await page.keyboard.press("Enter");
-      const menu = page.getByRole("menu", { name: "Add subscription or folder" });
-      await menu.waitFor();
-      await expect
-        .poll(() => menu.evaluate((node) => node.contains(document.activeElement)))
-        .toBe(true);
-      await page.keyboard.press("Escape");
-      await menu.waitFor({ state: "hidden" });
-      await expect.poll(() => isFocused(add)).toBe(true);
-
-      await page.keyboard.press("Escape");
-      await drawer.waitFor({ state: "hidden" });
-      expect(page.url()).toBe(articleUrl);
-      expect(await title.textContent()).toBe(articleTitle);
-      expect(await isFocused(opener)).toBe(true);
-
-      await page.keyboard.press("Escape");
-      await expect.poll(() => new URL(page.url()).pathname).toBe(`/feeds/${backlog.feed.id}/all`);
-      await expect.poll(() => isFocused(article)).toBe(true);
-    } finally {
-      await page.close();
-    }
-  });
-
   it.each([
     { width: 1280, state: "all", openKey: "Enter" },
     { width: 320, state: "unread", openKey: "Space" },
@@ -474,35 +380,6 @@ describe("Reader navigation", () => {
       }
     },
   );
-
-  it("continues from the current article after other lists evict its reading order", async () => {
-    const { feed } = seedReaderBacklog(database, "Long session", 102);
-    const page = await open("magazine");
-    try {
-      await page.goto(`${origin}feeds/${feed.id}/all`);
-      await page.locator(".article-open-button").first().waitFor();
-      // Another device opens enough queues to displace this one.
-      for (let n = 0; n < 20; n++) {
-        const other = await readerApi.get(
-          `/api/articles?feedId=${feed.id}&state=unread&limit=2&anchorId=${n + 1}`,
-        );
-        expect(other.ok()).toBe(true);
-      }
-      const expired = page.waitForResponse((response) => response.status() === 410);
-      await bottom(page);
-      await page.getByRole("button", { name: "Open Long session 0099", exact: true }).click();
-      await expired;
-      const heading = page.locator(".article-swipe-layer.is-active h2");
-      await heading.filter({ hasText: "0099" }).waitFor();
-      await page.keyboard.press("j");
-      await heading.filter({ hasText: "0100" }).waitFor();
-      await page.keyboard.press("k");
-      await heading.filter({ hasText: "0099" }).waitFor();
-      expect(await page.getByText(/Could not load more articles/).count()).toBe(0);
-    } finally {
-      await page.close();
-    }
-  });
 
   it.each(["pending", "complete", "unannounced", "left reader"] as const)(
     "continues reading new deliveries with a %s queue update",

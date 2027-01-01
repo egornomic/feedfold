@@ -38,27 +38,6 @@ async function confirmOlderRead(page: Page, accept: boolean): Promise<string> {
 }
 
 describe("Reader filters and lists", () => {
-  it("opens feed management from an empty All articles queue", async () => {
-    for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
-    seedReaderBacklog(database, "Empty subscription", 0);
-    const page = await context.newPage();
-    try {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/articles/all");
-      const empty = page.locator(".empty-state");
-      await empty.getByRole("heading", { name: "No articles in this view" }).waitFor();
-      await empty.getByRole("button", { name: "Manage feeds", exact: true }).click();
-      await page.waitForURL(`${origin}feeds`);
-      await page.getByRole("heading", { name: "Manage feeds", exact: true }).waitFor();
-      await page
-        .getByRole("list", { name: "Subscriptions", exact: true })
-        .getByText("Empty subscription", { exact: true })
-        .waitFor();
-    } finally {
-      await page.close();
-    }
-  });
-
   it.each(["feed", "folder"] as const)(
     "broadens an empty All articles queue for a %s",
     async (scope) => {
