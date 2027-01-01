@@ -1,37 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { appRoutePath } from "../../../shared/app-routes";
 import { useInterfaceState } from "../../session/provider";
 import { interactionMotionIsInstant } from "../../ui/motion";
 import { useMediaQuery } from "../../ui/use-media-query";
 import type { AppRouteController } from "./route";
-
-// Browser Find only sees the rows currently mounted in a virtual list.
-export function useFindShortcut(onFind: (() => void) | null) {
-    const navOpen = useInterfaceState((state) => state.navOpen);
-    useEffect(() => {
-        if (!onFind || navOpen) {
-            return;
-        }
-        const find = (event: KeyboardEvent) => {
-            if (
-                (event.metaKey || event.ctrlKey) &&
-                event.key.toLowerCase() === "f" &&
-                !event.defaultPrevented &&
-                !event.shiftKey &&
-                !event.altKey &&
-                !(
-                    event.target instanceof Element &&
-                    event.target.closest('[role="dialog"], [role="menu"]')
-                )
-            ) {
-                event.preventDefault();
-                onFind();
-            }
-        };
-        window.addEventListener("keydown", find);
-        return () => window.removeEventListener("keydown", find);
-    }, [navOpen, onFind]);
-}
 
 export function usePageFocus(
     { route, current, pending }: AppRouteController,

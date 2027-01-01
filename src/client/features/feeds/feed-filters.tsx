@@ -8,7 +8,7 @@ import {
 } from "../../library/feed-status.js";
 import { DropdownSelect } from "../../ui/dropdown.js";
 import { formatNumber } from "../../ui/number-format.js";
-import { useFindShortcut } from "../navigation/page-focus.js";
+import { useFindShortcut } from "../navigation/shortcuts.js";
 
 const FEED_STATUSES = Object.keys(FEED_STATUS_LABELS) as VisibleFeedStatus[];
 

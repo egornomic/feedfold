@@ -59,3 +59,23 @@ it("omits refresh commands in Reading settings when the server refreshes feeds a
   expect(await page.getByText("Refresh the current view", { exact: true }).count()).toBe(0);
   expect(await page.getByText("Refresh all feeds", { exact: true }).count()).toBe(0);
 });
+
+it("jumps to a feed from Manage feeds after closing the import menu", async () => {
+  const { page, database } = await openReader();
+  const feed = await addJournal(database, "https://journal.test");
+  await page.goto("/feeds");
+  const transfers = page.getByRole("button", { name: "Import or export feeds" });
+  const menu = page.getByRole("menuitem", { name: "Import OPML" });
+  const jump = page.getByRole("combobox", { name: "Feed or folder name" });
+  await transfers.press("Enter");
+  await menu.waitFor();
+  await page.keyboard.press("Control+k");
+  expect(await jump.isVisible()).toBe(false);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await page.keyboard.press("Control+k");
+  await jump.fill("News");
+  await page.getByRole("option", { name: /News/ }).click();
+  await page.waitForURL(`**/feeds/${feed.id}/unread`);
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+});

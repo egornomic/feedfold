@@ -4,6 +4,7 @@ import { ALL_FEEDS } from "../../shared/app-routes";
 import type { BootstrapData } from "../../shared/types";
 import { useRefreshFeeds } from "../features/feeds/refresh";
 import {
+    canOpenSearch,
     goToShortcuts,
     readerShortcuts,
     readingViews,
@@ -72,9 +73,7 @@ export function useAppShortcuts({
             !event.altKey &&
             event.key.toLowerCase() === "k" &&
             bootstrap &&
-            !document.querySelector(
-                '[role="dialog"]:not(.sidebar), [role="menu"]',
-            )
+            canOpenSearch("jump")
         ) {
             event.preventDefault();
             sequence.current = null;
