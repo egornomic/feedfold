@@ -1,6 +1,9 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
-import { normalizeFeedPollInterval } from "../../../shared/reading-options.js";
+import {
+    DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+    normalizeFeedPollInterval,
+} from "../../../shared/reading-options.js";
 import type { RegistrationMode } from "../../../shared/types.js";
 import { OperationForbiddenError } from "../../errors.js";
 import { ACCOUNT_LIMIT_MESSAGE, QuotaExceededError } from "../../quota.js";
@@ -17,7 +20,6 @@ import { hashPassword, needsRehash, verifyPassword } from "./password.js";
 import type { AuthRepository, Signup } from "./repository.js";
 import {
     AuthSessions,
-    authenticatedUser,
     challengeExpiry,
     type LoginSession,
     lastSignInMethodError,
@@ -43,7 +45,7 @@ export class AuthService {
 
     constructor(
         private readonly repository: AuthRepository,
-        private readonly defaultPollIntervalMinutes = 30,
+        private readonly defaultPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
         options: AuthOptions = {},
     ) {
         this.maxAccounts = options.maxAccounts ?? 1;
@@ -115,7 +117,6 @@ export class AuthService {
             signup,
             passwordHash,
             inviteHash,
-            publicId: randomBytes(16).toString("hex"),
             pollIntervalMinutes: normalizeFeedPollInterval(
                 this.defaultPollIntervalMinutes,
             ),
@@ -126,7 +127,7 @@ export class AuthService {
             return this.inviteUnavailable();
         }
         return result.status === "created"
-            ? { token, user: authenticatedUser(result.user) }
+            ? { token, user: result.user }
             : null;
     }
 
@@ -142,7 +143,6 @@ export class AuthService {
             {
                 kind: "password",
                 username: username.trim(),
-                webauthnUserId: randomBytes(32),
             },
             await hashPassword(password),
             inviteHash,

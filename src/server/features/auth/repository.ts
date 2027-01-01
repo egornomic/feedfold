@@ -1,27 +1,15 @@
 import type Sqlite from "better-sqlite3";
-import {
-    DEFAULT_ARTICLE_SUMMARY_PROMPT,
-    DEFAULT_ARTICLE_TRANSLATION_PROMPT,
-    DEFAULT_CUSTOM_PROMPTS,
-} from "../../../shared/ai-prompts.js";
-import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
 import type { QuotaService } from "../../quota.js";
 import type { RequestLimits } from "../../request-limits.js";
 import { writeTransaction } from "../../sqlite.js";
 import { InvitationRepository } from "./invitation-repository.js";
 import { type NewPasskey, PasskeyRepository } from "./passkey-repository.js";
-
-const LEGACY_OWNER = "__legacy_owner__";
-
-export interface StoredUser {
-    id: number;
-    publicId: string;
-    username: string;
-    passwordHash: string;
-    hasPassword: boolean;
-    passwordEnrolledAt: string | null;
-    webauthnUserId: Buffer;
-}
+import {
+    type AccountUser,
+    createUser,
+    hasAccountSlot,
+    type StoredUser,
+} from "./users.js";
 
 export interface StoredSession {
     tokenHash: string;
@@ -32,7 +20,7 @@ export interface StoredSession {
 }
 
 export interface AuthenticatedSession {
-    user: Pick<StoredUser, "id" | "publicId" | "username" | "hasPassword">;
+    user: AccountUser;
     tokenHash: string;
     recentAuthAt: string | null;
     passwordEnrolledAt: string | null;
@@ -60,13 +48,12 @@ export interface StoredAuthOperation {
 }
 
 export type Signup =
-    | { kind: "password"; username: string; webauthnUserId: Buffer }
+    | { kind: "password"; username: string }
     | { kind: "passkey"; idHash: string; passkey: NewPasskey };
 
 interface Registration {
     signup: Signup;
     passwordHash: string;
-    publicId: string;
     pollIntervalMinutes: number;
     session: StoredSession;
     maxAccounts: number;
@@ -74,7 +61,7 @@ interface Registration {
 }
 
 type StoredRegistrationResult =
-    | { status: "created"; user: StoredUser }
+    | { status: "created"; user: AccountUser }
     | { status: "unavailable" }
     | { status: "invite-unavailable" };
 
@@ -122,108 +109,7 @@ export class AuthRepository {
         if (!this.quotas.canRegisterAccount()) {
             return "quota";
         }
-        return this.hasAccountSlot(maxAccounts) ? "available" : "full";
-    }
-
-    private hasAccountSlot(maxAccounts: number): boolean {
-        if (maxAccounts <= 0) {
-            return false;
-        }
-        const count = this.sqlite
-            .prepare("SELECT COUNT(*) FROM users WHERE enabled = 1")
-            .pluck()
-            .get() as number;
-        return count < maxAccounts;
-    }
-
-    private createUser(
-        {
-            username,
-            webauthnUserId,
-        }: Pick<StoredUser, "username" | "webauthnUserId">,
-        {
-            signup,
-            passwordHash,
-            publicId,
-            pollIntervalMinutes,
-            session,
-        }: Registration,
-    ): StoredUser {
-        const at = session.createdAt;
-        const hasPassword = signup.kind === "password";
-        const passwordEnrolledAt = hasPassword ? at : null;
-        const legacy = this.sqlite
-            .prepare("SELECT id FROM users WHERE username = ? COLLATE NOCASE")
-            .get(LEGACY_OWNER) as { id: number } | undefined;
-        let id: number;
-        if (legacy) {
-            this.sqlite
-                .prepare(
-                    `UPDATE users
-           SET username = ?, password_hash = ?, has_password = ?, password_enrolled_at = ?,
-               public_id = ?, webauthn_user_id = ?, enabled = 1, updated_at = ?
-           WHERE id = ?`,
-                )
-                .run(
-                    username,
-                    passwordHash,
-                    hasPassword ? 1 : 0,
-                    passwordEnrolledAt,
-                    publicId,
-                    webauthnUserId,
-                    at,
-                    legacy.id,
-                );
-            id = legacy.id;
-            // An unclaimed server can predate the current signup default.
-            this.sqlite
-                .prepare("UPDATE settings SET ordering = ? WHERE user_id = ?")
-                .run(DEFAULT_ARTICLE_ORDERING, id);
-        } else {
-            const result = this.sqlite
-                .prepare(
-                    `INSERT INTO users (
-             username, password_hash, has_password, password_enrolled_at, public_id,
-             webauthn_user_id, enabled, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-                )
-                .run(
-                    username,
-                    passwordHash,
-                    hasPassword ? 1 : 0,
-                    passwordEnrolledAt,
-                    publicId,
-                    webauthnUserId,
-                    at,
-                    at,
-                );
-            id = Number(result.lastInsertRowid);
-            this.sqlite
-                .prepare(
-                    `INSERT INTO settings (
-           user_id, ordering, poll_interval_minutes, single_key_shortcuts, mark_read_on_scroll,
-           show_youtube_descriptions, translation_language, summary_prompt,
-           translation_prompt, custom_prompts_json
-         ) VALUES (?, ?, ?, 1, 1, 0, 'English', ?, ?, ?)`,
-                )
-                .run(
-                    id,
-                    DEFAULT_ARTICLE_ORDERING,
-                    pollIntervalMinutes,
-                    DEFAULT_ARTICLE_SUMMARY_PROMPT,
-                    DEFAULT_ARTICLE_TRANSLATION_PROMPT,
-                    JSON.stringify(DEFAULT_CUSTOM_PROMPTS),
-                );
-        }
-        return {
-            id,
-            publicId,
-            username,
-            passwordHash,
-            hasPassword,
-            passwordEnrolledAt,
-            webauthnUserId,
-        };
+        return hasAccountSlot(this.sqlite, maxAccounts) ? "available" : "full";
     }
 
     private usernameTaken(username: string) {
@@ -252,14 +138,20 @@ export class AuthRepository {
                     : signup;
             if (
                 !account ||
-                !this.hasAccountSlot(maxAccounts) ||
+                !hasAccountSlot(this.sqlite, maxAccounts) ||
                 this.usernameTaken(account.username) ||
                 (signup.kind === "passkey" &&
                     this.passkeys.exists(signup.passkey.id))
             ) {
                 return { status: "unavailable" };
             }
-            const user = this.createUser(account, registration);
+            const user = createUser(this.sqlite, {
+                ...account,
+                passwordHash: registration.passwordHash,
+                pollIntervalMinutes: registration.pollIntervalMinutes,
+                hasPassword: signup.kind === "password",
+                at: session.createdAt,
+            });
             if (signup.kind === "passkey") {
                 this.passkeys.insert(user.id, signup.passkey);
             }

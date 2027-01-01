@@ -11,12 +11,12 @@ import type {
     AuthenticatedSession,
     AuthRepository,
     StoredSession,
-    StoredUser,
 } from "./repository.js";
+import type { AccountUser } from "./users.js";
 
 export interface LoginSession {
     token: string;
-    user: AuthenticatedSession["user"];
+    user: AccountUser;
 }
 
 export function tokenHash(token: string): string {
@@ -29,17 +29,6 @@ export function lastSignInMethodError(): ApplicationApiError {
         "Add another passkey or a password first. This is the only way to sign in to your account.",
         "LAST_SIGN_IN_METHOD",
     );
-}
-
-export function authenticatedUser(
-    user: StoredUser,
-): AuthenticatedSession["user"] {
-    return {
-        id: user.id,
-        publicId: user.publicId,
-        username: user.username,
-        hasPassword: user.hasPassword,
-    };
 }
 
 export function challengeExpiry() {
@@ -75,10 +64,10 @@ export class AuthSessions {
         );
     }
 
-    create(user: StoredUser): LoginSession {
+    create({ id, publicId, username, hasPassword }: AccountUser): LoginSession {
         const { token, stored } = newSession();
-        this.repository.insertSession(user.id, stored);
-        return { token, user: authenticatedUser(user) };
+        this.repository.insertSession(id, stored);
+        return { token, user: { id, publicId, username, hasPassword } };
     }
 
     verify(token: string | null): AuthenticatedSession | null {

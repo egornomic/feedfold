@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
-import type Sqlite from "better-sqlite3";
+import Sqlite from "better-sqlite3";
 import { articleSearchText } from "../shared/article-search.js";
+import {
+    DEFAULT_ARTICLE_ORDERING,
+    DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+    normalizeFeedPollInterval,
+} from "../shared/reading-options.js";
 import { accounts } from "./migrations/001-accounts.js";
 import { reader } from "./migrations/006-reader.js";
 import { sharedSources } from "./migrations/037-shared-sources.js";
@@ -76,5 +81,44 @@ export function migrateDatabase(
                 database.pragma("foreign_keys = ON");
             }
         }
+    }
+}
+
+export function initializeDatabase(
+    connection: Sqlite.Database,
+    defaultPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+) {
+    connection.pragma("busy_timeout = 5000");
+    connection.pragma("foreign_keys = ON");
+    try {
+        connection.pragma("journal_mode = WAL");
+    } catch (error) {
+        if (
+            !(error instanceof Sqlite.SqliteError) ||
+            error.code !== "SQLITE_BUSY"
+        ) {
+            throw error;
+        }
+        // Concurrent openers can both hold read locks on a new file.
+        // Wait for the writer with the configured timeout before retrying.
+        connection.exec("BEGIN IMMEDIATE; COMMIT");
+        connection.pragma("journal_mode = WAL");
+    }
+    const wasNewDatabase =
+        connection
+            .prepare(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
+            )
+            .get() === undefined;
+    migrateDatabase(connection);
+    if (wasNewDatabase) {
+        connection
+            .prepare(
+                "UPDATE settings SET ordering = ?, poll_interval_minutes = ? WHERE user_id = 1",
+            )
+            .run(
+                DEFAULT_ARTICLE_ORDERING,
+                normalizeFeedPollInterval(defaultPollIntervalMinutes),
+            );
     }
 }

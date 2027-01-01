@@ -2,7 +2,10 @@ import type { AiSettings } from "../shared/ai.js";
 import { AI_PROVIDER_IDS, AI_PROVIDER_LABELS } from "../shared/ai.js";
 import { assert } from "../shared/assert.js";
 import { publishedFeedChoices } from "../shared/feed-preview.js";
-import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
+import {
+    DEFAULT_ARTICLE_ORDERING,
+    DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+} from "../shared/reading-options.js";
 import type {
     AppSettings,
     Article,
@@ -196,7 +199,7 @@ function createFeed(
         sourceKind: options.webMatches === undefined ? "published" : "web",
         lastMatchCount: options.webMatches ?? null,
         createdAt,
-        pollIntervalMinutes: 30,
+        pollIntervalMinutes: DEFAULT_FEED_POLL_INTERVAL_MINUTES,
         paused: false,
         ...publishedFeedChoices(feedUrl, {}),
     });
@@ -691,7 +694,7 @@ export function createDemoData(
         ordering: DEFAULT_ARTICLE_ORDERING,
         sortDirection: "newest",
         groupRelatedArticles: true,
-        pollIntervalMinutes: 30,
+        pollIntervalMinutes: DEFAULT_FEED_POLL_INTERVAL_MINUTES,
         duplicateArticleWindowDays: 7,
         singleKeyShortcuts: true,
         markReadOnScroll: false,

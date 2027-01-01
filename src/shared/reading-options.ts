@@ -7,6 +7,7 @@ export type SortDirection = (typeof SORT_DIRECTIONS)[number];
 export const DUPLICATE_ARTICLE_WINDOW_DAYS = [1, 7, 30] as const;
 export type DuplicateArticleWindowDays =
     (typeof DUPLICATE_ARTICLE_WINDOW_DAYS)[number];
+export const DEFAULT_FEED_POLL_INTERVAL_MINUTES = 30;
 export const FEED_POLL_INTERVAL_MINUTES = [5, 10, 30, 180, 360, 720] as const;
 export type FeedPollIntervalMinutes =
     (typeof FEED_POLL_INTERVAL_MINUTES)[number];

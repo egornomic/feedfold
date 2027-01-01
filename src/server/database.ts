@@ -1,8 +1,5 @@
 import Sqlite from "better-sqlite3";
-import {
-    DEFAULT_ARTICLE_ORDERING,
-    normalizeFeedPollInterval,
-} from "../shared/reading-options.js";
+import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/reading-options.js";
 import type { BootstrapData } from "../shared/types.js";
 import { WorkerLease } from "./background/lease.js";
 import { AiRepository } from "./features/ai/repository.js";
@@ -17,50 +14,12 @@ import { FolderRepository } from "./features/folders/repository.js";
 import { OpmlService } from "./features/opml/service.js";
 import { RuleRepository } from "./features/rules/repository.js";
 import { SettingsRepository } from "./features/settings/repository.js";
-import { migrateDatabase } from "./migrations.js";
+import { initializeDatabase } from "./migrations.js";
 import { articleCounts } from "./queries/counts.js";
 import { QuotaService } from "./quota.js";
 import { ReaderChanges } from "./reader-changes.js";
 import { RequestLimits } from "./request-limits.js";
 import { DESKTOP_POLICY, type ServicePolicy } from "./service-policy.js";
-
-function openDatabase(path: string, defaultPollIntervalMinutes: number) {
-    const connection = new Sqlite(path);
-    connection.pragma("busy_timeout = 5000");
-    connection.pragma("foreign_keys = ON");
-    try {
-        connection.pragma("journal_mode = WAL");
-    } catch (error) {
-        if (
-            !(error instanceof Sqlite.SqliteError) ||
-            error.code !== "SQLITE_BUSY"
-        ) {
-            throw error;
-        }
-        // Concurrent openers can both hold read locks on a new file.
-        // Wait for the writer with the configured timeout before retrying.
-        connection.exec("BEGIN IMMEDIATE; COMMIT");
-        connection.pragma("journal_mode = WAL");
-    }
-    const wasNewDatabase =
-        connection
-            .prepare(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
-            )
-            .get() === undefined;
-    migrateDatabase(connection);
-    if (wasNewDatabase) {
-        connection
-            .prepare(
-                "UPDATE settings SET ordering = ?, poll_interval_minutes = ? WHERE user_id = 1",
-            )
-            .run(
-                DEFAULT_ARTICLE_ORDERING,
-                normalizeFeedPollInterval(defaultPollIntervalMinutes),
-            );
-    }
-    return connection;
-}
 
 export class AppDatabase {
     readonly worker: WorkerLease;
@@ -82,10 +41,11 @@ export class AppDatabase {
 
     constructor(
         path: string,
-        defaultPollIntervalMinutes = 30,
+        defaultPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
         readonly servicePolicy: ServicePolicy = DESKTOP_POLICY,
     ) {
-        this.connection = openDatabase(path, defaultPollIntervalMinutes);
+        this.connection = new Sqlite(path);
+        initializeDatabase(this.connection, defaultPollIntervalMinutes);
         this.quotas = new QuotaService(this.connection, servicePolicy);
         this.worker = new WorkerLease(this.connection);
 
