@@ -8,13 +8,12 @@ import {
 import type { Article, BootstrapData, Rule } from "../../../shared/types";
 import { useReaderPreferences } from "../../session/provider";
 import type { AnimationOrigin } from "../../ui/motion";
-import { useRefreshFeeds } from "../feeds/refresh";
 import { ContentFilters, useContentFilters } from "./article/content-rules";
 import type { useArticleActions } from "./article-actions";
 import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
 import type { ReaderNavigation } from "./navigation";
-import { availableReaderRoute, readerHeading } from "./reader-state";
+import { availableReaderRoute } from "./reader-state";
 import { EmptyArticles, InlineError, ReaderSkeleton } from "./reader-states";
 import { ReaderToolbar } from "./reader-toolbar";
 import { ArticleList } from "./views/article-list";
@@ -40,7 +39,6 @@ export function ReaderWorkspace({
     route,
     readingWorkspaceRef,
 }: ReaderWorkspaceProps) {
-    const refresh = useRefreshFeeds();
     const filters = useContentFilters(rules, bootstrap.folders);
     // A Latin preview can hide a Cyrillic post. Prepare both faces before navigation.
     useEffect(() => {
@@ -56,21 +54,12 @@ export function ReaderWorkspace({
         (state) => state.setArticleFilter,
     );
     const displayedMode = queue.showLoading ? readingMode : queue.readingMode;
-    const { selectScope, changeReadingMode } = route;
+    const { selectScope } = route;
     const readerOpen = route.routedArticleId !== null;
     const displayedReaderRoute =
         !readerOpen && !queue.showLoading && !queue.error
             ? (queue.loadedReaderRoute ?? route.readerRoute)
             : route.readerRoute;
-    const displayedFeedId =
-        displayedReaderRoute.scope === "feed"
-            ? displayedReaderRoute.scopeId
-            : null;
-    const { title, unreadCount } = readerHeading(
-        bootstrap,
-        displayedReaderRoute,
-    );
-
     function filterSelectedText(
         article: Article,
         text: string,
@@ -150,41 +139,15 @@ export function ReaderWorkspace({
     return (
         <ContentFilters value={filters}>
             <ReaderToolbar
-                title={title}
-                articleState={displayedReaderRoute.state}
-                hiddenFilter={
-                    displayedReaderRoute.state === "hidden" && !readerOpen
-                        ? {
-                              feeds: bootstrap.feeds,
-                              feedId: displayedFeedId,
-                              onFeedChange: (feedId) =>
-                                  selectScope(feedScope(feedId), "hidden"),
-                              onBack: () =>
-                                  route.navigate({ kind: "rules" }, "replace"),
-                          }
-                        : null
-                }
-                unreadCount={unreadCount}
-                searchRoute={route.readerRoute}
-                onSearch={route.searchArticles}
+                bootstrap={bootstrap}
+                navigation={route}
+                displayed={displayedReaderRoute}
                 mode={displayedMode}
-                refreshing={bootstrap.feeds.some((feed) => feed.refreshing)}
-                markReadPending={
-                    articleActions.markReadPending || queue.loading
-                }
-                readingArticle={readerOpen}
-                manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
-                onArticleStateChange={(state) => {
-                    setArticleFilter(state);
-                    selectScope(displayedReaderRoute, state);
+                markRead={{
+                    disabled: queue.loading || articleActions.markReadPending,
+                    loaded: () => void articleActions.markVisibleRead(),
+                    older: articleActions.markOlderArticlesRead,
                 }}
-                onModeChange={changeReadingMode}
-                onRefresh={() => void refresh(route.readerRoute)}
-                onRefreshAll={() => void refresh(ALL_FEEDS)}
-                onMarkRead={() => void articleActions.markVisibleRead()}
-                onMarkReadByAge={(days) =>
-                    void articleActions.markOlderArticlesRead(days)
-                }
             />
 
             <div
@@ -241,7 +204,9 @@ export function ReaderWorkspace({
                         {(!readerOpen || displayedMode === "grouped") && (
                             <ArticleList
                                 feeds={bootstrap.feeds}
-                                singleFeed={displayedFeedId !== null}
+                                singleFeed={
+                                    displayedReaderRoute.scope === "feed"
+                                }
                                 key={readerPath}
                                 onOpenFeed={
                                     queue.readingMode === "grouped"

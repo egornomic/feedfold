@@ -9,85 +9,102 @@ import {
     RefreshCw,
     Rss,
 } from "lucide-react";
-import { lazy } from "react";
-import type { ReaderRoute } from "../../../shared/app-routes";
-import type { ArticleState } from "../../../shared/article-query";
+import { lazy, type ReactNode } from "react";
+import {
+    ALL_FEEDS,
+    feedScope,
+    type ReaderRoute,
+} from "../../../shared/app-routes";
 import {
     MARK_READ_AGE_DAYS,
     type MarkReadAgeDays,
 } from "../../../shared/reading-options";
-import type { Feed, ReadingMode } from "../../../shared/types";
+import type { BootstrapData, ReadingMode } from "../../../shared/types";
 import { readingViews } from "../../library/reading-views";
 import { UnreadIndicator } from "../../library/unread-indicator";
-import { useInterfaceState } from "../../session/provider";
+import type { ArticleFilter } from "../../session/preferences";
+import {
+    useInterfaceState,
+    useReaderPreferences,
+} from "../../session/provider";
 import { IconButton } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter } from "../../ui/motion";
+import { useRefreshFeeds } from "../feeds/refresh";
 import { ArticleSearch } from "./article-search";
+import type { ReaderNavigation } from "./navigation";
+import { readerHeading } from "./reader-state";
 
 const DropdownSelect = lazy(async () => ({
     default: (await import("../../ui/dropdown")).DropdownSelect,
 }));
 
 interface ReaderToolbarProps {
-    title: string;
-    hiddenFilter: {
-        feeds: Feed[];
-        feedId: number | null;
-        onFeedChange: (feedId: number | null) => void;
-        onBack: () => void;
-    } | null;
-    articleState: ArticleState;
-    unreadCount: number;
-    searchRoute: ReaderRoute;
+    bootstrap: BootstrapData;
+    navigation: ReaderNavigation;
+    displayed: ReaderRoute;
     mode: ReadingMode;
-    refreshing: boolean;
-    markReadPending: boolean;
-    readingArticle: boolean;
-    manualRefreshEnabled: boolean;
-    onArticleStateChange: (state: "unread" | "all") => void;
-    onSearch: (query: string) => void;
-    onModeChange: (mode: ReadingMode) => void;
-    onRefresh: () => void;
-    onRefreshAll: () => void;
-    onMarkRead: () => void;
-    onMarkReadByAge: (days: MarkReadAgeDays) => void;
+    markRead: MarkReadActions;
 }
 
-type MarkReadActionProps = Pick<
-    ReaderToolbarProps,
-    "onMarkRead" | "onMarkReadByAge"
-> & { disabled: boolean };
+interface MarkReadActions {
+    disabled: boolean;
+    loaded: () => void;
+    older: (days: MarkReadAgeDays) => void;
+}
+
+interface FilterSelection {
+    value: ArticleFilter;
+    options: { value: ArticleFilter; label: ReactNode }[];
+    select: (state: ArticleFilter) => void;
+}
 
 const MARK_LOADED_READ_LABEL = "Mark loaded articles as read";
 const MARK_OLDER_READ_LABEL = "Mark older articles as read";
 
 export function ReaderToolbar({
-    title,
-    hiddenFilter,
-    articleState,
-    unreadCount,
-    searchRoute,
+    bootstrap,
+    navigation,
+    displayed,
     mode,
-    refreshing,
-    markReadPending,
-    readingArticle,
-    manualRefreshEnabled,
-    onArticleStateChange,
-    onSearch,
-    onModeChange,
-    onRefresh,
-    onRefreshAll,
-    onMarkRead,
-    onMarkReadByAge,
+    markRead,
 }: ReaderToolbarProps) {
+    const refresh = useRefreshFeeds();
+    const refreshing = bootstrap.feeds.some((feed) => feed.refreshing);
+    const { title, unreadCount } = readerHeading(bootstrap, displayed);
+    const readingArticle = navigation.routedArticleId !== null;
+    const hidden = displayed.state === "hidden" && !readingArticle;
+    const { selectScope, changeReadingMode } = navigation;
+    const setArticleFilter = useReaderPreferences(
+        (state) => state.setArticleFilter,
+    );
     const setNavOpen = useInterfaceState((state) => state.setNavOpen);
     const setShortcutHelpOpen = useInterfaceState(
         (state) => state.setShortcutHelpOpen,
     );
-    const showArticleStateSwitcher =
+    const filter: FilterSelection | null =
         !readingArticle &&
-        (articleState === "unread" || articleState === "all");
+        (displayed.state === "unread" || displayed.state === "all")
+            ? {
+                  value: displayed.state,
+                  options: [
+                      {
+                          value: "unread",
+                          label: (
+                              <UnreadIndicator
+                                  variant="filter"
+                                  count={unreadCount}
+                              />
+                          ),
+                      },
+                      { value: "all", label: "All articles" },
+                  ],
+                  select: (state) => {
+                      setArticleFilter(state);
+                      selectScope(displayed, state);
+                  },
+              }
+            : null;
 
     return (
         <header
@@ -98,10 +115,12 @@ export function ReaderToolbar({
             }
         >
             <div className="reader-title-row">
-                {hiddenFilter ? (
+                {hidden ? (
                     <IconButton
                         label="Back to rules"
-                        onClick={hiddenFilter.onBack}
+                        onClick={() =>
+                            navigation.navigate({ kind: "rules" }, "replace")
+                        }
                         className="rules-back-button"
                         tooltip
                     >
@@ -122,50 +141,46 @@ export function ReaderToolbar({
                         {title}
                     </h1>
                 </div>
-                {hiddenFilter && hiddenFilter.feeds.length > 1 ? (
+                {hidden && bootstrap.feeds.length > 1 ? (
                     <DropdownSelect
                         className="hidden-feed-filter"
                         ariaLabel="Filter by feed"
-                        value={String(hiddenFilter.feedId ?? "all")}
+                        value={String(displayed.scopeId ?? "all")}
                         options={[
                             { value: "all", label: "All feeds" },
-                            ...hiddenFilter.feeds.map((feed) => ({
+                            ...bootstrap.feeds.map((feed) => ({
                                 value: String(feed.id),
                                 label: feed.title,
                             })),
                         ]}
                         onChange={(value) =>
-                            hiddenFilter.onFeedChange(
-                                value === "all" ? null : Number(value),
+                            selectScope(
+                                feedScope(
+                                    value === "all" ? null : Number(value),
+                                ),
+                                "hidden",
                             )
                         }
                     />
                 ) : null}
-                {showArticleStateSwitcher ? (
+                {filter && (
                     <fieldset className="segmented-control article-state-switcher">
                         <legend className="sr-only">Article filter</legend>
-                        <button
-                            type="button"
-                            aria-pressed={articleState === "unread"}
-                            onClick={() => onArticleStateChange("unread")}
-                        >
-                            <UnreadIndicator
-                                variant="filter"
-                                count={unreadCount}
-                            />
-                        </button>
-                        <button
-                            type="button"
-                            aria-pressed={articleState === "all"}
-                            onClick={() => onArticleStateChange("all")}
-                        >
-                            All articles
-                        </button>
+                        {filter.options.map(({ value, label }) => (
+                            <button
+                                key={value}
+                                type="button"
+                                aria-pressed={filter.value === value}
+                                onClick={() => filter.select(value)}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </fieldset>
-                ) : null}
+                )}
                 <ArticleSearch
-                    route={searchRoute}
-                    onSearch={onSearch}
+                    route={navigation.readerRoute}
+                    onSearch={navigation.searchArticles}
                     readingArticle={readingArticle}
                 />
                 <fieldset className="segmented-control view-switcher">
@@ -178,7 +193,7 @@ export function ReaderToolbar({
                                 aria-label={`${label} view`}
                                 data-tooltip={`${label} view (${shortcut})`}
                                 aria-pressed={mode === view}
-                                onClick={() => onModeChange(view)}
+                                onClick={() => changeReadingMode(view)}
                             >
                                 <Icon aria-hidden="true" size={16} />
                             </button>
@@ -187,24 +202,20 @@ export function ReaderToolbar({
                 </fieldset>
                 {!readingArticle ? (
                     <ReaderOptionsMenu
-                        articleState={
-                            showArticleStateSwitcher ? articleState : null
-                        }
-                        unreadCount={unreadCount}
+                        filter={filter}
                         mode={mode}
-                        disabled={markReadPending}
-                        onArticleStateChange={onArticleStateChange}
-                        onModeChange={onModeChange}
-                        onMarkRead={onMarkRead}
-                        onMarkReadByAge={onMarkReadByAge}
+                        onModeChange={changeReadingMode}
+                        markRead={markRead}
                     />
                 ) : null}
                 <div className="toolbar-actions">
-                    {manualRefreshEnabled ? (
+                    {bootstrap.capabilities.manualRefresh ? (
                         <>
                             <IconButton
                                 label="Refresh this view (R)"
-                                onClick={onRefresh}
+                                onClick={() =>
+                                    void refresh(navigation.readerRoute)
+                                }
                                 disabled={refreshing}
                                 tooltip
                             >
@@ -216,7 +227,7 @@ export function ReaderToolbar({
                             </IconButton>
                             <IconButton
                                 label="Refresh all feeds (Shift+R)"
-                                onClick={onRefreshAll}
+                                onClick={() => void refresh(ALL_FEEDS)}
                                 disabled={refreshing}
                                 className="refresh-all-action"
                                 tooltip
@@ -225,11 +236,7 @@ export function ReaderToolbar({
                             </IconButton>
                         </>
                     ) : null}
-                    <MarkReadSplitButton
-                        disabled={markReadPending}
-                        onMarkRead={onMarkRead}
-                        onMarkReadByAge={onMarkReadByAge}
-                    />
+                    <MarkReadSplitButton {...markRead} />
                     <IconButton
                         label="Open keyboard shortcut reference (?)"
                         onClick={(event) => {
@@ -250,23 +257,39 @@ export function ReaderToolbar({
     );
 }
 
-const READER_OPTIONS_MENU_ID = "reader-options-menu";
+function Choice({
+    value,
+    label,
+}: {
+    value: ArticleFilter | ReadingMode;
+    label: ReactNode;
+}) {
+    return (
+        <Menu.RadioItem
+            value={value}
+            className="dropdown-select-option"
+            render={<button type="button" />}
+            nativeButton
+            closeOnClick
+        >
+            <span>{label}</span>
+            <Menu.RadioItemIndicator>
+                <Check aria-hidden="true" size={15} />
+            </Menu.RadioItemIndicator>
+        </Menu.RadioItem>
+    );
+}
 
 function ReaderOptionsMenu({
-    articleState,
-    unreadCount,
+    filter,
     mode,
-    disabled,
-    onArticleStateChange,
     onModeChange,
-    onMarkRead,
-    onMarkReadByAge,
-}: MarkReadActionProps & {
-    articleState: "unread" | "all" | null;
-    unreadCount: number;
+    markRead,
+}: {
+    filter: FilterSelection | null;
     mode: ReadingMode;
-    onArticleStateChange: (state: "unread" | "all") => void;
     onModeChange: (mode: ReadingMode) => void;
+    markRead: MarkReadActions;
 }) {
     return (
         <Menu.Root modal={false}>
@@ -277,15 +300,15 @@ function ReaderOptionsMenu({
                 <Ellipsis aria-hidden="true" size={18} />
             </Menu.Trigger>
             <MenuPopup
-                id={READER_OPTIONS_MENU_ID}
+                id="reader-options-menu"
                 className="reader-options-menu dropdown-select-menu dropdown-menu-surface"
                 aria-label="Reader options"
             >
-                {articleState ? (
+                {filter ? (
                     <Menu.RadioGroup
                         className="dropdown-select-group"
-                        value={articleState}
-                        onValueChange={onArticleStateChange}
+                        value={filter.value}
+                        onValueChange={filter.select}
                         aria-labelledby="article-options-label"
                     >
                         <div
@@ -294,29 +317,8 @@ function ReaderOptionsMenu({
                         >
                             Articles
                         </div>
-                        {(["unread", "all"] as const).map((state) => (
-                            <Menu.RadioItem
-                                key={state}
-                                value={state}
-                                className="dropdown-select-option"
-                                render={<button type="button" />}
-                                nativeButton
-                                closeOnClick
-                            >
-                                <span>
-                                    {state === "unread" ? (
-                                        <UnreadIndicator
-                                            variant="filter"
-                                            count={unreadCount}
-                                        />
-                                    ) : (
-                                        "All articles"
-                                    )}
-                                </span>
-                                <Menu.RadioItemIndicator>
-                                    <Check aria-hidden="true" size={15} />
-                                </Menu.RadioItemIndicator>
-                            </Menu.RadioItem>
+                        {filter.options.map((option) => (
+                            <Choice key={option.value} {...option} />
                         ))}
                     </Menu.RadioGroup>
                 ) : null}
@@ -332,31 +334,19 @@ function ReaderOptionsMenu({
                     >
                         Reading view
                     </div>
-                    {readingViews.map(({ mode: view, label }) => (
-                        <Menu.RadioItem
-                            key={view}
-                            value={view}
-                            className="dropdown-select-option"
-                            render={<button type="button" />}
-                            nativeButton
-                            closeOnClick
-                        >
-                            <span>{label}</span>
-                            <Menu.RadioItemIndicator>
-                                <Check aria-hidden="true" size={15} />
-                            </Menu.RadioItemIndicator>
-                        </Menu.RadioItem>
+                    {readingViews.map(({ mode, label }) => (
+                        <Choice key={mode} value={mode} label={label} />
                     ))}
                 </Menu.RadioGroup>
                 <Menu.Separator className="context-menu-separator" />
                 <MenuItem
                     className="dropdown-select-option"
-                    disabled={disabled}
-                    onClick={onMarkRead}
+                    disabled={markRead.disabled}
+                    onClick={markRead.loaded}
                 >
                     <span>{MARK_LOADED_READ_LABEL}</span>
                 </MenuItem>
-                <Menu.SubmenuRoot disabled={disabled}>
+                <Menu.SubmenuRoot disabled={markRead.disabled}>
                     <Menu.SubmenuTrigger
                         className="dropdown-select-option"
                         render={<button type="button" />}
@@ -371,7 +361,7 @@ function ReaderOptionsMenu({
                         aria-label={MARK_OLDER_READ_LABEL}
                         positioner={{ side: "bottom" }}
                     >
-                        <MarkReadAgeItems onMarkReadByAge={onMarkReadByAge} />
+                        <MarkReadAgeItems older={markRead.older} />
                     </MenuPopup>
                 </Menu.SubmenuRoot>
             </MenuPopup>
@@ -387,29 +377,22 @@ const MARK_READ_AGE_LABELS: Record<MarkReadAgeDays, string> = {
     14: "Older than two weeks",
 };
 
-const MARK_READ_MENU_ID = "mark-read-age-menu";
 const MARK_READ_MENU_HEADING_ID = "mark-read-age-menu-heading";
 
-function MarkReadAgeItems({
-    onMarkReadByAge,
-}: Pick<MarkReadActionProps, "onMarkReadByAge">) {
+function MarkReadAgeItems({ older }: Pick<MarkReadActions, "older">) {
     return MARK_READ_AGE_DAYS.map((days) => (
-        <MenuItem key={days} onClick={() => onMarkReadByAge(days)}>
+        <MenuItem key={days} onClick={() => older(days)}>
             {MARK_READ_AGE_LABELS[days]}
         </MenuItem>
     ));
 }
 
-function MarkReadSplitButton({
-    disabled,
-    onMarkRead,
-    onMarkReadByAge,
-}: MarkReadActionProps) {
+function MarkReadSplitButton({ disabled, loaded, older }: MarkReadActions) {
     return (
         <div className="mark-read-split-button">
             <IconButton
                 label={MARK_LOADED_READ_LABEL}
-                onClick={onMarkRead}
+                onClick={loaded}
                 disabled={disabled}
                 className="mark-read-primary"
                 tooltip
@@ -426,14 +409,14 @@ function MarkReadSplitButton({
                     <ChevronDown aria-hidden="true" size={16} />
                 </Menu.Trigger>
                 <MenuPopup
-                    id={MARK_READ_MENU_ID}
+                    id="mark-read-age-menu"
                     className="mark-read-menu context-action-menu"
                     aria-labelledby={MARK_READ_MENU_HEADING_ID}
                 >
                     <p id={MARK_READ_MENU_HEADING_ID}>
                         {MARK_OLDER_READ_LABEL}
                     </p>
-                    <MarkReadAgeItems onMarkReadByAge={onMarkReadByAge} />
+                    <MarkReadAgeItems older={older} />
                 </MenuPopup>
             </Menu.Root>
         </div>
