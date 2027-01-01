@@ -9,7 +9,6 @@ import {
   type ElectronApplication,
   type Page,
 } from "playwright-core";
-import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -19,7 +18,7 @@ import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { launchBrowser } from "./diagnostics.js";
 import { mediaRoutes, registerReaderMedia } from "./reader-media.js";
 import { installResponseDelay } from "./response-delay.js";
-import { startBrowserServer } from "./vite-server.js";
+import { type BrowserServer, startBrowserServer } from "./vite-server.js";
 
 declare module "vitest" {
   interface TaskMeta {
@@ -32,7 +31,7 @@ export let desktop: ElectronApplication | undefined;
 let directory: string;
 export let database: AppDatabase;
 export let server: Awaited<ReturnType<typeof createTestApp>>;
-let vite: ViteDevServer;
+let site: BrowserServer;
 export let browser: Browser;
 export let context: BrowserContext;
 export let readerApi: APIRequestContext;
@@ -66,9 +65,8 @@ beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "feedfold-virtual-"));
   const apiOrigin = await startApi(0);
   apiPort = Number(new URL(apiOrigin).port);
-  ({ vite, origin } = await startBrowserServer(directory, apiOrigin, {
-    extraRoutes: mediaRoutes,
-  }));
+  site = await startBrowserServer(apiOrigin, { extraRoutes: mediaRoutes });
+  origin = site.origin;
   browser = await launchBrowser();
   context = await browser.newContext({ baseURL: origin, viewport });
   // Electron reads the same SQLite database through IPC. Keep the signed-in
@@ -143,7 +141,7 @@ export async function enableUnreadCounts(device: BrowserContext, window?: Page) 
 afterAll(async () => {
   await desktop?.close();
   await browser?.close();
-  await vite?.close();
+  await site?.close();
   await server?.close();
   database?.close();
   if (directory) await rm(directory, { recursive: true, force: true });

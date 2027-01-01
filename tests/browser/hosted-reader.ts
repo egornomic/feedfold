@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
@@ -30,15 +27,14 @@ export async function startHostedReader({
   servicePolicy,
   ...options
 }: HostedReaderOptions = {}) {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-browser-"));
   const database = new AppDatabase(":memory:", undefined, servicePolicy);
   const auth = new AuthService(database.auth, 20, { registrationMode, maxAccounts: 8 });
   const server = await createTestApp(database, auth, options);
   const holdResponse = installResponseDelay(server.app);
   const api = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  const { vite, origin: address } = await startBrowserServer(directory, api);
+  const site = await startBrowserServer(api);
   // Chromium accepts passkeys on localhost but rejects an IP address.
-  const origin = address.replace("127.0.0.1", "localhost");
+  const origin = site.origin.replace("127.0.0.1", "localhost");
   const browser = await launchBrowser();
 
   async function accountSession(
@@ -77,10 +73,9 @@ export async function startHostedReader({
     },
     async close() {
       await browser.close();
-      await vite.close();
+      await site.close();
       await server.close();
       database.close();
-      await rm(directory, { recursive: true, force: true });
     },
   };
 }

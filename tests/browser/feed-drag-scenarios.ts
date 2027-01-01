@@ -2,23 +2,21 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
-import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { BootstrapData, Feed, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { launchBrowser } from "./diagnostics.js";
-import { startBrowserServer } from "./vite-server.js";
+import { type BrowserServer, startBrowserServer } from "./vite-server.js";
 
 type Input = "mouse" | "touch" | "keyboard";
 type Surface = "sidebar" | "folders";
 let browser: Browser;
-let vite: ViteDevServer;
+let site: BrowserServer;
 let server: Awaited<ReturnType<typeof createTestApp>>;
 let database: AppDatabase;
 let directory: string;
-let origin: string;
 let account = 0;
 
 beforeAll(async () => {
@@ -33,13 +31,13 @@ beforeAll(async () => {
     }),
   );
   const apiOrigin = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  ({ vite, origin } = await startBrowserServer(directory, apiOrigin));
+  site = await startBrowserServer(apiOrigin);
   browser = await launchBrowser();
 }, 30_000);
 
 afterAll(async () => {
   await browser?.close();
-  await vite?.close();
+  await site?.close();
   await server?.close();
   database?.close();
   if (directory) await rm(directory, { recursive: true, force: true });
@@ -47,7 +45,7 @@ afterAll(async () => {
 
 async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
   const context = await browser.newContext({
-    baseURL: origin,
+    baseURL: site.origin,
     viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 900 },
     hasTouch: touch,
     isMobile: touch,
