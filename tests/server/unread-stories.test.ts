@@ -387,7 +387,7 @@ describe("balanced unread stories", () => {
     const url = "https://example.test/guides";
     const [post] = deliver("author", [{ title: "UI style guides", url, hours: 88 }]);
     const [link] = deliver("links", [
-      { title: "Collection of preserved UI style guides", url: `${url}/`, hours: 118 },
+      { title: "Collection de références graphiques", url: `${url}/`, hours: 118 },
     ]);
     const [other] = deliver("news", [{ title: "City guide to Warsaw", hours: 90 }]);
     if (!post || !link || !other) throw new Error("Missing delivery");

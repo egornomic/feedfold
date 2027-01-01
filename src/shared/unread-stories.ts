@@ -70,7 +70,6 @@ function prepare(article: StoryHeadline) {
 }
 
 type Headline = ReturnType<typeof prepare>;
-type Index = Map<string, Headline[]>;
 
 function acceptsPost(group: QueueEntry[], row: QueueEntry) {
     const first = group[0];
@@ -134,25 +133,53 @@ function xPostGroups(entries: QueueEntry[], headlines: Map<number, Headline>) {
     return groups;
 }
 
-function add(index: Index, headline: Headline, sorted = false) {
-    for (const word of headline.words) {
-        const bucket = index.get(word);
-        if (bucket) {
-            // Within one feed dates move in one direction. An expired lead
-            // can never match again, even in oldest-first order.
-            if (sorted) {
-                while (
-                    bucket[0] &&
-                    Math.abs(headline.time - bucket[0].time) > STORY_WINDOW
-                ) {
-                    bucket.shift();
-                }
+class HeadlineIndex {
+    readonly words = new Map<string, Headline[]>();
+    readonly links = new Map<string, Headline[]>();
+    add(headline: Headline, sorted = false) {
+        // A feed can reuse a URL for different issues. Only compare links
+        // between publishers, never within the single-feed view.
+        if (!sorted && headline.link && headline.words.size) {
+            const links = this.links.get(headline.link);
+            if (links) {
+                links.push(headline);
+            } else {
+                this.links.set(headline.link, [headline]);
             }
-            bucket.push(headline);
-        } else {
-            index.set(word, [headline]);
+        }
+        for (const word of headline.words) {
+            const bucket = this.words.get(word);
+            if (bucket) {
+                // Within one feed dates move in one direction. An expired lead
+                // can never match again, even in oldest-first order.
+                if (sorted) {
+                    while (
+                        bucket[0] &&
+                        Math.abs(headline.time - bucket[0].time) > STORY_WINDOW
+                    ) {
+                        bucket.shift();
+                    }
+                }
+                bucket.push(headline);
+            } else {
+                this.words.set(word, [headline]);
+            }
         }
     }
+}
+
+function hasNewNumber(a: Headline, b: Headline) {
+    return a.numbers.some((word) => !b.words.has(word));
+}
+
+// A series, a new version or a new broadcast is not a repeat.
+function canRepeat(a: Headline, b: Headline) {
+    return (
+        a.sourceId !== b.sourceId &&
+        !b.hasMedia &&
+        !hasNewNumber(a, b) &&
+        !hasNewNumber(b, a)
+    );
 }
 
 function related(
@@ -164,29 +191,13 @@ function related(
     distinctive: (word: string) => boolean,
 ) {
     const sameSource = a.sourceId === b.sourceId;
-    const sameLink = !sameSource && a.link && a.link === b.link;
-    const differentA = a.numbers.some((word) => !b.words.has(word));
-    const differentB = b.numbers.some((word) => !a.words.has(word));
     if (read) {
-        // A series, a new version or a new broadcast is not a repeat.
-        if (
-            sameSource ||
-            a.hasMedia ||
-            b.hasMedia ||
-            differentA ||
-            differentB
-        ) {
-            return false;
-        }
-        return sameLink || (shared.length >= 4 && score >= 0.8);
-    }
-    if (sameLink) {
-        return true;
+        return shared.length >= 4 && score >= 0.8;
     }
     if (a.hasMedia && b.hasMedia) {
         return shared.length >= 3 && score >= 0.45;
     }
-    if (differentA && differentB) {
+    if (hasNewNumber(a, b) && hasNewNumber(b, a)) {
         return false;
     }
     const names = shared.filter(distinctive);
@@ -252,14 +263,26 @@ function storyMatcher(headlines: Headline[]) {
         headline.weight = weight(headline.words);
     }
 
-    return (index: Index, a: Headline, read: boolean) => {
+    return (index: HeadlineIndex, a: Headline, read: boolean) => {
         if (!a.words.size || (read && a.hasMedia)) {
             return;
+        }
+        // A translation may share no words with the original headline.
+        if (a.link) {
+            for (const b of index.links.get(a.link) ?? []) {
+                if (
+                    a.sourceId !== b.sourceId &&
+                    Math.abs(a.time - b.time) <= STORY_WINDOW &&
+                    (!read || canRepeat(a, b))
+                ) {
+                    return b;
+                }
+            }
         }
         // Gather the intersection once, in title order, for every possible match.
         const candidates = new Map<Headline, string[]>();
         for (const word of a.words) {
-            for (const b of index.get(word) ?? []) {
+            for (const b of index.words.get(word) ?? []) {
                 const words = candidates.get(b);
                 if (words) {
                     words.push(word);
@@ -271,7 +294,7 @@ function storyMatcher(headlines: Headline[]) {
         let best: Headline | undefined;
         let highest = 0;
         for (const [b, overlap] of candidates) {
-            if (overlap.length < 2 && (!a.link || a.link !== b.link)) {
+            if (overlap.length < 2 || (read && !canRepeat(a, b))) {
                 continue;
             }
             const score = weight(overlap) / Math.sqrt(a.weight * b.weight);
@@ -318,9 +341,9 @@ function group(
         ...entries.flatMap((row) => incoming.get(row.id) ?? []),
         ...recent,
     ]);
-    const history: Index = new Map();
+    const history = new HeadlineIndex();
     for (const headline of recent) {
-        add(history, headline);
+        history.add(headline);
     }
 
     function priority(row: QueueEntry, index: number) {
@@ -338,7 +361,7 @@ function group(
                   );
         const headline = incoming.get(row.id);
         const covered =
-            headline && history.size && match(history, headline, true);
+            headline && history.words.size && match(history, headline, true);
         return (
             index +
             Math.min(48, Math.floor(age / (6 * HOUR))) +
@@ -355,7 +378,7 @@ function group(
     }
 
     const posts = xPostGroups(entries, incoming);
-    const leads: Index = new Map();
+    const leads = new HeadlineIndex();
     const commits = new Map<string, Story>();
     const stories = new Map<number, Story>();
 
@@ -402,7 +425,7 @@ function group(
         if (headline?.repository) {
             commits.set(headline.repository, story);
         } else if (headline) {
-            add(leads, headline, byFeed);
+            leads.add(headline, byFeed);
         }
         if (byFeed && options.preview && stories.size === 2) {
             // Stop after the last possible match for either preview. Keep
