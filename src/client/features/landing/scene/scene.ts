@@ -19,8 +19,9 @@ import {
 import { listenToGestures } from "./gestures";
 import { annotations } from "./notes";
 import { Poster, PosterImage } from "./poster";
-import { Rain, type Strip } from "./rain";
+import { Rain } from "./rain";
 import { grain } from "./sky";
+import type { Strip } from "./strip";
 import { Water } from "./water";
 
 export interface SceneState {

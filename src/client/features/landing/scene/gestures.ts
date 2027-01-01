@@ -3,7 +3,8 @@ import type { Birds } from "./birds";
 import type { Umbrella } from "./canopy";
 import { clamp, type Drawing, type Geometry, type Point } from "./drawing";
 import type { Poster } from "./poster";
-import type { Rain, Strip } from "./rain";
+import type { Rain } from "./rain";
+import type { Strip } from "./strip";
 import type { Water } from "./water";
 
 interface Surface {

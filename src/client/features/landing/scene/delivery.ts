@@ -11,9 +11,8 @@ import {
     tau,
 } from "./drawing";
 import { stamp } from "./glyphs";
-import type { Rain } from "./rain";
+import type { Clipping } from "./strip";
 
-type Clipping = ReturnType<Rain["lift"]>;
 type Vertex = [number, number];
 
 const launchDelay = 0.1;
