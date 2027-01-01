@@ -39,22 +39,18 @@ describe("Reader filters and lists", () => {
       database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
       const scopePath = scope === "feed" ? `feeds/${feed.id}` : `folders/${folder.id}`;
       const page = await open("magazine");
-      try {
-        await page.goto(`${origin}${scopePath}/saved`);
-        const empty = page.locator(".empty-state");
-        await empty.getByRole("button", { name: "Show all articles", exact: true }).click();
-        await page.waitForURL(`${origin}${scopePath}/all`);
-        await page.locator('.reading-workspace[aria-busy="false"]').waitFor();
-        await empty
-          .getByRole("button", { name: "Show articles from all feeds", exact: true })
-          .click();
-        await page.waitForURL(`${origin}articles/all`);
-        await page
-          .getByRole("button", { name: "Open Virtualization backlog 0000", exact: true })
-          .waitFor();
-      } finally {
-        await page.close();
-      }
+      await page.goto(`${origin}${scopePath}/saved`);
+      const empty = page.locator(".empty-state");
+      await empty.getByRole("button", { name: "Show all articles", exact: true }).click();
+      await page.waitForURL(`${origin}${scopePath}/all`);
+      await page.locator('.reading-workspace[aria-busy="false"]').waitFor();
+      await empty
+        .getByRole("button", { name: "Show articles from all feeds", exact: true })
+        .click();
+      await page.waitForURL(`${origin}articles/all`);
+      await page
+        .getByRole("button", { name: "Open Virtualization backlog 0000", exact: true })
+        .waitFor();
     },
   );
 
@@ -67,20 +63,16 @@ describe("Reader filters and lists", () => {
       state: "unread",
     }).articles[1];
     if (!selected) throw new Error("The refresh fixture has no article");
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).click();
-      await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
-      await page.reload();
-      await page.locator('.reading-workspace[aria-busy="false"]').waitFor();
-      await page.getByRole("heading", { name: selected.title }).waitFor();
-      await page.getByRole("button", { name: "Back to articles", exact: true }).click();
-      await expect
-        .poll(() => page.locator(".article-open-button").allTextContents())
-        .toEqual([`Open ${sample.feed.title} 0000`, `Open ${sample.feed.title} 0002`]);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+    await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).click();
+    await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
+    await page.reload();
+    await page.locator('.reading-workspace[aria-busy="false"]').waitFor();
+    await page.getByRole("heading", { name: selected.title }).waitFor();
+    await page.getByRole("button", { name: "Back to articles", exact: true }).click();
+    await expect
+      .poll(() => page.locator(".article-open-button").allTextContents())
+      .toEqual([`Open ${sample.feed.title} 0000`, `Open ${sample.feed.title} 0002`]);
   });
 
   it("keeps excluded cached read articles out when loading the next unread page", async () => {
@@ -93,38 +85,32 @@ describe("Reader filters and lists", () => {
     }).articles[0];
     if (!selected) throw new Error("Missing first unread article");
     const first = () => page.locator(".article-open-button").first().textContent();
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).waitFor();
-      await page.getByRole("button", { name: "All articles", exact: true }).click();
-      await page
-        .getByRole("button", { name: `Mark ${selected.title} as read`, exact: true })
-        .click();
-      await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
-      await page.getByRole("button", { name: /104 Unread/ }).click();
-      await page.getByRole("button", { name: /104 Unread/, pressed: true }).waitFor();
-      await expect.poll(first).toBe(`Open ${sample.feed.title} 0001`);
-      const last = page.getByRole("button", {
-        name: `Open ${sample.feed.title} 0104`,
-        exact: true,
-      });
-      // Follow the end as the virtual list measures rows and appends the next page.
-      await expect
-        .poll(
-          async () => {
-            await bottom(page);
-            return last.isVisible();
-          },
-          { timeout: 5000 },
-        )
-        .toBe(true);
-      await surface(page).evaluate((element) => {
-        element.scrollTop = 0;
-      });
-      await expect.poll(first).toBe(`Open ${sample.feed.title} 0001`);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+    await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).waitFor();
+    await page.getByRole("button", { name: "All articles", exact: true }).click();
+    await page.getByRole("button", { name: `Mark ${selected.title} as read`, exact: true }).click();
+    await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
+    await page.getByRole("button", { name: /104 Unread/ }).click();
+    await page.getByRole("button", { name: /104 Unread/, pressed: true }).waitFor();
+    await expect.poll(first).toBe(`Open ${sample.feed.title} 0001`);
+    const last = page.getByRole("button", {
+      name: `Open ${sample.feed.title} 0104`,
+      exact: true,
+    });
+    // Follow the end as the virtual list measures rows and appends the next page.
+    await expect
+      .poll(
+        async () => {
+          await bottom(page);
+          return last.isVisible();
+        },
+        { timeout: 5000 },
+      )
+      .toBe(true);
+    await surface(page).evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await expect.poll(first).toBe(`Open ${sample.feed.title} 0001`);
   });
 
   it("shows newly matching articles when returning to cached Unread and Saved lists", async () => {
@@ -139,26 +125,22 @@ describe("Reader filters and lists", () => {
     const page = await open("magazine");
     const saved = page.getByRole("button", { name: /^Saved / }).first();
     const titles = () => page.locator(".article-open-button").allTextContents();
-    try {
-      await page.goto(`${origin}feeds/${feed.id}/unread`);
-      await expect.poll(titles).toHaveLength(2);
-      expect(await titles()).not.toContain(`Open ${first.title}`);
-      await saved.click();
-      await page.getByRole("button", { name: `Mark ${first.title} as unread` }).click();
-      await expect.poll(() => database.articles.getArticle(1, first.id)?.isRead).toBe(false);
-      await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
-      await expect.poll(titles).toHaveLength(3);
-      expect((await titles())[0]).toBe(`Open ${first.title}`);
-      await page.getByRole("button", { name: `Save ${second.title}` }).click();
-      await expect.poll(() => database.articles.getArticle(1, second.id)?.isSaved).toBe(true);
-      await saved.click();
-      await page.waitForURL(`${origin}articles/saved`);
-      await expect
-        .poll(async () => (await titles()).slice(0, 2))
-        .toEqual([`Open ${second.title}`, `Open ${first.title}`]);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${feed.id}/unread`);
+    await expect.poll(titles).toHaveLength(2);
+    expect(await titles()).not.toContain(`Open ${first.title}`);
+    await saved.click();
+    await page.getByRole("button", { name: `Mark ${first.title} as unread` }).click();
+    await expect.poll(() => database.articles.getArticle(1, first.id)?.isRead).toBe(false);
+    await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
+    await expect.poll(titles).toHaveLength(3);
+    expect((await titles())[0]).toBe(`Open ${first.title}`);
+    await page.getByRole("button", { name: `Save ${second.title}` }).click();
+    await expect.poll(() => database.articles.getArticle(1, second.id)?.isSaved).toBe(true);
+    await saved.click();
+    await page.waitForURL(`${origin}articles/saved`);
+    await expect
+      .poll(async () => (await titles()).slice(0, 2))
+      .toEqual([`Open ${second.title}`, `Open ${first.title}`]);
   });
 
   it.each(["folder", "feed"] as const)(
@@ -177,32 +159,28 @@ describe("Reader filters and lists", () => {
       }).articles[1];
       if (!selected) throw new Error("The unread fixture has no article");
       const rows = () => page.locator(".article-open-button").allTextContents();
-      try {
-        await page.goto(`${origin}${scopePath}`);
-        await expect.poll(rows).toHaveLength(3);
-        await page.locator(".quick-links .nav-item").first().click();
-        await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).click();
-        await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
-        await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
-        await page
-          .locator(
-            scope === "folder"
-              ? `button[data-management-folder-id="${folder.id}"]`
-              : `.feed-nav-item[data-management-feed-id="${sample.feed.id}"]`,
-          )
-          .click();
-        await page.waitForURL(`${origin}${scopePath}`);
-        await page
-          .locator('.reading-workspace[aria-busy="false"] .article-open-button')
-          .first()
-          .waitFor();
-        expect(await rows()).toEqual([
-          `Open ${sample.feed.title} 0000`,
-          `Open ${sample.feed.title} 0002`,
-        ]);
-      } finally {
-        await page.close();
-      }
+      await page.goto(`${origin}${scopePath}`);
+      await expect.poll(rows).toHaveLength(3);
+      await page.locator(".quick-links .nav-item").first().click();
+      await page.getByRole("button", { name: `Open ${selected.title}`, exact: true }).click();
+      await expect.poll(() => database.articles.getArticle(1, selected.id)?.isRead).toBe(true);
+      await page.locator(".article-swipe-layer.is-active .article-content").waitFor();
+      await page
+        .locator(
+          scope === "folder"
+            ? `button[data-management-folder-id="${folder.id}"]`
+            : `.feed-nav-item[data-management-feed-id="${sample.feed.id}"]`,
+        )
+        .click();
+      await page.waitForURL(`${origin}${scopePath}`);
+      await page
+        .locator('.reading-workspace[aria-busy="false"] .article-open-button')
+        .first()
+        .waitFor();
+      expect(await rows()).toEqual([
+        `Open ${sample.feed.title} 0000`,
+        `Open ${sample.feed.title} 0002`,
+      ]);
     },
   );
 
@@ -216,23 +194,19 @@ describe("Reader filters and lists", () => {
     database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
     const page = await open("magazine");
     const firstTitle = () => page.locator(".virtual-article-row").first().textContent();
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
-      await expect.poll(firstTitle).toContain(sample.articles.at(-1)?.title);
-      await page.getByRole("button", { name: "Manage Order override", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Feed settings", exact: true }).click();
-      const order = page.getByRole("combobox", { name: "Direction", exact: true });
-      await order.click();
-      await page.getByRole("option", { name: "Newest first", exact: true }).click();
-      await expect.poll(firstTitle).toContain(sample.articles[0]?.title);
-      await order.click();
-      await page
-        .getByRole("option", { name: "Use folder direction (Oldest first)", exact: true })
-        .click();
-      await expect.poll(firstTitle).toContain(sample.articles.at(-1)?.title);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+    await expect.poll(firstTitle).toContain(sample.articles.at(-1)?.title);
+    await page.getByRole("button", { name: "Manage Order override", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Feed settings", exact: true }).click();
+    const order = page.getByRole("combobox", { name: "Direction", exact: true });
+    await order.click();
+    await page.getByRole("option", { name: "Newest first", exact: true }).click();
+    await expect.poll(firstTitle).toContain(sample.articles[0]?.title);
+    await order.click();
+    await page
+      .getByRole("option", { name: "Use folder direction (Oldest first)", exact: true })
+      .click();
+    await expect.poll(firstTitle).toContain(sample.articles.at(-1)?.title);
   });
 
   it.each(["rename", "pause"] as const)(
@@ -243,36 +217,30 @@ describe("Reader filters and lists", () => {
       database.feeds.updateFeed(1, sample.feed.id, { paused: false });
       const page = await open("magazine");
       const titles = () => page.locator(".article-list-title").allTextContents();
-      try {
-        await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-        await expect.poll(() => page.locator(".article-open-button").count()).toBe(3);
-        const original = await titles();
-        await page.locator(".list-read-button").first().click();
-        await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(2);
-        await expect.poll(titles).toEqual(original);
+      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      await expect.poll(() => page.locator(".article-open-button").count()).toBe(3);
+      const original = await titles();
+      await page.locator(".list-read-button").first().click();
+      await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(2);
+      await expect.poll(titles).toEqual(original);
+      await page.getByRole("button", { name: `Manage ${sample.feed.title}`, exact: true }).click();
+      if (action === "rename") {
+        await page.getByRole("menuitem", { name: "Rename feed", exact: true }).click();
+        await page.getByRole("textbox", { name: "Feed name" }).fill("Renamed metadata feed");
+        await page.getByRole("button", { name: "Save name", exact: true }).click();
         await page
-          .getByRole("button", { name: `Manage ${sample.feed.title}`, exact: true })
-          .click();
-        if (action === "rename") {
-          await page.getByRole("menuitem", { name: "Rename feed", exact: true }).click();
-          await page.getByRole("textbox", { name: "Feed name" }).fill("Renamed metadata feed");
-          await page.getByRole("button", { name: "Save name", exact: true }).click();
-          await page
-            .getByRole("dialog", { name: "Rename feed", exact: true })
-            .waitFor({ state: "hidden" });
-          expect(database.feeds.getFeed(1, sample.feed.id)?.title).toBe("Renamed metadata feed");
-        } else {
-          await page.getByRole("menuitem", { name: "Feed settings", exact: true }).click();
-          await page.getByRole("button", { name: "Pause feed", exact: true }).click();
-          await page.getByRole("button", { name: "Resume feed", exact: true }).waitFor();
-          expect(database.feeds.getFeed(1, sample.feed.id)?.paused).toBe(true);
-          await page.getByRole("button", { name: "Close", exact: true }).click();
-          await page.getByRole("dialog").waitFor({ state: "hidden" });
-        }
-        await expect.poll(titles).toEqual(original);
-      } finally {
-        await page.close();
+          .getByRole("dialog", { name: "Rename feed", exact: true })
+          .waitFor({ state: "hidden" });
+        expect(database.feeds.getFeed(1, sample.feed.id)?.title).toBe("Renamed metadata feed");
+      } else {
+        await page.getByRole("menuitem", { name: "Feed settings", exact: true }).click();
+        await page.getByRole("button", { name: "Pause feed", exact: true }).click();
+        await page.getByRole("button", { name: "Resume feed", exact: true }).waitFor();
+        expect(database.feeds.getFeed(1, sample.feed.id)?.paused).toBe(true);
+        await page.getByRole("button", { name: "Close", exact: true }).click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
       }
+      await expect.poll(titles).toEqual(original);
     },
   );
 
@@ -295,74 +263,64 @@ describe("Reader filters and lists", () => {
       database.feeds.updateFeed(1, sample.feed.id, { folderId: child.id });
       const scopeId = scope === "feed" ? sample.feed.id : parent.id;
       const page = await open("magazine");
-      try {
-        // Chromium can discard the response body during navigation. Check the
-        // actual page request against the live API, then wait for its first row.
-        const firstPage = page
-          .waitForRequest((request) => {
-            const { pathname, searchParams } = new URL(request.url());
-            return (
-              pathname === "/api/articles" && searchParams.get(`${scope}Id`) === String(scopeId)
-            );
-          })
-          .then((request) => request.url());
-        await page.goto(`${origin}${scope}s/${scopeId}/unread`);
-        const response = await readerApi.get(await firstPage);
-        const initial = await response.json();
-        expect(initial.articles).toHaveLength(100);
-        expect(initial.nextCursor).toBeTruthy();
-        await page
-          .getByRole("button", { name: `Open ${initial.articles[0].title}`, exact: true })
-          .waitFor();
-        const message = await confirmOlderRead(page, true);
-        expect(message).toBe("Mark 105 articles as read?");
-        await page.getByText("Marked 105 articles as read", { exact: true }).waitFor();
-        await page.getByText("No unread articles", { exact: true }).waitFor();
-        expect(database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(0);
-        expect(database.feeds.getFeed(1, outside.feed.id)?.unreadCount).toBe(1);
-      } finally {
-        await page.close();
-      }
+      // Chromium can discard the response body during navigation. Check the
+      // actual page request against the live API, then wait for its first row.
+      const firstPage = page
+        .waitForRequest((request) => {
+          const { pathname, searchParams } = new URL(request.url());
+          return pathname === "/api/articles" && searchParams.get(`${scope}Id`) === String(scopeId);
+        })
+        .then((request) => request.url());
+      await page.goto(`${origin}${scope}s/${scopeId}/unread`);
+      const response = await readerApi.get(await firstPage);
+      const initial = await response.json();
+      expect(initial.articles).toHaveLength(100);
+      expect(initial.nextCursor).toBeTruthy();
+      await page
+        .getByRole("button", { name: `Open ${initial.articles[0].title}`, exact: true })
+        .waitFor();
+      const message = await confirmOlderRead(page, true);
+      expect(message).toBe("Mark 105 articles as read?");
+      await page.getByText("Marked 105 articles as read", { exact: true }).waitFor();
+      await page.getByText("No unread articles", { exact: true }).waitFor();
+      expect(database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(0);
+      expect(database.feeds.getFeed(1, outside.feed.id)?.unreadCount).toBe(1);
     },
   );
 
   it("keeps an overlong search editable and submits it after correction", async () => {
     const { expect, open } = getReader();
     const page = await open("magazine");
-    try {
-      await page.getByRole("button", { name: "Search articles", exact: true }).click();
-      const search = page.getByRole("searchbox", { name: "Search articles" });
-      const error = page.getByText("Use 300 characters or fewer.", { exact: true });
-      const validQuery = "x".repeat(300);
-      const invalidQuery = `${validQuery}x`;
-      const attemptedSearches: string[] = [];
-      page.on("request", (request) => {
-        const { pathname, searchParams } = new URL(request.url());
-        const query = searchParams.get("search");
-        if (pathname === "/api/articles" && query !== null) attemptedSearches.push(query);
-      });
+    await page.getByRole("button", { name: "Search articles", exact: true }).click();
+    const search = page.getByRole("searchbox", { name: "Search articles" });
+    const error = page.getByText("Use 300 characters or fewer.", { exact: true });
+    const validQuery = "x".repeat(300);
+    const invalidQuery = `${validQuery}x`;
+    const attemptedSearches: string[] = [];
+    page.on("request", (request) => {
+      const { pathname, searchParams } = new URL(request.url());
+      const query = searchParams.get("search");
+      if (pathname === "/api/articles" && query !== null) attemptedSearches.push(query);
+    });
 
-      await search.fill(invalidQuery);
-      await search.press("Enter");
-      await error.waitFor();
-      expect(await search.inputValue()).toBe(invalidQuery);
-      expect(await search.getAttribute("aria-invalid")).toBe("true");
+    await search.fill(invalidQuery);
+    await search.press("Enter");
+    await error.waitFor();
+    expect(await search.inputValue()).toBe(invalidQuery);
+    expect(await search.getAttribute("aria-invalid")).toBe("true");
 
-      await search.press("Backspace");
-      expect(await search.inputValue()).toBe(validQuery);
-      await error.waitFor({ state: "hidden" });
-      const [response] = await Promise.all([
-        page.waitForResponse((response) => {
-          const { pathname, searchParams } = new URL(response.url());
-          return pathname === "/api/articles" && searchParams.get("search") === validQuery;
-        }),
-        search.press("Enter"),
-      ]);
-      expect(response.status()).toBe(200);
-      expect(attemptedSearches).toEqual([validQuery]);
-    } finally {
-      await page.close();
-    }
+    await search.press("Backspace");
+    expect(await search.inputValue()).toBe(validQuery);
+    await error.waitFor({ state: "hidden" });
+    const [response] = await Promise.all([
+      page.waitForResponse((response) => {
+        const { pathname, searchParams } = new URL(response.url());
+        return pathname === "/api/articles" && searchParams.get("search") === validQuery;
+      }),
+      search.press("Enter"),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(attemptedSearches).toEqual([validQuery]);
   });
 
   it("confirms only the unread search matches older than the cutoff", async () => {
@@ -387,28 +345,24 @@ describe("Reader filters and lists", () => {
       database.articles
         .listArticlePage(1, { feedId: sample.feed.id, state: "read" })
         .articles.map(({ title }) => title);
-    try {
-      await page.goto(`${path}?q=absent`);
-      await page.getByText("No articles match “absent”", { exact: true }).waitFor();
-      await markOlder(page);
-      const feedback = await page
-        .getByText(/^(No matching unread articles|Marked \d+ articles? as read)$/)
-        .textContent();
-      expect({ feedback, read: readTitles() }).toEqual({
-        feedback: "No matching unread articles",
-        read: [],
-      });
+    await page.goto(`${path}?q=absent`);
+    await page.getByText("No articles match “absent”", { exact: true }).waitFor();
+    await markOlder(page);
+    const feedback = await page
+      .getByText(/^(No matching unread articles|Marked \d+ articles? as read)$/)
+      .textContent();
+    expect({ feedback, read: readTitles() }).toEqual({
+      feedback: "No matching unread articles",
+      read: [],
+    });
 
-      await page.goto(`${path}?q=target`);
-      await page.getByRole("button", { name: "Open Target old", exact: true }).waitFor();
-      expect(await confirmOlderRead(page, false)).toBe("Mark 1 article as read?");
-      expect(readTitles()).toEqual([]);
-      expect(await confirmOlderRead(page, true)).toBe("Mark 1 article as read?");
-      await page.getByText("Marked 1 article as read", { exact: true }).waitFor();
-      expect(readTitles()).toEqual(["Target old"]);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${path}?q=target`);
+    await page.getByRole("button", { name: "Open Target old", exact: true }).waitFor();
+    expect(await confirmOlderRead(page, false)).toBe("Mark 1 article as read?");
+    expect(readTitles()).toEqual([]);
+    expect(await confirmOlderRead(page, true)).toBe("Mark 1 article as read?");
+    await page.getByText("Marked 1 article as read", { exact: true }).waitFor();
+    expect(readTitles()).toEqual(["Target old"]);
   });
 
   it("uses the chosen feed direction when returning to a cached X thread with grouping off", async () => {
@@ -425,23 +379,18 @@ describe("Reader filters and lists", () => {
     );
     const page = await open("magazine");
     const titles = () => page.locator(".article-list-title").allInnerTexts();
-    try {
-      await page.goto(`${origin}feeds/${feed.id}/unread`);
-      await expect.poll(titles).toEqual(["Post 1", "Post 2", "Post 3"]);
-      await setGrouping(page, false);
-      await page
-        .getByRole("button", { name: /^Saved / })
-        .first()
-        .click();
-      await page.getByRole("heading", { name: "Saved", exact: true }).waitFor();
-      await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
-      await expect.poll(titles).toEqual(["Post 3", "Post 2", "Post 1"]);
-      await page.reload();
-      await expect.poll(titles).toEqual(["Post 3", "Post 2", "Post 1"]);
-    } finally {
-      await page.close();
-      database.settings.updateSettings(1, { groupRelatedArticles: true });
-    }
+    await page.goto(`${origin}feeds/${feed.id}/unread`);
+    await expect.poll(titles).toEqual(["Post 1", "Post 2", "Post 3"]);
+    await setGrouping(page, false);
+    await page
+      .getByRole("button", { name: /^Saved / })
+      .first()
+      .click();
+    await page.getByRole("heading", { name: "Saved", exact: true }).waitFor();
+    await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
+    await expect.poll(titles).toEqual(["Post 3", "Post 2", "Post 1"]);
+    await page.reload();
+    await expect.poll(titles).toEqual(["Post 3", "Post 2", "Post 1"]);
   });
 
   it("stops skipping groups as soon as grouping is turned off, even during a queue reload", async () => {
@@ -449,40 +398,36 @@ describe("Reader filters and lists", () => {
     const feed = seedCommitGroups(database, [4]);
     const page = await open("magazine");
     const unread = () => database.feeds.getFeed(1, feed.id)?.unreadCount;
-    try {
-      await page.goto(`${origin}feeds/${feed.id}/unread`);
-      await page.getByRole("heading", { name: "4 commits" }).waitFor();
-      await page.keyboard.press("j");
-      const group = page.getByRole("navigation", { name: "In this group" });
-      await group.getByText("1 of 4 commits").waitFor();
-      await expect.poll(unread).toBe(3);
-      const save = holdResponse("/api/settings");
-      await setGrouping(page, false);
-      expect(await save.ready).toBe(200);
-      const reload = holdResponse(/^\/api\/articles\?/);
-      await page.goBack();
-      await page.goBack();
-      await page.getByRole("heading", { name: /Changes 0000/ }).waitFor();
-      expect(await group.count()).toBe(0);
-      await page.keyboard.press("Shift+j");
-      save.release();
-      await reload.ready;
-      expect(await group.count()).toBe(0);
-      await page.keyboard.press("Shift+j");
-      reload.release();
-      await page.keyboard.press("j");
-      await page.getByRole("heading", { name: /Changes 0001/ }).waitFor();
-      await expect.poll(unread).toBe(2);
-      await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: "Open Changes 0002" }).waitFor();
-      expect(await page.getByRole("button", { name: "Mark group as read" }).count()).toBe(0);
-      await setGrouping(page, true);
-      await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
-      await page.getByRole("heading", { name: "2 commits" }).waitFor();
-      expect(unread()).toBe(2);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${feed.id}/unread`);
+    await page.getByRole("heading", { name: "4 commits" }).waitFor();
+    await page.keyboard.press("j");
+    const group = page.getByRole("navigation", { name: "In this group" });
+    await group.getByText("1 of 4 commits").waitFor();
+    await expect.poll(unread).toBe(3);
+    const save = holdResponse("/api/settings");
+    await setGrouping(page, false);
+    expect(await save.ready).toBe(200);
+    const reload = holdResponse(/^\/api\/articles\?/);
+    await page.goBack();
+    await page.goBack();
+    await page.getByRole("heading", { name: /Changes 0000/ }).waitFor();
+    expect(await group.count()).toBe(0);
+    await page.keyboard.press("Shift+j");
+    save.release();
+    await reload.ready;
+    expect(await group.count()).toBe(0);
+    await page.keyboard.press("Shift+j");
+    reload.release();
+    await page.keyboard.press("j");
+    await page.getByRole("heading", { name: /Changes 0001/ }).waitFor();
+    await expect.poll(unread).toBe(2);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Open Changes 0002" }).waitFor();
+    expect(await page.getByRole("button", { name: "Mark group as read" }).count()).toBe(0);
+    await setGrouping(page, true);
+    await page.locator(`.feed-nav-item[data-management-feed-id="${feed.id}"]`).click();
+    await page.getByRole("heading", { name: "2 commits" }).waitFor();
+    expect(unread()).toBe(2);
   });
 
   it("keeps every video's complete title in the queue and when jumping within a group", async () => {
@@ -505,40 +450,36 @@ describe("Reader filters and lists", () => {
       })),
     );
     const page = await open("magazine");
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await page.getByRole("heading", { name: "3 videos" }).waitFor();
-      expect(await page.locator(".article-list-title").allInnerTexts()).toEqual(titles);
-      await page.getByRole("button", { name: `Open ${titles[1]}` }).click();
-      const group = page.getByRole("navigation", { name: "In this group" });
-      await group.getByText("2 of 3 videos").waitFor();
-      await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(2);
-      await page.reload();
-      await group.getByText("2 of 3 videos").waitFor();
-      expect(await group.getByRole("listitem").allInnerTexts()).toEqual(titles);
-      await group.getByRole("button", { name: /Court 3/ }).press("Enter");
-      await group.getByText("3 of 3 videos").waitFor();
-      expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[2]);
-      await expect
-        .poll(() =>
-          page
-            .getByRole("heading", { name: /Court 3/ })
-            .evaluate((node) => document.activeElement === node),
-        )
-        .toBe(true);
-      await expect
-        .poll(() =>
-          database.articles
-            .listArticlePage(1, { state: "unread", feedId: sample.feed.id })
-            .articles.map((article) => article.title),
-        )
-        .toEqual([titles[0]]);
-      await page.keyboard.press("k");
-      await group.getByText("2 of 3 videos").waitFor();
-      expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[1]);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+    await page.getByRole("heading", { name: "3 videos" }).waitFor();
+    expect(await page.locator(".article-list-title").allInnerTexts()).toEqual(titles);
+    await page.getByRole("button", { name: `Open ${titles[1]}` }).click();
+    const group = page.getByRole("navigation", { name: "In this group" });
+    await group.getByText("2 of 3 videos").waitFor();
+    await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(2);
+    await page.reload();
+    await group.getByText("2 of 3 videos").waitFor();
+    expect(await group.getByRole("listitem").allInnerTexts()).toEqual(titles);
+    await group.getByRole("button", { name: /Court 3/ }).press("Enter");
+    await group.getByText("3 of 3 videos").waitFor();
+    expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[2]);
+    await expect
+      .poll(() =>
+        page
+          .getByRole("heading", { name: /Court 3/ })
+          .evaluate((node) => document.activeElement === node),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        database.articles
+          .listArticlePage(1, { state: "unread", feedId: sample.feed.id })
+          .articles.map((article) => article.title),
+      )
+      .toEqual([titles[0]]);
+    await page.keyboard.press("k");
+    await group.getByText("2 of 3 videos").waitFor();
+    expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[1]);
   });
 
   it("previews a long X thread across pages and skips beyond the visible posts", async () => {
@@ -560,63 +501,55 @@ describe("Reader filters and lists", () => {
         .listArticlePage(1, { state: "unread", feedId: sample.feed.id })
         .articles.map((article) => article.title || article.summary);
     const page = await open("magazine");
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      expect(await page.locator(".article-list-title").first().innerText()).toBe(posts[0]);
-      await page.getByRole("button", { name: "Open Update 1", exact: true }).click();
-      const group = page.getByRole("navigation", { name: "In this group" });
-      const previews = () => group.getByRole("listitem").allInnerTexts();
-      await group.getByRole("button", { name: "Skip 116 posts" }).waitFor();
-      expect(await previews()).toEqual(posts.slice(0, 3));
-      await group.getByRole("button", { name: "1 of 117 posts" }).press("Enter");
-      expect(await previews()).toEqual(posts);
-      await expect.poll(unread).toEqual([...posts.slice(1), "Next story"]);
-      await group.getByRole("button", { name: "Update 107" }).click();
-      await group.getByText("107 of 117 posts").waitFor();
-      expect(await previews()).toEqual(posts.slice(105, 108));
-      await expect.poll(() => unread().length).toBe(116);
-      // On reload, the first post is read. The open one stays in the queue.
-      await page.reload();
-      await group.getByText("106 of 116 posts").waitFor();
-      await group.getByRole("button", { name: "Skip 10 posts" }).waitFor();
-      await page.keyboard.press("Shift+j");
-      await page.getByRole("heading", { name: /Next story/ }).waitFor();
-      await expect.poll(unread).toEqual(posts.slice(1, 106));
-      await page.keyboard.press("k");
-      await group.getByText("116 of 116 posts").waitFor();
-      expect(await previews()).toEqual(posts.slice(-3));
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+    expect(await page.locator(".article-list-title").first().innerText()).toBe(posts[0]);
+    await page.getByRole("button", { name: "Open Update 1", exact: true }).click();
+    const group = page.getByRole("navigation", { name: "In this group" });
+    const previews = () => group.getByRole("listitem").allInnerTexts();
+    await group.getByRole("button", { name: "Skip 116 posts" }).waitFor();
+    expect(await previews()).toEqual(posts.slice(0, 3));
+    await group.getByRole("button", { name: "1 of 117 posts" }).press("Enter");
+    expect(await previews()).toEqual(posts);
+    await expect.poll(unread).toEqual([...posts.slice(1), "Next story"]);
+    await group.getByRole("button", { name: "Update 107" }).click();
+    await group.getByText("107 of 117 posts").waitFor();
+    expect(await previews()).toEqual(posts.slice(105, 108));
+    await expect.poll(() => unread().length).toBe(116);
+    // On reload, the first post is read. The open one stays in the queue.
+    await page.reload();
+    await group.getByText("106 of 116 posts").waitFor();
+    await group.getByRole("button", { name: "Skip 10 posts" }).waitFor();
+    await page.keyboard.press("Shift+j");
+    await page.getByRole("heading", { name: /Next story/ }).waitFor();
+    await expect.poll(unread).toEqual(posts.slice(1, 106));
+    await page.keyboard.press("k");
+    await group.getByText("116 of 116 posts").waitFor();
+    expect(await previews()).toEqual(posts.slice(-3));
   });
 
   it("finishes a split group without loading unrelated stories and skips once per keypress", async () => {
     const { database, expect, open, origin } = getReader();
     const feed = seedCommitGroups(database, [101, 2, 2]);
     const page = await open("magazine");
-    try {
-      await page.goto(`${origin}feeds/${feed.id}/unread`);
-      await page.getByRole("heading", { name: "101 commits" }).waitFor();
-      expect(await page.locator(".virtual-article-row").first().getAttribute("aria-setsize")).toBe(
-        "101",
-      );
-      await page.keyboard.press("j");
-      await page.getByRole("button", { name: "Skip 100 commits" }).waitFor();
-      await page.keyboard.down("Shift");
-      await page.keyboard.down("j");
-      const current = page.getByRole("heading", { name: /Changes 0101/ });
-      await expect
-        .poll(() => current.evaluate((heading) => document.activeElement === heading))
-        .toBe(true);
-      await page.keyboard.down("j");
-      await page.keyboard.up("j");
-      await page.keyboard.up("Shift");
-      await page.keyboard.press("k");
-      await page.getByRole("heading", { name: /Changes 0100/ }).waitFor();
-      await expect.poll(() => database.feeds.getFeed(1, feed.id)?.unreadCount).toBe(3);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${feed.id}/unread`);
+    await page.getByRole("heading", { name: "101 commits" }).waitFor();
+    expect(await page.locator(".virtual-article-row").first().getAttribute("aria-setsize")).toBe(
+      "101",
+    );
+    await page.keyboard.press("j");
+    await page.getByRole("button", { name: "Skip 100 commits" }).waitFor();
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("j");
+    const current = page.getByRole("heading", { name: /Changes 0101/ });
+    await expect
+      .poll(() => current.evaluate((heading) => document.activeElement === heading))
+      .toBe(true);
+    await page.keyboard.down("j");
+    await page.keyboard.up("j");
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("k");
+    await page.getByRole("heading", { name: /Changes 0100/ }).waitFor();
+    await expect.poll(() => database.feeds.getFeed(1, feed.id)?.unreadCount).toBe(3);
   });
 
   it("marks only the rest of the group as read when skipping and still allows going back", async () => {
@@ -646,61 +579,57 @@ describe("Reader filters and lists", () => {
         })
         .articles.map((article) => article.title);
     const page = await open("magazine");
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      const active = page.locator(".article-swipe-layer.is-active h2");
-      for (const title of titles) {
-        await page.getByRole("button", { name: `Open ${title}`, exact: true }).waitFor();
-      }
-      await page.getByRole("button", { name: "Save Update the icons" }).click();
-      await expect
-        .poll(() =>
-          database.articles
-            .listArticlePage(1, {
-              state: "saved",
-              feedId: sample.feed.id,
-            })
-            .articles.map((article) => article.title),
-        )
-        .toEqual(["Update the icons"]);
-      await page.getByRole("button", { name: "Open Improve scrolling" }).click();
-      await page.keyboard.press("j");
-      await active.filter({ hasText: "Update the icons" }).waitFor();
-      await page.getByRole("button", { name: "Previous article (K)" }).click();
-      await active.filter({ hasText: "Improve scrolling" }).waitFor();
-      await page.getByRole("button", { name: "Next article (J)" }).click();
-      await active.filter({ hasText: "Update the icons" }).waitFor();
-      const group = page.getByRole("navigation", { name: "In this group" });
-      await expect.poll(() => group.getByRole("listitem").allInnerTexts()).toEqual(titles);
-      expect(await group.getByText("2 of 8 commits").isVisible()).toBe(true);
-      expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[1]);
-      await group.getByRole("button", { name: "Skip 6 commits" }).waitFor();
-      await group.getByRole("button", { name: "Update translations" }).click();
-      await group.getByText("6 of 8 commits").waitFor();
-      await page.keyboard.press("Shift+j");
-      await active.filter({ hasText: "Release notes" }).waitFor();
-      await expect.poll(remaining).toEqual(titles.slice(2, 5));
-      await page.keyboard.press("k");
-      await active.filter({ hasText: "Review the release" }).waitFor();
-      await page.keyboard.press("ArrowLeft");
-      await active.filter({ hasText: "Add a shortcut" }).waitFor();
-      await expect.poll(remaining).toEqual(titles.slice(2, 5));
-      await page.keyboard.press("Escape");
-      await expect
-        .poll(() =>
-          page
-            .getByRole("button", { name: "Open Add keyboard help" })
-            .evaluate((button) => document.activeElement === button),
-        )
-        .toBe(true);
-      await page.reload();
-      await page.getByRole("button", { name: "Open Add keyboard help" }).click();
-      await group.getByRole("button", { name: "Skip 2 commits" }).click();
-      await page.waitForURL(`${origin}feeds/${sample.feed.id}/unread`);
-      await expect.poll(remaining).toEqual([]);
-    } finally {
-      await page.close();
+    await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+    const active = page.locator(".article-swipe-layer.is-active h2");
+    for (const title of titles) {
+      await page.getByRole("button", { name: `Open ${title}`, exact: true }).waitFor();
     }
+    await page.getByRole("button", { name: "Save Update the icons" }).click();
+    await expect
+      .poll(() =>
+        database.articles
+          .listArticlePage(1, {
+            state: "saved",
+            feedId: sample.feed.id,
+          })
+          .articles.map((article) => article.title),
+      )
+      .toEqual(["Update the icons"]);
+    await page.getByRole("button", { name: "Open Improve scrolling" }).click();
+    await page.keyboard.press("j");
+    await active.filter({ hasText: "Update the icons" }).waitFor();
+    await page.getByRole("button", { name: "Previous article (K)" }).click();
+    await active.filter({ hasText: "Improve scrolling" }).waitFor();
+    await page.getByRole("button", { name: "Next article (J)" }).click();
+    await active.filter({ hasText: "Update the icons" }).waitFor();
+    const group = page.getByRole("navigation", { name: "In this group" });
+    await expect.poll(() => group.getByRole("listitem").allInnerTexts()).toEqual(titles);
+    expect(await group.getByText("2 of 8 commits").isVisible()).toBe(true);
+    expect(await group.locator('[aria-current="true"]').innerText()).toBe(titles[1]);
+    await group.getByRole("button", { name: "Skip 6 commits" }).waitFor();
+    await group.getByRole("button", { name: "Update translations" }).click();
+    await group.getByText("6 of 8 commits").waitFor();
+    await page.keyboard.press("Shift+j");
+    await active.filter({ hasText: "Release notes" }).waitFor();
+    await expect.poll(remaining).toEqual(titles.slice(2, 5));
+    await page.keyboard.press("k");
+    await active.filter({ hasText: "Review the release" }).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await active.filter({ hasText: "Add a shortcut" }).waitFor();
+    await expect.poll(remaining).toEqual(titles.slice(2, 5));
+    await page.keyboard.press("Escape");
+    await expect
+      .poll(() =>
+        page
+          .getByRole("button", { name: "Open Add keyboard help" })
+          .evaluate((button) => document.activeElement === button),
+      )
+      .toBe(true);
+    await page.reload();
+    await page.getByRole("button", { name: "Open Add keyboard help" }).click();
+    await group.getByRole("button", { name: "Skip 2 commits" }).click();
+    await page.waitForURL(`${origin}feeds/${sample.feed.id}/unread`);
+    await expect.poll(remaining).toEqual([]);
   });
 
   it("expands related headlines without reading them and opens the complete grouped feed", async () => {
@@ -716,36 +645,32 @@ describe("Reader filters and lists", () => {
     const page = await open("grouped");
     const titles = () => page.locator(".article-list-title").allTextContents();
     const remaining = () => database.feeds.getFeed(1, sample.feed.id)?.unreadCount;
-    try {
-      await page.goto(`${origin}folders/${folder.id}/unread`);
-      await expect.poll(titles).toEqual([lead, next]);
-      const toggle = page.getByRole("button", { name: /2 related commits/ });
-      await toggle.press("Enter");
-      await expect.poll(titles).toEqual([lead, member, last, next]);
-      expect(await toggle.getAttribute("aria-expanded")).toBe("true");
-      await toggle.click();
-      await expect.poll(titles).toEqual([lead, next]);
-      expect(remaining()).toBe(5);
-      await page.getByRole("heading", { name: sample.feed.title }).getByRole("button").click();
-      await expect.poll(titles).toEqual([lead, member, last, next, extra]);
-      await page.getByRole("heading", { name: "3 commits" }).waitFor();
-      await page.goBack();
-      await expect.poll(titles).toEqual([lead, next]);
-      await toggle.click();
-      await page.getByRole("button", { name: `Open ${member}` }).press("Enter");
-      const group = page.getByRole("navigation", { name: "In this group" });
-      await group.getByText("2 of 3 commits").waitFor();
-      await expect.poll(remaining).toBe(4);
-      await page.keyboard.press("Shift+j");
-      await expect
-        .poll(() => page.locator(".article-swipe-layer.is-active h2").textContent())
-        .toContain(next);
-      await expect.poll(remaining).toBe(2);
-      await page.keyboard.press("Escape");
-      await expect.poll(titles).toEqual([lead, extra]);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}folders/${folder.id}/unread`);
+    await expect.poll(titles).toEqual([lead, next]);
+    const toggle = page.getByRole("button", { name: /2 related commits/ });
+    await toggle.press("Enter");
+    await expect.poll(titles).toEqual([lead, member, last, next]);
+    expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+    await toggle.click();
+    await expect.poll(titles).toEqual([lead, next]);
+    expect(remaining()).toBe(5);
+    await page.getByRole("heading", { name: sample.feed.title }).getByRole("button").click();
+    await expect.poll(titles).toEqual([lead, member, last, next, extra]);
+    await page.getByRole("heading", { name: "3 commits" }).waitFor();
+    await page.goBack();
+    await expect.poll(titles).toEqual([lead, next]);
+    await toggle.click();
+    await page.getByRole("button", { name: `Open ${member}` }).press("Enter");
+    const group = page.getByRole("navigation", { name: "In this group" });
+    await group.getByText("2 of 3 commits").waitFor();
+    await expect.poll(remaining).toBe(4);
+    await page.keyboard.press("Shift+j");
+    await expect
+      .poll(() => page.locator(".article-swipe-layer.is-active h2").textContent())
+      .toContain(next);
+    await expect.poll(remaining).toBe(2);
+    await page.keyboard.press("Escape");
+    await expect.poll(titles).toEqual([lead, extra]);
   });
 
   it.each(["magazine", "grouped"] as const)(
@@ -762,27 +687,21 @@ describe("Reader filters and lists", () => {
       );
       const remaining = () => database.feeds.getFeed(1, sample.feed.id)?.unreadCount;
       const page = await open(mode);
-      try {
-        await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-        await page.getByRole("button", { name: `Open ${name} 0000` }).waitFor();
-        await bottom(page);
-        const markGroup = page.getByRole("button", { name: "Mark group as read" });
-        await page.getByRole("heading", { name: "6 commits" }).waitFor();
-        await markGroup.press("Enter");
-        await expect.poll(remaining).toBe(99);
-        expect(
-          await page
-            .getByRole("button", { name: "All read" })
-            .evaluate((button) => button === document.activeElement),
-        ).toBe(true);
-        await page.getByRole("button", { name: `Mark ${name} 0104 as read` }).waitFor();
+      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+      await page.getByRole("button", { name: `Open ${name} 0000` }).waitFor();
+      await bottom(page);
+      const markGroup = page.getByRole("button", { name: "Mark group as read" });
+      await page.getByRole("heading", { name: "6 commits" }).waitFor();
+      await markGroup.press("Enter");
+      await expect.poll(remaining).toBe(99);
+      expect(
         await page
-          .getByRole("button", { name: "Mark loaded articles as read", exact: true })
-          .click();
-        await expect.poll(remaining).toBe(0);
-      } finally {
-        await page.close();
-      }
+          .getByRole("button", { name: "All read" })
+          .evaluate((button) => button === document.activeElement),
+      ).toBe(true);
+      await page.getByRole("button", { name: `Mark ${name} 0104 as read` }).waitFor();
+      await page.getByRole("button", { name: "Mark loaded articles as read", exact: true }).click();
+      await expect.poll(remaining).toBe(0);
     },
   );
 
@@ -790,27 +709,23 @@ describe("Reader filters and lists", () => {
     const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Long reading session", 1101);
     const page = await open("magazine");
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await page.getByRole("button", { name: "Open Long reading session 0000" }).waitFor();
-      const row = page.locator(".virtual-article-row").first();
-      for (let count = 200; count <= 1100; count += 100) {
-        await bottom(page);
-        await page.locator(`.virtual-article-row[aria-setsize="${count}"]`).first().waitFor();
-      }
-      await page.getByRole("button", { name: "Mark loaded articles as read", exact: true }).click();
-      await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(1);
-      expect(await row.getAttribute("aria-setsize")).toBe("1100");
-      const remaining = database.articles.listArticlePage(1, {
-        state: "unread",
-        feedId: sample.feed.id,
-      });
-      expect(remaining.articles.map((article) => article.title)).toEqual([
-        "Long reading session 1100",
-      ]);
-    } finally {
-      await page.close();
+    await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+    await page.getByRole("button", { name: "Open Long reading session 0000" }).waitFor();
+    const row = page.locator(".virtual-article-row").first();
+    for (let count = 200; count <= 1100; count += 100) {
+      await bottom(page);
+      await page.locator(`.virtual-article-row[aria-setsize="${count}"]`).first().waitFor();
     }
+    await page.getByRole("button", { name: "Mark loaded articles as read", exact: true }).click();
+    await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(1);
+    expect(await row.getAttribute("aria-setsize")).toBe("1100");
+    const remaining = database.articles.listArticlePage(1, {
+      state: "unread",
+      feedId: sample.feed.id,
+    });
+    expect(remaining.articles.map((article) => article.title)).toEqual([
+      "Long reading session 1100",
+    ]);
   }, 20000);
 
   it("removes older articles from the unread queue after a bulk read without reloading", async () => {
@@ -828,22 +743,16 @@ describe("Reader filters and lists", () => {
       },
     });
     const page = await open("magazine");
-    try {
-      await page.setViewportSize({ width: 621, height: 900 });
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await page
-        .getByRole("button", { name: `Open ${sample.articles[0]?.title}`, exact: true })
-        .waitFor();
-      await page
-        .getByRole("button", { name: "Mark loaded articles as read", exact: true })
-        .waitFor();
-      expect(await confirmOlderRead(page, true)).toBe("Mark 3 articles as read?");
-      await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(0);
-      await page.getByText("No unread articles", { exact: true }).waitFor();
-      expect(await page.locator(".virtual-article-row").count()).toBe(0);
-    } finally {
-      await page.close();
-    }
+    await page.setViewportSize({ width: 621, height: 900 });
+    await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+    await page
+      .getByRole("button", { name: `Open ${sample.articles[0]?.title}`, exact: true })
+      .waitFor();
+    await page.getByRole("button", { name: "Mark loaded articles as read", exact: true }).waitFor();
+    expect(await confirmOlderRead(page, true)).toBe("Mark 3 articles as read?");
+    await expect.poll(() => database.feeds.getFeed(1, sample.feed.id)?.unreadCount).toBe(0);
+    await page.getByText("No unread articles", { exact: true }).waitFor();
+    expect(await page.locator(".virtual-article-row").count()).toBe(0);
   });
 
   it.each([
@@ -889,67 +798,63 @@ describe("Reader filters and lists", () => {
       await page.keyboard.press("End");
       await older.and(focused).waitFor();
     };
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-      await page.getByRole("button", { name: `Open ${sample.articles[0]?.title}` }).waitFor();
-      if (input === "touch") {
-        await options.tap();
-        await older.tap();
-      } else {
-        await page.getByRole("button", { name: "Search articles", exact: true }).focus();
-        await page.keyboard.press("Tab");
-        await openFromKeyboard();
-        await page.keyboard.press("ArrowRight");
-        await page
-          .getByRole("menuitem", { name: /^Older than / })
-          .and(focused)
-          .waitFor();
-        await page.keyboard.press("End");
-        await page.keyboard.press("ArrowUp");
-        await week.and(focused).waitFor();
-      }
-      const confirmation = page.waitForEvent("dialog").then(async (dialog) => {
-        const message = dialog.message();
-        await dialog.accept();
-        return message;
-      });
-      if (input === "touch") {
-        const ageRequest = holdResponse("/api/articles/mark-read");
-        await week.tap();
-        expect(await ageRequest.ready).toBe(200);
-        await options.tap();
-        await loaded.waitFor();
-        expect(await loaded.isDisabled()).toBe(true);
-        expect(await older.isDisabled()).toBe(true);
-        await options.tap();
-        ageRequest.release();
-      } else {
-        await page.keyboard.press("Enter");
-      }
-      expect(await confirmation).toBe("Mark 1 article as read?");
-      await page.getByRole("button", { name: `Open ${sample.articles[2]?.title}` }).waitFor({
-        state: "hidden",
-      });
-      const unreadTitles = () =>
-        database.articles
-          .listArticlePage(1, { feedId: sample.feed.id, state: "unread" })
-          .articles.map((article) => article.title);
-      expect(unreadTitles()).toEqual(sample.articles.slice(0, 2).map((article) => article.title));
-
-      if (input === "touch") {
-        await options.tap();
-        await loaded.tap();
-      } else {
-        await openFromKeyboard();
-        await page.keyboard.press("ArrowUp");
-        await loaded.and(focused).waitFor();
-        await page.keyboard.press("Enter");
-      }
-      await page.getByText("Marked 2 articles as read", { exact: true }).waitFor();
-      await expect.poll(unreadTitles).toEqual([]);
-    } finally {
-      await mobileContext.close();
+    await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+    await page.getByRole("button", { name: `Open ${sample.articles[0]?.title}` }).waitFor();
+    if (input === "touch") {
+      await options.tap();
+      await older.tap();
+    } else {
+      await page.getByRole("button", { name: "Search articles", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      await openFromKeyboard();
+      await page.keyboard.press("ArrowRight");
+      await page
+        .getByRole("menuitem", { name: /^Older than / })
+        .and(focused)
+        .waitFor();
+      await page.keyboard.press("End");
+      await page.keyboard.press("ArrowUp");
+      await week.and(focused).waitFor();
     }
+    const confirmation = page.waitForEvent("dialog").then(async (dialog) => {
+      const message = dialog.message();
+      await dialog.accept();
+      return message;
+    });
+    if (input === "touch") {
+      const ageRequest = holdResponse("/api/articles/mark-read");
+      await week.tap();
+      expect(await ageRequest.ready).toBe(200);
+      await options.tap();
+      await loaded.waitFor();
+      expect(await loaded.isDisabled()).toBe(true);
+      expect(await older.isDisabled()).toBe(true);
+      await options.tap();
+      ageRequest.release();
+    } else {
+      await page.keyboard.press("Enter");
+    }
+    expect(await confirmation).toBe("Mark 1 article as read?");
+    await page.getByRole("button", { name: `Open ${sample.articles[2]?.title}` }).waitFor({
+      state: "hidden",
+    });
+    const unreadTitles = () =>
+      database.articles
+        .listArticlePage(1, { feedId: sample.feed.id, state: "unread" })
+        .articles.map((article) => article.title);
+    expect(unreadTitles()).toEqual(sample.articles.slice(0, 2).map((article) => article.title));
+
+    if (input === "touch") {
+      await options.tap();
+      await loaded.tap();
+    } else {
+      await openFromKeyboard();
+      await page.keyboard.press("ArrowUp");
+      await loaded.and(focused).waitFor();
+      await page.keyboard.press("Enter");
+    }
+    await page.getByText("Marked 2 articles as read", { exact: true }).waitFor();
+    await expect.poll(unreadTitles).toEqual([]);
   });
 
   it("shows inherited reading preferences as the selected parent changes", async () => {
@@ -961,26 +866,20 @@ describe("Reader filters and lists", () => {
     const child = database.folders.createFolder(1, { name: "Weekend", parentId: parent.id });
     const folder = database.folders.createFolder(1, { name: "Reading list" });
     const page = await open("magazine");
-    try {
-      await page.getByRole("button", { name: `Manage ${folder.name}`, exact: true }).click();
-      await page.getByRole("menuitem", { name: "Folder settings", exact: true }).click();
-      const field = (name: string) => page.getByRole("combobox", { name, exact: true });
-      const ordering = field("Ordering");
-      const direction = field("Direction");
-      expect(await ordering.textContent()).toContain("Use account default (Balanced)");
-      expect(await direction.textContent()).toContain("Use account default (Newest first)");
-      await field("Parent folder").click();
-      await page
-        .getByRole("option", { name: `${parent.name} / ${child.name}`, exact: true })
-        .click();
-      expect(await ordering.textContent()).toContain("Use parent folder (Balanced)");
-      expect(await direction.textContent()).toContain("Use parent folder (Oldest first)");
-      await field("Parent folder").click();
-      await page.getByRole("option", { name: "No parent", exact: true }).click();
-      expect(await direction.textContent()).toContain("Use account default (Newest first)");
-    } finally {
-      await page.close();
-    }
+    await page.getByRole("button", { name: `Manage ${folder.name}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Folder settings", exact: true }).click();
+    const field = (name: string) => page.getByRole("combobox", { name, exact: true });
+    const ordering = field("Ordering");
+    const direction = field("Direction");
+    expect(await ordering.textContent()).toContain("Use account default (Balanced)");
+    expect(await direction.textContent()).toContain("Use account default (Newest first)");
+    await field("Parent folder").click();
+    await page.getByRole("option", { name: `${parent.name} / ${child.name}`, exact: true }).click();
+    expect(await ordering.textContent()).toContain("Use parent folder (Balanced)");
+    expect(await direction.textContent()).toContain("Use parent folder (Oldest first)");
+    await field("Parent folder").click();
+    await page.getByRole("option", { name: "No parent", exact: true }).click();
+    expect(await direction.textContent()).toContain("Use account default (Newest first)");
   });
 
   it("balances the open folder after changing the account default in Reading settings", async () => {
@@ -996,21 +895,16 @@ describe("Reader filters and lists", () => {
       .prepare("UPDATE articles SET published_at = ? WHERE source_id = ?")
       .run("2026-09-10T12:00:00.000Z", quiet.sourceId);
     const page = await open("magazine");
-    try {
-      await page.goto(`${origin}folders/${folder.id}/all`);
-      const second = () => page.locator(".virtual-article-row").nth(1).textContent();
-      await expect.poll(second).toContain(busy.articles[1]?.title);
-      await page.getByRole("button", { name: /^Settings/ }).click();
-      await page.getByRole("tab", { name: "Reading", exact: true }).click();
-      await page.getByRole("combobox", { name: /^Ordering/ }).click();
-      await page.getByRole("option", { name: "Balanced", exact: true }).click();
-      await expect.poll(() => database.settings.getSettings(1).ordering).toBe("balanced");
-      await page.getByText(folder.name, { exact: true }).click();
-      await expect.poll(second).toContain(quiet.articles[0]?.title);
-    } finally {
-      await page.close();
-      database.settings.updateSettings(1, { ordering: "balanced" });
-    }
+    await page.goto(`${origin}folders/${folder.id}/all`);
+    const second = () => page.locator(".virtual-article-row").nth(1).textContent();
+    await expect.poll(second).toContain(busy.articles[1]?.title);
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    await page.getByRole("tab", { name: "Reading", exact: true }).click();
+    await page.getByRole("combobox", { name: /^Ordering/ }).click();
+    await page.getByRole("option", { name: "Balanced", exact: true }).click();
+    await expect.poll(() => database.settings.getSettings(1).ordering).toBe("balanced");
+    await page.getByText(folder.name, { exact: true }).click();
+    await expect.poll(second).toContain(quiet.articles[0]?.title);
   });
 
   it.each(["normal save", "overlapping update"])(
@@ -1077,7 +971,6 @@ describe("Reader filters and lists", () => {
         await expect.poll(firstTitle).toContain(sample.articles[0]?.title);
       } finally {
         releaseArticles();
-        await page.close();
       }
     },
   );

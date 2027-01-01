@@ -144,7 +144,6 @@ it("switches to another action while the first one is still running", async () =
     expect(await panel(page).locator("h3").textContent()).toBe("Summary");
   } finally {
     delay.resolve();
-    await page.close();
   }
 }, 30_000);
 
@@ -153,52 +152,44 @@ it("keeps the updated summary after switching actions and reloading the article"
   const id = 5;
   saveSummary(database, 1, id);
   const page = await openArticle(id - 1);
-  try {
-    await runAction(page, "Summarize");
-    await panel(page).getByText("Saved summary").waitFor();
-    await panel(page).getByRole("button", { name: "Update summary", exact: true }).click();
-    await panel(page).getByText("Summary result").waitFor();
-    await runAction(page, "Fact-check");
-    await panel(page).getByText("Fact-check result").waitFor();
-    await reloadArticle(page, id);
-    expect(await shownResult(page)).toEqual({
-      heading: "Fact-check",
-      text: expect.stringContaining("Fact-check result"),
-    });
-    const citations = panel(page).getByRole("link");
-    expect(await citations.count()).toBe(1);
-    expect(await citations.first().getAttribute("href")).toBe("https://news.example.test/report");
-    await runAction(page, "Summarize");
-    await panel(page).getByText("Summary result").waitFor();
-    await reloadArticle(page, id);
-    expect(await shownResult(page)).toEqual({ heading: "Summary", text: "Summary result" });
-  } finally {
-    await page.close();
-  }
+  await runAction(page, "Summarize");
+  await panel(page).getByText("Saved summary").waitFor();
+  await panel(page).getByRole("button", { name: "Update summary", exact: true }).click();
+  await panel(page).getByText("Summary result").waitFor();
+  await runAction(page, "Fact-check");
+  await panel(page).getByText("Fact-check result").waitFor();
+  await reloadArticle(page, id);
+  expect(await shownResult(page)).toEqual({
+    heading: "Fact-check",
+    text: expect.stringContaining("Fact-check result"),
+  });
+  const citations = panel(page).getByRole("link");
+  expect(await citations.count()).toBe(1);
+  expect(await citations.first().getAttribute("href")).toBe("https://news.example.test/report");
+  await runAction(page, "Summarize");
+  await panel(page).getByText("Summary result").waitFor();
+  await reloadArticle(page, id);
+  expect(await shownResult(page)).toEqual({ heading: "Summary", text: "Summary result" });
 }, 30_000);
 
 it("uses the current prompt after an edit in another tab without losing other results", async () => {
   const { context, database, expect } = getAiReader();
   const page = await openArticle(5);
-  try {
-    await runAction(page, "Summarize");
-    await panel(page).getByText("Summary result").waitFor();
-    await runAction(page, "Key ideas");
-    await panel(page).getByText("Key ideas. result").waitFor();
-    const refreshed = page.waitForResponse("**/api/bootstrap");
-    const changed = await context.request.patch("/api/settings", {
-      data: { summaryPrompt: "List dates" },
-    });
-    expect(changed.ok()).toBe(true);
-    await (await refreshed).finished();
-    await reloadArticle(page, 6);
-    expect((await shownResult(page)).text).toBe("Key ideas. result");
-    await runAction(page, "Summarize");
-    await panel(page).getByText("List dates result").waitFor();
-    expect(database.articles.getArticle(1, 6)?.aiSummary?.text).toBe("List dates result");
-  } finally {
-    await page.close();
-  }
+  await runAction(page, "Summarize");
+  await panel(page).getByText("Summary result").waitFor();
+  await runAction(page, "Key ideas");
+  await panel(page).getByText("Key ideas. result").waitFor();
+  const refreshed = page.waitForResponse("**/api/bootstrap");
+  const changed = await context.request.patch("/api/settings", {
+    data: { summaryPrompt: "List dates" },
+  });
+  expect(changed.ok()).toBe(true);
+  await (await refreshed).finished();
+  await reloadArticle(page, 6);
+  expect((await shownResult(page)).text).toBe("Key ideas. result");
+  await runAction(page, "Summarize");
+  await panel(page).getByText("List dates result").waitFor();
+  expect(database.articles.getArticle(1, 6)?.aiSummary?.text).toBe("List dates result");
 }, 30_000);
 
 function loadFullArticle(id: number) {
@@ -225,38 +216,34 @@ it.each(["language", "content"])(
     const page = await openArticle(id - 1);
     const endpoint = `/api/articles/${id}/translation`;
     const first = reader.holdResponse(endpoint);
-    try {
-      await page.keyboard.press("t");
-      expect(await first.ready).toBe(200);
-      if (change === "language") {
-        await context.request.patch("/api/settings", { data: { translationLanguage: "Polish" } });
-        await page
-          .getByRole("button", { name: /Translate to Polish/ })
-          .first()
-          .waitFor();
-      } else {
-        await page.keyboard.press("w");
-        await page.getByText("Corrected article text.", { exact: true }).waitFor();
-      }
-
-      const second = reader.holdResponse(endpoint);
-      await page.keyboard.press("t");
-      expect(await second.ready).toBe(200);
-      const old = page.waitForResponse(endpoint);
-      first.release();
-      await (await old).finished();
-      await page.evaluate(() => new Promise(requestAnimationFrame));
-      expect(await page.getByText("Actualités", { exact: true }).isVisible()).toBe(false);
-
-      second.release();
-      const translated = page.locator(".article-translation");
-      await translated.waitFor();
-      expect(await translated.innerText()).toBe(
-        change === "language" ? "Wiadomości" : "Texte complet",
-      );
-    } finally {
-      await page.close();
+    await page.keyboard.press("t");
+    expect(await first.ready).toBe(200);
+    if (change === "language") {
+      await context.request.patch("/api/settings", { data: { translationLanguage: "Polish" } });
+      await page
+        .getByRole("button", { name: /Translate to Polish/ })
+        .first()
+        .waitFor();
+    } else {
+      await page.keyboard.press("w");
+      await page.getByText("Corrected article text.", { exact: true }).waitFor();
     }
+
+    const second = reader.holdResponse(endpoint);
+    await page.keyboard.press("t");
+    expect(await second.ready).toBe(200);
+    const old = page.waitForResponse(endpoint);
+    first.release();
+    await (await old).finished();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    expect(await page.getByText("Actualités", { exact: true }).isVisible()).toBe(false);
+
+    second.release();
+    const translated = page.locator(".article-translation");
+    await translated.waitFor();
+    expect(await translated.innerText()).toBe(
+      change === "language" ? "Wiadomości" : "Texte complet",
+    );
   },
   30_000,
 );
@@ -267,24 +254,20 @@ it("keeps the result for the full article when the feed summary arrives last", a
   const page = await openArticle(id - 1);
   const endpoint = `/api/articles/${id}/summary`;
   const pending = reader.holdResponse(endpoint);
-  try {
-    await runAction(page, "Summarize");
-    expect(await pending.ready).toBe(200);
-    expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("feed");
-    loadFullArticle(id);
-    await reloadArticle(page, id);
-    await panel(page).getByText("This summary is out of date").waitFor();
-    await runAction(page, "Summarize");
-    await panel(page).getByText("Corrected result").waitFor();
-    const old = page.waitForResponse(endpoint);
-    pending.release();
-    await (await old).finished();
-    await runAction(page, "Summarize");
-    expect((await shownResult(page)).text).toBe("Corrected result");
-    expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("full");
-  } finally {
-    await page.close();
-  }
+  await runAction(page, "Summarize");
+  expect(await pending.ready).toBe(200);
+  expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("feed");
+  loadFullArticle(id);
+  await reloadArticle(page, id);
+  await panel(page).getByText("This summary is out of date").waitFor();
+  await runAction(page, "Summarize");
+  await panel(page).getByText("Corrected result").waitFor();
+  const old = page.waitForResponse(endpoint);
+  pending.release();
+  await (await old).finished();
+  await runAction(page, "Summarize");
+  expect((await shownResult(page)).text).toBe("Corrected result");
+  expect(database.articles.getArticle(1, id)?.aiSummary?.sourceKind).toBe("full");
 }, 30_000);
 
 async function editSummaryPrompt(page: Page) {
@@ -310,24 +293,17 @@ it("keeps the new prompt when a delayed save returns the old summary", async () 
   const page = await openArticle(id - 1);
   const endpoint = `/api/articles/${id}/state`;
   const pending = reader.holdResponse(endpoint);
-  try {
-    await page.keyboard.press("s");
-    expect(await pending.ready).toBe(200);
-    await editSummaryPrompt(page);
-    const saved = page.waitForResponse(endpoint);
-    pending.release();
-    await (await saved).finished();
-    await returnToArticle(page);
-    await page
-      .getByRole("button", { name: "Remove from Saved (S)", exact: true })
-      .first()
-      .waitFor();
-    await runAction(page, "Summarize");
-    await panel(page).locator(".article-summary-text p").waitFor();
-    expect((await shownResult(page)).text).toBe("Revised result");
-  } finally {
-    await page.close();
-  }
+  await page.keyboard.press("s");
+  expect(await pending.ready).toBe(200);
+  await editSummaryPrompt(page);
+  const saved = page.waitForResponse(endpoint);
+  pending.release();
+  await (await saved).finished();
+  await returnToArticle(page);
+  await page.getByRole("button", { name: "Remove from Saved (S)", exact: true }).first().waitFor();
+  await runAction(page, "Summarize");
+  await panel(page).locator(".article-summary-text p").waitFor();
+  expect((await shownResult(page)).text).toBe("Revised result");
 }, 30_000);
 
 it.each(["finished", "pending"])(
@@ -342,19 +318,15 @@ it.each(["finished", "pending"])(
       pending?.ready ??
       context.waitForEvent("requestfinished", (request) => request.url().endsWith(endpoint));
     const page = await openArticle(id - 2);
-    try {
-      await ready;
-      await editSummaryPrompt(page);
-      pending?.release();
-      await returnToArticle(page);
-      await page.keyboard.press("j");
-      await page.waitForURL(`**/articles/${id}`);
-      await runAction(page, "Summarize");
-      await panel(page).getByText("Revised result").waitFor();
-      expect(database.articles.getArticle(1, id)?.aiSummary?.text).toBe("Revised result");
-    } finally {
-      await page.close();
-    }
+    await ready;
+    await editSummaryPrompt(page);
+    pending?.release();
+    await returnToArticle(page);
+    await page.keyboard.press("j");
+    await page.waitForURL(`**/articles/${id}`);
+    await runAction(page, "Summarize");
+    await panel(page).getByText("Revised result").waitFor();
+    expect(database.articles.getArticle(1, id)?.aiSummary?.text).toBe("Revised result");
   },
   30_000,
 );
@@ -388,7 +360,6 @@ it.each(["pending", "finished"])(
       await expect.poll(() => result.isVisible()).toBe(true);
     } finally {
       held.release();
-      await page.close();
     }
   },
   30000,
@@ -405,21 +376,17 @@ it.each([320, 1280])(
     };
     database.settings.updateSettings(1, { customPromptChanges: [{ add: prompt }] });
     const page = await openArticle(0);
-    try {
-      await page.setViewportSize({ width, height: 844 });
-      await page.getByRole("button", { name: "Choose an AI action" }).click();
-      const menu = page.getByRole("menu", { name: "AI actions" });
-      await menu.getByRole("menuitem", { name: prompt.name }).waitFor();
-      const bounds = await menu.evaluate((popup) => {
-        const { left, right } = popup.getBoundingClientRect();
-        return {
-          insideScreen: left >= 0 && right <= window.innerWidth,
-          scrollsHorizontally: popup.scrollWidth > popup.clientWidth,
-        };
-      });
-      expect(bounds).toEqual({ insideScreen: true, scrollsHorizontally: false });
-    } finally {
-      await page.close();
-    }
+    await page.setViewportSize({ width, height: 844 });
+    await page.getByRole("button", { name: "Choose an AI action" }).click();
+    const menu = page.getByRole("menu", { name: "AI actions" });
+    await menu.getByRole("menuitem", { name: prompt.name }).waitFor();
+    const bounds = await menu.evaluate((popup) => {
+      const { left, right } = popup.getBoundingClientRect();
+      return {
+        insideScreen: left >= 0 && right <= window.innerWidth,
+        scrollsHorizontally: popup.scrollWidth > popup.clientWidth,
+      };
+    });
+    expect(bounds).toEqual({ insideScreen: true, scrollsHorizontally: false });
   },
 );

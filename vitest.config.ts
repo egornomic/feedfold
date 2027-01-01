@@ -20,6 +20,9 @@ export default defineConfig({
     test: {
         // Each browser suite starts Vite, Chromium and a local API at the same time.
         maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
+        // Vitest projects do not inherit --maxConcurrency from the command line.
+        // Limit simultaneous browser sessions when a suite runs concurrent tests.
+        maxConcurrency: 2,
         sequence: { sequencer: BrowserFirstSequencer },
         environment: "node",
         attachmentsDir: "test-results/attachments",
