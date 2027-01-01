@@ -6,7 +6,7 @@ async function openRuleEditor() {
   const host = await startHostedReader();
   onTestFinished(() => host.close());
   const page = await host.reader("rules");
-  await addJournal(host.database, "https://journal.test");
+  const feed = await addJournal(host.database, "https://journal.test");
   await page.goto("/rules");
   await page.getByText("No rules yet", { exact: true }).waitFor();
   const add = page.getByRole("button", { name: "Add rule", exact: true });
@@ -16,8 +16,55 @@ async function openRuleEditor() {
   const save = dialog.getByRole("button", { name: "Save rule", exact: true });
   await condition.fill("spring");
   await dialog.getByText("1 match", { exact: true }).waitFor();
-  return { host, page, add, dialog, condition, save };
+  return { host, feed, page, add, dialog, condition, save };
 }
+
+it("updates the preview without losing the draft after another device removes a feed", async () => {
+  const { host, feed, dialog, condition } = await openRuleEditor();
+  const device = await host.login("rules");
+  const removed = await device.request.delete(`/api/feeds/${feed.id}`);
+  expect(removed.ok()).toBe(true);
+  await expect
+    .poll(() => dialog.getByText("No articles in this selection.", { exact: true }).isVisible(), {
+      timeout: 3000,
+    })
+    .toBe(true);
+  expect(await dialog.getByRole("link", { name: /spring/ }).count()).toBe(0);
+  expect(await condition.inputValue()).toBe("spring");
+});
+
+it("requires a new selection when another device removes the feed selected in a draft", async () => {
+  const { host, feed, page, dialog, condition, save } = await openRuleEditor();
+  const scope = dialog.getByRole("combobox", { name: "Apply to" });
+  await scope.click();
+  await page.getByRole("option", { name: /News/ }).click();
+  await dialog.getByText("1 match", { exact: true }).waitFor();
+  const device = await host.login("rules");
+  const removed = await device.request.delete(`/api/feeds/${feed.id}`);
+  expect(removed.ok()).toBe(true);
+  await expect.poll(() => save.isEnabled(), { timeout: 3000 }).toBe(false);
+  expect(await scope.innerText()).toContain("Feed removed");
+  expect(await condition.inputValue()).toBe("spring");
+  await scope.click();
+  await page.getByRole("option", { name: "All feeds" }).click();
+  await save.click();
+  await dialog.waitFor({ state: "detached" });
+  expect((await (await device.request.get("/api/rules")).json()).rules).toMatchObject([
+    { feedId: null, folderId: null, conditions: [{ pattern: "spring" }] },
+  ]);
+});
+
+it("withdraws the previous match count until the new condition is checked", async () => {
+  const { host, dialog, condition } = await openRuleEditor();
+  const impact = dialog.getByText("1 of 3 articles", { exact: true });
+  await impact.waitFor();
+  const updated = host.holdResponse("/api/rules/preview");
+  await condition.fill("winter");
+  expect(await updated.ready).toBe(200);
+  expect(await impact.isVisible()).toBe(false);
+  updated.release();
+  await dialog.getByText("No matching articles.", { exact: true }).waitFor();
+});
 
 it("keeps the next draft open when the previous rule finishes saving", async () => {
   const { host, page, add, dialog, condition, save } = await openRuleEditor();

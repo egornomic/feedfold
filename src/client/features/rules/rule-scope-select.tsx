@@ -79,27 +79,37 @@ function filterScopes(options: ScopeOption[], query: string) {
     return names.concat(others);
 }
 
-export function RuleScopeSelect({
-    feeds,
-    folders,
-    value,
-    onChange,
-}: Scopes & { value: RuleScope; onChange: (value: RuleScope) => void }) {
+export function useRuleScopes({ feeds, folders }: Scopes, value: RuleScope) {
     const options = useMemo(
         () => scopeOptions({ feeds, folders }),
         [feeds, folders],
-    );
-    const [query, setQuery] = useState("");
-    const list = useRef<VirtuosoHandle>(null);
-    const filtered = useMemo(
-        () => filterScopes(options, query),
-        [options, query],
     );
     const selectedIndex = options.findIndex(
         ({ scope }) =>
             scope.feedId === value.feedId && scope.folderId === value.folderId,
     );
     const selected = options[selectedIndex];
+    const label =
+        selected?.label ??
+        (value.feedId === null ? "Folder removed" : "Feed removed");
+    return { options, selectedIndex, selected, label };
+}
+
+export function RuleScopeSelect({
+    options,
+    selectedIndex,
+    selected,
+    label,
+    onChange,
+}: ReturnType<typeof useRuleScopes> & {
+    onChange: (value: RuleScope) => void;
+}) {
+    const [query, setQuery] = useState("");
+    const list = useRef<VirtuosoHandle>(null);
+    const filtered = useMemo(
+        () => filterScopes(options, query),
+        [options, query],
+    );
     const virtualized = filtered.length > 12;
 
     function renderOption(option: ScopeOption, index: number) {
@@ -147,10 +157,11 @@ export function RuleScopeSelect({
             <Combobox.Label>Apply to</Combobox.Label>
             <Combobox.Trigger
                 className="dropdown-select-trigger rule-scope-trigger"
-                title={selected?.label}
+                title={label}
+                aria-invalid={!selected}
             >
                 {selected && <selected.icon aria-hidden="true" size={16} />}
-                <span>{selected?.label}</span>
+                <span>{label}</span>
                 <Combobox.Icon>
                     <ChevronDown aria-hidden="true" size={16} />
                 </Combobox.Icon>
@@ -184,7 +195,7 @@ export function RuleScopeSelect({
                                     }}
                                     data={filtered}
                                     initialTopMostItemIndex={
-                                        query || selectedIndex === 0
+                                        query || selectedIndex <= 0
                                             ? 0
                                             : {
                                                   index: selectedIndex,

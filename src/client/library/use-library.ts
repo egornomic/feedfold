@@ -2,6 +2,7 @@ import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api/api.js";
 import { counterMutationKey } from "./article-edits.js";
+import { rulePreviewKey } from "./cache.js";
 import { bootstrapQuery, invalidateReader, rulesQuery } from "./queries.js";
 
 export function useLibraryOverview() {
@@ -20,6 +21,14 @@ export function useLibraryOverview() {
     useEffect(
         () =>
             api.subscribeReaderDataInvalidations((reason) => {
+                // Only library changes affect the draft. A read or saved flag
+                // leaves the matching articles unchanged.
+                if (typeof reason === "string") {
+                    const previews = { queryKey: rulePreviewKey };
+                    void client
+                        .cancelQueries(previews)
+                        .then(() => client.invalidateQueries(previews));
+                }
                 // Let the reader pause affected queries first. An unrelated
                 // feed stays enabled while this edit is in progress.
                 if (client.isMutating({ mutationKey: counterMutationKey })) {

@@ -18,6 +18,7 @@ import {
 } from "../../../shared/content-filter";
 import type { RulePreview as Preview, RuleAction } from "../../../shared/rules";
 import { api } from "../../api/api";
+import { rulePreviewKey } from "../../library/cache";
 import { routeUrl } from "../../platform/app-url";
 import { isDesktopApp } from "../../platform/desktop";
 import { formatNumber } from "../../ui/number-format";
@@ -37,7 +38,7 @@ function showCurrentArticle(button: HTMLButtonElement | null) {
 
 function useRuleMatches(criteria: ApiInput<"previewRule">, complete: boolean) {
     return useInfiniteQuery({
-        queryKey: ["rule-preview", criteria],
+        queryKey: [...rulePreviewKey, criteria],
         enabled: complete,
         initialPageParam: undefined as ApiInput<"previewRule">["cursor"],
         queryFn: async ({ signal, pageParam }) => {
@@ -57,17 +58,18 @@ function useRuleMatches(criteria: ApiInput<"previewRule">, complete: boolean) {
 
 export function RulePreview({
     criteria,
-    complete,
+    instruction,
     current,
     filter,
     action,
 }: {
     criteria: ApiInput<"previewRule">;
-    complete: boolean;
+    instruction: string | null;
     current: SelectedPassage | null;
     filter: ContentMatcher | null;
     action: RuleAction;
 }) {
+    const complete = instruction === null;
     const [reading, setReading] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const [previewId, setPreviewId] = useState<number>();
@@ -76,19 +78,23 @@ export function RulePreview({
         data,
         isError,
         isPlaceholderData,
+        isRefetching,
         refetch,
         fetchNextPage,
         hasNextPage,
         isFetchingNextPage,
         isFetchNextPageError,
     } = useRuleMatches(criteria, complete);
-    const checking = complete && !isError && (!data || isPlaceholderData);
-    const first = data?.pages[0];
+    const failed = complete && isError && !isFetchNextPageError;
+    const checking =
+        complete && !failed && (!data || isPlaceholderData || isRefetching);
+    const pages = complete && !failed ? data?.pages : undefined;
+    const first = pages?.[0];
     const count = first?.matchedCount ?? 0;
     const highlights = filter?.pattern ?? highlightPattern(criteria);
     const canExpand = count > (filter ? 1 : COLLAPSED_MATCHES);
     const showAll = canExpand && expanded;
-    const all = data?.pages.flatMap((page) => page.matches) ?? [];
+    const all = pages?.flatMap((page) => page.matches) ?? [];
     const matches = showAll ? all : all.slice(0, COLLAPSED_MATCHES);
     const selected = all.find((match) => match.id === previewId);
     const previewArticleId = selected?.id ?? current?.article.id ?? all[0]?.id;
@@ -174,7 +180,7 @@ export function RulePreview({
                         <h3 id="rule-preview-heading">Preview</h3>
                         <span aria-live="polite">{status}</span>
                     </div>
-                    {canExpand && (
+                    {!checking && canExpand && (
                         <button
                             ref={toggle}
                             type="button"
@@ -205,13 +211,13 @@ export function RulePreview({
                 </div>
                 {(!complete || (!checking && first && !count)) && (
                     <EmptyPreview
-                        complete={complete}
+                        instruction={instruction}
                         hasArticles={Boolean(first?.total)}
                         filter={filter}
                         action={action}
                     />
                 )}
-                {isError && !data && (
+                {failed && (
                     <div className="rule-preview-error">
                         <p>Preview unavailable.</p>
                         <button
@@ -278,7 +284,7 @@ export function RulePreview({
                         </div>
                     )
                 )}
-                {complete && first && !filter && count > 0 && (
+                {!checking && first && !filter && count > 0 && (
                     <p className="rule-impact">
                         {action === "keep"
                             ? "Keep only"
@@ -374,12 +380,12 @@ function PreviewEntry({
 }
 
 function EmptyPreview({
-    complete,
+    instruction,
     hasArticles,
     filter,
     action,
 }: {
-    complete: boolean;
+    instruction: string | null;
     hasArticles: boolean;
     filter: ContentMatcher | null;
     action: RuleAction;
@@ -388,11 +394,9 @@ function EmptyPreview({
         ? "No matching articles."
         : "No articles in this selection.";
     let text = "You can still save this rule for new articles.";
-    if (!complete) {
+    if (instruction) {
         title = "See what changes";
-        text = filter
-            ? "Enter a word or phrase to see the passages it would hide."
-            : "Enter text for each condition to see matching articles.";
+        text = instruction;
     } else if (hasArticles && filter?.target === "section") {
         text =
             "A section needs a heading or image. Choose Paragraph to include standalone text.";
@@ -402,7 +406,7 @@ function EmptyPreview({
     }
     return (
         <div className="preview-empty" role="status">
-            {complete ? (
+            {instruction === null ? (
                 <SearchX size={23} aria-hidden="true" />
             ) : (
                 <FoldedPage />

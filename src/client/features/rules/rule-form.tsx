@@ -25,7 +25,7 @@ import {
     type RuleFormPreset,
 } from "./rule-draft";
 import { RulePreview } from "./rule-preview";
-import { RuleScopeSelect } from "./rule-scope-select";
+import { RuleScopeSelect, useRuleScopes } from "./rule-scope-select";
 import { RuleSwitch } from "./rule-switch";
 import "./rule-form.css";
 
@@ -72,6 +72,7 @@ export function RuleForm({
               };
     });
     const [enabled, setEnabled] = useState(initial?.enabled ?? true);
+    const scopes = useRuleScopes(bootstrap, scope);
     const { feedId, folderId } = scope;
     const criteria = {
         feedId,
@@ -88,10 +89,19 @@ export function RuleForm({
         initial && ruleDefinitionChanges(initial, { ...criteria, action });
     const previewCriteria =
         initial && !changes ? { ...criteria, ruleId: initial.id } : criteria;
-    const complete = criteria.conditions.every(
+    const validPatterns = criteria.conditions.every(
         ({ pattern }) =>
             pattern.length > 0 && pattern.length <= RULE_PATTERN_MAX_LENGTH,
     );
+    let instruction: string | null = null;
+    if (!scopes.selected) {
+        instruction = "Choose a new feed or folder under “Apply to”.";
+    } else if (!validPatterns) {
+        instruction = contentMode
+            ? "Enter a word or phrase to see the passages it would hide."
+            : "Enter text for each condition to see matching articles.";
+    }
+    const complete = instruction === null;
     const filter = useMemo(
         () => (contentMode ? contentMatcher(paragraph) : null),
         [contentMode, paragraph],
@@ -239,12 +249,7 @@ export function RuleForm({
                     )}
                     <div className="form-grid">
                         <div className="field">
-                            <RuleScopeSelect
-                                folders={bootstrap.folders}
-                                feeds={bootstrap.feeds}
-                                value={scope}
-                                onChange={setScope}
-                            />
+                            <RuleScopeSelect {...scopes} onChange={setScope} />
                         </div>
                         <label className="field">
                             <span>
@@ -268,7 +273,7 @@ export function RuleForm({
                 <RulePreview
                     key={contentMode ? "content" : "articles"}
                     criteria={previewCriteria}
-                    complete={complete}
+                    instruction={instruction}
                     filter={filter}
                     current={currentExample}
                     action={action}

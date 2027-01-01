@@ -82,6 +82,7 @@ export function createQueryClient() {
     return client;
 }
 
+export const rulePreviewKey = ["rule-preview"] as const;
 export const postMediaKey = ["article-media"] as const;
 
 export const readerKeys = {
