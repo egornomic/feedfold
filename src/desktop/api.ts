@@ -71,28 +71,11 @@ export class DesktopApi {
                     userId,
                     body.id,
                 );
-                return {
-                    items: items.map((item) => ({
-                        kind: item.kind,
-                        sourceUrl: item.url,
-                        posterUrl:
-                            item.kind === "video" ? item.posterUrl : null,
-                        aspectRatio: item.aspectRatio,
-                    })),
-                };
+                return { items };
             },
-            xArticleMedia: async ({ userId }, payload) => {
-                const body = xMediaId.parse(payload);
-                const media = await services.mediaService.xMedia(
-                    userId,
-                    body.id,
-                    body.postId,
-                );
-                return {
-                    sourceUrl: media.url,
-                    posterUrl: media.posterUrl,
-                    aspectRatio: media.aspectRatio,
-                };
+            xArticleMedia: ({ userId }, payload) => {
+                const { id, postId } = xMediaId.parse(payload);
+                return services.mediaService.xMedia(userId, id, postId);
             },
 
             summarizeArticle: async ({ userId }, payload) => {

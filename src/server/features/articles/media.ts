@@ -45,7 +45,7 @@ export class ArticleMediaService {
     ): Promise<string> {
         const first = (await this.telegramItems(userId, articleId))[0];
         return requireResource(
-            first?.posterUrl ?? first?.url,
+            first?.posterUrl ?? first?.sourceUrl,
             "Telegram media",
         );
     }
@@ -70,6 +70,8 @@ export class ArticleMediaService {
         range?: string,
     ) {
         const media = await this.xMedia(userId, articleId, postId);
-        return loadMedia("X video", () => this.x.videoResponse(media, range));
+        return loadMedia("X video", () =>
+            this.x.videoResponse(media.sourceUrl, range),
+        );
     }
 }

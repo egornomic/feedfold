@@ -18,6 +18,7 @@ import type {
 } from "../auth.js";
 import type { FeedDiscoveryResult } from "../feed-preview.js";
 import type { Rule, RulePreview } from "../rules.js";
+import type { TelegramArticleMedia } from "../telegram.js";
 import type {
     AppSettings,
     Article,
@@ -26,9 +27,8 @@ import type {
     Feed,
     Folder,
     ImportResult,
+    PostMedia,
     RefreshResult,
-    TelegramArticleMedia,
-    XArticleMedia,
     YouTubeStatus,
 } from "../types.js";
 import type { authInputs } from "./auth-inputs.js";
@@ -118,7 +118,7 @@ interface ApiOperations {
     articles: Operation<Input<"articles">, ArticlePage>;
     article: Operation<ResourceId, Article>;
     telegramArticleMedia: Operation<ResourceId, TelegramArticleMedia>;
-    xArticleMedia: Operation<ResourceId & { postId: string }, XArticleMedia>;
+    xArticleMedia: Operation<ResourceId & { postId: string }, PostMedia>;
     loadFullContent: Operation<ResourceId, Article>;
     summarizeArticle: Operation<
         ResourceId & Input<"summarizeArticle">,

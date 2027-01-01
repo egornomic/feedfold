@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Article } from "../../../../shared/types";
+import type { Article, PostMedia } from "../../../../shared/types";
 import { xPostId } from "../../../../shared/x";
 import { errorMessage } from "../../../api/api-contract";
 import {
@@ -27,11 +27,7 @@ function ArticleVideo({
     label,
     className,
 }: {
-    media: {
-        sourceUrl: string;
-        posterUrl: string | null;
-        aspectRatio: number | null;
-    };
+    media: PostMedia;
     label: string;
     className?: string;
 }) {

@@ -53,7 +53,7 @@ export async function mediaRoutes(
             const { id, index } = mediaItemParams.parse(request.params);
             const items = await mediaService.telegramItems(userId(request), id);
             return reply.redirect(
-                requireResource(items[index], "Telegram media").url,
+                requireResource(items[index], "Telegram media").sourceUrl,
             );
         },
     );

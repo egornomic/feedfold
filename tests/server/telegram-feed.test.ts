@@ -102,13 +102,13 @@ describe("Telegram feed normalization", () => {
     expect(media).toEqual([
       {
         kind: "image",
-        url: "https://t.me/images/photo.jpg",
+        sourceUrl: "https://t.me/images/photo.jpg",
         posterUrl: null,
         aspectRatio: null,
       },
       {
         kind: "video",
-        url: "https://cdn.example.test/video.mp4?token=current",
+        sourceUrl: "https://cdn.example.test/video.mp4?token=current",
         posterUrl: "https://cdn.example.test/poster.jpg",
         aspectRatio: 0.5625,
       },

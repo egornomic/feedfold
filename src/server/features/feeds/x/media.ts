@@ -1,4 +1,5 @@
 import { JSDOM } from "jsdom";
+import type { PostMedia } from "../../../../shared/types.js";
 import { xPostId } from "../../../../shared/x.js";
 import { xContentUrl } from "../../../content/x-links.js";
 import { nitterConfig } from "../../../network/nitter.js";
@@ -6,12 +7,6 @@ import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
 
 import { cachedPostMedia } from "../post-media.js";
-
-interface XPostMedia {
-    url: string;
-    posterUrl: string | null;
-    aspectRatio: number | null;
-}
 
 interface XVideoResponse {
     response: Response;
@@ -42,7 +37,7 @@ export function xSyndicationToken(postId: string): string {
         .replace(/(0+|\.)/g, "");
 }
 
-export function parseXPostMedia(payload: unknown): XPostMedia {
+export function parseXPostMedia(payload: unknown): PostMedia {
     const root = payload as {
         mediaDetails?: unknown;
         video?: unknown;
@@ -99,7 +94,7 @@ export function parseXPostMedia(payload: unknown): XPostMedia {
     );
 }
 
-function postMedia(url: string, poster: unknown, ratio: unknown): XPostMedia {
+function postMedia(url: string, poster: unknown, ratio: unknown): PostMedia {
     const aspectRatio =
         Array.isArray(ratio) &&
         typeof ratio[0] === "number" &&
@@ -109,7 +104,7 @@ function postMedia(url: string, poster: unknown, ratio: unknown): XPostMedia {
             ? ratio[0] / ratio[1]
             : null;
     return {
-        url,
+        sourceUrl: url,
         posterUrl: trustedCdnUrl(poster, "pbs.twimg.com"),
         aspectRatio,
     };
@@ -119,7 +114,7 @@ function nitterPostMedia(
     html: string,
     instanceUrl: string,
     postId: string,
-): XPostMedia | null {
+): PostMedia | null {
     const post = JSDOM.fragment(html).getElementById("m");
     const link = post
         ?.querySelector(".tweet-date a[href]")
@@ -166,7 +161,7 @@ export class XMediaService {
     ) {}
 
     readonly mediaForPost = cachedPostMedia(
-        async (postId): Promise<XPostMedia> => {
+        async (postId): Promise<PostMedia> => {
             const token = xSyndicationToken(postId);
             const apiUrl =
                 `https://cdn.syndication.twimg.com/tweet-result?id=${postId}` +
@@ -200,7 +195,7 @@ export class XMediaService {
     );
 
     async videoResponse(
-        media: XPostMedia,
+        sourceUrl: string,
         range?: string,
     ): Promise<XVideoResponse> {
         const controller = new AbortController();
@@ -221,7 +216,7 @@ export class XMediaService {
         };
         armTimeout();
         try {
-            const download = await this.publisher.open(media.url, {
+            const download = await this.publisher.open(sourceUrl, {
                 accept: "video/mp4",
                 ...(range && { headers: { Range: range } }),
                 signal: controller.signal,

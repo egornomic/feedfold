@@ -28,18 +28,7 @@ export interface ArticleMedia {
     viewCount: number | null;
 }
 
-interface TelegramArticleMediaItem {
-    kind: "image" | "video";
-    sourceUrl: string;
-    posterUrl: string | null;
-    aspectRatio: number | null;
-}
-
-export interface TelegramArticleMedia {
-    items: TelegramArticleMediaItem[];
-}
-
-export interface XArticleMedia {
+export interface PostMedia {
     sourceUrl: string;
     posterUrl: string | null;
     aspectRatio: number | null;

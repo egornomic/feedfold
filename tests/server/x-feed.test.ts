@@ -100,7 +100,7 @@ describe("X video lookup on configured feed servers", () => {
     });
     vi.stubEnv("NITTER_BASE_URLS", instance);
     const service = new XMediaService(new PublisherClient(fetchThrough(api)), 2000);
-    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ url: videoUrl });
+    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ sourceUrl: videoUrl });
     expect(views).toBe(0);
   });
 
@@ -126,7 +126,7 @@ describe("X video lookup on configured feed servers", () => {
     const service = new XMediaService(new PublisherClient(fetchThrough(api)), 2000);
     const media = await service.mediaForPost(POST_ID);
     expect(media).toEqual({
-      url: videoUrl,
+      sourceUrl: videoUrl,
       posterUrl: "https://pbs.twimg.com/media/cover.jpg",
       aspectRatio: 720 / 1280,
     });
@@ -148,7 +148,7 @@ describe("X video lookup on configured feed servers", () => {
     );
     vi.stubEnv("NITTER_BASE_URLS", instances.join(","));
     const service = new XMediaService(new PublisherClient(fetchThrough(api)), 2000);
-    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ url: videoUrl });
+    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ sourceUrl: videoUrl });
   });
 
   it("stops when the outbound quota is exhausted", async () => {
@@ -184,7 +184,7 @@ describe("X video lookup on configured feed servers", () => {
     await expect(service.mediaForPost(POST_ID)).rejects.toThrow("playable MP4");
     available = true;
     await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({
-      url: videoUrl,
+      sourceUrl: videoUrl,
       posterUrl: null,
     });
   });

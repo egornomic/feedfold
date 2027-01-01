@@ -1,5 +1,6 @@
 import { JSDOM } from "jsdom";
 import {
+    type TelegramPostMedia,
     telegramChannelName,
     telegramPostIdentity,
 } from "../../../../shared/telegram.js";
@@ -69,13 +70,6 @@ function mediaUrl(value: string | null, baseUrl: string): string | null {
     }
 }
 
-export interface TelegramPostMedia {
-    kind: "image" | "video";
-    url: string;
-    posterUrl: string | null;
-    aspectRatio: number | null;
-}
-
 function messageMedia(message: Element, baseUrl: string): TelegramPostMedia[] {
     const media: TelegramPostMedia[] = [];
     for (const element of message.querySelectorAll<HTMLElement>(
@@ -86,7 +80,7 @@ function messageMedia(message: Element, baseUrl: string): TelegramPostMedia[] {
             if (url) {
                 media.push({
                     kind: "image",
-                    url,
+                    sourceUrl: url,
                     posterUrl: null,
                     aspectRatio: null,
                 });
@@ -102,7 +96,7 @@ function messageMedia(message: Element, baseUrl: string): TelegramPostMedia[] {
         const ratio = Number(element.getAttribute("data-ratio"));
         media.push({
             kind: "video",
-            url,
+            sourceUrl: url,
             posterUrl: backgroundImageUrl(
                 element.querySelector(
                     ".tgme_widget_message_video_thumb[style]",
@@ -210,7 +204,8 @@ export function parseAndNormalizeTelegramFeed(
                     message.querySelector<HTMLElement>(".js-message_text");
                 const summary = plainText(messageText?.innerHTML ?? null);
                 const media = messageMedia(message, urls.channelUrl);
-                const imageUrl = media[0]?.posterUrl ?? media[0]?.url ?? null;
+                const imageUrl =
+                    media[0]?.posterUrl ?? media[0]?.sourceUrl ?? null;
                 const content = message.ownerDocument.createElement("div");
                 if (messageText) {
                     content.innerHTML = messageText.innerHTML.trim();

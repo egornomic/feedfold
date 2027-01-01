@@ -1,10 +1,7 @@
+import type { TelegramPostMedia } from "../../../../shared/telegram.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { cachedPostMedia } from "../post-media.js";
-import {
-    parseTelegramPostMedia,
-    type TelegramPostMedia,
-    telegramPostEmbedUrl,
-} from "./feed.js";
+import { parseTelegramPostMedia, telegramPostEmbedUrl } from "./feed.js";
 
 export class TelegramMediaService {
     constructor(

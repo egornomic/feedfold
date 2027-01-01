@@ -38,6 +38,7 @@ export async function createTestApp(
 
   return {
     app,
+    services,
     refresh: services.refreshService,
     extraction: services.extractionQueue,
     youtube,

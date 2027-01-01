@@ -1,4 +1,5 @@
 import { afterEach, assert, describe, expect, it } from "vitest";
+import { DesktopApi } from "../../src/desktop/api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import {
@@ -7,8 +8,9 @@ import {
   xSyndicationToken,
 } from "../../src/server/features/feeds/x/media.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
-import type { XArticleMedia } from "../../src/shared/types.js";
+import type { PostMedia } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
+import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 
@@ -42,7 +44,7 @@ describe("X article media", () => {
   it("parses the highest-quality trusted MP4 and its dimensions", () => {
     expect(xSyndicationToken(VIDEO_POST_ID)).toBe("522coghmok");
     expect(parseXPostMedia(PAYLOAD)).toEqual({
-      url: VIDEO_URL,
+      sourceUrl: VIDEO_URL,
       posterUrl: POSTER_URL,
       aspectRatio: 17 / 30,
     });
@@ -63,10 +65,7 @@ describe("X article media", () => {
       response.write(Buffer.from([0]));
     });
     const service = new XMediaService(new PublisherClient(fetch), 400);
-    const { response, cancel } = await service.videoResponse(
-      { url, posterUrl: null, aspectRatio: null },
-      "bytes=0-",
-    );
+    const { response, cancel } = await service.videoResponse(url, "bytes=0-");
     try {
       const reader = response.body?.getReader();
       assert.isDefined(reader);
@@ -89,11 +88,7 @@ describe("X article media", () => {
       response.on("close", () => clearInterval(timer));
     });
     const service = new XMediaService(new PublisherClient(fetch), 400);
-    const { response, cancel } = await service.videoResponse({
-      url,
-      posterUrl: null,
-      aspectRatio: null,
-    });
+    const { response, cancel } = await service.videoResponse(url);
     try {
       expect(new Uint8Array(await response.arrayBuffer())).toEqual(
         new Uint8Array([0, 1, 2, 3, 4, 5, 6]),
@@ -164,7 +159,7 @@ describe("X article media", () => {
       }
       return response.writeHead(404).end();
     });
-    const { app, close } = await createTestApp(database, authService, {
+    const { app, close, services } = await createTestApp(database, authService, {
       fetchSource: fetchFrom(origin),
     });
     cleanups.push(() => database.close(), close);
@@ -180,9 +175,15 @@ describe("X article media", () => {
     expect(poster.headers.location).toBe(POSTER_URL);
 
     expect(metadata.statusCode).toBe(200);
-    expect(metadata.json<XArticleMedia>()).toEqual({
+    expect(metadata.json<PostMedia>()).toEqual({
       sourceUrl: `/api/articles/${article.id}/x-media/${VIDEO_POST_ID}/source`,
       posterUrl: `/api/articles/${article.id}/x-media/${VIDEO_POST_ID}/poster`,
+      aspectRatio: 17 / 30,
+    });
+    const desktop = desktopReader(new DesktopApi(services));
+    expect(await desktop.xArticleMedia(article.id, VIDEO_POST_ID)).toEqual({
+      sourceUrl: VIDEO_URL,
+      posterUrl: POSTER_URL,
       aspectRatio: 17 / 30,
     });
     const source = await app.inject({

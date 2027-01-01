@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { DesktopApi } from "../../src/desktop/api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import type { TelegramArticleMedia } from "../../src/shared/types.js";
+import type { TelegramArticleMedia } from "../../src/shared/telegram.js";
 import { createTestApp } from "../helpers/app.js";
+import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 
@@ -70,7 +72,7 @@ describe("Telegram article media", () => {
       }
       return response.writeHead(200, { "Content-Type": "text/html" }).end(EMBED_HTML);
     });
-    const { app, close } = await createTestApp(database, authService, {
+    const { app, close, services } = await createTestApp(database, authService, {
       fetchSource: fetchFrom(origin),
     });
     cleanups.push(() => database.close(), close);
@@ -103,6 +105,24 @@ describe("Telegram article media", () => {
           kind: "video",
           sourceUrl: `/api/articles/${article.id}/telegram-media/1/source`,
           posterUrl: `/api/articles/${article.id}/telegram-media/1/poster`,
+          aspectRatio: 0.5625,
+        },
+      ],
+    });
+
+    const desktop = desktopReader(new DesktopApi(services));
+    expect(await desktop.telegramArticleMedia(article.id)).toEqual({
+      items: [
+        {
+          kind: "image",
+          sourceUrl: "https://cdn.example.test/photo-current.jpg",
+          posterUrl: null,
+          aspectRatio: null,
+        },
+        {
+          kind: "video",
+          sourceUrl: "https://cdn.example.test/video-current.mp4?token=fresh",
+          posterUrl: "https://cdn.example.test/poster-current.jpg",
           aspectRatio: 0.5625,
         },
       ],
