@@ -27,6 +27,7 @@ import {
 } from "../../../shared/article-query";
 import type { Article, ArticlePage } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
+import { counterMutationsForFeed } from "../../library/article-edits";
 import {
     articlePagesQuery,
     articleQuery,
@@ -34,7 +35,6 @@ import {
     expiredArticlePage,
     readerKeys,
 } from "../../library/queries";
-import { counterMutationsForFeed } from "../../library/use-library";
 import { useReaderPreferences } from "../../session/provider";
 import { useDelayedPending } from "../../ui/loading";
 import type { AppRouteController } from "../navigation/route";

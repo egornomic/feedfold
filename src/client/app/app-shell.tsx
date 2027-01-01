@@ -102,7 +102,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const articleActions = useArticleActions({
         queue,
         route,
-        dataResource,
     });
     const showRouteLoading = useDelayedPending(
         route.pending,

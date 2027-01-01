@@ -16,8 +16,8 @@ import {
     Virtuoso,
 } from "react-virtuoso";
 import type { Article, Feed } from "../../../../shared/types";
+import { counterMutationsForFeed } from "../../../library/article-edits";
 import { articleQuery } from "../../../library/queries";
-import { counterMutationsForFeed } from "../../../library/use-library";
 import {
     ArticleThumbnailPlaceholder,
     articleImageUrl,

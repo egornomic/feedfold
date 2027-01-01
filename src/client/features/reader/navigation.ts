@@ -10,8 +10,8 @@ import {
 } from "../../../shared/app-routes";
 import type { ArticleState } from "../../../shared/article-query";
 import type { ReadingMode } from "../../../shared/types";
+import { counterMutationsForFeed } from "../../library/article-edits";
 import { articlePagesQuery } from "../../library/queries";
-import { counterMutationsForFeed } from "../../library/use-library";
 import {
     useInterfaceState,
     useReaderPreferences,

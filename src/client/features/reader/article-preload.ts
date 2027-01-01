@@ -3,9 +3,9 @@ import { useEffect } from "react";
 import { telegramPostIdentity } from "../../../shared/telegram";
 import type { Article } from "../../../shared/types";
 import { xVideoPostIds } from "../../../shared/x";
+import { pendingArticleEdits } from "../../library/article-edits";
 import {
     articleQuery,
-    pendingArticleEdits,
     telegramArticleMediaQuery,
     xArticleMediaQuery,
 } from "../../library/queries";

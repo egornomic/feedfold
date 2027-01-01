@@ -1,6 +1,6 @@
 import { act, createElement } from "react";
 import { describe, expect, it } from "vitest";
-import type { ArticleStateChange } from "../../src/client/library/queries.js";
+import type { ArticleStateChange } from "../../src/client/library/article-edits.js";
 import { ALL_FEEDS, feedScope, type ReaderScope } from "../../src/shared/app-routes.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { saveSummary } from "../helpers/prompts.js";
@@ -24,16 +24,23 @@ async function dataFixture(count = 1) {
   const { beginRefresh } = await import("../../src/client/library/refresh.js");
   const client = queries.createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 5 } });
+  const { counterMutationKey } = await import("../../src/client/library/article-edits.js");
+  const { useEditArticles } = await import("../../src/client/library/article-state.js");
   const { settingsMutation } = await import("../../src/client/library/settings.js");
   type Reader = ReturnType<typeof useLibrary> & {
     saveSettings: typeof fixture.reader.updateSettings;
+    editArticles: ReturnType<typeof useEditArticles>;
   };
   let current: Reader | undefined;
   let titles: string[] = [];
   // biome-ignore lint/correctness/noComponentHookFactories: Each fixture mounts its own component once.
   function Harness() {
-    current = { ...useLibrary(), saveSettings: useMutation(settingsMutation).mutateAsync };
-    const pending = useIsMutating({ mutationKey: queries.counterMutationKey });
+    current = {
+      ...useLibrary(),
+      editArticles: useEditArticles(),
+      saveSettings: useMutation(settingsMutation).mutateAsync,
+    };
+    const pending = useIsMutating({ mutationKey: counterMutationKey });
     const articles = useInfiniteQuery({
       ...queries.articlePagesQuery({ state: "all", limit: 100 }),
       enabled: pending === 0,
@@ -213,7 +220,6 @@ describe("reader query coordination", () => {
   it("keeps a save in other collections and the prepared story when a feed expires", async () => {
     const fixture = await dataFixture();
     const { client, queries, feed } = fixture;
-    const { api } = await import("../../src/client/api/api.js");
     try {
       await fixture.mount();
       await waitFor("initial list", () => fixture.titles.length === 1);
@@ -224,11 +230,7 @@ describe("reader query coordination", () => {
       const detail = queries.articleQuery(story.id);
       await client.fetchQuery(detail);
       await act(async () => {
-        await fixture.current.data.runCounterMutation(
-          [story],
-          () => api.updateArticleState(story.id, { isSaved: true }),
-          { isSaved: true },
-        );
+        await fixture.current.editArticles({ article: story, change: { isSaved: true } });
       });
       await act(async () => client.removeQueries({ queryKey: list.queryKey, exact: true }));
 
@@ -286,7 +288,6 @@ describe("reader query coordination", () => {
     const fixture = await dataFixture(4);
     const { client, queries, database } = fixture;
     const { InfiniteQueryObserver } = await import("@tanstack/react-query");
-    const { api } = await import("../../src/client/api/api.js");
     const list = new InfiniteQueryObserver(
       client,
       queries.articlePagesQuery({ state: "all", limit: 2 }),
@@ -303,11 +304,7 @@ describe("reader query coordination", () => {
       await list.refetch();
 
       const change = (state: ArticleStateChange) =>
-        fixture.current.data.runCounterMutation(
-          [story],
-          () => api.updateArticleState(story.id, state),
-          state,
-        );
+        fixture.current.editArticles({ article: story, change: state });
       const save = fixture.hold("updateArticleState", true);
       let saved: Promise<unknown> | undefined;
       await act(async () => {
@@ -483,15 +480,10 @@ describe("reader query coordination", () => {
         .listArticlePage(1, { state: "all" })
         .articles.find((article) => article.title === "Article 1");
       if (!article) throw new Error("Missing initial article");
-      const { api } = await import("../../src/client/api/api.js");
       const pending = fixture.hold("updateArticleState", true);
       let mutation: Promise<unknown> | undefined;
       await act(async () => {
-        mutation = fixture.current.data.runCounterMutation(
-          [article],
-          () => api.updateArticleState(article.id, { isRead: true }),
-          { isRead: true },
-        );
+        mutation = fixture.current.editArticles({ article: article, change: { isRead: true } });
       });
       await pending.waitForRequest();
       await waitFor("optimistic count", () => fixture.current.bootstrap.data?.counts.unread === 0);
@@ -514,7 +506,6 @@ describe("reader query coordination", () => {
   it("checks the feed after queued article changes before reporting the refresh result", async () => {
     const fixture = await dataFixture();
     const { database, feed } = fixture;
-    const { api } = await import("../../src/client/api/api.js");
     const pending = fixture.hold("updateArticleState");
     let changes: Promise<unknown> | undefined;
     try {
@@ -526,11 +517,7 @@ describe("reader query coordination", () => {
       const [article] = database.articles.listArticlePage(1, { state: "all" }).articles;
       if (!article) throw new Error("Missing first story");
       const update = (change: ArticleStateChange) =>
-        fixture.current.data.runCounterMutation(
-          [article],
-          () => api.updateArticleState(article.id, change),
-          change,
-        );
+        fixture.current.editArticles({ article: article, change: change });
       await act(async () => {
         changes = Promise.all([update({ isSaved: true }), update({ isRead: true })]);
       });

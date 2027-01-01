@@ -21,6 +21,11 @@ import type { Article, ArticlePage } from "../../shared/types.js";
 import { api } from "../api/api.js";
 import type { ReaderDataInvalidation } from "../api/api-client.js";
 import { ApiError } from "../api/api-contract.js";
+import {
+    type ArticleStateChange,
+    type ArticleUpdate,
+    pendingArticleEdits,
+} from "./article-edits.js";
 
 export function expiredArticlePage(error: unknown) {
     return (
@@ -91,8 +96,6 @@ export const readerKeys = {
     details: ["reader", "article"] as const,
     article: (id: number) => ["reader", "article", id] as const,
 };
-export const counterMutationKey = ["article-state"];
-
 export const authConfigQuery = queryOptions({
     queryKey: ["auth-config"],
     queryFn: () => api.authConfig(),
@@ -127,31 +130,6 @@ export const telegramArticleMediaQuery = (articleId: number) =>
         queryFn: ({ signal }) => api.telegramArticleMedia(articleId, signal),
     });
 
-export type ArticleStateChange = Partial<Pick<Article, "isRead" | "isSaved">>;
-
-export interface ArticleEdit {
-    articles: readonly Article[];
-    change: ArticleStateChange;
-}
-
-// Several shortcuts can be waiting for the same article. The last choice
-// for each field is the one the next shortcut or download must respect.
-export function pendingArticleEdits(client: QueryClient) {
-    const edits = new Map<number, ArticleStateChange>();
-    const pending = client.getMutationCache().findAll({
-        mutationKey: counterMutationKey,
-        status: "pending",
-    });
-    for (const { state } of pending) {
-        const { articles, change } = state.variables as ArticleEdit;
-        for (const { id } of articles) {
-            edits.set(id, { ...edits.get(id), ...change });
-        }
-    }
-    return edits;
-}
-
-export type ArticleUpdate = { id: number } & ArticleStateChange;
 interface Flag {
     value: boolean;
     version: number;

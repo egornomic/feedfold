@@ -1,19 +1,14 @@
 import {
-    type MutationFilters,
     useIsMutating,
     useMutation,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { Article } from "../../shared/types.js";
 import { api } from "../api/api.js";
-import { belongsToFeed, updateReaderArticleStates } from "./article-state.js";
+import { counterMutationKey } from "./article-edits.js";
 import {
-    type ArticleEdit,
-    type ArticleStateChange,
     bootstrapQuery,
-    counterMutationKey,
     invalidateReader,
     readerKeys,
     rulesQuery,
@@ -33,25 +28,6 @@ export type LibraryMutations = Pick<
     | "updateRule"
     | "deleteRule"
 >;
-
-interface CounterMutation extends ArticleEdit {
-    request: (ids: number[]) => Promise<unknown>;
-}
-
-// An individual feed can load while another feed is updating. Combined
-// views may include the changed articles and must wait for their new state.
-export function counterMutationsForFeed(
-    feedId?: number | null,
-): MutationFilters {
-    return {
-        mutationKey: counterMutationKey,
-        predicate: ({ state }) =>
-            feedId == null ||
-            (state.variables as ArticleEdit).articles.some((article) =>
-                belongsToFeed(article, feedId),
-            ),
-    };
-}
 
 export function useLibrary() {
     const client = useQueryClient();
@@ -107,32 +83,6 @@ export function useLibrary() {
             }
         },
     });
-    const { mutateAsync: counterMutation } = useMutation({
-        mutationKey: counterMutationKey,
-        scope: { id: "article-state" },
-        // The mutation scope serializes edits. Take the previous state when
-        // this edit starts, after the preceding edit committed or rolled back.
-        mutationFn: async ({ request, articles, change }: CounterMutation) => {
-            const sidebar = { queryKey: readerKeys.bootstrap };
-            let reload = client.isFetching(sidebar) > 0;
-            if (reload) {
-                await client.cancelQueries(sidebar);
-            }
-            const undo = updateReaderArticleStates(client, articles, change);
-            try {
-                return await request(articles.map(({ id }) => id));
-            } catch (error) {
-                undo();
-                reload = true;
-                throw error;
-            } finally {
-                if (reload) {
-                    void client.invalidateQueries(sidebar);
-                }
-            }
-        },
-    });
-
     const data = useMemo(() => {
         const run = async <T>(
             request: () => Promise<T>,
@@ -162,20 +112,8 @@ export function useLibrary() {
             ...mutations,
             loadBootstrap: () =>
                 client.invalidateQueries({ queryKey: readerKeys.bootstrap }),
-            runCounterMutation: <T>(
-                articles: readonly Article[],
-                request: (ids: number[]) => Promise<T>,
-                change: ArticleStateChange,
-            ) =>
-                counterMutation({
-                    articles,
-                    change,
-                    request,
-                }) as Promise<T>,
         };
-    }, [client, mutate, counterMutation]);
+    }, [client, mutate]);
 
     return { data, bootstrap, rules, mutationRevision };
 }
-
-export type LibraryData = ReturnType<typeof useLibrary>["data"];

@@ -1,23 +1,20 @@
-import type { QueryClient } from "@tanstack/react-query";
+import {
+    type QueryClient,
+    useMutation,
+    useQueryClient,
+} from "@tanstack/react-query";
 import type { ArticleQuery } from "../../shared/api/inputs.js";
 import type { Article, BootstrapData } from "../../shared/types.js";
+import { api } from "../api/api.js";
 import {
+    type ArticleEdit,
     type ArticleStateChange,
     type ArticleUpdate,
-    articleStates,
-    patchReaderData,
-    readerKeys,
-} from "./queries.js";
-
-export function belongsToFeed(
-    article: Pick<Article, "feedId" | "memberships">,
-    feedId: number,
-) {
-    return (
-        article.feedId === feedId ||
-        article.memberships?.some((link) => link.feedId === feedId)
-    );
-}
+    belongsToFeed,
+    counterMutationKey,
+    editValues,
+} from "./article-edits.js";
+import { articleStates, patchReaderData, readerKeys } from "./queries.js";
 
 function updateCounts(client: QueryClient, counts: ArticleCountChange[]) {
     // Keep the open queue stable. Reopening a cached list that gained
@@ -142,4 +139,66 @@ export function updateBootstrapCounts(
         feeds: [...feeds.values()],
         folders: [...folders.values()],
     };
+}
+
+async function saveArticle(
+    client: QueryClient,
+    article: Article,
+    change: ArticleStateChange,
+) {
+    const key = readerKeys.article(article.id);
+    const settings = () =>
+        client.getQueryData<BootstrapData>(readerKeys.bootstrap)?.settings;
+    const before = settings();
+    const updated = await api.updateArticleState(article.id, change);
+    // The first read can supply a missing body. Later state replies must
+    // never replace a newer extraction or summary.
+    const cached = client.getQueryState(key);
+    if (
+        !cached?.data &&
+        !cached?.isInvalidated &&
+        (!updated.aiSummary || settings() === before)
+    ) {
+        client.setQueryData(key, updated);
+    }
+}
+
+export function useEditArticles() {
+    const client = useQueryClient();
+    const { mutateAsync } = useMutation({
+        mutationKey: counterMutationKey,
+        scope: { id: "article-state" },
+        // Take the previous state when the preceding edit has committed or rolled back.
+        mutationFn: async (edit: ArticleEdit) => {
+            const sidebar = { queryKey: readerKeys.bootstrap };
+            let reload = client.isFetching(sidebar) > 0;
+            if (reload) {
+                await client.cancelQueries(sidebar);
+            }
+            const { articles, change } = editValues(edit);
+            const undo = updateReaderArticleStates(client, articles, change);
+            try {
+                if ("article" in edit) {
+                    await saveArticle(client, edit.article, edit.change);
+                } else {
+                    const { updated } = await api.markRead({
+                        articleIds: articles.map(({ id }) => id),
+                        ...(edit.opened && { opened: true }),
+                    });
+                    reload ||= updated !== articles.length;
+                }
+                // Feed-backed articles already updated their counts locally.
+                reload ||= articles.some((article) => article.feedId === null);
+            } catch (error) {
+                undo();
+                reload = true;
+                throw error;
+            } finally {
+                if (reload) {
+                    void client.invalidateQueries(sidebar);
+                }
+            }
+        },
+    });
+    return mutateAsync;
 }
