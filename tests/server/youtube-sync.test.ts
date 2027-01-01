@@ -42,12 +42,13 @@ async function openReader() {
 it.each([false, true])(
   "applies the Shorts choice %s only after the reader authorizes the connection",
   async (filterShorts) => {
-    const { database, authorize, service } = await openReader();
+    const { app, headers, authorize } = await openReader();
+    const read = async (url: string) => (await app.inject({ url, headers })).json<unknown>();
     const { request, complete } = await authorize(filterShorts);
     expect(request.searchParams.get("scope")).toBe(scope);
     expect(request.searchParams.get("code_challenge_method")).toBe("S256");
-    expect(database.rules.listRules(1)).toEqual([]);
-    expect(database.getBootstrap(1).folders).toEqual([]);
+    expect(await read("/api/rules")).toEqual({ rules: [] });
+    expect(await read("/api/bootstrap")).toMatchObject({ folders: [], feeds: [] });
     const close = await startYouTubeProvider(async (incoming, response) => {
       if (incoming.url === "/token") {
         const form = new URLSearchParams(await text(incoming));
@@ -85,9 +86,15 @@ it.each([false, true])(
     });
     afterTest(close);
     expect((await complete()).headers.location).toBe("/settings/feeds?youtube=connected");
-    expect(service.status(1)).toMatchObject({ connected: true, feedCount: 2 });
-    expect(database.feeds.listFeeds(1).map((feed) => feed.title)).toEqual(["Math", "Science"]);
-    expect(database.rules.listRules(1)).toHaveLength(filterShorts ? 1 : 0);
+    expect(await read("/api/youtube")).toMatchObject({ connected: true, feedCount: 2 });
+    expect(await read("/api/bootstrap")).toMatchObject({
+      feeds: [{ title: "Math" }, { title: "Science" }],
+    });
+    expect(await read("/api/rules")).toMatchObject({
+      rules: filterShorts
+        ? [{ action: "hide", enabled: true, conditions: [{ field: "media", pattern: "short" }] }]
+        : [],
+    });
     expect((await complete()).headers.location).toBe("/settings/feeds?youtube=failed");
   },
 );
