@@ -98,13 +98,14 @@ describe("authenticated web-feed API", () => {
     expect(saved.json<Feed>().totalCount).toBe(2);
   });
 
-  it("reports missing Chromium as a service failure and accepts the same selection after recovery", async () => {
+  it("reports unusable Chromium as a service failure and accepts the same selection after recovery", async () => {
     const pageUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(`<!doctype html><title>News</title>${fixtureItems("initial")}`);
     });
     const database = openTestDatabase(":memory:");
-    let executablePath: string | undefined = "/missing/feedfold/chromium";
+    // Point at a real, non-executable file until the browser installation is repaired.
+    let executablePath: string | undefined = import.meta.filename;
     const { app, close } = await createTestApp(database, createTestAuth(database), {
       webFeed: {
         allowPrivateNetworks: true,

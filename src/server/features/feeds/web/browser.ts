@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import {
     type Browser,
     type BrowserContext,
@@ -29,7 +30,11 @@ export interface WebFeedBrowserLoaderOptions extends Partial<RenderTiming> {
     quotas?: QuotaService;
 }
 
-export function launchWebFeedBrowser(executablePath?: string) {
+export async function launchWebFeedBrowser(executablePath?: string) {
+    // Playwright leaves a temporary profile behind when the packaged browser is missing.
+    if (executablePath) {
+        await access(executablePath);
+    }
     return chromium.launch({
         ...(executablePath ? { executablePath } : {}),
         args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
