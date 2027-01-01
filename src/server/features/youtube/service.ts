@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type Sqlite from "better-sqlite3";
 import {
     hideShortsRule,
     isShortsRule,
@@ -6,10 +7,14 @@ import {
     type YouTubeStatus,
     youtubeChannelFeedUrl,
 } from "../../../shared/youtube.js";
-import type { AppDatabase } from "../../database.js";
 import { ApplicationApiError } from "../../errors.js";
+import type { QuotaService } from "../../quota.js";
 import type { ReaderChanges } from "../../reader-changes.js";
+import type { RequestLimits } from "../../request-limits.js";
 import { writeTransaction } from "../../sqlite.js";
+import type { FeedService } from "../feeds/service.js";
+import type { FolderRepository } from "../folders/repository.js";
+import type { RuleRepository } from "../rules/repository.js";
 import type { YouTubeConfig } from "./config.js";
 import { digest, YouTubeTokenCipher } from "./crypto.js";
 import { type YouTubeChannel, YouTubeGoogleClient } from "./google.js";
@@ -26,15 +31,14 @@ export class YouTubeService {
     private stopped = false;
 
     constructor(
-        private readonly database: Pick<
-            AppDatabase,
-            | "connection"
-            | "requestLimits"
-            | "quotas"
-            | "folders"
-            | "rules"
-            | "feeds"
-        >,
+        private readonly database: {
+            connection: Sqlite.Database;
+            requestLimits: RequestLimits;
+            quotas: QuotaService;
+            folders: FolderRepository;
+            rules: RuleRepository;
+            feeds: FeedService;
+        },
         private readonly readers: ReaderChanges,
         config: YouTubeConfig,
     ) {
@@ -125,19 +129,25 @@ export class YouTubeService {
         filterShorts: boolean,
     ): Promise<void> {
         await this.exclusive(userId, async () => {
+            const previous = this.repository.encryptedRefreshToken(userId);
             const tokens = await this.google.exchange(code, verifier);
             const channel = await this.google.channel(tokens.accessToken);
-            writeTransaction(this.database.connection, () => {
-                this.repository.saveConnection(
-                    userId,
-                    channel,
-                    tokens.refreshToken,
-                );
-                if (filterShorts) {
-                    this.createShortsRule(userId);
-                }
-            });
-            await this.performSync(userId, tokens.accessToken);
+            const connection = writeTransaction(
+                this.database.connection,
+                () => {
+                    this.repository.requireCurrent(userId, previous);
+                    const encrypted = this.repository.saveConnection(
+                        userId,
+                        channel,
+                        tokens.refreshToken,
+                    );
+                    if (filterShorts) {
+                        this.createShortsRule(userId);
+                    }
+                    return encrypted;
+                },
+            );
+            await this.performSync(userId, connection, tokens.accessToken);
         });
     }
 
@@ -166,8 +176,13 @@ export class YouTubeService {
 
     // Called only with the complete, validated subscription snapshot. All feed
     // changes commit together.
-    reconcile(userId: number, channels: YouTubeChannel[]): void {
+    reconcile(
+        userId: number,
+        channels: YouTubeChannel[],
+        connection = this.repository.encryptedRefreshToken(userId),
+    ): void {
         writeTransaction(this.database.connection, () => {
+            this.repository.requireCurrent(userId, connection);
             const pending = new Map(
                 channels.map((channel) => [channel.id, channel]),
             );
@@ -232,20 +247,27 @@ export class YouTubeService {
 
     private async performSync(
         userId: number,
+        connection: string,
         accessToken?: string,
     ): Promise<void> {
         try {
-            const refreshToken = this.repository.startSync(userId);
             const token =
-                accessToken ?? (await this.google.refresh(refreshToken));
-            this.reconcile(userId, await this.google.subscriptions(token));
+                accessToken ??
+                (await this.google.refresh(
+                    this.cipher.decrypt(userId, connection),
+                ));
+            this.reconcile(
+                userId,
+                await this.google.subscriptions(token),
+                connection,
+            );
         } catch (error) {
             const message =
                 error instanceof ApplicationApiError
                     ? error.message
                     : "YouTube sync could not finish. Your feeds have not " +
                       "changed. Try again later.";
-            this.repository.syncFailed(userId, message);
+            this.repository.syncFailed(userId, connection, message);
             throw new ApplicationApiError(
                 error instanceof ApplicationApiError ? error.status : 502,
                 message,
@@ -253,8 +275,13 @@ export class YouTubeService {
         }
     }
 
-    private removeConnection(userId: number, removeFeeds: boolean): void {
+    private removeConnection(
+        userId: number,
+        removeFeeds: boolean,
+        connection: string | undefined,
+    ): void {
         writeTransaction(this.database.connection, () => {
+            this.repository.requireCurrent(userId, connection);
             if (removeFeeds) {
                 for (const { feedId } of this.repository.managedFeeds(userId)) {
                     this.database.feeds.deleteFeed(userId, feedId);
@@ -266,6 +293,10 @@ export class YouTubeService {
         this.readers.publish(userId);
     }
 
+    private revoke(userId: number, encrypted: string) {
+        return this.google.revoke(this.cipher.decrypt(userId, encrypted));
+    }
+
     // Account deletion removes the connection by cascade. Keep only the
     // encrypted token until the transaction has committed.
     prepareRevocation(userId: number) {
@@ -273,13 +304,16 @@ export class YouTubeService {
         if (encrypted === undefined) {
             return;
         }
-        return () => this.google.revoke(this.cipher.decrypt(userId, encrypted));
+        return () => this.revoke(userId, encrypted);
     }
 
     async disconnect(userId: number, removeFeeds: boolean): Promise<void> {
         await this.exclusive(userId, async () => {
-            await this.prepareRevocation(userId)?.();
-            this.removeConnection(userId, removeFeeds);
+            const connection = this.repository.encryptedRefreshToken(userId);
+            if (connection !== undefined) {
+                await this.revoke(userId, connection);
+            }
+            this.removeConnection(userId, removeFeeds, connection);
         });
     }
 
@@ -303,7 +337,12 @@ export class YouTubeService {
                 break;
             }
             try {
-                await this.exclusive(userId, () => this.performSync(userId));
+                await this.exclusive(userId, async () => {
+                    const connection = this.repository.claimDueSync(userId);
+                    if (connection !== undefined) {
+                        await this.performSync(userId, connection);
+                    }
+                });
             } catch {
                 /* Status contains the recovery message; retry on the next scheduled attempt. */
             }

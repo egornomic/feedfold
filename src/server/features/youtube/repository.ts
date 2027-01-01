@@ -10,6 +10,13 @@ const after = (delay: number) => new Date(Date.now() + delay).toISOString();
 
 type Status = Omit<YouTubeStatus, "available" | "connected">;
 
+function connectionChanged() {
+    return new ApplicationApiError(
+        409,
+        "The YouTube connection changed. Check the current connection in Settings.",
+    );
+}
+
 export class YouTubeRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
@@ -78,20 +85,23 @@ export class YouTubeRepository {
         channel: YouTubeChannel,
         refreshToken: string,
     ) {
+        const encrypted = this.cipher.encrypt(userId, refreshToken);
         const result = this.sqlite
             .prepare(`
-            INSERT INTO youtube_connections (user_id, channel_id, channel_title, refresh_token, next_sync_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO youtube_connections (user_id, channel_id, channel_title, refresh_token, last_attempt_at, next_sync_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET channel_title = excluded.channel_title,
-                refresh_token = excluded.refresh_token, next_sync_at = excluded.next_sync_at, error = NULL
+                refresh_token = excluded.refresh_token, last_attempt_at = excluded.last_attempt_at,
+                next_sync_at = excluded.next_sync_at, error = NULL
             WHERE channel_id = excluded.channel_id
         `)
             .run(
                 userId,
                 channel.id,
                 channel.title,
-                this.cipher.encrypt(userId, refreshToken),
+                encrypted,
                 now(),
+                after(HOUR),
             );
         if (!result.changes) {
             throw new ApplicationApiError(
@@ -99,6 +109,7 @@ export class YouTubeRepository {
                 "Disconnect the current YouTube channel before connecting a different one.",
             );
         }
+        return encrypted;
     }
 
     encryptedRefreshToken(userId: number) {
@@ -110,26 +121,34 @@ export class YouTubeRepository {
             .get(userId);
     }
 
-    startSync(userId: number) {
-        const encrypted = this.sqlite
-            .prepare<[string, string, number], string>(`
-            UPDATE youtube_connections SET last_attempt_at = ?, next_sync_at = ?
-            WHERE user_id = ? RETURNING refresh_token
-        `)
-            .pluck()
-            .get(now(), after(HOUR), userId);
-        if (encrypted === undefined) {
-            throw new ApplicationApiError(409, "Connect YouTube first.");
+    // Each authorization stores a newly encrypted token, even when the
+    // reader reconnects the same channel. Compare it inside the write.
+    requireCurrent(userId: number, encrypted: string | undefined) {
+        if (this.encryptedRefreshToken(userId) !== encrypted) {
+            throw connectionChanged();
         }
-        return this.cipher.decrypt(userId, encrypted);
     }
 
-    syncFailed(userId: number, message: string) {
-        this.sqlite
+    claimDueSync(userId: number) {
+        const at = now();
+        return this.sqlite
+            .prepare<[string, string, number, string], string>(`
+            UPDATE youtube_connections SET last_attempt_at = ?, next_sync_at = ?
+            WHERE user_id = ? AND next_sync_at <= ? RETURNING refresh_token
+        `)
+            .pluck()
+            .get(at, after(HOUR), userId, at);
+    }
+
+    syncFailed(userId: number, encrypted: string, message: string) {
+        const result = this.sqlite
             .prepare(
-                "UPDATE youtube_connections SET error = ? WHERE user_id = ?",
+                "UPDATE youtube_connections SET error = ? WHERE user_id = ? AND refresh_token = ?",
             )
-            .run(message, userId);
+            .run(message, userId, encrypted);
+        if (!result.changes) {
+            throw connectionChanged();
+        }
     }
 
     managedFeeds(userId: number) {

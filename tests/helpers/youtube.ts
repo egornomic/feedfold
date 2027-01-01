@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
-import { Client, getGlobalDispatcher, setGlobalDispatcher } from "undici";
+import { getGlobalDispatcher, Pool, setGlobalDispatcher } from "undici";
 import type { AppDatabase } from "../../src/server/database.js";
 
 import { YouTubeTokenCipher } from "../../src/server/features/youtube/crypto.js";
@@ -10,8 +10,11 @@ import { YouTubeService } from "../../src/server/features/youtube/service.js";
 
 const refreshToken = "test-refresh-token";
 
-export function createTestYouTube(database: AppDatabase, origin: string) {
-  const encryptionKey = randomBytes(32);
+export function createTestYouTube(
+  database: AppDatabase,
+  origin: string,
+  encryptionKey = randomBytes(32),
+) {
   const cipher = new YouTubeTokenCipher(encryptionKey);
   const service = new YouTubeService(database, database.readers, {
     clientId: "test-client",
@@ -30,8 +33,7 @@ export function createTestYouTube(database: AppDatabase, origin: string) {
 }
 
 export async function startRevocationProvider(onRevoke?: () => void) {
-  // Send revocation requests to a local provider for this suite only.
-  const provider = createServer(async (request, response) => {
+  return startYouTubeProvider(async (request, response) => {
     const body = new URLSearchParams(await text(request));
     if (
       request.method === "POST" &&
@@ -44,9 +46,14 @@ export async function startRevocationProvider(onRevoke?: () => void) {
       response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }));
     }
   });
+}
+
+// Use a local HTTP provider for this suite only.
+export async function startYouTubeProvider(handler: RequestListener) {
+  const provider = createServer(handler);
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const previous = getGlobalDispatcher();
-  const client = new Client(`http://127.0.0.1:${(provider.address() as AddressInfo).port}`);
+  const client = new Pool(`http://127.0.0.1:${(provider.address() as AddressInfo).port}`);
   setGlobalDispatcher(client);
   return async () => {
     setGlobalDispatcher(previous);
