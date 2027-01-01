@@ -1,18 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import { cleanArticleHtml } from "../../src/server/content/html.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import { database, holdResponse, open, origin, settle } from "./reader-browser-fixture.js";
+import { getReader, settle } from "./reader-browser-fixture.js";
 
-function seedArticle(title: string, html: string, url = origin) {
+function seedArticle(title: string, html: string, url?: string) {
+  const { database, origin } = getReader();
   const sample = seedReaderBacklog(database, title, 1);
   const { id } = database.connection
     .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ? RETURNING id")
-    .get(cleanArticleHtml(html, url), sample.articles[0]?.title) as { id: number };
+    .get(cleanArticleHtml(html, url ?? origin), sample.articles[0]?.title) as { id: number };
   return `${origin}articles/${id}`;
 }
 
 describe("Article content", () => {
   it("keeps a footnote steady as its image loads and follows both links in the open article", async () => {
+    const { expect, holdResponse, open } = getReader();
     const url = seedArticle(
       "Notes",
       `<p>Before<br>First claim<sup><a href="#fn:1">1</a></sup>.<br>After</p>
@@ -72,6 +74,7 @@ describe("Article content", () => {
   });
 
   it("lets a reader select text and follow a link in the footnote preview", async () => {
+    const { expect, open, origin } = getReader();
     const url = seedArticle(
       "Interactive notes",
       `<p>Read the claim<sup id="claim"><a href="#source">1</a></sup>.</p>
@@ -110,6 +113,7 @@ describe("Article content", () => {
   });
 
   it("aligns standalone footnotes with the first line and returns from the last paragraph", async () => {
+    const { expect, open } = getReader();
     const url = seedArticle(
       "Aligned notes",
       `<p>First<sup><a id="one" href="#first">1</a></sup> and second<a id="two" href="#second">2</a>.</p>
@@ -142,6 +146,7 @@ describe("Article content", () => {
   });
 
   it("separates adjacent footnotes and opens each source independently", async () => {
+    const { expect, open } = getReader();
     const url = seedArticle(
       "Adjacent notes",
       `<p>First claim.<sup><a href="#one">1</a></sup><sup><a href="#two">2</a></sup>
@@ -169,6 +174,7 @@ describe("Article content", () => {
   });
 
   it("numbers notes per article and returns from a clickable label to the reference the reader followed", async () => {
+    const { expect, open } = getReader();
     const url = seedArticle(
       "References",
       `<p>First claim<a id="here" href="#detail">11</a>.
@@ -230,6 +236,7 @@ describe("Article content", () => {
     ["table", "<table><tr><td>", "</td></tr></table>"],
   ] as const) {
     it(`resumes an opened article at the same paragraph in ${context} after a reload and resize`, async () => {
+      const { database, expect, open, origin } = getReader();
       const sample = seedReaderBacklog(database, `Long essay ${context}`, 1);
       const paragraphs = Array.from(
         { length: 60 },
@@ -272,6 +279,7 @@ describe("Article content", () => {
   }
 
   it("resumes the full text after changing articles and clears the position at the end", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Full essays", 2);
     const full = "<p>Extracted paragraph.</p>".repeat(80);
     database.connection
@@ -314,6 +322,7 @@ describe("Article content", () => {
   });
 
   it("keeps a missing thumbnail's placeholder on a quick return to a feed", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Photo updates", 2);
     const other = seedReaderBacklog(database, "Local updates", 1);
     const missing = `${origin}test-media/missing-cover.png`;
@@ -343,6 +352,7 @@ describe("Article content", () => {
   });
 
   it("opens a photo below the first screen without jumping back to the heading", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Photo essay", 1);
     const html = `${"<p>Introduction</p>".repeat(24)}<figure><img src="${origin}delayed-image.svg" alt="Landscape"></figure>`;
     database.connection
@@ -372,6 +382,7 @@ describe("Article content", () => {
   });
 
   it("opens the responsive image selected by the browser in the keyboard viewer", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Responsive picture", 1);
     const selected = `${origin}delayed-image.svg`;
     const fallback = `${origin}og.png`;
@@ -412,6 +423,7 @@ describe("Article content", () => {
   });
 
   it("zooms the photo and skips tracking pixels when browsing images in one article", async () => {
+    const { database, expect, open, origin } = getReader();
     const missing = `${origin}test-media/missing.png`;
     const { feed } = seedReaderBacklog(database, "Illustrations", [
       {
@@ -458,6 +470,7 @@ describe("Article content", () => {
   });
 
   it("loads equations on demand without blocking navigation while the renderer downloads", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "On-demand equations", 2);
     const articles = database.articles.listArticlePage(1, {
       feedId: sample.feed.id,
@@ -511,6 +524,7 @@ describe("Article content", () => {
   });
 
   it("keeps the prepared player while the article loads and stops it on return", async () => {
+    const { expect, open } = getReader();
     const page = await open("magazine");
     const details = Promise.withResolvers<void>();
     try {
@@ -548,6 +562,7 @@ describe("Article content", () => {
   });
 
   it("switches the player and view count together and stops the video being left", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Video queue", 3);
     const update = database.connection.prepare(
       "UPDATE articles SET media_json = ?, feed_content_html = NULL WHERE title = ?",
@@ -607,6 +622,7 @@ describe("Article content", () => {
   }, 20_000);
 
   it("stops a playing native video when moving to the next article", async () => {
+    const { expect, open } = getReader();
     const page = await open("magazine");
     try {
       await page.locator(".article-open-button").first().click();
@@ -631,6 +647,7 @@ describe("Article content", () => {
   });
 
   it("holds the visible paragraph steady when a delayed image above it loads", async () => {
+    const { expect, holdResponse, open } = getReader();
     const url = seedArticle(
       "Delayed illustration",
       `<img src="/delayed-image.svg?illustration" alt="Landscape">${"<p>Continue reading.</p>".repeat(60)}`,
@@ -662,6 +679,7 @@ describe("Article content", () => {
   });
 
   it("shows post media and article text in their final form on the first frame", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Prepared media", 3, origin);
     const posts = [
       ["https://example.test/plain", "<p>Plain opening post.</p>"],

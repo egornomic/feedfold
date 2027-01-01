@@ -1,20 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import {
-  anchor,
-  backlog,
-  bottom,
-  database,
-  holdResponse,
-  open,
-  origin,
-  readerApi,
-  settle,
-  surface,
-} from "./reader-browser-fixture.js";
+import { anchor, bottom, getReader, settle, surface } from "./reader-browser-fixture.js";
 
 describe("Reader navigation", () => {
   it("cancels a jump without changing article search and opens the selected unread queue on confirmation", async () => {
+    const { database, expect, open } = getReader();
     const parent = database.folders.createFolder(1, { name: "Journals" });
     const child = database.folders.createFolder(1, { name: "Design", parentId: parent.id });
     const { feed } = seedReaderBacklog(database, "Interface Notes", 3);
@@ -77,6 +67,7 @@ describe("Reader navigation", () => {
   ])(
     "moves keyboard focus between the $state queue and reader at $width px",
     async ({ width, state, openKey }) => {
+      const { database, expect, open, origin, readerApi } = getReader();
       const sample = seedReaderBacklog(database, `Keyboard focus ${width}`, 90);
       const page = await open("magazine");
       const queuePath = `/feeds/${sample.feed.id}/${state}`;
@@ -158,6 +149,7 @@ describe("Reader navigation", () => {
   );
 
   it("returns from the final article when the queue refresh fails offline", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Offline queue completion", 1);
     const page = await open("magazine");
     try {
@@ -188,6 +180,7 @@ describe("Reader navigation", () => {
   it.each(["keyboard", "button"] as const)(
     "keeps a newer article selection made by %s while the queue refresh is pending",
     async (input) => {
+      const { database, expect, holdResponse, open, origin } = getReader();
       const sample = seedReaderBacklog(database, `Pending selection ${input}`, 2);
       const page = await open("magazine");
       try {
@@ -232,6 +225,7 @@ describe("Reader navigation", () => {
   );
 
   it("keeps the phone menu reachable while an unread confirmation is visible", async () => {
+    const { expect, open } = getReader();
     const page = await open("magazine");
     try {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -262,6 +256,7 @@ describe("Reader navigation", () => {
   it.each([1280, 390])(
     "crosses a page once and keeps shortcuts while the previous read is pending at %i px",
     async (width) => {
+      const { database, expect, open, origin } = getReader();
       const { feed } = seedReaderBacklog(database, `Delayed read ${width}`, 102);
       const page = await open("magazine");
       const next = Promise.withResolvers<void>();
@@ -343,6 +338,7 @@ describe("Reader navigation", () => {
   it.each(["previous article", "article list"] as const)(
     "stays on the %s when a pending Next finishes loading a page",
     async (destination) => {
+      const { database, expect, open, origin } = getReader();
       const { feed } = seedReaderBacklog(database, `Delayed page ${destination}`, 101);
       const page = await open("magazine");
       const pending = Promise.withResolvers<void>();
@@ -384,6 +380,7 @@ describe("Reader navigation", () => {
   it.each(["pending", "complete", "unannounced", "left reader"] as const)(
     "continues reading new deliveries with a %s queue update",
     async (delivery) => {
+      const { database, expect, holdResponse, open, origin, readerApi } = getReader();
       const sample = seedReaderBacklog(database, `Queue delivery ${delivery}`, 2);
       const page = await open("magazine");
       try {
@@ -481,6 +478,7 @@ describe("Reader navigation", () => {
   );
 
   it("shows a feed's articles after leaving a link to an article that could not load", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Unavailable link recovery", 3);
     const page = await open("magazine");
     try {
@@ -497,6 +495,7 @@ describe("Reader navigation", () => {
   });
 
   it("clears a shared article selection when navigating between its feed and folder", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Selection reset", 30);
     const folder = database.folders.createFolder(1, { name: "Selection reset folder" });
     database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
@@ -538,6 +537,7 @@ describe("Reader navigation", () => {
   });
 
   it("switches views with the number keys and keeps the grouped list in place after reading", async () => {
+    const { expect, open } = getReader();
     const page = await open("magazine");
     try {
       await page.keyboard.press("2");
@@ -568,6 +568,7 @@ describe("Reader navigation", () => {
   });
 
   it("can switch to Grouped from an older story and follow the new order with the keyboard", async () => {
+    const { database, expect, open, origin } = getReader();
     const folder = database.folders.createFolder(1, { name: "Group navigation" });
     for (const name of ["Field notes", "Notebook"]) {
       const { feed } = seedReaderBacklog(database, name, 5);
@@ -603,6 +604,7 @@ describe("Reader navigation", () => {
   });
 
   it("fills the grouped unread list with the next story after reading one", async () => {
+    const { database, expect, open, origin } = getReader();
     const folder = database.folders.createFolder(1, { name: "Unread stack" });
     const { feed } = seedReaderBacklog(database, "Reports", 4);
     database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
@@ -627,6 +629,7 @@ describe("Reader navigation", () => {
   it.each(["back button", "browser back"] as const)(
     "returns from an article to an unselected magazine at the top using %s",
     async (navigation) => {
+      const { backlog, database, expect, open } = getReader();
       const page = await open("magazine");
       try {
         await surface(page).evaluate((element) => {
@@ -657,6 +660,7 @@ describe("Reader navigation", () => {
   );
 
   it("navigates beyond mounted grouped headlines and saves the open article", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Grouped navigation", 50);
     const page = await open("grouped");
     try {
@@ -698,6 +702,7 @@ describe("Reader navigation", () => {
   }, 20_000);
 
   it("returns to the unselected magazine top after keyboard navigation past a loaded page", async () => {
+    const { expect, open } = getReader();
     const page = await open("magazine");
     try {
       await bottom(page);
@@ -728,6 +733,7 @@ describe("Reader navigation", () => {
   }, 30_000);
 
   it("prepares neighboring articles and their images before the reader moves to them", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Prepared neighbors", 6, origin);
     for (const [index, { title }] of sample.articles.entries())
       database.connection
@@ -773,6 +779,7 @@ describe("Reader navigation", () => {
   }, 20_000);
 
   it("can jump to the last result in a long list and narrow it to one match", async () => {
+    const { database, open } = getReader();
     const feeds = Array.from({ length: 70 }, (_, i) =>
       database.feeds.createFeed(1, {
         title: `Bulletin ${i + 10}`,

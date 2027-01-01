@@ -3,17 +3,20 @@ import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { serve } from "./publisher.js";
 
 export async function liveProviderEndpoint(
-  responseFor: (body: Record<string, unknown>, request: IncomingMessage) => Record<string, unknown>,
+  responseFor: (
+    body: Record<string, unknown>,
+    request: IncomingMessage,
+  ) => Record<string, unknown> | Promise<Record<string, unknown>>,
 ): Promise<{ baseUrl: string; requests: Array<Record<string, unknown>> }> {
   const requests: Array<Record<string, unknown>> = [];
   const baseUrl = await serve((request, response) => {
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => {
+    request.on("end", async () => {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
       requests.push(body);
       response.writeHead(200, { "Content-Type": "application/json" });
-      response.end(JSON.stringify(responseFor(body, request)));
+      response.end(JSON.stringify(await responseFor(body, request)));
     });
   });
   return { baseUrl, requests };

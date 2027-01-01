@@ -1,25 +1,14 @@
-import { once } from "node:events";
 import type { ServerResponse } from "node:http";
 import type { BrowserContext, Page } from "playwright-core";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { createTestAuth } from "../helpers/session.js";
-import {
-  anchor,
-  backlog,
-  bottom,
-  browser,
-  context,
-  database,
-  enableUnreadCounts,
-  holdResponse,
-  open,
-  origin,
-  server,
-} from "./reader-browser-fixture.js";
+import { openBrowserContext } from "./diagnostics.js";
+import { anchor, bottom, enableUnreadCounts, getReader } from "./reader-browser-fixture.js";
 
 async function otherDevice(): Promise<BrowserContext> {
-  const device = await browser.newContext({ baseURL: origin });
+  const { expect, origin } = getReader();
+  const device = await openBrowserContext({ baseURL: origin });
   const login = await device.request.post("/api/auth/login", {
     data: { username: "virtual-reader", password: "reader-password" },
   });
@@ -29,6 +18,7 @@ async function otherDevice(): Promise<BrowserContext> {
 }
 
 async function openFeed(device: BrowserContext, feedId: number): Promise<Page> {
+  const { origin } = getReader();
   const page = await device.newPage();
   page.setDefaultTimeout(5000);
   const connected = page.waitForResponse((response) =>
@@ -44,6 +34,7 @@ async function openFeed(device: BrowserContext, feedId: number): Promise<Page> {
 }
 
 async function deliverArticle(sample: ReturnType<typeof seedReaderBacklog>, title: string) {
+  const { context, database, expect } = getReader();
   const example = sample.articles[0];
   if (!example) throw new Error("Missing sample article");
   const { feed } = sample;
@@ -74,12 +65,14 @@ const unreadCount = (page: Page) =>
   page.locator(".quick-links .nav-item").first().locator(".nav-count").getAttribute("title");
 
 async function expectLoadedCount(page: Page, count: number) {
+  const { expect } = getReader();
   const row = page.locator(".virtual-article-row").first();
   await expect.poll(() => row.getAttribute("aria-setsize")).toBe(String(count));
 }
 
 describe("reader state across devices and tabs", () => {
   it("previews a folder and saves only the feed selected by its address", async () => {
+    const { context, database, expect } = getReader();
     const parent = database.folders.createFolder(1, { name: "Research" });
     const child = database.folders.createFolder(1, { name: "Journals", parentId: parent.id });
     const first = seedReaderBacklog(database, "Publication A", 1);
@@ -126,6 +119,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("previews either condition by default and narrows the results when both are required", async () => {
+    const { context, database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "Journal issues", 3);
     const page = await openFeed(context, feed.id);
     try {
@@ -160,6 +154,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("previews edits against hidden and visible posts without applying them until saved", async () => {
+    const { context, database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "Draft stories", 5);
     const rule = database.rules.createRule(1, {
       feedId: feed.id,
@@ -217,6 +212,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("reaches every matching article across preview pages and resets when the draft changes", async () => {
+    const { context, database, expect } = getReader();
     const { feed, articles } = seedReaderBacklog(database, "Collected notes A", 53);
     const second = seedReaderBacklog(database, "Collected notes B", 60);
     const expected = [...articles, ...second.articles].map(({ title }) => title).sort();
@@ -251,6 +247,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("explains hidden posts, follows rule changes and preserves the visible unread count", async () => {
+    const { database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "Filtered stories", 3);
     const hide = database.rules.createRule(1, {
       feedId: feed.id,
@@ -317,6 +314,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("opens hidden articles across feeds from Rules and remembers the selected feed on mobile", async () => {
+    const { context, database, expect, origin } = getReader();
     const { feed } = seedReaderBacklog(database, "Journal A", 2);
     seedReaderBacklog(database, "Journal B", 2);
     const hide = database.rules.createRule(1, {
@@ -372,6 +370,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("opens another feed and receives its deliveries while the previous read is pending", async () => {
+    const { context, database, expect } = getReader();
     const source = seedReaderBacklog(database, "First destination", 3);
     const target = seedReaderBacklog(database, "Next destination", 3);
     const page = await openFeed(context, source.feed.id);
@@ -404,6 +403,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("prepares a feed and article on hover without navigating or marking anything read", async () => {
+    const { context, database, expect } = getReader();
     const first = seedReaderBacklog(database, "Current feed", 2);
     const { feed } = seedReaderBacklog(database, "Prepared feed", 6);
     const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
@@ -440,6 +440,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("keeps a save made while the article is still downloading", async () => {
+    const { context, database, expect, holdResponse } = getReader();
     const { feed } = seedReaderBacklog(database, "Delayed article", 6);
     const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
       .articles[3];
@@ -476,6 +477,7 @@ describe("reader state across devices and tabs", () => {
   it.each(["save", "refresh"])(
     "keeps newly extracted text when an earlier %s finishes late",
     async (operation) => {
+      const { context, database, expect, holdResponse, origin } = getReader();
       const { feed } = seedReaderBacklog(
         database,
         `Delayed ${operation}`,
@@ -532,6 +534,7 @@ describe("reader state across devices and tabs", () => {
   );
 
   it("shows the full article when returning to its feed after reading another feed", async () => {
+    const { context, database } = getReader();
     const first = seedReaderBacklog(database, "Return visit", 5);
     const second = seedReaderBacklog(database, "Other feed", 2);
     const page = await openFeed(context, first.feed.id);
@@ -555,6 +558,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("downloads an unread article once and keeps its text while marking it read", async () => {
+    const { context, database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "First opening", 7);
     const page = await openFeed(context, feed.id);
     const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
@@ -591,6 +595,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("still opens the full text and preserves the unread count if the read update fails", async () => {
+    const { context, database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "Interrupted update", 5);
     const page = await openFeed(context, feed.id);
     try {
@@ -615,6 +620,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("hides preloaded articles until sign-in and catches edits made during the check", async () => {
+    const { context, database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "Returning reader", 3);
     const page = await openFeed(context, feed.id);
     const gate = Promise.withResolvers<void>();
@@ -647,6 +653,7 @@ describe("reader state across devices and tabs", () => {
   it.each(["before subscribing", "while subscribed"])(
     "catches a feed rename %s when startup data arrives late",
     async (timing) => {
+      const { context, database, expect, holdResponse } = getReader();
       const { feed } = seedReaderBacklog(database, "Initial name", 3);
       const page = await openFeed(context, feed.id);
       const initial = holdResponse("/api/bootstrap");
@@ -679,6 +686,7 @@ describe("reader state across devices and tabs", () => {
   );
 
   it("discards the previous account's feed when another account signs in between visits", async () => {
+    const { database, expect, origin } = getReader();
     const device = await otherDevice();
     try {
       const { feed } = seedReaderBacklog(database, "Private articles", 3);
@@ -704,6 +712,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("shows articles read and saved on another device while this one stays open", async () => {
+    const { context, database, expect } = getReader();
     const sample = seedReaderBacklog(database, "Read on another device", 3);
     const device = await otherDevice();
     const page = await openFeed(context, sample.feed.id);
@@ -746,6 +755,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("keeps a manual unread choice when returning from the rule editor", async () => {
+    const { context, database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "Draft filter", 2);
     const article = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" })
       .articles[1];
@@ -777,6 +787,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("keeps an article marked unread from another device until it is opened again", async () => {
+    const { context, database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "Read later", 2);
     const [article] = database.articles.listArticlePage(1, {
       feedId: feed.id,
@@ -810,6 +821,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("removes articles read in another tab from this tab's unread list", async () => {
+    const { context, database, expect, origin } = getReader();
     const sample = seedReaderBacklog(database, "Read in another tab", 102);
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
@@ -862,6 +874,7 @@ describe("reader state across devices and tabs", () => {
   it.each(["grouped", "magazine"] as const)(
     "shows a corrected headline and body in place in %s",
     async (mode) => {
+      const { database, open, origin } = getReader();
       const sample = seedReaderBacklog(database, `Corrections in ${mode}`, 4);
       const original = sample.articles[1];
       if (!original) throw new Error("Missing article to correct");
@@ -892,6 +905,7 @@ describe("reader state across devices and tabs", () => {
   );
 
   it("shows a new delivery in place of the end message after scrolling past the last article", async () => {
+    const { context, database, expect, origin } = getReader();
     const sample = seedReaderBacklog(database, "End of queue", 3);
     const page = await context.newPage();
     try {
@@ -913,6 +927,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("keeps the open story together when a new delivery replaces the grouped preview", async () => {
+    const { database, expect, open, origin } = getReader();
     const folder = database.folders.createFolder(1, { name: "Reports" });
     const titles = [
       "Tesla and SpaceX end merger talks",
@@ -954,6 +969,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("keeps every loaded article through repeated deliveries in a single grouped feed", async () => {
+    const { database } = getReader();
     const sample = seedReaderBacklog(database, "Daily editions", 105);
     const device = await otherDevice();
     const page = await openFeed(device, sample.feed.id);
@@ -971,6 +987,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("keeps the last turn of each feed when a Balanced delivery crosses a page boundary", async () => {
+    const { context, database, expect, origin } = getReader();
     const folder = database.folders.createFolder(1, { name: "Two streams", ordering: "balanced" });
     const feeds = ["Morning", "Evening"].map((title) => {
       const sample = seedReaderBacklog(database, title, 60);
@@ -1006,6 +1023,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("keeps loaded unread articles when newer ones arrive in another delivery", async () => {
+    const { context, database, expect, holdResponse, origin } = getReader();
     const sample = seedReaderBacklog(database, "Pushed past the first page", 150);
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
@@ -1090,6 +1108,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("updates the other tab while keeping the current list in place after a read", async () => {
+    const { context, database, expect } = getReader();
     const sample = seedReaderBacklog(database, "Read in this tab", 3);
     const page = await openFeed(context, sample.feed.id);
     const other = await openFeed(context, sample.feed.id);
@@ -1117,6 +1136,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("recovers a change missed between two live connections", async () => {
+    const { context, database, server } = getReader();
     const { feed } = seedReaderBacklog(database, "Before disconnect", 2);
     const stream = Promise.withResolvers<ServerResponse>();
     server.app.server.on("request", (request, response) => {
@@ -1137,13 +1157,11 @@ describe("reader state across devices and tabs", () => {
   }, 15_000);
 
   it("keeps receiving changes after the event stream is briefly unavailable", async () => {
+    const { context, database, expect, origin } = getReader();
     const sample = seedReaderBacklog(database, "Before the outage", 2);
     const device = await otherDevice();
     const page = await device.newPage();
     page.setDefaultTimeout(5000);
-    const upstream = server.app.server;
-    const address = upstream.address();
-    if (!address || typeof address === "string") throw new Error("Missing reader API address");
     const subscribe = Promise.withResolvers<void>();
     await page.route(/\/api\/refresh\/events/, async (route) => {
       await subscribe.promise;
@@ -1158,17 +1176,17 @@ describe("reader state across devices and tabs", () => {
         .locator('.reading-workspace[aria-busy="false"] .virtual-article-row')
         .first()
         .waitFor();
-      // Suspend only the API. The browser still talks to the live Vite proxy.
-      const closed = once(upstream, "close");
-      upstream.close();
-      await closed;
+      // A returning reader needs to renew the session. A read-only library
+      // makes the first stream request fail on the server with an HTTP error.
+      database.connection.exec(`
+        UPDATE sessions SET last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day');
+        PRAGMA query_only = ON;
+      `);
       try {
         subscribe.resolve();
         await unavailable;
       } finally {
-        const listening = once(upstream, "listening");
-        upstream.listen(address.port, address.address);
-        await listening;
+        database.connection.pragma("query_only = OFF");
       }
       const reconnected = page.waitForResponse(
         (response) => response.url().includes("/api/refresh/events") && response.status() === 200,
@@ -1191,6 +1209,7 @@ describe("reader state across devices and tabs", () => {
   }, 30_000);
 
   it("keeps a device preference chosen in another tab", async () => {
+    const { context, database, expect, origin } = getReader();
     const sample = seedReaderBacklog(database, "Preferences in two tabs", 2);
     const settings = await context.newPage();
     const reader = await openFeed(context, sample.feed.id);
@@ -1221,6 +1240,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("moves an Expanded account to Magazine and keeps its filters and appearance", async () => {
+    const { backlog, expect, origin } = getReader();
     const device = await otherDevice();
     const page = await openFeed(device, backlog.feed.id);
     try {
@@ -1259,6 +1279,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("starts Grouped on All articles and remembers each view's filter across visits", async () => {
+    const { database, expect, origin } = getReader();
     const sample = seedReaderBacklog(database, "Filter choices", 3);
     const [first] = database.articles.listArticlePage(1, {
       feedId: sample.feed.id,
@@ -1307,6 +1328,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("opens all saved stories from a grouped feed without mixing in unsaved stories", async () => {
+    const { database, expect } = getReader();
     const { feed } = seedReaderBacklog(database, "Saved issues", 4);
     const { articles } = database.articles.listArticlePage(1, { feedId: feed.id, state: "all" });
     const saved = articles.slice(1);
@@ -1331,6 +1353,7 @@ describe("reader state across devices and tabs", () => {
   });
 
   it("keeps the newest two stories together after a delivery and opens the complete feed", async () => {
+    const { context, database, expect, origin } = getReader();
     const folder = database.folders.createFolder(1, { name: "Reading stack" });
     const first = seedReaderBacklog(database, "Journal", 4);
     const second = seedReaderBacklog(database, "Dispatch", 3);

@@ -1,11 +1,13 @@
 import type { BrowserContext } from "playwright-core";
-import { expect, it } from "vitest";
+import { it } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { createTestAuth } from "../helpers/session.js";
-import { browser, context, database, holdResponse, origin } from "./reader-browser-fixture.js";
+import { openBrowserContext } from "./diagnostics.js";
+import { getReader } from "./reader-browser-fixture.js";
 import { refreshSettings, updateSettings } from "./settings-requests.js";
 
 it("keeps reading controls usable and saves the last choice while a previous change is pending", async () => {
+  const { context, database, expect, holdResponse, origin } = getReader();
   const page = await context.newPage();
   page.setDefaultTimeout(3000);
   try {
@@ -42,6 +44,7 @@ it("keeps reading controls usable and saves the last choice while a previous cha
 it.each(["gemini", "openai"] as const)(
   "refreshes untouched AI fields when another tab saves a %s model",
   async (provider) => {
+    const { context, expect, origin } = getReader();
     const initial = await context.request.patch("/api/ai/features/article_summary", {
       data: { provider: "gemini", model: "initial-model" },
     });
@@ -87,6 +90,7 @@ it.each(["gemini", "openai"] as const)(
 );
 
 it("refreshes an untouched translation language, including after a local save", async () => {
+  const { context, expect, origin } = getReader();
   await updateSettings(context, { translationLanguage: "English" });
   const page = await context.newPage();
   page.setDefaultTimeout(3000);
@@ -123,6 +127,7 @@ it("refreshes an untouched translation language, including after a local save", 
 });
 
 it("keeps a pending API key attached to its selected provider during refresh", async () => {
+  const { context, expect, origin } = getReader();
   const initial = await context.request.patch("/api/ai/features/article_summary", {
     data: { provider: "gemini", model: "key-provider-model" },
   });
@@ -155,6 +160,7 @@ it("keeps a pending API key attached to its selected provider during refresh", a
 });
 
 it("keeps the model and key drafts when another tab changes the AI provider", async () => {
+  const { context, expect, origin } = getReader();
   const initial = await context.request.patch("/api/ai/features/article_summary", {
     data: { provider: "gemini", model: "initial-model" },
   });
@@ -196,6 +202,7 @@ it("keeps the model and key drafts when another tab changes the AI provider", as
 });
 
 it("keeps a translation language draft during refresh and saves it", async () => {
+  const { context, expect, origin } = getReader();
   const page = await context.newPage();
   page.setDefaultTimeout(3000);
   try {
@@ -232,10 +239,11 @@ it("keeps a translation language draft during refresh and saves it", async () =>
 });
 
 it("loads the next account's saved settings without carrying over drafts", async () => {
+  const { database, expect, origin } = getReader();
   const auth = createTestAuth(database, { maxAccounts: 2 });
   const other = await auth.register("other-settings-reader", "other-reader-password");
   if (!other) throw new Error("Could not create the second account");
-  const account = await browser.newContext({ baseURL: origin });
+  const account = await openBrowserContext({ baseURL: origin });
   try {
     const login = await account.request.post("/api/auth/login", {
       data: { username: "virtual-reader", password: "reader-password" },
@@ -279,6 +287,7 @@ it("loads the next account's saved settings without carrying over drafts", async
 });
 
 async function openPasswordChange(account: BrowserContext, username: string) {
+  const { database, expect } = getReader();
   const auth = createTestAuth(database, { maxAccounts: 100 });
   const reader = await auth.register(username, "step-up-password");
   if (!reader) throw new Error("Could not create the step-up account");
@@ -302,7 +311,8 @@ async function openPasswordChange(account: BrowserContext, username: string) {
 }
 
 it("asks for the password again before a sensitive change and retries after a wrong one", async () => {
-  const account = await browser.newContext({ baseURL: origin });
+  const { expect, origin } = getReader();
+  const account = await openBrowserContext({ baseURL: origin });
   try {
     const { auth, page, change, stepUp } = await openPasswordChange(account, "step-up-reader");
     // The dialog hides the page from accessibility queries, so find the button by its section.
@@ -329,6 +339,7 @@ it("asks for the password again before a sensitive change and retries after a wr
 });
 
 it("retries only the model after saving a key and losing the connection", async () => {
+  const { context, expect, origin } = getReader();
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   try {
@@ -355,7 +366,8 @@ it("retries only the model after saving a key and losing the connection", async 
 });
 
 it("retries a failed password change without repeating successful verification", async () => {
-  const account = await browser.newContext({ baseURL: origin });
+  const { expect, origin } = getReader();
+  const account = await openBrowserContext({ baseURL: origin });
   try {
     const { auth, page, change, stepUp } = await openPasswordChange(account, "retry-reader");
     await stepUp.getByLabel("Password", { exact: true }).fill("step-up-password");

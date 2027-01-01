@@ -1,6 +1,7 @@
 import type { CDPSession } from "playwright-core";
-import { describe, expect, it } from "vitest";
-import { backlog, browser, context, database, open, origin } from "./reader-browser-fixture.js";
+import { describe, it } from "vitest";
+import { openBrowserContext } from "./diagnostics.js";
+import { getReader } from "./reader-browser-fixture.js";
 
 async function openTouchReader(
   index = 3,
@@ -8,7 +9,8 @@ async function openTouchReader(
   cpuSlowdown = 1,
   frames: "realtime" | "manual" = "realtime",
 ) {
-  const touchContext = await browser.newContext({
+  const { backlog, context, expect, origin } = getReader();
+  const touchContext = await openBrowserContext({
     baseURL: origin,
     storageState: await context.storageState(),
     viewport: { width: 390, height: 844 },
@@ -107,6 +109,7 @@ async function nativeVideoControlBox(session: CDPSession, pseudo: string) {
 
 describe("reader motion with touch input and the live API", () => {
   it("previews a pull at the top and loads full text only on a deliberate release", async () => {
+    const { database, expect } = getReader();
     const articleId = 4;
     const { page, touchContext, touch } = await openTouchReader(articleId - 1);
     try {
@@ -148,6 +151,7 @@ describe("reader motion with touch input and the live API", () => {
   });
 
   it("scrolls wide equations without navigating away from the article", async () => {
+    const { database, expect } = getReader();
     const articleId = 5;
     const originalHtml = database.articles.getArticle(1, articleId)?.feedContentHtml;
     database.connection
@@ -186,6 +190,7 @@ describe("reader motion with touch input and the live API", () => {
   it.each([1, 6])(
     "restores cancelled and boundary swipes, then navigates and reverses without losing a visible page (%ix CPU slowdown)",
     async (cpuSlowdown) => {
+      const { expect } = getReader();
       const { page, expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
         await openTouchReader(0, "no-preference", cpuSlowdown, "manual");
       try {
@@ -215,6 +220,7 @@ describe("reader motion with touch input and the live API", () => {
   );
 
   it("uses the prepared player and stops playback before a swipe settles", async () => {
+    const { expect } = getReader();
     const { page, touchContext, swipe, title, settled } = await openTouchReader(
       0,
       "no-preference",
@@ -250,6 +256,7 @@ describe("reader motion with touch input and the live API", () => {
   });
 
   it("keeps the previous article beside the current one after reversing a swipe", async () => {
+    const { expect } = getReader();
     const { expectAdjacentArticles, touchContext, touch, swipe, title, settled } =
       await openTouchReader(3, "no-preference", 1, "manual");
     try {
@@ -271,6 +278,7 @@ describe("reader motion with touch input and the live API", () => {
   });
 
   it("accepts another swipe after K cancels a turn to a slow article", async () => {
+    const { expect } = getReader();
     const { page, touchContext, swipe, title, settled } = await openTouchReader(
       3,
       "no-preference",
@@ -303,6 +311,7 @@ describe("reader motion with touch input and the live API", () => {
   });
 
   it("accepts repeated navigation and a keyboard interruption, with actions applying to the visible article", async () => {
+    const { database, expect } = getReader();
     const { page, touchContext, swipe, title, settled } = await openTouchReader();
     try {
       await swipe(320, 140);
@@ -322,6 +331,7 @@ describe("reader motion with touch input and the live API", () => {
   });
 
   it("keeps reduced-motion swipes stationary and preserves vertical scrolling and selected text", async () => {
+    const { expect } = getReader();
     const { page, touchContext, touch, swipe, title, settled } = await openTouchReader(8, "reduce");
     try {
       const original = await title();
@@ -371,6 +381,7 @@ describe("reader motion with touch input and the live API", () => {
   });
 
   it("closes dialogs during entry and restores usable keyboard controls on each reopening", async () => {
+    const { expect, open } = getReader();
     const page = await open("magazine");
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -399,6 +410,7 @@ describe("reader motion with touch input and the live API", () => {
 });
 
 it("swipes across a native article video while preserving playback and vertical scrolling", async () => {
+  const { expect } = getReader();
   const { page, touchContext, session, touch, title, settled } = await openTouchReader(0);
   try {
     const video = page.locator(".article-swipe-layer.is-active video");
@@ -464,6 +476,7 @@ it("swipes across a native article video while preserving playback and vertical 
 });
 
 it("seeks with native video controls without changing articles", async () => {
+  const { expect } = getReader();
   const { page, touchContext, session, touch, title, settled } = await openTouchReader(0);
   try {
     const video = page.locator(".article-swipe-layer.is-active video");
@@ -503,6 +516,7 @@ it("seeks with native video controls without changing articles", async () => {
 });
 
 it("keeps retargeted video-control drags on the current article", async () => {
+  const { expect } = getReader();
   const { page, touchContext, title, settled } = await openTouchReader(0);
   try {
     const video = page.locator(".article-swipe-layer.is-active video");
@@ -546,6 +560,7 @@ it("keeps retargeted video-control drags on the current article", async () => {
 });
 
 it("swipes across an article image without opening it and still opens the image on a tap", async () => {
+  const { expect } = getReader();
   const { page, touchContext, touch, title, settled } = await openTouchReader(0);
   try {
     const image = page.getByRole("button", { name: "Enlarge image: Delayed landscape" });
@@ -574,6 +589,7 @@ it("swipes across an article image without opening it and still opens the image 
 });
 
 it("keeps the same part of a photo under the fingers when panning at maximum zoom", async () => {
+  const { expect } = getReader();
   const { page, touchContext, session } = await openTouchReader(0, "reduce");
   try {
     await page.getByRole("button", { name: "Enlarge image: Delayed landscape" }).tap();
@@ -614,6 +630,7 @@ it("keeps the same part of a photo under the fingers when panning at maximum zoo
 });
 
 it("interrupts a summary entrance with keyboard toggles without stale text or shifted reading content", async () => {
+  const { database, expect } = getReader();
   const id = 4;
   const { revision } = database.connection
     .prepare("SELECT content_revision AS revision FROM articles WHERE id = ?")
@@ -654,6 +671,7 @@ it("interrupts a summary entrance with keyboard toggles without stale text or sh
 });
 
 it("closes the phone navigation drawer when it is dragged back toward its edge", async () => {
+  const { expect } = getReader();
   const { page, touchContext, touch } = await openTouchReader();
   const drawerX = () =>
     page

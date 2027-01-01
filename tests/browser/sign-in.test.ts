@@ -1,21 +1,22 @@
 import type { BrowserContextOptions, Locator, Page, Route } from "playwright-core";
-import { expect, it } from "vitest";
+import { it } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
-import { afterTest } from "../helpers/resources.js";
+import { openBrowserContext } from "./diagnostics.js";
 import { register } from "./hosted-reader.js";
-import { browser, database, holdResponse, origin } from "./reader-browser-fixture.js";
+import { getReader } from "./reader-browser-fixture.js";
 
 async function openVisitor(options: BrowserContextOptions = {}) {
-  const visitor = await browser.newContext({ baseURL: origin, ...options });
-  afterTest(() => visitor.close());
+  const { origin } = getReader();
+  const visitor = await openBrowserContext({ baseURL: origin, ...options });
   const page = await visitor.newPage();
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   return { page, visitor, button };
 }
 
 async function expectVisible(control: Locator) {
+  const { expect } = getReader();
   await expect.poll(() => control.isVisible(), { timeout: 3000 }).toBe(true);
 }
 
@@ -32,6 +33,7 @@ function sceneFrame(page: Page) {
 }
 
 it("waits for sound opt-in and lets a visitor retry after losing the connection", async () => {
+  const { expect } = getReader();
   const { page, visitor } = await openVisitor();
   const recordings = new Set<string>();
   page.on("response", (response) => {
@@ -57,6 +59,7 @@ it("waits for sound opt-in and lets a visitor retry after losing the connection"
 });
 
 it.each(["hover", "drag"])("releases a headline on %s when P opens the poster", async (gesture) => {
+  const { expect } = getReader();
   const { page } = await openVisitor({
     viewport: { width: 1024, height: 760 },
     reducedMotion: "reduce",
@@ -81,6 +84,7 @@ it.each(["hover", "drag"])("releases a headline on %s when P opens the poster", 
 it.each(["headline", "guide"])(
   "dismisses the %s when Forward returns to sign-in",
   async (source) => {
+    const { expect } = getReader();
     const { page } = await openVisitor({
       viewport: { width: 1024, height: 760 },
       reducedMotion: "no-preference",
@@ -118,12 +122,13 @@ it.each(["headline", "guide"])(
 it.each(["pointer", "keyboard"])(
   "opens sign-in by %s while the poster is rolling down",
   async (input) => {
+    const { expect } = getReader();
     const { page } = await openVisitor({ reducedMotion: "no-preference" });
     page.setDefaultTimeout(3000);
     await page.goto("/");
     const signIn = page.getByRole("main").getByRole("button", { name: "Sign in", exact: true });
     const button = await signIn.boundingBox();
-    if (!button) expect.fail("The cover should offer sign-in");
+    if (!button) throw new Error("The cover should offer sign-in");
     await clickCoverButton(page, "feedfold");
     if (input === "pointer") {
       // Use the visible button's position before the poster reaches it.
@@ -145,6 +150,7 @@ it.each(["pointer", "keyboard"])(
 );
 
 it("keeps reading while the poster loads and returns to the same article", async () => {
+  const { expect } = getReader();
   const { page } = await openVisitor({ reducedMotion: "no-preference" });
   page.setDefaultTimeout(3000);
   await page.goto("/");
@@ -166,6 +172,7 @@ it("keeps reading while the poster loads and returns to the same article", async
 });
 
 it("shows a failed sign-in and signs in after a retry", async () => {
+  const { expect } = getReader();
   const { page } = await openVisitor();
   page.setDefaultTimeout(3000);
   await page.goto("/");
@@ -185,6 +192,7 @@ it("shows a failed sign-in and signs in after a retry", async () => {
 });
 
 it("discards a draft after session expiry and restores the sidebar preference on sign-in", async () => {
+  const { expect } = getReader();
   const { page, visitor, button } = await openVisitor();
   page.setDefaultTimeout(5000);
   const credentials = { username: "virtual-reader", password: "reader-password" };
@@ -213,6 +221,7 @@ it("discards a draft after session expiry and restores the sidebar preference on
 });
 
 it("keeps a reader link and username when switching account forms, but clears the password", async () => {
+  const { expect, origin } = getReader();
   const { page, button } = await openVisitor();
   page.setDefaultTimeout(5000);
   const saved = "/articles/saved?q=backlog";
@@ -235,6 +244,7 @@ it("keeps a reader link and username when switching account forms, but clears th
 });
 
 it("supports phone signup and setup with a passkey, then opens the reader directly on the next sign-in", async () => {
+  const { expect, origin } = getReader();
   const { page, visitor, button } = await openVisitor({
     baseURL: origin.replace("127.0.0.1", "localhost"),
     viewport: { width: 375, height: 667 },
@@ -295,6 +305,7 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
 }, 30_000);
 
 it("saves suggestions from each selected source and resumes setup after a reload", async () => {
+  const { database, expect } = getReader();
   const { onboardingSources } = await import(
     "../../src/client/features/onboarding/onboarding-sources.js"
   );
@@ -388,6 +399,7 @@ it("saves suggestions from each selected source and resumes setup after a reload
 }, 30_000);
 
 it("previews regular videos first and saves the Shorts choice for one channel", async () => {
+  const { database, expect, holdResponse } = getReader();
   const { page, visitor, button } = await openVisitor({ reducedMotion: "reduce" });
   const feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample";
   const title = "Workshop";
@@ -426,6 +438,7 @@ it("previews regular videos first and saves the Shorts choice for one channel", 
 }, 20_000);
 
 it("previews an X thread once and saves the chosen posts for this subscription", async () => {
+  const { database, expect } = getReader();
   const { page, visitor, button } = await openVisitor({ reducedMotion: "reduce" });
   const siteUrl = "https://x.com/updates";
   const title = "Updates";
@@ -496,6 +509,7 @@ it("previews an X thread once and saves the chosen posts for this subscription",
 it.each(["Skip for now", "Escape"])(
   "lets a new reader skip all sources with %s and stay in the reader",
   async (action) => {
+    const { expect } = getReader();
     const { page, visitor } = await openVisitor();
     await register(page, action === "Escape" ? "keyboard-reader" : "skip-reader");
     await page.getByRole("button", { name: "X profile" }).click();
@@ -504,7 +518,7 @@ it.each(["Skip for now", "Escape"])(
     } else {
       // Click without waiting for navigation, then interrupt the first frame.
       const skip = await page.getByRole("button", { name: action }).boundingBox();
-      if (!skip) expect.fail("The reader should be able to skip setup");
+      if (!skip) throw new Error("The reader should be able to skip setup");
       await page.mouse.click(skip.x + skip.width / 2, skip.y + skip.height / 2);
       await page.keyboard.press("Tab");
     }
@@ -518,6 +532,7 @@ it.each(["Skip for now", "Escape"])(
 );
 
 it("keeps a visitor's manual pause when the system motion preference changes", async () => {
+  const { expect } = getReader();
   const { page, button } = await openVisitor({ reducedMotion: "no-preference" });
   async function preference(value: "reduce" | "no-preference") {
     await page.emulateMedia({ reducedMotion: value });
@@ -575,6 +590,7 @@ it("keeps a visitor's manual pause when the system motion preference changes", a
 });
 
 it("follows a phone swipe while keeping paper controls steady and cancels an unfinished turn", async () => {
+  const { expect } = getReader();
   const { page, visitor } = await openVisitor({
     viewport: { width: 390, height: 844 },
     hasTouch: true,

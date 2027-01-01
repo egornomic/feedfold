@@ -1,10 +1,10 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import type { Page } from "playwright-core";
-import { afterAll, assert, beforeAll, expect, it } from "vitest";
+import { assert, it } from "vitest";
 import type { WebFeedAnalysis } from "../../src/shared/api/web-feeds.js";
 import type { Feed } from "../../src/shared/types.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { serve } from "../helpers/publisher.js";
+import { testFixture } from "../helpers/resources.js";
+import { openTestReader } from "./hosted-reader.js";
 
 function group(label: string, titles: string[]) {
   return `<section id="${label}" aria-label="${label}">${titles
@@ -14,52 +14,41 @@ function group(label: string, titles: string[]) {
     )
     .join("")}</section>`;
 }
-let mode: "old" | "unavailable" | "current" = "current";
-let downloads = 0;
-let nextPage:
-  | { requested: PromiseWithResolvers<void>; send: PromiseWithResolvers<void> }
-  | undefined;
-const publisher = createServer(async (request, response) => {
-  if (request.url !== "/updates") return response.writeHead(404).end();
-  downloads++;
-  if (nextPage) {
-    const { requested, send } = nextPage;
-    nextPage = undefined;
-    requested.resolve();
-    await send.promise;
-  }
-  if (mode === "unavailable") return response.writeHead(503).end();
-  response.setHeader("Content-Type", "text/html");
-  const groups =
-    mode === "old"
-      ? group("Archive", ["Old", "Older", "Oldest"])
-      : group("Cards", ["One", "Two", "Three", "Four"]) +
-        group("Releases", ["Alpha", "Beta", "Gamma"]);
-  return response.end(`<!doctype html><title>Changed page</title><main>${groups}</main>`);
-});
-let pageUrl: string;
-let host: Awaited<ReturnType<typeof startHostedReader>>;
-
-beforeAll(async () => {
-  await new Promise<void>((resolve) => publisher.listen(0, "127.0.0.1", resolve));
-  pageUrl = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}/updates`;
-  host = await startHostedReader({
+const getPublisher = testFixture(async ({ expect }) => {
+  const publisher: {
+    mode: "old" | "unavailable" | "current";
+    downloads: number;
+    nextPage?: { requested: PromiseWithResolvers<void>; send: PromiseWithResolvers<void> };
+  } = { mode: "current", downloads: 0 };
+  const origin = await serve(async (request, response) => {
+    if (request.url !== "/updates") return response.writeHead(404).end();
+    publisher.downloads++;
+    if (publisher.nextPage) {
+      const { requested, send } = publisher.nextPage;
+      delete publisher.nextPage;
+      requested.resolve();
+      await send.promise;
+    }
+    if (publisher.mode === "unavailable") return response.writeHead(503).end();
+    response.setHeader("Content-Type", "text/html");
+    const groups =
+      publisher.mode === "old"
+        ? group("Archive", ["Old", "Older", "Oldest"])
+        : group("Cards", ["One", "Two", "Three", "Four"]) +
+          group("Releases", ["Alpha", "Beta", "Gamma"]);
+    return response.end(`<!doctype html><title>Changed page</title><main>${groups}</main>`);
+  });
+  const pageUrl = `${origin}/updates`;
+  const host = await openTestReader({
     fetchSource: fetch,
     webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 350 },
   });
-}, 20000);
-
-afterAll(async () => {
-  await host?.close();
-  publisher.closeAllConnections();
-  publisher.close();
+  const reader = (username: string) => host.reader(username, { width: 390, height: 844 });
+  return { host, pageUrl, publisher, reader, expect };
 });
 
-function reader(username: string) {
-  return host.reader(username, { width: 390, height: 844 });
-}
-
 async function subscribe(page: Page, label: string) {
+  const { expect, pageUrl } = getPublisher();
   const analysis = await page.request.post("/api/web-feeds/analyze", { data: { url: pageUrl } });
   expect(analysis.ok()).toBe(true);
   const { candidates } = (await analysis.json()) as WebFeedAnalysis;
@@ -74,7 +63,7 @@ async function subscribe(page: Page, label: string) {
 }
 
 it("lets a reader follow two different groups on one page and blocks the same group twice", async () => {
-  mode = "current";
+  const { expect, host, pageUrl, reader } = getPublisher();
   const page = await reader("groups");
   try {
     const { feed, candidate } = await subscribe(page, "Cards");
@@ -103,18 +92,19 @@ it("lets a reader follow two different groups on one page and blocks the same gr
 }, 20000);
 
 it("keeps a manually selected group when retrying a failed web feed repair", async () => {
-  mode = "old";
+  const { expect, host, publisher, reader } = getPublisher();
+  publisher.mode = "old";
   const page = await reader("repairs");
   try {
     const { feed } = await subscribe(page, "Archive");
-    mode = "current";
+    publisher.mode = "current";
     const path = `/api/feeds/${feed.id}`;
     expect((await page.request.post(`${path}/refresh`)).ok()).toBe(true);
     const details = async (): Promise<Feed> => (await page.request.get(path)).json();
     await expect
       .poll(async () => (await details()).lastErrorKind, { timeout: 5000 })
       .toBe("selection_broken");
-    mode = "unavailable";
+    publisher.mode = "unavailable";
     await page.goto(`${host.origin}feeds`);
     await page.getByRole("button", { name: "Repair", exact: true }).click();
     const dialog = page.getByRole("dialog");
@@ -122,19 +112,19 @@ it("keeps a manually selected group when retrying a failed web feed repair", asy
     await dialog.getByText(/HTTP 503/).waitFor();
     expect(await save.isDisabled()).toBe(true);
 
-    mode = "current";
+    publisher.mode = "current";
     await dialog.getByRole("button", { name: "Reload page", exact: true }).click();
     await dialog.getByText(/This page has changed/).waitFor();
     expect(await dialog.getByText(/HTTP 503/).count()).toBe(0);
     await dialog.getByText("Choose a different group").click();
     await dialog.getByRole("button", { name: /Cards Recommended/, pressed: true }).waitFor();
     await dialog.getByRole("button", { name: /Releases/ }).click();
-    mode = "unavailable";
+    publisher.mode = "unavailable";
     await save.click();
     await dialog.getByText(/HTTP 503/).waitFor();
     expect((await details()).lastErrorKind).toBe("selection_broken");
 
-    mode = "current";
+    publisher.mode = "current";
     await save.click();
     await page.getByText("Page selection updated for Changed page", { exact: true }).waitFor();
     await dialog.waitFor({ state: "hidden" });
@@ -150,11 +140,11 @@ it("keeps a manually selected group when retrying a failed web feed repair", asy
 }, 20000);
 
 it("selects the list containing the story when the page also offers a group of sections", async () => {
-  mode = "current";
+  const { expect, host, publisher } = getPublisher();
   const page = await host.reader("page-sections");
   try {
     await subscribe(page, "Releases");
-    const before = downloads;
+    const before = publisher.downloads;
     await page.goto("/feeds");
     await page.getByRole("button", { name: "Changed page actions" }).click();
     await page.getByRole("menuitem", { name: "Edit page selection" }).click();
@@ -183,7 +173,7 @@ it("selects the list containing the story when the page also offers a group of s
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await page.getByText("4 selected", { exact: true }).waitFor();
-    expect(downloads - before).toBe(1);
+    expect(publisher.downloads - before).toBe(1);
   } finally {
     await page.context().close();
   }
@@ -192,13 +182,14 @@ it("selects the list containing the story when the page also offers a group of s
 it.each(["before saving", "while downloading"])(
   "keeps the selection another tab saved %s",
   async (when) => {
-    mode = "old";
+    const { expect, publisher, reader } = getPublisher();
+    publisher.mode = "old";
     const first = await reader(when === "before saving" ? "oldtab" : "slowedit");
     const second = await first.context().newPage();
     const gate = { requested: Promise.withResolvers<void>(), send: Promise.withResolvers<void>() };
     try {
       const { feed } = await subscribe(first, "Archive");
-      mode = "current";
+      publisher.mode = "current";
       async function edit(page: Page) {
         await page.goto("/feeds");
         await page.getByRole("button", { name: "Changed page actions" }).click();
@@ -219,7 +210,7 @@ it.each(["before saving", "while downloading"])(
         { timeout: 12_000 },
       );
       if (when === "while downloading") {
-        nextPage = gate;
+        publisher.nextPage = gate;
         await saveCards.click();
         await gate.requested.promise;
       }
@@ -237,7 +228,6 @@ it.each(["before saving", "while downloading"])(
       await dialog.getByText("3 selected", { exact: true }).waitFor();
       await dialog.getByText("Beta", { exact: true }).waitFor();
     } finally {
-      nextPage = undefined;
       gate.send.resolve();
       await first.context().close();
     }

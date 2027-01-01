@@ -2,8 +2,6 @@ import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import { registerFiles } from "../../src/server/http/static-files.js";
 
-export const mediaRoutes = ["/player", "/tone.wav", "/test-media", "/delayed-image.svg"];
-
 export async function registerReaderMedia(app: FastifyInstance) {
   // The reader API retrieves these posts as a publisher would serve them.
   app.get("/tweet-result", async () => ({

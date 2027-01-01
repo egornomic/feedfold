@@ -1,74 +1,57 @@
-import { createServer as createHttpServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import type { BrowserContext, Page } from "playwright-core";
-import { afterAll, beforeAll, expect, it } from "vitest";
-import type { AppDatabase } from "../../src/server/database.js";
+import type { Page } from "playwright-core";
+import { it } from "vitest";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
+import { liveProviderEndpoint } from "../helpers/ai-provider.js";
 import { replacePrompts, saveSummary } from "../helpers/prompts.js";
 import { backlogArticles, subscribeToFeed } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { testFixture } from "../helpers/resources.js";
+import { openTestReader } from "./hosted-reader.js";
 
-let reader: Awaited<ReturnType<typeof startHostedReader>>;
-let database: AppDatabase;
-let provider: Server;
-let context: BrowserContext;
-let feedId: number;
-let pendingSummary: Promise<void> | undefined;
-
-beforeAll(async () => {
-  provider = createHttpServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => {
-      body += chunk;
-    });
-    request.on("end", async () => {
-      const { instructions, input } = JSON.parse(body) as { instructions: string; input: string };
-      const task = instructions.split("Task:\n")[1]?.split("\n")[0] ?? "";
-      const name = task.startsWith("Fact-check")
-        ? "Fact-check"
-        : task.startsWith("Summarize")
-          ? "Summary"
-          : task;
-      if (name === "Summary") await pendingSummary;
-      const full = input.includes("Corrected article text");
-      let text = full ? "Corrected result" : `${name} result`;
-      if (input.startsWith("Target language:")) {
-        const french = full ? "Texte complet" : "Actualités";
-        text = JSON.stringify({ 0: input.includes("Polish") ? "Wiadomości" : french });
-      }
-      const content =
-        name === "Fact-check"
-          ? [
-              {
-                type: "output_text",
-                text: `\n${text}`,
-                annotations: [
-                  {
-                    type: "url_citation",
-                    url: "https://news.example.test/report",
-                    title: "Original report",
-                    start_index: 1,
-                    end_index: 1 + text.length,
-                  },
-                ],
-              },
-            ]
-          : [{ type: "output_text", text }];
-      response.setHeader("content-type", "application/json");
-      response.end(
-        JSON.stringify({
-          status: "completed",
-          output: [{ type: "message", role: "assistant", content }],
-          usage: { input_tokens: 10, output_tokens: 5 },
-        }),
-      );
-    });
+const getAiReader = testFixture(async ({ expect }) => {
+  const provider: { pendingSummary?: Promise<void> } = {};
+  const { baseUrl } = await liveProviderEndpoint(async (body) => {
+    const instructions = String(body.instructions);
+    const input = String(body.input);
+    const task = instructions.split("Task:\n")[1]?.split("\n")[0] ?? "";
+    const name = task.startsWith("Fact-check")
+      ? "Fact-check"
+      : task.startsWith("Summarize")
+        ? "Summary"
+        : task;
+    if (name === "Summary") await provider.pendingSummary;
+    const full = input.includes("Corrected article text");
+    let text = full ? "Corrected result" : `${name} result`;
+    if (input.startsWith("Target language:")) {
+      const french = full ? "Texte complet" : "Actualités";
+      text = JSON.stringify({ 0: input.includes("Polish") ? "Wiadomości" : french });
+    }
+    const content =
+      name === "Fact-check"
+        ? [
+            {
+              type: "output_text",
+              text: `\n${text}`,
+              annotations: [
+                {
+                  type: "url_citation",
+                  url: "https://news.example.test/report",
+                  title: "Original report",
+                  start_index: 1,
+                  end_index: 1 + text.length,
+                },
+              ],
+            },
+          ]
+        : [{ type: "output_text", text }];
+    return {
+      status: "completed",
+      output: [{ type: "message", role: "assistant", content }],
+      usage: { input_tokens: 10, output_tokens: 5 },
+    };
   });
-  await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
-  const providerUrl = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
-  reader = await startHostedReader({ aiProviders: createAiProviders({ openai: providerUrl }) });
-  database = reader.database;
-  context = await reader.readerContext("ai-reader");
+  const reader = await openTestReader({ aiProviders: createAiProviders({ openai: baseUrl }) });
+  const database = reader.database;
+  const context = await reader.readerContext("ai-reader");
   const feedUrl = "https://example.test/ai.xml";
   const feed = await subscribeToFeed(database, feedUrl, {
     title: "AI actions",
@@ -78,7 +61,7 @@ beforeAll(async () => {
       Array.from({ length: 10 }, () => ({ feedContentHtml: "<p>Daily news.</p>" })),
     ),
   });
-  feedId = feed.id;
+
   database.settings.updateSettings(1, {
     singleKeyShortcuts: true,
     customPromptChanges: replacePrompts(database, 1, [
@@ -97,14 +80,11 @@ beforeAll(async () => {
   await page.getByRole("button", { name: "Save key", exact: true }).click();
   await page.getByText("API key saved", { exact: false }).waitFor();
   await page.close();
-}, 60_000);
-
-afterAll(async () => {
-  await reader?.close();
-  await new Promise((resolve) => provider.close(resolve));
-}, 30_000);
+  return { provider, reader, database, context, feedId: feed.id, expect };
+});
 
 async function openArticle(index: number): Promise<Page> {
+  const { context, feedId } = getAiReader();
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   await page.goto(`/feeds/${feedId}/all`);
@@ -141,8 +121,9 @@ async function reloadArticle(page: Page, id: number) {
 }
 
 it("switches to another action while the first one is still running", async () => {
+  const { expect, provider } = getAiReader();
   const delay = Promise.withResolvers<void>();
-  pendingSummary = delay.promise;
+  provider.pendingSummary = delay.promise;
   const page = await openArticle(3);
   try {
     await runAction(page, "Summarize");
@@ -163,12 +144,12 @@ it("switches to another action while the first one is still running", async () =
     expect(await panel(page).locator("h3").textContent()).toBe("Summary");
   } finally {
     delay.resolve();
-    pendingSummary = undefined;
     await page.close();
   }
 }, 30_000);
 
 it("keeps the updated summary after switching actions and reloading the article", async () => {
+  const { database, expect } = getAiReader();
   const id = 5;
   saveSummary(database, 1, id);
   const page = await openArticle(id - 1);
@@ -197,8 +178,8 @@ it("keeps the updated summary after switching actions and reloading the article"
 }, 30_000);
 
 it("uses the current prompt after an edit in another tab without losing other results", async () => {
+  const { context, database, expect } = getAiReader();
   const page = await openArticle(5);
-  const previous = database.settings.getSettings(1).summaryPrompt;
   try {
     await runAction(page, "Summarize");
     await panel(page).getByText("Summary result").waitFor();
@@ -217,11 +198,11 @@ it("uses the current prompt after an edit in another tab without losing other re
     expect(database.articles.getArticle(1, 6)?.aiSummary?.text).toBe("List dates result");
   } finally {
     await page.close();
-    database.settings.updateSettings(1, { summaryPrompt: previous });
   }
 }, 30_000);
 
 function loadFullArticle(id: number) {
+  const { database } = getAiReader();
   database.extractions.requestExtraction(1, id);
   const job = database.extractions.claimExtraction(id);
   if (!job) throw new Error("Missing extraction request");
@@ -237,8 +218,8 @@ function loadFullArticle(id: number) {
 it.each(["language", "content"])(
   "ignores the old translation while translating a change in %s",
   async (change) => {
+    const { context, database, expect, reader } = getAiReader();
     const id = change === "language" ? 2 : 3;
-    const previous = database.settings.getSettings(1).translationLanguage;
     database.settings.updateSettings(1, { translationLanguage: "French" });
     if (change === "content") loadFullArticle(id);
     const page = await openArticle(id - 1);
@@ -275,13 +256,13 @@ it.each(["language", "content"])(
       );
     } finally {
       await page.close();
-      database.settings.updateSettings(1, { translationLanguage: previous });
     }
   },
   30_000,
 );
 
 it("keeps the result for the full article when the feed summary arrives last", async () => {
+  const { database, expect, reader } = getAiReader();
   const id = 7;
   const page = await openArticle(id - 1);
   const endpoint = `/api/articles/${id}/summary`;
@@ -323,8 +304,8 @@ async function returnToArticle(page: Page) {
 }
 
 it("keeps the new prompt when a delayed save returns the old summary", async () => {
+  const { database, expect, reader } = getAiReader();
   const id = 8;
-  const previous = database.settings.getSettings(1).summaryPrompt;
   saveSummary(database, 1, id);
   const page = await openArticle(id - 1);
   const endpoint = `/api/articles/${id}/state`;
@@ -346,15 +327,14 @@ it("keeps the new prompt when a delayed save returns the old summary", async () 
     expect((await shownResult(page)).text).toBe("Revised result");
   } finally {
     await page.close();
-    database.settings.updateSettings(1, { summaryPrompt: previous });
   }
 }, 30_000);
 
 it.each(["finished", "pending"])(
   "uses the new prompt for the next story when its download was %s at the time of the edit",
   async (download) => {
+    const { context, database, expect, reader } = getAiReader();
     const id = download === "finished" ? 9 : 10;
-    const previous = database.settings.getSettings(1).summaryPrompt;
     saveSummary(database, 1, id);
     const endpoint = `/api/articles/${id}`;
     const pending = download === "pending" ? reader.holdResponse(endpoint) : null;
@@ -374,7 +354,6 @@ it.each(["finished", "pending"])(
       expect(database.articles.getArticle(1, id)?.aiSummary?.text).toBe("Revised result");
     } finally {
       await page.close();
-      database.settings.updateSettings(1, { summaryPrompt: previous });
     }
   },
   30_000,
@@ -383,8 +362,8 @@ it.each(["finished", "pending"])(
 it.each(["pending", "finished"])(
   "keeps a direct article's %s translation when the surrounding list arrives",
   async (progress) => {
+    const { context, database, expect, reader } = getAiReader();
     const page = await context.newPage();
-    const previous = database.settings.getSettings(1).translationLanguage;
     database.settings.updateSettings(1, { translationLanguage: "French" });
     const marked = await context.request.patch("/api/articles/1/state", { data: { isRead: true } });
     expect(marked.ok()).toBe(true);
@@ -410,7 +389,6 @@ it.each(["pending", "finished"])(
     } finally {
       held.release();
       await page.close();
-      database.settings.updateSettings(1, { translationLanguage: previous });
     }
   },
   30000,
@@ -419,6 +397,7 @@ it.each(["pending", "finished"])(
 it.each([320, 1280])(
   "keeps a long custom prompt inside the article menu at %i px",
   async (width) => {
+    const { database, expect } = getAiReader();
     const prompt = {
       id: crypto.randomUUID(),
       name: "InternationalFinancialReportingStandards_2026_AnnualComparison",
@@ -441,7 +420,6 @@ it.each([320, 1280])(
       expect(bounds).toEqual({ insideScreen: true, scrollsHorizontally: false });
     } finally {
       await page.close();
-      database.settings.updateSettings(1, { customPromptChanges: [{ remove: prompt }] });
     }
   },
 );

@@ -1,12 +1,13 @@
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, it } from "vitest";
 import { startRevocationProvider } from "../helpers/youtube-provider.js";
-import { context, database, origin, readerApi, server } from "./reader-browser-fixture.js";
+import { getReader } from "./reader-browser-fixture.js";
 
 beforeAll(() => startRevocationProvider());
 
 const withYouTube = { meta: { youtube: true } };
 
 async function openPage(path: string) {
+  const { context, origin } = getReader();
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   await page.goto(`${origin}${path}`);
@@ -14,6 +15,7 @@ async function openPage(path: string) {
 }
 
 it("keeps the channel address when a reader cancels account setup", withYouTube, async () => {
+  const { expect } = getReader();
   const page = await openPage("feeds/add?type=youtube");
   const address = page.getByRole("textbox", { name: "YouTube channel handle or URL" });
   await address.fill("@kurzgesagt");
@@ -27,6 +29,7 @@ it("keeps the channel address when a reader cancels account setup", withYouTube,
 });
 
 it("retries a failed disconnect and keeps the imported channel", withYouTube, async () => {
+  const { database, expect, server } = getReader();
   const { youtube } = server;
   if (!youtube) throw new Error("Missing YouTube service");
   youtube.connect(1, "rejected-token");
@@ -72,6 +75,7 @@ it(
   "lets the reader cancel a rate-limited sign-in and return to settings",
   withYouTube,
   async () => {
+    const { expect, readerApi } = getReader();
     for (let attempt = 0; attempt < 5; attempt++) {
       const response = await readerApi.post("/api/youtube/connect", {
         data: { filterShorts: true },

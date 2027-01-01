@@ -1,20 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import {
-  anchor,
-  backlog,
-  bottom,
-  database,
-  open,
-  origin,
-  other,
-  readerApi,
-  settle,
-  surface,
-} from "./reader-browser-fixture.js";
+import { anchor, bottom, getReader, settle, surface } from "./reader-browser-fixture.js";
 
 describe("Long article lists", () => {
   it("keeps grouped stories unread when scrolling even with automatic reading enabled", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Scroll past the feed name", 3);
     const page = await open("magazine");
     try {
@@ -51,6 +41,7 @@ describe("Long article lists", () => {
     ])(
       "scrolls past the last of $count posts with automatic reading set to $markReadOnScroll",
       async ({ count, markReadOnScroll }) => {
+        const { database, expect, open, origin, readerApi } = getReader();
         const sample = seedReaderBacklog(
           database,
           `Short queue magazine ${count} ${markReadOnScroll}`,
@@ -126,6 +117,7 @@ describe("Long article lists", () => {
     );
 
     it(`loads pages with bounded DOM, retries failure, and searches unmounted article bodies`, async () => {
+      const { expect, open } = getReader();
       const page = await open("magazine");
       try {
         expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
@@ -190,6 +182,7 @@ describe("Long article lists", () => {
     }, 20_000);
 
     it(`starts at the top without a selection after visiting another feed`, async () => {
+      const { backlog, expect, open, other } = getReader();
       const page = await open("magazine");
       try {
         await surface(page).evaluate((element) => {
@@ -216,6 +209,7 @@ describe("Long article lists", () => {
     it.each([true, false])(
       "marks only visible articles after a large wheel scroll (restore position first: %s)",
       async (restore) => {
+        const { backlog, database, expect, open } = getReader();
         database.connection
           .prepare(
             "UPDATE library_articles SET is_read = 0 WHERE user_id=1 AND article_id IN (SELECT article_id FROM feed_articles WHERE feed_id = ?)",
@@ -254,6 +248,7 @@ describe("Long article lists", () => {
     );
 
     it(`preserves the viewport during delivery and shows new articles at the top after feed switches`, async () => {
+      const { backlog, database, expect, open, other } = getReader();
       const page = await open("magazine");
       try {
         await surface(page).evaluate((element) => {

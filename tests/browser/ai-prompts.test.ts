@@ -1,19 +1,18 @@
-import type { BrowserContext } from "playwright-core";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { it } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { replacePrompts } from "../helpers/prompts.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { testFixture } from "../helpers/resources.js";
+import { openTestReader } from "./hosted-reader.js";
 import { refreshSettings, updateSettings } from "./settings-requests.js";
 
-let host: Awaited<ReturnType<typeof startHostedReader>>;
-let context: BrowserContext;
-beforeAll(async () => {
-  host = await startHostedReader();
-  context = await host.readerContext("prompt-reader");
-}, 20000);
-afterAll(async () => host?.close());
+const getEditor = testFixture(async ({ expect }) => {
+  const host = await openTestReader();
+  const context = await host.readerContext("prompt-reader");
+  return { host, context, expect };
+});
 
 it("keeps default prompt drafts during refresh and loads saved values on reopening", async () => {
+  const { context, expect } = getEditor();
   const page = await context.newPage();
   page.setDefaultTimeout(3000);
   try {
@@ -59,6 +58,7 @@ it("keeps default prompt drafts during refresh and loads saved values on reopeni
 });
 
 it("keeps custom prompt drafts and saves them alongside another tab's changes", async () => {
+  const { context, expect, host } = getEditor();
   const prompt = { id: crypto.randomUUID(), name: "Original prompt", prompt: "Original task" };
   host.database.settings.updateSettings(1, {
     customPromptChanges: replacePrompts(host.database, 1, [prompt]),
@@ -97,6 +97,7 @@ it("keeps custom prompt drafts and saves them alongside another tab's changes", 
 it.each(["add", "edit", "remove"] as const)(
   "handles a concurrent prompt %s before the reader receives a change notification",
   async (action) => {
+    const { context, expect, host } = getEditor();
     const original = { id: crypto.randomUUID(), name: "Dates", prompt: "List dates" };
     const other = { id: crypto.randomUUID(), name: "People", prompt: "List names" };
     host.database.settings.updateSettings(1, {
@@ -147,6 +148,7 @@ it.each(["add", "edit", "remove"] as const)(
 );
 
 it("offers to save a draft as a new prompt when another tab deletes the original", async () => {
+  const { context, expect, host } = getEditor();
   const prompt = { id: crypto.randomUUID(), name: "Outline", prompt: "List all dates" };
   host.database.settings.updateSettings(1, {
     customPromptChanges: replacePrompts(host.database, 1, [prompt]),
@@ -172,6 +174,7 @@ it("offers to save a draft as a new prompt when another tab deletes the original
 });
 
 it("shows a deletion conflict beside the prompts and keeps the newer edit", async () => {
+  const { context, expect, host } = getEditor();
   const original = { id: crypto.randomUUID(), name: "Names", prompt: "List names" };
   host.database.settings.updateSettings(1, {
     customPromptChanges: replacePrompts(host.database, 1, [original]),

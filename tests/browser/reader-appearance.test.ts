@@ -1,14 +1,8 @@
 import type { Page } from "playwright-core";
-import { expect, it } from "vitest";
+import { it } from "vitest";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import {
-  browser,
-  context,
-  database,
-  holdResponse,
-  open,
-  origin,
-} from "./reader-browser-fixture.js";
+import { openBrowserContext } from "./diagnostics.js";
+import { getReader } from "./reader-browser-fixture.js";
 
 function appearance(page: Page) {
   return page
@@ -24,6 +18,7 @@ function appearance(page: Page) {
 }
 
 it("combines the browser font size with the reader's saved text size", async () => {
+  const { context, expect, open } = getReader();
   const page = await open("magazine");
   try {
     await page.locator(".article-open-button").first().click();
@@ -77,6 +72,7 @@ it.each([
 ] as const)(
   "keeps $theme / $palette during session loading on a $device device",
   async (choice) => {
+    const { expect, holdResponse, open } = getReader();
     const page = await open("magazine");
     try {
       await page.emulateMedia({ colorScheme: choice.device });
@@ -116,7 +112,8 @@ it.each([
 );
 
 it("forgets the deleted account's appearance on the next startup", async () => {
-  const account = await browser.newContext({ baseURL: origin, colorScheme: "light" });
+  const { expect, origin } = getReader();
+  const account = await openBrowserContext({ baseURL: origin, colorScheme: "light" });
   try {
     const page = await account.newPage();
     page.setDefaultTimeout(5000);
@@ -166,6 +163,7 @@ it("forgets the deleted account's appearance on the next startup", async () => {
 });
 
 it("replaces unread counts with dots until the last article is read", async () => {
+  const { database, expect, open } = getReader();
   const { feed } = seedReaderBacklog(database, "Occasional posts", 1);
   const folder = database.folders.createFolder(1, { name: "Essays" });
   database.feeds.updateFeed(1, feed.id, { folderId: folder.id });

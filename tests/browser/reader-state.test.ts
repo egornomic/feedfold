@@ -1,19 +1,11 @@
 import type { Page } from "playwright-core";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import { seedCommitGroups, seedReaderBacklog } from "../helpers/reader-backlog.js";
-import {
-  bottom,
-  browser,
-  context,
-  database,
-  holdResponse,
-  open,
-  origin,
-  readerApi,
-  surface,
-} from "./reader-browser-fixture.js";
+import { openBrowserContext } from "./diagnostics.js";
+import { bottom, getReader, surface } from "./reader-browser-fixture.js";
 
 async function setGrouping(page: Page, enabled: boolean) {
+  const { expect } = getReader();
   await page.getByRole("button", { name: /^Settings/ }).click();
   await page.getByRole("tab", { name: "Reading", exact: true }).click();
   const toggle = page.getByRole("switch", { name: "Group related articles" });
@@ -41,6 +33,7 @@ describe("Reader filters and lists", () => {
   it.each(["feed", "folder"] as const)(
     "broadens an empty All articles queue for a %s",
     async (scope) => {
+      const { database, open, origin } = getReader();
       const { feed } = seedReaderBacklog(database, `Empty ${scope} subscription`, 0);
       const folder = database.folders.createFolder(1, { name: `Empty ${scope} group` });
       database.feeds.updateFeed(1, feed.id, { folderId: folder.id });
@@ -66,6 +59,7 @@ describe("Reader filters and lists", () => {
   );
 
   it("keeps a read article open after refreshing its unread reader context", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Refreshed unread article", 3);
     const page = await open("magazine");
     const selected = database.articles.listArticlePage(1, {
@@ -90,6 +84,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("keeps excluded cached read articles out when loading the next unread page", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Cached unread pagination", 105);
     const page = await open("magazine");
     const selected = database.articles.listArticlePage(1, {
@@ -133,6 +128,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("shows newly matching articles when returning to cached Unread and Saved lists", async () => {
+    const { database, expect, open, origin } = getReader();
     const { feed } = seedReaderBacklog(database, "Returning to Unread", 3);
     const [first, second] = database.articles.listArticlePage(1, {
       feedId: feed.id,
@@ -168,6 +164,7 @@ describe("Reader filters and lists", () => {
   it.each(["folder", "feed"] as const)(
     "excludes a newly read article when revisiting a cached unread %s",
     async (scope) => {
+      const { database, expect, open, origin } = getReader();
       const sample = seedReaderBacklog(database, `Unread ${scope}`, 3);
       const folder = database.folders.createFolder(1, { name: `Unread ${scope} folder` });
       database.feeds.updateFeed(1, sample.feed.id, { folderId: folder.id });
@@ -210,6 +207,7 @@ describe("Reader filters and lists", () => {
   );
 
   it("reorders the open feed immediately and restores its folder order on reset", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Order override", 3);
     const folder = database.folders.createFolder(1, {
       name: "Chronological",
@@ -240,6 +238,7 @@ describe("Reader filters and lists", () => {
   it.each(["rename", "pause"] as const)(
     "keeps read articles in the unread queue after a feed %s",
     async (action) => {
+      const { database, expect, open, origin } = getReader();
       const sample = seedReaderBacklog(database, `Metadata ${action}`, 3);
       database.feeds.updateFeed(1, sample.feed.id, { paused: false });
       const page = await open("magazine");
@@ -280,6 +279,7 @@ describe("Reader filters and lists", () => {
   it.each(["feed", "folder"] as const)(
     "marks older unread articles across every page of a %s",
     async (scope) => {
+      const { database, expect, open, origin, readerApi } = getReader();
       const sample = seedReaderBacklog(database, `Bulk read ${scope}`, 105);
       const outside = seedReaderBacklog(database, `Outside bulk read ${scope}`, 1);
       database.connection
@@ -327,6 +327,7 @@ describe("Reader filters and lists", () => {
   );
 
   it("keeps an overlong search editable and submits it after correction", async () => {
+    const { expect, open } = getReader();
     const page = await open("magazine");
     try {
       await page.getByRole("button", { name: "Search articles", exact: true }).click();
@@ -365,6 +366,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("confirms only the unread search matches older than the cutoff", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Filtered bulk read", 3);
     const titles = ["Target old", "Unrelated old", "Target recent"];
     database.ingestion.completeRefresh(sample.sourceId, {
@@ -410,6 +412,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("uses the chosen feed direction when returning to a cached X thread with grouping off", async () => {
+    const { database, expect, open, origin } = getReader();
     const { feed } = seedReaderBacklog(
       database,
       "Timeline",
@@ -442,6 +445,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("stops skipping groups as soon as grouping is turned off, even during a queue reload", async () => {
+    const { database, expect, holdResponse, open, origin } = getReader();
     const feed = seedCommitGroups(database, [4]);
     const page = await open("magazine");
     const unread = () => database.feeds.getFeed(1, feed.id)?.unreadCount;
@@ -482,6 +486,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("keeps every video's complete title in the queue and when jumping within a group", async () => {
+    const { database, expect, open, origin } = getReader();
     const titles = ["Court 1", "Court 2", "Court 3"].map(
       (court) => `${court} | Open | Polish Squash Tour Open - Legionowo`,
     );
@@ -537,6 +542,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("previews a long X thread across pages and skips beyond the visible posts", async () => {
+    const { database, expect, open, origin } = getReader();
     const posts = Array.from({ length: 117 }, (_, i) => `Update ${i + 1}`);
     const sample = seedReaderBacklog(database, "Thread", [
       ...posts
@@ -585,6 +591,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("finishes a split group without loading unrelated stories and skips once per keypress", async () => {
+    const { database, expect, open, origin } = getReader();
     const feed = seedCommitGroups(database, [101, 2, 2]);
     const page = await open("magazine");
     try {
@@ -613,6 +620,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("marks only the rest of the group as read when skipping and still allows going back", async () => {
+    const { database, expect, open, origin } = getReader();
     const titles = [
       "Improve scrolling",
       "Update the icons",
@@ -696,6 +704,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("expands related headlines without reading them and opens the complete grouped feed", async () => {
+    const { database, expect, open, origin } = getReader();
     const folder = database.folders.createFolder(1, { name: "Development" });
     const sample = seedReaderBacklog(database, "Project previews", [
       ...[1, 2, 3].map((i) => ({ url: `https://github.com/example/project/commit/change${i}` })),
@@ -742,6 +751,7 @@ describe("Reader filters and lists", () => {
   it.each(["magazine", "grouped"] as const)(
     "keeps a group together across pages and marks only its members as read in %s",
     async (mode) => {
+      const { database, expect, open, origin } = getReader();
       const name = `Project history in ${mode}`;
       const sample = seedReaderBacklog(
         database,
@@ -777,6 +787,7 @@ describe("Reader filters and lists", () => {
   );
 
   it("marks only the loaded articles as read after scrolling past a thousand", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Long reading session", 1101);
     const page = await open("magazine");
     try {
@@ -803,6 +814,7 @@ describe("Reader filters and lists", () => {
   }, 20000);
 
   it("removes older articles from the unread queue after a bulk read without reloading", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Bulk read queue", 3);
     database.ingestion.completeRefresh(sample.sourceId, {
       ...sample.refresh,
@@ -838,6 +850,7 @@ describe("Reader filters and lists", () => {
     [320, "keyboard"],
     [620, "touch"],
   ] as const)("bulk marks articles from Reader options at %i px with %s", async (width, input) => {
+    const { context, database, expect, holdResponse, origin } = getReader();
     const sample = seedReaderBacklog(database, `Mobile bulk read ${width} ${input}`, 3);
     database.ingestion.completeRefresh(sample.sourceId, {
       ...sample.refresh,
@@ -852,7 +865,7 @@ describe("Reader filters and lists", () => {
         })),
       },
     });
-    const mobileContext = await browser.newContext({
+    const mobileContext = await openBrowserContext({
       baseURL: origin,
       storageState: await context.storageState(),
       viewport: { width, height: 640 },
@@ -940,6 +953,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("shows inherited reading preferences as the selected parent changes", async () => {
+    const { database, expect, open } = getReader();
     const parent = database.folders.createFolder(1, {
       name: "Weekly reading",
       sortDirection: "oldest",
@@ -970,6 +984,7 @@ describe("Reader filters and lists", () => {
   });
 
   it("balances the open folder after changing the account default in Reading settings", async () => {
+    const { database, expect, open, origin } = getReader();
     database.settings.updateSettings(1, { ordering: "chronological" });
     const folder = database.folders.createFolder(1, { name: "Balanced reading" });
     const quiet = seedReaderBacklog(database, "Occasional posts", 1);
@@ -1001,6 +1016,7 @@ describe("Reader filters and lists", () => {
   it.each(["normal save", "overlapping update"])(
     "applies a saved folder order without reloading: %s",
     async (scenario) => {
+      const { context, database, expect, open, origin } = getReader();
       const sample = seedReaderBacklog(database, `Sorted queue ${scenario}`, 3);
       const folder = database.folders.createFolder(1, {
         name: `Sort review ${scenario}`,

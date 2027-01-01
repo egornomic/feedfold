@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import { database, open, origin } from "./reader-browser-fixture.js";
+import { getReader } from "./reader-browser-fixture.js";
 
 describe("reader content filters", () => {
   it("previews and hides a repeated section from a selection across consecutive articles", async () => {
+    const { database, expect, open, origin } = getReader();
     const { feed } = seedReaderBacklog(database, "Regional news", 2);
     const appeal =
       '<div><h3>Support our work</h3><div><img src="/delayed-image.svg" width="100" height="75" alt="Donate"><div>Readers fund our editorial team.</div></div></div>';
@@ -77,6 +78,7 @@ describe("reader content filters", () => {
   }, 20000);
 
   it("reveals consecutive matches in place without exposing a separate match", async () => {
+    const { database, expect, open, origin } = getReader();
     const { feed, sourceId } = seedReaderBacklog(database, "Local dispatch", 1);
     const { id } = database.connection
       .prepare("UPDATE articles SET feed_content_html = ? WHERE source_id = ? RETURNING id")
@@ -113,6 +115,7 @@ describe("reader content filters", () => {
   });
 
   it("opens the selected passage, previews nearby folds on a phone and saves a searchable rule", async () => {
+    const { database, expect, open, origin } = getReader();
     const { feed, sourceId } = seedReaderBacklog(database, "Evening paper", 1);
     const { id } = database.connection
       .prepare("UPDATE articles SET feed_content_html = ? WHERE source_id = ? RETURNING id")
@@ -160,6 +163,7 @@ describe("reader content filters", () => {
   }, 20000);
 
   it("uses a single keyword for current and future articles and lets the reader restore an empty body", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Market bulletin", 1);
     const page = await open("magazine");
     try {

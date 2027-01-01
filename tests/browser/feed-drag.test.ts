@@ -1,32 +1,17 @@
 import type { BrowserContext, Locator, Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
+import { describe, expect, it, type TestContext } from "vitest";
 import type { BootstrapData, Feed, Folder } from "../../src/shared/types.js";
-import { afterTest } from "../helpers/resources.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 
 type Input = "mouse" | "touch" | "keyboard";
 type Surface = "sidebar" | "folders";
-let host: Awaited<ReturnType<typeof startHostedReader>>;
-let account = 0;
-
-beforeAll(async () => {
-  host = await startHostedReader({
-    auth: {
-      maxAccounts: 100,
-      rateLimits: { registrationPerIp: { attempts: 100, windowMs: 60_000 } },
-    },
-  });
-}, 30_000);
-afterAll(async () => host?.close());
-
 async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
-  const reader = ++account;
-  const context = await host.readerContext(`drag-reader-${reader}`, {
+  const host = await openTestReader();
+  const context = await host.readerContext("drag-reader", {
     viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 900 },
     hasTouch: touch,
     isMobile: touch,
   });
-  afterTest(() => context.close());
   const folder = async (name: string, parentId: number | null = null): Promise<Folder> => {
     const response = await context.request.post("/api/folders", { data: { name, parentId } });
     expect(response.status()).toBe(200);
@@ -40,7 +25,7 @@ async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
     data: {
       sourceKind: "published",
       title: "Daily news",
-      feedUrl: `https://example.test/${reader}/feed.xml`,
+      feedUrl: "https://example.test/feed.xml",
       paused: true,
     },
   });
