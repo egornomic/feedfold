@@ -40,15 +40,14 @@ export function libraryEdits(
         updateFeed: (id, input) =>
             save(
                 api.updateFeed(id, input),
-                input.folderId !== undefined ||
-                    input.feedUrl !== undefined ||
-                    input.sortDirection !== undefined,
+                input.folderId !== undefined || input.feedUrl !== undefined,
             ),
         deleteFeed: (id) => save(api.deleteFeed(id)),
         updateWebFeedSelection: (id, input) =>
             save(api.updateWebFeedSelection(id, input)),
         createFolder: (input) => save(api.createFolder(input)),
-        updateFolder: (id, input) => save(api.updateFolder(id, input)),
+        updateFolder: (id, input) =>
+            save(api.updateFolder(id, input), input.parentId !== undefined),
         deleteFolder: (id) => save(api.deleteFolder(id)),
         createRule: (input) => save(api.createRule(input)),
         updateRule: (id, input) => save(api.updateRule(id, input)),

@@ -90,7 +90,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const queue = useArticleQueue({
         route,
         groupRelatedArticles: bootstrap?.settings.groupRelatedArticles === true,
-        savedSettings: confirmedBootstrap?.settings,
+        library: confirmedBootstrap,
     });
     const articleEnrichment = useArticleEnrichment({
         article: queue.activeArticle,

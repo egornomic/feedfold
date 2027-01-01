@@ -5,11 +5,22 @@ import {
 } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { ApiInput } from "../../shared/api/operations.js";
-import type { BootstrapData } from "../../shared/types.js";
+import type { AppSettings, BootstrapData } from "../../shared/types.js";
 import { api } from "../api/api.js";
 import { patchReaderData, readerKeys } from "./cache.js";
 
 type Change = ApiInput<"updateSettings">;
+
+export function readingDefaultsChanged(
+    before: AppSettings,
+    after: AppSettings,
+) {
+    return (
+        before.ordering !== after.ordering ||
+        before.sortDirection !== after.sortDirection ||
+        before.groupRelatedArticles !== after.groupRelatedArticles
+    );
+}
 
 // An earlier delivery must not overwrite the result of a settings change.
 export function applySavedSettings(
@@ -33,7 +44,14 @@ export const settingsMutation = {
     scope: { id: "settings" },
     mutationFn: async (change: Change, { client }: MutationFunctionContext) => {
         const settings = await api.updateSettings(change);
+        const current = client.getQueryData<BootstrapData>(
+            readerKeys.bootstrap,
+        );
         applySavedSettings(client, { settings });
+        // Other devices already refresh their lists on the server event.
+        if (current && readingDefaultsChanged(current.settings, settings)) {
+            void client.invalidateQueries({ queryKey: readerKeys.lists });
+        }
         return settings;
     },
 };

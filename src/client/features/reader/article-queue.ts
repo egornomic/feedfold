@@ -7,15 +7,7 @@ import {
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
-import {
-    useCallback,
-    useEffect,
-    useLayoutEffect,
-    useMemo,
-    useReducer,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
     appRoutePath,
@@ -27,7 +19,11 @@ import {
     articleMatchesState,
     groupsByFeed,
 } from "../../../shared/reading/query";
-import type { AppSettings, Article, ArticlePage } from "../../../shared/types";
+import type {
+    Article,
+    ArticlePage,
+    BootstrapData,
+} from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { counterMutationsForFeed } from "../../library/article-edits";
 import {
@@ -43,6 +39,7 @@ import type { AppRouteController } from "../navigation/route";
 import { storyGroups } from "./article/article-format";
 import { useArticleDetail } from "./article-detail";
 import { useArticlePreload } from "./article-preload";
+import { useQueueRefresh } from "./queue-refresh";
 import {
     firstUnseenArticlePage,
     type QueuePosition,
@@ -66,23 +63,19 @@ export type ArticleQueueController = ReturnType<typeof useArticleQueue>;
 interface ArticleQueueOptions {
     route: AppRouteController;
     groupRelatedArticles: boolean;
-    savedSettings: AppSettings | undefined;
+    library: BootstrapData | null;
 }
 
 export function useArticleQueue({
     route,
     groupRelatedArticles,
-    savedSettings,
+    library,
 }: ArticleQueueOptions) {
     const readingMode = useReaderPreferences((state) => state.readingMode);
     const setReadingMode = useReaderPreferences(
         (state) => state.setReadingMode,
     );
     const client = useQueryClient();
-    const [reconciliationRevision, reconcile] = useReducer(
-        (revision: number) => revision + 1,
-        0,
-    );
     const { data: articles = [] } = useQuery<Article[]>({
         queryKey: readerKeys.queue,
         initialData: [] as Article[],
@@ -125,6 +118,10 @@ export function useArticleQueue({
 
     const request = readerPageQuery(route.readerRoute, readingMode, anchor);
     const grouped = groupsByFeed(request);
+    const { reconciliationRevision, reconcile, loadArticles } = useQueueRefresh(
+        library,
+        route.readerRoute,
+    );
     const changingCounters =
         useIsMutating(
             counterMutationsForFeed(
@@ -360,33 +357,6 @@ export function useArticleQueue({
             return;
         }
     }
-
-    const loadArticles = useCallback(async () => {
-        await client.invalidateQueries({ queryKey: readerKeys.lists });
-        reconcile();
-    }, [client]);
-    const previousSettings = useRef(savedSettings);
-    useEffect(() => {
-        const previous = previousSettings.current;
-        previousSettings.current = savedSettings;
-        if (!previous || !savedSettings) {
-            return;
-        }
-        // A pending preference may be rejected. Reorder the queue only after the save.
-        if (
-            savedSettings.ordering !== previous.ordering ||
-            savedSettings.sortDirection !== previous.sortDirection ||
-            savedSettings.groupRelatedArticles !== previous.groupRelatedArticles
-        ) {
-            // Reopening a cached view would preserve its old reading sequence
-            // and split newly grouped stories across unrelated articles.
-            void client.resetQueries({
-                queryKey: readerKeys.lists,
-                type: "inactive",
-            });
-            void loadArticles();
-        }
-    }, [client, savedSettings, loadArticles]);
 
     const loading =
         route.routedArticleId !== null ? detail.pending : pages.isPending;

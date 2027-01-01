@@ -378,6 +378,88 @@ it("lets J open the first search result after returning from Settings with G A",
   expect(await search.inputValue()).toBe("spring");
 });
 
+async function openEditions() {
+  const host = await startHostedReader();
+  onTestFinished(() => host.close());
+  const page = await host.reader("navigator");
+  const device = await host.login("navigator");
+  const { database } = host;
+  const parent = database.folders.createFolder(1, { name: "Research" });
+  const folder = database.folders.createFolder(1, { name: "Journals", parentId: parent.id });
+  const feed = await subscribeToFeed(
+    database,
+    "https://journal.test/press.xml",
+    {
+      title: "Press",
+      siteUrl: null,
+      articles: backlogArticles(
+        "Edition",
+        Array.from({ length: 3 }, () => ({ feedContentHtml: "<p>Daily report.</p>" })),
+      ),
+    },
+    folder.id,
+  );
+  return { page, device, database, parent, folder, feed };
+}
+
+it.each(["feed", "parent folder", "move"] as const)(
+  "applies a new reading order from another device to the open list after a %s change",
+  async (change) => {
+    const { page, device, database, parent, folder, feed } = await openEditions();
+    // Watch the folder for a feed change, and the feed for inherited changes.
+    await page.goto(change === "feed" ? `/folders/${folder.id}/all` : `/feeds/${feed.id}/all`);
+    const first = page.getByRole("button", { name: /^Open Edition / }).first();
+    await expect.poll(() => first.textContent()).toBe("Open Edition 0000");
+    const endpoint =
+      change === "parent folder" ? `/api/folders/${parent.id}` : `/api/feeds/${feed.id}`;
+    const data =
+      change === "move"
+        ? {
+            folderId: database.folders.createFolder(1, { name: "Archive", sortDirection: "oldest" })
+              .id,
+          }
+        : { sortDirection: "oldest" };
+    const result = await device.request.patch(endpoint, { data });
+    expect(result.status()).toBe(200);
+    await expect.poll(() => first.textContent(), { timeout: 3000 }).toBe("Open Edition 0002");
+  },
+);
+
+it("uses the changed reading order when returning from Saved to a cached feed", async () => {
+  const { page, device, feed } = await openEditions();
+  await page.goto(`/feeds/${feed.id}/all`);
+  const first = page.getByRole("button", { name: /^Open Edition / }).first();
+  await expect.poll(() => first.textContent()).toBe("Open Edition 0000");
+  await page
+    .getByRole("button", { name: /^Saved / })
+    .first()
+    .click();
+  await page.getByRole("heading", { name: "Saved", exact: true }).waitFor();
+  const update = await device.request.patch(`/api/feeds/${feed.id}`, {
+    data: { title: "Evening edition", sortDirection: "oldest" },
+  });
+  expect(update.ok()).toBe(true);
+  await page.getByTitle("Evening edition", { exact: true }).waitFor();
+  await page.goBack();
+  await expect.poll(() => first.textContent(), { timeout: 3000 }).toBe("Open Edition 0002");
+});
+
+it("keeps the marked article in the unread list while renaming its folder", async () => {
+  const { page, folder } = await openLibrary();
+  await page.goto(`/folders/${folder.id}/unread`);
+  await page.getByRole("button", { name: "Mark spring as read", exact: true }).click();
+  const undo = page.getByRole("button", { name: "Mark spring as unread", exact: true });
+  await undo.waitFor();
+  await page.getByRole("button", { name: "Manage Journals", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Folder settings", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Folder settings" });
+  await editor.getByLabel("Folder name").fill("Scientific journals");
+  await editor.getByRole("button", { name: "Save folder" }).click();
+  await editor.waitFor({ state: "detached" });
+  await page.getByRole("heading", { name: "Scientific journals", exact: true }).waitFor();
+  expect(await undo.isVisible()).toBe(true);
+});
+
 it("keeps a folder's new location and reading order when another device saves its name", async () => {
   const { host, page, folder } = await openLibrary();
   const parent = host.database.folders.createFolder(1, { name: "Research" });
