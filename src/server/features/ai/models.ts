@@ -6,11 +6,11 @@ import {
     YOUTUBE_SUMMARY_PROVIDER,
 } from "../../../shared/ai.js";
 import type { QuotaService } from "../../quota.js";
-import type { CredentialCipherLike } from "./credential-cipher.js";
 import { AiError } from "./errors.js";
 import { createAiProviders } from "./providers.js";
 import type { AiRepository } from "./repository.js";
 import type {
+    AiCredentialCipher,
     AiGenerationResult,
     AiProviderAdapter,
     AiRequestCredential,
@@ -25,7 +25,7 @@ export class AiModels {
     constructor(
         private readonly repository: AiRepository,
         private readonly quotas: QuotaService,
-        private readonly cipher: CredentialCipherLike | null,
+        private readonly cipher: AiCredentialCipher | null,
         private readonly providers: ReadonlyMap<
             AiProvider,
             AiProviderAdapter

@@ -30,11 +30,14 @@ import {
     prepareArticleTranslation,
     renderArticleTranslation,
 } from "./article-translation.js";
-import type { CredentialCipherLike } from "./credential-cipher.js";
 import { AiError } from "./errors.js";
 import { AiModels } from "./models.js";
 import type { AiRepository } from "./repository.js";
-import type { AiProviderAdapter, AiRequestCredential } from "./types.js";
+import type {
+    AiCredentialCipher,
+    AiProviderAdapter,
+    AiRequestCredential,
+} from "./types.js";
 
 function summaryPrompt(settings: AppSettings, id: string | null) {
     return id === null
@@ -79,7 +82,7 @@ function customPromptVersion(version: string | number, prompt: string): number {
 }
 
 interface AiServiceOptions {
-    credentialCipher: CredentialCipherLike | null;
+    credentialCipher: AiCredentialCipher | null;
     currentDate?: () => Date;
     providers?: ReadonlyMap<AiProvider, AiProviderAdapter>;
 }

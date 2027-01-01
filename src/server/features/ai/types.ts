@@ -1,9 +1,13 @@
 import type { AiGrounding, AiProvider, AiUsage } from "../../../shared/ai.js";
+import type { ApiInput } from "../../../shared/api/operations.js";
 
-export interface AiRequestCredential {
-    provider: AiProvider;
-    apiKey: string;
+export type AiRequestCredential = ApiInput<"saveAiProviderKey">;
+
+export interface AiCredentialCipher {
+    encrypt(userId: number, provider: AiProvider, plaintext: string): string;
+    decrypt(userId: number, provider: AiProvider, envelope: string): string;
 }
+
 export interface TextRequest {
     system: string;
     input: string;

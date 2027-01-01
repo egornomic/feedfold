@@ -1,6 +1,6 @@
 import { safeStorage } from "electron";
-import type { CredentialCipherLike } from "../server/features/ai/credential-cipher.js";
 import { AiError } from "../server/features/ai/errors.js";
+import type { AiCredentialCipher } from "../server/features/ai/types.js";
 import type { AiProvider } from "../shared/ai.js";
 
 const ENVELOPE_VERSION = "desktop-v1";
@@ -11,7 +11,7 @@ interface StoredCredential {
     apiKey: string;
 }
 
-export class DesktopCredentialCipher implements CredentialCipherLike {
+export class DesktopCredentialCipher implements AiCredentialCipher {
     encrypt(userId: number, provider: AiProvider, plaintext: string): string {
         const stored: StoredCredential = {
             userId,

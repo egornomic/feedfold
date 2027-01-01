@@ -1,8 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { AppDatabase } from "../database.js";
-import type { CredentialCipherLike } from "../features/ai/credential-cipher.js";
 import { AiService } from "../features/ai/service.js";
+import type { AiCredentialCipher } from "../features/ai/types.js";
 import { ArticleMediaService } from "../features/articles/media.js";
 import { ExtractionQueue } from "../features/extraction/queue.js";
 import { FeedRefreshService } from "../features/feeds/refresh.js";
@@ -24,11 +24,14 @@ import { RUNTIME_CONFIGURATION } from "./configuration.js";
 
 export type ApplicationServices = ReturnType<typeof createApplicationServices>;
 
-interface ApplicationServicesOptions {
-    database: AppDatabase;
-    credentialCipher: CredentialCipherLike | null;
+interface HostOptions {
+    credentialCipher: AiCredentialCipher | null;
     configuration?: typeof RUNTIME_CONFIGURATION;
     webFeed?: Omit<WebFeedServiceOptions, "quotas" | "timeoutMs">;
+}
+
+interface ApplicationServicesOptions extends HostOptions {
+    database: AppDatabase;
     aiService?: AiService;
     feedFetcher?: PublisherFetch;
 }
@@ -98,21 +101,17 @@ export function createApplicationServices({
     };
 }
 
-export interface ApplicationRuntimeOptions {
+export interface ApplicationRuntimeOptions extends HostOptions {
     databasePath: string;
-    configuration?: typeof RUNTIME_CONFIGURATION;
-    credentialCipher: CredentialCipherLike | null;
     servicePolicy?: ServicePolicy;
-    webFeed?: Omit<WebFeedServiceOptions, "quotas" | "timeoutMs">;
 }
 
 /** Owns the application services and their process lifetime in either host. */
 export function createApplicationRuntime({
     databasePath,
     configuration = RUNTIME_CONFIGURATION,
-    credentialCipher,
     servicePolicy = DEFAULT_SERVER_POLICY,
-    webFeed,
+    ...options
 }: ApplicationRuntimeOptions) {
     mkdirSync(dirname(databasePath), { recursive: true });
     const database = new AppDatabase(
@@ -121,10 +120,9 @@ export function createApplicationRuntime({
         servicePolicy,
     );
     const services = createApplicationServices({
+        ...options,
         database,
         configuration,
-        credentialCipher,
-        ...(webFeed === undefined ? {} : { webFeed }),
     });
     const { extractionQueue, refreshService } = services;
     let retentionTimer: ReturnType<typeof setInterval> | undefined;
