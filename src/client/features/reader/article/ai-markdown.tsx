@@ -40,6 +40,52 @@ const components: Components = {
     ),
 };
 
+function withCitations(text: string, grounding: AiGrounding): string {
+    const links = grounding.sources.map(({ uri, title }, index) => {
+        const url = parseHttpUrl(uri);
+        if (!url) {
+            return null;
+        }
+        // Keep publisher data literal inside Markdown destinations and titles.
+        const href = url.href.replaceAll("&", "&amp;");
+        const label = title
+            .replaceAll("&", "&amp;")
+            .replaceAll("\\", "\\\\")
+            .replaceAll('"', '\\"')
+            .replaceAll(/\s+/gu, " ");
+        return `[${index + 1}](<${href}> "${label}")`;
+    });
+    const byPosition = new Map<number, Set<number>>();
+    for (const { endIndex, sourceIndices } of grounding.supports) {
+        if (endIndex > text.length) {
+            continue;
+        }
+        const citations = byPosition.get(endIndex) ?? new Set<number>();
+        for (const index of sourceIndices) {
+            if (links[index]) {
+                citations.add(index);
+            }
+        }
+        if (citations.size) {
+            byPosition.set(endIndex, citations);
+        }
+    }
+
+    let result = "";
+    let position = 0;
+    for (const [endIndex, indices] of [...byPosition].sort(
+        ([a], [b]) => a - b,
+    )) {
+        const references = [...indices]
+            .sort((a, b) => a - b)
+            .map((index) => links[index])
+            .join("");
+        result += `${text.slice(position, endIndex)} ${references}`;
+        position = endIndex;
+    }
+    return result + text.slice(position);
+}
+
 export function AiMarkdown({
     text,
     grounding = null,
@@ -47,46 +93,7 @@ export function AiMarkdown({
     text: string;
     grounding?: AiGrounding | null;
 }) {
-    let citedText = text;
-    if (grounding) {
-        const citationsByEndIndex = new Map<number, Set<number>>();
-        for (const support of grounding.supports) {
-            if (support.endIndex > text.length) {
-                continue;
-            }
-            const citations =
-                citationsByEndIndex.get(support.endIndex) ?? new Set<number>();
-            for (const sourceIndex of support.sourceIndices) {
-                if (grounding.sources[sourceIndex]) {
-                    citations.add(sourceIndex);
-                }
-            }
-            if (citations.size > 0) {
-                citationsByEndIndex.set(support.endIndex, citations);
-            }
-        }
-
-        const insertions = [...citationsByEndIndex].sort(
-            ([left], [right]) => right - left,
-        );
-        for (const [endIndex, sourceIndices] of insertions) {
-            const citations = [...sourceIndices]
-                .sort((left, right) => left - right)
-                .map((sourceIndex) => {
-                    const source = grounding.sources[sourceIndex];
-                    if (!source) {
-                        return "";
-                    }
-                    const title = source.title
-                        .replaceAll("\\", "\\\\")
-                        .replaceAll('"', '\\"')
-                        .replaceAll(/\s+/gu, " ");
-                    return `[${sourceIndex + 1}](${source.uri} "${title}")`;
-                })
-                .join("");
-            citedText = `${citedText.slice(0, endIndex)} ${citations}${citedText.slice(endIndex)}`;
-        }
-    }
+    const citedText = grounding ? withCitations(text, grounding) : text;
     return (
         <>
             <Markdown

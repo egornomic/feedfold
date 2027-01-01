@@ -102,6 +102,27 @@ Closing note.`);
     expect(fragment.querySelector("strong")).toBeNull();
   });
 
+  it("keeps punctuation and spaces in the publisher links for a claim", () => {
+    const text = "Winter arrives.";
+    const fragment = renderMarkdown(text, {
+      sources: [
+        {
+          uri: "https://news.example.test/report?section=art)&edition=1",
+          title: 'The "Winter" edition',
+        },
+        { uri: "https://news.example.test/first report?q=a&copy;b", title: "Search for a&copy;b" },
+      ],
+      supports: [{ startIndex: 0, endIndex: text.length, sourceIndices: [0, 1] }],
+      searchSuggestionsHtml: null,
+    });
+
+    expect([...fragment.querySelectorAll("a")].map((link) => [link.href, link.title])).toEqual([
+      ["https://news.example.test/report?section=art)&edition=1", 'The "Winter" edition'],
+      ["https://news.example.test/first%20report?q=a&copy;b", "Search for a&copy;b"],
+    ]);
+    expect(fragment.textContent).not.toContain("edition=1");
+  });
+
   it.each([null, "<div>Search suggestions</div>"])(
     "links each claim to the right source with search suggestions set to %s",
     (searchSuggestionsHtml) => {
