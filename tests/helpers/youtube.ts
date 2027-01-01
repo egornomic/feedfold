@@ -32,7 +32,7 @@ export function createTestYouTube(
   return { service, cipher, connect };
 }
 
-export async function startRevocationProvider(onRevoke?: () => void) {
+export async function startRevocationProvider(onRevoke?: () => void | Promise<void>) {
   return startYouTubeProvider(async (request, response) => {
     const body = new URLSearchParams(await text(request));
     if (
@@ -40,7 +40,7 @@ export async function startRevocationProvider(onRevoke?: () => void) {
       request.url === "/revoke" &&
       body.get("token") === refreshToken
     ) {
-      onRevoke?.();
+      await onRevoke?.();
       response.end("{}");
     } else {
       response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }));

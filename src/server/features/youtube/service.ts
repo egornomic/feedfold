@@ -24,6 +24,7 @@ export class YouTubeService {
     private readonly google: YouTubeGoogleClient;
     private readonly cipher: YouTubeTokenCipher;
     private readonly active = new Map<number, Promise<unknown>>();
+    private readonly revocations = new Set<Promise<void>>();
     private timer: NodeJS.Timeout | undefined;
     private sweep: Promise<void> | undefined;
     private stopped = false;
@@ -284,18 +285,25 @@ export class YouTubeService {
         this.readers.publish(userId);
     }
 
-    private revoke(userId: number, encrypted: string) {
+    private async revoke(userId: number, encrypted: string) {
         return this.google.revoke(this.cipher.decrypt(userId, encrypted));
     }
 
     // Account deletion removes the connection by cascade. Keep only the
     // encrypted token until the transaction has committed.
-    prepareRevocation(userId: number) {
+    prepareRevocation(userId: number, onFailure: () => void) {
         const encrypted = this.repository.encryptedRefreshToken(userId);
         if (encrypted === undefined) {
             return;
         }
-        return () => this.revoke(userId, encrypted);
+        // A slow provider must not delay clearing the browser session. Keep
+        // the request until it finishes, including during server shutdown.
+        return () => {
+            const pending = this.revoke(userId, encrypted)
+                .catch(onFailure)
+                .finally(() => this.revocations.delete(pending));
+            this.revocations.add(pending);
+        };
     }
 
     async disconnect(userId: number, removeFeeds: boolean): Promise<void> {
@@ -345,6 +353,7 @@ export class YouTubeService {
         clearInterval(this.timer);
         await Promise.allSettled([
             ...this.active.values(),
+            ...this.revocations,
             ...(this.sweep !== undefined ? [this.sweep] : []),
         ]);
     }

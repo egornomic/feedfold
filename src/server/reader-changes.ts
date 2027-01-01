@@ -18,6 +18,10 @@ export class ReaderChanges {
         return version;
     }
 
+    forgetVersion(userId: number): void {
+        this.versions.delete(userId);
+    }
+
     subscribe(userId: number, listener: ReaderListener): () => void {
         const listeners =
             this.listeners.get(userId) ?? new Set<ReaderListener>();
@@ -36,7 +40,7 @@ export class ReaderChanges {
         sourceReaderId?: string,
         change?: ApiInput<"updateArticleState">,
     ): void {
-        this.versions.delete(userId);
+        this.forgetVersion(userId);
         for (const listener of this.listeners.get(userId) ?? []) {
             try {
                 listener(sourceReaderId, change);

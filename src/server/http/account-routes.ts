@@ -148,7 +148,7 @@ export function accountRoutes(
 
     app.delete("/api/auth/account", recentAuthRoute, async (request, reply) => {
         const { user } = session(request);
-        await actions.deleteAccount(user.id);
+        actions.deleteAccount(user.id);
         return clearSession(request, reply);
     });
 

@@ -26,20 +26,20 @@ export function accountActions(
                 authService.sessions.end(token);
             });
         },
-        async deleteAccount(userId: number) {
+        deleteAccount(userId: number) {
             // Google cannot roll back a revocation if the local deletion fails.
             const revoke = writeTransaction(database.connection, () => {
-                const revokeAccess = youtubeService?.prepareRevocation(userId);
+                const revokeAccess = youtubeService?.prepareRevocation(
+                    userId,
+                    onRevocationFailure,
+                );
                 if (!database.auth.deleteAccount(userId)) {
                     throw new SessionRequiredError();
                 }
                 return revokeAccess;
             });
-            try {
-                await revoke?.();
-            } catch {
-                onRevocationFailure();
-            }
+            database.readers.forgetVersion(userId);
+            revoke?.();
         },
     };
 }
