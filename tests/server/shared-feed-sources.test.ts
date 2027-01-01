@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 afterEach(() => {
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 async function sharedReaders(database = openTestDatabase(":memory:")) {
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 3, registrationMode: "open" });
+  const auth = createTestAuth(database, { maxAccounts: 3, registrationMode: "open" });
   async function register(name: string) {
     const session = await auth.register(name, "reader-password");
     if (!session) throw new Error("Missing reader");
@@ -135,7 +135,7 @@ describe("shared feed sources", () => {
 
   it("discards a late summary after a different reader replaces a deleted account", async () => {
     const database = openTestDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 5 });
+    const auth = createTestAuth(database, { maxAccounts: 5 });
     const subscribe = async (username: string) => {
       const session = await auth.register(username, "reader-password");
       if (!session) throw new Error("Missing reader");
@@ -247,7 +247,7 @@ describe("shared feed sources", () => {
 
   it("updates each reader's matches when a shared article changes", async () => {
     const database = openTestDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const auth = createTestAuth(database, { maxAccounts: 2 });
     const feedUrl = "https://publisher.example.test/revisions.xml";
     async function subscribe(name: string, pattern: string) {
       const session = await auth.register(name, "reader-password");

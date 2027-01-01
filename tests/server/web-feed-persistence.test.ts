@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
@@ -9,6 +8,7 @@ import type { Feed } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 
 function selection(feed: Feed, config: WebFeedConfig) {
   if (!feed.webSelectionId) throw new Error("Missing current selection");
@@ -95,7 +95,7 @@ describe("web feed persistence", () => {
     });
     const desktopDatabase = new AppDatabase(":memory:");
     try {
-      const auth = new AuthService(database.auth, 20, {
+      const auth = createTestAuth(database, {
         maxAccounts: 100,
         registrationMode: "open",
       });
@@ -229,7 +229,7 @@ describe("web feed persistence", () => {
     async (shared) => {
       const database = new AppDatabase(temporaryPath());
       try {
-        const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+        const auth = createTestAuth(database, { maxAccounts: 2 });
         await auth.register("reader", "reader-password");
         const other = await auth.register("neighbor", "reader-password");
         if (!other) throw new Error("Missing reader");

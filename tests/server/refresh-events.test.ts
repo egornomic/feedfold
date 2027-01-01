@@ -1,12 +1,11 @@
 import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
-import { cookieFrom, registerReader } from "../helpers/session.js";
+import { cookieFrom, createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -64,7 +63,7 @@ function eventReader(reader: ReadableStreamDefaultReader<Uint8Array>): () => Pro
 describe("feed refresh delivery events", () => {
   it("notifies only the owning account after delivered articles are committed", async () => {
     const database = openTestDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const auth = createTestAuth(database, { maxAccounts: 100 });
     const firstUser = (await auth.register("first-reader", "reader-password"))?.user;
     const secondUser = (await auth.register("second-reader", "reader-password"))?.user;
     if (!firstUser || !secondUser) throw new Error("Test accounts were not created");
@@ -95,7 +94,7 @@ describe("feed refresh delivery events", () => {
 
   it("authenticates the hosted event stream, emits delivery changes, and closes cleanly", async () => {
     const database = openTestDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const auth = createTestAuth(database, { maxAccounts: 100 });
     const { app, refresh, close } = await createTestApp(database, auth, {
       fetchSource: fetch,
     });

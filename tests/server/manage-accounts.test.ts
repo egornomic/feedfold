@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import Sqlite from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import { temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 
 function fixture() {
   const path = temporaryPath();
@@ -31,7 +31,7 @@ describe("server account management", () => {
     expect(password).toBeDefined();
     const database = new AppDatabase(path);
     try {
-      const auth = new AuthService(database.auth, 20, {
+      const auth = createTestAuth(database, {
         registrationMode: "invite",
         maxAccounts: 100,
       });
@@ -82,7 +82,7 @@ describe("server account management", () => {
     }
     const database = new AppDatabase(path);
     try {
-      const setup = new AuthService(database.auth, 20, { maxAccounts: 2 });
+      const setup = createTestAuth(database, { maxAccounts: 2 });
       const first = database.auth.findEnabledUser("active-reader");
       const second = await setup.register("second", "reader-password");
       if (!first || !second) throw new Error("Account setup failed");

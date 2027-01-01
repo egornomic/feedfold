@@ -1,6 +1,5 @@
 import { assert, describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import {
   parseXPostMedia,
   XMediaService,
@@ -13,6 +12,7 @@ import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const VIDEO_POST_ID = "2086315104472383847";
@@ -96,7 +96,7 @@ describe("X article media", () => {
 
   it("resolves a quoted video for an owned article and exposes authenticated URLs", async () => {
     const database = openTestDatabase(":memory:");
-    const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const authService = createTestAuth(database, { maxAccounts: 100 });
     const reader = await authService.register("reader", "reader-password");
     const otherReader = await authService.register("other", "reader-password");
     if (!reader || !otherReader) throw new Error("Expected test accounts");

@@ -1,12 +1,9 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import type { RegistrationMode } from "../../../shared/auth.js";
-import {
-    DEFAULT_FEED_POLL_INTERVAL_MINUTES,
-    normalizeFeedPollInterval,
-} from "../../../shared/feed-options.js";
 import { OperationForbiddenError } from "../../errors.js";
 import { QuotaExceededError } from "../../quota.js";
+import type { RequestLimits } from "../../request-limits.js";
 import { now } from "../../sqlite.js";
 import { Invitations } from "./invitations.js";
 import { AuthLimits, type AuthRateLimitOptions } from "./limits.js";
@@ -48,7 +45,7 @@ export class AuthService {
 
     constructor(
         private readonly repository: AuthRepository,
-        private readonly defaultPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+        requestLimits: RequestLimits,
         options: AuthOptions = {},
     ) {
         this.maxAccounts = options.maxAccounts;
@@ -63,7 +60,12 @@ export class AuthService {
             createHmac("sha256", secret)
                 .update(`${namespace}\0${value}`)
                 .digest("base64url");
-        this.limits = new AuthLimits(repository, hash, options.rateLimits);
+        this.limits = new AuthLimits(
+            requestLimits,
+            repository.passkeys,
+            hash,
+            options.rateLimits,
+        );
         this.invitations = new Invitations(
             repository.invitations,
             this.registrationMode === "invite",
@@ -120,9 +122,6 @@ export class AuthService {
             signup,
             passwordHash,
             inviteHash,
-            pollIntervalMinutes: normalizeFeedPollInterval(
-                this.defaultPollIntervalMinutes,
-            ),
             session: stored,
             maxAccounts: this.maxAccounts,
         });

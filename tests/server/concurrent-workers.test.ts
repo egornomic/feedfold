@@ -3,7 +3,6 @@ import { Worker } from "node:worker_threads";
 import Sqlite from "better-sqlite3";
 import { parseOpml } from "feedsmith";
 import { expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { BootstrapData, Feed } from "../../src/shared/types.js";
@@ -12,7 +11,7 @@ import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { addJournal } from "../helpers/reader-backlog.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 it("downloads each queued article once when two servers resume the same library with one slot", async () => {
@@ -32,7 +31,7 @@ it("downloads each queued article once when two servers resume the same library 
   const policy = serverPolicy({ articleExtractionsConcurrent: 1 });
   const open = async () => {
     const database = openTestDatabase(file, 30, policy);
-    const { services, close } = await createTestApp(database, new AuthService(database.auth), {
+    const { services, close } = await createTestApp(database, createTestAuth(database), {
       fetchSource: fetch,
     });
     afterTest(close);
@@ -58,7 +57,7 @@ it("downloads each queued article once when two servers resume the same library 
 async function library(options?: Parameters<typeof createTestApp>[2]) {
   const file = temporaryPath();
   const database = openTestDatabase(file);
-  const { app, close } = await createTestApp(database, new AuthService(database.auth), options);
+  const { app, close } = await createTestApp(database, createTestAuth(database), options);
   afterTest(close);
   return { file, database, app, cookie: await registerReader(app) };
 }

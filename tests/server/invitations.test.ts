@@ -2,12 +2,12 @@ import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { setInvitationOwner } from "../../src/server/features/auth/invitation-repository.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { DEFAULT_SERVER_POLICY, registrationMode } from "../../src/server/service-policy.js";
 import type { InvitationOverview, RegistrationMode } from "../../src/shared/auth.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const password = "reader-password";
@@ -15,7 +15,7 @@ const password = "reader-password";
 async function fixture() {
   const path = temporaryPath();
   const database = openTestDatabase(path, 20, DEFAULT_SERVER_POLICY);
-  const setup = new AuthService(database.auth, 20, { registrationMode: "open" });
+  const setup = createTestAuth(database, { registrationMode: "open" });
   const owner = await setup.register("owner", password);
   if (!owner) throw new Error("Owner setup failed");
   setInvitationOwner(database.connection, owner.user.publicId);
@@ -25,7 +25,7 @@ async function fixture() {
     database,
     path,
     server: async (mode?: RegistrationMode, maxAccounts = 100, attempts = 100) => {
-      const auth = new AuthService(database.auth, 20, {
+      const auth = createTestAuth(database, {
         registrationMode: mode ?? "closed",
         maxAccounts,
         rateLimits: {
@@ -256,7 +256,7 @@ describe("invitation registration through HTTP", () => {
     expect((await api.list()).invitations[0]?.redeemedAt).toBeNull();
     const secondDatabase = new AppDatabase(path, 20, DEFAULT_SERVER_POLICY);
     try {
-      const second = new AuthService(secondDatabase.auth, 20, {
+      const second = createTestAuth(secondDatabase, {
         registrationMode: "invite",
         maxAccounts: 100,
       });

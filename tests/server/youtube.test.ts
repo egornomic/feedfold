@@ -7,7 +7,6 @@ import { chromium } from "playwright-core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { youtubeConfiguration } from "../../src/server/features/youtube/config.js";
 import { digest } from "../../src/server/features/youtube/crypto.js";
 import { sessionCookie } from "../../src/server/http/session.js";
@@ -19,7 +18,7 @@ import { selectedPreview } from "../../src/shared/feed-preview.js";
 import type { Rule } from "../../src/shared/rules.js";
 import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
 import { temporaryPath } from "../helpers/resources.js";
-import { cookieFrom } from "../helpers/session.js";
+import { cookieFrom, createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 import { createTestYouTube } from "../helpers/youtube.js";
 import { startRevocationProvider } from "../helpers/youtube-provider.js";
@@ -80,7 +79,7 @@ function setup(limit: number | null = null, origin = "http://localhost:45173") {
 describe("individual YouTube channels", () => {
   it("fills the first page with regular videos by default and keeps each reader's choice", async () => {
     const { database } = setup();
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const auth = createTestAuth(database, { maxAccounts: 2 });
     await auth.register("videos", "reader-password");
     await auth.register("all-uploads", "reader-password");
     const feedUrl = url(first.id);
@@ -218,7 +217,7 @@ describe("YouTube subscription sync", () => {
     "carries the Shorts preference %s through authorization without creating a rule early",
     async (filterShorts) => {
       const { database, service } = setup();
-      const auth = new AuthService(database.auth, 20);
+      const auth = createTestAuth(database);
       const session = await auth.register("shorts-reader", "test-password-long");
       if (!session) throw new Error("Registration failed");
       const authorization = new URL(service.authorize(1, session.token, filterShorts));
@@ -232,7 +231,7 @@ describe("YouTube subscription sync", () => {
   it("keeps an existing login when returning from another site after starting YouTube connect", async () => {
     const { database, service } = setup();
     database.connection.prepare("DELETE FROM youtube_connections").run();
-    const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
+    const auth = createTestAuth(database, { registrationMode: "open" });
     const session = await auth.register("oauth-reader", "test-password-long");
     if (!session) throw new Error("Registration failed");
     const services = createApplicationServices({ database, credentialCipher: null });
@@ -388,7 +387,7 @@ describe("YouTube subscription sync", () => {
 
   it("binds authorization to its account and login session and accepts each callback only once", async () => {
     const { database, service } = setup();
-    const auth = new AuthService(database.auth, 20);
+    const auth = createTestAuth(database);
     const session = await auth.register("youtube-reader", "test-password-long");
     if (!session) throw new Error("Registration failed");
     // The authorized user id comes from the same session lookup used by HTTP authentication.
@@ -634,7 +633,7 @@ describe("YouTube data retention", () => {
 describe("YouTube backup privacy", () => {
   it("restores a saved video without the synced subscription or unrelated publisher cache", async () => {
     const { database, service } = setup();
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const auth = createTestAuth(database, { maxAccounts: 2 });
     const owner = await auth.register("collector", "reader-password");
     const neighbor = await auth.register("neighbor", "reader-password");
     if (!owner || !neighbor) throw new Error("Missing reader");
@@ -720,7 +719,7 @@ describe("YouTube backup privacy", () => {
 
   it("restores account login and ordinary feeds but cannot restore Google connections or synced subscriptions", async () => {
     const { database, service } = setup();
-    const auth = new AuthService(database.auth, 20);
+    const auth = createTestAuth(database);
     const session = await auth.register("backup-reader", "backup-reader-password");
     if (!session) throw new Error("Registration failed");
     const ordinary = database.feeds.createFeed(1, { feedUrl: "https://example.com/feed" });
@@ -741,7 +740,7 @@ describe("YouTube backup privacy", () => {
       writeFileSync(path, snapshot.serialize());
       const restored = new AppDatabase(path);
       try {
-        const restoredAuth = new AuthService(restored.auth, 20);
+        const restoredAuth = createTestAuth(restored);
         expect(await restoredAuth.login("backup-reader", "wrong-password")).toBeNull();
         expect(await restoredAuth.login("backup-reader", "backup-reader-password")).toMatchObject({
           user: { publicId: session.user.publicId },
@@ -760,7 +759,7 @@ describe("YouTube backup privacy", () => {
 describe("YouTube HTTP account boundaries", () => {
   it("deletes the local account and imported feeds when Google access cannot be revoked", async () => {
     const { database, service } = setup();
-    const auth = new AuthService(database.auth, 20);
+    const auth = createTestAuth(database);
     const session = await auth.register("deleting-reader", "test-password-long");
     if (!session) throw new Error("Registration failed");
     service.reconcile(1, [first]);
@@ -790,7 +789,7 @@ describe("YouTube HTTP account boundaries", () => {
     const origin = "https://feedfold.com";
     const { database, service } = setup(null, origin);
     database.connection.prepare("UPDATE youtube_connections SET next_sync_at = '2100-01-01'").run();
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2, registrationMode: "open" });
+    const auth = createTestAuth(database, { maxAccounts: 2, registrationMode: "open" });
     const firstSession = await auth.register("first-reader", "test-password-long");
     const secondSession = await auth.register("second-reader", "test-password-long");
     if (!firstSession || !secondSession) throw new Error("Registration failed");

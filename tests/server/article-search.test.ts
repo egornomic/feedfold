@@ -2,7 +2,6 @@ import Sqlite from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import type { AppDatabase } from "../../src/server/database.js";
 import { ArticleRepository } from "../../src/server/features/articles/repository.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedArticle } from "../../src/server/features/feeds/publication.js";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
@@ -12,6 +11,7 @@ import type { ArticlePage } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 function article(externalId: string, changes: Partial<ParsedArticle> = {}): ParsedArticle {
@@ -30,7 +30,7 @@ function article(externalId: string, changes: Partial<ParsedArticle> = {}): Pars
 
 async function reader(path = ":memory:") {
   const database = openTestDatabase(path);
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+  const auth = createTestAuth(database, { maxAccounts: 100 });
   const session = await auth.register("search-reader", "reader-password");
   const stranger = await auth.register("other-reader", "reader-password");
   if (!session || !stranger) throw new Error("Accounts were not created");

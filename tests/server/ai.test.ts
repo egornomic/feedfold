@@ -14,13 +14,13 @@ import { AiError } from "../../src/server/features/ai/errors.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { AiService } from "../../src/server/features/ai/service.js";
 import type { AiRequestCredential } from "../../src/server/features/ai/types.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { DEFAULT_FACTCHECK_PROMPT } from "../../src/shared/ai-prompts.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { liveOpenAiProvider, liveProviderEndpoint } from "../helpers/ai-provider.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 async function databaseWithUsers(): Promise<{
@@ -29,7 +29,7 @@ async function databaseWithUsers(): Promise<{
   partnerId: number;
 }> {
   const database = openTestDatabase(":memory:");
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+  const auth = createTestAuth(database, { maxAccounts: 100 });
   const reader = (await auth.register("reader", "reader-password"))?.user;
   const partner = (await auth.register("partner", "partner-password"))?.user;
   if (!reader || !partner) throw new Error("Test accounts could not be created");

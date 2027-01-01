@@ -1,7 +1,7 @@
 import type { BrowserContext } from "playwright-core";
 import { expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import type { BootstrapData } from "../../src/shared/types.js";
+import { createTestAuth } from "../helpers/session.js";
 import { browser, context, database, holdResponse, origin } from "./reader-browser-fixture.js";
 import { refreshSettings, updateSettings } from "./settings-requests.js";
 
@@ -232,7 +232,7 @@ it("keeps a translation language draft during refresh and saves it", async () =>
 });
 
 it("loads the next account's saved settings without carrying over drafts", async () => {
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+  const auth = createTestAuth(database, { maxAccounts: 2 });
   const other = await auth.register("other-settings-reader", "other-reader-password");
   if (!other) throw new Error("Could not create the second account");
   const account = await browser.newContext({ baseURL: origin });
@@ -279,7 +279,7 @@ it("loads the next account's saved settings without carrying over drafts", async
 });
 
 async function openPasswordChange(account: BrowserContext, username: string) {
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+  const auth = createTestAuth(database, { maxAccounts: 100 });
   const reader = await auth.register(username, "step-up-password");
   if (!reader) throw new Error("Could not create the step-up account");
   const login = await account.request.post("/api/auth/login", {

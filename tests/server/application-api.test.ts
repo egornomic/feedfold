@@ -1,7 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import {
   type ApplicationRuntimeOptions,
   type ApplicationServices,
@@ -14,7 +13,7 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { webReader } from "../helpers/reader-api.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 
 function testRuntime(options: Partial<ApplicationRuntimeOptions> = {}): ApplicationServices {
   return createApplicationRuntime({
@@ -48,7 +47,7 @@ async function transportClient(
   const services = testRuntime(options);
   const app = await createApp({
     ...services,
-    authService: new AuthService(services.database.auth),
+    authService: createTestAuth(services.database),
   });
   afterTest(() => app.close());
   const cookie = await registerReader(app, "contract-reader");

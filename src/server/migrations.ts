@@ -3,7 +3,7 @@ import Sqlite from "better-sqlite3";
 import { articleSearchText } from "../shared/article-search.js";
 import {
     DEFAULT_FEED_POLL_INTERVAL_MINUTES,
-    normalizeFeedPollInterval,
+    type FeedPollIntervalMinutes,
 } from "../shared/feed-options.js";
 import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
 import { XMirrors } from "./content/x-mirrors.js";
@@ -88,7 +88,7 @@ export function migrateDatabase(
 
 export function initializeDatabase(
     connection: Sqlite.Database,
-    defaultPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+    pollIntervalMinutes: FeedPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
     xMirrors = XMirrors.configured(),
 ) {
     connection.pragma("busy_timeout = 5000");
@@ -119,9 +119,6 @@ export function initializeDatabase(
             .prepare(
                 "UPDATE settings SET ordering = ?, poll_interval_minutes = ? WHERE user_id = 1",
             )
-            .run(
-                DEFAULT_ARTICLE_ORDERING,
-                normalizeFeedPollInterval(defaultPollIntervalMinutes),
-            );
+            .run(DEFAULT_ARTICLE_ORDERING, pollIntervalMinutes);
     }
 }

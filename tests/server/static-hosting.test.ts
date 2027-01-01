@@ -6,8 +6,8 @@ import type { FastifyInstance } from "fastify";
 import { JSDOM } from "jsdom";
 import { beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
+import { createTestAuth } from "../helpers/session.js";
 
 describe("app hosting", () => {
   const securityContact =
@@ -38,7 +38,7 @@ describe("app hosting", () => {
     ]);
 
     const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth);
+    const auth = createTestAuth(database);
     const local = await createTestApp(database, auth, {
       staticDir: staticDirectory,
       demoDir: demoDirectory,
@@ -119,7 +119,7 @@ describe("app hosting", () => {
 
   it("uses the configured homepage and preview for crawlers and shared reader links", async () => {
     const database = new AppDatabase(":memory:");
-    const hosted = await createTestApp(database, new AuthService(database.auth), {
+    const hosted = await createTestApp(database, createTestAuth(database), {
       staticDir: join(directory, "client"),
       publicOrigin: "https://reader.example",
     });

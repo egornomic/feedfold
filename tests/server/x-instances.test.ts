@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 afterEach(() => {
@@ -12,7 +12,7 @@ afterEach(() => {
 async function openLibrary(origin: string) {
   vi.stubEnv("NITTER_BASE_URLS", origin);
   const database = openTestDatabase(":memory:");
-  const { refresh, close } = await createTestApp(database, new AuthService(database.auth), {
+  const { refresh, close } = await createTestApp(database, createTestAuth(database), {
     fetchSource: fetch,
   });
   afterTest(close);

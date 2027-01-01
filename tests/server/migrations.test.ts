@@ -2,7 +2,6 @@ import Sqlite from "better-sqlite3";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import {
   FeedPollingPolicy,
   FeedRequestDeferred,
@@ -17,6 +16,7 @@ import { xVideoPostIds } from "../../src/shared/x.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
 import { temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 
 function articleBody(html: string): HTMLElement {
   return new JSDOM(`<body>${html}</body>`).window.document.body;
@@ -221,7 +221,7 @@ describe("database migrations", () => {
     }
 
     const database = new AppDatabase(path);
-    const auth = new AuthService(database.auth, 30, { maxAccounts: 3 });
+    const auth = createTestAuth(database, { maxAccounts: 3 });
     const { app, close } = await createTestApp(database, auth);
     try {
       const session = await auth.register("upgraded-reader", "reader-password");
@@ -363,7 +363,7 @@ describe("database migrations", () => {
 
     const database = new AppDatabase(path);
     try {
-      const auth = new AuthService(database.auth, 30, { maxAccounts: 3 });
+      const auth = createTestAuth(database, { maxAccounts: 3 });
       await auth.register("reader", "reader-password");
       const neighbor = await auth.register("neighbor", "reader-password");
       if (!neighbor) throw new Error("Missing reader");
@@ -1412,7 +1412,7 @@ Return only the summary in plain text.`;
     });
     const path = database.connection.name;
     try {
-      const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
+      const authService = createTestAuth(database, { maxAccounts: 100 });
       const registration = await authService.register("reader", "reader-password");
       expect(registration?.user).toMatchObject({ id: 1, username: "reader" });
       expect(database.settings.getSettings(1)).toMatchObject({
@@ -1526,7 +1526,7 @@ Return only the summary in plain text.`;
 
     const reopened = new AppDatabase(path);
     try {
-      const authService = new AuthService(reopened.auth);
+      const authService = createTestAuth(reopened);
       expect((await authService.login("reader", "reader-password"))?.user).toMatchObject({
         id: 1,
         username: "reader",

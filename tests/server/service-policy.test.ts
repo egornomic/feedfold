@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import {
   DEFAULT_SERVER_POLICY,
@@ -14,7 +13,7 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 async function publisher() {
@@ -30,7 +29,7 @@ describe("service policy", () => {
   it("allows registration only when the mode and account cap permit it", () => {
     const database = openTestDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     const available = (mode?: string, cap?: string) =>
-      new AuthService(database.auth, 20, {
+      createTestAuth(database, {
         registrationMode: registrationMode(mode),
         maxAccounts: registrationAccountCap(cap),
       }).registrationAvailable();
@@ -50,7 +49,7 @@ describe("service policy", () => {
     afterTest(() => {
       vi.useRealTimers();
     });
-    const auth = new AuthService(database.auth);
+    const auth = createTestAuth(database);
     for (let address = 1; address <= 4; address++) {
       const ip = `192.0.2.${address}`;
       for (let attempt = 0; attempt < 5; attempt++) {
@@ -134,7 +133,7 @@ describe("service policy", () => {
 
   it("disables the default server manual refresh API and capability", async () => {
     const database = openTestDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
+    const auth = createTestAuth(database, { maxAccounts: 100, registrationMode: "open" });
     const { requests, origin } = await publisher();
     const { app, refresh, close } = await createTestApp(database, auth, { fetchSource: fetch });
     afterTest(close);
@@ -180,7 +179,7 @@ describe("service policy", () => {
         webAnalysesPerDay: 1,
       }),
     );
-    const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
+    const auth = createTestAuth(database, { registrationMode: "open" });
     const { app, close } = await createTestApp(database, auth);
     afterTest(close);
     const cookie = await registerReader(app, "quota-reader");
@@ -235,7 +234,7 @@ describe("service policy", () => {
       ...DEFAULT_SERVER_POLICY,
       manualRefresh: true,
     });
-    const auth = new AuthService(database.auth);
+    const auth = createTestAuth(database);
     const { requests, origin } = await publisher();
     const { app, refresh, close } = await createTestApp(database, auth, { fetchSource: fetch });
     afterTest(close);
@@ -612,7 +611,7 @@ describe("service policy", () => {
       serverPolicy({ registeredAccounts: 1 }),
     );
     try {
-      const auth = new AuthService(accountDatabase.auth, 20, {
+      const auth = createTestAuth(accountDatabase, {
         maxAccounts: 2,
         registrationMode: "open",
       });

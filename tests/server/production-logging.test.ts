@@ -1,16 +1,16 @@
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { productionListenMessage, productionLogger } from "../../src/server/http/logging.js";
 import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 describe("production logging", () => {
   it("records operational and pseudonymous security data without sensitive request values", async () => {
     let output = "";
     const database = openTestDatabase(":memory:");
-    const authService = new AuthService(database.auth);
+    const authService = createTestAuth(database);
     const { app, close } = await createTestApp(database, authService, {
       logger: productionLogger({ write: (line) => (output += line) }),
     });

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordAccountActivity } from "../../src/server/account-activity.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
+import { createTestAuth } from "../helpers/session.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -14,7 +14,7 @@ describe("account activity", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-01T10:00:00.000Z"));
     const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const auth = createTestAuth(database, { maxAccounts: 100 });
     try {
       const session = await auth.register("active-reader", "reader-password");
       if (!session) throw new Error("Test account was not created");
@@ -41,7 +41,7 @@ describe("account activity", () => {
 
   it("schedules a shared source only for recent unpaused subscribers", async () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
+    const auth = createTestAuth(database, { maxAccounts: 100, registrationMode: "open" });
     const first = (await auth.register("first-reader", "reader-password"))?.user;
     const second = (await auth.register("second-reader", "reader-password"))?.user;
     if (!first || !second) throw new Error("Test accounts were not created");

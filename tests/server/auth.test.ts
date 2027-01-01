@@ -1,16 +1,16 @@
 import { assert, describe, expect, it } from "vitest";
 import { ApiError } from "../../src/client/api/api-contract.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { type AuthOptions, AuthService } from "../../src/server/features/auth/service.js";
+import type { AuthOptions } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { webReader } from "../helpers/reader-api.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
-import { cookieFrom, registerReader } from "../helpers/session.js";
+import { cookieFrom, createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 async function authApp(publicOrigin?: string, options?: AuthOptions) {
   const database = openTestDatabase(":memory:");
-  const authService = new AuthService(database.auth, 20, options);
+  const authService = createTestAuth(database, options);
   const { app, close } = await createTestApp(
     database,
     authService,
@@ -138,8 +138,8 @@ describe("hosted account authentication", () => {
     const firstDatabase = new AppDatabase(databasePath);
     const secondDatabase = new AppDatabase(databasePath);
     try {
-      const first = new AuthService(firstDatabase.auth, 20, { maxAccounts: 1 });
-      const second = new AuthService(secondDatabase.auth, 20, { maxAccounts: 1 });
+      const first = createTestAuth(firstDatabase, { maxAccounts: 1 });
+      const second = createTestAuth(secondDatabase, { maxAccounts: 1 });
       const registrations = await Promise.all([
         first.register("first-reader", "reader-password"),
         second.register("second-reader", "reader-password"),
@@ -168,11 +168,11 @@ describe("hosted account authentication", () => {
       },
     };
     try {
-      const first = new AuthService(firstDatabase.auth, 20, limits);
+      const first = createTestAuth(firstDatabase, limits);
       expect(first.limits.login("192.0.2.15", "Reader")).toBeNull();
       expect(first.limits.login("192.0.2.15", "reader")).toBeNull();
 
-      const afterRestart = new AuthService(secondDatabase.auth, 20, limits);
+      const afterRestart = createTestAuth(secondDatabase, limits);
       expect(afterRestart.limits.login("198.51.100.8", "READER")).toBeGreaterThan(0);
     } finally {
       secondDatabase.close();

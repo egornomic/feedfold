@@ -1,17 +1,52 @@
 import type { InjectOptions } from "fastify";
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import type { Rule } from "../../src/shared/rules.js";
 import type { Feed, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 describe("feed and folder management", () => {
+  it("uses the library interval for each new account and keeps each reader's changes", async () => {
+    const database = openTestDatabase(":memory:", 10);
+    const auth = createTestAuth(database, { maxAccounts: 2 });
+    const { app, close } = await createTestApp(database, auth);
+    afterTest(close);
+
+    const subscribe = async (cookie: string, publication: string) => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/feeds",
+        headers: { cookie },
+        payload: {
+          sourceKind: "published",
+          feedUrl: `https://example.test/${publication}.xml`,
+          paused: true,
+        },
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json<Feed>().pollIntervalMinutes;
+    };
+
+    const reader = await registerReader(app);
+    expect(await subscribe(reader, "news")).toBe(10);
+    const save = await app.inject({
+      method: "PATCH",
+      url: "/api/settings",
+      headers: { cookie: reader },
+      payload: { pollIntervalMinutes: 180 },
+    });
+    expect(save.statusCode).toBe(200);
+
+    const other = await registerReader(app, "other-reader");
+    expect(await subscribe(other, "weather")).toBe(10);
+    expect(await subscribe(reader, "sports")).toBe(180);
+  });
+
   it("manages a subscription in place and returns persisted feed settings", async () => {
     const database = openTestDatabase(":memory:", 37);
-    const authService = new AuthService(database.auth, 37, { maxAccounts: 100 });
+    const authService = createTestAuth(database, { maxAccounts: 100 });
     const { app, close } = await createTestApp(database, authService);
     afterTest(close);
 

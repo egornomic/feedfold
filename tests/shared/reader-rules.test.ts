@@ -4,12 +4,12 @@ import { createDemoClient } from "../../src/demo/client.js";
 import { createDemoData } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ArticleQuery } from "../../src/shared/api/inputs.js";
 import type { RuleCondition } from "../../src/shared/rules.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { webReader } from "../helpers/reader-api.js";
+import { createTestAuth } from "../helpers/session.js";
 
 describe.each(["demo", "server"] as const)("%s reader business rules", (mode) => {
   let api: ReturnType<typeof createApiClient>;
@@ -58,7 +58,7 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
       api = createDemoClient(store, "reader.opml");
     } else {
       const database = new AppDatabase(":memory:");
-      const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+      const auth = createTestAuth(database, { maxAccounts: 100 });
       const session = await auth.register("reader-rules", "reader-password");
       if (!session) throw new Error("Account was not created");
       const server = await createTestApp(database, auth);

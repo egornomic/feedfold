@@ -49,7 +49,7 @@ if (!existsSync(path)) {
     const temporaryPath = `${path}.${process.pid}.tmp`;
     const database = new AppDatabase(temporaryPath);
     try {
-        const auth = new AuthService(database.auth, 20, {
+        const auth = new AuthService(database.auth, database.requestLimits, {
             registrationMode: "open",
         });
         const session = await auth.register("demo", "demo");

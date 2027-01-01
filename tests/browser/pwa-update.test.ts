@@ -6,11 +6,11 @@ import type { Browser, Page } from "playwright-core";
 import { build, type Plugin } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { afterTest } from "../helpers/resources.js";
 import { installResponseDelay } from "../helpers/response-delay.js";
+import { createTestAuth } from "../helpers/session.js";
 import { expectPageErrors, launchBrowser } from "./diagnostics.js";
 
 // Re-create the old client contract and its shared React root, without changing the live API.
@@ -104,12 +104,12 @@ beforeAll(async () => {
   for (const release of ["current", "previous", "crashed", "prompt", "legacy"])
     await cp(join(directory, release), deployed, { recursive: true });
   database = new AppDatabase(join(directory, "feedfold.db"));
-  const owner = await new AuthService(database.auth).register(
+  const owner = await createTestAuth(database).register(
     accountDetails.username,
     accountDetails.password,
   );
   if (!owner) throw new Error("Missing reader account");
-  const auth = new AuthService(database.auth, 20, { registrationMode: "invite", maxAccounts: 2 });
+  const auth = createTestAuth(database, { registrationMode: "invite", maxAccounts: 2 });
   inviteCode = auth.invitations.create(owner.user.id).code;
   server = await createTestApp(database, auth, { staticDir: deployed });
   delayResponse = installResponseDelay(server.app);

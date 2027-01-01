@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 import { createTestYouTube } from "../helpers/youtube.js";
 
@@ -59,7 +58,7 @@ describe("subscription identity", () => {
 
   it("refuses a second subscription or a change to an already followed channel", async () => {
     const database = openReader();
-    const { app, close } = await createTestApp(database, new AuthService(database.auth));
+    const { app, close } = await createTestApp(database, createTestAuth(database));
     afterTest(close);
     const headers = { cookie: await registerReader(app) };
     const subscribe = (feedUrl: string) =>

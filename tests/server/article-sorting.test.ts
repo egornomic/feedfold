@@ -1,13 +1,12 @@
 import type { InjectOptions } from "fastify";
 import { describe, expect, it, vi } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { SnapshotExpired } from "../../src/shared/reading/pages.js";
 import type { ArticlePage, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { afterTest } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 describe("continuing a reading list", () => {
@@ -81,7 +80,7 @@ describe("continuing a reading list", () => {
 
   it("limits a continuation to its account and original filters", async () => {
     const db = openTestDatabase(":memory:");
-    const auth = new AuthService(db.auth, 20, { maxAccounts: 2 });
+    const auth = createTestAuth(db, { maxAccounts: 2 });
     const reader = await auth.register("reader", "reader-password");
     const visitor = await auth.register("visitor", "reader-password");
     if (!reader || !visitor) throw new Error("Missing accounts");
@@ -164,7 +163,7 @@ describe("grouped articles", () => {
 
   it("uses each feed's direction for its first matching pair and keeps the full feed accessible", async () => {
     const db = openTestDatabase(":memory:");
-    const auth = new AuthService(db.auth);
+    const auth = createTestAuth(db);
     const reader = await auth.register("reader", "reader-password");
     if (!reader) throw new Error("Missing reader");
     const { app, close } = await createTestApp(db, auth);
@@ -201,7 +200,7 @@ describe("grouped articles", () => {
 
   it("continues a split pair without repeating a feed when the previous page is read", async () => {
     const db = openTestDatabase(":memory:");
-    const reader = await new AuthService(db.auth).register("reader", "reader-password");
+    const reader = await createTestAuth(db).register("reader", "reader-password");
     if (!reader) throw new Error("Missing reader");
     const id = reader.user.id;
     for (const name of ["A", "B", "C", "D"]) seedReaderBacklog(db, name, 5);
@@ -231,7 +230,7 @@ describe("folder article sorting", () => {
     "pages long posts without splitting or skipping articles in a %s list",
     async (view) => {
       const db = openTestDatabase(":memory:");
-      const account = await new AuthService(db.auth).register("reader", "reader-password");
+      const account = await createTestAuth(db).register("reader", "reader-password");
       if (!account) throw new Error("Missing reader");
       const {
         user: { id },
@@ -266,7 +265,7 @@ describe("folder article sorting", () => {
 
   it("loads every story once across 300 folders in the balanced inbox over HTTP", async () => {
     const database = openTestDatabase(":memory:");
-    const auth = new AuthService(database.auth);
+    const auth = createTestAuth(database);
     const reader = await auth.register("reader", "reader-password");
     if (!reader) throw new Error("Could not register the reader");
     const { app, close } = await createTestApp(database, auth);
@@ -324,7 +323,7 @@ describe("folder article sorting", () => {
 
   it("balances feeds inside each folder and retains the next turn after marking a page read", async () => {
     const db = openTestDatabase(":memory:");
-    const account = await new AuthService(db.auth).register("reader", "reader-password");
+    const account = await createTestAuth(db).register("reader", "reader-password");
     if (!account) throw new Error("Missing reader");
     const user = account.user.id;
     const parent = db.folders.createFolder(user, { name: "Reading" });
@@ -423,7 +422,7 @@ describe("folder article sorting", () => {
 
   it("applies each folder order to its feeds and fairly merges aggregate pages", async () => {
     const database = openTestDatabase(":memory:");
-    const { app, close } = await createTestApp(database, new AuthService(database.auth));
+    const { app, close } = await createTestApp(database, createTestAuth(database));
     afterTest(close);
     const cookie = await registerReader(app);
     const request = (options: InjectOptions) =>

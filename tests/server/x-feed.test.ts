@@ -2,7 +2,6 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import { XMirrors } from "../../src/server/content/x-mirrors.js";
 import type { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
 import { fetchXFeed } from "../../src/server/features/feeds/x/feed.js";
 import { XMediaService } from "../../src/server/features/feeds/x/media.js";
@@ -17,6 +16,7 @@ import { serve } from "../helpers/publisher.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 import { openPollingReader } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const POST_ID = "2095678312773554533";
@@ -28,7 +28,7 @@ function openReader(origins?: string) {
 
 async function openReaders(count: number, origins?: string) {
   const db = openReader(origins);
-  const auth = new AuthService(db.auth, 20, { maxAccounts: count });
+  const auth = createTestAuth(db, { maxAccounts: count });
   for (let id = 1; id <= count; id++) {
     await auth.register(`profile-reader-${id}`, "reader-password");
   }

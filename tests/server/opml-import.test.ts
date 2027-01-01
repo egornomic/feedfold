@@ -1,12 +1,11 @@
 import { expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { DEFAULT_SERVER_POLICY, type ServicePolicy } from "../../src/server/service-policy.js";
 import type { ImportResult } from "../../src/shared/opml.js";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 import { limitStorage, openTestDatabase } from "../helpers/storage.js";
 
 async function openReader(policy?: ServicePolicy) {
@@ -15,7 +14,7 @@ async function openReader(policy?: ServicePolicy) {
     response.end("<rss version='2.0'><channel><title>News</title></channel></rss>");
   });
   const database = openTestDatabase(":memory:", 20, policy);
-  const { app, close } = await createTestApp(database, new AuthService(database.auth), {
+  const { app, close } = await createTestApp(database, createTestAuth(database), {
     fetchSource: fetchFrom(origin),
   });
   afterTest(close);

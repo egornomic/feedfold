@@ -8,11 +8,11 @@ import type * as vault from "../../src/client/api/ai-vault.js";
 import type { api } from "../../src/client/api/api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { productionLogger } from "../../src/server/http/logging.js";
 import { liveProviderEndpoint } from "../helpers/ai-provider.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { createTestAuth } from "../helpers/session.js";
 
 declare global {
   interface Window {
@@ -35,7 +35,7 @@ describe("browser-held AI keys", () => {
       };
     });
     const database = new AppDatabase(join(directory, "app.db"));
-    const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const authService = createTestAuth(database, { maxAccounts: 100 });
     let logs = "";
     const { app, close } = await createTestApp(database, authService, {
       aiProviders: createAiProviders({ openai: baseUrl }),

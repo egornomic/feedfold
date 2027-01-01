@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { TelegramArticleMedia } from "../../src/shared/telegram.js";
 import { createTestApp } from "../helpers/app.js";
@@ -8,6 +7,7 @@ import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const EMBED_HTML = `<!doctype html><html><body>
@@ -25,7 +25,7 @@ const EMBED_HTML = `<!doctype html><html><body>
 describe("Telegram article media", () => {
   it("resolves fresh media for an owned article and exposes stable authenticated URLs", async () => {
     const database = openTestDatabase(":memory:", 20, serverPolicy({ outboundRequestsPerDay: 1 }));
-    const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const authService = createTestAuth(database, { maxAccounts: 100 });
     const reader = await authService.register("reader", "reader-password");
     const otherReader = await authService.register("other", "reader-password");
     if (!reader || !otherReader) throw new Error("Expected test accounts");

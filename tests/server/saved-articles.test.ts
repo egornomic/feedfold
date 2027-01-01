@@ -1,16 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { DESKTOP_POLICY, serverPolicy } from "../../src/server/service-policy.js";
 import type { Article, ArticlePage, BootstrapData } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
   const database = openTestDatabase(path, 30, policy);
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+  const auth = createTestAuth(database, { maxAccounts: 100 });
   const reader = await auth.register("collector", "reader-password");
   const stranger = await auth.register("other-reader", "reader-password");
   if (!reader || !stranger) throw new Error("Accounts were not created");

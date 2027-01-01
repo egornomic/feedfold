@@ -2,8 +2,8 @@ import { once } from "node:events";
 import type { ServerResponse } from "node:http";
 import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { createTestAuth } from "../helpers/session.js";
 import {
   anchor,
   backlog,
@@ -684,7 +684,7 @@ describe("reader state across devices and tabs", () => {
       const { feed } = seedReaderBacklog(database, "Private articles", 3);
       const page = await openFeed(device, feed.id);
       await page.goto("about:blank");
-      const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+      const auth = createTestAuth(database, { maxAccounts: 2 });
       await auth.register("returning-new-reader", "reader-password");
       const login = await device.request.post("/api/auth/login", {
         data: { username: "returning-new-reader", password: "reader-password" },

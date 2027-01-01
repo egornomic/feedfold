@@ -6,7 +6,6 @@ import { youtubeConfiguration } from "./features/youtube/config.js";
 import { YouTubeService } from "./features/youtube/service.js";
 import { productionListenMessage, productionLogger } from "./http/logging.js";
 import { createApplicationRuntime } from "./runtime/application-runtime.js";
-import { RUNTIME_CONFIGURATION } from "./runtime/configuration.js";
 import {
     registrationAccountCap,
     registrationMode,
@@ -64,15 +63,9 @@ const runtime = createApplicationRuntime({
     credentialCipher: null,
 });
 const { database } = runtime;
-const authService = new AuthService(
-    database.auth,
-    RUNTIME_CONFIGURATION.pollIntervalMinutes,
-    {
-        registrationMode: registrationMode(
-            process.env.FEEDFOLD_REGISTRATION_MODE,
-        ),
-    },
-);
+const authService = new AuthService(database.auth, database.requestLimits, {
+    registrationMode: registrationMode(process.env.FEEDFOLD_REGISTRATION_MODE),
+});
 const youtubeConfig = youtubeConfiguration(process.env, publicOrigin);
 const youtubeService = youtubeConfig
     ? new YouTubeService(database, database.readers, youtubeConfig)

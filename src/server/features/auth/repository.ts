@@ -1,7 +1,6 @@
 import type Sqlite from "better-sqlite3";
 import type { FeedPollIntervalMinutes } from "../../../shared/feed-options.js";
 import type { QuotaService } from "../../quota.js";
-import type { RequestLimits } from "../../request-limits.js";
 import { toBoolean, writeTransaction } from "../../sqlite.js";
 import { InvitationRepository } from "./invitation-repository.js";
 import { type NewPasskey, PasskeyRepository } from "./passkey-repository.js";
@@ -31,7 +30,6 @@ export type Signup =
 interface Registration {
     signup: Signup;
     passwordHash: string;
-    pollIntervalMinutes: FeedPollIntervalMinutes;
     session: StoredSession;
     maxAccounts: number | undefined;
     inviteHash: string | null;
@@ -52,7 +50,7 @@ export class AuthRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly quotas: QuotaService,
-        readonly requestLimits: RequestLimits,
+        private readonly pollIntervalMinutes: FeedPollIntervalMinutes,
         private readonly registeredAccounts: number | null,
     ) {
         this.invitations = new InvitationRepository(sqlite);
@@ -125,7 +123,7 @@ export class AuthRepository {
             const user = createUser(this.sqlite, {
                 ...account,
                 passwordHash: registration.passwordHash,
-                pollIntervalMinutes: registration.pollIntervalMinutes,
+                pollIntervalMinutes: this.pollIntervalMinutes,
                 hasPassword: signup.kind === "password",
                 at: session.createdAt,
             });

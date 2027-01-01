@@ -1,5 +1,8 @@
 import Sqlite from "better-sqlite3";
-import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
+import {
+    DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+    normalizeFeedPollInterval,
+} from "../shared/feed-options.js";
 import type { BootstrapData } from "../shared/types.js";
 import { WorkerLease } from "./background/lease.js";
 import { XMirrors } from "./content/x-mirrors.js";
@@ -47,11 +50,10 @@ export class AppDatabase {
         readonly xMirrors = XMirrors.configured(),
     ) {
         this.connection = new Sqlite(path);
-        initializeDatabase(
-            this.connection,
+        const pollIntervalMinutes = normalizeFeedPollInterval(
             defaultPollIntervalMinutes,
-            xMirrors,
         );
+        initializeDatabase(this.connection, pollIntervalMinutes, xMirrors);
         this.quotas = new QuotaService(this.connection, servicePolicy);
         this.worker = new WorkerLease(this.connection);
 
@@ -98,7 +100,7 @@ export class AppDatabase {
         this.auth = new AuthRepository(
             this.connection,
             this.quotas,
-            this.requestLimits,
+            pollIntervalMinutes,
             servicePolicy.quotas.registeredAccounts,
         );
         this.opml = new OpmlService(

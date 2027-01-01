@@ -1,14 +1,13 @@
 import { Client } from "undici";
 import { expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { installResponseDelay } from "../helpers/response-delay.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 
 it("finishes a settings save during shutdown without waiting for the reader to disconnect", async () => {
   const database = new AppDatabase(":memory:");
-  const { app, close } = await createTestApp(database, new AuthService(database.auth));
+  const { app, close } = await createTestApp(database, createTestAuth(database));
   const delay = installResponseDelay(app);
   const cookie = await registerReader(app);
   const reader = new Client(await app.listen({ host: "127.0.0.1", port: 0 }));

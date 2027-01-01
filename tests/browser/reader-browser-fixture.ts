@@ -4,11 +4,11 @@ import { join } from "node:path";
 import type { APIRequestContext, Browser, BrowserContext, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { fetchFrom } from "../helpers/publisher.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { installResponseDelay } from "../helpers/response-delay.js";
+import { createTestAuth } from "../helpers/session.js";
 import { launchBrowser } from "./diagnostics.js";
 import { mediaRoutes, registerReaderMedia } from "./reader-media.js";
 import { type BrowserServer, startBrowserServer } from "./vite-server.js";
@@ -40,7 +40,7 @@ async function startApi(port: number, youtube = false) {
   database = new AppDatabase(join(directory, "feedfold.db"));
   server = await createTestApp(
     database,
-    new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 4 }),
+    createTestAuth(database, { registrationMode: "open", maxAccounts: 4 }),
     {
       ...(youtube && { youtubeOrigin: origin }),
       fetchSource: (url, init) => fetchFrom(apiOrigin)(url, init),

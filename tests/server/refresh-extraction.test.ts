@@ -3,7 +3,6 @@ import { gzipSync } from "node:zlib";
 import { JSDOM } from "jsdom";
 import katex from "katex";
 import { assert, describe, expect, it, vi } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { extractArticle } from "../../src/server/features/extraction/article.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
@@ -17,6 +16,7 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 import { listen } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const TEST_USER_ID = 1;
@@ -266,7 +266,7 @@ describe("feed refresh and full-text extraction", () => {
     baseUrl = await listen(server);
 
     const database = openTestDatabase(temporaryPath());
-    const authService = new AuthService(database.auth);
+    const authService = createTestAuth(database);
     const session = await authService.register("reader", "reader-password");
     if (!session) throw new Error("Missing reader");
     const cookie = sessionCookie(session.token, false);
@@ -556,7 +556,7 @@ describe("feed refresh and full-text extraction", () => {
 
   it("skips exact URL or title duplicates across feeds within the configured window", async () => {
     const database = openTestDatabase(temporaryPath());
-    const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const authService = createTestAuth(database, { maxAccounts: 100 });
     const reader = (await authService.register("reader", "reader-password"))?.user;
     const partner = (await authService.register("partner", "partner-password"))?.user;
     if (!reader || !partner) throw new Error("Expected test accounts");
@@ -933,7 +933,7 @@ describe("feed refresh and full-text extraction", () => {
       30,
       serverPolicy({ articleExtractionsPerDay: 3, articleExtractionsConcurrent: 1 }),
     );
-    const authService = new AuthService(database.auth);
+    const authService = createTestAuth(database);
     const session = await authService.register("reader", "reader-password");
     if (!session) throw new Error("Missing reader");
     const cookie = sessionCookie(session.token, false);

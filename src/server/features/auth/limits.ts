@@ -1,5 +1,5 @@
-import type { RequestLimit } from "../../request-limits.js";
-import type { AuthRepository } from "./repository.js";
+import type { RequestLimit, RequestLimits } from "../../request-limits.js";
+import type { PasskeyRepository } from "./passkey-repository.js";
 
 export interface AuthRateLimitOptions {
     requestsPerIp: RequestLimit;
@@ -22,7 +22,8 @@ const DEFAULT_RATE_LIMITS: AuthRateLimitOptions = {
 export class AuthLimits {
     private readonly limits: AuthRateLimitOptions;
     constructor(
-        private readonly repository: AuthRepository,
+        private readonly requests: RequestLimits,
+        private readonly passkeys: PasskeyRepository,
         private readonly hash: (namespace: string, value: string) => string,
         overrides: Partial<AuthRateLimitOptions> = {},
     ) {
@@ -30,20 +31,19 @@ export class AuthLimits {
     }
 
     request(ip: string) {
-        return this.repository.requestLimits.consume(
+        return this.requests.consume(
             this.hash("auth-ip", ip),
             this.limits.requestsPerIp,
         );
     }
 
     registration(ip: string) {
-        const { requestLimits } = this.repository;
         return (
-            requestLimits.consume(
+            this.requests.consume(
                 this.hash("registration-ip", ip),
                 this.limits.registrationPerIp,
             ) ??
-            requestLimits.consume(
+            this.requests.consume(
                 this.hash("registration-global", "deployment"),
                 this.limits.registrationGlobal,
             )
@@ -59,7 +59,7 @@ export class AuthLimits {
 
     login(ip: string, username?: string) {
         return (
-            this.repository.requestLimits.consume(
+            this.requests.consume(
                 this.hash("login-ip", ip),
                 this.limits.loginPerIp,
             ) ?? (username === undefined ? null : this.account(username))
@@ -67,32 +67,30 @@ export class AuthLimits {
     }
 
     private account(username: string) {
-        return this.repository.requestLimits.consume(
+        return this.requests.consume(
             this.accountKey(username),
             this.limits.loginPerAccount,
         );
     }
 
     passkeyAccount(credentialId: string) {
-        const passkey = this.repository.passkeys.find(credentialId);
+        const passkey = this.passkeys.find(credentialId);
         return passkey ? this.account(passkey.username) : null;
     }
 
     loginSucceeded(ip: string, username: string) {
-        this.repository.requestLimits.refund(this.hash("login-ip", ip));
-        this.repository.requestLimits.clear(this.accountKey(username));
+        this.requests.refund(this.hash("login-ip", ip));
+        this.requests.clear(this.accountKey(username));
     }
 
     stepUp(token: string) {
-        return this.repository.requestLimits.consume(
+        return this.requests.consume(
             this.hash("step-up-session", token),
             this.limits.stepUp,
         );
     }
 
     stepUpSucceeded(token: string) {
-        this.repository.requestLimits.clear(
-            this.hash("step-up-session", token),
-        );
+        this.requests.clear(this.hash("step-up-session", token));
     }
 }

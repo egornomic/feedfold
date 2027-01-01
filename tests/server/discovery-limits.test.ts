@@ -1,13 +1,12 @@
 import { expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { Feed } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 
 async function startReader(outboundRequestsPerDay: number) {
   const database = new AppDatabase(
@@ -17,7 +16,7 @@ async function startReader(outboundRequestsPerDay: number) {
   );
   const { app, services, close } = await createTestApp(
     database,
-    new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 2 }),
+    createTestAuth(database, { registrationMode: "open", maxAccounts: 2 }),
     {
       fetchSource: fetch,
       webFeed: { allowPrivateNetworks: true, settleQuietMs: 50, settleTimeoutMs: 500 },

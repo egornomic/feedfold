@@ -1,6 +1,5 @@
 import type { ServerResponse } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
@@ -9,6 +8,7 @@ import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients, openPollingReader } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const start = Date.parse("2026-09-28T12:00:00.000Z");
@@ -198,7 +198,7 @@ describe("publisher-aware polling over HTTP", () => {
     let title = "One";
     const site = await publisher((_path, response) => response.end(rss().replace("One", title)));
     const app = openPollingReader();
-    const auth = new AuthService(app.database.auth, 20, { maxAccounts: 3 });
+    const auth = createTestAuth(app.database, { maxAccounts: 3 });
     const first = await auth.register("collector", "reader-password");
     const second = await auth.register("subscriber", "reader-password");
     if (!first || !second) throw new Error("Missing readers");
@@ -246,8 +246,8 @@ describe("publisher-aware polling over HTTP", () => {
       response.writeHead(200, { ETag: '"second"' }).end(body.replace("One", "Corrected"));
     });
     const app = openPollingReader();
-    const { articles, auth, connection, feeds } = app.database;
-    const accounts = new AuthService(auth, 20, { maxAccounts: 3 });
+    const { articles, connection, feeds } = app.database;
+    const accounts = createTestAuth(app.database, { maxAccounts: 3 });
     const first = await accounts.register("first", "reader-password");
     const second = await accounts.register("second", "reader-password");
     if (!first || !second) throw new Error("Missing readers");
@@ -496,7 +496,7 @@ describe("staggering and shared publisher restrictions", () => {
     });
     const independent = await publisher((_path, response) => response.end(rss()));
     const app = openPollingReader();
-    const auth = new AuthService(app.database.auth, 20, { maxAccounts: 100 });
+    const auth = createTestAuth(app.database, { maxAccounts: 100 });
     const second = (await auth.register("second-reader", "reader-password"))?.user;
     if (!second) throw new Error("Account was not created");
     const first = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/limited` });

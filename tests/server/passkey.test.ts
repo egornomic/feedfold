@@ -1,20 +1,20 @@
 import { chromium, type Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { limitStorage, openTestDatabase } from "../helpers/storage.js";
 
 async function signup(registrationMode: "open" | "invite") {
   const database = openTestDatabase(":memory:");
-  const auth = new AuthService(database.auth, 20, {
+  const auth = createTestAuth(database, {
     registrationMode,
     maxAccounts: registrationMode === "invite" ? 2 : 1,
   });
   let inviteCode: string | undefined;
   if (registrationMode === "invite") {
-    const owner = await new AuthService(database.auth).register("owner", "reader-password");
+    const owner = await createTestAuth(database).register("owner", "reader-password");
     if (!owner) throw new Error("Owner setup failed");
     inviteCode = auth.invitations.create(owner.user.id).code;
   }

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 import { createTestYouTube } from "../helpers/youtube.js";
 import { startYouTubeProvider } from "../helpers/youtube-provider.js";
@@ -81,7 +81,7 @@ it("syncs each account once when another server finishes the second account firs
   const file = temporaryPath("library.db");
   const first = openTestDatabase(file);
   const second = openTestDatabase(file);
-  const auth = new AuthService(first.auth, 20, { maxAccounts: 2 });
+  const auth = createTestAuth(first, { maxAccounts: 2 });
   await auth.register("reader", "reader-password");
   await auth.register("partner", "partner-password");
   const key = randomBytes(32);

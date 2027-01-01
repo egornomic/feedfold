@@ -1,13 +1,12 @@
 import type { InjectOptions } from "fastify";
 import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import type { WebFeedPage } from "../../src/shared/api/web-feeds.js";
 import type { Article, ArticlePage, Feed, RefreshResult } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 type FixtureMode = "initial" | "updated" | "http_error" | "changed";
@@ -74,7 +73,7 @@ describe("authenticated web-feed API", () => {
         </section>`);
     });
     const database = openTestDatabase(":memory:");
-    const { app, close } = await createTestApp(database, new AuthService(database.auth), {
+    const { app, close } = await createTestApp(database, createTestAuth(database), {
       webFeed: { allowPrivateNetworks: true, settleQuietMs: 50, settleTimeoutMs: 500 },
     });
     afterTest(close);
@@ -106,7 +105,7 @@ describe("authenticated web-feed API", () => {
     });
     const database = openTestDatabase(":memory:");
     let executablePath: string | undefined = "/missing/feedfold/chromium";
-    const { app, close } = await createTestApp(database, new AuthService(database.auth), {
+    const { app, close } = await createTestApp(database, createTestAuth(database), {
       webFeed: {
         allowPrivateNetworks: true,
         settleQuietMs: 100,
@@ -188,7 +187,7 @@ describe("authenticated web-feed API", () => {
     });
 
     const database = openTestDatabase(":memory:");
-    const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const authService = createTestAuth(database, { maxAccounts: 100 });
     const {
       app,
       close,

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { FeedInput } from "../../src/shared/api/inputs.js";
@@ -10,7 +9,7 @@ import { createTestApp } from "../helpers/app.js";
 import { desktopReader } from "../helpers/desktop.js";
 import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
-import { registerReader } from "../helpers/session.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 describe("feed subscription workflow", () => {
@@ -24,7 +23,7 @@ describe("feed subscription workflow", () => {
       );
     });
     const database = openTestDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
+    const auth = createTestAuth(database, { registrationMode: "open" });
     const { app, close } = await createTestApp(database, auth, {
       webFeed: { allowPrivateNetworks: true, settleQuietMs: 100 },
       fetchSource: fetch,
@@ -136,7 +135,7 @@ describe("feed subscription workflow", () => {
       });
       const { refreshService } = services;
       const reader = desktopReader(new DesktopApi(services));
-      const app = await createApp({ ...services, authService: new AuthService(database.auth) });
+      const app = await createApp({ ...services, authService: createTestAuth(database) });
       afterTest(() => app.close());
       const cookie = await registerReader(app, "subscriber");
       const createFeed = async (input: FeedInput): Promise<Feed> => {
@@ -179,7 +178,7 @@ describe("feed subscription workflow", () => {
         database.feeds.listFeeds(1).filter(({ feedUrl }) => feedUrl === fresh.feedUrl),
       ).toHaveLength(1);
 
-      const otherReader = await new AuthService(database.auth, 20, { maxAccounts: 100 }).register(
+      const otherReader = await createTestAuth(database, { maxAccounts: 100 }).register(
         "other-reader",
         "reader-password",
       );
