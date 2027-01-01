@@ -1,11 +1,11 @@
 import { LoaderCircle, MousePointer2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { WebFeedCandidate, WebFeedPage } from "../../../shared/types";
-import { appUrl } from "../../platform/app-url";
 import {
     parseWebFeedSelectionMessage,
     webFeedHighlightMessage,
-} from "./web-feed-selection";
+} from "../../../shared/web-feed-messages";
+import { appUrl } from "../../platform/app-url";
 
 export function WebFeedPreview({
     analysis,

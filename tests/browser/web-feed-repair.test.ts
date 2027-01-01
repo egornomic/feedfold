@@ -198,3 +198,41 @@ it("checks for changes from another session each time a reader opens feed settin
     await page.context().close();
   }
 }, 20000);
+
+it("selects the list containing the story when the page also offers a group of sections", async () => {
+  mode = "current";
+  const page = await host.reader("page-sections");
+  try {
+    await subscribe(page, "Releases");
+    await page.goto("/feeds");
+    await page.getByRole("button", { name: "Changed page actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit page selection" }).click();
+    await page.getByText("3 selected", { exact: true }).waitFor();
+    const frame = page.frameLocator('iframe[title^="Select repeating items"]');
+    const select = async (title: string) => {
+      // Click the visible story, including when a larger selection area overlaps it.
+      const entry = frame.getByText(title, { exact: true });
+      await entry.scrollIntoViewIfNeeded();
+      const box = await entry.boundingBox();
+      assert.isNotNull(box);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await select("One");
+    await expect.poll(() => page.getByText("4 selected", { exact: true }).isVisible()).toBe(true);
+    await select("Alpha");
+    await page.getByText("3 selected", { exact: true }).waitFor();
+    const review = page.getByRole("region", { name: "Review this entry group" });
+    await review.getByText("Beta", { exact: true }).waitFor();
+    expect(await review.getByText("Two", { exact: true }).isVisible()).toBe(false);
+    await page.keyboard.press("Escape");
+    await page.getByText("Choose entries", { exact: true }).waitFor();
+    const section = frame.getByRole("button", { name: /represented by Cards$/ });
+    await section.press("Space");
+    await page.getByText("2 selected", { exact: true }).waitFor();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.getByText("4 selected", { exact: true }).waitFor();
+  } finally {
+    await page.context().close();
+  }
+}, 20000);

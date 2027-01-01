@@ -1,11 +1,11 @@
 import { JSDOM } from "jsdom";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
+import { analyzeWebFeedDocument } from "../../src/server/features/feeds/web/dom.js";
+import { createWebFeedSnapshot } from "../../src/server/features/feeds/web/snapshot.js";
 import {
   parseWebFeedSelectionMessage,
   webFeedHighlightMessage,
-} from "../../src/client/features/feeds/web-feed-selection.js";
-import { analyzeWebFeedDocument } from "../../src/server/features/feeds/web/dom.js";
-import { createWebFeedSnapshot } from "../../src/server/features/feeds/web/snapshot.js";
+} from "../../src/shared/web-feed-messages.js";
 
 describe("web-feed snapshot sanitization", () => {
   it("creates an inert, selectable copy of an analyzed document", async () => {
@@ -85,7 +85,6 @@ describe("web-feed snapshot sanitization", () => {
     firstSelectable.click();
     const message = await selected;
     expect(parseWebFeedSelectionMessage(message, token, candidateIds)).toEqual({
-      kind: "select",
       candidateId: firstCandidate.candidate.id,
     });
     expect(parseWebFeedSelectionMessage(message, "new-snapshot", candidateIds)).toBeNull();
@@ -97,7 +96,6 @@ describe("web-feed snapshot sanitization", () => {
     const cleared = nextMessage();
     preview.window.dispatchEvent(new preview.window.KeyboardEvent("keydown", { key: "Escape" }));
     expect(parseWebFeedSelectionMessage(await cleared, token, candidateIds)).toEqual({
-      kind: "select",
       candidateId: null,
     });
     expect(firstSelectable.ariaPressed).toBe("false");
