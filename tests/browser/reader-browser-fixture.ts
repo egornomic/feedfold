@@ -1,7 +1,6 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   _electron,
   type APIRequestContext,
@@ -14,10 +13,11 @@ import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { registerFiles } from "../../src/server/http/static-files.js";
 import { createTestApp } from "../helpers/app.js";
+import { fetchFrom } from "../helpers/publisher.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { launchBrowser } from "./diagnostics.js";
+import { mediaRoutes, registerReaderMedia } from "./reader-media.js";
 import { installResponseDelay } from "./response-delay.js";
 import { startBrowserServer } from "./vite-server.js";
 
@@ -51,53 +51,15 @@ async function startApi(port: number, youtube = false) {
   server = await createTestApp(
     database,
     new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 4 }),
-    youtube ? { youtubeOrigin: origin } : {},
+    {
+      ...(youtube && { youtubeOrigin: origin }),
+      fetchSource: (url, init) => fetchFrom(apiOrigin)(url, init),
+    },
   );
   holdResponse = installResponseDelay(server.app);
-  server.app.get("/delayed-image.svg", async (_request, reply) => {
-    return reply
-      .type("image/svg+xml")
-      .send(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="teal"/></svg>',
-      );
-  });
-  server.app.get("/tone.wav", async (_request, reply) => {
-    const samples = 8000 * 30;
-    const wav = Buffer.alloc(44 + samples * 2);
-    wav.write("RIFF");
-    wav.writeUInt32LE(wav.length - 8, 4);
-    wav.write("WAVEfmt ", 8);
-    wav.writeUInt32LE(16, 16);
-    wav.writeUInt16LE(1, 20);
-    wav.writeUInt16LE(1, 22);
-    wav.writeUInt32LE(8000, 24);
-    wav.writeUInt32LE(16000, 28);
-    wav.writeUInt16LE(2, 32);
-    wav.writeUInt16LE(16, 34);
-    wav.write("data", 36);
-    wav.writeUInt32LE(samples * 2, 40);
-    return reply.type("audio/wav").send(wav);
-  });
-  await registerFiles(
-    server.app,
-    fileURLToPath(new URL("../fixtures/", import.meta.url)),
-    "/test-media/",
-  );
-  server.app.get("/player", async (_request, reply) =>
-    reply
-      .header("X-Frame-Options", "SAMEORIGIN")
-      .header("Content-Security-Policy", "frame-ancestors *")
-      .type("text/html")
-      .send('<video src="/tone.wav" autoplay muted loop controls></video>'),
-  );
-  server.app.addHook("onSend", async (request, reply, payload) => {
-    if (request.url.startsWith("/player")) {
-      reply.removeHeader("X-Frame-Options");
-      reply.header("Content-Security-Policy", "frame-ancestors *");
-    }
-    return payload;
-  });
-  return server.app.listen({ host: "127.0.0.1", port });
+  await registerReaderMedia(server.app);
+  const apiOrigin = await server.app.listen({ host: "127.0.0.1", port });
+  return apiOrigin;
 }
 
 beforeAll(async () => {
@@ -105,7 +67,7 @@ beforeAll(async () => {
   const apiOrigin = await startApi(0);
   apiPort = Number(new URL(apiOrigin).port);
   ({ vite, origin } = await startBrowserServer(directory, apiOrigin, {
-    extraRoutes: ["/player", "/tone.wav", "/test-media", "/delayed-image.svg"],
+    extraRoutes: mediaRoutes,
   }));
   browser = await launchBrowser();
   context = await browser.newContext({ baseURL: origin, viewport });

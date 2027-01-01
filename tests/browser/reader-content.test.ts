@@ -689,30 +689,6 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       const kind = mediaPath.exec(request.url())?.[1];
       if (kind) preparedMedia.add(kind);
     });
-    let mediaAvailable = true;
-    await page.route(mediaPath, async (route) => {
-      const kind = route.request().url().includes("/x-media/") ? "x" : "telegram";
-      if (!mediaAvailable) return;
-      await route.fulfill({
-        json:
-          kind === "x"
-            ? {
-                sourceUrl: `${origin}test-media/article-video.mp4`,
-                posterUrl: null,
-                aspectRatio: 1.5,
-              }
-            : {
-                items: [
-                  {
-                    kind: "image",
-                    sourceUrl: `${origin}delayed-image.svg`,
-                    posterUrl: null,
-                    aspectRatio: 1.5,
-                  },
-                ],
-              },
-      });
-    });
     // Font files take as long as on a hosted server.
     await page.route(/\.woff2(\?|$)/, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -750,7 +726,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         .click();
       await expect.poll(() => [...preparedMedia].sort()).toEqual(["telegram", "x"]);
       // Media requested from here on never arrives, so only prepared media can show.
-      mediaAvailable = false;
+      await page.route(mediaPath, () => {});
       await page.keyboard.press("j");
       expect(await firstFrame(1)).toMatchObject({ xVideo: true });
       await page.keyboard.press("j");

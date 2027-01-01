@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { api as demoApi } from "../../src/demo/api.js";
 import { createDemoData, DEMO_RELEASE_ARTICLE_ID } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
@@ -7,8 +7,6 @@ import { DemoStore } from "../../src/demo/store.js";
 const DEMO_NOW = new Date("2026-08-12T12:00:00.000Z");
 
 describe("static demo data", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
   it("finds visible text in both feed and full content without matching markup", () => {
     const data = createDemoData(DEMO_NOW);
     const selected = data.articles[0];
@@ -64,10 +62,7 @@ describe("static demo data", () => {
     }
   });
 
-  it("serves reader data without making a backend request", async () => {
-    const fetch = vi.fn(() => Promise.reject(new Error("The network should not be used.")));
-    vi.stubGlobal("fetch", fetch);
-
+  it("opens the demo with its unread articles and local account", async () => {
     const session = await demoApi.session();
     expect(session).toMatchObject({ hasPassword: false });
     const data = await demoApi.bootstrap();
@@ -80,7 +75,6 @@ describe("static demo data", () => {
       passkeysAvailable: false,
     });
     await expect(demoApi.passkeys()).resolves.toEqual({ passkeys: [], hasPassword: false });
-    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("shows the translation for the chosen text and keeps the original when no sample is available", () => {

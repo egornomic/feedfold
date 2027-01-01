@@ -866,17 +866,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       database.connection
         .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ?")
         .run(
-          `<p>Prepared body ${index}.</p><img src="${origin}neighbor-image/${index}.svg"><p>${"Long body. ".repeat(400)}</p><img loading="lazy" src="${origin}neighbor-image/deferred-${index}.svg">`,
+          `<p>Prepared body ${index}.</p><img src="${origin}delayed-image.svg?neighbor=${index}"><p>${"Long body. ".repeat(400)}</p><img loading="lazy" src="${origin}delayed-image.svg?neighbor=deferred-${index}">`,
           title,
         );
     const page = await open("magazine");
     const requestedImages = new Set<string>();
-    await page.route(/\/neighbor-image\//, async (route) => {
-      requestedImages.add(new URL(route.request().url()).pathname);
-      await route.fulfill({
-        contentType: "image/svg+xml",
-        body: "<svg xmlns='http://www.w3.org/2000/svg'/>",
-      });
+    page.on("request", (request) => {
+      const neighbor = new URL(request.url()).searchParams.get("neighbor");
+      if (neighbor) requestedImages.add(neighbor);
     });
     const shown = async (index: number) => {
       const layer = page.locator(".article-swipe-layer.is-active");
@@ -892,9 +889,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await shown(3);
       await expect
         .poll(() => [...requestedImages])
-        .toEqual(
-          expect.arrayContaining([2, 3, 4, 5].map((index) => `/neighbor-image/${index}.svg`)),
-        );
+        .toEqual(expect.arrayContaining(["2", "3", "4", "5"]));
       // Images an unseen article defers until scrolled to are left for the reader to reach.
       expect([...requestedImages].filter((path) => /deferred-[245]/.test(path))).toEqual([]);
       // Article content requested from here on never arrives, so only prepared articles can show.

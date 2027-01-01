@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import type { ServerResponse } from "node:http";
 import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
@@ -1140,22 +1141,35 @@ describe("reader state across devices and tabs", () => {
     const device = await otherDevice();
     const page = await device.newPage();
     page.setDefaultTimeout(5000);
-    let outage = true;
+    const upstream = server.app.server;
+    const address = upstream.address();
+    if (!address || typeof address === "string") throw new Error("Missing reader API address");
+    const subscribe = Promise.withResolvers<void>();
     await page.route(/\/api\/refresh\/events/, async (route) => {
-      if (outage) await route.fulfill({ status: 502, body: "Bad Gateway" });
-      else await route.continue();
+      await subscribe.promise;
+      await route.continue();
     });
     try {
       const unavailable = page.waitForResponse(
-        (response) => response.url().includes("/api/refresh/events") && response.status() === 502,
+        (response) => response.url().includes("/api/refresh/events") && response.status() >= 500,
       );
       await page.goto(`${origin}feeds/${sample.feed.id}/all`);
       await page
         .locator('.reading-workspace[aria-busy="false"] .virtual-article-row')
         .first()
         .waitFor();
-      await unavailable;
-      outage = false;
+      // Suspend only the API. The browser still talks to the live Vite proxy.
+      const closed = once(upstream, "close");
+      upstream.close();
+      await closed;
+      try {
+        subscribe.resolve();
+        await unavailable;
+      } finally {
+        const listening = once(upstream, "listening");
+        upstream.listen(address.port, address.address);
+        await listening;
+      }
       const reconnected = page.waitForResponse(
         (response) => response.url().includes("/api/refresh/events") && response.status() === 200,
         { timeout: 15_000 },
@@ -1170,6 +1184,7 @@ describe("reader state across devices and tabs", () => {
       ).toBe(200);
       await page.getByRole("heading", { name: "After the outage" }).first().waitFor();
     } finally {
+      subscribe.resolve();
       await page.close();
       await device.close();
     }

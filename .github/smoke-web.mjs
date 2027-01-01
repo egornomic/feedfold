@@ -41,10 +41,22 @@ try {
     assert.equal(session.status(), 200);
     assert.equal((await session.json()).user.username, "image-reader");
 
+    const backendRequests = [];
+    page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.origin === baseURL && url.pathname.startsWith("/api/")) {
+            backendRequests.push(url.pathname);
+        }
+    });
     await page.goto("/demo/");
     await reader.waitFor();
     await page.locator(".article-open-button").first().click();
     await button("Back to articles").waitFor();
+    assert.deepEqual(
+        backendRequests,
+        [],
+        "The public demo must work without the reader API",
+    );
     assert.deepEqual(errors, []);
     console.log("Account creation, session reload and demo article passed.");
 } catch (error) {
