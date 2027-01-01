@@ -41,11 +41,11 @@ export function PageHeader({
 export function useTabbedPage(selectedTabId: string) {
     const [page, pageRef] = useState<HTMLDivElement | null>(null);
     useLayoutEffect(() => {
-        page?.scrollTo({ top: 0 });
         const tab = page?.querySelector(`#${selectedTabId}`);
-        if (!tab?.parentElement) {
+        if (!page || !tab?.parentElement) {
             return;
         }
+        page.scrollTop = 0;
         const revealTab = () =>
             tab.scrollIntoView({ block: "nearest", inline: "nearest" });
         const observer = new ResizeObserver(revealTab);
