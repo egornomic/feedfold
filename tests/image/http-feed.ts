@@ -5,7 +5,7 @@ import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
 import { PinnedPublicProxy } from "../../src/server/network/proxy.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 
-// The build container has its own loopback interface and no external network.
+// Both publishers run on the build container's loopback interface.
 const proxy = new PinnedPublicProxy(2_000, async () => ({ address: "127.0.0.1", family: 4 }));
 const publisher = new PublisherClient(proxy.fetch);
 const servers = [80, 443].map((port) => {

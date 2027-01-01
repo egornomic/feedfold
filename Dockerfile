@@ -21,7 +21,7 @@ COPY scripts/verify-dependencies.mjs ./scripts/
 RUN npm ci && node scripts/verify-dependencies.mjs server
 COPY . .
 RUN npm run build:server
-RUN --network=none node_modules/.bin/esbuild tests/image/http-feed.ts \
+RUN node_modules/.bin/esbuild tests/image/http-feed.ts \
     --bundle --platform=node --format=esm --packages=external --outfile=http-feed.mjs \
     && node http-feed.mjs
 
