@@ -5,7 +5,7 @@ import type { Article, BootstrapData } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
-import { serve } from "../helpers/publisher.js";
+import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
@@ -126,11 +126,12 @@ describe("live API, OPML, and filtering rules", () => {
     },
   );
 
-  async function twoReaders() {
+  async function twoReaders(publisher?: string) {
     const database = openTestDatabase(":memory:");
-    const { app, close } = await createTestApp(
+    const { app, close, refresh } = await createTestApp(
       database,
       createTestAuth(database, { maxAccounts: 2 }),
+      publisher ? { fetchSource: fetchFrom(publisher) } : {},
     );
     afterTest(close);
     async function signUp(username: string) {
@@ -138,11 +139,28 @@ describe("live API, OPML, and filtering rules", () => {
       return (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: object) =>
         app.inject({ method, url, headers: { cookie }, ...(payload && { payload }) });
     }
-    return { database, reader: await signUp("reader"), partner: await signUp("partner") };
+    return { database, refresh, reader: await signUp("reader"), partner: await signUp("partner") };
   }
 
   it("keeps subscriptions, read state and folder actions private on a shared feed", async () => {
-    const { database, reader, partner } = await twoReaders();
+    const publisher = await serve((_, response) => {
+      response.writeHead(200, { "Content-Type": "application/feed+json" });
+      response.end(
+        JSON.stringify({
+          version: "https://jsonfeed.org/version/1.1",
+          title: "Shared news",
+          items: [
+            { title: "Shared story" },
+            {
+              title: "Stale update",
+              date_published: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+            },
+            { title: "Fresh update", date_published: new Date().toISOString() },
+          ].map((item) => ({ ...item, id: item.title, content_text: "News from the publisher." })),
+        }),
+      );
+    });
+    const { refresh, reader, partner } = await twoReaders(publisher);
     const folder = (await reader("POST", "/api/folders", { name: "Reader folder" })).json();
     const source = { sourceKind: "published", feedUrl: "https://shared.example.test/feed" };
     const readerFeed = (
@@ -156,30 +174,7 @@ describe("live API, OPML, and filtering rules", () => {
       await partner("POST", "/api/feeds", { ...source, title: "Partner copy" })
     ).json();
 
-    completeFeedRefresh(database, readerFeed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed: {
-        title: "Reader copy",
-        siteUrl: null,
-        articles: [
-          { title: "Shared story", publishedAt: null },
-          {
-            title: "Stale update",
-            publishedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-          },
-          { title: "Fresh update", publishedAt: new Date().toISOString() },
-        ].map((item) => ({
-          ...item,
-          externalId: item.title,
-          url: null,
-          author: null,
-          summary: "News from the publisher.",
-          imageUrl: null,
-          feedContentHtml: null,
-        })),
-      },
-    });
+    await refresh.waitForIdle();
     const readList = async () =>
       (await reader("GET", "/api/articles?state=unread")).json<{ articles: Article[] }>().articles;
     const story = (await readList()).find((article) => article.title === "Shared story");
