@@ -2,6 +2,7 @@ import type { AiSettings } from "../shared/ai.js";
 import { AI_PROVIDER_IDS, AI_PROVIDER_LABELS } from "../shared/ai.js";
 import { assert } from "../shared/assert.js";
 import { publishedFeedChoices } from "../shared/feed-preview.js";
+import { localAccount } from "../shared/local-account.js";
 import {
     DEFAULT_ARTICLE_ORDERING,
     DEFAULT_FEED_POLL_INTERVAL_MINUTES,
@@ -777,21 +778,10 @@ export function createDemoData(
         settings,
         aiSettings,
         samples,
-        account: {
-            session: {
-                user: { id: "demo", username: "demo", hasPassword: false },
-            },
-            authConfig: {
-                registrationAvailable: false,
-                registrationMode: "closed",
-                passkeysAvailable: false,
-            },
-            passkeys: { passkeys: [], hasPassword: false },
-            invitations: {
-                enabled: false,
-                allowance: { kind: "limited", remaining: 0 },
-                invitations: [],
-            },
-        },
+        account: localAccount({
+            id: "demo",
+            username: "demo",
+            hasPassword: false,
+        }),
     };
 }

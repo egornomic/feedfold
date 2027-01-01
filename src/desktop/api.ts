@@ -16,7 +16,10 @@ import type {
     ApiRequest,
 } from "../shared/api/operations.js";
 import { DESKTOP_USER, type DesktopResponse } from "../shared/desktop.js";
-import { UNAVAILABLE_YOUTUBE } from "../shared/youtube.js";
+import {
+    localAccount,
+    localAccountOperations,
+} from "../shared/local-account.js";
 
 function macOsAuthentication(): never {
     throw new ApplicationApiError(
@@ -63,41 +66,10 @@ export class DesktopApi {
         const ai = services.aiService;
         this.#handlers = {
             ...libraryOperations(services),
-            session: () => ({ user: DESKTOP_USER }),
-            login: () => ({ user: DESKTOP_USER }),
-            register: () => ({ user: DESKTOP_USER }),
-            logout: () => undefined,
-            authConfig: () => ({
-                registrationAvailable: false,
-                registrationMode: "closed",
-                passkeysAvailable: false,
-            }),
-            invitations: () => ({
-                enabled: false,
-                allowance: { kind: "limited", remaining: 0 },
-                invitations: [],
-            }),
-            passkeys: () => ({ passkeys: [], hasPassword: false }),
-            createInvitation: macOsAuthentication,
-            revokeInvitation: macOsAuthentication,
-            changePassword: macOsAuthentication,
-            removePassword: macOsAuthentication,
-            deleteAccount: macOsAuthentication,
-            passkeySignupOptions: macOsAuthentication,
-            completePasskeySignup: macOsAuthentication,
-            stepUpPassword: macOsAuthentication,
-            stepUpPasskeyOptions: macOsAuthentication,
-            stepUpPasskey: macOsAuthentication,
-            passkeyRegistrationOptions: macOsAuthentication,
-            registerPasskey: macOsAuthentication,
-            renamePasskey: macOsAuthentication,
-            deletePasskey: macOsAuthentication,
-            passkeyAuthenticationOptions: macOsAuthentication,
-            passkeyLogin: macOsAuthentication,
-            youtubeStatus: () => UNAVAILABLE_YOUTUBE,
-            connectYouTube: macOsAuthentication,
-            disconnectYouTube: macOsAuthentication,
-
+            ...localAccountOperations(
+                localAccount(DESKTOP_USER),
+                macOsAuthentication,
+            ),
             bootstrap: ({ userId }) => bootstrap(services, userId),
             telegramArticleMedia: async ({ userId }, payload) => {
                 const body = byId.parse(payload);

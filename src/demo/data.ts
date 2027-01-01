@@ -5,6 +5,7 @@ import type {
     ApiOutput,
 } from "../shared/api/operations.js";
 import type { FeedChoices } from "../shared/feed-preview.js";
+import type { LocalAccount } from "../shared/local-account.js";
 import type {
     AppSettings,
     Article,
@@ -18,12 +19,7 @@ export type DemoHandlers = {
 };
 
 export interface DemoData {
-    account: {
-        session: ApiOutput<"session">;
-        authConfig: ApiOutput<"authConfig">;
-        passkeys: ApiOutput<"passkeys">;
-        invitations: ApiOutput<"invitations">;
-    };
+    account: LocalAccount;
     articles: Article[];
     feeds: Feed[];
     folders: Folder[];

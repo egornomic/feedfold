@@ -4,12 +4,12 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../shared/api/operations.js";
+import { localAccountOperations } from "../shared/local-account.js";
 import {
     applySettings,
     changedSummaryPromptIds,
     PROMPT_CONFLICT,
 } from "../shared/settings.js";
-import { UNAVAILABLE_YOUTUBE } from "../shared/youtube.js";
 import { demoArticles } from "./articles.js";
 import type { DemoHandlers } from "./data.js";
 import { demoSubscriptions } from "./feeds.js";
@@ -41,33 +41,10 @@ export class DemoStore {
         }
 
         this.handlers = {
-            session: () => data.account.session,
-            login: () => data.account.session,
-            register: () => data.account.session,
-            authConfig: () => data.account.authConfig,
-            invitations: () => data.account.invitations,
-            passkeys: () => data.account.passkeys,
-            logout: () => undefined,
-            deleteAccount: () => undefined,
-            createInvitation: accountManagementUnavailable,
-            revokeInvitation: accountManagementUnavailable,
-            changePassword: accountManagementUnavailable,
-            removePassword: accountManagementUnavailable,
-            passkeySignupOptions: accountManagementUnavailable,
-            completePasskeySignup: accountManagementUnavailable,
-            stepUpPassword: accountManagementUnavailable,
-            stepUpPasskeyOptions: accountManagementUnavailable,
-            stepUpPasskey: accountManagementUnavailable,
-            passkeyRegistrationOptions: accountManagementUnavailable,
-            registerPasskey: accountManagementUnavailable,
-            renamePasskey: accountManagementUnavailable,
-            deletePasskey: accountManagementUnavailable,
-            passkeyAuthenticationOptions: accountManagementUnavailable,
-            passkeyLogin: accountManagementUnavailable,
-            youtubeStatus: () => UNAVAILABLE_YOUTUBE,
-            connectYouTube: accountManagementUnavailable,
-            disconnectYouTube: accountManagementUnavailable,
-
+            ...localAccountOperations(
+                data.account,
+                accountManagementUnavailable,
+            ),
             ...reader.handlers,
             ...demoSubscriptions(data, rules, reader),
             ...rules.handlers,

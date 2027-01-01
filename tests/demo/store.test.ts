@@ -228,6 +228,16 @@ describe("static demo data", () => {
     expect(store.invoke("articles", { ...search, state: "all" }).articles).toEqual([article]);
   });
 
+  it("does not report success when a visitor tries to delete a demo account", async () => {
+    const before = await demoApi.bootstrap();
+    const outcome = await demoApi.deleteAccount().then(
+      () => "deleted",
+      (error: Error) => error.message,
+    );
+    expect(outcome).toBe("Account management is unavailable in the demo.");
+    expect((await demoApi.bootstrap()).feeds).toEqual(before.feeds);
+  });
+
   it("explains which actions are unavailable without changing the demo session", async () => {
     await expect(demoApi.importOpml(new File(["<opml/>"], "feeds.opml"))).rejects.toThrow(
       "OPML import is unavailable in the demo.",
