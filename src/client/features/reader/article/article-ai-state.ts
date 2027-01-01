@@ -2,6 +2,8 @@ import type {
     ArticleAiSummary,
     ArticleAiTranslation,
 } from "../../../../shared/ai.js";
+import { changedSummaryPromptIds } from "../../../../shared/settings.js";
+import type { AppSettings } from "../../../../shared/types.js";
 
 // Each panel is in exactly one state. The latest result travels through every state, so it stays
 // readable while an update runs and reappears when the panel opens again.
@@ -140,4 +142,16 @@ export function settleTranslation(
               translation: state.translation,
               error: outcome.error,
           };
+}
+
+export function articleSettingsInvalidation(
+    previous: AppSettings,
+    next: AppSettings,
+) {
+    return {
+        resetTranslationState:
+            previous.translationLanguage !== next.translationLanguage ||
+            previous.translationPrompt !== next.translationPrompt,
+        invalidatedSummaryPromptIds: changedSummaryPromptIds(previous, next),
+    };
 }

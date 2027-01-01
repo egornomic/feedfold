@@ -1,13 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import { assert, describe, expect, it } from "vitest";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
+import { articleSettingsInvalidation } from "../../src/client/features/reader/article/article-ai-state.js";
 import {
   articleLabel,
   storyGroups,
   storyLabel,
 } from "../../src/client/features/reader/article/article-format.js";
 import {
-  articleSettingsInvalidation,
   firstUnseenArticlePage,
   readerHeading,
   readerPageQuery,

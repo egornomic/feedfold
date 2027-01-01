@@ -76,7 +76,7 @@ export async function fastTests(source, directory) {
             ["account-session"],
         ],
         [
-            /navigation|shortcuts|sidebar|app-shell|reader-state|library-dialog|feed-actions/,
+            /navigation|shortcuts|sidebar|app-shell|reader-state|article-queue|library-dialog|feed-actions/,
             ["reader-navigation", "library-navigation"],
         ],
         [/settings|library-dialog|editor\.css|pages\.css/, ["settings"]],
@@ -88,7 +88,10 @@ export async function fastTests(source, directory) {
         [/web-feed/, ["web-feed-repair"]],
         [/youtube/, ["youtube-settings"]],
         [/content-filter|rules/, ["content-filters"]],
-        [/\/ai[/-]|prompt|settings/, ["reader-ai-actions", "ai-prompts"]],
+        [
+            /\/ai[/-]|prompt|settings|article-(ai|enrichment)|use-(summaries|translations|article-panels)/,
+            ["reader-ai-actions", "ai-prompts"],
+        ],
         [/worker|static-files|vite\.config/, ["pwa-update"]],
     ];
     const inputs = source.changed.filter(

@@ -26,7 +26,7 @@ import {
     articleMatchesState,
     groupsByFeed,
 } from "../../../shared/article-query";
-import type { Article, ArticlePage } from "../../../shared/types";
+import type { AppSettings, Article, ArticlePage } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { counterMutationsForFeed } from "../../library/article-edits";
 import {
@@ -92,11 +92,13 @@ type ListAnchor =
 interface ArticleQueueOptions {
     route: AppRouteController;
     groupRelatedArticles: boolean;
+    savedSettings: AppSettings | undefined;
 }
 
 export function useArticleQueue({
     route,
     groupRelatedArticles,
+    savedSettings,
 }: ArticleQueueOptions) {
     const readingMode = useReaderPreferences((state) => state.readingMode);
     const setReadingMode = useReaderPreferences(
@@ -420,6 +422,29 @@ export function useArticleQueue({
         await client.invalidateQueries({ queryKey: readerKeys.lists });
         reconcile();
     }, [client]);
+    const previousSettings = useRef(savedSettings);
+    useEffect(() => {
+        const previous = previousSettings.current;
+        previousSettings.current = savedSettings;
+        if (!previous || !savedSettings) {
+            return;
+        }
+        // A pending preference may be rejected. Reorder the queue only after the save.
+        if (
+            savedSettings.ordering !== previous.ordering ||
+            savedSettings.sortDirection !== previous.sortDirection ||
+            savedSettings.groupRelatedArticles !== previous.groupRelatedArticles
+        ) {
+            // Reopening a cached view would preserve its old reading sequence
+            // and split newly grouped stories across unrelated articles.
+            void client.resetQueries({
+                queryKey: readerKeys.lists,
+                type: "inactive",
+            });
+            void loadArticles();
+        }
+    }, [client, savedSettings, loadArticles]);
+
     const articleReady = activeArticleIndex >= 0;
     const loading =
         route.routedArticleId !== null

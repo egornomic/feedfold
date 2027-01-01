@@ -8,19 +8,12 @@ import {
     articleMatchesState,
     groupsByFeed,
 } from "../../../shared/article-query.js";
-import { changedSummaryPromptIds } from "../../../shared/settings.js";
 import type {
-    AppSettings,
     Article,
     ArticlePage,
     BootstrapData,
     ReadingMode,
 } from "../../../shared/types.js";
-
-interface ArticleSettingsInvalidation {
-    resetTranslationState: boolean;
-    invalidatedSummaryPromptIds: ReadonlySet<string | null>;
-}
 
 export interface QueuePosition {
     article: Article;
@@ -225,16 +218,4 @@ export function readerHeading(
         all: "Feed",
     };
     return { title: titles[state], unreadCount: bootstrap.counts.unread };
-}
-
-export function articleSettingsInvalidation(
-    previous: AppSettings,
-    next: AppSettings,
-): ArticleSettingsInvalidation {
-    return {
-        resetTranslationState:
-            previous.translationLanguage !== next.translationLanguage ||
-            previous.translationPrompt !== next.translationPrompt,
-        invalidatedSummaryPromptIds: changedSummaryPromptIds(previous, next),
-    };
 }

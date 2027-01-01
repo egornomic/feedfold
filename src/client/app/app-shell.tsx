@@ -95,11 +95,12 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const queue = useArticleQueue({
         route,
         groupRelatedArticles: bootstrap?.settings.groupRelatedArticles === true,
+        savedSettings: confirmedBootstrap?.settings,
     });
     const articleEnrichment = useArticleEnrichment({
-        // Reload the queue in its new order only after the server saves it.
+        article: queue.activeArticle,
+        listKey: queue.listKey,
         bootstrap: confirmedBootstrap,
-        queue,
     });
     const articleActions = useArticleActions({
         queue,
