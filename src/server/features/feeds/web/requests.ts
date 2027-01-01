@@ -21,6 +21,14 @@ interface RequestOptions {
     policy: PublisherPolicy | undefined;
 }
 
+function stopsPage(error: unknown) {
+    return (
+        error instanceof QuotaExceededError ||
+        error instanceof FeedRequestDeferred ||
+        (error instanceof FeedReadError && error.kind === "unsupported_content")
+    );
+}
+
 export class PageRequests {
     readonly pendingBinding =
         `__feedfoldPending${randomBytes(12).toString("hex")}`;
@@ -56,10 +64,15 @@ export class PageRequests {
         this.#active.clear();
     }
 
-    #stop(error: Error) {
-        if (!this.#failure) {
-            this.#failure = error;
-            void this.page.close();
+    async #stop(error: unknown, cancellation?: Promise<unknown>) {
+        const first = !this.#failure;
+        this.#failure ??=
+            error instanceof Error ? error : new Error(String(error));
+        // Closing the page detaches the interception session. Chromium can
+        // resume a paused redirect on detach unless we reject it first.
+        await cancellation?.catch(() => undefined);
+        if (first) {
+            await this.page.close();
         }
     }
 
@@ -78,7 +91,7 @@ export class PageRequests {
 
     #checkBytes() {
         if (Math.max(this.#declared, this.#transferred) > MAX_RESOURCE_BYTES) {
-            this.#stop(
+            void this.#stop(
                 new FeedReadError(
                     "This page loads too much data to become a reliable web feed. Choose another page.",
                     "unsupported_content",
@@ -112,14 +125,12 @@ export class PageRequests {
         }
     }
 
-    async #begin(url: string, request?: Request) {
+    async #begin(url: string, target: Request | "redirect" | "socket") {
         if (++this.#requestCount > MAX_REQUESTS) {
-            const error = new FeedReadError(
+            throw new FeedReadError(
                 "This page makes too many requests to become a reliable web feed. Choose another page.",
                 "unsupported_content",
             );
-            this.#stop(error);
-            throw error;
         }
         if (/^(?:about|blob|data):/i.test(url)) {
             return;
@@ -128,14 +139,17 @@ export class PageRequests {
         await validate(url);
         const { signal } = this.#lifetime;
         if (quotas) {
-            if (request) {
-                this.#active.set(
-                    request,
-                    await quotas.startOutboundRequest(signal),
-                );
-            } else {
+            if (target === "redirect") {
                 // A redirect uses the original request's slot, but visits a new URL.
                 quotas.countOutboundRequest();
+            } else {
+                const release = await quotas.startOutboundRequest(signal);
+                if (target === "socket") {
+                    // A live stream may remain open for the entire visit.
+                    release();
+                } else {
+                    this.#active.set(target, release);
+                }
             }
         }
         signal.throwIfAborted();
@@ -153,16 +167,17 @@ export class PageRequests {
             await route.continue();
         } catch (error) {
             this.#release(request);
+            const abort = route.abort("blockedbyclient");
             if (
-                error instanceof QuotaExceededError ||
-                error instanceof FeedRequestDeferred ||
+                stopsPage(error) ||
                 (error instanceof FeedReadError &&
                     request.isNavigationRequest() &&
                     request.frame() === this.page.mainFrame())
             ) {
-                this.#stop(error);
+                await this.#stop(error, abort);
+            } else {
+                await abort;
             }
-            await route.abort("blockedbyclient");
         }
     }
 
@@ -172,18 +187,18 @@ export class PageRequests {
             .replace(/^ws:/i, "http:")
             .replace(/^wss:/i, "https:");
         try {
-            await this.options.validate(url);
-            const { signal } = this.#lifetime;
-            const release =
-                await this.options.quotas?.startOutboundRequest(signal);
-            release?.();
-            signal.throwIfAborted();
+            await this.#begin(url, "socket");
             socket.connectToServer();
         } catch (error) {
-            if (error instanceof QuotaExceededError) {
-                this.#stop(error);
+            const close = socket.close({
+                code: 1008,
+                reason: "Connection blocked",
+            });
+            if (stopsPage(error)) {
+                await this.#stop(error, close);
+            } else {
+                await close;
             }
-            await socket.close({ code: 1008, reason: "Connection blocked" });
         }
     }
 
@@ -238,15 +253,17 @@ export class PageRequests {
             const { requestId, redirectedRequestId } = event;
             try {
                 if (redirectedRequestId) {
-                    await this.#begin(event.request.url);
+                    await this.#begin(event.request.url, "redirect");
                 }
                 await network.send("Fetch.continueRequest", { requestId });
             } catch (error) {
                 if (!this.#lifetime.signal.aborted) {
-                    this.#stop(
-                        error instanceof Error
-                            ? error
-                            : new Error(String(error)),
+                    await this.#stop(
+                        error,
+                        network.send("Fetch.failRequest", {
+                            requestId,
+                            errorReason: "BlockedByClient",
+                        }),
                     );
                 }
             }

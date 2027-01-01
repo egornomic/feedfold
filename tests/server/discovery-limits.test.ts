@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -145,3 +145,81 @@ it.each([2, 3])(
   },
   15000,
 );
+
+it("defers a web feed's live connection during a publisher cooldown and reconnects afterward", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const requests: string[] = [];
+  let posts = 2;
+  const reports = () =>
+    Array.from(
+      { length: posts },
+      (_, i) => `<article><a href="/news/${i}">Report ${i}</a></article>`,
+    ).join("");
+  let cooling = false;
+  const updates = await serve((request, response) => {
+    requests.push(request.url ?? "");
+    if (request.url === "/live") {
+      response.writeHead(503).end();
+    } else if (cooling) {
+      response.writeHead(429, { "Retry-After": "3600" }).end();
+    } else {
+      response
+        .writeHead(200, { "Content-Type": "text/html" })
+        .end(`<title>Updates</title><main>${reports()}</main>`);
+    }
+  });
+  const newsPage = await serve((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" }).end(
+      `<title>News</title><main>${reports()}</main>
+      <script>new WebSocket("${updates.replace("http:", "ws:")}/live")</script>`,
+    );
+  });
+  const { app, cookie, services } = await startReader(12);
+  const { database, refreshService } = services;
+  async function subscribe(pageUrl: string) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/feeds",
+      headers: { cookie },
+      payload: {
+        sourceKind: "web",
+        feedUrl: pageUrl,
+        webConfig: {
+          pageUrl,
+          selectors: {
+            item: "main > article",
+            link: "a",
+            title: "a",
+            date: null,
+            author: null,
+            summary: null,
+            image: null,
+          },
+        },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    return response.json<{ id: number }>();
+  }
+  const feed = await subscribe(newsPage);
+  const limited = await subscribe(`${updates}/updates`);
+  expect(requests).toEqual(["/live", "/updates"]);
+  cooling = true;
+  refreshService.request([limited.id]);
+  await refreshService.waitForIdle();
+  expect(database.feeds.getFeed(1, limited.id)?.lastHttpStatus).toBe(429);
+  posts = 3;
+  refreshService.request([feed.id]);
+  await refreshService.waitForIdle();
+  expect(requests).toEqual(["/live", "/updates", "/updates"]);
+  expect(database.feeds.getFeed(1, feed.id)).toMatchObject({ totalCount: 2, refreshing: false });
+
+  vi.setSystemTime(Date.now() + 3_600_000);
+  refreshService.request([feed.id]);
+  await refreshService.waitForIdle();
+  expect(requests).toEqual(["/live", "/updates", "/updates", "/live"]);
+  expect(database.feeds.getFeed(1, feed.id)).toMatchObject({ totalCount: 3, lastError: null });
+}, 15000);
