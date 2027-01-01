@@ -28,6 +28,14 @@ export class QuotaExceededError extends ApplicationApiError {
     }
 }
 
+async function runWithLease<T>(release: () => void, task: () => Promise<T>) {
+    try {
+        return await task();
+    } finally {
+        release();
+    }
+}
+
 export class QuotaService {
     constructor(
         private readonly sqlite: Sqlite.Database,
@@ -174,68 +182,53 @@ export class QuotaService {
         };
     }
 
-    private async concurrent<T>(
-        resource: ConcurrentResource,
-        message: string,
-        task: () => Promise<T>,
-    ): Promise<T> {
-        const release = this.acquire(resource);
+    async runChromium<T>(task: () => Promise<T>): Promise<T> {
+        const release = this.acquire("chromium");
         if (!release) {
-            throw new QuotaExceededError(message);
+            throw new QuotaExceededError(
+                "The server is already analyzing other web pages. Try again shortly.",
+            );
         }
-        try {
-            return await task();
-        } finally {
-            release();
-        }
+        return runWithLease(release, task);
     }
 
-    runChromium<T>(task: () => Promise<T>): Promise<T> {
-        return this.concurrent(
-            "chromium",
-            "The server is already analyzing other web pages. Try again shortly.",
-            task,
-        );
-    }
-
-    runArticleExtraction<T>(task: () => Promise<T>): Promise<T> {
-        return this.concurrent(
-            "article_extraction",
-            "The server is already extracting other articles. Try again shortly.",
-            task,
-        );
+    async runArticleExtraction<T>(task: () => Promise<T>): Promise<T> {
+        // Unlike a new preview, this job is already in the reader's queue.
+        // Another process using the last slot must not cause it to fail.
+        return runWithLease(await this.waitForSlot("article_extraction"), task);
     }
 
     async runOutbound<T>(task: () => Promise<T>): Promise<T> {
-        const release = await this.startOutboundRequest();
-        try {
-            return await task();
-        } finally {
-            release();
-        }
+        return runWithLease(await this.startOutboundRequest(), task);
     }
 
     countOutboundRequest() {
         this.consumeDaily("outbound_request", "global");
     }
 
-    async startOutboundRequest(signal?: AbortSignal): Promise<() => void> {
+    private async waitForSlot(
+        resource: "article_extraction" | "outbound_request",
+        signal?: AbortSignal,
+    ): Promise<() => void> {
         const timeout = AbortSignal.timeout(120_000);
         const waiting = signal ? AbortSignal.any([signal, timeout]) : timeout;
         waiting.throwIfAborted();
-        let release = this.acquire("outbound_request");
+        let release = this.acquire(resource);
         for (let attempt = 0; !release; attempt += 1) {
-            // Leases are shared through SQLite, including with other server
-            // processes. Waiters back off
-            // with jitter so a full pool is not re-checked by every waiter in lockstep.
+            // Vary retries so workers do not all recheck the same SQLite rows at once.
             const step = Math.min(
                 MAX_WAIT_STEP_MS,
                 FIRST_WAIT_STEP_MS * 2 ** attempt,
             );
             await delay(Math.random() * step, undefined, { signal: waiting });
             waiting.throwIfAborted();
-            release = this.acquire("outbound_request");
+            release = this.acquire(resource);
         }
+        return release;
+    }
+
+    async startOutboundRequest(signal?: AbortSignal): Promise<() => void> {
+        const release = await this.waitForSlot("outbound_request", signal);
         try {
             this.countOutboundRequest();
             return release;
