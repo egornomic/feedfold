@@ -2,6 +2,8 @@ export const DUPLICATE_ARTICLE_WINDOW_DAYS = [1, 7, 30] as const;
 export type DuplicateArticleWindowDays =
     (typeof DUPLICATE_ARTICLE_WINDOW_DAYS)[number];
 
+export const MAX_WEB_FEED_SELECTOR_LENGTH = 2_000;
+
 export const MAX_FEED_POLL_INTERVAL_MINUTES = 720;
 export const FEED_POLL_INTERVAL_MINUTES = [
     5,

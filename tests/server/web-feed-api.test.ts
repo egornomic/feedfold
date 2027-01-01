@@ -64,6 +64,41 @@ function fixtureItems(mode: Exclude<FixtureMode, "http_error">): string {
 }
 
 describe("authenticated web-feed API", () => {
+  it("subscribes to a suggested list with a long publisher-generated identifier", async () => {
+    const pageUrl = await serve((_request, response) => {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end(`<!doctype html><title>Arts centre</title>
+        <section id="${"calendar-".repeat(240)}" class="events">
+          <article><a href="/jazz">Jazz night</a></article>
+          <article><a href="/ballet">Ballet</a></article>
+        </section>`);
+    });
+    const database = openTestDatabase(":memory:");
+    const { app, close } = await createTestApp(database, new AuthService(database.auth), {
+      webFeed: { allowPrivateNetworks: true, settleQuietMs: 50, settleTimeoutMs: 500 },
+    });
+    afterTest(close);
+    const headers = { cookie: await registerReader(app) };
+    const analysis = await app.inject({
+      method: "POST",
+      url: "/api/web-feeds/analyze",
+      headers,
+      payload: { url: pageUrl },
+    });
+    expect(analysis.statusCode).toBe(200);
+    const [events] = analysis.json<WebFeedPage>().candidates;
+    expect(events?.itemCount).toBe(2);
+
+    const saved = await app.inject({
+      method: "POST",
+      url: "/api/feeds",
+      headers,
+      payload: { sourceKind: "web", feedUrl: pageUrl, webConfig: events?.config },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json<Feed>().totalCount).toBe(2);
+  });
+
   it("reports missing Chromium as a service failure and accepts the same selection after recovery", async () => {
     const pageUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html" });

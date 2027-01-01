@@ -1,8 +1,10 @@
+import { MAX_WEB_FEED_SELECTOR_LENGTH } from "../../../../shared/feed-options.js";
 import { singleLine } from "../../../content/text.js";
 import { FeedReadError } from "../error.js";
 import { querySelection } from "./selection.js";
 
 const MAX_MATCHED_ITEMS = 2_000;
+const CHILD = " > ";
 export const REPEATED_ITEM_TAGS = [
     "a",
     "article",
@@ -50,12 +52,21 @@ function classSelector(classes: string[]): string {
     return classes.map((name) => `[class~="${cssString(name)}"]`).join("");
 }
 
-function elementSegment(element: Element): string {
-    const tag = element.tagName.toLowerCase();
+function idSelector(element: Element, limit: number) {
     const id = element.getAttribute("id");
-    const base = id
-        ? `${tag}[id="${cssString(id)}"]`
-        : tag + classSelector(stableClasses(element).slice(0, 3));
+    if (!id) {
+        return "";
+    }
+    const selector = `[id="${cssString(id)}"]`;
+    return selector.length <= limit ? selector : "";
+}
+
+function elementSegment(element: Element, limit: number) {
+    const tag = element.tagName.toLowerCase();
+    const base =
+        tag +
+        (idSelector(element, limit - tag.length) ||
+            classSelector(stableClasses(element).slice(0, 3)));
     const parent = element.parentElement;
     if (!parent) {
         return base;
@@ -77,30 +88,36 @@ function elementSegment(element: Element): string {
         label &&
         peers.every((peer) => peer.getAttribute("aria-label") !== label)
     ) {
-        return `${base}[aria-label="${cssString(label)}"]`;
+        const labeled = `${base}[aria-label="${cssString(label)}"]`;
+        if (labeled.length <= limit) {
+            return labeled;
+        }
     }
     return `${base}:nth-of-type(${siblings.indexOf(element) + 1})`;
 }
 
-function uniqueSelector(element: Element, document: Document): string {
-    const id = element.getAttribute("id");
-    if (id) {
-        const selector = `[id="${cssString(id)}"]`;
-        if (document.querySelectorAll(selector).length === 1) {
-            return selector;
+function uniqueSelector(element: Element, limit: number): string | null {
+    const document = element.ownerDocument;
+    const id = idSelector(element, limit);
+    if (id && document.querySelectorAll(id).length === 1) {
+        return id;
+    }
+    let path = "";
+    for (
+        let current: Element | null = element;
+        current;
+        current = current.parentElement
+    ) {
+        const suffix = path ? CHILD + path : "";
+        path = elementSegment(current, limit - suffix.length) + suffix;
+        if (path.length > limit) {
+            return null;
+        }
+        if (document.querySelectorAll(path).length === 1) {
+            return path;
         }
     }
-    const path: string[] = [];
-    let current: Element | null = element;
-    while (current && current.tagName.toLowerCase() !== "html") {
-        path.unshift(elementSegment(current));
-        const selector = path.join(" > ");
-        if (document.querySelectorAll(selector).length === 1) {
-            return selector;
-        }
-        current = current.parentElement;
-    }
-    return `html > ${path.join(" > ")}`;
+    return null;
 }
 
 function excluded(element: Element): boolean {
@@ -177,9 +194,19 @@ export function* repeatedGroups(document: Document) {
         if (!selectors.size || isExcludedRegion(parent)) {
             continue;
         }
-        const prefix = uniqueSelector(parent, document);
+        // The entire item selector must fit in the subscription request.
+        const longest = Math.max(
+            ...Array.from(selectors, (item) => item.length),
+        );
+        const prefix = uniqueSelector(
+            parent,
+            MAX_WEB_FEED_SELECTOR_LENGTH - CHILD.length - longest,
+        );
+        if (!prefix) {
+            continue;
+        }
         for (const item of selectors) {
-            const selector = `${prefix} > ${item}`;
+            const selector = prefix + CHILD + item;
             try {
                 // Use the same selection now and when refreshing the subscription.
                 const elements = matchingItems(document, selector);

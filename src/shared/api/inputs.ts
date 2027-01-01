@@ -5,6 +5,7 @@ import { parseHttpUrl } from "../article-links.js";
 import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
+    MAX_WEB_FEED_SELECTOR_LENGTH,
 } from "../feed-options.js";
 import {
     ARTICLE_ORDERINGS,
@@ -33,7 +34,7 @@ export const httpUrl = z
         (value) => parseHttpUrl(value) !== null,
         "Enter a URL that begins with http:// or https://.",
     );
-const selector = z.string().trim().min(1).max(2_000);
+const selector = z.string().trim().min(1).max(MAX_WEB_FEED_SELECTOR_LENGTH);
 const webFeedConfig = z
     .object({
         pageUrl: httpUrl,
