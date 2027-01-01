@@ -1,5 +1,6 @@
+import type Sqlite from "better-sqlite3";
 import { type Opml, parseOpml } from "feedsmith";
-import { inputs } from "../../../shared/api/inputs.js";
+import { httpUrl } from "../../../shared/api/inputs.js";
 import { feedSourceKey } from "../../../shared/feed-identity.js";
 import { exportOpml, type OpmlFeed } from "../../../shared/opml.js";
 import type { ImportResult } from "../../../shared/types.js";
@@ -25,6 +26,14 @@ function readOutlines(source: string): ParsedOutline[] {
     }
 }
 
+function countFeeds(items: ParsedOutline[]): number {
+    return items.reduce(
+        (count, item) =>
+            count + (item.xmlUrl ? 1 : 0) + countFeeds(item.outlines ?? []),
+        0,
+    );
+}
+
 function publicSubscription(feed: OpmlFeed): OpmlFeed {
     const timeline = xSubscription(feed.feedUrl);
     if (!timeline) {
@@ -44,6 +53,7 @@ export interface OpmlImportOutcome extends ImportResult {
 
 export class OpmlService {
     constructor(
+        private readonly sqlite: Sqlite.Database,
         private readonly feeds: FeedService,
         private readonly folders: FolderRepository,
         private readonly quotas: QuotaService,
@@ -51,113 +61,100 @@ export class OpmlService {
 
     import(userId: number, source: string): OpmlImportOutcome {
         const outlines = readOutlines(source);
-        const countFeeds = (items: ParsedOutline[]): number =>
-            items.reduce(
-                (count, outline) =>
-                    count +
-                    (outline.xmlUrl ? 1 : 0) +
-                    countFeeds(outline.outlines ?? []),
-                0,
-            );
         this.quotas.assertOpmlUpload(source, countFeeds(outlines));
-        const result: OpmlImportOutcome = {
-            imported: 0,
-            duplicates: 0,
-            failed: [],
-            feedIds: [],
-        };
+        // A bad subscription only affects that entry. A storage failure must
+        // roll back the file, including its folders, so it can be retried.
+        return this.sqlite
+            .transaction(() => this.apply(userId, outlines))
+            .immediate();
+    }
+
+    private apply(
+        userId: number,
+        outlines: ParsedOutline[],
+    ): OpmlImportOutcome {
         const subscriptions = this.feeds.publishedFeedIds(userId);
         const folders = this.folders.folderTree(userId);
-        const visit = (
-            outlines: ParsedOutline[],
-            parentId: number | null,
-        ): void => {
-            for (const outline of outlines) {
-                // Earlier exports can also use a URL for a feed or folder name.
-                for (const key of [
-                    "text",
-                    "title",
-                    "xmlUrl",
-                    "htmlUrl",
-                ] as const) {
-                    if (outline[key]) {
-                        outline[key] = publicXLinks(outline[key]);
-                    }
-                }
-                if (outline.xmlUrl) {
-                    const title =
-                        outline.title?.trim() ||
-                        outline.text?.trim() ||
-                        outline.xmlUrl;
-                    try {
-                        const value = outline.xmlUrl;
-                        const parsed = new URL(value);
-                        if (
-                            parsed.protocol !== "http:" &&
-                            parsed.protocol !== "https:"
-                        ) {
-                            throw new Error(
-                                "The feed URL must begin with http:// or https://.",
-                            );
-                        }
-                        const feedUrl = publishedFeedUrl(parsed.href);
-                        const key = feedSourceKey(feedUrl);
-                        if (subscriptions.has(key)) {
-                            result.duplicates += 1;
-                        } else {
-                            const feed = this.feeds.createFeed(userId, {
-                                importedFrom: "opml",
-                                title,
-                                feedUrl,
-                                siteUrl: outline.htmlUrl
-                                    ? (inputs.url.shape.url.safeParse(
-                                          outline.htmlUrl,
-                                      ).data ?? null)
-                                    : null,
-                                folderId: parentId,
-                            });
-                            subscriptions.set(key, feed.id);
-                            result.imported += 1;
-                            result.feedIds.push(feed.id);
-                        }
-                    } catch (error) {
-                        result.failed.push({
-                            title,
-                            url: outline.xmlUrl,
-                            error:
-                                error instanceof Error
-                                    ? error.message
-                                    : String(error),
-                        });
-                    }
-                    if (outline.outlines?.length) {
-                        visit(outline.outlines, parentId);
-                    }
-                    continue;
-                }
+        const feedIds: number[] = [];
+        const failed: ImportResult["failed"] = [];
+        let duplicates = 0;
 
-                const name =
-                    outline.text?.trim() || outline.title?.trim() || "Imported";
-                let folder = folders.find(
-                    (candidate) =>
-                        candidate.name === name &&
-                        candidate.parentId === parentId,
-                );
-                if (!folder) {
-                    folder = this.folders.createFolder(userId, {
-                        name,
-                        parentId,
-                    });
-                    folders.push(folder);
+        const subscribe = (
+            outline: ParsedOutline,
+            url: string,
+            folderId: number | null,
+        ) => {
+            const title = publicXLinks(
+                outline.title?.trim() || outline.text?.trim() || url,
+            );
+            const address = httpUrl.safeParse(url);
+            if (!address.success) {
+                failed.push({
+                    title,
+                    url,
+                    error:
+                        address.error.issues[0]?.message ?? "Invalid feed URL.",
+                });
+                return;
+            }
+            const feedUrl = publishedFeedUrl(address.data);
+            const key = feedSourceKey(feedUrl);
+            if (subscriptions.has(key)) {
+                duplicates++;
+                return;
+            }
+            try {
+                const id = this.feeds.importFeed(userId, {
+                    importedFrom: "opml",
+                    title,
+                    feedUrl,
+                    siteUrl: outline.htmlUrl
+                        ? (httpUrl.safeParse(outline.htmlUrl).data ?? null)
+                        : null,
+                    folderId,
+                });
+                subscriptions.set(key, id);
+                feedIds.push(id);
+            } catch (error) {
+                if (!(error instanceof InvalidRequestError)) {
+                    throw error;
                 }
-                if (outline.outlines?.length) {
-                    visit(outline.outlines, folder.id);
+                failed.push({ title, url, error: error.message });
+            }
+        };
+
+        const visit = (items: ParsedOutline[], parentId: number | null) => {
+            for (const outline of items) {
+                let folderId = parentId;
+                if (outline.xmlUrl) {
+                    subscribe(outline, publicXLinks(outline.xmlUrl), parentId);
+                } else {
+                    const name = publicXLinks(
+                        outline.text?.trim() ||
+                            outline.title?.trim() ||
+                            "Imported",
+                    );
+                    let folder = folders.find(
+                        (item) =>
+                            item.parentId === parentId && item.name === name,
+                    );
+                    if (!folder) {
+                        folder = this.folders.createFolder(userId, {
+                            name,
+                            parentId,
+                        });
+                        folders.push(folder);
+                    }
+                    folderId = folder.id;
+                }
+                if (outline.outlines) {
+                    visit(outline.outlines, folderId);
                 }
             }
         };
 
         visit(outlines, null);
-        return result;
+        return { imported: feedIds.length, duplicates, failed, feedIds };
     }
 
     export(userId: number): string {

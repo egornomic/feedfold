@@ -4,6 +4,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
+import { limitStorage } from "../helpers/storage.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -98,18 +99,14 @@ describe("passkey authentication", () => {
 
   it("reports full storage during passkey sign-in and accepts the same passkey once space is available", async () => {
     const { page, database } = await signup("open");
-    // Limit SQLite to the pages already in use. Each new sign-in needs a session.
-    const sqlite = database.connection;
-    sqlite.exec("VACUUM");
-    const pages = sqlite.pragma("page_count", { simple: true });
-    sqlite.pragma(`max_page_count = ${pages}`);
+    const freeSpace = limitStorage(database.connection);
     const signIn = async () => (await authenticate(page))();
     let result = await signIn();
     while (result.ok()) result = await signIn();
     expect(result.status()).toBe(507);
     expect(await result.json()).toMatchObject({ code: "quota_exceeded" });
 
-    sqlite.pragma(`max_page_count = ${Number(pages) + 32}`);
+    freeSpace();
     expect((await signIn()).status()).toBe(200);
   });
 

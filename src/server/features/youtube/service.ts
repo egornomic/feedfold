@@ -217,14 +217,14 @@ export class YouTubeService {
         const folderId =
             missing.length > 0 ? this.youtubeFolderId(userId) : null;
         for (const { channel, feedUrl } of missing) {
-            const feed = this.database.feeds.createFeed(userId, {
+            const feedId = this.database.feeds.importFeed(userId, {
                 importedFrom: "youtube",
                 feedUrl,
                 title: channel.title,
                 siteUrl: `https://www.youtube.com/channel/${channel.id}`,
                 folderId,
             });
-            added.set(channel.id, feed.id);
+            added.set(channel.id, feedId);
         }
         return added;
     }

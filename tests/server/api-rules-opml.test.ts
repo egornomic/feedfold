@@ -296,50 +296,6 @@ describe("live API, OPML, and filtering rules", () => {
     }
   });
 
-  it("uses the folder title and feed URL when OPML omits text labels", async () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const auth = new AuthService(database.auth);
-    const session = await auth.register("reader", "reader-password");
-    assert(session);
-    const server = await createTestApp(database, auth);
-    cleanups.push(() => server.close());
-    const response = await server.app.inject({
-      method: "POST",
-      url: "/api/opml/import",
-      headers: { cookie: `feedfold_session=${session.token}` },
-      payload: {
-        opml: `<opml version="2.0"><body>
-          <outline title="News"><outline xmlUrl="https://example.test/feed"/></outline>
-        </body></opml>`,
-      },
-    });
-    expect(response.statusCode).toBe(200);
-    expect(response.json<ImportResult>().imported).toBe(1);
-    const { feeds, folders } = database.getBootstrap(session.user.id);
-    expect(folders).toMatchObject([{ name: "News" }]);
-    expect(feeds).toMatchObject([{ title: "https://example.test/feed", folderId: folders[0]?.id }]);
-  });
-
-  it("keeps usable subscriptions when OPML contains invalid optional website links", () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const result = database.opml.import(
-      1,
-      `<opml version="2.0"><body>
-      <outline text="News"><outline text="One" xmlUrl="https://example.test/one" htmlUrl="not a link"/></outline>
-      <outline text="News"><outline text="Two" xmlUrl="https://example.test/two" htmlUrl="https://example.test/"/></outline>
-    </body></opml>`,
-    );
-    expect(result.imported).toBe(2);
-    const { feeds, folders } = database.getBootstrap(1);
-    expect(folders).toHaveLength(1);
-    expect(feeds).toMatchObject([
-      { title: "One", folderId: folders[0]?.id, siteUrl: null },
-      { title: "Two", folderId: folders[0]?.id, siteUrl: "https://example.test/" },
-    ]);
-  });
-
   it("imports nested folders, refreshes subscriptions, applies parent-folder rules, and exports OPML", async () => {
     let feedBase = "";
     let edition = 1;

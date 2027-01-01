@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
-import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
+import type {
+    FeedUpdateInput,
+    PublishedFeedInput,
+} from "../../../shared/api/inputs.js";
 import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { BoundedMap } from "../../bounded-map.js";
@@ -17,6 +20,7 @@ import type { FolderRepository } from "../folders/repository.js";
 import type { FeedIngestionService } from "./ingestion-service.js";
 import type {
     FeedRepository,
+    ImportSource,
     NewSubscription,
     WebSubscription,
 } from "./repository.js";
@@ -144,40 +148,50 @@ export class FeedService {
         return parsed;
     }
 
-    createFeed(userId: number, input: NewSubscription): Feed {
-        return this.sqlite.transaction(() => {
-            this.assertCanCreateFeed(userId);
-            this.folders.assertFolderExists(userId, input.folderId);
-            const feedUrl = publishedFeedUrl(input.feedUrl);
-            // Imports and sync already compare the entire batch in one pass.
-            if (!input.importedFrom) {
+    createFeed(userId: number, input: PublishedFeedInput): Feed {
+        return this.sqlite
+            .transaction(() => {
+                const feedUrl = publishedFeedUrl(input.feedUrl);
                 this.assertNewChannel(userId, feedUrl);
+                const id = this.subscribe(userId, { ...input, feedUrl });
+                const feed = this.repository.getFeed(userId, id);
+                assert(feed, "The new feed is missing");
+                return feed;
+            })
+            .immediate();
+    }
+
+    // OPML and YouTube compare the entire batch by canonical URL before
+    // inserting subscriptions. Only the IDs are needed for the next step.
+    importFeed(
+        userId: number,
+        input: PublishedFeedInput & { importedFrom: ImportSource },
+    ): number {
+        return this.sqlite.transaction(() => this.subscribe(userId, input))();
+    }
+
+    private subscribe(userId: number, input: NewSubscription) {
+        this.assertCanCreateFeed(userId);
+        this.folders.assertFolderExists(userId, input.folderId);
+        const { id, sourceId } = this.repository.createFeed(userId, input);
+        if (!input.paused) {
+            const preview = this.previews.get(userId);
+            if (
+                preview?.feedUrl === input.feedUrl &&
+                preview.expiresAt > Date.now() &&
+                !this.sources.hasSnapshot(sourceId)
+            ) {
+                this.ingestion.completeRefresh(sourceId, {
+                    parsed: preview.parsed,
+                    httpStatus: 200,
+                    etag: null,
+                });
+            } else {
+                this.ingestion.deliverSnapshot(userId, id, sourceId);
             }
-            const { id, sourceId } = this.repository.createFeed(userId, {
-                ...input,
-                feedUrl,
-            });
-            if (!input.paused) {
-                const preview = this.previews.get(userId);
-                if (
-                    preview?.feedUrl === feedUrl &&
-                    preview.expiresAt > Date.now() &&
-                    !this.sources.hasSnapshot(sourceId)
-                ) {
-                    this.ingestion.completeRefresh(sourceId, {
-                        parsed: preview.parsed,
-                        httpStatus: 200,
-                        etag: null,
-                    });
-                } else {
-                    this.ingestion.deliverSnapshot(userId, id, sourceId);
-                }
-                this.previews.delete(userId);
-            }
-            const feed = this.repository.getFeed(userId, id);
-            assert(feed, "The new feed is missing");
-            return feed;
-        })();
+            this.previews.delete(userId);
+        }
+        return id;
     }
 
     createWebFeed(userId: number, input: WebSubscription): Feed {

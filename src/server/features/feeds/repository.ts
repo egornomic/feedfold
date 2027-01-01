@@ -14,8 +14,9 @@ import type { FeedSourceRepository } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
 import { webSelectionId } from "./web/selection.js";
 
+export type ImportSource = "opml" | "youtube";
 export type NewSubscription = PublishedFeedInput & {
-    importedFrom?: "opml" | "youtube";
+    importedFrom?: ImportSource;
 };
 
 export interface WebSubscription {

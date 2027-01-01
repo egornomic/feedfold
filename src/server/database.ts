@@ -132,7 +132,12 @@ export class AppDatabase {
             this.quotas,
             this.requestLimits,
         );
-        this.opml = new OpmlService(this.feeds, this.folders, this.quotas);
+        this.opml = new OpmlService(
+            this.connection,
+            this.feeds,
+            this.folders,
+            this.quotas,
+        );
     }
 
     getBootstrap(userId: number): Omit<BootstrapData, "aiSettings"> {

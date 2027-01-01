@@ -14,7 +14,7 @@ import {
 
 export const resourceId = z.number().int().positive();
 const nullableId = resourceId.nullable();
-const httpUrl = z
+export const httpUrl = z
     .string()
     .trim()
     .min(1)
