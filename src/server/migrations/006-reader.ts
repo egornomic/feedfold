@@ -3,6 +3,7 @@ import { JSDOM } from "jsdom";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "../../shared/feed-options.js";
 import { cleanArticleHtml } from "../content/html.js";
 import { serializeFragment } from "../content/text.js";
+import type { XMirrors } from "../content/x-mirrors.js";
 import {
     addFactcheck,
     addPromptSettings,
@@ -50,12 +51,14 @@ function rewriteArticleHtml(
 }
 
 function cleanStructuredArticles(...tags: ("blockquote" | "table")[]) {
-    return (database: Sqlite.Database) => {
+    return (database: Sqlite.Database, xMirrors: XMirrors) => {
         for (const column of articleColumns) {
             const condition = tags
                 .map((tag) => `${column} LIKE '%<${tag}%'`)
                 .join(" OR ");
-            rewriteArticleHtml(database, column, condition, cleanArticleHtml);
+            rewriteArticleHtml(database, column, condition, (html, url) =>
+                cleanArticleHtml(html, url, xMirrors),
+            );
         }
     };
 }
@@ -117,12 +120,12 @@ export const reader: Migration[] = [
           END,
           extraction_error = NULL;
     `,
-        after: (database) =>
+        after: (database, xMirrors) =>
             rewriteArticleHtml(
                 database,
                 "feed_content_html",
                 "feed_content_html IS NOT NULL",
-                cleanArticleHtml,
+                (html, url) => cleanArticleHtml(html, url, xMirrors),
             ),
     },
     {

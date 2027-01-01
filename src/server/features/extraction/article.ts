@@ -4,6 +4,7 @@ import sanitizeHtml from "sanitize-html";
 import { articleSerializer } from "../../content/footnotes.js";
 import { cleanArticleHtml } from "../../content/html.js";
 import { firstSafeImageUrl } from "../../content/images.js";
+import { XMirrors } from "../../content/x-mirrors.js";
 import type { PublisherClient } from "../../network/publisher.js";
 import { readResponseText } from "../../network/response.js";
 export const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
@@ -60,6 +61,7 @@ export async function extractArticle(
     url: string | null,
     timeoutMs: number,
     publisher: PublisherClient,
+    xMirrors = new XMirrors(),
 ): Promise<ExtractionOutcome> {
     if (!url) {
         return extractionFailure("This article has no source link.");
@@ -93,7 +95,11 @@ export async function extractArticle(
                     "The source page did not contain readable article text.",
                 );
             }
-            const contentHtml = cleanArticleHtml(result.content, response.url);
+            const contentHtml = cleanArticleHtml(
+                result.content,
+                response.url,
+                xMirrors,
+            );
             const text = sanitizeHtml(contentHtml, {
                 allowedTags: [],
                 allowedAttributes: {},

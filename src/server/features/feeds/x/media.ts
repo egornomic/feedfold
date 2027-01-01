@@ -1,8 +1,7 @@
 import { JSDOM } from "jsdom";
 import type { PostMedia } from "../../../../shared/types.js";
 import { xPostId } from "../../../../shared/x.js";
-import { xContentUrl } from "../../../content/x-links.js";
-import { nitterConfig } from "../../../network/nitter.js";
+import { XMirrors } from "../../../content/x-mirrors.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
 
@@ -114,12 +113,16 @@ function nitterPostMedia(
     html: string,
     instanceUrl: string,
     postId: string,
+    xMirrors: XMirrors,
 ): PostMedia | null {
     const post = JSDOM.fragment(html).getElementById("m");
     const link = post
         ?.querySelector(".tweet-date a[href]")
         ?.getAttribute("href");
-    if (!post || xPostId(xContentUrl(link ?? null, instanceUrl)) !== postId) {
+    if (
+        !post ||
+        xPostId(xMirrors.resolve(link ?? null, instanceUrl)) !== postId
+    ) {
         return null;
     }
 
@@ -134,7 +137,7 @@ function nitterPostMedia(
         video.getAttribute("src") ??
         video.querySelector('source[type="video/mp4"]')?.getAttribute("src");
     const url = trustedCdnUrl(
-        xContentUrl(src ?? null, instanceUrl),
+        xMirrors.resolve(src ?? null, instanceUrl),
         "video.twimg.com",
     );
     if (!url) {
@@ -146,7 +149,7 @@ function nitterPostMedia(
     }
     return postMedia(
         url,
-        xContentUrl(video.getAttribute("poster"), instanceUrl),
+        xMirrors.resolve(video.getAttribute("poster"), instanceUrl),
         pathname
             .match(/\/(\d+)x(\d+)\//)
             ?.slice(1)
@@ -157,7 +160,8 @@ function nitterPostMedia(
 export class XMediaService {
     constructor(
         private readonly publisher: PublisherClient,
-        private readonly timeoutMs = 15_000,
+        private readonly timeoutMs: number,
+        private readonly xMirrors = new XMirrors(),
     ) {}
 
     readonly mediaForPost = cachedPostMedia(
@@ -166,7 +170,7 @@ export class XMediaService {
             const apiUrl =
                 `https://cdn.syndication.twimg.com/tweet-result?id=${postId}` +
                 `&lang=en&token=${token}`;
-            for (const instance of [null, ...nitterConfig().urls]) {
+            for (const instance of [null, ...this.xMirrors.urls]) {
                 const url = instance
                     ? `${instance}/i/status/${postId}`
                     : apiUrl;
@@ -179,7 +183,12 @@ export class XMediaService {
                         continue;
                     }
                     const media = instance
-                        ? nitterPostMedia(response.source, response.url, postId)
+                        ? nitterPostMedia(
+                              response.source,
+                              response.url,
+                              postId,
+                              this.xMirrors,
+                          )
                         : parseXPostMedia(JSON.parse(response.source));
                     if (media) {
                         return media;

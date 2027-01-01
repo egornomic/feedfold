@@ -1,5 +1,6 @@
 import type { RefreshResult } from "../../../shared/types.js";
 import { WorkerPool } from "../../background/workers.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import type { ReaderChanges } from "../../reader-changes.js";
 import type { ServicePolicy } from "../../service-policy.js";
 import { feedReadError } from "./error.js";
@@ -28,6 +29,7 @@ export class FeedRefreshService {
             ingestion: FeedIngestionService;
             servicePolicy: ServicePolicy;
             readers: ReaderChanges;
+            xMirrors: XMirrors;
         },
         private readonly clients: FeedClients,
         concurrency = 3,
@@ -108,6 +110,7 @@ export class FeedRefreshService {
                 this.clients,
                 feed,
                 sources.polling.forSource(feed.id),
+                this.library.xMirrors,
             );
             httpStatus = result.httpStatus;
             changed = ingestion.completeRefresh(feed.id, {

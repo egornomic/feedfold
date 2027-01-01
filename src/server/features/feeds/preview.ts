@@ -5,11 +5,13 @@ import {
 } from "../../../shared/feed-preview.js";
 import { compareXPostIds } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
-import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
-import { xSubscription } from "../../network/nitter.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import type { ParsedArticle, ParsedFeed } from "./publication.js";
 
-function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
+function previewEntries(
+    articles: ParsedArticle[],
+    xMirrors: XMirrors,
+): FeedPreviewEntries {
     const samples: FeedPreviewEntries["articles"] = [];
     // The timeline is newest first. Show one opening post per thread,
     // ordered by its latest update, even if a mirror omitted the root.
@@ -30,7 +32,7 @@ function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
                     : post,
             ) ?? latest;
         samples.push({
-            ...publicArticleFields(opening),
+            ...xMirrors.articleFields(opening),
             ...(opening.media?.type === "short" && { isShort: true }),
             publishedAt: latest.publishedAt ?? opening.publishedAt,
             ...(opening.xPostKind && { xPostKind: opening.xPostKind }),
@@ -46,9 +48,13 @@ function previewEntries(articles: ParsedArticle[]): FeedPreviewEntries {
     return { totalArticles: articles.length, articles: samples };
 }
 
-function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
-    const title = publicXLinks(parsed.title);
-    const siteUrl = publicXLinks(parsed.siteUrl);
+function preview(
+    parsed: ParsedFeed,
+    feedUrl: string,
+    xMirrors: XMirrors,
+): FeedPreview {
+    const title = xMirrors.publicLinks(parsed.title);
+    const siteUrl = xMirrors.publicLinks(parsed.siteUrl);
     const { articles } = parsed;
     if (youtubeFeedChannelId(feedUrl)) {
         const { video, short } = Object.groupBy(articles, ({ media }) =>
@@ -58,13 +64,18 @@ function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
             feedUrl,
             title,
             siteUrl,
-            ...previewEntries(video ?? []),
-            shorts: previewEntries(short ?? []),
+            ...previewEntries(video ?? [], xMirrors),
+            shorts: previewEntries(short ?? [], xMirrors),
         };
     }
-    const xUrl = xSubscription(feedUrl)?.feedUrl;
+    const xUrl = xMirrors.timeline(feedUrl)?.feedUrl;
     if (!xUrl) {
-        return { feedUrl, title, siteUrl, ...previewEntries(articles) };
+        return {
+            feedUrl,
+            title,
+            siteUrl,
+            ...previewEntries(articles, xMirrors),
+        };
     }
 
     // Send at most one preview page per choice. Toggling a category should
@@ -78,14 +89,21 @@ function preview(parsed: ParsedFeed, feedUrl: string): FeedPreview {
         feedUrl: xUrl,
         title,
         siteUrl,
-        ...previewEntries(kinds.original ?? []),
+        ...previewEntries(kinds.original ?? [], xMirrors),
         xExtras: {
-            replies: previewEntries(kinds.reply ?? []),
-            retweets: previewEntries(kinds.repost ?? []),
+            replies: previewEntries(kinds.reply ?? [], xMirrors),
+            retweets: previewEntries(kinds.repost ?? [], xMirrors),
         },
     };
 }
 
-export function publishedPreview(url: string, parsed: ParsedFeed) {
-    return { kind: "published" as const, preview: preview(parsed, url) };
+export function publishedPreview(
+    url: string,
+    parsed: ParsedFeed,
+    xMirrors: XMirrors,
+) {
+    return {
+        kind: "published" as const,
+        preview: preview(parsed, url, xMirrors),
+    };
 }

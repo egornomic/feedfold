@@ -6,6 +6,7 @@ import {
     normalizeFeedPollInterval,
 } from "../shared/feed-options.js";
 import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
+import { XMirrors } from "./content/x-mirrors.js";
 import { accounts } from "./migrations/001-accounts.js";
 import { reader } from "./migrations/006-reader.js";
 import { sharedSources } from "./migrations/037-shared-sources.js";
@@ -24,6 +25,7 @@ const migrations = [
 export function migrateDatabase(
     database: Sqlite.Database,
     throughVersion = Infinity,
+    xMirrors = XMirrors.configured(),
 ): void {
     database.function(
         "article_text",
@@ -57,7 +59,7 @@ export function migrateDatabase(
             if (migration.sql) {
                 database.exec(migration.sql);
             }
-            migration.after?.(database);
+            migration.after?.(database, xMirrors);
             const violations = database.pragma(
                 "foreign_key_check",
             ) as unknown[];
@@ -87,6 +89,7 @@ export function migrateDatabase(
 export function initializeDatabase(
     connection: Sqlite.Database,
     defaultPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+    xMirrors = XMirrors.configured(),
 ) {
     connection.pragma("busy_timeout = 5000");
     connection.pragma("foreign_keys = ON");
@@ -110,7 +113,7 @@ export function initializeDatabase(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
             )
             .get() === undefined;
-    migrateDatabase(connection);
+    migrateDatabase(connection, Infinity, xMirrors);
     if (wasNewDatabase) {
         connection
             .prepare(

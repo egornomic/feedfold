@@ -2,9 +2,9 @@ import { JSDOM } from "jsdom";
 import { parseHttpUrl } from "../../../shared/article-links.js";
 import type { FeedDiscoveryResult } from "../../../shared/feed-preview.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
+import { XMirrors } from "../../content/x-mirrors.js";
 import { ApplicationApiError } from "../../errors.js";
 import { PublicNetworkError } from "../../network/addresses.js";
-import { xSubscription } from "../../network/nitter.js";
 import type { PublisherClient } from "../../network/publisher.js";
 import { ResponseTooLarge } from "../../network/response.js";
 import { FeedReadError, feedHttpError } from "./error.js";
@@ -101,17 +101,20 @@ export async function discoverFeed(
     publisher: PublisherClient,
     reader?: { userId: number; feeds: FeedService },
 ): Promise<FeedDiscoveryResult> {
+    const xMirrors = reader?.feeds.xMirrors ?? new XMirrors();
     async function published(url: string, load: () => Promise<DownloadedFeed>) {
         const parsed = reader
             ? await reader.feeds.previewSubscription(reader.userId, url, load)
             : await load();
-        return publishedPreview(url, parsed);
+        return publishedPreview(url, parsed, xMirrors);
     }
 
     const input = new URL(inputUrl);
-    const xUrl = xSubscription(input)?.feedUrl;
+    const xUrl = xMirrors.timeline(input)?.feedUrl;
     if (xUrl) {
-        return published(xUrl, () => fetchXFeed(xUrl, timeoutMs, publisher));
+        return published(xUrl, () =>
+            fetchXFeed(xUrl, timeoutMs, publisher, xMirrors),
+        );
     }
     const signal = AbortSignal.timeout(timeoutMs);
     const loadSource = (url: string) => fetchSource(url, signal, publisher);
@@ -154,7 +157,7 @@ export async function discoverFeed(
     async function visit(url: string) {
         const stored = reader?.feeds.publishedSnapshot(url);
         if (stored) {
-            return publishedPreview(url, stored);
+            return publishedPreview(url, stored, xMirrors);
         }
         const page = await loadSource(url);
         const feed = parsePreview(page);

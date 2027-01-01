@@ -6,7 +6,7 @@ import {
     TABLE_SCROLL_CLASS,
 } from "./sanitize.js";
 import { plainText, serializeFragment } from "./text.js";
-import { publicXLinks } from "./x-links.js";
+import { XMirrors } from "./x-mirrors.js";
 
 const PROSE_QUOTE_MARKED_CLASS = "article-prose-quote-marked";
 const QUOTE_MARK_CLASS = "article-quote-mark";
@@ -192,9 +192,13 @@ function formatTables(fragment: DocumentFragment) {
     }
 }
 
-export function cleanArticleHtml(html: string, baseUrl?: string): string {
-    const prepared = prepareArticleHtml(publicXLinks(html), baseUrl);
-    const sanitized = sanitizeArticleHtml(prepared, baseUrl);
+export function cleanArticleHtml(
+    html: string,
+    baseUrl?: string,
+    xMirrors = new XMirrors(),
+): string {
+    const prepared = prepareArticleHtml(xMirrors.publicLinks(html), baseUrl);
+    const sanitized = sanitizeArticleHtml(prepared, baseUrl, xMirrors);
     if (!/<(?:blockquote|table)\b/i.test(sanitized)) {
         return sanitized;
     }

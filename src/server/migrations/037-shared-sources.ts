@@ -1,5 +1,4 @@
 import { xTimeline } from "../../shared/x.js";
-import { xContentUrl } from "../content/x-links.js";
 import { xContentHtml } from "../features/feeds/x/post.js";
 import {
     addFactcheck,
@@ -455,7 +454,7 @@ export const sharedSources: Migration[] = [
     },
     {
         version: 42,
-        after(database) {
+        after(database, xMirrors) {
             const sources = database
                 .prepare(`
         SELECT id, feed_url AS feedUrl, site_url AS siteUrl
@@ -490,7 +489,7 @@ export const sharedSources: Migration[] = [
                 }
                 updateSource.run(
                     feedUrl,
-                    xContentUrl(source.siteUrl, source.feedUrl),
+                    xMirrors.resolve(source.siteUrl, source.feedUrl),
                     source.id,
                 );
                 const articles = selectArticles.all(source.id) as Array<{
@@ -502,10 +501,18 @@ export const sharedSources: Migration[] = [
                 }>;
                 for (const article of articles) {
                     updateArticle.run(
-                        xContentUrl(article.url, source.feedUrl),
-                        xContentUrl(article.imageUrl, source.feedUrl),
-                        xContentHtml(article.feedHtml, source.feedUrl),
-                        xContentHtml(article.contentHtml, source.feedUrl),
+                        xMirrors.resolve(article.url, source.feedUrl),
+                        xMirrors.resolve(article.imageUrl, source.feedUrl),
+                        xContentHtml(
+                            article.feedHtml,
+                            source.feedUrl,
+                            xMirrors,
+                        ),
+                        xContentHtml(
+                            article.contentHtml,
+                            source.feedUrl,
+                            xMirrors,
+                        ),
                         article.id,
                     );
                 }
@@ -514,7 +521,7 @@ export const sharedSources: Migration[] = [
     },
     {
         version: 43,
-        after(database) {
+        after(database, xMirrors) {
             const articles = database
                 .prepare(`
         SELECT articles.id, articles.image_url AS imageUrl,
@@ -538,9 +545,13 @@ export const sharedSources: Migration[] = [
                     continue;
                 }
                 update.run(
-                    xContentUrl(article.imageUrl, article.imageUrl),
-                    xContentHtml(article.feedHtml, article.imageUrl),
-                    xContentHtml(article.contentHtml, article.imageUrl),
+                    xMirrors.resolve(article.imageUrl, article.imageUrl),
+                    xContentHtml(article.feedHtml, article.imageUrl, xMirrors),
+                    xContentHtml(
+                        article.contentHtml,
+                        article.imageUrl,
+                        xMirrors,
+                    ),
                     article.id,
                 );
             }
@@ -548,7 +559,7 @@ export const sharedSources: Migration[] = [
     },
     {
         version: 44,
-        after(database) {
+        after(database, xMirrors) {
             const articles = database
                 .prepare(`
         SELECT id, url, feed_content_html AS feedHtml, content_html AS contentHtml
@@ -564,10 +575,15 @@ export const sharedSources: Migration[] = [
         UPDATE articles SET feed_content_html = ?, content_html = ? WHERE id = ?
       `);
             for (const article of articles) {
-                const feedHtml = xContentHtml(article.feedHtml, article.url);
+                const feedHtml = xContentHtml(
+                    article.feedHtml,
+                    article.url,
+                    xMirrors,
+                );
                 const contentHtml = xContentHtml(
                     article.contentHtml,
                     article.url,
+                    xMirrors,
                 );
                 if (
                     feedHtml !== article.feedHtml ||

@@ -1,4 +1,5 @@
 import { WorkerPool } from "../../background/workers.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import type { PublisherClient } from "../../network/publisher.js";
 import type { QuotaService } from "../../quota.js";
 import { extractArticle, extractionFailure } from "./article.js";
@@ -14,6 +15,7 @@ export class ExtractionQueue {
         private readonly quotas: QuotaService,
         private readonly publisher: PublisherClient,
         private readonly timeoutMs: number,
+        private readonly xMirrors: XMirrors,
     ) {
         this.workers = new WorkerPool(
             quotas.concurrentLimit("article_extraction") ?? 2,
@@ -55,6 +57,7 @@ export class ExtractionQueue {
                     job.url,
                     this.timeoutMs,
                     this.publisher,
+                    this.xMirrors,
                 );
                 this.extractions.completeExtraction(job, outcome);
             });

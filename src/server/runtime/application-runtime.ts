@@ -13,7 +13,6 @@ import {
     type WebFeedServiceOptions,
 } from "../features/feeds/web/service.js";
 import { XMediaService } from "../features/feeds/x/media.js";
-import { nitterConfig } from "../network/nitter.js";
 import { PinnedPublicProxy } from "../network/proxy.js";
 import { PublisherClient, type PublisherFetch } from "../network/publisher.js";
 import {
@@ -42,7 +41,6 @@ export function createApplicationServices({
     feedFetcher,
     aiService = new AiService(database, { credentialCipher }),
 }: ApplicationServicesOptions) {
-    nitterConfig();
     const proxy = new PinnedPublicProxy();
     const publisher = new PublisherClient(
         feedFetcher ?? proxy.fetch,
@@ -58,6 +56,7 @@ export function createApplicationServices({
         database.quotas,
         publisher,
         configuration.articleFetchTimeoutMs,
+        database.xMirrors,
     );
     const feedClients = {
         publisher,
@@ -78,7 +77,11 @@ export function createApplicationServices({
                 publisher,
                 configuration.feedFetchTimeoutMs,
             ),
-            new XMediaService(publisher, configuration.feedFetchTimeoutMs),
+            new XMediaService(
+                publisher,
+                configuration.feedFetchTimeoutMs,
+                database.xMirrors,
+            ),
         ),
         subscriptions: new FeedSubscriptionService(
             database.feeds,

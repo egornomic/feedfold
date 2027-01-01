@@ -12,13 +12,13 @@ import {
 import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
 import type { Feed } from "../../../shared/types.js";
 import { BoundedMap } from "../../bounded-map.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import {
     ApplicationApiError,
     InvalidRequestError,
     OperationForbiddenError,
     requireResource,
 } from "../../errors.js";
-import { xSubscription } from "../../network/nitter.js";
 import type { FeedCounts } from "../../queries/counts.js";
 import type { ServicePolicy } from "../../service-policy.js";
 import { writeTransaction } from "../../sqlite.js";
@@ -37,11 +37,6 @@ import type {
     WebSubscription,
 } from "./repository.js";
 import { webSelectionId } from "./web/selection.js";
-
-export function publishedFeedUrl(value: string) {
-    const url = new URL(value);
-    return xSubscription(url)?.feedUrl ?? url.href;
-}
 
 function webSelection(
     config: WebFeedConfig,
@@ -67,14 +62,26 @@ export class FeedService {
         private readonly folders: FolderRepository,
         private readonly servicePolicy: ServicePolicy,
         private readonly ingestion: FeedIngestionService,
+        readonly xMirrors: XMirrors,
     ) {}
 
+    publishedFeedUrl(value: string) {
+        const url = new URL(value);
+        return this.xMirrors.timeline(url)?.feedUrl ?? url.href;
+    }
+
     listFeeds(userId: number, counts?: FeedCounts): Feed[] {
-        return selectFeeds(this.sqlite, userId, undefined, counts);
+        return selectFeeds(
+            this.sqlite,
+            userId,
+            this.xMirrors,
+            undefined,
+            counts,
+        );
     }
 
     getFeed(userId: number, id: number): Feed | null {
-        return selectFeeds(this.sqlite, userId, id)[0] ?? null;
+        return selectFeeds(this.sqlite, userId, this.xMirrors, id)[0] ?? null;
     }
 
     publishedFeedIds(userId: number): Map<string, number> {
@@ -82,7 +89,7 @@ export class FeedService {
             this.repository
                 .publishedFeedAddresses(userId)
                 .map(({ id, feedUrl }) => [
-                    feedSourceKey(publishedFeedUrl(feedUrl)),
+                    feedSourceKey(this.publishedFeedUrl(feedUrl)),
                     id,
                 ]),
         );
@@ -163,7 +170,7 @@ export class FeedService {
 
     createFeed(userId: number, input: PublishedFeedInput): Feed {
         return writeTransaction(this.sqlite, () => {
-            const feedUrl = publishedFeedUrl(input.feedUrl);
+            const feedUrl = this.publishedFeedUrl(input.feedUrl);
             this.assertNewChannel(userId, feedUrl);
             const id = this.subscribe(userId, { ...input, feedUrl });
             const feed = this.getFeed(userId, id);
@@ -282,7 +289,7 @@ export class FeedService {
             }
             return feed.feedUrl;
         }
-        const url = publishedFeedUrl(address);
+        const url = this.publishedFeedUrl(address);
         if (feedSourceKey(url) === feedSourceKey(feed.feedUrl)) {
             return feed.feedUrl;
         }

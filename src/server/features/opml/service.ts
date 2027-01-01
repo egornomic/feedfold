@@ -7,13 +7,12 @@ import {
     type ImportResult,
     type OpmlFeed,
 } from "../../../shared/opml.js";
-import { publicXLinks } from "../../content/x-links.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import { InvalidRequestError } from "../../errors.js";
-import { nitterTimelineUrl, xSubscription } from "../../network/nitter.js";
 import { QuotaExceededError } from "../../quota.js";
 import type { ResourceQuotas } from "../../service-policy.js";
 import { writeTransaction } from "../../sqlite.js";
-import { type FeedService, publishedFeedUrl } from "../feeds/service.js";
+import type { FeedService } from "../feeds/service.js";
 import type { FolderRepository } from "../folders/repository.js";
 
 type ParsedOutline = Opml.Outline<string>;
@@ -36,15 +35,15 @@ function countFeeds(items: ParsedOutline[]): number {
     );
 }
 
-function publicSubscription(feed: OpmlFeed): OpmlFeed {
-    const timeline = xSubscription(feed.feedUrl);
+function publicSubscription(feed: OpmlFeed, xMirrors: XMirrors): OpmlFeed {
+    const timeline = xMirrors.timeline(feed.feedUrl);
     if (!timeline) {
-        return { ...feed, feedUrl: publicXLinks(feed.feedUrl) };
+        return { ...feed, feedUrl: xMirrors.publicLinks(feed.feedUrl) };
     }
     return {
         ...feed,
         title: feed.title === feed.feedUrl ? timeline.profileUrl : feed.title,
-        feedUrl: nitterTimelineUrl(timeline.feedUrl),
+        feedUrl: xMirrors.rssUrl(timeline.feedUrl),
         siteUrl: timeline.profileUrl,
     };
 }
@@ -94,6 +93,7 @@ export class OpmlService {
         userId: number,
         outlines: ParsedOutline[],
     ): OpmlImportOutcome {
+        const { xMirrors } = this.feeds;
         const subscriptions = this.feeds.publishedFeedIds(userId);
         const folders = this.folders.folderTree(userId);
         const feedIds: number[] = [];
@@ -105,7 +105,7 @@ export class OpmlService {
             url: string,
             folderId: number | null,
         ) => {
-            const title = publicXLinks(
+            const title = xMirrors.publicLinks(
                 outline.title?.trim() || outline.text?.trim() || url,
             );
             const address = httpUrl.safeParse(url);
@@ -118,7 +118,7 @@ export class OpmlService {
                 });
                 return;
             }
-            const feedUrl = publishedFeedUrl(address.data);
+            const feedUrl = this.feeds.publishedFeedUrl(address.data);
             const key = feedSourceKey(feedUrl);
             if (subscriptions.has(key)) {
                 duplicates++;
@@ -148,9 +148,13 @@ export class OpmlService {
             for (const outline of items) {
                 let folderId = parentId;
                 if (outline.xmlUrl) {
-                    subscribe(outline, publicXLinks(outline.xmlUrl), parentId);
+                    subscribe(
+                        outline,
+                        xMirrors.publicLinks(outline.xmlUrl),
+                        parentId,
+                    );
                 } else {
-                    const name = publicXLinks(
+                    const name = xMirrors.publicLinks(
                         outline.text?.trim() ||
                             outline.title?.trim() ||
                             "Imported",
@@ -183,7 +187,7 @@ export class OpmlService {
         return exportOpml(
             "feedfold subscriptions",
             folders,
-            feeds.map(publicSubscription),
+            feeds.map((feed) => publicSubscription(feed, this.feeds.xMirrors)),
         );
     }
 }

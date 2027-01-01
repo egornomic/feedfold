@@ -2,6 +2,7 @@ import Sqlite from "better-sqlite3";
 import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
 import type { BootstrapData } from "../shared/types.js";
 import { WorkerLease } from "./background/lease.js";
+import { XMirrors } from "./content/x-mirrors.js";
 import { AiRepository } from "./features/ai/repository.js";
 import { ArticleRepository } from "./features/articles/repository.js";
 import { AuthRepository } from "./features/auth/repository.js";
@@ -43,13 +44,18 @@ export class AppDatabase {
         path: string,
         defaultPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
         readonly servicePolicy: ServicePolicy = DESKTOP_POLICY,
+        readonly xMirrors = XMirrors.configured(),
     ) {
         this.connection = new Sqlite(path);
-        initializeDatabase(this.connection, defaultPollIntervalMinutes);
+        initializeDatabase(
+            this.connection,
+            defaultPollIntervalMinutes,
+            xMirrors,
+        );
         this.quotas = new QuotaService(this.connection, servicePolicy);
         this.worker = new WorkerLease(this.connection);
 
-        this.ai = new AiRepository(this.connection);
+        this.ai = new AiRepository(this.connection, xMirrors);
         this.articles = new ArticleRepository(this.connection);
         this.rules = new RuleRepository(this.connection);
         this.settings = new SettingsRepository(this.connection);
@@ -67,10 +73,12 @@ export class AppDatabase {
             this.sources,
             this.rules.matches,
             this.quotas,
+            xMirrors,
         );
         const feedRepository = new FeedRepository(
             this.connection,
             this.sources,
+            xMirrors,
         );
         this.extractions = new ExtractionRepository(
             this.connection,
@@ -84,6 +92,7 @@ export class AppDatabase {
             this.folders,
             servicePolicy,
             this.ingestion,
+            xMirrors,
         );
         this.requestLimits = new RequestLimits(this.connection);
         this.auth = new AuthRepository(

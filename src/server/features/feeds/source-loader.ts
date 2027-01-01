@@ -1,4 +1,4 @@
-import { xSubscription } from "../../network/nitter.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import type {
     PublisherClient,
     PublisherPolicy,
@@ -29,6 +29,7 @@ export async function loadFeedSource(
     clients: FeedClients,
     feed: RefreshSource,
     policy: PublisherPolicy,
+    xMirrors: XMirrors,
 ): Promise<FeedUpdate> {
     let httpStatus: number | null = null;
     try {
@@ -38,10 +39,10 @@ export async function loadFeedSource(
         }
 
         const publisher = clients.publisher.withPolicy(policy);
-        const xUrl = xSubscription(feed.feedUrl)?.feedUrl;
+        const xUrl = xMirrors.timeline(feed.feedUrl)?.feedUrl;
         if (xUrl) {
             return downloadedSnapshot(
-                await fetchXFeed(xUrl, clients.timeoutMs, publisher),
+                await fetchXFeed(xUrl, clients.timeoutMs, publisher, xMirrors),
             );
         }
         const telegram = telegramChannelUrls(feed.feedUrl);

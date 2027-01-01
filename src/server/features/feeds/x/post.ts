@@ -3,7 +3,7 @@ import { extractHttpLinks } from "../../../../shared/article-links.js";
 import { type XPostKind, xPostId } from "../../../../shared/x.js";
 import { youtubeVideoId } from "../../../../shared/youtube.js";
 import { feedSummary } from "../../../content/html.js";
-import { publicXLinks, xContentUrl } from "../../../content/x-links.js";
+import { XMirrors } from "../../../content/x-mirrors.js";
 import type { ParsedFeed } from "../publication.js";
 // Nitter shows minutes on the page and whole seconds in RSS. X IDs
 // encode milliseconds, so even posts in the same second stay in order.
@@ -69,6 +69,7 @@ export function youtubeMirrors(feed: ParsedFeed): Set<string> {
 export function postContent(
     html: string,
     instanceUrl: string,
+    xMirrors: XMirrors,
     mirrors?: ReadonlySet<string>,
 ) {
     const fragment = JSDOM.fragment(html);
@@ -81,7 +82,7 @@ export function postContent(
             if (value) {
                 element.setAttribute(
                     attribute,
-                    xContentUrl(value, instanceUrl) ?? value,
+                    xMirrors.resolve(value, instanceUrl) ?? value,
                 );
             }
         }
@@ -104,7 +105,7 @@ export function postContent(
             }
         }
     }
-    const feedContentHtml = publicXLinks(body.innerHTML, host);
+    const feedContentHtml = xMirrors.publicLinks(body.innerHTML, host);
     return {
         feedContentHtml,
         summary: feedSummary(feedContentHtml),
@@ -112,8 +113,14 @@ export function postContent(
     };
 }
 
-export function xContentHtml(html: string | null, instanceUrl: string) {
-    return html ? postContent(html, instanceUrl).feedContentHtml : html;
+export function xContentHtml(
+    html: string | null,
+    instanceUrl: string,
+    xMirrors = new XMirrors(),
+) {
+    return html
+        ? postContent(html, instanceUrl, xMirrors).feedContentHtml
+        : html;
 }
 
 export function bareQuote(html: string | null) {

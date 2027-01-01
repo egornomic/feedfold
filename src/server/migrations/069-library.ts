@@ -1,8 +1,6 @@
 import { xPostId } from "../../shared/x.js";
-import { publicXLinks, xContentUrl } from "../content/x-links.js";
 import { xPostKind, xQuotedId } from "../features/feeds/x/post.js";
 import { RuleRepository } from "../features/rules/repository.js";
-import { xSubscription } from "../network/nitter.js";
 import { accountLibrary } from "./account-library.js";
 import type { Migration } from "./migration.js";
 
@@ -35,14 +33,14 @@ export const library: Migration[] = [
               WHERE feeds.initialized_at IS NOT NULL AND feeds.paused = 0 AND feeds.delivery_error IS NULL
                 AND NOT EXISTS (SELECT 1 FROM feed_articles
                                 WHERE feed_id = feeds.id AND article_id = entry.article_id)`,
-        after(database) {
+        after(database, xMirrors) {
             // Mirrors used their own URLs as IDs for some posts. Keep all
             // existing reader history where two mirrors delivered the same post.
             const sources = `SELECT id FROM feed_sources
                 WHERE source_kind = 'published' AND feed_url LIKE 'https://x.com/%'`;
             database.function("x_post_id", xPostId);
             database.function("x_mirror_post_id", (url: string) =>
-                xPostId(xContentUrl(url, url)),
+                xPostId(xMirrors.resolve(url, url)),
             );
             database.exec(`
                 UPDATE OR IGNORE articles SET external_id = x_post_id(url)
@@ -91,18 +89,18 @@ export const library: Migration[] = [
     },
     {
         version: 76,
-        after(database) {
+        after(database, xMirrors) {
             // A refresh won't repair older posts that have left the timeline.
             // Change only the displayed addresses. Keep article IDs, reading
             // history, saved translations and the publisher's entry IDs intact.
             database.function(
                 "x_subscription_url",
-                (url: string) => xSubscription(url)?.feedUrl ?? url,
+                (url: string) => xMirrors.timeline(url)?.feedUrl ?? url,
             );
             database.function(
                 "public_x_links",
                 { deterministic: true },
-                (value: string | null) => publicXLinks(value),
+                (value: string | null) => xMirrors.publicLinks(value),
             );
             database.exec(`
                 UPDATE OR IGNORE feed_sources SET feed_url = x_subscription_url(feed_url)

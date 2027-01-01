@@ -1,6 +1,6 @@
 import parseSrcset from "parse-srcset";
 import sanitizeHtml from "sanitize-html";
-import { publicXLinks } from "./x-links.js";
+import type { XMirrors } from "./x-mirrors.js";
 export const TABLE_SCROLL_CLASS = "article-table-scroll";
 export const QUOTE_FIGURE_CLASS = "article-quote";
 
@@ -116,38 +116,41 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
     allowProtocolRelative: false,
 };
 
-function absoluteUrl(value: string, baseUrl: string): string {
-    try {
-        return publicXLinks(new URL(value, baseUrl).toString());
-    } catch {
-        return value;
+function resolveLinks(
+    baseUrl: string,
+    xMirrors: XMirrors,
+): sanitizeHtml.IOptions["transformTags"] {
+    function absoluteUrl(value: string): string {
+        try {
+            return xMirrors.publicLinks(new URL(value, baseUrl).toString());
+        } catch {
+            return value;
+        }
     }
-}
 
-function absoluteSrcset(value: string, baseUrl: string): string {
-    return parseSrcset(value)
-        .map(
-            (candidate) =>
-                absoluteUrl(candidate.url, baseUrl) +
-                (candidate.w ? ` ${candidate.w}w` : "") +
-                (candidate.h ? ` ${candidate.h}h` : "") +
-                (candidate.d ? ` ${candidate.d}x` : ""),
-        )
-        .join(", ");
-}
+    function absoluteSrcset(value: string): string {
+        return parseSrcset(value)
+            .map(
+                (candidate) =>
+                    absoluteUrl(candidate.url) +
+                    (candidate.w ? ` ${candidate.w}w` : "") +
+                    (candidate.h ? ` ${candidate.h}h` : "") +
+                    (candidate.d ? ` ${candidate.d}x` : ""),
+            )
+            .join(", ");
+    }
 
-function resolveLinks(baseUrl: string): sanitizeHtml.IOptions["transformTags"] {
     const media: sanitizeHtml.Transformer = (tagName, attributes) => {
         const attribs = { ...attributes };
         if (attributes.src) {
-            attribs.src = absoluteUrl(attributes.src, baseUrl);
+            attribs.src = absoluteUrl(attributes.src);
         }
         if (tagName === "video") {
             if (attributes.poster) {
-                attribs.poster = absoluteUrl(attributes.poster, baseUrl);
+                attribs.poster = absoluteUrl(attributes.poster);
             }
         } else if (attributes.srcset) {
-            attribs.srcset = absoluteSrcset(attributes.srcset, baseUrl);
+            attribs.srcset = absoluteSrcset(attributes.srcset);
         }
         return { tagName, attribs };
     };
@@ -160,7 +163,7 @@ function resolveLinks(baseUrl: string): sanitizeHtml.IOptions["transformTags"] {
             attribs: attributes.href
                 ? {
                       ...attributes,
-                      href: absoluteUrl(attributes.href, baseUrl),
+                      href: absoluteUrl(attributes.href),
                       target: "_blank",
                       rel: "noopener noreferrer",
                   }
@@ -169,9 +172,13 @@ function resolveLinks(baseUrl: string): sanitizeHtml.IOptions["transformTags"] {
     };
 }
 
-export function sanitizeArticleHtml(html: string, baseUrl?: string): string {
+export function sanitizeArticleHtml(
+    html: string,
+    baseUrl: string | undefined,
+    xMirrors: XMirrors,
+): string {
     return sanitizeHtml(html, {
         ...sanitizeOptions,
-        transformTags: baseUrl ? resolveLinks(baseUrl) : undefined,
+        transformTags: baseUrl ? resolveLinks(baseUrl, xMirrors) : undefined,
     }).trim();
 }

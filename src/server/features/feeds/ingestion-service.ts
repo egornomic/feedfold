@@ -1,6 +1,6 @@
 import type Sqlite from "better-sqlite3";
 import { cleanArticleHtml } from "../../content/html.js";
-import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
 import { writeTransaction } from "../../sqlite.js";
 import type { RuleMatches } from "../rules/matches.js";
@@ -24,18 +24,19 @@ type SuccessfulFeedRefresh = FeedUpdate & {
     refreshId?: string;
 };
 
-function publicFeed(feed: ParsedFeed): ParsedFeed {
+function publicFeed(feed: ParsedFeed, xMirrors: XMirrors): ParsedFeed {
     return {
         ...feed,
-        title: publicXLinks(feed.title),
-        siteUrl: publicXLinks(feed.siteUrl),
+        title: xMirrors.publicLinks(feed.title),
+        siteUrl: xMirrors.publicLinks(feed.siteUrl),
         articles: feed.articles.map((article) => ({
             ...article,
-            ...publicArticleFields(article),
+            ...xMirrors.articleFields(article),
             feedContentHtml: article.feedContentHtml
                 ? cleanArticleHtml(
                       article.feedContentHtml,
                       article.url ?? feed.siteUrl ?? undefined,
+                      xMirrors,
                   )
                 : null,
         })),
@@ -49,6 +50,7 @@ export class FeedIngestionService {
         private readonly sources: FeedSourceRepository,
         private readonly matches: RuleMatches,
         private readonly quotas: QuotaService,
+        private readonly xMirrors: XMirrors,
     ) {
         this.deliveries = new FeedDeliveryRepository(sqlite);
     }
@@ -108,7 +110,7 @@ export class FeedIngestionService {
         sourceId: number,
         input: SuccessfulFeedRefresh,
     ): ReadonlySet<number> | null {
-        const parsed = input.parsed && publicFeed(input.parsed);
+        const parsed = input.parsed && publicFeed(input.parsed, this.xMirrors);
 
         return writeTransaction(this.sqlite, () => {
             if (

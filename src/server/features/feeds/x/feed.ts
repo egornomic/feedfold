@@ -4,7 +4,7 @@ import {
 } from "../../../../shared/feed-preview.js";
 import { compareXPostIds } from "../../../../shared/x.js";
 import { firstSafeImageUrl } from "../../../content/images.js";
-import { nitterConfig, RSS_ONLY } from "../../../network/nitter.js";
+import type { XMirrors } from "../../../content/x-mirrors.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
 import type { DownloadedFeed, ParsedArticle } from "../publication.js";
@@ -88,10 +88,11 @@ function threadCandidates(posts: Iterable<ParsedArticle>) {
 async function completeThreads(
     posts: Map<string, ParsedArticle>,
     account: string,
-    baseUrls: readonly string[],
+    xMirrors: XMirrors,
     publisher: PublisherClient,
     timeoutMs: number,
 ) {
+    const baseUrls = xMirrors.threadUrls;
     const candidates = threadCandidates(posts.values());
     const signal = AbortSignal.timeout(Math.min(timeoutMs, 5_000));
     const threads = [];
@@ -122,7 +123,11 @@ async function completeThreads(
         for (const post of thread.posts) {
             let article = posts.get(post.externalId);
             if (!article) {
-                const body = postContent(post.feedContentHtml, thread.instance);
+                const body = postContent(
+                    post.feedContentHtml,
+                    thread.instance,
+                    xMirrors,
+                );
                 article = {
                     ...post,
                     ...body,
@@ -154,10 +159,10 @@ export async function fetchXFeed(
     feedUrl: string,
     timeoutMs: number,
     publisher: PublisherClient,
-    baseUrls = nitterConfig().urls,
+    xMirrors: XMirrors,
 ): Promise<DownloadedFeed> {
     const account = new URL(feedUrl).pathname.match(/^\/(\w+)\/rss$/)?.[1];
-    const load = createTimelineLoader(timeoutMs, publisher, baseUrls);
+    const load = createTimelineLoader(timeoutMs, publisher, xMirrors);
     if (!account) {
         return load(feedUrl);
     }
@@ -192,8 +197,7 @@ export async function fetchXFeed(
     if (!primary) {
         throw failure;
     }
-    const mirrors = baseUrls.filter((base) => !RSS_ONLY.includes(base));
-    await completeThreads(posts, account, mirrors, publisher, timeoutMs);
+    await completeThreads(posts, account, xMirrors, publisher, timeoutMs);
     const articles = [...posts.values()];
     if (articles.every((article) => article.publishedAt)) {
         articles.sort(newestFirst);

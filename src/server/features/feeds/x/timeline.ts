@@ -1,7 +1,6 @@
 import type { FeedErrorKind } from "../../../../shared/types.js";
-import { xPostId, xTimeline } from "../../../../shared/x.js";
-import { publicXLinks, xContentUrl } from "../../../content/x-links.js";
-import { nitterTimelineUrl } from "../../../network/nitter.js";
+import { xPostId } from "../../../../shared/x.js";
+import type { XMirrors } from "../../../content/x-mirrors.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { ResponseTooLarge } from "../../../network/response.js";
 import { QuotaExceededError } from "../../../quota.js";
@@ -25,6 +24,7 @@ function parseTimeline(
     feedUrl: string,
     baseUrl: string,
     responseUrl: string,
+    xMirrors: XMirrors,
     bodies: PostBodies,
 ): ParsedFeed {
     const feed = parseAndNormalizeFeed(source, feedUrl);
@@ -33,10 +33,10 @@ function parseTimeline(
             ? baseUrl
             : responseUrl || baseUrl;
     const host = new URL(instanceUrl).host;
-    feed.title = publicXLinks(feed.title, host);
+    feed.title = xMirrors.publicLinks(feed.title, host);
     feed.siteUrl =
-        xContentUrl(feed.siteUrl, instanceUrl) ??
-        xTimeline(feedUrl)?.profileUrl ??
+        xMirrors.resolve(feed.siteUrl, instanceUrl) ??
+        xMirrors.timeline(feedUrl)?.profileUrl ??
         null;
 
     // The two timelines often repeat the same body. Relative links and
@@ -47,7 +47,7 @@ function parseTimeline(
         const key = context + html;
         let body = bodies.get(key);
         if (!body) {
-            body = postContent(html, instanceUrl, mirrors);
+            body = postContent(html, instanceUrl, xMirrors, mirrors);
             bodies.set(key, body);
         }
         return body;
@@ -55,7 +55,7 @@ function parseTimeline(
 
     for (const post of feed.articles) {
         // Some mirrors omit the GUID, leaving an instance-specific link.
-        post.url = xContentUrl(post.url, instanceUrl);
+        post.url = xMirrors.resolve(post.url, instanceUrl);
         const id = xPostId(post.url);
         if (!id) {
             throw new Error(NOTICE);
@@ -71,7 +71,7 @@ function parseTimeline(
         post.xQuotedId = body?.xQuotedId ?? null;
         post.summary = body?.feedContentHtml
             ? body.summary
-            : publicXLinks(post.summary, host);
+            : xMirrors.publicLinks(post.summary, host);
         post.xPostKind = xPostKind(
             feedUrl,
             post.url,
@@ -79,7 +79,7 @@ function parseTimeline(
             post.feedContentHtml,
         );
         post.title = "";
-        post.imageUrl = xContentUrl(post.imageUrl, instanceUrl);
+        post.imageUrl = xMirrors.resolve(post.imageUrl, instanceUrl);
     }
     return feed;
 }
@@ -87,31 +87,31 @@ function parseTimeline(
 export function createTimelineLoader(
     timeoutMs: number,
     publisher: PublisherClient,
-    baseUrls: readonly string[],
+    xMirrors: XMirrors,
 ) {
     const bodies: PostBodies = new Map();
     return (url: string) =>
-        fetchTimeline(url, timeoutMs, publisher, baseUrls, bodies);
+        fetchTimeline(url, timeoutMs, publisher, xMirrors, bodies);
 }
 
 async function fetchTimeline(
     feedUrl: string,
     timeoutMs: number,
     publisher: PublisherClient,
-    baseUrls: readonly string[],
+    xMirrors: XMirrors,
     bodies: PostBodies,
 ): Promise<DownloadedFeed> {
     const failures = new Set<string>();
     let kind: FeedErrorKind = "network";
     let status: number | null = null;
     let deferred: FeedRequestDeferred | null = null;
-    for (const baseUrl of baseUrls) {
+    for (const baseUrl of xMirrors.urls) {
         const signal = AbortSignal.timeout(timeoutMs);
         status = null;
         kind = "network";
         try {
             const response = await publisher.read(
-                nitterTimelineUrl(feedUrl, baseUrl),
+                xMirrors.rssUrl(feedUrl, baseUrl),
                 {
                     accept: "application/rss+xml",
                     signal,
@@ -133,6 +133,7 @@ async function fetchTimeline(
                     feedUrl,
                     baseUrl,
                     response.url,
+                    xMirrors,
                     bodies,
                 ),
                 httpStatus: response.status,

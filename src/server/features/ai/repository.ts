@@ -6,7 +6,7 @@ import type {
     ArticleAiSummary,
     ArticleAiTranslation,
 } from "../../../shared/ai.js";
-import { publicXLinks } from "../../content/x-links.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import {
     articleSummaryColumns,
     mapArticleAiSummary,
@@ -32,7 +32,10 @@ const translationColumns = `prompt_version AS promptVersion, target_language AS 
     input_tokens AS inputTokens, output_tokens AS outputTokens, generated_at AS generatedAt`;
 
 export class AiRepository {
-    constructor(private readonly sqlite: Sqlite.Database) {}
+    constructor(
+        private readonly sqlite: Sqlite.Database,
+        private readonly xMirrors: XMirrors,
+    ) {}
 
     selectedModel(userId: number): AiModelSelection | null {
         return (
@@ -201,7 +204,7 @@ export class AiRepository {
             .get({
                 ...input,
                 ...input.usage,
-                text: publicXLinks(input.text),
+                text: this.xMirrors.publicLinks(input.text),
                 userId,
                 id,
                 revision,
@@ -254,7 +257,7 @@ export class AiRepository {
             .get({
                 ...input,
                 ...input.usage,
-                html: publicXLinks(input.html),
+                html: this.xMirrors.publicLinks(input.html),
                 userId,
                 id,
                 revision,

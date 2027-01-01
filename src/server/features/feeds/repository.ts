@@ -9,7 +9,7 @@ import type { OpmlFeed } from "../../../shared/opml.js";
 import type { Feed } from "../../../shared/types.js";
 import { applyXPostOptions } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
-import { publicXLinks } from "../../content/x-links.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import { now } from "../../sqlite.js";
 import type { ParsedFeed, WebFeedExtraction } from "./publication.js";
 import type { FeedSourceRepository } from "./source-repository.js";
@@ -42,6 +42,7 @@ export class FeedRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly sources: FeedSourceRepository,
+        private readonly xMirrors: XMirrors,
     ) {}
 
     publishedFeedAddresses(userId: number) {
@@ -107,8 +108,8 @@ export class FeedRepository {
                 userId,
                 source.id,
                 input.folderId ?? null,
-                publicXLinks(input.title?.trim() || source.title),
-                publicXLinks(input.siteUrl ?? null),
+                this.xMirrors.publicLinks(input.title?.trim() || source.title),
+                this.xMirrors.publicLinks(input.siteUrl ?? null),
                 input.paused ? 1 : 0,
                 timestamp,
                 timestamp,
@@ -191,7 +192,7 @@ export class FeedRepository {
             )
             .run(
                 sourceId,
-                publicXLinks(title),
+                this.xMirrors.publicLinks(title),
                 input.folderId === undefined
                     ? existing.folderId
                     : input.folderId,
@@ -212,7 +213,7 @@ export class FeedRepository {
         if (input.siteUrl !== undefined || sourceChanged) {
             this.sqlite
                 .prepare("UPDATE feeds SET site_url = ? WHERE id = ?")
-                .run(publicXLinks(input.siteUrl ?? null), id);
+                .run(this.xMirrors.publicLinks(input.siteUrl ?? null), id);
         }
         if (sourceChanged) {
             this.resetSubscription(id);

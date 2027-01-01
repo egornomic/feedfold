@@ -1,8 +1,7 @@
 import type Sqlite from "better-sqlite3";
 import type { Feed } from "../../../shared/types.js";
-import { publicXLinks } from "../../content/x-links.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import { requireResource } from "../../errors.js";
-import { xSubscription } from "../../network/nitter.js";
 import { parseArticleMedia } from "../../queries/article-fields.js";
 import { type FeedCounts, feedCounts } from "../../queries/counts.js";
 import { toBoolean } from "../../sqlite.js";
@@ -26,6 +25,7 @@ type FeedRow = Omit<
 export function selectFeeds(
     sqlite: Sqlite.Database,
     userId: number,
+    xMirrors: XMirrors,
     feedId?: number,
     totals?: FeedCounts,
 ): Feed[] {
@@ -64,14 +64,15 @@ export function selectFeeds(
                 // histories even if only one can own the canonical source URL.
                 const timeline =
                     row.sourceKind === "published"
-                        ? xSubscription(row.feedUrl)
+                        ? xMirrors.timeline(row.feedUrl)
                         : null;
                 return {
                     ...row,
                     ...(webConfig && {
                         webSelectionId: webSelectionId(webConfig),
                     }),
-                    feedUrl: timeline?.feedUrl ?? publicXLinks(row.feedUrl),
+                    feedUrl:
+                        timeline?.feedUrl ?? xMirrors.publicLinks(row.feedUrl),
                     ...((shorts === "include" || shorts === "exclude") && {
                         includeShorts: shorts === "include",
                     }),
