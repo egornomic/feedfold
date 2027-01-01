@@ -25,7 +25,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
-import type { ArticleState } from "../../../shared/article-query";
+import { ALL_FEEDS, type ReaderRoute } from "../../../shared/app-routes";
 import type { BootstrapData, Feed, SessionUser } from "../../../shared/types";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
@@ -58,13 +58,10 @@ interface SidebarProps {
     user: SessionUser;
     localApp?: boolean;
     sourceUrl?: string | undefined;
-    currentState: ArticleState;
-    selectedFeedId: number | null;
-    selectedFolderId: number | null;
+    selection: ReaderRoute;
     currentView: AppView;
     scopeButton: ScopeButton;
-    onAddFeed: () => void;
-    onAddSubscription: (sourceType: AddFeedSourceType) => void;
+    onAddSubscription: (sourceType?: AddFeedSourceType) => void;
     onNavigate: (view: AppView) => void;
     onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
     onRefresh: () => void;
@@ -119,12 +116,9 @@ function SidebarContent({
     user,
     localApp = false,
     sourceUrl,
-    currentState,
-    selectedFeedId,
-    selectedFolderId,
+    selection,
     currentView,
     scopeButton,
-    onAddFeed,
     onAddSubscription,
     onNavigate,
     onRefresh,
@@ -233,7 +227,7 @@ function SidebarContent({
                     <button
                         className="brand"
                         type="button"
-                        {...scopeButton(null, null)}
+                        {...scopeButton(ALL_FEEDS)}
                     >
                         <BrandIdentity />
                     </button>
@@ -264,14 +258,13 @@ function SidebarContent({
                                 className="nav-item"
                                 aria-current={
                                     currentView === "reader" &&
-                                    currentState !== "saved" &&
-                                    selectedFeedId === null &&
-                                    selectedFolderId === null
+                                    selection.state !== "saved" &&
+                                    selection.scope === "all"
                                         ? "page"
                                         : undefined
                                 }
                                 type="button"
-                                {...scopeButton(null, null)}
+                                {...scopeButton(ALL_FEEDS)}
                             >
                                 <Inbox aria-hidden="true" size={16} />
                                 <span>Feed</span>
@@ -287,14 +280,13 @@ function SidebarContent({
                                 className="nav-item"
                                 aria-current={
                                     currentView === "reader" &&
-                                    currentState === "saved" &&
-                                    selectedFeedId === null &&
-                                    selectedFolderId === null
+                                    selection.state === "saved" &&
+                                    selection.scope === "all"
                                         ? "page"
                                         : undefined
                                 }
                                 type="button"
-                                {...scopeButton(null, null, "saved")}
+                                {...scopeButton(ALL_FEEDS, "saved")}
                             >
                                 <Star aria-hidden="true" size={16} />
                                 <span>Saved</span>
@@ -401,7 +393,7 @@ function SidebarContent({
                             <button
                                 className="sidebar-empty"
                                 type="button"
-                                onClick={onAddFeed}
+                                onClick={() => onAddSubscription()}
                             >
                                 <Plus aria-hidden="true" size={15} />
                                 Add your first feed
@@ -410,8 +402,7 @@ function SidebarContent({
                             <SidebarTree
                                 bootstrap={bootstrap}
                                 currentView={currentView}
-                                selectedFeedId={selectedFeedId}
-                                selectedFolderId={selectedFolderId}
+                                selection={selection}
                                 scopeButton={scopeButton}
                                 onOpenMenu={openMenu}
                             />

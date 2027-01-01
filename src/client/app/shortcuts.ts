@@ -1,28 +1,23 @@
 import { useEffect, useRef } from "react";
 import { toast as showToast } from "sonner";
-import type { BootstrapData, ReadingMode } from "../../shared/types";
-import type {
-    AppRouteController,
-    SelectScope,
-} from "../features/navigation/route";
+import { ALL_FEEDS } from "../../shared/app-routes";
+import type { BootstrapData } from "../../shared/types";
 import type { useArticleActions } from "../features/reader/article-actions";
 import type { ArticleEnrichmentController } from "../features/reader/article-enrichment";
 import type { ArticleQueueController } from "../features/reader/article-queue";
+import type { ReaderNavigation } from "../features/reader/navigation";
 import { readingViews } from "../library/reading-views";
 import { useInterfaceState, useReaderPreferences } from "../session/provider";
 
 interface AppShortcuts {
     bootstrap: BootstrapData | null;
     drawerOpen: boolean;
-    route: AppRouteController;
+    route: ReaderNavigation;
     queue: ArticleQueueController;
     articleActions: ReturnType<typeof useArticleActions>;
     articleEnrichment: ArticleEnrichmentController;
-    selectScope: SelectScope;
-    navigateTo: AppRouteController["navigateToView"];
     refresh: (feedId?: number, forceAll?: boolean) => Promise<void>;
     scrollArticlePage: (direction: 1 | -1) => boolean;
-    changeReadingMode: (mode: ReadingMode) => void;
 }
 
 export function useAppShortcuts({
@@ -32,11 +27,8 @@ export function useAppShortcuts({
     queue,
     articleActions,
     articleEnrichment,
-    selectScope,
-    navigateTo,
     refresh,
     scrollArticlePage,
-    changeReadingMode,
 }: AppShortcuts) {
     const managementRequest = useInterfaceState(
         (state) => state.managementRequest,
@@ -113,15 +105,15 @@ export function useAppShortcuts({
                 sequence.current = null;
                 const openFilter = (filter: "unread" | "all") => {
                     setArticleFilter(filter);
-                    selectScope(null, null, filter);
+                    route.selectScope(ALL_FEEDS, filter);
                 };
                 const destinations: Record<string, () => void> = {
                     u: () => openFilter("unread"),
-                    s: () => selectScope(null, null, "saved"),
+                    s: () => route.selectScope(ALL_FEEDS, "saved"),
                     a: () => openFilter("all"),
-                    f: () => navigateTo("feeds"),
-                    r: () => navigateTo("rules"),
-                    ",": () => navigateTo("settings"),
+                    f: () => route.navigateToView("feeds"),
+                    r: () => route.navigateToView("rules"),
+                    ",": () => route.navigateToView("settings"),
                 };
                 if (destinations[key]) {
                     event.preventDefault();
@@ -169,7 +161,7 @@ export function useAppShortcuts({
             const view = readingViews.find((item) => item.shortcut === key);
             if (view) {
                 event.preventDefault();
-                changeReadingMode(view.mode);
+                route.changeReadingMode(view.mode);
                 return;
             }
 
@@ -234,10 +226,8 @@ export function useAppShortcuts({
         bootstrap,
         jumpOpen,
         setJumpOpen,
-        changeReadingMode,
         drawerOpen,
         managementRequest,
-        navigateTo,
         setArticleFilter,
         setArticleFontSize,
         queue.activeArticle,
@@ -245,7 +235,6 @@ export function useAppShortcuts({
         refresh,
         route,
         scrollArticlePage,
-        selectScope,
         shortcutHelpOpen,
         setShortcutHelpOpen,
     ]);

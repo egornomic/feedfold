@@ -15,12 +15,16 @@ import {
     useRef,
     useState,
 } from "react";
-import { appRoutePath, type ReaderRoute } from "../../../shared/app-routes";
+import {
+    appRoutePath,
+    feedScope,
+    type ReaderRoute,
+} from "../../../shared/app-routes";
 import {
     articleMatchesState,
     groupsByFeed,
 } from "../../../shared/article-query";
-import type { Article, ArticlePage, ReadingMode } from "../../../shared/types";
+import type { Article, ArticlePage } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import {
     articlePagesQuery,
@@ -30,6 +34,7 @@ import {
     readerKeys,
 } from "../../library/queries";
 import { counterMutationsForFeed } from "../../library/use-library";
+import { useReaderPreferences } from "../../session/provider";
 import { useDelayedPending } from "../../ui/loading";
 import type { AppRouteController } from "../navigation/route";
 import { storyGroups } from "./article/article-format";
@@ -86,8 +91,6 @@ interface ArticleQueueOptions {
     route: AppRouteController;
     mutationRevision: number;
     groupRelatedArticles: boolean;
-    readingMode: ReadingMode;
-    onReadingModeChange: (mode: ReadingMode) => void;
     showToast: (message: string) => void;
 }
 
@@ -95,10 +98,12 @@ export function useArticleQueue({
     route,
     mutationRevision,
     groupRelatedArticles,
-    readingMode,
-    onReadingModeChange,
     showToast,
 }: ArticleQueueOptions) {
+    const readingMode = useReaderPreferences((state) => state.readingMode);
+    const setReadingMode = useReaderPreferences(
+        (state) => state.setReadingMode,
+    );
     const client = useQueryClient();
     const [reloadRevision, setReloadRevision] = useState(0);
     const reconciliationRevision = mutationRevision + reloadRevision;
@@ -217,8 +222,7 @@ export function useArticleQueue({
         const context = route.articleContext();
         const surrounding: ReaderRoute = context?.route ?? {
             kind: "reader",
-            scope: article.feedId === null ? "all" : "feed",
-            scopeId: article.feedId,
+            ...feedScope(article.feedId),
             state:
                 article.feedId === null
                     ? "saved"
@@ -358,7 +362,7 @@ export function useArticleQueue({
             readingMode !== displayedReadingMode &&
             loadedReaderRoute
         ) {
-            onReadingModeChange(displayedReadingMode);
+            setReadingMode(displayedReadingMode);
             showToast(
                 `Could not change reading view: ${errorMessage(pages.error)}`,
             );
@@ -369,7 +373,7 @@ export function useArticleQueue({
         readingMode,
         displayedReadingMode,
         loadedReaderRoute,
-        onReadingModeChange,
+        setReadingMode,
         showToast,
     ]);
 

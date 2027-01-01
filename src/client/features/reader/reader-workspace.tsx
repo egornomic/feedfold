@@ -1,29 +1,19 @@
+import { type RefObject, useEffect, useLayoutEffect } from "react";
 import {
-    type FormEvent,
-    type RefObject,
-    useEffect,
-    useLayoutEffect,
-} from "react";
-import { appRoutePath, type ReaderRoute } from "../../../shared/app-routes";
-import type {
-    Article,
-    BootstrapData,
-    ReadingMode,
-    Rule,
-} from "../../../shared/types";
+    ALL_FEEDS,
+    appRoutePath,
+    DEFAULT_READER_ROUTE,
+    feedScope,
+} from "../../../shared/app-routes";
+import type { Article, BootstrapData, Rule } from "../../../shared/types";
 import { useReaderPreferences } from "../../session/provider";
 import type { AnimationOrigin } from "../../ui/motion";
-import type { AppRouteController, SelectScope } from "../navigation/route";
 import { ContentFilters, useContentFilters } from "./article/content-rules";
 import type { useArticleActions } from "./article-actions";
 import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
-import {
-    availableReaderRoute,
-    readerRouteForSelection,
-    readerScopeLabel,
-    readerScopeUnreadCount,
-} from "./reader-state";
+import type { ReaderNavigation } from "./navigation";
+import { availableReaderRoute, readerHeading } from "./reader-state";
 import { EmptyArticles, InlineError, ReaderSkeleton } from "./reader-states";
 import { ReaderToolbar } from "./reader-toolbar";
 import { ArticleList } from "./views/article-list";
@@ -35,15 +25,9 @@ interface ReaderWorkspaceProps {
     queue: ArticleQueueController;
     articleActions: ReturnType<typeof useArticleActions>;
     articleEnrichment: ArticleEnrichmentController;
-    route: AppRouteController;
-    displayedReaderRoute: ReaderRoute;
-    readerOpen: boolean;
+    route: ReaderNavigation;
     readingWorkspaceRef: RefObject<HTMLDivElement | null>;
-    selectScope: SelectScope;
-    submitSearch: (event: FormEvent) => void;
-    changeReadingMode: (mode: ReadingMode) => void;
     refresh: (feedId?: number, forceAll?: boolean) => Promise<void>;
-    openAddFeed: () => void;
     filterSelectedText: (
         article: Article,
         text: string,
@@ -58,14 +42,8 @@ export function ReaderWorkspace({
     articleActions,
     articleEnrichment,
     route,
-    displayedReaderRoute,
-    readerOpen,
     readingWorkspaceRef,
-    selectScope,
-    submitSearch,
-    changeReadingMode,
     refresh,
-    openAddFeed,
     filterSelectedText,
 }: ReaderWorkspaceProps) {
     const filters = useContentFilters(rules, bootstrap.folders);
@@ -83,24 +61,25 @@ export function ReaderWorkspace({
         (state) => state.setArticleFilter,
     );
     const displayedMode = queue.showLoading ? readingMode : queue.readingMode;
-    const selectedFeedId =
-        route.readerRoute.scope === "feed" ? route.readerRoute.scopeId : null;
-    const selectedFolderId =
-        route.readerRoute.scope === "folder" ? route.readerRoute.scopeId : null;
+    const { selectScope, changeReadingMode } = route;
+    const readerOpen = route.routedArticleId !== null;
+    const displayedReaderRoute =
+        !readerOpen && !queue.showLoading && !queue.error
+            ? (queue.loadedReaderRoute ?? route.readerRoute)
+            : route.readerRoute;
     const displayedFeedId =
         displayedReaderRoute.scope === "feed"
             ? displayedReaderRoute.scopeId
             : null;
-    const displayedFolderId =
-        displayedReaderRoute.scope === "folder"
-            ? displayedReaderRoute.scopeId
-            : null;
-    const title = readerScopeLabel(
+    const { title, unreadCount } = readerHeading(
         bootstrap,
-        displayedFeedId,
-        displayedFolderId,
-        displayedReaderRoute.state,
+        displayedReaderRoute,
     );
+
+    function clearSearch() {
+        route.setSearchInput("");
+        route.navigate({ ...route.readerRoute, search: "" });
+    }
 
     useLayoutEffect(() => {
         const current = route.route;
@@ -115,7 +94,7 @@ export function ReaderWorkspace({
 
     const readerPath = appRoutePath(displayedReaderRoute);
     const openFeed = (id: number) =>
-        selectScope(id, null, displayedReaderRoute.state);
+        selectScope(feedScope(id), displayedReaderRoute.state);
     const { keyboardFocus, clearKeyboardFocus } = articleActions;
     const returningToQueue =
         keyboardFocus?.kind === "queue" &&
@@ -169,17 +148,13 @@ export function ReaderWorkspace({
                               feeds: bootstrap.feeds,
                               feedId: displayedFeedId,
                               onFeedChange: (feedId) =>
-                                  selectScope(feedId, null, "hidden"),
+                                  selectScope(feedScope(feedId), "hidden"),
                               onBack: () =>
                                   route.navigate({ kind: "rules" }, "replace"),
                           }
                         : null
                 }
-                unreadCount={readerScopeUnreadCount(
-                    bootstrap,
-                    displayedFeedId,
-                    displayedFolderId,
-                )}
+                unreadCount={unreadCount}
                 searchInput={route.searchInput}
                 searchActive={Boolean(route.readerRoute.search)}
                 mode={displayedMode}
@@ -191,21 +166,17 @@ export function ReaderWorkspace({
                 manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
                 onArticleStateChange={(state) => {
                     setArticleFilter(state);
-                    selectScope(displayedFeedId, displayedFolderId, state);
+                    selectScope(displayedReaderRoute, state);
                 }}
                 onSearchInput={route.setSearchInput}
-                onSearch={submitSearch}
-                onClearSearch={() => {
-                    route.setSearchInput("");
-                    route.navigate(
-                        readerRouteForSelection(
-                            route.readerRoute.state,
-                            selectedFeedId,
-                            selectedFolderId,
-                            "",
-                        ),
-                    );
+                onSearch={(event) => {
+                    event.preventDefault();
+                    route.navigate({
+                        ...route.readerRoute,
+                        search: route.searchInput.trim(),
+                    });
                 }}
+                onClearSearch={clearSearch}
                 onModeChange={changeReadingMode}
                 onRefresh={() => void refresh()}
                 onRefreshAll={() => void refresh(undefined, true)}
@@ -251,32 +222,18 @@ export function ReaderWorkspace({
                         scope={displayedReaderRoute.scope}
                         search={displayedReaderRoute.search}
                         state={displayedReaderRoute.state}
-                        onAddFeed={openAddFeed}
-                        onShowSaved={() => selectScope(null, null, "saved")}
+                        onAddFeed={() => route.addSubscription()}
+                        onShowSaved={() => selectScope(ALL_FEEDS, "saved")}
                         onShowAll={() => {
                             setArticleFilter("all");
                             route.navigate(
                                 displayedReaderRoute.state === "all"
-                                    ? readerRouteForSelection(
-                                          "all",
-                                          null,
-                                          null,
-                                          "",
-                                      )
+                                    ? { ...DEFAULT_READER_ROUTE, state: "all" }
                                     : { ...displayedReaderRoute, state: "all" },
                             );
                         }}
                         onManageFeeds={() => route.navigate({ kind: "feeds" })}
-                        onClearSearch={() => {
-                            route.navigate(
-                                readerRouteForSelection(
-                                    route.readerRoute.state,
-                                    selectedFeedId,
-                                    selectedFolderId,
-                                    "",
-                                ),
-                            );
-                        }}
+                        onClearSearch={clearSearch}
                     />
                 ) : (
                     <>

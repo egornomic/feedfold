@@ -10,13 +10,21 @@ export function parseFeedSourceType(value: string | null) {
     return feedSourceTypes.find((source) => source === value) ?? null;
 }
 
-export interface ReaderRoute {
+export type ReaderScope =
+    | { scope: "all"; scopeId: null }
+    | { scope: "feed" | "folder"; scopeId: number };
+
+export const ALL_FEEDS = { scope: "all", scopeId: null } as const;
+
+export function feedScope(id: number | null): ReaderScope {
+    return id === null ? ALL_FEEDS : { scope: "feed", scopeId: id };
+}
+
+export type ReaderRoute = ReaderScope & {
     kind: "reader";
-    scope: "all" | "feed" | "folder";
-    scopeId: number | null;
     state: ArticleState;
     search: string;
-}
+};
 
 interface ArticleRoute {
     kind: "article";
@@ -46,8 +54,7 @@ export type AppRoute =
 
 export const DEFAULT_READER_ROUTE: ReaderRoute = {
     kind: "reader",
-    scope: "all",
-    scopeId: null,
+    ...ALL_FEEDS,
     state: "unread",
     search: "",
 };
@@ -79,13 +86,12 @@ function articleState(segment: string | undefined): ArticleState | null {
     return null;
 }
 
-function readerRoute(
-    scope: ReaderRoute["scope"],
-    scopeId: number | null,
+export function readerRoute(
+    target: ReaderScope,
     state: ArticleState,
     search: string,
 ): ReaderRoute {
-    return { kind: "reader", scope, scopeId, state, search: search.trim() };
+    return { ...target, kind: "reader", state, search: search.trim() };
 }
 
 export function parseAppRoute(
@@ -119,12 +125,7 @@ export function matchAppRoute(
         if (feedId === null && params.has("feed")) {
             return null;
         }
-        return readerRoute(
-            feedId === null ? "all" : "feed",
-            feedId,
-            "hidden",
-            query,
-        );
+        return readerRoute(feedScope(feedId), "hidden", query);
     }
 
     if (segments[0] === "feeds" && segments[1] === "add") {
@@ -176,7 +177,7 @@ export function matchAppRoute(
     if (segments[0] === "articles" && segments.length === 2) {
         const state = articleState(segments[1]);
         if (state) {
-            return readerRoute("all", null, state, query);
+            return readerRoute(ALL_FEEDS, state, query);
         }
         const id = positiveId(segments[1]);
         if (id !== null) {
@@ -192,8 +193,10 @@ export function matchAppRoute(
         const state = articleState(segments[2]);
         if (id !== null && state) {
             return readerRoute(
-                segments[0] === "feeds" ? "feed" : "folder",
-                id,
+                {
+                    scope: segments[0] === "feeds" ? "feed" : "folder",
+                    scopeId: id,
+                },
                 state,
                 query,
             );
@@ -227,7 +230,7 @@ export function appRoutePath(route: AppRoute): string {
     let path: string;
     if (route.state === "hidden") {
         path = "/rules/hidden";
-        if (route.scope === "feed" && route.scopeId !== null) {
+        if (route.scope === "feed") {
             query.set("feed", String(route.scopeId));
         }
     } else {

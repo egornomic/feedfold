@@ -2,7 +2,11 @@ import type {
     ArticleFilters,
     ArticleQuery,
 } from "../../../shared/api/inputs.js";
-import type { ReaderRoute } from "../../../shared/app-routes.js";
+import {
+    ALL_FEEDS,
+    type ReaderRoute,
+    type ReaderScope,
+} from "../../../shared/app-routes.js";
 import {
     type ArticleState,
     articleMatchesState,
@@ -162,34 +166,7 @@ export function availableReaderRoute(
     const items = route.scope === "feed" ? library.feeds : library.folders;
     return items.some((item) => item.id === route.scopeId)
         ? route
-        : { ...route, scope: "all", scopeId: null };
-}
-
-export function readerRouteForSelection(
-    state: ArticleState,
-    feedId: number | null,
-    folderId: number | null,
-    search: string,
-): ReaderRoute {
-    if (feedId !== null) {
-        return {
-            kind: "reader",
-            scope: "feed",
-            scopeId: feedId,
-            state,
-            search,
-        };
-    }
-    if (folderId !== null) {
-        return {
-            kind: "reader",
-            scope: "folder",
-            scopeId: folderId,
-            state,
-            search,
-        };
-    }
-    return { kind: "reader", scope: "all", scopeId: null, state, search };
+        : { ...route, ...ALL_FEEDS };
 }
 
 export function readerPageQuery(
@@ -213,8 +190,8 @@ export function articleFiltersForReaderRoute({
 }: ReaderRoute): ArticleFilters {
     return {
         state,
-        ...(scope === "feed" && scopeId !== null && { feedId: scopeId }),
-        ...(scope === "folder" && scopeId !== null && { folderId: scopeId }),
+        ...(scope === "feed" && { feedId: scopeId }),
+        ...(scope === "folder" && { folderId: scopeId }),
         ...(search && { search }),
     };
 }
@@ -226,66 +203,46 @@ export function shouldAutoMarkRoutedArticleRead(
     return !article.isRead && article.id !== openedArticleId;
 }
 
-export function readerScopeLabel(
+export function readerHeading(
     bootstrap: BootstrapData,
-    feedId: number | null,
-    folderId: number | null,
-    state: ArticleState,
-): string {
-    if (state === "hidden") {
-        return "Hidden articles";
+    { scope, scopeId, state }: ReaderRoute,
+) {
+    const hidden = state === "hidden";
+    if (scope === "feed") {
+        const feed = bootstrap.feeds.find((item) => item.id === scopeId);
+        return {
+            title: hidden ? "Hidden articles" : (feed?.title ?? "Feed"),
+            unreadCount: feed?.unreadCount ?? 0,
+        };
     }
-    if (feedId !== null) {
-        return (
-            bootstrap.feeds.find((feed) => feed.id === feedId)?.title ?? "Feed"
-        );
+    if (scope === "folder") {
+        const folder = bootstrap.folders.find((item) => item.id === scopeId);
+        return {
+            title: folder?.name ?? "Folder",
+            unreadCount: folder?.unreadCount ?? 0,
+        };
     }
-    if (folderId !== null) {
-        return (
-            bootstrap.folders.find((folder) => folder.id === folderId)?.name ??
-            "Folder"
-        );
-    }
-    if (state === "read") {
-        return "Read";
-    }
-    if (state === "saved") {
-        return "Saved";
-    }
-    return "Feed";
-}
-
-export function readerScopeUnreadCount(
-    bootstrap: BootstrapData,
-    feedId: number | null,
-    folderId: number | null,
-): number {
-    if (feedId !== null) {
-        return (
-            bootstrap.feeds.find((feed) => feed.id === feedId)?.unreadCount ?? 0
-        );
-    }
-    if (folderId !== null) {
-        return (
-            bootstrap.folders.find((folder) => folder.id === folderId)
-                ?.unreadCount ?? 0
-        );
-    }
-    return bootstrap.counts.unread;
+    const titles: Record<ArticleState, string> = {
+        saved: "Saved",
+        hidden: "Hidden articles",
+        read: "Read",
+        unread: "Feed",
+        all: "Feed",
+    };
+    return { title: titles[state], unreadCount: bootstrap.counts.unread };
 }
 
 export function refreshFeedIds(
     bootstrap: BootstrapData,
-    feedId: number | null,
-    folderId: number | null,
+    target: ReaderScope,
 ): number[] | undefined {
-    if (feedId !== null) {
-        return [feedId];
+    if (target.scope === "feed") {
+        return [target.scopeId];
     }
-    if (folderId === null) {
+    if (target.scope === "all") {
         return undefined;
     }
-    const folderIds = folderBranchIds(folderId, bootstrap.folders);
+    const folderIds = folderBranchIds(target.scopeId, bootstrap.folders);
     return bootstrap.feeds
         .filter(
             (feed) =>

@@ -15,7 +15,6 @@ import {
     parseAppRoute,
     type ReaderRoute,
 } from "../../../shared/app-routes";
-import type { ArticleState } from "../../../shared/article-query";
 import { appBasePath, appUrl } from "../../platform/app-url";
 import type { ArticleFilter } from "../../session/preferences";
 
@@ -55,12 +54,6 @@ function readerRouteFromReturnPath(
     const route = parseAppRoute(url.pathname, url.search, appBasePath);
     return route.kind === "reader" ? route : null;
 }
-
-export type SelectScope = (
-    feedId: number | null,
-    folderId: number | null,
-    state?: ArticleState,
-) => void;
 
 export interface AppRouteController {
     route: AppRoute;

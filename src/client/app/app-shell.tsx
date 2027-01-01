@@ -1,6 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
 import {
-    type FormEvent,
     lazy,
     Suspense,
     useCallback,
@@ -11,48 +9,34 @@ import {
     useState,
 } from "react";
 import { toast as showToast } from "sonner";
-import type { AddFeedSourceType, AppView } from "../../shared/app-routes";
 import {
+    ALL_FEEDS,
     appRoutePath,
     DEFAULT_READER_ROUTE,
+    feedScope,
     type ReaderRoute,
 } from "../../shared/app-routes";
-import type { ArticleState } from "../../shared/article-query";
-import type {
-    Article,
-    Feed,
-    ReadingMode,
-    SessionUser,
-} from "../../shared/types";
+import type { Article, Feed, SessionUser } from "../../shared/types";
 import { errorMessage } from "../api/api-contract";
 import { JumpDialog } from "../features/navigation/jump-dialog";
-import { useAppRoute } from "../features/navigation/route";
 import { Sidebar } from "../features/navigation/sidebar";
 import { useArticleActions } from "../features/reader/article-actions";
 import { useArticleEnrichment } from "../features/reader/article-enrichment";
 import { useArticleQueue } from "../features/reader/article-queue";
-import {
-    readerPageQuery,
-    readerRouteForSelection,
-    refreshFeedIds,
-} from "../features/reader/reader-state";
+import { useReaderNavigation } from "../features/reader/navigation";
+import { refreshFeedIds } from "../features/reader/reader-state";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-draft";
 import { filterRuleName } from "../features/rules/rule-draft";
 import { folderTree } from "../library/folders";
-import { articlePagesQuery } from "../library/queries";
-import {
-    counterMutationsForFeed,
-    useLibrary,
-    usePendingSettings,
-} from "../library/use-library";
+import { useLibrary, usePendingSettings } from "../library/use-library";
 import { isDesktopApp } from "../platform/desktop";
 import {
     SessionStateProvider,
     useInterfaceState,
     useReaderPreferences,
 } from "../session/provider";
-import { useDelayedPending, usePreloadOnIntent } from "../ui/loading";
+import { useDelayedPending } from "../ui/loading";
 import { type AnimationOrigin, interactionMotionIsInstant } from "../ui/motion";
 import { SessionLoading, StartupError } from "../ui/startup";
 import { useMediaQuery } from "../ui/use-media-query";
@@ -92,15 +76,7 @@ export default function AppShell(props: AppShellProps) {
 }
 
 function AppShellContent({ user, onSignedOut }: AppShellProps) {
-    const readingMode = useReaderPreferences((state) => state.readingMode);
-    const articleFilters = useReaderPreferences(
-        (state) => state.articleFilters,
-    );
-    const filter = articleFilters[readingMode] ?? "unread";
-    const route = useAppRoute(filter);
-    const setReadingMode = useReaderPreferences(
-        (state) => state.setReadingMode,
-    );
+    const route = useReaderNavigation();
     const desktopSidebarCollapsed = useReaderPreferences(
         (state) => state.desktopSidebarCollapsed,
     );
@@ -113,16 +89,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const shortcutHelpOrigin = useInterfaceState(
         (state) => state.shortcutHelpOrigin,
     );
-    const setSearchOpen = useInterfaceState((state) => state.setSearchOpen);
-    const rememberDestination = useReaderPreferences(
-        (state) => state.rememberDestination,
-    );
-    const { scope, scopeId } = route.readerRoute;
-    useEffect(() => {
-        if (scopeId !== null) {
-            rememberDestination(`${scope}:${scopeId}`);
-        }
-    }, [rememberDestination, scope, scopeId]);
     const navOpen = useInterfaceState((state) => state.navOpen);
     const setNavOpen = useInterfaceState((state) => state.setNavOpen);
     const setShortcutHelpOpen = useInterfaceState(
@@ -185,8 +151,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         route,
         mutationRevision,
         groupRelatedArticles: bootstrap?.settings.groupRelatedArticles === true,
-        readingMode,
-        onReadingModeChange: setReadingMode,
         showToast,
     });
     const articleEnrichment = useArticleEnrichment({
@@ -207,11 +171,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         appRoutePath(route.current()),
     );
     const readerOpen = route.routedArticleId !== null;
-    const displayedReaderRoute =
-        route.route.kind === "reader" && !queue.showLoading && !queue.error
-            ? (queue.loadedReaderRoute ?? route.readerRoute)
-            : route.readerRoute;
-
     useEffect(() => {
         if (route.route) {
             setNavOpen(false);
@@ -250,108 +209,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
             (selectedTab ?? main)?.focus();
         }
     }, [loading, route.route.kind]);
-
-    const { current, navigate, readerRoute } = route;
-    const client = useQueryClient();
-    const onIntent = usePreloadOnIntent();
-    const prepareScope = useCallback(
-        (target: ReaderRoute, speculative: boolean) => {
-            const query = readerPageQuery(target, readingMode);
-            if (client.isMutating(counterMutationsForFeed(query.feedId))) {
-                return;
-            }
-            const options = articlePagesQuery(query);
-            if (!client.getQueryData(options.queryKey)) {
-                void client.prefetchInfiniteQuery(
-                    speculative ? { ...options, retry: false } : options,
-                );
-            }
-        },
-        [client, readingMode],
-    );
-    const selectScope = useCallback(
-        (
-            feedId: number | null,
-            folderId: number | null,
-            state: ArticleState = filter,
-            search = readerRoute.search,
-        ) => {
-            const nextRoute = readerRouteForSelection(
-                state,
-                feedId,
-                folderId,
-                search,
-            );
-            if (appRoutePath(current()) === appRoutePath(nextRoute)) {
-                setNavOpen(false);
-                return;
-            }
-            prepareScope(nextRoute, false);
-            navigate(nextRoute);
-            setNavOpen(false);
-        },
-        [
-            current,
-            filter,
-            navigate,
-            prepareScope,
-            readerRoute.search,
-            setNavOpen,
-        ],
-    );
-    const scopeButton = useCallback(
-        (
-            feedId: number | null,
-            folderId: number | null,
-            state: ArticleState = filter,
-        ) => ({
-            ...onIntent(() =>
-                prepareScope(
-                    readerRouteForSelection(
-                        state,
-                        feedId,
-                        folderId,
-                        readerRoute.search,
-                    ),
-                    true,
-                ),
-            ),
-            onClick: () => selectScope(feedId, folderId, state),
-        }),
-        [filter, onIntent, prepareScope, readerRoute.search, selectScope],
-    );
-
-    const navigateTo = useCallback(
-        (view: AppView) => {
-            route.navigateToView(view);
-            setNavOpen(false);
-        },
-        [route, setNavOpen],
-    );
-
-    const openAddFeed = useCallback(() => {
-        route.navigate({ kind: "add-feed", sourceUrl: "" });
-        setNavOpen(false);
-    }, [route, setNavOpen]);
-
-    const submitSearch = useCallback(
-        (event: FormEvent) => {
-            event.preventDefault();
-            route.navigate(
-                readerRouteForSelection(
-                    route.readerRoute.state,
-                    route.readerRoute.scope === "feed"
-                        ? route.readerRoute.scopeId
-                        : null,
-                    route.readerRoute.scope === "folder"
-                        ? route.readerRoute.scopeId
-                        : null,
-                    route.searchInput.trim(),
-                ),
-            );
-        },
-        [route],
-    );
 
     const filterSelectedText = useCallback(
         (article: Article, text: string, origin: AnimationOrigin) => {
@@ -440,21 +297,12 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
             if (!bootstrap?.capabilities.manualRefresh) {
                 return;
             }
-            const selectedFeedId =
-                route.readerRoute.scope === "feed"
-                    ? route.readerRoute.scopeId
-                    : null;
-            const selectedFolderId =
-                route.readerRoute.scope === "folder"
-                    ? route.readerRoute.scopeId
-                    : null;
-            const ids = forceAll
-                ? undefined
-                : refreshFeedIds(
-                      bootstrap,
-                      feedId ?? selectedFeedId,
-                      selectedFolderId,
-                  );
+            const target = forceAll
+                ? ALL_FEEDS
+                : feedId === undefined
+                  ? route.readerRoute
+                  : feedScope(feedId);
+            const ids = refreshFeedIds(bootstrap, target);
             try {
                 const { result, settled } =
                     await dataResource.beginRefresh(ids);
@@ -496,42 +344,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         [bootstrap, dataResource, route.readerRoute],
     );
 
-    const changeReadingMode = useCallback(
-        (mode: ReadingMode) => {
-            const target = current();
-            // Keep explicit links intact. Only Grouped defaults to All.
-            const nextFilter =
-                articleFilters[mode] ??
-                (readingMode === "grouped" && readerRoute.state === filter
-                    ? "unread"
-                    : readerRoute.state);
-            if (
-                mode !== readingMode &&
-                (readerRoute.state === "all" ||
-                    readerRoute.state === "unread") &&
-                readerRoute.state !== nextFilter
-            ) {
-                const next = { ...readerRoute, state: nextFilter };
-                if (target.kind === "article") {
-                    route.setArticleContext(next);
-                } else if (target.kind === "reader") {
-                    navigate(next, "replace");
-                }
-            }
-            setReadingMode(mode);
-        },
-        [
-            articleFilters,
-            current,
-            filter,
-            navigate,
-            readerRoute,
-            route.setArticleContext,
-            readingMode,
-            setReadingMode,
-        ],
-    );
-
     const scrollArticlePage = useCallback(
         (direction: 1 | -1): boolean => {
             const workspace = readingWorkspaceRef.current;
@@ -558,11 +370,8 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         queue,
         articleActions,
         articleEnrichment,
-        selectScope,
-        navigateTo,
         refresh,
         scrollArticlePage,
-        changeReadingMode,
     });
 
     if (loading) {
@@ -576,10 +385,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         );
     }
 
-    const selectedFeedId =
-        route.readerRoute.scope === "feed" ? route.readerRoute.scopeId : null;
-    const selectedFolderId =
-        route.readerRoute.scope === "folder" ? route.readerRoute.scopeId : null;
     return (
         <div
             className={
@@ -602,26 +407,16 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                 user={user}
                 localApp={isDesktopApp}
                 sourceUrl={DEMO_SOURCE_URL}
-                currentState={route.readerRoute.state}
-                selectedFeedId={selectedFeedId}
-                selectedFolderId={selectedFolderId}
+                selection={route.readerRoute}
                 currentView={
                     route.view === "reader" &&
                     route.readerRoute.state === "hidden"
                         ? "rules"
                         : route.view
                 }
-                scopeButton={scopeButton}
-                onAddFeed={openAddFeed}
-                onAddSubscription={(sourceType: AddFeedSourceType) => {
-                    route.navigate({
-                        kind: "add-feed",
-                        sourceUrl: "",
-                        sourceType,
-                    });
-                    setNavOpen(false);
-                }}
-                onNavigate={navigateTo}
+                scopeButton={route.scopeButton}
+                onAddSubscription={route.addSubscription}
+                onNavigate={route.navigateToView}
                 onMoveFeed={moveFeed}
                 onRefresh={() => void refresh()}
                 onSignedOut={onSignedOut}
@@ -629,16 +424,9 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
 
             <JumpDialog
                 bootstrap={bootstrap}
-                onJump={({ scope, id }) => {
+                onJump={(destination) => {
                     setFocusQueue(true);
-                    setSearchOpen(false);
-                    route.setSearchInput("");
-                    selectScope(
-                        scope === "feed" ? id : null,
-                        scope === "folder" ? id : null,
-                        filter,
-                        "",
-                    );
+                    route.jumpTo(destination);
                 }}
             />
             {showRouteLoading ? (
@@ -677,14 +465,8 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         articleActions={articleActions}
                         articleEnrichment={articleEnrichment}
                         route={route}
-                        displayedReaderRoute={displayedReaderRoute}
-                        readerOpen={readerOpen}
                         readingWorkspaceRef={readingWorkspaceRef}
-                        selectScope={selectScope}
-                        submitSearch={submitSearch}
-                        changeReadingMode={changeReadingMode}
                         refresh={refresh}
-                        openAddFeed={openAddFeed}
                         filterSelectedText={filterSelectedText}
                     />
                 ) : route.route.kind === "add-feed" ? (
@@ -703,7 +485,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                     <FeedsPage
                         bootstrap={bootstrap}
                         mutations={dataResource}
-                        onAddFeed={openAddFeed}
+                        onAddFeed={() => route.addSubscription()}
                         onRefresh={(feedId) => void refresh(feedId)}
                         onMoveFeed={moveFeed}
                         showToast={showToast}

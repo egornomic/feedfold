@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Ellipsis, Folder } from "lucide-react";
 import { memo, useEffect, useMemo, useState } from "react";
-import type { AppView } from "../../../shared/app-routes";
+import type { AppView, ReaderScope } from "../../../shared/app-routes";
 import type { ArticleState } from "../../../shared/article-query";
 import { folderPath } from "../../../shared/folder-tree";
 import type { BootstrapData, Feed } from "../../../shared/types";
@@ -17,15 +17,13 @@ import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 import { itemMenu, type SidebarContextMenuState } from "./sidebar-menu";
 
 export type ScopeButton = (
-    feedId: number | null,
-    folderId: number | null,
+    target: ReaderScope,
     state?: ArticleState,
 ) => React.ButtonHTMLAttributes<HTMLButtonElement>;
 
 interface TreeProps {
     currentView: AppView;
-    selectedFeedId: number | null;
-    selectedFolderId: number | null;
+    selection: ReaderScope;
     selectedFolderPathIds: Set<number>;
     scopeButton: ScopeButton;
     onOpenMenu: (state: SidebarContextMenuState) => void;
@@ -35,21 +33,21 @@ export function SidebarTree({
     bootstrap,
     ...props
 }: Omit<TreeProps, "selectedFolderPathIds"> & { bootstrap: BootstrapData }) {
-    const { selectedFeedId, selectedFolderId } = props;
+    const { selection } = props;
     const tree = useMemo(
         () => folderTree(bootstrap.folders, bootstrap.feeds),
         [bootstrap.folders, bootstrap.feeds],
     );
     const selectedFolderPathIds = useMemo(() => {
         const folderId =
-            selectedFolderId ??
-            bootstrap.feeds.find((feed) => feed.id === selectedFeedId)
-                ?.folderId ??
-            null;
+            selection.scope === "folder"
+                ? selection.scopeId
+                : (bootstrap.feeds.find((feed) => feed.id === selection.scopeId)
+                      ?.folderId ?? null);
         return new Set(
             folderPath(folderId, bootstrap.folders).map((folder) => folder.id),
         );
-    }, [bootstrap.folders, bootstrap.feeds, selectedFeedId, selectedFolderId]);
+    }, [bootstrap.folders, bootstrap.feeds, selection]);
 
     return (
         <ul className="folder-tree">
@@ -84,7 +82,8 @@ function TreeItems({
                     feed={feed}
                     selected={
                         props.currentView === "reader" &&
-                        props.selectedFeedId === feed.id
+                        props.selection.scope === "feed" &&
+                        props.selection.scopeId === feed.id
                     }
                     feedDrag={feedDrag}
                     scopeButton={props.scopeButton}
@@ -100,8 +99,7 @@ const SidebarFolder = memo(function SidebarFolder({
     ...props
 }: TreeProps & { branch: FolderBranch }) {
     const {
-        selectedFeedId,
-        selectedFolderId,
+        selection,
         selectedFolderPathIds,
         scopeButton,
         currentView,
@@ -113,11 +111,9 @@ const SidebarFolder = memo(function SidebarFolder({
     const [expanded, setExpanded] = useState(revealsSelection);
     const hasChildren = childFolders.length > 0 || childFeeds.length > 0;
     const selectedScope =
-        selectedFeedId !== null
-            ? `feed:${selectedFeedId}`
-            : selectedFolderId !== null
-              ? `folder:${selectedFolderId}`
-              : null;
+        selection.scope === "all"
+            ? null
+            : `${selection.scope}:${selection.scopeId}`;
     const {
         ref: dropRef,
         available: dropAvailable,
@@ -158,14 +154,14 @@ const SidebarFolder = memo(function SidebarFolder({
                     className="nav-item tree-nav-item"
                     aria-current={
                         currentView === "reader" &&
-                        selectedFolderId === folder.id &&
-                        selectedFeedId === null
+                        selection.scope === "folder" &&
+                        selection.scopeId === folder.id
                             ? "page"
                             : undefined
                     }
                     type="button"
                     ref={dropRef}
-                    {...scopeButton(null, folder.id)}
+                    {...scopeButton({ scope: "folder", scopeId: folder.id })}
                     {...menu.trigger}
                     aria-haspopup="menu"
                 >
@@ -238,7 +234,7 @@ const SidebarFeed = memo(function SidebarFeed({
                     aria-busy={moving || undefined}
                     ref={dragRef}
                     type="button"
-                    {...scopeButton(feed.id, null)}
+                    {...scopeButton({ scope: "feed", scopeId: feed.id })}
                     {...menu.trigger}
                 >
                     <span

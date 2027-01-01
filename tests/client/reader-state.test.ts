@@ -9,10 +9,8 @@ import {
 import {
   articleSettingsInvalidation,
   firstUnseenArticlePage,
+  readerHeading,
   readerPageQuery,
-  readerRouteForSelection,
-  readerScopeLabel,
-  readerScopeUnreadCount,
   reconcileArticles,
   refreshFeedIds,
 } from "../../src/client/features/reader/reader-state.js";
@@ -27,6 +25,7 @@ import {
   readerKeys,
 } from "../../src/client/library/queries.js";
 import { AppDatabase } from "../../src/server/database.js";
+import { ALL_FEEDS, feedScope, readerRoute } from "../../src/shared/app-routes.js";
 import type { Article, BootstrapData } from "../../src/shared/types.js";
 import { feed, folder, readerArticle, seedReaderBacklog } from "../helpers/reader-backlog.js";
 
@@ -116,23 +115,23 @@ describe("jump to a feed or folder", () => {
 
 describe("reader state", () => {
   it("keeps the active search, folder and selected story when loading saved articles", () => {
-    const route = readerRouteForSelection("saved", null, 2, "design systems");
+    const route = readerRoute({ scope: "folder", scopeId: 2 }, "saved", "design systems");
     expect(readerPageQuery(route, "magazine", 7)).toMatchObject({
       state: "saved",
       folderId: 2,
       search: "design systems",
       anchorId: 7,
     });
-    const nested = readerRouteForSelection("unread", 10, 2, "");
+    const nested = readerRoute(feedScope(10), "unread", "");
     expect(readerPageQuery(nested, "magazine")).toMatchObject({ state: "unread", feedId: 10 });
   });
 
   it("targets explicit feeds, nested folder feeds, or every feed for refresh", () => {
     const data = bootstrap();
-    expect(refreshFeedIds(data, 12, 1)).toEqual([12]);
-    expect(refreshFeedIds(data, null, null)).toBeUndefined();
+    expect(refreshFeedIds(data, feedScope(12))).toEqual([12]);
+    expect(refreshFeedIds(data, ALL_FEEDS)).toBeUndefined();
     data.feeds.push(feed(14, { folderId: 2, paused: true }));
-    expect(refreshFeedIds(data, null, 1)).toEqual([10, 11]);
+    expect(refreshFeedIds(data, { scope: "folder", scopeId: 1 })).toEqual([10, 11]);
   });
 
   it("keeps the source article at its prior position when a rule hides it", () => {
@@ -439,16 +438,23 @@ describe("reader state", () => {
 
   it("reports the name and unread count of the active reader scope", () => {
     const data = bootstrap();
-    expect(readerScopeLabel(data, 11, null, "unread")).toBe("Interfaces");
-    expect(readerScopeLabel(data, null, 1, "saved")).toBe("Engineering");
     data.counts.unread = 9;
     assert.isDefined(data.feeds[1]);
     assert.isDefined(data.folders[0]);
     data.feeds[1] = { ...data.feeds[1], unreadCount: 4 };
     data.folders[0] = { ...data.folders[0], unreadCount: 7 };
 
-    expect(readerScopeUnreadCount(data, null, null)).toBe(9);
-    expect(readerScopeUnreadCount(data, 11, null)).toBe(4);
-    expect(readerScopeUnreadCount(data, null, 1)).toBe(7);
+    expect(readerHeading(data, readerRoute(ALL_FEEDS, "unread", ""))).toEqual({
+      title: "Feed",
+      unreadCount: 9,
+    });
+    expect(readerHeading(data, readerRoute(feedScope(11), "unread", ""))).toEqual({
+      title: "Interfaces",
+      unreadCount: 4,
+    });
+    expect(readerHeading(data, readerRoute({ scope: "folder", scopeId: 1 }, "saved", ""))).toEqual({
+      title: "Engineering",
+      unreadCount: 7,
+    });
   });
 });
