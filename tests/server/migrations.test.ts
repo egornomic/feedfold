@@ -32,7 +32,7 @@ async function upgradeFrom(version: number, prepare: (database: Sqlite.Database)
   const path = join(directory, "library.db");
   const previous = new Sqlite(path);
   try {
-    migrateDatabase(previous, 180, version);
+    migrateDatabase(previous, version);
     prepare(previous);
   } finally {
     previous.close();
@@ -44,7 +44,7 @@ function createPreviousLibrary(database: Sqlite.Database) {
   // The January feeds were fetched after the publisher cache was introduced.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2025-12-01"));
-  migrateDatabase(database, 180, 68);
+  migrateDatabase(database, 68);
   vi.useRealTimers();
 }
 
@@ -327,7 +327,7 @@ describe("database migrations", () => {
           VALUES (1,?,'News',1,'2026-01-01')`)
           .run(id);
       }
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       expect(sqlite.prepare("SELECT source_id,etag FROM source_snapshots").all()).toEqual([
         { source_id: 5, etag: "cached" },
       ]);
@@ -417,7 +417,7 @@ describe("database migrations", () => {
   it("never assigns an old link to a replacement, including records removed before upgrade", () => {
     const sqlite = new Sqlite(":memory:");
     try {
-      migrateDatabase(sqlite, 180, 68);
+      migrateDatabase(sqlite, 68);
       // Delete the highest IDs with the original database's deletion tracking.
       function insertRecords(id: number | null) {
         const ids: number[] = [];
@@ -455,7 +455,7 @@ describe("database migrations", () => {
       }
       insertRecords(81);
       sqlite.exec("DELETE FROM users WHERE id=81; DELETE FROM feed_sources WHERE id=81;");
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       const next = insertRecords(null);
       expect(next.every((id) => id > 81)).toBe(true);
       sqlite.exec(
@@ -472,7 +472,7 @@ describe("database migrations", () => {
   it("leaves the old library usable if an invalid cross-account rule prevents the upgrade", () => {
     const sqlite = new Sqlite(":memory:");
     try {
-      migrateDatabase(sqlite, 180, 68);
+      migrateDatabase(sqlite, 68);
       sqlite.exec(`
         INSERT INTO users (id,username,password_hash,created_at,updated_at)
           VALUES (2,'neighbor','','2026-01-01','2026-01-01');
@@ -487,13 +487,13 @@ describe("database migrations", () => {
         INSERT INTO saved_articles(user_id,article_id,feed_title,is_read,saved_at)
           VALUES (1,1,'Original',1,'2026-01-03');
       `);
-      expect(() => migrateDatabase(sqlite, 180)).toThrow("foreign keys");
+      expect(() => migrateDatabase(sqlite)).toThrow("foreign keys");
       expect(sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
       expect(
         sqlite.prepare("SELECT feed_title,is_saved,is_read FROM account_articles").all(),
       ).toEqual([{ feed_title: "Original", is_saved: 1, is_read: 1 }]);
       sqlite.exec("DELETE FROM rules");
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       expect(
         sqlite.prepare("SELECT saved_feed_title,saved_at,is_read FROM library_articles").get(),
       ).toEqual({ saved_feed_title: "Original", saved_at: "2026-01-03", is_read: 1 });
@@ -506,7 +506,7 @@ describe("database migrations", () => {
   it("keeps a publisher's posting rate after discarding old bodies, including with future posts", () => {
     const db = new Sqlite(":memory:");
     try {
-      migrateDatabase(db, 180, 68);
+      migrateDatabase(db, 68);
       db.exec(`
         INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
           VALUES (1,'https://example.test/updates','published','News','2026-01-01','2026-01-01');
@@ -521,7 +521,7 @@ describe("database migrations", () => {
       for (const minute of [-60, 0, ...Array.from({ length: 15 }, (_, i) => 1440 + i)]) {
         add.run(String(minute), at(0), at(minute));
       }
-      migrateDatabase(db, 180);
+      migrateDatabase(db);
       expect(db.prepare("SELECT count(*) FROM articles").pluck().get()).toBe(0);
       expect(sourcePollInterval(db, 1, 180, at(0))).toBe(10);
       expect(sourcePollInterval(db, 1, 10, at(240))).toBe(30);
@@ -534,14 +534,14 @@ describe("database migrations", () => {
   it("keeps explicit reading directions in nested folders when upgrading", () => {
     const db = new Sqlite(":memory:");
     try {
-      migrateDatabase(db, 180, 63);
+      migrateDatabase(db, 63);
       db.exec(`
         INSERT INTO folders (id, user_id, parent_id, name, sort_direction, created_at, updated_at)
         VALUES (10, 1, NULL, 'Default', 'newest', '2026-01-01', '2026-01-01'),
                (11, 1, 10, 'Social', 'oldest', '2026-01-01', '2026-01-01'),
                (12, 1, 11, 'News', 'newest', '2026-01-01', '2026-01-01');
       `);
-      migrateDatabase(db, 180);
+      migrateDatabase(db);
       expect(db.prepare("SELECT sort_direction FROM folders ORDER BY id").pluck().all()).toEqual([
         null,
         "oldest",
@@ -556,7 +556,7 @@ describe("database migrations", () => {
     const database = new Sqlite(":memory:");
     database.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(database, 180, 55);
+      migrateDatabase(database, 55);
       database.exec(`
         INSERT INTO feed_sources (id, feed_url, source_kind, title, created_at, updated_at)
         VALUES (1, 'https://example.com/feed', 'published', 'Images',
@@ -574,7 +574,7 @@ describe("database migrations", () => {
       const original = database
         .prepare("SELECT feed_content_html FROM articles WHERE id = 1")
         .get();
-      migrateDatabase(database, 180);
+      migrateDatabase(database);
       expect(database.prepare("SELECT image_url FROM articles WHERE id = 1").get()).toEqual({
         image_url: "https://example.com/medium.jpg",
       });
@@ -653,7 +653,7 @@ describe("database migrations", () => {
     const sqlite = new Sqlite(":memory:");
     sqlite.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(sqlite, 180, 57);
+      migrateDatabase(sqlite, 57);
       sqlite.exec(`
         INSERT INTO users (id, username, password_hash, enabled, created_at, updated_at, webauthn_user_id)
           VALUES (2, 'second-reader', '', 1, '2026-09-01', '2026-09-01', randomblob(32));
@@ -675,7 +675,7 @@ describe("database migrations", () => {
         .prepare(`SELECT user_id, article_id, feed_title, is_read, starred_at AS saved_at
                   FROM saved_articles ORDER BY user_id, article_id`)
         .all();
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       expect(
         sqlite
           .prepare(
@@ -742,7 +742,7 @@ describe("database migrations", () => {
           .pluck()
           .all(),
       ).toEqual([1, 0]);
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       expect(
         sqlite
           .prepare(
@@ -763,7 +763,7 @@ describe("database migrations", () => {
     const database = new Sqlite(":memory:");
     database.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(database, 180, 54);
+      migrateDatabase(database, 54);
       database.exec(`
         INSERT INTO feed_sources (id, feed_url, source_kind, title, created_at, updated_at,
           request_origin, retry_after_at)
@@ -773,7 +773,7 @@ describe("database migrations", () => {
         INSERT INTO feeds (user_id, source_id, title, created_at, updated_at)
           SELECT 1, id, title, created_at, updated_at FROM feed_sources;
       `);
-      migrateDatabase(database, 180);
+      migrateDatabase(database);
       const policy = new FeedPollingPolicy(database).forSource(1);
       expect(() => policy.beforeRequest("https://primary.example/reader/rss")).toThrow(
         FeedRequestDeferred,
@@ -795,7 +795,7 @@ describe("database migrations", () => {
     const database = new Sqlite(":memory:");
     database.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(database, 60, 52);
+      migrateDatabase(database, 52);
       database.exec(`
         INSERT INTO feed_sources (id, feed_url, source_kind, title, poll_interval_minutes,
           last_attempt_at, last_success_at, created_at, updated_at)
@@ -816,7 +816,7 @@ describe("database migrations", () => {
         INSERT INTO feed_articles (feed_id, article_id, delivered_at)
           SELECT source_id, id, discovered_at FROM articles;
       `);
-      migrateDatabase(database, 180);
+      migrateDatabase(database);
       expect(
         database
           .prepare("SELECT poll_interval_minutes FROM settings WHERE user_id = 1")
@@ -864,7 +864,7 @@ describe("database migrations", () => {
         INSERT INTO ai_credentials VALUES (1, 'gemini', 'desktop-v1.mac-encrypted-key', '2026-09-10', '2026-09-10');
         DELETE FROM migrations WHERE version = 46;
       `);
-      migrateDatabase(database.connection, 20);
+      migrateDatabase(database.connection);
       expect(database.ai.getEncryptedAiCredential(1, "openai")).toBeNull();
       expect(database.ai.getEncryptedAiCredential(1, "gemini")).toBe(
         "desktop-v1.mac-encrypted-key",
@@ -927,7 +927,7 @@ describe("database migrations", () => {
         .run("https://nitter.netbub.com/NASA/with_replies/rss", second.feedUrl);
       connection.prepare("DELETE FROM migrations WHERE version = 76").run();
 
-      migrateDatabase(connection, 180);
+      migrateDatabase(connection);
 
       expect(feeds.getFeed(1, feed.id)?.siteUrl).toBe("https://x.com/NASA");
       expect(feeds.getFeed(1, second.id)).toMatchObject({
@@ -990,7 +990,7 @@ describe("database migrations", () => {
         .run(article.id);
       database.connection.prepare("DELETE FROM migrations WHERE version = 44").run();
 
-      migrateDatabase(database.connection, 180);
+      migrateDatabase(database.connection);
 
       const migrated = database.articles.getArticle(1, article.id);
       expect(migrated).toMatchObject({
@@ -1045,7 +1045,7 @@ describe("database migrations", () => {
         .run(article.id);
       database.connection.prepare("DELETE FROM migrations WHERE version = 43").run();
 
-      migrateDatabase(database.connection, 180);
+      migrateDatabase(database.connection);
 
       const directImageUrl =
         "https://pbs.twimg.com/card_img/2095563548252368896/8Ls6L-DN?format=png&name=386x202";
@@ -1074,7 +1074,7 @@ describe("database migrations", () => {
     const path = join(directory, "reader.db");
     const sqlite = new Sqlite(path);
     try {
-      migrateDatabase(sqlite, 180, 41);
+      migrateDatabase(sqlite, 41);
       sqlite.exec(`
         INSERT INTO feed_sources(id,feed_url,source_kind,title,site_url,etag,created_at,updated_at)
         VALUES(1,'https://nitter.net/person/rss','published','person / @person','https://nitter.net/person',
@@ -1122,7 +1122,7 @@ describe("database migrations", () => {
     const sqlite = new Sqlite(":memory:");
     sqlite.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(sqlite, 60, 36);
+      migrateDatabase(sqlite, 36);
       sqlite
         .prepare(
           `INSERT INTO users (
@@ -1162,7 +1162,7 @@ describe("database migrations", () => {
         )
         .run();
 
-      migrateDatabase(sqlite, 60);
+      migrateDatabase(sqlite);
 
       expect(sqlite.prepare("SELECT COUNT(*) FROM feed_sources").pluck().get()).toBe(1);
       expect(sqlite.prepare("SELECT COUNT(*) FROM feeds").pluck().get()).toBe(2);

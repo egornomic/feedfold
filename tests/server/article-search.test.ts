@@ -296,7 +296,7 @@ describe("indexed article search", () => {
     cleanups.push(() => {
       connection.close();
     });
-    migrateDatabase(connection, 180, 60);
+    migrateDatabase(connection, 60);
     connection.exec(`
       INSERT INTO feed_sources(id, feed_url, source_kind, title, created_at, updated_at)
         VALUES(1, 'https://example.test/feed', 'published', 'Existing', '2026-10-01', '2026-10-01');
@@ -319,7 +319,7 @@ describe("indexed article search", () => {
       WHERE feeds.user_id = @userId AND ${visibleClause}`)
         .all({ userId: 1 }),
     ).toHaveLength(0);
-    migrateDatabase(connection, 180);
+    migrateDatabase(connection);
     const articles = new ArticleRepository(connection);
     const rules = new RuleRepository(connection);
     expect(rules.getRule(1, 1)?.matchedCount).toBe(0);
@@ -334,7 +334,7 @@ describe("indexed article search", () => {
     cleanups.push(() => rm(directory, { recursive: true, force: true }));
     const path = join(directory, "feedfold.db");
     const connection = new Sqlite(path);
-    migrateDatabase(connection, 180, 58);
+    migrateDatabase(connection, 58);
     connection.exec(`
       INSERT INTO feed_sources(id, feed_url, source_kind, title, created_at, updated_at)
         VALUES(1, 'https://example.test/feed', 'published', 'Existing', '2026-10-01', '2026-10-01');
@@ -344,7 +344,7 @@ describe("indexed article search", () => {
         VALUES(1, 1, 'old', 'Existing title', '2026-10-01', '<p>Backfill<strong>needle</strong></p>', '<p>Existingbody</p>');
       INSERT INTO feed_articles(feed_id, article_id, delivered_at) VALUES(1, 1, '2026-10-01');
     `);
-    migrateDatabase(connection, 180);
+    migrateDatabase(connection);
     const repository = new ArticleRepository(connection);
     expect(
       repository.listArticlePage(1, { state: "all", search: "Backfillneedle" }).articles,

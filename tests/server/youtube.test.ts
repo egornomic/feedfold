@@ -461,7 +461,7 @@ describe("YouTube data retention", () => {
     database.connection
       .prepare("UPDATE youtube_connections SET shorts_rule_id = ? WHERE user_id = 1")
       .run(generated.id);
-    migrateDatabase(database.connection, 20);
+    migrateDatabase(database.connection);
     await service.disconnect(1, false);
     connect(1);
     service.reconcile(1, [first]);

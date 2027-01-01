@@ -11,7 +11,6 @@ import { ExtractionRepository } from "./features/extraction/repository.js";
 import { ExtractionService } from "./features/extraction/service.js";
 import { FeedIngestionService } from "./features/feeds/ingestion-service.js";
 import { FeedRepository } from "./features/feeds/repository.js";
-import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./features/feeds/schedule.js";
 import { FeedService } from "./features/feeds/service.js";
 import { FeedSourceRepository } from "./features/feeds/source-repository.js";
 import { FolderRepository } from "./features/folders/repository.js";
@@ -76,7 +75,7 @@ export class AppDatabase {
                     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
                 )
                 .get() === undefined;
-        migrateDatabase(this.connection, WEB_FEED_POLL_INTERVAL_MINUTES);
+        migrateDatabase(this.connection);
         this.quotas = new QuotaService(this.connection, servicePolicy);
         if (this.wasNewDatabase) {
             this.connection
