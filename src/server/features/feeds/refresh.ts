@@ -1,10 +1,13 @@
 import type { RefreshResult } from "../../../shared/types.js";
 import { WorkerPool } from "../../background/workers.js";
-import type { AppDatabase } from "../../database.js";
-import { feedReadError } from "../feeds/error.js";
-import { FeedRequestDeferred } from "../feeds/polling-policy.js";
-import type { FeedSourceLoader } from "../feeds/source-loader.js";
-import type { FeedRecord } from "../feeds/types.js";
+import type { ReaderChanges } from "../../reader-changes.js";
+import type { ServicePolicy } from "../../service-policy.js";
+import { feedReadError } from "./error.js";
+import type { FeedIngestionService } from "./ingestion-service.js";
+import { FeedRequestDeferred } from "./polling-policy.js";
+import { type FeedClients, loadFeedSource } from "./source-loader.js";
+import type { FeedSourceRepository } from "./source-repository.js";
+import type { FeedRecord } from "./types.js";
 
 interface RefreshJob {
     refreshId: string;
@@ -18,11 +21,13 @@ export class FeedRefreshService {
     private timer?: NodeJS.Timeout;
 
     constructor(
-        private readonly library: Pick<
-            AppDatabase,
-            "sources" | "ingestion" | "servicePolicy" | "readers"
-        >,
-        private readonly sourceLoader: FeedSourceLoader,
+        private readonly library: {
+            sources: FeedSourceRepository;
+            ingestion: FeedIngestionService;
+            servicePolicy: ServicePolicy;
+            readers: ReaderChanges;
+        },
+        private readonly clients: FeedClients,
         concurrency = 3,
         private readonly maxPending = library.servicePolicy
             .maxPendingRefreshes ?? Number.POSITIVE_INFINITY,
@@ -97,7 +102,8 @@ export class FeedRefreshService {
         let changed: ReadonlySet<number> | null = null;
         try {
             sources.polling.assertAllowed(feed.id);
-            const result = await this.sourceLoader.load(
+            const result = await loadFeedSource(
+                this.clients,
                 feed,
                 sources.polling.forSource(feed.id),
             );

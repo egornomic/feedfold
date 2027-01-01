@@ -32,6 +32,10 @@ export class PublisherClient {
         private readonly policy?: PublisherPolicy,
     ) {}
 
+    withPolicy(policy: PublisherPolicy) {
+        return new PublisherClient(this.fetcher, this.quotas, policy);
+    }
+
     // One download occupies one slot until the body ends. Each redirect
     // consumes a request and checks the destination's own polling window.
     async open(url: string, { accept, signal, headers }: PublisherRequest) {

@@ -5,14 +5,15 @@ import type { CredentialCipherLike } from "../features/ai/credential-cipher.js";
 import { AiService } from "../features/ai/service.js";
 import { ArticleMediaService } from "../features/articles/media.js";
 import { ExtractionQueue } from "../features/extraction/queue.js";
-import { FeedSourceLoader } from "../features/feeds/source-loader.js";
+import { FeedRefreshService } from "../features/feeds/refresh.js";
+import { FeedSubscriptionService } from "../features/feeds/subscription-service.js";
 import { TelegramMediaService } from "../features/feeds/telegram/media.js";
 import {
     WebFeedService,
     type WebFeedServiceOptions,
 } from "../features/feeds/web/service.js";
 import { XMediaService } from "../features/feeds/x/media.js";
-import { FeedRefreshService } from "../features/refresh/service.js";
+import { nitterConfig } from "../network/nitter.js";
 import { closePublicNetwork, fetchPublic } from "../network/public.js";
 import { PublisherClient } from "../network/publisher.js";
 import {
@@ -41,6 +42,7 @@ export function createApplicationServices({
     feedFetcher = fetchPublic,
     aiService = new AiService(database, { credentialCipher }),
 }: ApplicationServicesOptions) {
+    nitterConfig();
     const publisher = new PublisherClient(feedFetcher, database.quotas);
     const webFeedService = new WebFeedService({
         ...webFeed,
@@ -52,15 +54,12 @@ export function createApplicationServices({
         publisher,
         configuration.articleFetchTimeoutMs,
     );
-    const refreshService = new FeedRefreshService(
-        database,
-        new FeedSourceLoader(
-            database.quotas,
-            configuration.feedFetchTimeoutMs,
-            webFeedService,
-            feedFetcher,
-        ),
-    );
+    const feedClients = {
+        publisher,
+        web: webFeedService,
+        timeoutMs: configuration.feedFetchTimeoutMs,
+    };
+    const refreshService = new FeedRefreshService(database, feedClients);
     return {
         database,
         extractionQueue,
@@ -76,10 +75,12 @@ export function createApplicationServices({
             ),
             new XMediaService(publisher, configuration.feedFetchTimeoutMs),
         ),
-        feedDiscovery: {
-            timeoutMs: configuration.feedFetchTimeoutMs,
-            fetcher: feedFetcher,
-        },
+        subscriptions: new FeedSubscriptionService(
+            database.feeds,
+            refreshService,
+            database.quotas,
+            feedClients,
+        ),
         async stop() {
             await Promise.all([refreshService.stop(), extractionQueue.stop()]);
             await webFeedService.close();

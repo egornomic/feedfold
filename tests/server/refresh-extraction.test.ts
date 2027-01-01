@@ -9,9 +9,8 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { extractArticle } from "../../src/server/features/extraction/article.js";
-import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { sessionCookie } from "../../src/server/http/session.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
@@ -19,6 +18,7 @@ import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { listen } from "../helpers/publisher.js";
+import { localFeedClients } from "../helpers/refresh.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 const TEST_USER_ID = 1;
@@ -49,11 +49,7 @@ describe("feed refresh and full-text extraction", () => {
     });
     const feedUrl = await listen(server);
     const database = await temporaryDatabase();
-    const refresh = new FeedRefreshService(
-      database,
-      new FeedSourceLoader(database.quotas, 5_000, undefined, fetch),
-      1,
-    );
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 5_000), 1);
     cleanups.push(async () => {
       await refresh.stop();
       database.close();
@@ -169,11 +165,7 @@ describe("feed refresh and full-text extraction", () => {
     });
     const feedUrl = await listen(server);
     const database = await temporaryDatabase();
-    const refresh = new FeedRefreshService(
-      database,
-      new FeedSourceLoader(database.quotas, 2_000, undefined, fetch),
-      1,
-    );
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
     cleanups.push(async () => {
       await refresh.stop();
       database.close();
@@ -480,11 +472,7 @@ describe("feed refresh and full-text extraction", () => {
       });
       const feedUrl = (await listen(server)) + path;
       const database = await temporaryDatabase();
-      const refresh = new FeedRefreshService(
-        database,
-        new FeedSourceLoader(database.quotas, 2_000, undefined, fetch),
-        1,
-      );
+      const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
       cleanups.push(async () => {
         await refresh.stop();
         database.close();

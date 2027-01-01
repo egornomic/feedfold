@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/types.js";
+import { localFeedClients } from "../helpers/refresh.js";
 
 const start = Date.parse("2026-09-28T12:00:00.000Z");
 const minute = 60_000;
@@ -42,7 +42,7 @@ async function reader(webFeedService?: WebFeedService, maxPending?: number) {
   const service = () =>
     new FeedRefreshService(
       database,
-      new FeedSourceLoader(database.quotas, 2_000, webFeedService, fetch),
+      localFeedClients(database.quotas, 2_000, webFeedService),
       1,
       maxPending,
     );
@@ -161,10 +161,7 @@ describe("publisher-aware polling over HTTP", () => {
     expect(app.refresh.request([feed.id])).toEqual({ requested: 1, refreshingFeedIds: [feed.id] });
     const second = new AppDatabase(app.database.connection.name);
     cleanups.push(() => second.close());
-    const worker = new FeedRefreshService(
-      second,
-      new FeedSourceLoader(second.quotas, 2_000, undefined, fetch),
-    );
+    const worker = new FeedRefreshService(second, localFeedClients(second.quotas));
     cleanups.push(() => worker.stop());
     expect(worker.request([feed.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
     await Promise.all([app.refresh.waitForIdle(), worker.waitForIdle()]);
@@ -380,13 +377,11 @@ describe("publisher-aware polling over HTTP", () => {
       response.writeHead(200, { ETag: '"v1"' }).end(rss());
     });
     const { database, refresh } = await reader();
-    const web = new WebFeedService();
-    cleanups.push(() => web.close());
     const subscriptions = new FeedSubscriptionService(
       database.feeds,
       refresh,
       database.quotas,
-      web,
+      localFeedClients(database.quotas),
     );
     const subscribe = async () => {
       const feed = await subscriptions.create(1, {
@@ -588,11 +583,7 @@ describe("staggering and shared publisher restrictions", () => {
       app.database.connection,
       serverPolicy({ outboundRequestsConcurrent: 1 }),
     );
-    const refresh = new FeedRefreshService(
-      app.database,
-      new FeedSourceLoader(quotas, 2_000, undefined, fetch),
-      3,
-    );
+    const refresh = new FeedRefreshService(app.database, localFeedClients(quotas), 3);
     cleanups.push(() => refresh.stop());
     const feeds = ["one", "two"].map((path) =>
       app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/${path}` }),
@@ -999,11 +990,7 @@ it("checks a redirect against a cooldown received during the initial request", a
     }
   });
   const app = await reader();
-  const refresh = new FeedRefreshService(
-    app.database,
-    new FeedSourceLoader(app.database.quotas, 2_000, undefined, fetch),
-    2,
-  );
+  const refresh = new FeedRefreshService(app.database, localFeedClients(app.database.quotas), 2);
   cleanups.push(() => refresh.stop());
   const redirected = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed` });
   const limited = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/limited` });

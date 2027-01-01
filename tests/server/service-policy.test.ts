@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import {
   DEFAULT_SERVER_POLICY,
   DESKTOP_POLICY,
@@ -16,6 +15,7 @@ import {
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
+import { localFeedClients } from "../helpers/refresh.js";
 import { registerReader } from "../helpers/session.js";
 
 async function publisher() {
@@ -351,11 +351,7 @@ describe("service policy", () => {
       maxPendingRefreshes: 2,
     });
     const { requests, origin } = await publisher();
-    const refresh = new FeedRefreshService(
-      database,
-      new FeedSourceLoader(database.quotas, 1000, undefined, fetch),
-      1,
-    );
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1000), 1);
     try {
       const feedIds = Array.from(
         { length: 3 },

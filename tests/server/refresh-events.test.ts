@@ -2,10 +2,10 @@ import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
+import { localFeedClients } from "../helpers/refresh.js";
 import { cookieFrom, registerReader } from "../helpers/session.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -78,11 +78,7 @@ describe("feed refresh delivery events", () => {
       feedUrl: await publisher(),
       folderId: null,
     });
-    const refresh = new FeedRefreshService(
-      database,
-      new FeedSourceLoader(database.quotas, 1_000, undefined, fetch),
-      1,
-    );
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1_000), 1);
     cleanups.push(
       () => database.close(),
       () => refresh.stop(),

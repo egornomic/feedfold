@@ -1,9 +1,9 @@
 import type { ServerResponse } from "node:http";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { serve } from "../helpers/publisher.js";
+import { localFeedClients } from "../helpers/refresh.js";
 
 async function setup(maxPending?: number) {
   const requests: string[] = [];
@@ -15,7 +15,7 @@ async function setup(maxPending?: number) {
   const database = new AppDatabase(":memory:");
   const refresh = new FeedRefreshService(
     database,
-    new FeedSourceLoader(database.quotas, 3_000, undefined, fetch),
+    localFeedClients(database.quotas, 3_000),
     1,
     maxPending,
   );

@@ -6,7 +6,6 @@ import type {
     ApiOutput,
 } from "../shared/api/operations.js";
 import { ApplicationApiError, requireResource } from "./errors.js";
-import { FeedSubscriptionService } from "./features/feeds/subscription-service.js";
 import type { ApplicationServices } from "./runtime/application-runtime.js";
 
 export interface Reader {
@@ -60,16 +59,9 @@ export function bootstrap(
 }
 
 export function libraryOperations(services: ApplicationServices) {
-    const { database, refreshService, extractionQueue } = services;
+    const { database, refreshService, extractionQueue, subscriptions } =
+        services;
     const { articles, feeds, folders, rules, settings, opml } = database;
-    const subscriptions = new FeedSubscriptionService(
-        feeds,
-        refreshService,
-        database.quotas,
-        services.webFeedService,
-        services.feedDiscovery,
-    );
-
     return {
         articles: ({ userId }, payload) =>
             articles.listArticlePage(userId, inputs.articles.parse(payload)),

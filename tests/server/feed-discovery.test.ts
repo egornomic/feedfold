@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
+import { PublisherClient } from "../../src/server/network/publisher.js";
 import { xTimeline } from "../../src/shared/x.js";
 import { listen } from "../helpers/publisher.js";
 
@@ -39,7 +40,9 @@ describe("feed discovery", () => {
     });
     const baseUrl = await listen(server);
 
-    await expect(discoverFeed(baseUrl + page, 2_000, fetch)).resolves.toMatchObject({
+    await expect(
+      discoverFeed(baseUrl + page, 2_000, new PublisherClient(fetch)),
+    ).resolves.toMatchObject({
       kind: "published",
       preview: { feedUrl: baseUrl + atom, title: "Updates", totalArticles: 1 },
     });
@@ -59,7 +62,9 @@ describe("feed discovery", () => {
     });
     const baseUrl = await listen(server);
 
-    await expect(discoverFeed(`${baseUrl}/journal`, 2_000, fetch)).resolves.toMatchObject({
+    await expect(
+      discoverFeed(`${baseUrl}/journal`, 2_000, new PublisherClient(fetch)),
+    ).resolves.toMatchObject({
       kind: "published",
       preview: { feedUrl: `${baseUrl}/editions` },
     });
@@ -103,7 +108,7 @@ describe("feed discovery", () => {
     });
     baseUrl = await listen(server);
 
-    const linkedResult = await discoverFeed(`${baseUrl}/posts`, 2_000, fetch);
+    const linkedResult = await discoverFeed(`${baseUrl}/posts`, 2_000, new PublisherClient(fetch));
     expect(linkedResult.kind).toBe("published");
     if (linkedResult.kind !== "published") throw new Error("Expected a published feed");
     const linked = linkedResult.preview;
@@ -123,12 +128,12 @@ describe("feed discovery", () => {
     expect(linked.articles).toHaveLength(3);
     expect(requestedPaths).not.toContain("/output-feedback");
 
-    const fromRoot = await discoverFeed(baseUrl, 2_000, fetch);
+    const fromRoot = await discoverFeed(baseUrl, 2_000, new PublisherClient(fetch));
     expect(fromRoot.kind === "published" ? fromRoot.preview.feedUrl : null).toBe(
       `${baseUrl}/rss.xml`,
     );
 
-    const direct = await discoverFeed(`${baseUrl}/direct.xml`, 2_000, fetch);
+    const direct = await discoverFeed(`${baseUrl}/direct.xml`, 2_000, new PublisherClient(fetch));
     expect(direct).toMatchObject({
       kind: "published",
       preview: { feedUrl: `${baseUrl}/direct.xml`, title: "The Example Pond" },
@@ -142,7 +147,7 @@ describe("feed discovery", () => {
     });
     const baseUrl = await listen(server);
 
-    await expect(discoverFeed(baseUrl, 2_000, fetch)).resolves.toEqual({
+    await expect(discoverFeed(baseUrl, 2_000, new PublisherClient(fetch))).resolves.toEqual({
       kind: "web_page",
       pageUrl: `${baseUrl}/`,
       title: "No feed here",
@@ -183,7 +188,9 @@ describe("feed discovery", () => {
         }
       });
       const baseUrl = await listen(server);
-      await expect(discoverFeed(`${baseUrl}/oversized`, 5_000, fetch)).rejects.toMatchObject({
+      await expect(
+        discoverFeed(`${baseUrl}/oversized`, 5_000, new PublisherClient(fetch)),
+      ).rejects.toMatchObject({
         status: 422,
         code: "unsupported_content",
       });
@@ -226,7 +233,7 @@ describe("feed discovery", () => {
       });
       baseUrl = await listen(server);
 
-      const result = await discoverFeed(baseUrl, 5_000, fetch);
+      const result = await discoverFeed(baseUrl, 5_000, new PublisherClient(fetch));
       expect(requestedPaths).toContain(oversizedPath);
       if (feedPath) {
         expect(result).toMatchObject({

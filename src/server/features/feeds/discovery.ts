@@ -9,10 +9,9 @@ import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
 import { ApplicationApiError } from "../../errors.js";
 import { xSubscription } from "../../network/nitter.js";
-import { fetchPublic, PublicNetworkError } from "../../network/public.js";
+import { PublicNetworkError } from "../../network/public.js";
 import { PublisherClient } from "../../network/publisher.js";
 import { ResponseTooLarge } from "../../network/response.js";
-import type { QuotaService } from "../../quota.js";
 import { FeedReadError, feedHttpError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
 import {
@@ -180,14 +179,12 @@ async function fetchSource(
 export async function discoverFeed(
     inputUrl: string,
     timeoutMs = 15_000,
-    fetcher: typeof fetchPublic = fetchPublic,
-    quotas?: QuotaService,
+    publisher = new PublisherClient(),
     loadPreview: (
         feedUrl: string,
         load: () => Promise<ParsedFeed>,
     ) => Promise<ParsedFeed> = (_, load) => load(),
 ): Promise<FeedDiscoveryResult> {
-    const publisher = new PublisherClient(fetcher, quotas);
     const input = new URL(inputUrl);
     const xUrl = xSubscription(input)?.feedUrl;
     if (xUrl) {

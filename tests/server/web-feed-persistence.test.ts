@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
+import { localFeedClients } from "../helpers/refresh.js";
 
 const directories: string[] = [];
 const TEST_USER_ID = 1;
@@ -57,7 +57,7 @@ function article(externalId: string, title: string, url: string) {
 describe("web feed persistence", () => {
   it("keeps a saved selection healthy when shutdown cancels its previous refresh", async () => {
     const database = new AppDatabase(":memory:");
-    const loader = new FeedSourceLoader(database.quotas);
+    const loader = localFeedClients(database.quotas);
     const refresh = new FeedRefreshService(database, loader, 1);
     try {
       const active = database.feeds.createFeed(TEST_USER_ID, {

@@ -1,11 +1,9 @@
-import { nitterConfig, xSubscription } from "../../network/nitter.js";
-import { fetchPublic } from "../../network/public.js";
-import {
+import { xSubscription } from "../../network/nitter.js";
+import type {
     PublisherClient,
-    type PublisherPolicy,
+    PublisherPolicy,
 } from "../../network/publisher.js";
-import type { QuotaService } from "../../quota.js";
-import { FeedReadError, feedHttpError, feedReadError } from "./error.js";
+import { feedHttpError, feedReadError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
 import { FeedRequestDeferred } from "./polling-policy.js";
 import {
@@ -23,92 +21,70 @@ export interface LoadedFeedSource {
     webMatchCount?: number;
 }
 
-export class FeedSourceLoader {
-    constructor(
-        private readonly quotas: QuotaService,
-        private readonly timeoutMs = 15_000,
-        private readonly webFeedService?: WebFeedService,
-        private readonly feedFetcher: typeof fetchPublic = fetchPublic,
-    ) {
-        nitterConfig();
-    }
+export interface FeedClients {
+    publisher: PublisherClient;
+    web: WebFeedService;
+    timeoutMs: number;
+}
 
-    async load(
-        feed: FeedRecord,
-        policy: PublisherPolicy,
-    ): Promise<LoadedFeedSource> {
-        let httpStatus: number | null = null;
-        try {
-            if (feed.sourceKind === "web") {
-                if (!this.webFeedService) {
-                    throw new FeedReadError(
-                        "Web feed loading is unavailable. Check the server's Chromium setup.",
-                        "unsupported_content",
-                    );
-                }
-                const result = await this.webFeedService.extract(
-                    feed.webConfig,
-                    policy,
-                );
-                httpStatus = result.httpStatus;
-                return {
-                    httpStatus: result.httpStatus,
-                    etag: null,
-                    parsed: result.parsed,
-                    webMatchCount: result.matchCount,
-                };
-            }
-
-            const publisher = new PublisherClient(
-                this.feedFetcher,
-                this.quotas,
-                policy,
-            );
-            const xUrl = xSubscription(feed.feedUrl)?.feedUrl;
-            if (xUrl) {
-                const parsed = await fetchXFeed(
-                    xUrl,
-                    this.timeoutMs,
-                    publisher,
-                );
-                return {
-                    httpStatus: 200,
-                    etag: null,
-                    parsed,
-                };
-            }
-            const telegram = telegramChannelUrls(feed.feedUrl);
-            const sourceUrl = telegram?.previewUrl ?? feed.feedUrl;
-            const response = await publisher.read(sourceUrl, {
-                accept:
-                    "application/atom+xml,application/rss+xml,application/" +
-                    "feed+json,application/json;q=0.9,application/" +
-                    "xml;q=0.8,text/xml;q=0.8,*/*;q=0.5",
-                ...(feed.etag && { headers: { "If-None-Match": feed.etag } }),
-                signal: AbortSignal.timeout(this.timeoutMs),
-            });
-            httpStatus = response.status;
-            const metadata = {
-                httpStatus,
-                etag: response.headers.get("etag"),
+export async function loadFeedSource(
+    clients: FeedClients,
+    feed: FeedRecord,
+    policy: PublisherPolicy,
+): Promise<LoadedFeedSource> {
+    let httpStatus: number | null = null;
+    try {
+        if (feed.sourceKind === "web") {
+            const result = await clients.web.extract(feed.webConfig, policy);
+            return {
+                httpStatus: result.httpStatus,
+                etag: null,
+                parsed: result.parsed,
+                webMatchCount: result.matchCount,
             };
-            if (httpStatus === 304) {
-                return metadata;
-            }
-            if (!response.ok) {
-                throw feedHttpError(httpStatus);
-            }
-
-            const { source } = response;
-            const parsed = telegram
-                ? parseAndNormalizeTelegramFeed(source, telegram.channelUrl)
-                : parseAndNormalizeFeed(source, response.url);
-            return { ...metadata, parsed };
-        } catch (error) {
-            if (error instanceof FeedRequestDeferred) {
-                throw error;
-            }
-            throw feedReadError(error, httpStatus);
         }
+
+        const publisher = clients.publisher.withPolicy(policy);
+        const xUrl = xSubscription(feed.feedUrl)?.feedUrl;
+        if (xUrl) {
+            const parsed = await fetchXFeed(xUrl, clients.timeoutMs, publisher);
+            return {
+                httpStatus: 200,
+                etag: null,
+                parsed,
+            };
+        }
+        const telegram = telegramChannelUrls(feed.feedUrl);
+        const sourceUrl = telegram?.previewUrl ?? feed.feedUrl;
+        const response = await publisher.read(sourceUrl, {
+            accept:
+                "application/atom+xml,application/rss+xml,application/" +
+                "feed+json,application/json;q=0.9,application/" +
+                "xml;q=0.8,text/xml;q=0.8,*/*;q=0.5",
+            ...(feed.etag && { headers: { "If-None-Match": feed.etag } }),
+            signal: AbortSignal.timeout(clients.timeoutMs),
+        });
+        httpStatus = response.status;
+        const metadata = {
+            httpStatus,
+            etag: response.headers.get("etag"),
+        };
+        if (httpStatus === 304) {
+            return metadata;
+        }
+        if (!response.ok) {
+            throw feedHttpError(httpStatus);
+        }
+
+        const { source } = response;
+        const parsed = telegram
+            ? parseAndNormalizeTelegramFeed(source, telegram.channelUrl)
+            : parseAndNormalizeFeed(source, response.url);
+        return { ...metadata, parsed };
+    } catch (error) {
+        if (error instanceof FeedRequestDeferred) {
+            throw error;
+        }
+        throw feedReadError(error, httpStatus);
     }
 }

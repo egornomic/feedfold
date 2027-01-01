@@ -2,23 +2,18 @@ import assert from "node:assert/strict";
 import type { FeedInput } from "../../../shared/api/inputs.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { InvalidRequestError, requireResource } from "../../errors.js";
-import type { fetchPublic } from "../../network/public.js";
 import type { QuotaService } from "../../quota.js";
-import type { FeedRefreshService } from "../refresh/service.js";
 import { discoverFeed } from "./discovery.js";
+import type { FeedRefreshService } from "./refresh.js";
 import type { FeedService } from "./service.js";
-import type { WebFeedService } from "./web/service.js";
+import type { FeedClients } from "./source-loader.js";
 
 export class FeedSubscriptionService {
     constructor(
         private readonly feeds: FeedService,
         private readonly refreshQueue: FeedRefreshService,
         private readonly quotas: QuotaService,
-        private readonly browser: WebFeedService,
-        private readonly discovery?: {
-            timeoutMs: number;
-            fetcher: typeof fetchPublic;
-        },
+        private readonly clients: FeedClients,
     ) {}
 
     async create(userId: number, input: FeedInput): Promise<Feed> {
@@ -49,7 +44,7 @@ export class FeedSubscriptionService {
             );
         }
         this.feeds.assertCanCreateFeed(userId, "web");
-        const extracted = await this.browser.extract(input.webConfig);
+        const extracted = await this.clients.web.extract(input.webConfig);
         return this.feeds.createWebFeed(userId, {
             title: input.title ?? extracted.parsed.title,
             folderId: input.folderId ?? null,
@@ -62,9 +57,8 @@ export class FeedSubscriptionService {
         this.quotas.consume("feed_discovery", userId);
         return discoverFeed(
             url,
-            this.discovery?.timeoutMs,
-            this.discovery?.fetcher,
-            this.quotas,
+            this.clients.timeoutMs,
+            this.clients.publisher,
             (feedUrl, load) =>
                 this.feeds.previewSubscription(userId, feedUrl, load),
         );
@@ -77,7 +71,7 @@ export class FeedSubscriptionService {
     }
 
     analyzeWebPage(userId: number, url: string) {
-        return this.browser.analyze(userId, url);
+        return this.clients.web.analyze(userId, url);
     }
 
     analyzeWebFeed(userId: number, id: number) {
@@ -86,7 +80,7 @@ export class FeedSubscriptionService {
             this.feeds.getWebFeedConfig(userId, id),
             "Page selection",
         );
-        return this.browser.analyze(userId, config.pageUrl, config);
+        return this.clients.web.analyze(userId, config.pageUrl, config);
     }
 
     async updateWebFeedSelection(
@@ -95,7 +89,7 @@ export class FeedSubscriptionService {
         config: WebFeedConfig,
     ) {
         this.feeds.requireWebFeed(userId, id);
-        const extracted = await this.browser.extract(config);
+        const extracted = await this.clients.web.extract(config);
         return requireResource(
             this.feeds.updateWebFeedSelection(
                 userId,

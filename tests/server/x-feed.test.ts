@@ -3,19 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
-import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { fetchXFeed } from "../../src/server/features/feeds/x/feed.js";
 import { XMediaService } from "../../src/server/features/feeds/x/media.js";
 import { xContentHtml } from "../../src/server/features/feeds/x/post.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 import { QuotaExceededError } from "../../src/server/quota.js";
+import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
 import { completeFeedRefresh, previewFeed } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
+import { localFeedClients } from "../helpers/refresh.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 const POST_ID = "2095678312773554533";
@@ -48,11 +49,7 @@ async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) 
 
 function readerWithRefresh() {
   const database = openReader();
-  const refresh = new FeedRefreshService(
-    database,
-    new FeedSourceLoader(database.quotas, 500, undefined, fetch),
-    1,
-  );
+  const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 500), 1);
   cleanups.push(() => refresh.stop());
   return { database, refresh };
 }
@@ -341,7 +338,9 @@ describe("X RSS instances", () => {
       "https://first.example/private/path",
     ]) {
       vi.stubEnv("NITTER_BASE_URLS", invalid);
-      expect(() => new FeedSourceLoader(db.quotas)).toThrow("NITTER_BASE_URLS");
+      expect(() => createApplicationServices({ database: db, credentialCipher: null })).toThrow(
+        "NITTER_BASE_URLS",
+      );
     }
   });
 
@@ -398,7 +397,7 @@ describe("X RSS instances", () => {
     vi.stubEnv("NITTER_BASE_URLS", ` ${limited}/ ,${challenge},${limited},${working} `);
 
     await expect(
-      discoverFeed(`${limited}/banteg/media?filter=videos`, 500, fetch),
+      discoverFeed(`${limited}/banteg/media?filter=videos`, 500, new PublisherClient(fetch)),
     ).resolves.toMatchObject({
       kind: "published",
       preview: {

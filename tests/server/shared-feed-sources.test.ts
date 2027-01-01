@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
+import { localFeedClients } from "../helpers/refresh.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -184,10 +184,7 @@ describe("shared feed sources", () => {
     });
     const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl });
     const secondFeed = database.feeds.createFeed(secondUser.id, { feedUrl });
-    const refresh = new FeedRefreshService(
-      database,
-      new FeedSourceLoader(database.quotas, 1000, undefined, fetch),
-    );
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1000));
     cleanups.push(() => refresh.stop());
 
     expect(database.connection.prepare("SELECT COUNT(*) FROM feed_sources").pluck().get()).toBe(1);
