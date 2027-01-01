@@ -5,6 +5,7 @@ import type {
 } from "../../../shared/api/inputs.js";
 import type { OpmlFeed } from "../../../shared/opml.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
+import { applyXPostOptions } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicXLinks } from "../../content/x-links.js";
 import { xSubscription } from "../../network/nitter.js";
@@ -241,8 +242,10 @@ export class FeedRepository {
                 : existing.title);
         const paused = input.paused ?? existing.paused;
         const sourceChanged = sourceId !== oldSourceId;
-        const xPosts =
-            input.xPosts ?? (sourceChanged ? undefined : existing.xPosts);
+        const xPosts = applyXPostOptions(
+            sourceChanged ? undefined : existing.xPosts,
+            input.xPosts,
+        );
         // Enabling a category must not deliver the old posts we already saw
         // while it was off. Read and saved articles keep their existing links.
         const enableReplies =
@@ -289,8 +292,8 @@ export class FeedRepository {
                 input.sortDirection === undefined
                     ? existing.sortDirection
                     : input.sortDirection,
-                xPosts?.includeReplies ? 1 : 0,
-                xPosts?.includeRetweets ? 1 : 0,
+                xPosts.includeReplies ? 1 : 0,
+                xPosts.includeRetweets ? 1 : 0,
                 Number(sourceChanged || input.includeShorts !== undefined),
                 existing.sourceKind === "published"
                     ? youtubeShorts(feedUrl, input)

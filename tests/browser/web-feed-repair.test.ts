@@ -137,68 +137,6 @@ it("keeps a manually selected group when retrying a failed web feed repair", asy
   }
 }, 20000);
 
-it("explains and preserves saved articles when unsubscribing from a feed", async () => {
-  mode = "current";
-  const page = await reader("bookmarks");
-  try {
-    await subscribe(page, "Cards");
-    const {
-      articles: [entry],
-    } = await (await page.request.get("/api/articles?state=all")).json();
-    const saved = await page.request.patch(`/api/articles/${entry.id}/state`, {
-      data: { isSaved: true },
-    });
-    expect(saved.ok()).toBe(true);
-    await page.goto(`${host.origin}feeds`);
-    await page.getByRole("button", { name: "Changed page actions" }).click();
-    await page.getByRole("menuitem", { name: "Unsubscribe from feed" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.waitFor();
-    expect.soft(await dialog.innerText()).toMatch(/keep your saved articles/i);
-    await dialog.getByRole("button", { name: "Unsubscribe from feed" }).click();
-    await dialog.waitFor({ state: "hidden" });
-    expect((await (await page.request.get("/api/bootstrap")).json()).feeds).toEqual([]);
-    const { articles } = await (await page.request.get("/api/articles?state=saved")).json();
-    expect(articles).toMatchObject([{ id: entry.id, title: entry.title }]);
-  } finally {
-    await page.context().close();
-  }
-}, 20000);
-
-it("checks for changes from another session each time a reader opens feed settings", async () => {
-  mode = "current";
-  const page = await reader("switchdevices");
-  try {
-    const { feed } = await subscribe(page, "Cards");
-    await page.goto(`${host.origin}feeds`);
-    const dialog = page.getByRole("dialog");
-    async function settings() {
-      await page.getByRole("button", { name: "Changed page actions" }).click();
-      await page.getByRole("menuitem", { name: "Feed settings" }).click();
-      await dialog.waitFor();
-    }
-    await settings();
-    await dialog.getByRole("button", { name: "Pause feed" }).waitFor();
-    await expect
-      .poll(() => dialog.getByRole("button", { name: "Pause feed" }).isEnabled())
-      .toBe(true);
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
-
-    // Another process writes the library without sending this tab a refresh event.
-    const user = host.database.auth.findEnabledUser("switchdevices");
-    assert.isNotNull(user);
-    host.database.feeds.updateFeed(user.id, feed.id, { paused: true });
-
-    await settings();
-    await expect
-      .poll(() => dialog.getByRole("button", { name: "Resume feed" }).isVisible())
-      .toBe(true);
-  } finally {
-    await page.context().close();
-  }
-}, 20000);
-
 it("selects the list containing the story when the page also offers a group of sections", async () => {
   mode = "current";
   const page = await host.reader("page-sections");

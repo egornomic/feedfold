@@ -101,6 +101,7 @@ export async function fastTests(source, directory) {
         ],
         [/feeds|onboarding/, ["add-feed", "web-feed-repair", "sign-in"]],
         [/web-feed/, ["web-feed-repair"]],
+        [/feeds|feed-settings|shared\/x\.ts/, ["feed-settings"]],
         [
             /opml|browser-api|http-request|settings\/feeds|feeds\/feeds/,
             ["opml"],

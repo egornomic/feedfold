@@ -12,6 +12,7 @@ import {
     type ReactNode,
     useLayoutEffect,
     useMemo,
+    useReducer,
     useRef,
     useState,
 } from "react";
@@ -29,7 +30,7 @@ import type {
     Folder,
     WebFeedAnalysis,
 } from "../../../shared/types";
-import { DEFAULT_X_POSTS } from "../../../shared/x";
+import { applyXPostOptions, DEFAULT_X_POSTS } from "../../../shared/x";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { folderOptions } from "../../library/folders";
@@ -182,7 +183,7 @@ export function AddFeedReview({
             ? review.preview.title
             : review.analysis.title,
     );
-    const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
+    const [xPosts, setXPosts] = useReducer(applyXPostOptions, DEFAULT_X_POSTS);
     const [includeShorts, setIncludeShorts] = useState(false);
     const [selectedCandidateId, selectCandidate] = useState(
         web?.selectedCandidateId ?? null,

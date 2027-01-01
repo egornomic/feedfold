@@ -184,15 +184,16 @@ export function demoSubscriptions(
 
     function updateFeed(id: number, input: FeedUpdateInput): Feed {
         const feed = requireFeed(id);
-        const next = { ...feed, ...input };
-        const choices = publishedFeedChoices(
-            next.feedUrl,
-            next.feedUrl === feed.feedUrl ? next : input,
-        );
-        delete next.xPosts;
-        delete next.includeShorts;
+        const { xPosts, includeShorts, ...next } = { ...feed, ...input };
         if (next.sourceKind === "published") {
-            Object.assign(next, choices);
+            Object.assign(
+                next,
+                publishedFeedChoices(
+                    next.feedUrl,
+                    input,
+                    next.feedUrl === feed.feedUrl ? feed : undefined,
+                ),
+            );
         }
         data.feeds[data.feeds.indexOf(feed)] = next;
         const articles = data.articles.filter(

@@ -143,6 +143,11 @@ describe("static demo data", () => {
     const saved = store.invoke("bootstrap", undefined).feeds;
     expect(saved.find(({ id }) => id === x.id)?.xPosts).toEqual(xPosts);
     expect(saved.find(({ id }) => id === youtube.id)?.includeShorts).toBe(true);
+    store.invoke("updateFeed", { id: x.id, input: { xPosts: { includeRetweets: true } } });
+    expect(store.invoke("feed", { id: x.id }).xPosts).toEqual({
+      includeReplies: true,
+      includeRetweets: true,
+    });
     store.invoke("updateFeed", { id: x.id, input: { feedUrl: "https://example.test/rss" } });
     expect(store.invoke("feed", { id: x.id }).xPosts).toBeUndefined();
   });

@@ -7,10 +7,20 @@ import {
     Plus,
     Upload,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+    useEffect,
+    useLayoutEffect,
+    useReducer,
+    useRef,
+    useState,
+} from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
 import type { Feed, SessionUser } from "../../../shared/types.js";
-import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
+import {
+    applyXPostOptions,
+    DEFAULT_X_POSTS,
+    xTimeline,
+} from "../../../shared/x.js";
 import { errorMessage } from "../../api/api-contract.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
@@ -41,7 +51,7 @@ export default function Onboarding({
     );
     const [addresses, setAddresses] = useState(() => sourceAddresses());
     const [expanded, setExpanded] = useState(false);
-    const [xPosts, setXPosts] = useState(DEFAULT_X_POSTS);
+    const [xPosts, setXPosts] = useReducer(applyXPostOptions, DEFAULT_X_POSTS);
     const [includeShorts, setIncludeShorts] = useState(false);
     const [connectionNotice, setConnectionNotice] = useState(() => {
         if (!youtubeResult) {

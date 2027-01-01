@@ -6,7 +6,7 @@ import type {
     FeedPreviewEntries,
     WebFeedField,
 } from "./types.js";
-import { DEFAULT_X_POSTS, xTimeline } from "./x.js";
+import { applyXPostOptions, type XPostOptions, xTimeline } from "./x.js";
 import { youtubeFeedChannelId } from "./youtube.js";
 
 export const FEED_PREVIEW_ARTICLE_LIMIT = 3;
@@ -22,13 +22,17 @@ export type FeedChoices = Pick<Feed, "xPosts" | "includeShorts">;
 
 export function publishedFeedChoices(
     feedUrl: string,
-    choices: FeedChoices,
+    choices: { xPosts?: Partial<XPostOptions>; includeShorts?: boolean },
+    previous: FeedChoices = {},
 ): FeedChoices {
     if (xTimeline(feedUrl)) {
-        return { xPosts: { ...(choices.xPosts ?? DEFAULT_X_POSTS) } };
+        return { xPosts: applyXPostOptions(previous.xPosts, choices.xPosts) };
     }
     if (youtubeFeedChannelId(feedUrl)) {
-        return { includeShorts: choices.includeShorts ?? false };
+        return {
+            includeShorts:
+                choices.includeShorts ?? previous.includeShorts ?? false,
+        };
     }
     return {};
 }

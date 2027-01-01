@@ -216,7 +216,7 @@ export const inputs = {
     updateFeed: feedFields.exactPartial().extend({
         paused: z.boolean().exactOptional(),
         sortDirection: sortDirection.nullable().exactOptional(),
-        xPosts: xPosts.exactOptional(),
+        xPosts: xPosts.exactPartial().exactOptional(),
         includeShorts: z.boolean().exactOptional(),
     }),
     updateWebFeedSelection: z.object({ config: webFeedConfig }).strict(),

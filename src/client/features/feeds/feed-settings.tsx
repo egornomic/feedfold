@@ -8,9 +8,9 @@ import {
     RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import type { FeedUpdateInput } from "../../../shared/api/inputs";
 import { feedScope } from "../../../shared/app-routes";
 import type { BootstrapData, Feed } from "../../../shared/types";
-import type { XPostOptions } from "../../../shared/x";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
@@ -49,9 +49,10 @@ export function FeedSettingsPanel({
             change:
                 | "refresh"
                 | "togglePause"
-                | { sortDirection: Feed["sortDirection"] }
-                | { includeShorts: boolean }
-                | { xPosts: XPostOptions },
+                | Pick<
+                      FeedUpdateInput,
+                      "sortDirection" | "includeShorts" | "xPosts"
+                  >,
         ) => {
             if (change === "refresh") {
                 await refresh(feedScope(feed.id));
@@ -85,8 +86,8 @@ export function FeedSettingsPanel({
     });
     const disabled = details.isPending || action.isPending;
     const busy = action.isPending ? action.variables : undefined;
-    const { includeShorts, xPosts } =
-        typeof busy === "object" ? { ...feed, ...busy } : feed;
+    const pending = typeof busy === "object" ? busy : undefined;
+    const includeShorts = pending?.includeShorts ?? feed.includeShorts;
     const error = action.error ?? details.error;
     const status = visibleFeedStatus(feed);
     const statusLabel = feedStatusLabel(feed, status);
@@ -131,10 +132,10 @@ export function FeedSettingsPanel({
                         }
                     />
                 )}
-                {xPosts && (
+                {feed.xPosts && (
                     <XPostChoices
                         editing
-                        value={xPosts}
+                        value={{ ...feed.xPosts, ...pending?.xPosts }}
                         disabled={disabled}
                         onChange={(xPosts) => action.mutate({ xPosts })}
                     />

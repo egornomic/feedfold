@@ -55,6 +55,13 @@ export const DEFAULT_X_POSTS: XPostOptions = {
     includeRetweets: false,
 };
 
+export function applyXPostOptions(
+    current: XPostOptions = DEFAULT_X_POSTS,
+    change: Partial<XPostOptions> | undefined,
+): XPostOptions {
+    return { ...current, ...change };
+}
+
 // The reader identifies subscriptions by the RSS path. Readers opening
 // a link in a browser need the public profile or tab instead.
 export function xTimeline(
