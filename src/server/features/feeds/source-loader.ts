@@ -3,6 +3,7 @@ import type {
     PublisherClient,
     PublisherPolicy,
 } from "../../network/publisher.js";
+import { quotaMessage } from "../../quota.js";
 import { feedHttpError, feedReadError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
 import { FeedRequestDeferred } from "./polling-policy.js";
@@ -78,7 +79,10 @@ export async function loadFeedSource(
             : parseAndNormalizeFeed(source, response.url);
         return { ...metadata, parsed };
     } catch (error) {
-        if (error instanceof FeedRequestDeferred) {
+        if (
+            error instanceof FeedRequestDeferred ||
+            quotaMessage(error) !== null
+        ) {
             throw error;
         }
         throw feedReadError(error, httpStatus);

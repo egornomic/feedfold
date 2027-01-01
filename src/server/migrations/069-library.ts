@@ -176,4 +176,11 @@ export const library: Migration[] = [
             ALTER TABLE rules DROP COLUMN shorts_default;
             ALTER TABLE rules DROP COLUMN youtube_generated;`,
     },
+    {
+        version: 80,
+        // A refresh removed its row from the partial index. With no space
+        // to insert it again, the worker could not release the claim.
+        sql: `DROP INDEX feed_sources_due_idx;
+              ALTER TABLE feed_sources ADD COLUMN delivery_error TEXT;`,
+    },
 ];

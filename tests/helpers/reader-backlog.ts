@@ -84,6 +84,13 @@ export async function subscribeToFeed(
   return database.feeds.createFeed(1, { feedUrl, folderId });
 }
 
+export function journalEdition(description = "Morning news") {
+  return `<rss version="2.0"><channel><title>News</title>
+  <link>https://journal.test/</link><description>News</description>
+  <item><guid>new</guid><title>Overnight progress</title>
+  <link>https://journal.test/new</link><description>${description}</description></item></channel></rss>`;
+}
+
 export async function addJournal(
   database: AppDatabase,
   origin: string,

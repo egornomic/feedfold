@@ -4,25 +4,15 @@ import Sqlite from "better-sqlite3";
 import { parseOpml } from "feedsmith";
 import { expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { serverPolicy } from "../../src/server/service-policy.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { BootstrapData, Feed } from "../../src/shared/types.js";
 import { liveOpenAiProvider } from "../helpers/ai-provider.js";
-import { createTestApp } from "../helpers/app.js";
+import { createTestApp, openPublisherReader } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
-import { addJournal } from "../helpers/reader-backlog.js";
+import { addJournal, journalEdition } from "../helpers/reader-backlog.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
-
-async function openPublisherReader(file: string) {
-  const database = openTestDatabase(file, 30, serverPolicy({ articleExtractionsConcurrent: 1 }));
-  const { services, close } = await createTestApp(database, createTestAuth(database), {
-    fetchSource: fetch,
-  });
-  afterTest(close);
-  return services;
-}
 
 it("downloads each queued article once when two servers resume the same library with one slot", async () => {
   const requests: string[] = [];
@@ -54,11 +44,6 @@ it("downloads each queued article once when two servers resume the same library 
   expect(requests.sort()).toEqual(["/autumn", "/spring", "/summer"]);
   expect(peak).toBe(1);
 });
-
-const newEdition = `<rss version="2.0"><channel><title>News</title>
-  <link>https://journal.test/</link><description>News</description>
-  <item><guid>new</guid><title>Overnight progress</title>
-  <link>https://journal.test/new</link></item></channel></rss>`;
 
 it.each(["startup", "download"])(
   "finishes a queued article despite a long write during %s",
@@ -96,7 +81,7 @@ it("resumes scheduled feed checks after a busy startup", async () => {
   database.connection.pragma("busy_timeout = 25");
   const origin = await serve((_request, response) => {
     response.writeHead(200, { "Content-Type": "application/rss+xml" });
-    response.end(newEdition);
+    response.end(journalEdition());
   });
   const feed = database.feeds.createFeed(1, { feedUrl: origin });
   await changeLanguage(file);
@@ -113,7 +98,7 @@ it("keeps a completed feed download across a long library write", async () => {
     downloads++;
     await changeLanguage(file);
     response.writeHead(200, { "Content-Type": "application/rss+xml" });
-    response.end(newEdition);
+    response.end(journalEdition());
   });
   const feed = await addJournal(database, origin);
   refreshService.request([feed.id]);

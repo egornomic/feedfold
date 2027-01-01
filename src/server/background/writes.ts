@@ -1,7 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { type Database, SqliteError } from "better-sqlite3";
+import { isStorageFull } from "../sqlite.js";
 
 export const BUSY_RETRY_MS = 250;
+export const FULL = Symbol("full");
 export const BUSY = Symbol("busy");
 
 // Only retry background writes. An interactive edit must report the lock
@@ -23,6 +25,20 @@ export function tryWrite<T>(
         throw error;
     } finally {
         database.pragma(`busy_timeout = ${timeout}`);
+    }
+}
+
+// A failed download must still release its claim. When SQLite cannot
+// even store the error, wait for space before trying that local write again.
+// Ordinary writes propagate SQLITE_FULL so the caller can report it.
+export function tryMaintenanceWrite<T>(database: Database, write: () => T) {
+    try {
+        return tryWrite(database, write);
+    } catch (error) {
+        if (isStorageFull(error)) {
+            return FULL;
+        }
+        throw error;
     }
 }
 
@@ -48,7 +64,9 @@ export function scheduleWrite(
     firstRun: "now" | "later" = "later",
 ) {
     function run() {
-        return tryWrite(database, write) === BUSY ? BUSY_RETRY_MS : intervalMs;
+        return tryMaintenanceWrite(database, write) === BUSY
+            ? BUSY_RETRY_MS
+            : intervalMs;
     }
     function tick() {
         timer = setTimeout(tick, run()).unref();

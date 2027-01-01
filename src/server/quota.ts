@@ -10,7 +10,7 @@ import {
 } from "./background/writes.js";
 import { ApplicationApiError } from "./errors.js";
 import type { ServicePolicy } from "./service-policy.js";
-import { writeTransaction } from "./sqlite.js";
+import { isStorageFull, writeTransaction } from "./sqlite.js";
 
 type DailyResource =
     | "article_extraction"
@@ -25,12 +25,22 @@ type ConcurrentResource =
 const LEASE_MS = 120_000;
 const FIRST_WAIT_STEP_MS = 25;
 const MAX_WAIT_STEP_MS = 500;
+// Releasing a refresh frees its 36-byte ID. Keep the warning smaller
+// so it fits even on a full database page.
+const STORAGE_LIMIT_MESSAGE = "Library storage limit reached.";
 
 export class QuotaExceededError extends ApplicationApiError {
     constructor(message: string) {
         super(429, message, "quota_exceeded");
         this.name = "QuotaExceededError";
     }
+}
+
+export function quotaMessage(error: unknown): string | null {
+    if (error instanceof QuotaExceededError) {
+        return error.message;
+    }
+    return isStorageFull(error) ? STORAGE_LIMIT_MESSAGE : null;
 }
 
 async function runWithLease<T>(release: () => void, task: () => Promise<T>) {
@@ -304,9 +314,7 @@ export class QuotaService {
             this.sqlite.pragma("freelist_count", { simple: true }),
         );
         if ((pageCount - freePages) * pageSize + additionalBytes > limit) {
-            throw new QuotaExceededError(
-                "This feedfold server has reached its storage limit.",
-            );
+            throw new QuotaExceededError(STORAGE_LIMIT_MESSAGE);
         }
     }
 }

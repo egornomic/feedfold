@@ -217,7 +217,7 @@ export class FeedSourceRepository {
                 `UPDATE feed_sources
          SET refresh_id = NULL, refresh_worker = NULL, last_success_at = ?,
              last_attempt_at = COALESCE(last_attempt_at, ?),
-             last_http_status = ?, last_error_kind = NULL, last_error = NULL,
+             last_http_status = ?, last_error_kind = NULL, last_error = NULL, delivery_error = NULL,
              poll_interval_minutes = ?, next_poll_at = ? WHERE id = ?`,
             )
             .run(
@@ -242,7 +242,7 @@ export class FeedSourceRepository {
         input: {
             httpStatus: number | null;
             error: string;
-            errorKind: FeedErrorKind;
+            errorKind: FeedErrorKind | "delivery";
             refreshId?: string;
         },
     ): void {
@@ -254,6 +254,10 @@ export class FeedSourceRepository {
                 return;
             }
             const completed = Date.now();
+            // A library-wide storage failure has no publisher error kind.
+            // Write one message even when thousands of readers share a source.
+            const kind =
+                input.errorKind === "delivery" ? null : input.errorKind;
             const source = this.sqlite
                 .prepare(
                     `SELECT poll_interval_minutes AS interval,
@@ -280,16 +284,17 @@ export class FeedSourceRepository {
                 .prepare(
                     `UPDATE feed_sources
            SET refresh_id = NULL, refresh_worker = NULL, last_http_status = ?, last_error_kind = ?,
-               last_error = ?, next_poll_at = ?,
+               last_error = ?, delivery_error = ?, next_poll_at = ?,
                last_match_count = CASE WHEN ? = 'selection_broken' THEN 0 ELSE last_match_count END
            WHERE id = ?`,
                 )
                 .run(
                     input.httpStatus,
-                    input.errorKind,
-                    input.error,
+                    kind,
+                    kind === null ? null : input.error,
+                    kind === null ? input.error : null,
                     nextPollAt,
-                    input.errorKind,
+                    kind,
                     sourceId,
                 );
         });

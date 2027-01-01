@@ -35,7 +35,9 @@ export function selectFeeds(
         const rows = sqlite
             .prepare<number[], FeedRow>(
                 `SELECT feeds.id, feeds.folder_id AS folderId, feeds.title,
-                feeds.sort_direction AS sortDirection, feeds.delivery_error AS deliveryError,
+                feeds.sort_direction AS sortDirection,
+                COALESCE(feeds.delivery_error, CASE WHEN NOT feeds.paused
+                    THEN feed_sources.delivery_error END) AS deliveryError,
                 feed_sources.feed_url AS feedUrl, COALESCE(feeds.site_url, feed_sources.site_url) AS siteUrl,
                 feed_sources.source_kind AS sourceKind, feed_sources.web_config AS webConfig,
                 feed_sources.last_error_kind AS lastErrorKind,

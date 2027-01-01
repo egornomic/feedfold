@@ -95,7 +95,9 @@ export class ExtractionRepository {
                     id,
                     attempt,
                 ).changes;
-            if (updated > 0) {
+            // The server limit may have been lowered since this job was
+            // queued. A failed download adds no article text to check or match.
+            if (updated > 0 && input.status === "complete") {
                 this.matches.updateArticles([id]);
                 this.quotas.assertGlobalStorage();
             }

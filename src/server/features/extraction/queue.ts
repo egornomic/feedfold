@@ -69,7 +69,7 @@ export class ExtractionQueue {
             });
         } catch (error) {
             const failure = extractionFailure(error);
-            await this.workers.save(() =>
+            await this.workers.saveFailure(() =>
                 this.extractions.completeExtraction(job, failure),
             );
         }

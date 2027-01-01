@@ -5,6 +5,10 @@ import { AiService } from "../../src/server/features/ai/service.js";
 import type { AuthService } from "../../src/server/features/auth/service.js";
 import type { PublisherFetch } from "../../src/server/network/publisher.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { serverPolicy } from "../../src/server/service-policy.js";
+import { afterTest, temporaryPath } from "./resources.js";
+import { createTestAuth } from "./session.js";
+import { openTestDatabase } from "./storage.js";
 import { createTestYouTube } from "./youtube.js";
 
 type TestAppOptions = Pick<Parameters<typeof createApplicationServices>[0], "webFeed"> &
@@ -44,4 +48,13 @@ export async function createTestApp(
     youtube,
     close: () => app.close(),
   };
+}
+
+export async function openPublisherReader(file = temporaryPath()) {
+  const database = openTestDatabase(file, 30, serverPolicy({ articleExtractionsConcurrent: 1 }));
+  const { services, close } = await createTestApp(database, createTestAuth(database), {
+    fetchSource: fetch,
+  });
+  afterTest(close);
+  return services;
 }

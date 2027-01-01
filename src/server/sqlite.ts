@@ -1,4 +1,8 @@
-import type Sqlite from "better-sqlite3";
+import Sqlite from "better-sqlite3";
+
+export function isStorageFull(error: unknown): boolean {
+    return error instanceof Sqlite.SqliteError && error.code === "SQLITE_FULL";
+}
 
 // Reserve the writer before reading any state the change depends on. SQLite
 // cannot upgrade a read snapshot after another connection has written to it.

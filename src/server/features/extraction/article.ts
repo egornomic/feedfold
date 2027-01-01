@@ -7,6 +7,8 @@ import { firstSafeImageUrl } from "../../content/images.js";
 import { XMirrors } from "../../content/x-mirrors.js";
 import type { PublisherClient } from "../../network/publisher.js";
 import { readResponseText } from "../../network/response.js";
+import { quotaMessage } from "../../quota.js";
+
 export const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
 
 export type ExtractionOutcome = {
@@ -23,10 +25,12 @@ export function extractionFailure(error: unknown): ExtractionOutcome {
         imageUrl: null,
         contentSource: null,
         status: "failed",
-        error: (error instanceof Error ? error.message : String(error)).slice(
-            0,
-            500,
-        ),
+        error:
+            quotaMessage(error) ??
+            (error instanceof Error ? error.message : String(error)).slice(
+                0,
+                500,
+            ),
     };
 }
 

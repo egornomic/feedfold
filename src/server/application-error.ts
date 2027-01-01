@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { SnapshotExpired } from "../shared/reading/pages.js";
 import { ApplicationApiError } from "./errors.js";
 import { FeedReadError } from "./features/feeds/error.js";
+import { quotaMessage } from "./quota.js";
 
 interface ApplicationErrorResponse {
     status: number;
@@ -43,10 +44,11 @@ export function applicationError(
                 code: null,
             };
         }
-        if (error.code === "SQLITE_FULL") {
+        const storageError = quotaMessage(error);
+        if (storageError) {
             return {
                 status: 507,
-                message: "This feedfold server has reached its storage limit.",
+                message: storageError,
                 code: "quota_exceeded",
             };
         }

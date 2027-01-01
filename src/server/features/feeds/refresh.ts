@@ -1,8 +1,9 @@
 import type { Database } from "better-sqlite3";
 import type { RefreshResult } from "../../../shared/types.js";
 import { WorkerPool } from "../../background/workers.js";
-import { scheduleWrite, tryWrite } from "../../background/writes.js";
+import { scheduleWrite, tryMaintenanceWrite } from "../../background/writes.js";
 import type { XMirrors } from "../../content/x-mirrors.js";
+import { quotaMessage } from "../../quota.js";
 import type { ReaderChanges } from "../../reader-changes.js";
 import type { ServicePolicy } from "../../service-policy.js";
 import { feedReadError } from "./error.js";
@@ -100,11 +101,6 @@ export class FeedRefreshService {
         if (!sources.isCurrentRefresh(feed.id, refreshId)) {
             return;
         }
-        const save = (write: () => void) =>
-            this.workers.save(() => {
-                sources.polling.saveCooldowns();
-                write();
-            });
         let httpStatus: number | null = null;
         let changed: ReadonlySet<number> | null = null;
         try {
@@ -116,7 +112,8 @@ export class FeedRefreshService {
                 this.library.xMirrors,
             );
             httpStatus = result.httpStatus;
-            await save(() => {
+            await this.workers.save(() => {
+                sources.polling.saveCooldowns();
                 changed = ingestion.completeRefresh(feed.id, {
                     ...result,
                     scheduled,
@@ -124,23 +121,29 @@ export class FeedRefreshService {
                 });
             });
         } catch (error) {
-            if (error instanceof FeedRequestDeferred) {
-                await save(() => {
+            await this.workers.saveFailure(() => {
+                sources.polling.saveCooldowns();
+                if (error instanceof FeedRequestDeferred) {
                     if (sources.isCurrentRefresh(feed.id, refreshId)) {
                         sources.polling.defer(feed.id, refreshId, error.until);
                     }
-                });
-                return;
-            }
-            const failure = feedReadError(error, httpStatus);
-            await save(() =>
+                    return;
+                }
+                const deliveryError = quotaMessage(error);
+                const failure = deliveryError
+                    ? {
+                          httpStatus,
+                          kind: "delivery" as const,
+                          message: deliveryError,
+                      }
+                    : feedReadError(error, httpStatus);
                 sources.markFeedFailure(feed.id, {
                     httpStatus: failure.httpStatus,
                     errorKind: failure.kind,
                     error: failure.message.slice(0, 500),
                     refreshId,
-                }),
-            );
+                });
+            });
         } finally {
             for (const userId of sources.readersForRefresh(feed.id, changed)) {
                 readers.publish(userId);
@@ -156,7 +159,7 @@ export class FeedRefreshService {
         this.stopPolling?.();
         const stopped = this.workers.stop();
         for (const job of this.pending.splice(0)) {
-            tryWrite(this.library.connection, () =>
+            tryMaintenanceWrite(this.library.connection, () =>
                 this.library.sources.markFeedFailure(job.feed.id, {
                     refreshId: job.refreshId,
                     httpStatus: null,

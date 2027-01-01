@@ -625,9 +625,7 @@ describe("service policy", () => {
 
     const fullDatabase = new AppDatabase(":memory:", 20, serverPolicy({ globalStoredBytes: 1 }));
     try {
-      expect(() => fullDatabase.quotas.assertGlobalStorage()).toThrow(
-        "server has reached its storage limit",
-      );
+      expect(() => fullDatabase.quotas.assertGlobalStorage()).toThrow(/storage limit/i);
     } finally {
       fullDatabase.close();
     }
