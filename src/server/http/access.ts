@@ -9,6 +9,14 @@ import { checkLimit, publicOrigin, sessionToken } from "./session.js";
 type ActiveSession = AuthenticatedSession & { token: string };
 export type RequestSession = (request: FastifyRequest) => ActiveSession;
 
+export function checkReaderAccount(publicId: string, expected: unknown) {
+    if (expected !== undefined && expected !== publicId) {
+        throw new SessionRequiredError(
+            "The signed-in account changed. Sign in again to continue.",
+        );
+    }
+}
+
 export function registerAccess(
     app: FastifyInstance,
     auth: AuthService,
@@ -52,11 +60,7 @@ export function registerAccess(
         }
         const { user } = verified;
         const browserAccount = request.headers["x-feedfold-account"];
-        if (browserAccount !== undefined && browserAccount !== user.publicId) {
-            throw new SessionRequiredError(
-                "The signed-in account changed. Sign in again to continue.",
-            );
-        }
+        checkReaderAccount(user.publicId, browserAccount);
         if (browserAccount && request.method === "GET") {
             reply.header("X-Feedfold-Reader-Version", readers.version(user.id));
         }

@@ -338,3 +338,29 @@ it("keeps the active account's theme during startup after an older tab changes i
   await light.waitFor();
   expect(await theme(next)).toBe("light");
 }, 20000);
+
+it("refuses live updates for a different account when a tab connects late", async () => {
+  const page = await host.reader("early-reader");
+  const connect = Promise.withResolvers<void>();
+  await page.route("**/api/refresh/events?*", async (route) => {
+    await connect.promise;
+    await route.continue();
+  });
+  const updates = page.waitForResponse("**/api/refresh/events?*");
+  try {
+    await page.goto("/feeds");
+    await page.getByRole("button", { name: "Log out early-reader" }).waitFor();
+    const next = await page.context().newPage();
+    const signup = await next.request.post("/api/auth/register", {
+      data: { username: "later-reader", password: "reader-password" },
+    });
+    expect(signup.status()).toBe(201);
+  } finally {
+    connect.resolve();
+  }
+  expect((await updates).status()).toBe(401);
+  await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  expect((await (await page.request.get("/api/auth/session")).json()).user.username).toBe(
+    "later-reader",
+  );
+}, 20000);

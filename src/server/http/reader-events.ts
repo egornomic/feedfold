@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ApiInput } from "../../shared/api/operations.js";
 import type { AuthSessions } from "../features/auth/sessions.js";
 import type { ReaderChanges } from "../reader-changes.js";
-import type { RequestSession } from "./access.js";
+import { checkReaderAccount, type RequestSession } from "./access.js";
 
 interface ReaderStream {
     reader: string | undefined;
@@ -38,12 +38,12 @@ export function registerReaderEvents(
         }
     });
 
-    app.get("/api/refresh/events", (request, reply) => {
-        const {
-            user: { id: accountId },
-            token,
-        } = session(request);
-        const { reader } = request.query as { reader?: string };
+    type Updates = { Querystring: { reader?: string; account?: string } };
+    app.get<Updates>("/api/refresh/events", (request, reply) => {
+        const { user, token } = session(request);
+        const { reader, account } = request.query;
+        checkReaderAccount(user.publicId, account);
+        const accountId = user.id;
         const stream = reply.raw;
         reply.hijack();
         stream.writeHead(200, {

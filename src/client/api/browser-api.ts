@@ -4,6 +4,7 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../../shared/api/operations.js";
+import { assert } from "../../shared/assert.js";
 import type { BootstrapData } from "../../shared/types.js";
 import { storageArea, storeItem } from "../platform/browser-storage.js";
 import { downloadOpml } from "../platform/opml.js";
@@ -232,7 +233,8 @@ export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
             };
         },
         subscribeReaderDataInvalidations(listener) {
-            return subscribeToReader(tabId, session?.readerVersion, listener);
+            assert(session, "Reader updates require a signed-in account");
+            return subscribeToReader(tabId, session, listener);
         },
         async exportOpml() {
             downloadOpml(await request("exportOpml", undefined));

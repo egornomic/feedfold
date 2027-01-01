@@ -1,4 +1,4 @@
-import type { ApiInput } from "../../shared/api/operations.js";
+import type { ApiInput, ApiOutput } from "../../shared/api/operations.js";
 import { appUrl } from "../platform/app-url.js";
 import type { ReaderDataInvalidation } from "./api-client.js";
 
@@ -6,21 +6,25 @@ const STREAM_RECONNECT_DELAY_MS = 5_000;
 
 export function subscribeToReader(
     tabId: string,
-    sessionVersion: string | undefined,
+    session: ApiOutput<"session">,
     listener: (reason: ReaderDataInvalidation) => void,
 ) {
+    // EventSource cannot send the account header used by other requests.
+    const query = new URLSearchParams({
+        reader: tabId,
+        account: session.user.id,
+    });
     let connectedBefore = false;
     let events: EventSource;
     let retry: ReturnType<typeof setTimeout> | undefined;
     function connect() {
-        events = new EventSource(
-            appUrl(`/api/refresh/events?reader=${tabId}`),
-            { withCredentials: true },
-        );
+        events = new EventSource(appUrl(`/api/refresh/events?${query}`), {
+            withCredentials: true,
+        });
         events.addEventListener("connected", (event) => {
             // Reconcile startup only when the library changed between
             // checking the session and subscribing to updates.
-            if (connectedBefore || sessionVersion !== event.data) {
+            if (connectedBefore || session.readerVersion !== event.data) {
                 listener(connectedBefore ? "change" : "connected");
             }
             connectedBefore = true;
