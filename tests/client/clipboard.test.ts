@@ -1,11 +1,11 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 import { chromium } from "playwright-core";
 import { expect, it } from "vitest";
 import { copyText } from "../../src/client/platform/clipboard.js";
+import { serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 
 it("removes temporary text and reports failure when copying is unsupported", async () => {
   const dom = new JSDOM("<body></body>");
@@ -36,37 +36,31 @@ it("copies exact code text on both secure and non-secure pages", async () => {
     write: false,
     format: "iife",
   });
-  const server = createServer((_request, response) => {
+  const origin = await serve((_request, response) => {
     response.setHeader("Content-Type", "text/html");
     response.end(
       `<button>Copy</button><output></output><script>${bundle.outputFiles[0]?.text}</script>`,
     );
   });
-  await new Promise<void>((done) => server.listen(0, "0.0.0.0", done));
-  const port = (server.address() as AddressInfo).port;
-  const browser = await chromium.launch();
-  try {
-    const context = await browser.newContext({
-      permissions: ["clipboard-read", "clipboard-write"],
-    });
-    const reader = await context.newPage();
-    await reader.goto(`http://localhost:${port}`);
-    const page = await context.newPage();
-    for (const host of ["0.0.0.0", "localhost"]) {
-      await reader.evaluate(() => navigator.clipboard.writeText("before copying"));
-      await page.goto(`http://${host}:${port}`);
-      expect(await page.evaluate(() => typeof navigator.clipboard)).toBe(
-        host === "localhost" ? "object" : "undefined",
-      );
-      await page.getByRole("button", { name: "Copy" }).click();
-      await page.getByText("Copied", { exact: true }).waitFor();
-      await reader.bringToFront();
-      expect(await reader.evaluate(() => navigator.clipboard.readText())).toBe(code);
-    }
-  } finally {
-    await browser.close();
-    await new Promise<void>((done, reject) =>
-      server.close((error) => (error ? reject(error) : done())),
+  const browser = await chromium.launch({
+    args: ["--host-resolver-rules=MAP clipboard.test 127.0.0.1"],
+  });
+  afterTest(() => browser.close());
+  const context = await browser.newContext({
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  const reader = await context.newPage();
+  await reader.goto(origin);
+  const page = await context.newPage();
+  for (const host of ["clipboard.test", "localhost"]) {
+    await reader.evaluate(() => navigator.clipboard.writeText("before copying"));
+    await page.goto(origin.replace("127.0.0.1", host));
+    expect(await page.evaluate(() => typeof navigator.clipboard)).toBe(
+      host === "localhost" ? "object" : "undefined",
     );
+    await page.getByRole("button", { name: "Copy" }).click();
+    await page.getByText("Copied", { exact: true }).waitFor();
+    await reader.bringToFront();
+    expect(await reader.evaluate(() => navigator.clipboard.readText())).toBe(code);
   }
 });

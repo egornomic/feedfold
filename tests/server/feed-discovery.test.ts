@@ -1,11 +1,10 @@
-import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
 import { PinnedPublicProxy } from "../../src/server/network/proxy.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 import { xTimeline } from "../../src/shared/x.js";
-import { listen } from "../helpers/publisher.js";
+import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 
 function rss(baseUrl: string): string {
@@ -28,7 +27,7 @@ describe("feed discovery", () => {
       "/journal/2026/winter/articles.atom?topic=space",
     ],
   ])("finds a page's own Atom feed before the site-wide feed at %s", async (page, atom) => {
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url === atom) {
         response.writeHead(200, { "Content-Type": "application/atom+xml" }).end(
           `<feed xmlns="http://www.w3.org/2005/Atom"><title>Updates</title>
@@ -40,7 +39,6 @@ describe("feed discovery", () => {
         response.writeHead(200, { "Content-Type": "text/html" }).end("<title>Updates</title>");
       }
     });
-    const baseUrl = await listen(server);
 
     await expect(
       discoverFeed(baseUrl + page, 2_000, new PublisherClient(fetch)),
@@ -52,7 +50,7 @@ describe("feed discovery", () => {
 
   it("uses the publisher's advertised feed before guessing a page address", async () => {
     const requested: string[] = [];
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       requested.push(request.url ?? "");
       if (request.url === "/journal") {
         response
@@ -62,7 +60,6 @@ describe("feed discovery", () => {
         response.end(rss(baseUrl));
       }
     });
-    const baseUrl = await listen(server);
 
     await expect(
       discoverFeed(`${baseUrl}/journal`, 2_000, new PublisherClient(fetch)),
@@ -85,9 +82,8 @@ describe("feed discovery", () => {
   });
 
   it("previews direct feeds and detects feeds from both linked pages and site roots", async () => {
-    let baseUrl = "";
     const requestedPaths: string[] = [];
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       requestedPaths.push(request.url ?? "");
       if (request.url === "/rss.xml" || request.url === "/direct.xml") {
         response.writeHead(200, { "Content-Type": "application/rss+xml" });
@@ -108,7 +104,6 @@ describe("feed discovery", () => {
       }
       response.writeHead(404).end();
     });
-    baseUrl = await listen(server);
 
     const linkedResult = await discoverFeed(`${baseUrl}/posts`, 2_000, new PublisherClient(fetch));
     expect(linkedResult.kind).toBe("published");
@@ -143,11 +138,10 @@ describe("feed discovery", () => {
   });
 
   it("offers a web feed when a reachable HTML page has no published feed", async () => {
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end("<!doctype html><title>No feed here</title><p>Regular page content.</p>");
     });
-    const baseUrl = await listen(server);
 
     await expect(discoverFeed(baseUrl, 2_000, new PublisherClient(fetch))).resolves.toEqual({
       kind: "web_page",
@@ -158,12 +152,11 @@ describe("feed discovery", () => {
 
   it("rejects private discovery targets before sending a request", async () => {
     let hits = 0;
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       hits += 1;
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end("<!doctype html><title>Private page</title>");
     });
-    const baseUrl = await listen(server);
 
     const proxy = new PinnedPublicProxy();
     afterTest(() => proxy.close());
@@ -178,7 +171,7 @@ describe("feed discovery", () => {
     async (encoding) => {
       const oversized = `<rss version="2.0"><channel><title>Large feed</title>
         <description>${"a".repeat(10 * 1024 * 1024)}</description></channel></rss>`;
-      const server = createServer((_request, response) => {
+      const baseUrl = await serve((_request, response) => {
         response.setHeader("Content-Type", "application/rss+xml");
         if (encoding === "compressed") {
           const compressed = gzipSync(oversized);
@@ -193,7 +186,6 @@ describe("feed discovery", () => {
           response.end();
         }
       });
-      const baseUrl = await listen(server);
       await expect(
         discoverFeed(`${baseUrl}/oversized`, 5_000, new PublisherClient(fetch)),
       ).rejects.toMatchObject({
@@ -212,8 +204,7 @@ describe("feed discovery", () => {
     async ({ oversizedPath, feedPath }) => {
       const oversized = gzipSync(`<!doctype html><p>${"a".repeat(10 * 1024 * 1024)}</p>`);
       const requestedPaths: string[] = [];
-      let baseUrl = "";
-      const server = createServer((request, response) => {
+      const baseUrl = await serve((request, response) => {
         requestedPaths.push(request.url ?? "");
         if (request.url === "/") {
           response.setHeader("Content-Type", "text/html");
@@ -237,7 +228,6 @@ describe("feed discovery", () => {
           response.writeHead(404).end();
         }
       });
-      baseUrl = await listen(server);
 
       const result = await discoverFeed(baseUrl, 5_000, new PublisherClient(fetch));
       expect(requestedPaths).toContain(oversizedPath);

@@ -1,4 +1,3 @@
-import { createServer } from "node:http";
 import { type Browser, chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type { FeedReadError } from "../../src/server/features/feeds/error.js";
@@ -6,7 +5,7 @@ import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/network/addresses.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
-import { listen } from "../helpers/publisher.js";
+import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
@@ -91,7 +90,7 @@ describe("web-feed browser loading and network security", () => {
     let active = 0;
     let peak = 0;
     let completed = 0;
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url?.startsWith("/latest/")) {
         response.writeHead(302, { Location: request.url.replace("/latest/", "/script/") }).end();
         return;
@@ -116,7 +115,6 @@ describe("web-feed browser loading and network security", () => {
         ).join("")}`,
       );
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({ allowPrivateNetworks: true, quotas: database.quotas });
     afterTest(() => service.close());
     const analysis = await service.analyze(1, baseUrl);
@@ -137,7 +135,7 @@ describe("web-feed browser loading and network security", () => {
     const started = new Promise<void>((resolve) => {
       scriptStarted = resolve;
     });
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url?.startsWith("/script/")) {
         scriptRequests += 1;
         scriptStarted();
@@ -151,7 +149,6 @@ describe("web-feed browser loading and network security", () => {
         ).join("")}`,
       );
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({ allowPrivateNetworks: true, quotas: database.quotas });
     afterTest(() => service.close());
     const analysis = service.analyze(1, baseUrl);
@@ -176,7 +173,7 @@ describe("web-feed browser loading and network security", () => {
   });
 
   it("loads JavaScript-rendered items and captures their computed styles", async () => {
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url === "/fixture.css") {
         response.writeHead(200, { "Content-Type": "text/css" });
         response.end(`
@@ -192,7 +189,6 @@ describe("web-feed browser loading and network security", () => {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(fixturePage(false));
     });
-    const baseUrl = await listen(server);
     let now = Date.parse("2026-07-27T12:00:00Z");
     const service = new WebFeedService({
       allowPrivateNetworks: true,
@@ -231,24 +227,24 @@ describe("web-feed browser loading and network security", () => {
       expect.objectContaining({ kind: "inaccessible" }),
     );
   }, 15_000);
-  it("rejects private-network pages before launching a browser", async () => {
-    let launched = false;
-    const service = new WebFeedService({
-      browserFactory: async () => {
-        launched = true;
-        throw new Error("The browser should not launch");
-      },
+
+  it("rejects private-network pages before sending a request", async () => {
+    let requests = 0;
+    const origin = await serve((_request, response) => {
+      requests += 1;
+      response.writeHead(200, { "Content-Type": "text/html" }).end(fixturePage(false));
     });
+    const service = new WebFeedService();
     afterTest(() => service.close());
 
-    await expect(service.analyze(1, "http://127.0.0.1/private")).rejects.toMatchObject({
+    await expect(service.analyze(1, `${origin}/private`)).rejects.toMatchObject({
       kind: "inaccessible",
     } satisfies Partial<FeedReadError>);
-    expect(launched).toBe(false);
+    expect(requests).toBe(0);
   });
 
   it("uses the rendered document when a deferred resource never finishes loading", async () => {
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url === "/stalled.js") {
         response.writeHead(200, { "Content-Type": "text/javascript" });
         response.write("/* This response intentionally remains open.");
@@ -264,7 +260,6 @@ describe("web-feed browser loading and network security", () => {
           <article><h2><a href="/three">Release three</a></h2></article>
         </main>`);
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({
       allowPrivateNetworks: true,
       timeoutMs: 1_000,
@@ -281,7 +276,7 @@ describe("web-feed browser loading and network security", () => {
   });
 
   it("keeps a saved selection valid when its matching group shrinks", async () => {
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(`<!doctype html>
         <title>Current releases</title>
@@ -289,7 +284,6 @@ describe("web-feed browser loading and network security", () => {
           <article class="card"><a href="/new-year">First release of the new year</a></article>
         </main>`);
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({
       allowPrivateNetworks: true,
       settleQuietMs: 100,
@@ -305,7 +299,7 @@ describe("web-feed browser loading and network security", () => {
   });
 
   it("waits through the configured window for a slowly rendered saved selection", async () => {
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(`<!doctype html>
         <title>Slow catalogue</title>
@@ -319,7 +313,6 @@ describe("web-feed browser loading and network security", () => {
           }, 5200);
         </script>`);
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({
       allowPrivateNetworks: true,
       settleQuietMs: 100,
@@ -337,7 +330,7 @@ describe("web-feed browser loading and network security", () => {
   }, 15_000);
 
   it("keeps a pending SPA request as a temporary JavaScript timeout", async () => {
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url === "/items") {
         response.writeHead(200, { "Content-Type": "application/json" });
         response.write("[");
@@ -356,7 +349,6 @@ describe("web-feed browser loading and network security", () => {
             .catch(() => undefined);
         </script>`);
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({
       allowPrivateNetworks: true,
       settleQuietMs: 100,
@@ -371,7 +363,7 @@ describe("web-feed browser loading and network security", () => {
   });
 
   it("reports a failed SPA data request instead of a broken selection", async () => {
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url === "/items") {
         response.writeHead(503, { "Content-Type": "application/json" });
         response.end('{"error":"temporarily unavailable"}');
@@ -383,7 +375,6 @@ describe("web-feed browser loading and network security", () => {
         <main><p>Loading items</p></main>
         <script>fetch("/items").then(() => undefined).catch(() => undefined);</script>`);
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({
       allowPrivateNetworks: true,
       settleQuietMs: 100,
@@ -397,23 +388,20 @@ describe("web-feed browser loading and network security", () => {
     });
   });
 
-  it("launches a fresh browser after the shared browser disconnects", async () => {
-    const server = createServer((_request, response) => {
+  it("loads new headlines after the shared browser disconnects", async () => {
+    let headline = "Morning edition";
+    const baseUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(`<!doctype html><title>Recovery</title><main>
-        <article><a href="/one">One</a></article>
+        <article><a href="/one">${headline}</a></article>
         <article><a href="/two">Two</a></article>
       </main>`);
     });
-    const baseUrl = await listen(server);
-    let launches = 0;
-    const browsers: Browser[] = [];
+    let browser: Browser | undefined;
     const service = new WebFeedService({
       allowPrivateNetworks: true,
       browserFactory: async () => {
-        launches += 1;
-        const browser = await chromium.launch({ headless: true });
-        browsers.push(browser);
+        browser = await chromium.launch();
         return browser;
       },
       settleQuietMs: 100,
@@ -421,18 +409,20 @@ describe("web-feed browser loading and network security", () => {
     });
     afterTest(() => service.close());
 
-    await service.extract(savedArticleConfig(baseUrl));
-    const firstBrowser = browsers[0];
-    if (!firstBrowser) throw new Error("Expected the first browser to launch");
-    await firstBrowser.close();
-    await service.extract(savedArticleConfig(baseUrl));
+    const config = savedArticleConfig(baseUrl);
+    const first = await service.extract(config);
+    expect(first.parsed.articles[0]?.title).toBe("Morning edition");
+    if (!browser) throw new Error("The publisher did not open in Chromium");
+    await browser.close();
+    headline = "Evening edition";
 
-    expect(launches).toBe(2);
+    const next = await service.extract(config);
+    expect(next.parsed.articles[0]?.title).toBe("Evening edition");
   });
 
   it("pins browser connections so resolver rebinding cannot reach loopback", async () => {
     let internalHits = 0;
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       internalHits += 1;
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(`<!doctype html><title>Internal</title><main>
@@ -440,7 +430,6 @@ describe("web-feed browser loading and network security", () => {
         <article><a href="/two">Two</a></article>
       </main>`);
     });
-    const baseUrl = await listen(server);
     const port = new URL(baseUrl).port;
     const service = new WebFeedService({
       browserFactory: () =>
@@ -461,20 +450,18 @@ describe("web-feed browser loading and network security", () => {
 
   it("does not offer item groups that link to private destinations", async () => {
     let articleHits = 0;
-    const articleServer = createServer((_request, response) => {
+    const articleBaseUrl = await serve((_request, response) => {
       articleHits += 1;
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end("<!doctype html><title>Private article</title>");
     });
-    const articleBaseUrl = await listen(articleServer);
-    const pageServer = createServer((_request, response) => {
+    const pageBaseUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(`<!doctype html><title>Public shell</title><main>
         <article><a href="${articleBaseUrl}/one">One</a></article>
         <article><a href="${articleBaseUrl}/two">Two</a></article>
       </main>`);
     });
-    const pageBaseUrl = await listen(pageServer);
     const pagePort = new URL(pageBaseUrl).port;
     const service = new WebFeedService({
       browserFactory: () =>
@@ -502,7 +489,7 @@ describe("web-feed browser loading and network security", () => {
 
   it("reports an unfinished document as a loading failure instead of unsupported content", async () => {
     let stalled = false;
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url === "/stalled.js") {
         response.writeHead(200, { "Content-Type": "text/javascript" });
         response.write("/* This parser-blocking response intentionally remains open.");
@@ -517,7 +504,6 @@ describe("web-feed browser loading and network security", () => {
           <article><a href="/two">Item two</a></article>
         </main>`);
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({
       allowPrivateNetworks: true,
       timeoutMs: 500,
@@ -541,13 +527,12 @@ describe("web-feed browser loading and network security", () => {
   });
 
   it("distinguishes a specific bot-protection page from legitimate CAPTCHA content", async () => {
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(
         "<!doctype html><title>Security check</title><main><h1>Verify you are human</h1></main>",
       );
     });
-    const baseUrl = await listen(server);
     const service = new WebFeedService({
       allowPrivateNetworks: true,
       settleQuietMs: 100,

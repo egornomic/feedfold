@@ -1,18 +1,15 @@
-import { createServer, type RequestListener, type Server } from "node:http";
+import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterTest } from "./resources.js";
 
-export async function listen(server: Server): Promise<string> {
+export async function serve(handler: RequestListener): Promise<string> {
+  const server = createServer(handler);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   afterTest(async () => {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
-
-export function serve(handler: RequestListener): Promise<string> {
-  return listen(createServer(handler));
 }
 
 // Keep the publisher's path, query and request headers when serving a fixed host locally.

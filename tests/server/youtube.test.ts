@@ -1,7 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -17,8 +15,9 @@ import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import type { Rule } from "../../src/shared/rules.js";
 import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
+import { serve } from "../helpers/publisher.js";
 import { previewFeed } from "../helpers/refresh.js";
-import { temporaryPath } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { cookieFrom, createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 import { createTestYouTube } from "../helpers/youtube.js";
@@ -237,53 +236,45 @@ describe("YouTube subscription sync", () => {
     if (!session) throw new Error("Registration failed");
     const services = createApplicationServices({ database, credentialCipher: null });
     const app = await createApp({ ...services, authService: auth, youtubeService: service });
-    const provider = createServer((_request, response) => {
+    afterTest(() => app.close());
+    const provider = await serve((_request, response) => {
       response.setHeader("Content-Type", "text/html");
       response.end("<html><body>OAuth provider</body></html>");
     });
-    await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
     const browser = await chromium.launch({ headless: true });
-    try {
-      const origin = await app.listen({ host: "0.0.0.0", port: 0 });
-      const local = origin.replace("0.0.0.0", "127.0.0.1");
-      const external = `http://localhost:${(provider.address() as AddressInfo).port}`;
-      const context = await browser.newContext();
-      await context.addCookies([
-        {
-          name: "feedfold_session",
-          value: session.token,
-          url: local,
-          httpOnly: true,
-          sameSite: "Strict",
-        },
-      ]);
-      const page = await context.newPage();
-      await page.goto(`${local}/health`);
-      const authorization = await page.evaluate(async () => {
-        const response = await fetch("/api/youtube/connect", { method: "POST" });
-        return response.json() as Promise<{ url: string }>;
-      });
-      const params = new URL(authorization.url).searchParams;
-      expect(params.get("redirect_uri")).toBe("http://localhost:45173/api/youtube/callback");
-      const state = params.get("state");
-      await page.goto(`${external}/health`);
-      const responsePromise = page.waitForResponse((response) =>
-        response.url().includes("/api/youtube/callback"),
-      );
-      await page.evaluate((url) => {
-        window.location.href = url;
-      }, `${local}/api/youtube/callback?state=${state}&error=access_denied`);
-      const response = await responsePromise;
-      expect(response.status()).toBe(303);
-      expect(response.headers().location).toBe("/settings/feeds?youtube=cancelled");
-      expect(auth.sessions.verify(session.token)?.user?.id).toBe(session.user.id);
-    } finally {
-      await browser.close();
-      await new Promise<void>((resolve, reject) =>
-        provider.close((error) => (error ? reject(error) : resolve())),
-      );
-      await app.close();
-    }
+    afterTest(() => browser.close());
+    const local = await app.listen({ host: "127.0.0.1", port: 0 });
+    const external = provider.replace("127.0.0.1", "localhost");
+    const context = await browser.newContext();
+    await context.addCookies([
+      {
+        name: "feedfold_session",
+        value: session.token,
+        url: local,
+        httpOnly: true,
+        sameSite: "Strict",
+      },
+    ]);
+    const page = await context.newPage();
+    await page.goto(`${local}/health`);
+    const authorization = await page.evaluate(async () => {
+      const response = await fetch("/api/youtube/connect", { method: "POST" });
+      return response.json() as Promise<{ url: string }>;
+    });
+    const params = new URL(authorization.url).searchParams;
+    expect(params.get("redirect_uri")).toBe("http://localhost:45173/api/youtube/callback");
+    const state = params.get("state");
+    await page.goto(`${external}/health`);
+    const responsePromise = page.waitForResponse((response) =>
+      response.url().includes("/api/youtube/callback"),
+    );
+    await page.evaluate((url) => {
+      window.location.href = url;
+    }, `${local}/api/youtube/callback?state=${state}&error=access_denied`);
+    const response = await responsePromise;
+    expect(response.status()).toBe(303);
+    expect(response.headers().location).toBe("/settings/feeds?youtube=cancelled");
+    expect(auth.sessions.verify(session.token)?.user?.id).toBe(session.user.id);
   });
 
   it("adds channels once, adopts matching feeds, preserves organization, and removes unsubscribed feeds", () => {

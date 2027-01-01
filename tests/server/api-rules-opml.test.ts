@@ -1,4 +1,3 @@
-import { createServer } from "node:http";
 import { assert, describe, expect, it } from "vitest";
 import type { ImportResult } from "../../src/shared/opml.js";
 import type { Rule } from "../../src/shared/rules.js";
@@ -6,7 +5,7 @@ import type { Article, BootstrapData } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
-import { listen } from "../helpers/publisher.js";
+import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
@@ -293,9 +292,8 @@ describe("live API, OPML, and filtering rules", () => {
   });
 
   it("imports nested folders, refreshes subscriptions, applies parent-folder rules, and exports OPML", async () => {
-    let feedBase = "";
     let edition = 1;
-    const feedServer = createServer((request, response) => {
+    const feedBase = await serve((request, response) => {
       if (request.url === "/feed") {
         response.writeHead(200, { "Content-Type": "application/rss+xml" });
         response.end(`<?xml version="1.0"?><rss version="2.0"><channel>
@@ -309,7 +307,6 @@ describe("live API, OPML, and filtering rules", () => {
       }
       response.writeHead(503).end("article unavailable");
     });
-    feedBase = await listen(feedServer);
 
     const database = openTestDatabase(":memory:");
     const authService = createTestAuth(database);

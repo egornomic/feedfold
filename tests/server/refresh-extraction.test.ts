@@ -1,4 +1,3 @@
-import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { JSDOM } from "jsdom";
 import katex from "katex";
@@ -13,7 +12,7 @@ import { serverPolicy } from "../../src/server/service-policy.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-import { listen } from "../helpers/publisher.js";
+import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { createTestAuth } from "../helpers/session.js";
@@ -24,7 +23,7 @@ const TEST_USER_ID = 1;
 describe("feed refresh and full-text extraction", () => {
   it("rejects oversized feed refreshes and recovers when the publisher returns a normal feed", async () => {
     let oversized = true;
-    const server = createServer((_request, response) => {
+    const feedUrl = await serve((_request, response) => {
       const content = oversized ? "a".repeat(10 * 1024 * 1024) : "Ordinary article content";
       const source = `<rss version="2.0"><channel><title>Publisher</title>
         <item><guid>one</guid><title>Recovered entry</title><description>${content}</description>
@@ -35,7 +34,6 @@ describe("feed refresh and full-text extraction", () => {
       });
       response.end(gzipSync(source));
     });
-    const feedUrl = await listen(server);
     const database = openTestDatabase(temporaryPath());
     const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 5_000), 1);
     afterTest(() => refresh.stop());
@@ -63,7 +61,7 @@ describe("feed refresh and full-text extraction", () => {
   it("preserves publisher math when extracting a full article over HTTP", async () => {
     const inline = "f(x)=x^2";
     const display = String.raw`\int_0^1 x^2\,dx=\frac{1}{3}`;
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(`<html><head><title>Calculus</title></head><body><article>
         <h1>Calculus</h1><p>The function is ${katex.renderToString(inline)}.</p>
@@ -72,7 +70,6 @@ describe("feed refresh and full-text extraction", () => {
         antiderivative at the endpoints gives the area under this continuous curve.</p>
         </article></body></html>`);
     });
-    const baseUrl = await listen(server);
     const outcome = await extractArticle(baseUrl, 2_000, new PublisherClient(fetch));
     expect(outcome.status).toBe("complete");
     const text = JSDOM.fragment(outcome.contentHtml ?? "").textContent;
@@ -82,7 +79,7 @@ describe("feed refresh and full-text extraction", () => {
   });
 
   it("keeps link-heavy notes in order and restores referenced notes from the footer", async () => {
-    const server = createServer((_request, response) => {
+    const url = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(`<html><head><title>Measurements</title></head><body>
         <article><h1>Measurements</h1>
@@ -98,7 +95,6 @@ describe("feed refresh and full-text extraction", () => {
           <p>Unrelated footer text.</p>
         </footer></body></html>`);
     });
-    const url = await listen(server);
     const outcome = await extractArticle(url, 2_000, new PublisherClient(fetch));
     expect(outcome.status).toBe("complete");
     const content = JSDOM.fragment(outcome.contentHtml ?? "");
@@ -123,7 +119,7 @@ describe("feed refresh and full-text extraction", () => {
     let latestArticle = 12;
     let includeOlderArticle = false;
     const lastModified = "Sun, 12 Jul 2026 00:00:00 GMT";
-    const server = createServer((request, response) => {
+    const feedUrl = await serve((request, response) => {
       if (request.headers["if-modified-since"] === lastModified) {
         response.writeHead(304).end();
         return;
@@ -148,7 +144,6 @@ describe("feed refresh and full-text extraction", () => {
         ${includeOlderArticle ? "<item><guid>older</guid><title>Newly qualifying older article</title><pubDate>Tue, 30 Jun 2026 00:00:00 GMT</pubDate></item>" : ""}
       </channel></rss>`);
     });
-    const feedUrl = await listen(server);
     const database = openTestDatabase(temporaryPath());
     const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
     afterTest(() => refresh.stop());
@@ -189,7 +184,6 @@ describe("feed refresh and full-text extraction", () => {
   });
 
   it("shows sanitized feed content until publisher extraction is explicitly requested", async () => {
-    let baseUrl = "";
     let feedRequests = 0;
     let articleRequests = 0;
     let missingRequests = 0;
@@ -200,7 +194,7 @@ describe("feed refresh and full-text extraction", () => {
       { length: 40 },
       () => "A substantial article paragraph keeps the readability result representative.",
     ).join(" ");
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url === "/feed") {
         feedRequests += 1;
         conditionalHeader = request.headers["if-none-match"];
@@ -263,7 +257,6 @@ describe("feed refresh and full-text extraction", () => {
       }
       response.writeHead(404).end();
     });
-    baseUrl = await listen(server);
 
     const database = openTestDatabase(temporaryPath());
     const authService = createTestAuth(database);
@@ -437,7 +430,7 @@ describe("feed refresh and full-text extraction", () => {
       const requests: string[] = [];
       let blocked = false;
       let description = "How browser checks work";
-      const server = createServer((request, response) => {
+      const baseUrl = await serve((request, response) => {
         requests.push(request.url ?? "");
         if (blocked) {
           response.writeHead(status).end();
@@ -449,7 +442,7 @@ describe("feed refresh and full-text extraction", () => {
           <description>${description}</description>
         </item></channel></rss>`);
       });
-      const feedUrl = (await listen(server)) + path;
+      const feedUrl = baseUrl + path;
       const database = openTestDatabase(temporaryPath());
       const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
       afterTest(() => refresh.stop());
@@ -913,7 +906,7 @@ describe("feed refresh and full-text extraction", () => {
     });
     const requestOrder: string[] = [];
     const articleBody = `<article><h1>Readable</h1><p>${"Article text. ".repeat(80)}</p></article>`;
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       const path = request.url ?? "";
       requestOrder.push(path);
       if (path === "/first") {
@@ -927,7 +920,6 @@ describe("feed refresh and full-text extraction", () => {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(articleBody);
     });
-    const baseUrl = await listen(server);
     const database = openTestDatabase(
       ":memory:",
       30,
@@ -998,12 +990,11 @@ describe("feed refresh and full-text extraction", () => {
 
   it("rejects private full-article targets before sending a request", async () => {
     let hits = 0;
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       hits += 1;
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end("<!doctype html><article><h1>Private article</h1></article>");
     });
-    const baseUrl = await listen(server);
 
     const proxy = new PinnedPublicProxy();
     afterTest(() => proxy.close());
