@@ -9,10 +9,17 @@ import { launchBrowser } from "./diagnostics.js";
 import { installResponseDelay } from "./response-delay.js";
 import { startBrowserServer } from "./vite-server.js";
 
-export async function startHostedReader(options?: Parameters<typeof createTestApp>[2]) {
+type HostedReaderOptions = NonNullable<Parameters<typeof createTestApp>[2]> & {
+  registrationMode?: "open" | "invite";
+};
+
+export async function startHostedReader({
+  registrationMode = "open",
+  ...options
+}: HostedReaderOptions = {}) {
   const directory = await mkdtemp(join(tmpdir(), "feedfold-browser-"));
   const database = new AppDatabase(":memory:");
-  const auth = new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 8 });
+  const auth = new AuthService(database.auth, 20, { registrationMode, maxAccounts: 8 });
   const server = await createTestApp(database, auth, options);
   const holdResponse = installResponseDelay(server.app);
   const api = await server.app.listen({ host: "127.0.0.1", port: 0 });
@@ -21,20 +28,34 @@ export async function startHostedReader(options?: Parameters<typeof createTestAp
   const origin = address.replace("127.0.0.1", "localhost");
   const browser = await launchBrowser();
 
-  async function readerContext(username: string, viewport = { width: 1280, height: 900 }) {
+  async function accountSession(
+    action: "register" | "login",
+    username: string,
+    viewport = { width: 1280, height: 900 },
+  ) {
     const context = await browser.newContext({ baseURL: origin, viewport });
     context.setDefaultTimeout(5000);
-    const response = await context.request.post("/api/auth/register", {
-      data: { username, password: "reader-password" },
+    const data = { username, password: "reader-password" };
+    if (action === "register" && registrationMode === "invite") {
+      // The first account exists before the server switches to invitation-only signups.
+      await new AuthService(database.auth).register(username, data.password);
+    }
+    const login = action === "login" || registrationMode === "invite";
+    const session = await context.request.post(login ? "/api/auth/login" : "/api/auth/register", {
+      data,
     });
-    expect(response.status()).toBe(201);
+    expect(session.status()).toBe(login ? 200 : 201);
     return context;
   }
+
+  const readerContext = (username: string, viewport?: { width: number; height: number }) =>
+    accountSession("register", username, viewport);
 
   return {
     database,
     origin,
     readerContext,
+    login: (username: string) => accountSession("login", username),
     holdResponse,
     async reader(username: string, viewport?: { width: number; height: number }) {
       const account = await readerContext(username, viewport);
