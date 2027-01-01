@@ -14,10 +14,10 @@ import {
 } from "node:fs";
 import { release, tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { profiles } from "./profiles.mjs";
 import { run } from "./run-command.mjs";
 import { coverage } from "./verify/coverage.mjs";
+import { planChecks, verificationOptions } from "./verify/plan.mjs";
 import { exportTree, git, root, source } from "./verify/source.mjs";
 import {
     critical,
@@ -27,8 +27,6 @@ import {
 } from "./verify/tests.mjs";
 
 const [mode, ...args] = process.argv.slice(2);
-const isolated = mode === "ci" || mode === "push";
-const full = isolated || mode === "check";
 const results = join(root, "test-results");
 mkdirSync(results, { recursive: true });
 const directory = mkdtempSync(join(results, `${mode}-`));
@@ -91,7 +89,7 @@ function command(name, ...argv) {
 }
 const npm = (script, ...args) => command(script, "npm", "run", script, ...args);
 
-async function productionChecks(previous) {
+async function productionChecks(previous, isolated) {
     // Match the Docker build stages without replacing the developer's dependencies.
     if (isolated) {
         await npm("install:profile", "--", "web");
@@ -130,34 +128,6 @@ async function desktopChecks() {
     await npm("desktop:smoke:packaged");
 }
 
-function options() {
-    const { values, positionals } = parseArgs({
-        args,
-        allowPositionals: true,
-        options: {
-            base: { type: "string" },
-            seed: { type: "string", default: "197" },
-            desktop: { type: "boolean" },
-            testNamePattern: { type: "string", short: "t" },
-        },
-    });
-    const seed = Number(values.seed);
-    if (!Number.isSafeInteger(seed) || seed < 1) {
-        throw new Error("Use a positive integer for --seed.");
-    }
-    const ref = mode === "push" ? positionals.shift() : "HEAD";
-    if (
-        !["fast", "fix", "merge", "ci", "push", "check"].includes(mode) ||
-        (!["fast", "fix"].includes(mode) &&
-            (positionals.length || values.testNamePattern)) ||
-        (isolated && values.base) ||
-        (!isolated && values.desktop)
-    ) {
-        throw new Error("Invalid verification options.");
-    }
-    return { values, positionals, ref, seed };
-}
-
 function toolchain() {
     const node = readFileSync(".node-version", "utf8").trim();
     const npm = execFileSync("npm", ["--version"], { encoding: "utf8" }).trim();
@@ -192,61 +162,6 @@ function toolchain() {
         vitest: versions.get("vitest"),
         playwright: versions.get("playwright-core"),
     });
-}
-
-function plan({ commit, base, changed }, values) {
-    if (values.desktop && process.platform !== "darwin") {
-        throw new Error("Run --desktop on a local Mac.");
-    }
-    const desktopInputs = [
-        /^src\/(client|desktop|server|shared)\//,
-        /^(public|build-resources|environments\/(desktop|packaging))\//,
-        /^scripts\/[^/]+\.mjs$/,
-        /^(package(-lock)?\.json|\.npmrc|\.node-version|index\.html|tsconfig.*\.json|vite\.config\.ts)$/,
-    ];
-    const desktop =
-        isolated &&
-        process.platform === "darwin" &&
-        (values.desktop ||
-            changed.some((file) =>
-                desktopInputs.some((pattern) => pattern.test(file)),
-            ));
-    const replay =
-        mode === "fix" ||
-        (isolated &&
-            Boolean(
-                git(
-                    "log",
-                    "-1",
-                    "--format=%H",
-                    "--no-merges",
-                    "--extended-regexp",
-                    "--grep=^fix(\\([^)]*\\))?!?:",
-                    `${base}..${commit}`,
-                    "--",
-                    "src",
-                ),
-            ));
-    const previous = full
-        ? git("describe", "--tags", "--match", "v[0-9]*", "--abbrev=0", base)
-        : undefined;
-    report.plan = { desktop, replay, previous, coverage: full };
-    if (!desktop) {
-        report.skipped.push(
-            "macOS packaging and app checks require a local Mac and a desktop change or --desktop.",
-        );
-    }
-    if (!replay) {
-        report.skipped.push(
-            "Regression replay runs for application fixes and verify:fix.",
-        );
-    }
-    if (!full) {
-        report.skipped.push(
-            "Full coverage, builds, browser smoke and recovery run in check and ci.",
-        );
-    }
-    return report.plan;
 }
 
 async function auditProfiles() {
@@ -304,15 +219,12 @@ function reuseVerification(cache) {
 }
 
 async function verify() {
-    const { values, positionals, ref, seed } = options();
+    const options = verificationOptions(mode, args);
+    const { seed, files, pattern, isolated, full } = options;
     report.seed = seed;
-    const script = ["check", "ci"].includes(mode) ? mode : `verify:${mode}`;
-    report.rerun =
-        mode === "push"
-            ? ["bash", "scripts/verify.sh", mode, ref]
-            : ["npm", "run", script, "--", ...args];
+    report.rerun = options.rerun;
     const revision = await step("Resolve source", () => {
-        const revision = source(mode, ref, values.base ?? "origin/master");
+        const revision = source(mode, options.ref, options.baseRef);
         Object.assign(report, revision);
         if (mode === "ci" && revision.dirty) {
             throw new Error(
@@ -330,9 +242,11 @@ async function verify() {
     }
     process.env.CI = "true";
     await step("Toolchain", toolchain);
-    const { desktop, replay, previous } = await step("Plan checks", () =>
-        plan(revision, values),
+    const { plan, skipped } = await step("Plan checks", () =>
+        planChecks(options, revision),
     );
+    report.plan = plan;
+    report.skipped.push(...skipped);
 
     let cache;
     if (isolated) {
@@ -374,14 +288,9 @@ async function verify() {
 
     let target = [];
     let regressions = [];
-    if (replay) {
+    if (plan.replay) {
         target = await step("Select regression cases", () =>
-            regressionTests(
-                revision,
-                positionals,
-                values.testNamePattern,
-                directory,
-            ),
+            regressionTests(revision, files, pattern, directory),
         );
         regressions = await step("Reproduce on base", (item) =>
             runTests({
@@ -395,13 +304,13 @@ async function verify() {
             }),
         );
     } else if (mode === "fast") {
-        target = positionals.length
-            ? positionals
+        target = files.length
+            ? files
             : await step("Select affected tests", () =>
                   fastTests(revision, directory),
               );
-        if (values.testNamePattern) {
-            target.push("-t", values.testNamePattern);
+        if (pattern) {
+            target = [...target, "-t", pattern];
         }
     } else if (mode === "merge") {
         target = critical;
@@ -415,7 +324,7 @@ async function verify() {
             args: full ? ["--coverage"] : target,
         }),
     );
-    if (replay) {
+    if (plan.replay) {
         await step("Confirm regressions", () => {
             report.regressions = regressions.map((id) => ({
                 id,
@@ -454,9 +363,9 @@ async function verify() {
             ).total;
             report.coverage = coverage(revision);
         });
-        await productionChecks(previous);
+        await productionChecks(plan.previous, isolated);
     }
-    if (desktop) {
+    if (plan.desktop) {
         await desktopChecks();
     }
     return cache;
