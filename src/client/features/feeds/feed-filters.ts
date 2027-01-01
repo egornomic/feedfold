@@ -1,65 +1,13 @@
 import type { Feed, FeedSourceKind } from "../../../shared/types.js";
+import {
+    FEED_STATUS_LABELS,
+    type VisibleFeedStatus,
+    visibleFeedStatus,
+} from "../../library/feed-status.js";
 
-export const FEED_STATUS_LABELS = {
-    healthy: "Healthy",
-    needs_attention: "Needs attention",
-    paused: "Paused",
-    refreshing: "Refreshing",
-};
-
-export type VisibleFeedStatus = keyof typeof FEED_STATUS_LABELS;
 export const FEED_STATUSES = Object.keys(
     FEED_STATUS_LABELS,
 ) as VisibleFeedStatus[];
-
-export function visibleFeedStatus(
-    feed: Pick<
-        Feed,
-        "lastErrorKind" | "deliveryError" | "paused" | "refreshing"
-    >,
-): VisibleFeedStatus {
-    if (feed.lastErrorKind !== null || feed.deliveryError) {
-        return "needs_attention";
-    }
-    if (feed.paused) {
-        return "paused";
-    }
-    if (feed.refreshing) {
-        return "refreshing";
-    }
-    return "healthy";
-}
-
-export function feedStatusLabel(feed: Feed, status: VisibleFeedStatus): string {
-    if (status !== "needs_attention") {
-        return FEED_STATUS_LABELS[status];
-    }
-    if (feed.lastErrorKind === "selection_broken") {
-        return "Page changed";
-    }
-    if (feed.lastErrorKind === "javascript_timeout") {
-        return "JavaScript timed out";
-    }
-    if (feed.lastErrorKind === "inaccessible") {
-        return "Page inaccessible";
-    }
-    if (feed.lastErrorKind === "access_blocked") {
-        return "Access blocked";
-    }
-    if (feed.lastErrorKind === "unsupported_content") {
-        return "Unsupported page";
-    }
-    if (feed.lastErrorKind === "timeout") {
-        return "Loading timed out";
-    }
-    if (feed.deliveryError && !feed.lastErrorKind) {
-        return "Delivery blocked";
-    }
-    if (feed.lastHttpStatus) {
-        return `HTTP ${feed.lastHttpStatus}`;
-    }
-    return "Refresh failed";
-}
 
 export interface FeedFilters {
     query: string;

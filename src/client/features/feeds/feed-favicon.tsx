@@ -1,6 +1,9 @@
 import { useState } from "react";
 import type { Feed } from "../../../shared/types";
-import { feedStatusLabel, type VisibleFeedStatus } from "./feed-filters";
+import {
+    feedStatusLabel,
+    type VisibleFeedStatus,
+} from "../../library/feed-status";
 import "./feed-favicon.css";
 
 const feedTitleSegmenter = new Intl.Segmenter(undefined, {
@@ -71,7 +74,7 @@ export function FeedSourceIcon({
                     className="feed-health-dot"
                     data-status={status}
                     role="img"
-                    aria-label={feedStatusLabel(feed, status)}
+                    aria-label={feedStatusLabel(feed)}
                 />
             ) : null}
         </span>

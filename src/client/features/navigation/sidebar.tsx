@@ -20,6 +20,7 @@ import { ALL_FEEDS, type AppView } from "../../../shared/app-routes";
 import type { SessionUser } from "../../../shared/auth";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
+import { visibleFeedStatus } from "../../library/feed-status";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
 import { currentArticleFilter } from "../../session/preferences";
 import {
@@ -29,7 +30,6 @@ import {
 import { BrandIdentity } from "../../ui/brand";
 import { IconButton, Kbd } from "../../ui/controls";
 import { FeedDragProvider, useFeedDrag } from "../feeds/feed-drag";
-import { visibleFeedStatus } from "../feeds/feed-filters";
 import { useDrawerSwipe } from "./drawer-swipe";
 import {
     articleDestinations,

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import type { Feed, Folder } from "../../../shared/types";
+import { visibleFeedStatus } from "../../library/feed-status";
 import type { FolderBranch, folderTree } from "../../library/folders";
 import { orderingLabels } from "../../library/ordering-options";
 import { useInterfaceState } from "../../session/provider";
@@ -23,7 +24,6 @@ import {
     useFeedDropTarget,
 } from "./feed-drag";
 import { FeedSourceIcon } from "./feed-favicon";
-import { visibleFeedStatus } from "./feed-filters";
 import { feedHost } from "./feed-format";
 import {
     AnchoredPopover,

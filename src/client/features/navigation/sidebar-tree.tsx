@@ -4,6 +4,10 @@ import type { AppView, ReaderScope } from "../../../shared/app-routes";
 import { folderPath } from "../../../shared/folder-tree";
 import type { ArticleState } from "../../../shared/reading/query";
 import type { BootstrapData, Feed } from "../../../shared/types";
+import {
+    FEED_STATUS_LABELS,
+    visibleFeedStatus,
+} from "../../library/feed-status";
 import { type FolderBranch, folderTree } from "../../library/folders";
 import { UnreadIndicator } from "../../library/unread-indicator";
 import {
@@ -12,7 +16,6 @@ import {
     useFeedDraggable,
     useFeedDropTarget,
 } from "../feeds/feed-drag";
-import { FEED_STATUS_LABELS, visibleFeedStatus } from "../feeds/feed-filters";
 
 import { itemMenu, type SidebarContextMenuState } from "./sidebar-menu";
 

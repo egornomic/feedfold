@@ -1,10 +1,11 @@
 import type { Page } from "playwright-core";
 import { expect, it, onTestFinished } from "vitest";
+import { serve } from "../helpers/publisher.js";
 import { addJournal } from "../helpers/reader-backlog.js";
 import { startHostedReader } from "./hosted-reader.js";
 
-async function feedManager() {
-  const host = await startHostedReader();
+async function feedManager(options?: Parameters<typeof startHostedReader>[0]) {
+  const host = await startHostedReader(options);
   onTestFinished(() => host.close());
   const page = await host.reader("posts");
   return { host, page };
@@ -15,6 +16,35 @@ async function openSettings(page: Page, title: string) {
   await page.getByRole("menuitem", { name: "Feed settings" }).click();
   await page.getByRole("dialog").waitFor();
 }
+
+it("distinguishes an unreadable feed from an HTTP error in the list and settings", async () => {
+  const origin = await serve((request, response) => {
+    response.writeHead(request.url === "/down" ? 503 : 200, {
+      "Content-Type": "application/rss+xml",
+    });
+    response.end("The journal has moved to /news.");
+  });
+  const { host, page } = await feedManager({ fetchSource: fetch });
+  const feeds = ["moved", "down"].map((title) =>
+    host.database.feeds.createFeed(1, { title, feedUrl: `${origin}/${title}` }),
+  );
+  const refresh = await page.request.post("/api/refresh", {
+    data: { feedIds: feeds.map((feed) => feed.id) },
+  });
+  expect(refresh.ok()).toBe(true);
+  await expect
+    .poll(() => feeds.map(({ id }) => host.database.feeds.getFeed(1, id)?.lastErrorKind))
+    .toEqual(["parse", "http"]);
+  await page.goto("/feeds");
+  const list = page.getByRole("list", { name: "Subscriptions" });
+  await list.waitFor();
+  expect(await list.getByText("HTTP 503", { exact: true }).isVisible()).toBe(true);
+  expect.soft(await list.getByText("Unreadable feed", { exact: true }).isVisible()).toBe(true);
+  await openSettings(page, "moved");
+  const settings = page.getByRole("dialog");
+  expect(await settings.getByText("Unreadable feed", { exact: true }).isVisible()).toBe(true);
+  expect(await settings.getByText("200", { exact: true }).isVisible()).toBe(true);
+});
 
 it("keeps a second device's retweet setting when the first one saves replies", async () => {
   const { host, page } = await feedManager();

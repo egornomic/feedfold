@@ -917,6 +917,10 @@
 }
 
 @media (max-width: 440px) {
+    .feed-filter-panel {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .feed-filter-toggle {
         padding-inline: var(--space-8);
     }

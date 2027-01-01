@@ -12,20 +12,18 @@ import {
 import { memo, useState } from "react";
 import { feedScope } from "../../../shared/app-routes";
 import type { Feed } from "../../../shared/types";
+import {
+    FEED_STATUS_LABELS,
+    feedStatusLabel,
+    visibleFeedStatus,
+} from "../../library/feed-status";
 import { useInterfaceState } from "../../session/provider";
 import { DropdownSelect } from "../../ui/dropdown";
 import { Menu, MenuPopup } from "../../ui/menu";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 import { FeedSourceIcon } from "./feed-favicon";
-import {
-    FEED_STATUS_LABELS,
-    FEED_STATUSES,
-    type FeedFilters,
-    feedStatusLabel,
-    filterFeeds,
-    visibleFeedStatus,
-} from "./feed-filters";
+import { FEED_STATUSES, type FeedFilters, filterFeeds } from "./feed-filters";
 import {
     feedHost,
     formatDate,
@@ -378,7 +376,7 @@ const FeedRowContent = memo(function FeedRowContent({
                                     size={14}
                                 />
                             ) : null}
-                            {feedStatusLabel(feed, status)}
+                            {feedStatusLabel(feed)}
                         </span>
                     ) : null}
                     {feed.lastError ? (

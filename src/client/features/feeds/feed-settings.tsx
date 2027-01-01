@@ -14,6 +14,7 @@ import type { BootstrapData, Feed } from "../../../shared/types";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
+import { feedStatusLabel, visibleFeedStatus } from "../../library/feed-status";
 import { inheritedOrderOptions } from "../../library/ordering-options";
 import { UnreadIndicator } from "../../library/unread-indicator";
 import { DialogError } from "../../ui/dialog";
@@ -21,7 +22,6 @@ import { DropdownSelect } from "../../ui/dropdown";
 import { formatNumber } from "../../ui/number-format";
 import { ShortsChoice, XPostChoices } from "./feed-choices";
 import { FeedLink } from "./feed-entries-preview";
-import { feedStatusLabel, visibleFeedStatus } from "./feed-filters";
 import { formatDate, formatRefreshInterval } from "./feed-format";
 import { useRefreshFeeds } from "./refresh";
 import "./feed-settings.css";
@@ -90,7 +90,7 @@ export function FeedSettingsPanel({
     const includeShorts = pending?.includeShorts ?? feed.includeShorts;
     const error = action.error ?? details.error;
     const status = visibleFeedStatus(feed);
-    const statusLabel = feedStatusLabel(feed, status);
+    const statusLabel = feedStatusLabel(feed);
 
     return (
         <>
