@@ -276,12 +276,16 @@ export function feedDragScenarios(surface: Surface) {
         await move(first);
         expect((await rejection).status()).toBe(400);
         expect(await location(context, feed)).toBeNull();
-        await page.getByText(/Could not move Daily news/).waitFor();
-        if (method === "dialog") expect(await dialog.isVisible()).toBe(true);
-        else
+        if (method === "dialog") {
+          await expect
+            .poll(() => dialog.getByRole("alert").allTextContents())
+            .toEqual([expect.stringContaining("Could not move Daily news")]);
+        } else {
+          await page.getByText(/Could not move Daily news/).waitFor();
           await expect
             .poll(() => page.getByRole("status").allTextContents())
             .toContain("Move requested for Daily news to First.");
+        }
         await move(second);
         await expect.poll(() => location(context, feed)).toBe(second.id);
         await dialog.waitFor({ state: "hidden" });

@@ -21,7 +21,10 @@ import {
     useMemo,
     useState,
 } from "react";
+import { toast } from "sonner";
 import type { Feed } from "../../../shared/types";
+import { errorMessage } from "../../api/api-contract";
+import type { MoveFeed } from "./move-feed";
 
 export type FeedDropTarget = number | "top-level";
 
@@ -100,7 +103,7 @@ export function FeedDragProvider({
     onMoveFeed,
 }: {
     children: ReactNode;
-    onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
+    onMoveFeed: MoveFeed;
 }) {
     const [drag, setDrag] = useState<FeedDragPhase>(IDLE);
     const clearFocusAfterMove = useCallback(
@@ -148,15 +151,16 @@ export function FeedDragProvider({
                 setDrag({ phase: "moving", feed });
                 let focusAfterMove: FeedFocusTarget | null = null;
                 try {
-                    if (await onMoveFeed(feed, destination.folderId)) {
-                        destination.onMoved?.();
-                        if (operation.activatorEvent instanceof KeyboardEvent) {
-                            focusAfterMove = {
-                                feedId: feed.id,
-                                folderId: destination.folderId,
-                            };
-                        }
+                    await onMoveFeed(feed, destination.folderId);
+                    destination.onMoved?.();
+                    if (operation.activatorEvent instanceof KeyboardEvent) {
+                        focusAfterMove = {
+                            feedId: feed.id,
+                            folderId: destination.folderId,
+                        };
                     }
+                } catch (error) {
+                    toast.error(errorMessage(error));
                 } finally {
                     setDrag({ phase: "idle", focusAfterMove });
                 }

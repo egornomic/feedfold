@@ -26,7 +26,7 @@ import {
 import { toast } from "sonner";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
 import { ALL_FEEDS, type ReaderRoute } from "../../../shared/app-routes";
-import type { BootstrapData, Feed, SessionUser } from "../../../shared/types";
+import type { BootstrapData, SessionUser } from "../../../shared/types";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
@@ -42,6 +42,7 @@ import {
     useFeedDropTarget,
 } from "../feeds/feed-drag";
 import { visibleFeedStatus } from "../feeds/feed-filters";
+import type { MoveFeed } from "../feeds/move-feed";
 import { useRefreshFeeds } from "../feeds/refresh";
 import { useDrawerSwipe } from "./drawer-swipe";
 import { jumpShortcut } from "./jump";
@@ -64,7 +65,7 @@ interface SidebarProps {
     scopeButton: ScopeButton;
     onAddSubscription: (sourceType?: AddFeedSourceType) => void;
     onNavigate: (view: AppView) => void;
-    onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
+    onMoveFeed: MoveFeed;
     onSignedOut: () => void;
 }
 

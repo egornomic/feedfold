@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core";
 import { expect, it, onTestFinished } from "vitest";
 import { addJournal } from "../helpers/reader-backlog.js";
 import { startHostedReader } from "./hosted-reader.js";
@@ -14,6 +15,33 @@ async function openLibrary() {
   return { page, feed, story, folder };
 }
 
+async function requestUnsubscribe(page: Page, title: string) {
+  await page
+    .getByRole("complementary", { name: "Primary navigation" })
+    .getByTitle(title, { exact: true })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Unsubscribe from feed" }).click();
+}
+
+it("keeps a failed unsubscribe visible in the confirmation dialog until the reader retries", async () => {
+  const { page, feed } = await openLibrary();
+  await page.goto(`/feeds/${feed.id}/all`);
+  await requestUnsubscribe(page, feed.title);
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Unsubscribe from feed" });
+  await confirm.waitFor();
+  await page.context().setOffline(true);
+  await confirm.click();
+  await expect
+    .poll(() => dialog.getByRole("alert").allTextContents())
+    .toEqual([expect.stringContaining("Check your connection and try again")]);
+  await page.context().setOffline(false);
+  await confirm.click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByText(`Unsubscribed from ${feed.title}`, { exact: true }).waitFor();
+  expect((await (await page.request.get("/api/bootstrap")).json()).feeds).toEqual([]);
+});
+
 it("keeps the open article when the reader unsubscribes from another feed", async () => {
   const { page, story, feed } = await openLibrary();
   const added = await page.request.post("/api/feeds", {
@@ -29,11 +57,7 @@ it("keeps the open article when the reader unsubscribes from another feed", asyn
   const article = page.getByRole("heading", { name: /spring/i });
   await article.waitFor();
   async function unsubscribe(title: string) {
-    await page
-      .getByRole("complementary", { name: "Primary navigation" })
-      .getByTitle(title, { exact: true })
-      .click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Unsubscribe from feed" }).click();
+    await requestUnsubscribe(page, title);
     await page.getByRole("dialog").getByRole("button", { name: "Unsubscribe from feed" }).click();
     await page.getByText(`Unsubscribed from ${title}`, { exact: true }).waitFor();
   }

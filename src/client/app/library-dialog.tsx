@@ -1,10 +1,6 @@
 import { Folder, MousePointer2, Rss, Trash2, X } from "lucide-react";
 import { lazy, type ReactNode, useCallback, useEffect, useRef } from "react";
-import type {
-    BootstrapData,
-    Feed,
-    Folder as FolderType,
-} from "../../shared/types";
+import type { BootstrapData, Folder as FolderType } from "../../shared/types";
 import {
     AddFeedToFolderForm,
     DeleteFolderForm,
@@ -14,6 +10,7 @@ import {
 } from "../features/feeds/feed-actions";
 import { WebFeedSelectionPanel } from "../features/feeds/feed-selection";
 import { FeedSettingsPanel } from "../features/feeds/feed-settings";
+import type { MoveFeed } from "../features/feeds/move-feed";
 import type { RuleFormPreset } from "../features/rules/rule-draft";
 import type { LibraryMutations } from "../library/use-library";
 import type { ManagementRequest } from "../session/interface";
@@ -64,8 +61,8 @@ interface LibraryDialogProps {
     bootstrap: BootstrapData;
     mutations: LibraryMutations;
     onClose: () => void;
-    onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
-    onUnsubscribe: (feed: Feed) => Promise<boolean>;
+    onMoveFeed: MoveFeed;
+    onUnsubscribed: (feedId: number) => void;
     showToast: (message: string) => void;
 }
 
@@ -75,7 +72,7 @@ function editorFor(
         bootstrap,
         mutations,
         onMoveFeed,
-        onUnsubscribe,
+        onUnsubscribed,
         showToast,
     }: LibraryDialogProps,
     close: () => void,
@@ -197,8 +194,8 @@ function editorFor(
                     <Trash2 size={16} />,
                     <UnsubscribeForm
                         feed={feed}
-                        onUnsubscribe={onUnsubscribe}
-                        onClose={close}
+                        {...form}
+                        onUnsubscribed={onUnsubscribed}
                     />,
                 );
             case "create-feed-rule":

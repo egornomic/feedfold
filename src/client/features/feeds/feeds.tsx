@@ -6,7 +6,7 @@ import {
     Rss,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { BootstrapData, Feed } from "../../../shared/types";
+import type { BootstrapData } from "../../../shared/types";
 import { byFolderName, folderTree } from "../../library/folders";
 import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
 import type { LibraryMutations } from "../../library/use-library";
@@ -17,6 +17,7 @@ import { FeedDragProvider, type FeedDropTarget } from "./feed-drag";
 import { FeedFolders } from "./feed-folders";
 import { AnchoredPopover } from "./feed-management";
 import { defaultFilters, FeedSubscriptions } from "./feed-subscriptions";
+import type { MoveFeed } from "./move-feed";
 import { ExportOpmlLink, ImportOpmlButton } from "./opml";
 import "./feeds.css";
 
@@ -61,7 +62,7 @@ function FeedsPage({
     bootstrap: BootstrapData;
     mutations: LibraryMutations;
     onAddFeed: () => void;
-    onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
+    onMoveFeed: MoveFeed;
     showToast: (message: string) => void;
 }) {
     const setManagementRequest = useInterfaceState(

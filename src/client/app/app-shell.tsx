@@ -10,8 +10,9 @@ import {
 } from "react";
 import { toast as showToast } from "sonner";
 import { appRoutePath, DEFAULT_READER_ROUTE } from "../../shared/app-routes";
-import type { Feed, SessionUser } from "../../shared/types";
+import type { SessionUser } from "../../shared/types";
 import { errorMessage } from "../api/api-contract";
+import { useMoveFeed } from "../features/feeds/move-feed";
 import { JumpDialog } from "../features/navigation/jump-dialog";
 import { Sidebar } from "../features/navigation/sidebar";
 import { useArticleActions } from "../features/reader/article-actions";
@@ -20,7 +21,6 @@ import { useArticleQueue } from "../features/reader/article-queue";
 import { useReaderNavigation } from "../features/reader/navigation";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-draft";
-import { folderTree } from "../library/folders";
 import { useLibrary, usePendingSettings } from "../library/use-library";
 import { isDesktopApp } from "../platform/desktop";
 import {
@@ -108,10 +108,8 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const rulesError = rulesResult.error
         ? errorMessage(rulesResult.error)
         : null;
-    const bootstrapRef = useRef(bootstrap);
     const mainRef = useRef<HTMLElement>(null);
     const readingWorkspaceRef = useRef<HTMLDivElement>(null);
-    bootstrapRef.current = bootstrap;
 
     const compact = useMediaQuery("(max-width: 1020px)");
     const drawerOpen = compact && navOpen;
@@ -212,48 +210,17 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         [queue, route],
     );
 
-    const moveFeed = useCallback(
-        async (feed: Feed, folderId: number | null): Promise<boolean> => {
-            try {
-                await dataResource.updateFeed(feed.id, { folderId });
-                const destination = folderTree(
-                    bootstrapRef.current?.folders ?? [],
-                ).label(folderId);
-                showToast(`Moved ${feed.title} to ${destination}`);
-                return true;
-            } catch (error) {
-                showToast(
-                    `Could not move ${feed.title}: ${errorMessage(error)}`,
-                );
-                return false;
-            }
-        },
-        [dataResource],
-    );
-
-    const unsubscribeFromFeed = useCallback(
-        async (feed: Feed): Promise<boolean> => {
-            try {
-                await dataResource.deleteFeed(feed.id);
-                showToast(`Unsubscribed from ${feed.title}`);
-                const current = route.current();
-                if (
-                    current.kind === "article" &&
-                    queue.activeArticle?.id === current.articleId &&
-                    queue.activeArticle.feedId === feed.id
-                ) {
-                    route.navigate(route.readerRoute, "replace");
-                }
-                return true;
-            } catch (error) {
-                showToast(
-                    `Could not unsubscribe from ${feed.title}: ${errorMessage(error)}`,
-                );
-                return false;
-            }
-        },
-        [dataResource, queue, route],
-    );
+    const moveFeed = useMoveFeed(dataResource.updateFeed);
+    function onUnsubscribed(feedId: number) {
+        const current = route.current();
+        if (
+            current.kind === "article" &&
+            queue.activeArticle?.id === current.articleId &&
+            queue.activeArticle.feedId === feedId
+        ) {
+            route.navigate(route.readerRoute, "replace");
+        }
+    }
 
     useAppShortcuts({
         bootstrap,
@@ -450,7 +417,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         mutations={dataResource}
                         onClose={() => setManagementRequest(null)}
                         onMoveFeed={moveFeed}
-                        onUnsubscribe={unsubscribeFromFeed}
+                        onUnsubscribed={onUnsubscribed}
                         showToast={showToast}
                     />
                 </Suspense>

@@ -14,7 +14,7 @@ import type { LibraryMutations } from "../../library/use-library";
 import { DialogError } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 
-type MoveFeed = (feed: Feed, folderId: number | null) => Promise<boolean>;
+import type { MoveFeed } from "./move-feed";
 
 function ActionForm({
     children,
@@ -26,7 +26,7 @@ function ActionForm({
     kind,
 }: {
     children: ReactNode;
-    onSubmit: () => Promise<boolean>;
+    onSubmit: () => Promise<void>;
     onClose: () => void;
     cancel?: string;
     submit: string | null;
@@ -35,11 +35,7 @@ function ActionForm({
 }) {
     const action = useMutation({
         mutationFn: onSubmit,
-        onSuccess: (done) => {
-            if (done) {
-                onClose();
-            }
-        },
+        onSuccess: onClose,
     });
     const destructive = kind === "delete";
     const Icon = destructive ? Trash2 : kind === "move" ? Folder : Check;
@@ -126,7 +122,6 @@ export function RenameFeedForm({
                     title: title.trim(),
                 });
                 showToast(`Renamed feed to ${updated.title}`);
-                return true;
             }}
         >
             <label className="field">
@@ -205,7 +200,11 @@ export function AddFeedToFolderForm({
             submit={empty ? null : "Move to folder"}
             cancel={empty ? "Close" : "Cancel"}
             disabled={!selected}
-            onSubmit={async () => !!selected && onMoveFeed(selected, folder.id)}
+            onSubmit={async () => {
+                if (selected) {
+                    await onMoveFeed(selected, folder.id);
+                }
+            }}
         >
             {empty ? (
                 <div className="management-dialog-empty">
@@ -238,11 +237,15 @@ export function AddFeedToFolderForm({
 export function UnsubscribeForm({
     feed,
     onClose,
-    onUnsubscribe,
+    mutations,
+    onUnsubscribed,
+    showToast,
 }: {
     feed: Feed;
     onClose: () => void;
-    onUnsubscribe: (feed: Feed) => Promise<boolean>;
+    mutations: LibraryMutations;
+    onUnsubscribed: (feedId: number) => void;
+    showToast: (message: string) => void;
 }) {
     return (
         <ActionForm
@@ -250,7 +253,11 @@ export function UnsubscribeForm({
             kind="delete"
             cancel="Keep feed"
             submit="Unsubscribe from feed"
-            onSubmit={() => onUnsubscribe(feed)}
+            onSubmit={async () => {
+                await mutations.deleteFeed(feed.id);
+                showToast(`Unsubscribed from ${feed.title}`);
+                onUnsubscribed(feed.id);
+            }}
         >
             <p>
                 Unsubscribing removes this feed and the rules that apply only to
@@ -280,7 +287,6 @@ export function DeleteFolderForm({
             onSubmit={async () => {
                 await mutations.deleteFolder(folder.id);
                 showToast(`Deleted folder ${folder.name}`);
-                return true;
             }}
         >
             <p>
