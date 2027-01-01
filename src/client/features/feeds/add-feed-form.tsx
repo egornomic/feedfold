@@ -323,7 +323,7 @@ export function AddFeedForm({
                     {error && (
                         <div
                             id="feed-discovery-error"
-                            className="feed-discovery-error"
+                            className="feed-discovery-error with-inline-icon"
                             role="alert"
                         >
                             <AlertTriangle aria-hidden="true" size={17} />

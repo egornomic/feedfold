@@ -1,3 +1,4 @@
+import "./app-shell.css";
 import { useQueryClient } from "@tanstack/react-query";
 import {
     lazy,
@@ -32,12 +33,6 @@ import { useDelayedPending } from "../ui/loading";
 import { SessionLoading, StartupError } from "../ui/startup";
 import { ReaderToaster } from "./reader-toaster";
 import { useAppShortcuts } from "./shortcuts";
-
-import "../styles/pages.css";
-import "../features/navigation/sidebar.css";
-import "../features/reader/reader-toolbar.css";
-import "../features/reader/reader.css";
-import "../styles/responsive.css";
 
 const DEMO_SOURCE_URL =
     (import.meta as ImportMeta & { env?: { VITE_FEEDFOLD_DEMO?: string } }).env

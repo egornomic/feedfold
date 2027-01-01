@@ -62,7 +62,7 @@ export function ArticleBody({
         original = (
             <>
                 <div
-                    className="article-extraction-state extraction-loading"
+                    className="article-extraction-state with-inline-icon extraction-loading"
                     role="status"
                 >
                     <LoaderCircle
@@ -85,7 +85,7 @@ export function ArticleBody({
         original = (
             <>
                 <div
-                    className="article-extraction-state extraction-failed"
+                    className="article-extraction-state with-inline-icon extraction-failed"
                     role="note"
                 >
                     <AlertTriangle aria-hidden="true" size={18} />
@@ -193,7 +193,7 @@ function FeedArticleText({
             )}
         </div>
     ) : (
-        <div className="article-extraction-state">
+        <div className="article-extraction-state with-inline-icon">
             <FileText aria-hidden="true" size={18} />
             <p>
                 This feed did not provide article text. Open the source to read

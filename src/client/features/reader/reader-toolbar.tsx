@@ -320,7 +320,7 @@ export function ReaderToolbar({
                         </div>
                     </div>
                 ) : null}
-                <fieldset className="view-switcher">
+                <fieldset className="segmented-control view-switcher">
                     <legend className="sr-only">Reading view</legend>
                     {readingViews.map(
                         ({ mode: view, label, icon: Icon, shortcut }) => (

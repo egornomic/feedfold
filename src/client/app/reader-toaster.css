@@ -1,0 +1,84 @@
+[data-sonner-toaster] [data-sonner-toast] {
+    --duration-toast: 200ms;
+    translate: 0 0;
+    transition:
+        translate var(--duration-toast) ease,
+        transform var(--duration-toast) ease,
+        opacity var(--duration-toast) ease;
+
+    & > * {
+        transition: opacity var(--duration-toast) ease;
+    }
+}
+
+[data-sonner-toaster] .update-toast[data-removed="false"] {
+    --duration-toast: 400ms;
+}
+
+.update-actions {
+    display: flex;
+    gap: var(--space-4);
+    margin-inline-start: auto;
+}
+
+/* Keep the entrance offset separate from the drag transform. */
+[data-sonner-toaster]
+    [data-sonner-toast][data-front="true"][data-mounted="false"] {
+    --y: translateY(0);
+    translate: 0 100%;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-swiping="true"] {
+    transition:
+        translate var(--duration-toast) ease,
+        opacity var(--duration-toast) ease;
+}
+
+:root[data-input-modality="keyboard"]
+    [data-sonner-toaster]
+    [data-sonner-toast] {
+    &,
+    & > * {
+        transition: none;
+    }
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-removed="true"] {
+    pointer-events: none;
+
+    .update-actions {
+        visibility: hidden;
+        transition: visibility var(--duration-toast);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root:not([data-input-modality="keyboard"])
+        [data-sonner-toaster]
+        .update-toast[data-front="true"] {
+        translate: none;
+        transform: none;
+        /* biome-ignore lint/complexity/noImportantStyles: Sonner disables transitions with !important in reduced motion. */
+        transition: opacity var(--duration-reduced) ease !important;
+    }
+}
+
+[data-sonner-toaster]
+    [data-sonner-toast][data-styled="true"]
+    .sonner-toast-title {
+    font-weight: var(--weight-semibold);
+}
+
+@media (min-width: 601px) {
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+        width: fit-content;
+        max-width: min(430px, calc(100vw - 36px));
+    }
+}
+
+@media (max-width: 620px) {
+    #root:has(.reader-action-bar)
+        [data-sonner-toaster][data-y-position="bottom"] {
+        bottom: calc(var(--space-64) + env(safe-area-inset-bottom));
+    }
+}

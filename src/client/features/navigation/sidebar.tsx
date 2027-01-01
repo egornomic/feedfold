@@ -50,6 +50,7 @@ import {
     type SidebarContextMenuState,
 } from "./sidebar-menu";
 import { type ScopeButton, SidebarTree } from "./sidebar-tree";
+import "./sidebar.css";
 
 interface SidebarProps {
     compact: boolean;

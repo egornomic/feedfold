@@ -220,3 +220,27 @@ it("removes a newly read article when returning to Unread through Settings", asy
   await page.getByRole("button", { name: "Open summer" }).waitFor();
   await expect.poll(() => spring.count()).toBe(0);
 });
+
+it("keeps the shortcut heading in place before and after a visit to Settings", async () => {
+  const { page } = await openLibrary();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/articles/all");
+
+  async function shortcutTitlePosition() {
+    await page.getByRole("button", { name: /Open keyboard shortcut reference/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    const heading = dialog.getByRole("heading", { name: "Keyboard shortcuts" });
+    await heading.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const position = await heading.evaluate((title) => title.getBoundingClientRect().left);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    return position;
+  }
+
+  const before = await shortcutTitlePosition();
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.getByRole("tab", { name: "Appearance" }).waitFor();
+  await page.goBack();
+  expect(await shortcutTitlePosition()).toBeCloseTo(before, 0);
+});

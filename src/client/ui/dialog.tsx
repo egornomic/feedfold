@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { AlertTriangle } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { type AnimationOrigin, setTriggerOrigin } from "./motion.js";
+import "./dialog.css";
 
 export function useDialog(
     onClosed: () => void,
@@ -104,7 +105,7 @@ export function Modal({
 
 export function DialogError({ message }: { message: string }) {
     return (
-        <p className="management-dialog-error" role="alert">
+        <p className="management-dialog-error with-inline-icon" role="alert">
             <AlertTriangle aria-hidden="true" size={16} />
             {message}
         </p>

@@ -3,7 +3,7 @@ import { Link2, X } from "lucide-react";
 import { useRef } from "react";
 import { errorMessage } from "../../api/api-contract";
 import { Modal, useDialog } from "../../ui/dialog";
-import "../../ui/editor.css";
+import "./connect.css";
 
 export function ConnectYouTube({
     onConnect,
@@ -60,7 +60,10 @@ export function ConnectYouTube({
                         filter to your YouTube folder. You can edit it in Rules.
                     </p>
                     {connect.error ? (
-                        <div className="management-dialog-error" role="alert">
+                        <div
+                            className="management-dialog-error with-inline-icon"
+                            role="alert"
+                        >
                             {errorMessage(connect.error)}
                         </div>
                     ) : null}

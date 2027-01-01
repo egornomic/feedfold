@@ -169,7 +169,10 @@ export function AiConnection({
     return (
         <SettingsSection title="AI connection" saving={busy}>
             {!aiSettings.credentialStorageAvailable ? (
-                <div className="ai-settings-warning" role="alert">
+                <div
+                    className="ai-settings-warning with-inline-icon"
+                    role="alert"
+                >
                     <AlertTriangle aria-hidden="true" size={17} />
                     <span>
                         {isDesktopApp

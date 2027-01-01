@@ -24,6 +24,7 @@ import { FeedLink } from "./feed-entries-preview";
 import { feedStatusLabel, visibleFeedStatus } from "./feed-filters";
 import { formatDate, formatRefreshInterval } from "./feed-format";
 import { useRefreshFeeds } from "./refresh";
+import "./feed-settings.css";
 
 export function FeedSettingsPanel({
     feed: initial,

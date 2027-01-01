@@ -1,0 +1,54 @@
+.segmented-control {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border: var(--rule);
+    border-radius: 7px;
+    background: var(--bg);
+}
+
+.segmented-control button {
+    display: inline-flex;
+    min-height: var(--control-size-compact);
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-8);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--type-supporting);
+    font-weight: var(--weight-semibold);
+    transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.segmented-control button[aria-pressed="true"] {
+    background: rgb(from var(--accent) r g b / 14%);
+    color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .segmented-control button:hover {
+        color: var(--text);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .segmented-control button:active:not(:focus-visible) {
+        transform: scale(0.95);
+    }
+}
+
+@media (max-width: 900px) {
+    .segmented-control {
+        flex: 0 0 auto;
+    }
+}
+
+@media (max-width: 360px) {
+    fieldset.segmented-control button {
+        padding-inline: var(--space-4);
+    }
+}

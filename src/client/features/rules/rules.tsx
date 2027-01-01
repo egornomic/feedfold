@@ -31,7 +31,6 @@ import {
     RuleActionIcon,
     ruleConditionDescription,
 } from "./rule-presentation";
-import "../../ui/editor.css";
 import "./rules.css";
 
 const ruleColumns = ["Rule", "Applies to", "Action", "Articles", "Actions"];
@@ -233,7 +232,7 @@ function RulesPage({
 
                 {error ? (
                     <div className="section-error" role="alert">
-                        <span className="error-message">
+                        <span className="error-message with-inline-icon">
                             <AlertTriangle aria-hidden="true" size={18} />
                             {error}
                         </span>

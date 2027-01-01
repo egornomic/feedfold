@@ -346,6 +346,11 @@
     color: var(--text);
 }
 
+.ai-prompt-dialog-body > .management-dialog-error {
+    grid-column: 1 / -1;
+    margin-top: 0;
+}
+
 .ai-prompt-dialog-body {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -695,8 +700,10 @@
     }
 }
 
-.font-stepper button:active:not(:disabled, :focus-visible) {
-    transform: scale(0.95);
+@media (prefers-reduced-motion: no-preference) {
+    .font-stepper button:active:not(:disabled, :focus-visible) {
+        transform: scale(0.95);
+    }
 }
 .font-stepper output {
     min-width: 6ch;
@@ -851,6 +858,11 @@
 }
 
 @media (max-width: 900px) {
+    .ai-prompt-dialog-body > .management-dialog-error {
+        grid-column: 1 / -1;
+        margin-top: 0;
+    }
+
     .ai-prompt-dialog-body {
         grid-template-columns: minmax(0, 1fr);
     }

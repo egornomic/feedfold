@@ -121,7 +121,7 @@ function ShortcutHelp({
                 </button>
             </div>
             {!enabled ? (
-                <div className="shortcuts-disabled">
+                <div className="shortcuts-disabled with-inline-icon">
                     <AlertTriangle aria-hidden="true" size={16} />
                     <span>
                         Single-key shortcuts are off. Turn them on in Settings;

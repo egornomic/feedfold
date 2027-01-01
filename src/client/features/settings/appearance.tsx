@@ -37,7 +37,7 @@ export function AppearanceSettingsSection() {
                             with your device.
                         </p>
                     </div>
-                    <div className="theme-options">
+                    <div className="segmented-control theme-options">
                         <button
                             type="button"
                             aria-pressed={theme === "auto"}

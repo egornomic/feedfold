@@ -709,3 +709,30 @@
     font-size: var(--type-meta);
     font-weight: var(--weight-regular);
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .rule-action-option {
+        transition:
+            background-color var(--duration-reduced) ease,
+            border-color var(--duration-reduced) ease;
+    }
+
+    .rule-condition-row,
+    .rule-condition-row[data-motion-state="closed"] {
+        transition: opacity var(--duration-reduced) ease;
+        transform: none;
+    }
+
+    @starting-style {
+        .rule-condition-row[data-motion-state="open"] {
+            transform: none;
+        }
+    }
+}
+
+@media (forced-colors: active) {
+    .rule-action-option:has(:checked) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}

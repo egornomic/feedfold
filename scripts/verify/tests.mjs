@@ -60,7 +60,7 @@ export async function fastTests(source, directory) {
             ["reader-content"],
         ],
         [
-            /preferences|browser-storage|reader\.css|client\/styles\//,
+            /preferences|browser-storage|(?:reader|ui|app)\/.*\.css|client\/styles\//,
             ["reader-appearance"],
         ],
         [
@@ -68,7 +68,10 @@ export async function fastTests(source, directory) {
             ["reader-virtualization"],
         ],
         [/sync|delivery|reader-events|refresh/, ["reader-sync"]],
-        [/gesture|motion|transition|swipe/, ["reader-motion"]],
+        [
+            /gesture|motion|transition|swipe|(?:navigation|reader)\/.*\.css/,
+            ["reader-motion"],
+        ],
         [/auth|session|onboarding/, ["sign-in"]],
         [
             /auth|session|onboarding|rules|youtube|use-library|opml/,
@@ -80,12 +83,15 @@ export async function fastTests(source, directory) {
             ["account-session"],
         ],
         [
-            /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail)|library-dialog|feed-actions/,
+            /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail)|library-dialog|feed-actions|ui\/dialog/,
             ["reader-navigation", "library-navigation"],
         ],
-        [/settings|library-dialog|editor\.css|pages\.css/, ["settings"]],
         [
-            /feeds|folders|feed-drag|dropdown|overlays\.css/,
+            /settings|library-dialog|(?:menus|dialog|pages|segmented-control)\.css/,
+            ["settings"],
+        ],
+        [
+            /feeds|folders|feed-drag|dropdown|(?:menus|overlays)\.css/,
             ["feed-drag-sidebar", "feed-drag-folders"],
         ],
         [/feeds|onboarding/, ["add-feed", "web-feed-repair", "sign-in"]],

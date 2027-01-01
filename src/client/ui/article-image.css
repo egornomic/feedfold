@@ -1,0 +1,26 @@
+.article-thumbnail-placeholder-artwork {
+    width: 100%;
+    height: 100%;
+}
+
+.thumbnail-grid-field {
+    fill: currentColor;
+    opacity: 0.22;
+}
+
+.thumbnail-grid-field rect:nth-child(2),
+.thumbnail-grid-field rect:nth-child(4) {
+    opacity: 0.72;
+}
+
+.thumbnail-grid-field rect:nth-child(5) {
+    opacity: 0.42;
+}
+
+.thumbnail-grid-fold-line {
+    fill: none;
+    stroke: currentColor;
+    stroke-dasharray: 3 4;
+    stroke-width: 1.2;
+    opacity: 0.24;
+}

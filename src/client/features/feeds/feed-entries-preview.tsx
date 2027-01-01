@@ -108,11 +108,14 @@ function PreviewEntry({
             )}
             <div>
                 {url ? (
-                    <FeedLink className="feed-preview-article-title" href={url}>
+                    <FeedLink
+                        className="feed-preview-article-title with-inline-icon"
+                        href={url}
+                    >
                         {heading}
                     </FeedLink>
                 ) : (
-                    <strong className="feed-preview-article-title">
+                    <strong className="feed-preview-article-title with-inline-icon">
                         {heading}
                     </strong>
                 )}

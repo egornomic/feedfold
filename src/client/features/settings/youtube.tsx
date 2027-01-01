@@ -4,7 +4,6 @@ import { appUrl } from "../../platform/app-url";
 import { ConnectYouTube } from "../youtube/connect";
 import { useYouTube } from "../youtube/use-youtube";
 import { SettingsSection } from "./fields";
-import "../../ui/editor.css";
 
 export function YouTubeSettings() {
     const { status: query, connect, disconnect } = useYouTube();

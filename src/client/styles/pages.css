@@ -109,8 +109,10 @@
     background: var(--accent);
 }
 
-.management-tabs button:active:not(:focus-visible) {
-    transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+    .management-tabs button:active:not(:focus-visible) {
+        transform: scale(0.97);
+    }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -271,8 +273,10 @@
     }
 }
 
-.row-actions button:active:not(:disabled, :focus-visible) {
-    transform: scale(0.95);
+@media (prefers-reduced-motion: no-preference) {
+    .row-actions button:active:not(:disabled, :focus-visible) {
+        transform: scale(0.95);
+    }
 }
 
 .section-empty,
@@ -399,7 +403,24 @@
     }
 }
 
+@media (max-width: 900px) {
+    .compact-form {
+        grid-template-columns: 1fr 1fr;
+    }
+    .compact-form .form-actions {
+        grid-column: 1 / -1;
+    }
+}
+
 @media (max-width: 620px) {
+    .form-grid,
+    .compact-form {
+        grid-template-columns: 1fr;
+    }
+    .compact-form .form-actions {
+        grid-column: auto;
+    }
+
     .management-page {
         --gutter: var(--space-16);
     }

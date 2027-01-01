@@ -66,7 +66,10 @@ export function WebFeedSelectionPanel({
                 ) : analysis ? (
                     <>
                         {!analysis.savedSelectionMatched ? (
-                            <p className="web-feed-repair-notice" role="status">
+                            <p
+                                className="web-feed-repair-notice with-inline-icon"
+                                role="status"
+                            >
                                 <AlertTriangle aria-hidden="true" size={16} />
                                 This page has changed, so the saved selection no
                                 longer finds entries. Choose a new group to

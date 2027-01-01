@@ -24,7 +24,6 @@ import { InvitationsSection } from "./invitations";
 import { PromptSettings } from "./prompts";
 import { ReadingSettingsSection } from "./reading";
 import { useSensitiveAction } from "./security";
-import "../../ui/editor.css";
 import "./settings.css";
 
 const SETTINGS_CATEGORIES = [

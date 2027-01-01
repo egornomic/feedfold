@@ -1,5 +1,7 @@
 import { appUrl } from "../platform/app-url.js";
 
+import "./article-image.css";
+
 export function articleImageUrl(value: string): string {
     return value.startsWith("/api/") ? appUrl(value) : value;
 }

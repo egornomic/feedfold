@@ -305,7 +305,7 @@ export function ArticleDocument({
                         >
                             <Popover.Popup
                                 ref={menuRef}
-                                className="overlay-menu article-selection-menu"
+                                className="overlay-menu dropdown-menu-surface article-selection-menu"
                                 role="toolbar"
                                 aria-orientation="vertical"
                                 aria-label="Selected text actions"

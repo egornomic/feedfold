@@ -19,6 +19,7 @@ import { EmptyArticles, InlineError, ReaderSkeleton } from "./reader-states";
 import { ReaderToolbar } from "./reader-toolbar";
 import { ArticleList } from "./views/article-list";
 import { ReaderPane } from "./views/reader-pane";
+import "./reader.css";
 
 interface ReaderWorkspaceProps {
     bootstrap: BootstrapData;

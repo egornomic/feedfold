@@ -1,0 +1,23 @@
+.youtube-connect-dialog {
+    width: min(480px, calc(100vw - 28px));
+}
+.youtube-connect-dialog .management-dialog-heading {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+.youtube-connect-dialog .management-dialog-heading h2 {
+    white-space: normal;
+}
+.youtube-connect-dialog .management-dialog-body p {
+    margin: 0;
+    color: var(--muted);
+}
+.youtube-connect-dialog .management-dialog-footer {
+    justify-content: flex-end;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .youtube-connect-dialog[data-open],
+    .dialog-backdrop:has(~ .youtube-connect-dialog)[data-open] {
+        transition-duration: 200ms;
+    }
+}

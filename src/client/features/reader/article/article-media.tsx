@@ -83,7 +83,7 @@ export function XPostVideo({
     if (mediaQuery.isError) {
         const error = (
             <div className="x-media-state x-media-error" role="alert">
-                <span className="error-message">
+                <span className="error-message with-inline-icon">
                     <AlertTriangle aria-hidden="true" size={16} />
                     {errorMessage(mediaQuery.error)}
                 </span>
@@ -132,7 +132,7 @@ export function TelegramPostMedia({ article }: { article: Article }) {
                 className="telegram-media-state telegram-media-error"
                 role="alert"
             >
-                <span className="error-message">
+                <span className="error-message with-inline-icon">
                     <AlertTriangle aria-hidden="true" size={16} />
                     {errorMessage(mediaQuery.error)}
                 </span>

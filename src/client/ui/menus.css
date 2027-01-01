@@ -1,0 +1,241 @@
+:where(.context-action-menu, .dropdown-menu-surface) {
+    padding: var(--menu-padding);
+    border: var(--control-border);
+    border-radius: var(--menu-radius);
+    background: var(--surface);
+    box-shadow: var(--menu-shadow);
+}
+
+.dropdown-select {
+    min-width: 0;
+}
+
+.dropdown-combobox {
+    position: relative;
+    min-width: 0;
+}
+
+.dropdown-combobox > input {
+    width: 100%;
+    padding-right: var(--space-32);
+}
+
+.dropdown-combobox > svg {
+    position: absolute;
+    top: 50%;
+    right: 9px;
+    color: var(--muted);
+    pointer-events: none;
+    transform: translateY(-50%);
+    transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.dropdown-combobox:has(input[aria-expanded="true"]) > svg {
+    transform: translateY(-50%) rotate(180deg);
+}
+
+.dropdown-select-trigger {
+    display: flex;
+    width: 100%;
+    height: var(--control-height);
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    padding: var(--space-8);
+    border: var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--text);
+    font-size: var(--type-supporting);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-compact);
+    text-align: left;
+    transition:
+        background-color var(--duration-fast) ease,
+        border-color var(--duration-fast) ease;
+}
+
+.dropdown-select-trigger > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dropdown-select-trigger > span:last-child svg {
+    flex: 0 0 auto;
+    color: var(--muted);
+    transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.dropdown-select-trigger[aria-expanded="true"] > svg {
+    transform: rotate(180deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .dropdown-select-trigger:hover:not(:disabled) {
+        border-color: rgb(from var(--text) r g b / 32%);
+        background: var(--surface);
+    }
+}
+
+/* The open menu measures the trigger width while the press is ending. */
+.dropdown-select-trigger:active:not(:disabled, :focus-visible) {
+    background-color: rgb(from var(--text) r g b / 10%);
+}
+
+.dropdown-select-menu {
+    width: max-content;
+    min-width: var(--anchor-width);
+    max-width: min(360px, calc(100vw - 16px));
+    max-height: min(360px, var(--available-height));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.dropdown-select-group {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.dropdown-select-group-label {
+    width: 100%;
+    padding: var(--space-8) var(--space-8) var(--space-4);
+    color: var(--muted);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-compact);
+}
+
+.dropdown-select-option {
+    display: grid;
+    width: 100%;
+    min-height: var(--control-height);
+    grid-template-columns: minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-8);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--type-supporting);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-compact);
+    text-align: left;
+    transition:
+        background-color var(--duration-fast) ease,
+        color var(--duration-fast) ease,
+        transform var(--duration-fast) var(--ease-out);
+}
+
+.dropdown-select-option > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dropdown-select-option > svg {
+    color: var(--accent);
+}
+
+.dropdown-select-option[data-selected] {
+    background: rgb(from var(--accent) r g b / 14%);
+    color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .dropdown-select-option:hover:not(:disabled) {
+        background: rgb(from var(--text) r g b / 7%);
+        color: var(--text);
+    }
+
+    .dropdown-select-option[data-selected]:hover:not(:disabled) {
+        background: rgb(from var(--text) r g b / 12%);
+    }
+}
+
+.dropdown-select-option:active:not(:disabled, :focus-visible) {
+    transform: scale(0.98);
+}
+
+.context-action-menu > button {
+    display: flex;
+    width: 100%;
+    min-height: var(--control-height);
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-8);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--type-supporting);
+    font-weight: var(--weight-medium);
+    text-align: left;
+    transition:
+        background-color var(--duration-fast) ease,
+        color var(--duration-fast) ease,
+        transform var(--duration-fast) var(--ease-out);
+}
+
+.context-action-menu > button svg {
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.context-action-menu > .danger-menu-item {
+    color: var(--text);
+}
+
+.context-action-menu > .danger-menu-item svg {
+    color: currentColor;
+}
+
+.context-menu-separator {
+    height: 1px;
+    margin: var(--space-4);
+    padding: 0;
+    border: 0;
+    background: rgb(from var(--text) r g b / 14%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .context-action-menu > button:hover {
+        background: rgb(from var(--text) r g b / 7%);
+        color: var(--text);
+    }
+
+    .context-action-menu > .danger-menu-item:hover {
+        background: rgb(from var(--text) r g b / 10%);
+        color: var(--text);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .context-action-menu > button:active:not(:focus-visible) {
+        transform: scale(0.98);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dropdown-select-trigger > span:last-child svg,
+    .dropdown-combobox > svg {
+        transition: none;
+    }
+}
+
+:root[data-input-modality="keyboard"]
+    :is(
+        .dropdown-select-trigger,
+        .dropdown-select-trigger > span:last-child svg,
+        .dropdown-combobox > svg,
+        .dropdown-select-menu,
+        .dropdown-select-option,
+        .management-actions-popover
+    ) {
+    transition: none;
+}

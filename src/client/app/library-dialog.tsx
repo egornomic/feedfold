@@ -14,7 +14,6 @@ import { FeedSettingsPanel } from "../features/feeds/feed-settings";
 import type { RuleFormPreset } from "../features/rules/rule-draft";
 import type { ManagementRequest } from "../session/interface";
 import { Modal, useDialog } from "../ui/dialog";
-import "../ui/editor.css";
 
 const FolderForm = lazy(async () => ({
     default: (await import("../features/feeds/folder-form")).FolderForm,
