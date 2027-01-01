@@ -224,7 +224,17 @@ async function editLibrary(file: string, sql: string, ...values: (string | numbe
 it.each(["summary", "translation"] as const)(
   "discards the %s if another device is committing a prompt change",
   async (action) => {
-    const { providers, requests } = await liveOpenAiProvider();
+    // Start the competing edit only after the provider has received the old prompt.
+    const { providers, requests } = await liveOpenAiProvider(async () => {
+      if (requests.length === 1) {
+        await editLibrary(
+          file,
+          "UPDATE settings SET summary_prompt = ?, translation_prompt = ? WHERE user_id = 1",
+          "Give a title.",
+          "Use short sentences.",
+        );
+      }
+    });
     const { file, database, app, cookie } = await library({ aiProviders: providers });
     await addJournal(database, "https://journal.test");
     const article = database.articles.listArticlePage(1, { state: "all" }).articles[0];
@@ -248,14 +258,7 @@ it.each(["summary", "translation"] as const)(
             : { sourceKind: "feed" }),
         },
       });
-    const { finished } = await editLibrary(
-      file,
-      "UPDATE settings SET summary_prompt = ?, translation_prompt = ? WHERE user_id = 1",
-      "Give a title.",
-      "Use short sentences.",
-    );
     const answer = await generate();
-    await finished;
     expect(answer.statusCode).toBe(409);
     expect(answer.json()).toMatchObject({ code: "PROMPT_CHANGED" });
     expect(database.articles.getArticle(1, article.id)?.aiSummary).toBeNull();

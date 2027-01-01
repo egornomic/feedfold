@@ -22,11 +22,12 @@ export async function liveProviderEndpoint(
   return { baseUrl, requests };
 }
 
-export async function liveOpenAiProvider(): Promise<{
+export async function liveOpenAiProvider(onRequest?: () => Promise<void>): Promise<{
   providers: ReturnType<typeof createAiProviders>;
   requests: Array<Record<string, unknown>>;
 }> {
-  const { baseUrl, requests } = await liveProviderEndpoint((body) => {
+  const { baseUrl, requests } = await liveProviderEndpoint(async (body) => {
+    await onRequest?.();
     if (Array.isArray(body.tools)) {
       const text = "The product was released in July 2026.";
       return {

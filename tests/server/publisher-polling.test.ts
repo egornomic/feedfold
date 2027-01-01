@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
@@ -29,11 +29,17 @@ async function publisher(handler: (path: string, response: ServerResponse) => vo
   return { origin, requests };
 }
 
-afterEach(() => {
-  vi.useRealTimers();
-});
+// These HTTP scenarios advance the process clock between publisher responses.
+const sharedClock = { concurrent: false };
 
-describe("publisher-aware polling over HTTP", () => {
+function usePublisherClock() {
+  vi.useFakeTimers({ toFake: ["Date"], now: start });
+  afterTest(() => {
+    vi.useRealTimers();
+  });
+}
+
+describe("publisher-aware polling over HTTP", sharedClock, () => {
   it("keeps an in-flight response and old article links out of a replacement subscription", async () => {
     const app = openPollingReader();
     const site = await publisher((path, response) => {
@@ -94,8 +100,7 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("fills the last queue slot with the publisher that has waited longest", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     const site = await publisher((_path, response) => response.end(rss()));
     const app = openPollingReader({ maxPending: 1 });
     const { feeds } = app.database;
@@ -130,8 +135,7 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("retries an interrupted download only after its worker stops renewing its lease", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     const site = await publisher((_path, response) => response.end(rss()));
     const app = openPollingReader();
     const { feeds, extractions, connection } = app.database;
@@ -360,8 +364,7 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("ingests articles and keeps polling when a publisher TTL exceeds year 9999", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     const origin = await publisher((_path, response) => response.end(rss("<ttl>4200000000</ttl>")));
     const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
@@ -385,8 +388,7 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("keeps a 10-minute feed behind its 60-minute TTL even for manual refreshes and after restart", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     const origin = await publisher((_path, response) => response.end(rss("<ttl>60</ttl>")));
     const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
@@ -408,8 +410,7 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("honors a 503 date for only the affected feed after a restart", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     let unavailable = true;
     const origin = await publisher((path, response) => {
       if (path === "/limited" && unavailable)
@@ -435,10 +436,10 @@ describe("publisher-aware polling over HTTP", () => {
   });
 });
 
-describe("staggering and shared publisher restrictions", () => {
+describe("staggering and shared publisher restrictions", sharedClock, () => {
+  beforeEach(usePublisherClock);
+
   it("spreads equal-interval sources while keeping ten-minute cadence through restart and interval changes", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const origin = await publisher((_path, response) => response.end(rss()));
     const app = openPollingReader();
     const feeds = Array.from({ length: 12 }, (_, index) =>
@@ -487,8 +488,6 @@ describe("staggering and shared publisher restrictions", () => {
   });
 
   it("shares a 429 delay across accounts, including requests already queued", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     let limited = true;
     const origin = await publisher((path, response) => {
       if (path === "/limited" && limited) response.writeHead(429, { "Retry-After": "28800" });
@@ -524,8 +523,6 @@ describe("staggering and shared publisher restrictions", () => {
   });
 
   it("rechecks an outbound request after it has waited for network capacity", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const origin = await publisher((_path, response) => {
       response.writeHead(429, { "Retry-After": "28800" });
       response.end();
@@ -547,8 +544,6 @@ describe("staggering and shared publisher restrictions", () => {
   });
 
   it("retains all RSS hints on 304 and replaces omitted hints with a new body", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     let body = rss(
       "<ttl>60</ttl><skipHours><hour>13</hour></skipHours><skipDays><day>Tuesday</day></skipDays>",
     );
@@ -593,7 +588,6 @@ describe("staggering and shared publisher restrictions", () => {
   });
 
   it("combines UTC days and hours across midnight", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     at(Date.parse("2026-09-27T23:30:00.000Z"));
     const origin = await publisher((_path, response) =>
       response.end(
@@ -617,8 +611,6 @@ describe("staggering and shared publisher restrictions", () => {
   it.each([null, "-1", "1.5", "2026-09-29", "999999999999999999999"])(
     "uses ordinary failure retry for invalid or absent Retry-After: %s",
     async (header) => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      at(start);
       const origin = await publisher((_path, response) => {
         response.writeHead(503, header === null ? {} : { "Retry-After": header });
         response.end();
@@ -641,10 +633,10 @@ describe("staggering and shared publisher restrictions", () => {
   );
 });
 
-describe("publisher policy at the actual request destination", () => {
+describe("publisher policy at the actual request destination", sharedClock, () => {
+  beforeEach(usePublisherClock);
+
   it("keeps each unavailable Nitter provider's deadline while loading a healthy fallback", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const posts = `<rss version="2.0"><channel><title>Posts</title>
       <link>https://x.com/reader</link><description>Posts</description>
       <item><guid>12345</guid><title>New post</title>
@@ -697,8 +689,6 @@ describe("publisher policy at the actual request destination", () => {
   it.each(["page", "script", "iframe"])(
     "honors publisher cooldowns through a web %s's redirect chain and resumes afterward",
     async (resource) => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      at(start);
       let posts = 2;
       const entries = () =>
         Array.from(
@@ -796,8 +786,6 @@ describe("publisher policy at the actual request destination", () => {
   );
 
   it("checks redirected origins and keeps a different origin available", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     let limited = true;
     const destination = await publisher((_path, response) => {
       if (limited) response.writeHead(429, { "Retry-After": "28800" });
@@ -829,8 +817,6 @@ describe("publisher policy at the actual request destination", () => {
   });
 
   it("persists a retry deadline from the redirected feed", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const origin = await publisher((path, response) => {
       response.writeHead(
         path === "/feed" ? 307 : 503,
@@ -851,8 +837,6 @@ describe("publisher policy at the actual request destination", () => {
   });
 
   it("skips cooled Nitter providers for other X feeds while trying available origins", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     let limited = true;
     const primary = await publisher((_path, response) => {
       response.writeHead(403).end();
@@ -897,8 +881,6 @@ describe("publisher policy at the actual request destination", () => {
     `<skipHours>${Array.from({ length: 24 }, (_, hour) => `<hour>${hour}</hour>`).join("")}</skipHours>`,
     "<skipDays><day>Monday</day><day>Tuesday</day><day>Wednesday</day><day>Thursday</day><day>Friday</day><day>Saturday</day><day>Sunday</day></skipDays>",
   ])("does not poll a feed with no allowed UTC window", async (hints) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const origin = await publisher((_path, response) => response.end(rss(hints)));
     const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
@@ -934,8 +916,6 @@ describe("polling lifecycle", () => {
 });
 
 it("checks a redirect against a cooldown received during the initial request", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  at(start);
   const release = Promise.withResolvers<void>();
   const origin = await publisher((path, response) => {
     if (path === "/feed") {
@@ -949,6 +929,7 @@ it("checks a redirect against a cooldown received during the initial request", a
   afterTest(() => refresh.stop());
   const redirected = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed` });
   const limited = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/limited` });
+  const requestedAt = Date.now();
   refresh.request([redirected.id, limited.id]);
   await vi.waitFor(() =>
     expect(app.database.feeds.getFeed(1, limited.id)?.lastHttpStatus).toBe(429),
@@ -957,6 +938,6 @@ it("checks a redirect against a cooldown received during the initial request", a
   await refresh.waitForIdle();
   expect(origin.requests).toEqual(["/feed", "/limited"]);
   const deadline = app.database.feeds.getFeed(1, limited.id)?.nextPollAt as string;
-  expect(Date.parse(deadline)).toBeGreaterThanOrEqual(start + 480 * minute);
+  expect(Date.parse(deadline)).toBeGreaterThanOrEqual(requestedAt + 480 * minute);
   expect(app.database.feeds.getFeed(1, redirected.id)?.nextPollAt).toBe(deadline);
 });
