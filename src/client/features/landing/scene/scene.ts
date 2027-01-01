@@ -1,7 +1,6 @@
 import { assert } from "../../../../shared/assert";
 import { interactionMotionIsInstant } from "../../../ui/motion";
 import type { ReadingProgress } from "../newspaper/reading";
-import { stories } from "../newspaper/stories";
 import { type FlockReason, SceneAudio } from "./audio";
 import { Birds } from "./birds";
 import { Umbrella } from "./canopy";
@@ -141,7 +140,7 @@ export function mountScene(
         }
         umbrella = new Umbrella(g);
         water = new Water(g, poster, reader);
-        rain = new Rain(g, c, poster, water, state.progress.unread);
+        rain = new Rain(g, c, poster, water, state.progress);
         birds = new Birds(g);
         change = null;
         ribbon.hidden = true;
@@ -209,7 +208,7 @@ export function mountScene(
         audio.update(
             state.sound && visible && !state.blocked,
             state.night,
-            state.paused ? 0 : state.progress.unread.length / stories.length,
+            state.paused ? 0 : state.progress.unreadFraction,
         );
         if (state.paused || !visible) {
             cancelAnimationFrame(frame);
@@ -279,12 +278,12 @@ export function mountScene(
         if (instant || prev.poster !== state.poster) {
             change = null;
         }
-        const { finished, reading, page, unread } = state.progress;
+        const { finished, reading, page } = state.progress;
         if (prev.progress !== state.progress) {
             if (delivery && (!reading || !delivery.receive(page))) {
                 stopDelivery();
             }
-            rain.setUnread(unread);
+            rain.setProgress(state.progress);
             ribbon.hidden = true;
         }
         playback();

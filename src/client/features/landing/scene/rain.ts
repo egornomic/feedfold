@@ -1,4 +1,4 @@
-import { stories } from "../newspaper/stories";
+import type { ReadingProgress } from "../newspaper/reading";
 import type { Umbrella } from "./canopy";
 import {
     clamp,
@@ -93,11 +93,11 @@ export class Rain {
         private readonly c: Drawing,
         private readonly sky: Poster,
         water: Water,
-        unread: readonly number[],
+        progress: ReadingProgress,
     ) {
         this.papers = new Papers(g);
         this.letters = new Letters(g, water);
-        this.unread = unread;
+        this.unread = progress.unread;
         const { w, x, R, s, portrait } = g;
         const margin = x - R;
         const sides = Math.max(
@@ -194,7 +194,7 @@ export class Rain {
                 speed: (64 + depth * 92) * s,
             });
         }
-        this.setUnread(unread);
+        this.setProgress(progress);
     }
 
     private cloud(x: number) {
@@ -289,17 +289,16 @@ export class Rain {
         }
     }
 
-    setUnread(unread: readonly number[]) {
+    setProgress({ unread, unreadFraction }: ReadingProgress) {
         const restart = !this.unread.length && !!unread.length;
         this.unread = unread;
-        const fraction = unread.length / stories.length;
         this.activeStrips = this.strips.slice(
             0,
-            Math.ceil(this.strips.length * fraction),
+            Math.ceil(this.strips.length * unreadFraction),
         );
         this.activeDust = this.dust.slice(
             0,
-            Math.round(this.dust.length * fraction),
+            Math.round(this.dust.length * unreadFraction),
         );
         this.hover = null;
         if (!unread.length) {
