@@ -4,14 +4,21 @@ import {
 } from "../../library/ordering-options";
 import { DropdownCombobox, DropdownSelect } from "../../ui/dropdown";
 import { ShortcutReference } from "../navigation/shortcut-help";
-import type { SettingsPreferencesProps } from "./fields";
-import { SettingsSection, useSettingDraft } from "./fields";
+import {
+    type SettingsPreferencesProps,
+    SettingsSection,
+    useSettingDraft,
+} from "./fields";
 
 export function ReadingSettingsSection({
     settings,
+    manualRefreshEnabled,
     savingLanguage,
     saveSettings,
-}: SettingsPreferencesProps & { savingLanguage: boolean }) {
+}: SettingsPreferencesProps & {
+    manualRefreshEnabled: boolean;
+    savingLanguage: boolean;
+}) {
     const [translationLanguage, setTranslationLanguage] = useSettingDraft(
         settings.translationLanguage,
     );
@@ -180,6 +187,7 @@ export function ReadingSettingsSection({
                 )}
                 <ShortcutReference
                     compact
+                    manualRefreshEnabled={manualRefreshEnabled}
                     groupRelatedArticles={settings.groupRelatedArticles}
                 />
             </SettingsSection>

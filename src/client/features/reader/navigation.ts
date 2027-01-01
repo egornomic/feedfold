@@ -11,7 +11,10 @@ import {
 import type { ArticleState } from "../../../shared/reading/query";
 import { counterMutationsForFeed } from "../../library/article-edits";
 import { articlePagesQuery } from "../../library/queries";
-import type { ReadingMode } from "../../session/preferences";
+import {
+    currentArticleFilter,
+    type ReadingMode,
+} from "../../session/preferences";
 import {
     useInterfaceState,
     useReaderPreferences,
@@ -28,7 +31,7 @@ export function useReaderNavigation() {
     const articleFilters = useReaderPreferences(
         (state) => state.articleFilters,
     );
-    const filter = articleFilters[readingMode] ?? "unread";
+    const filter = currentArticleFilter({ readingMode, articleFilters });
     const route = useAppRoute(filter);
     const setReadingMode = useReaderPreferences(
         (state) => state.setReadingMode,

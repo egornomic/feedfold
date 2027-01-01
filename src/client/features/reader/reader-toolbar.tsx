@@ -20,7 +20,6 @@ import {
     type MarkReadAgeDays,
 } from "../../../shared/reading-options";
 import type { BootstrapData } from "../../../shared/types";
-import { readingViews } from "../../library/reading-views";
 import { UnreadIndicator } from "../../library/unread-indicator";
 import type { ArticleFilter, ReadingMode } from "../../session/preferences";
 import {
@@ -31,6 +30,11 @@ import { IconButton } from "../../ui/controls";
 import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter } from "../../ui/motion";
 import { useRefreshFeeds } from "../feeds/refresh";
+import {
+    readerKeys,
+    readingViews,
+    shortcutLabel,
+} from "../navigation/shortcuts";
 import { ArticleSearch } from "./article-search";
 import type { ReaderNavigation } from "./navigation";
 import { readerHeading } from "./reader-state";
@@ -70,6 +74,7 @@ export function ReaderToolbar({
     markRead,
 }: ReaderToolbarProps) {
     const refresh = useRefreshFeeds();
+    const { singleKeyShortcuts } = bootstrap.settings;
     const refreshing = bootstrap.feeds.some((feed) => feed.refreshing);
     const { title, unreadCount } = readerHeading(bootstrap, displayed);
     const readingArticle = navigation.routedArticleId !== null;
@@ -186,7 +191,11 @@ export function ReaderToolbar({
                                 key={view}
                                 type="button"
                                 aria-label={`${label} view`}
-                                data-tooltip={`${label} view (${shortcut})`}
+                                data-tooltip={shortcutLabel(
+                                    `${label} view`,
+                                    shortcut,
+                                    singleKeyShortcuts,
+                                )}
                                 aria-pressed={mode === view}
                                 onClick={() => changeReadingMode(view)}
                             >
@@ -207,7 +216,11 @@ export function ReaderToolbar({
                     {bootstrap.capabilities.manualRefresh ? (
                         <>
                             <IconButton
-                                label="Refresh this view (R)"
+                                label={shortcutLabel(
+                                    "Refresh this view",
+                                    readerKeys.refresh,
+                                    singleKeyShortcuts,
+                                )}
                                 onClick={() =>
                                     void refresh(navigation.readerRoute)
                                 }
@@ -221,7 +234,11 @@ export function ReaderToolbar({
                                 />
                             </IconButton>
                             <IconButton
-                                label="Refresh all feeds (Shift+R)"
+                                label={shortcutLabel(
+                                    "Refresh all feeds",
+                                    `Shift+${readerKeys.refresh}`,
+                                    singleKeyShortcuts,
+                                )}
                                 onClick={() => void refresh(ALL_FEEDS)}
                                 disabled={refreshing}
                                 className="refresh-all-action"
@@ -233,7 +250,11 @@ export function ReaderToolbar({
                     ) : null}
                     <MarkReadSplitButton {...markRead} />
                     <IconButton
-                        label="Open keyboard shortcut reference (?)"
+                        label={shortcutLabel(
+                            "Open keyboard shortcut reference",
+                            readerKeys.help,
+                            singleKeyShortcuts,
+                        )}
                         onClick={(event) => {
                             event.currentTarget.focus({ preventScroll: true });
                             setShortcutHelpOpen(

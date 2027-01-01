@@ -1,49 +1,55 @@
 import { AlertTriangle, Keyboard, X } from "lucide-react";
 import { useRef } from "react";
-import { readingViews } from "../../library/reading-views";
 import { useInterfaceState } from "../../session/provider";
 import { Kbd } from "../../ui/controls";
 import { Modal } from "../../ui/dialog";
-import { goToShortcuts, jumpShortcut } from "./jump";
+import {
+    goToShortcuts,
+    jumpShortcut,
+    readerKeys,
+    readingViews,
+} from "./shortcuts";
 import "./shortcut-help.css";
 
 const shortcuts = [
-    ["J / →", "Next article"],
-    ["K / ←", "Previous article"],
-    ["Shift J", "Skip the rest of the group and mark it as read"],
+    [`${readerKeys.next} / →`, "Next article"],
+    [`${readerKeys.previous} / ←`, "Previous article"],
+    [
+        `Shift ${readerKeys.next}`,
+        "Skip the rest of the group and mark it as read",
+        "group",
+    ],
     ["Space", "Scroll one article page"],
-    ["U", "Toggle read state"],
-    ["S", "Save or remove from Saved"],
-    ["C", "Copy the active article link"],
-    ["O", "Open active article source"],
-    ["W", "Toggle feed text and full article"],
-    ["M", "Open or create a summary"],
-    ["T", "Toggle article translation"],
-    ["R", "Refresh the current view"],
-    ["Shift R", "Refresh all feeds"],
-    ["[", "Decrease article text size"],
-    ["]", "Increase article text size"],
+    [readerKeys.read, "Toggle read state"],
+    [readerKeys.save, "Save or remove from Saved"],
+    [readerKeys.copy, "Copy the active article link"],
+    [readerKeys.source, "Open active article source"],
+    [readerKeys.fullText, "Toggle feed text and full article"],
+    [readerKeys.summary, "Open or create a summary"],
+    [readerKeys.translate, "Toggle article translation"],
+    [readerKeys.refresh, "Refresh the current view", "refresh"],
+    [`Shift ${readerKeys.refresh}`, "Refresh all feeds", "refresh"],
+    [readerKeys.smaller, "Decrease article text size"],
+    [readerKeys.larger, "Increase article text size"],
     ...readingViews.map(
         ({ shortcut, label }) => [shortcut, `${label} view`] as const,
     ),
-    ["?", "Show shortcut reference"],
+    [readerKeys.help, "Show shortcut reference"],
 ] as const;
-
-const refreshShortcutKeys = new Set(["R", "Shift R"]);
 
 export function ShortcutReference({
     compact = false,
-    manualRefreshEnabled = true,
+    manualRefreshEnabled,
     groupRelatedArticles,
 }: {
     compact?: boolean;
-    manualRefreshEnabled?: boolean;
+    manualRefreshEnabled: boolean;
     groupRelatedArticles: boolean;
 }) {
     const visibleShortcuts = shortcuts.filter(
-        ([key]) =>
-            (manualRefreshEnabled || !refreshShortcutKeys.has(key)) &&
-            (groupRelatedArticles || key !== "Shift J"),
+        ([, , requires]) =>
+            (manualRefreshEnabled || requires !== "refresh") &&
+            (groupRelatedArticles || requires !== "group"),
     );
     return (
         <div className={`shortcut-reference${compact ? " is-compact" : ""}`}>

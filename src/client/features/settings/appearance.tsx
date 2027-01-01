@@ -3,9 +3,14 @@ import { ARTICLE_FONT_MAX, ARTICLE_FONT_MIN } from "../../session/preferences";
 import { useReaderPreferences } from "../../session/provider";
 import { COLOR_PALETTES } from "../../ui/color-palettes";
 import { Kbd } from "../../ui/controls";
+import { readerKeys } from "../navigation/shortcuts";
 import { SettingsSection } from "./fields";
 
-export function AppearanceSettingsSection() {
+export function AppearanceSettingsSection({
+    singleKeyShortcuts,
+}: {
+    singleKeyShortcuts: boolean;
+}) {
     const theme = useReaderPreferences((state) => state.theme);
     const colorPalettes = useReaderPreferences((state) => state.colorPalettes);
     const showUnreadCounts = useReaderPreferences(
@@ -160,7 +165,9 @@ export function AppearanceSettingsSection() {
                             aria-label="Decrease article text size"
                         >
                             <Minus aria-hidden="true" size={16} />
-                            <Kbd>[</Kbd>
+                            {singleKeyShortcuts && (
+                                <Kbd>{readerKeys.smaller}</Kbd>
+                            )}
                         </button>
                         <output aria-labelledby="article-size-label">
                             {fontSize}px
@@ -172,7 +179,9 @@ export function AppearanceSettingsSection() {
                             aria-label="Increase article text size"
                         >
                             <Plus aria-hidden="true" size={16} />
-                            <Kbd>]</Kbd>
+                            {singleKeyShortcuts && (
+                                <Kbd>{readerKeys.larger}</Kbd>
+                            )}
                         </button>
                     </div>
                     <p className="article-size-preview">

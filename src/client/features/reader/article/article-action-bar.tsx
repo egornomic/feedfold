@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { AppSettings } from "../../../../shared/types";
 import { Menu, MenuItem, MenuPopup } from "../../../ui/menu";
+import { readerKeys, shortcutLabel } from "../../navigation/shortcuts";
 import type { ArticleActions } from "../article-actions";
 import type { ArticleEnrichmentController } from "../article-enrichment";
 import type { ArticleView } from "../interaction/article-transition";
@@ -39,7 +40,7 @@ export function ArticleActionBar({
         summaryState,
         translationState,
     },
-    settings: { translationLanguage, customPrompts },
+    settings: { translationLanguage, customPrompts, singleKeyShortcuts },
     actions,
     enrichment,
     canPrevious,
@@ -71,12 +72,12 @@ export function ArticleActionBar({
               : translationState.kind === "failed"
                 ? `Retry ${translationLanguage} translation`
                 : `Translate to ${translationLanguage}`;
-    const readTooltip = article.isRead
-        ? "Mark as unread (U)"
-        : "Mark as read (U)";
-    const savedTooltip = article.isSaved
-        ? "Remove from Saved (S)"
-        : "Save article (S)";
+    const readLabel = article.isRead ? "Mark as unread" : "Mark as read";
+    const savedLabel = article.isSaved ? "Remove from Saved" : "Save article";
+    function buttonLabel(label: string, key: string) {
+        const text = shortcutLabel(label, key, singleKeyShortcuts);
+        return { "aria-label": text, "data-tooltip": text };
+    }
     return (
         <div
             className="article-actions"
@@ -88,8 +89,7 @@ export function ArticleActionBar({
                 type="button"
                 disabled={!canPrevious}
                 onClick={() => void actions.moveArticle(-1)}
-                aria-label="Previous article (K)"
-                data-tooltip="Previous article (K)"
+                {...buttonLabel("Previous article", readerKeys.previous)}
             >
                 <ArrowLeft aria-hidden="true" size={16} />
             </button>
@@ -98,8 +98,7 @@ export function ArticleActionBar({
                 type="button"
                 disabled={!canNext}
                 onClick={() => void actions.moveArticle(1)}
-                aria-label="Next article (J)"
-                data-tooltip="Next article (J)"
+                {...buttonLabel("Next article", readerKeys.next)}
             >
                 <ArrowRight aria-hidden="true" size={16} />
             </button>
@@ -111,8 +110,7 @@ export function ArticleActionBar({
                     disabled={fullContentLoading}
                     aria-pressed={fullContent === "visible"}
                     onClick={() => void enrichment.toggleFullContent(article)}
-                    aria-label={`${fullText.label} (W)`}
-                    data-tooltip={`${fullText.label} (W)`}
+                    {...buttonLabel(fullText.label, readerKeys.fullText)}
                 >
                     <fullText.Icon
                         className={fullContentLoading ? "spin" : undefined}
@@ -163,7 +161,7 @@ export function ArticleActionBar({
                     >
                         <Sparkles aria-hidden="true" size={15} />
                         <span>Summarize</span>
-                        <kbd>M</kbd>
+                        {singleKeyShortcuts && <kbd>{readerKeys.summary}</kbd>}
                     </MenuItem>
                     {customPrompts.length > 0 ? (
                         <hr className="context-menu-separator" />
@@ -190,8 +188,7 @@ export function ArticleActionBar({
                 disabled={translationState.kind === "translating"}
                 aria-pressed={translationState.kind === "translated"}
                 onClick={() => enrichment.toggleArticleTranslation(article)}
-                aria-label={`${translationLabel} (T)`}
-                data-tooltip={`${translationLabel} (T)`}
+                {...buttonLabel(translationLabel, readerKeys.translate)}
             >
                 {translationState.kind === "translating" ? (
                     <LoaderCircle
@@ -209,10 +206,9 @@ export function ArticleActionBar({
             <button
                 className="read-state-action"
                 type="button"
-                aria-label={readTooltip}
+                {...buttonLabel(readLabel, readerKeys.read)}
                 aria-pressed={article.isRead}
                 onClick={() => actions.toggleRead(article)}
-                data-tooltip={readTooltip}
             >
                 {article.isRead ? (
                     <MailOpen aria-hidden="true" size={16} />
@@ -225,8 +221,7 @@ export function ArticleActionBar({
                 type="button"
                 aria-pressed={article.isSaved}
                 onClick={() => actions.toggleSave(article)}
-                aria-label={savedTooltip}
-                data-tooltip={savedTooltip}
+                {...buttonLabel(savedLabel, readerKeys.save)}
             >
                 <Star
                     aria-hidden="true"
@@ -238,8 +233,7 @@ export function ArticleActionBar({
                 className="copy-action"
                 type="button"
                 onClick={() => void actions.copyArticleUrl(article)}
-                aria-label="Copy article link (C)"
-                data-tooltip="Copy article link (C)"
+                {...buttonLabel("Copy article link", readerKeys.copy)}
             >
                 <Copy aria-hidden="true" size={16} />
             </button>
@@ -247,8 +241,7 @@ export function ArticleActionBar({
                 className="open-source-action"
                 type="button"
                 onClick={() => actions.openArticleSource(article)}
-                aria-label="Open article source (O)"
-                data-tooltip="Open article source (O)"
+                {...buttonLabel("Open article source", readerKeys.source)}
             >
                 <ExternalLink aria-hidden="true" size={16} />
             </button>
@@ -282,7 +275,9 @@ export function ArticleActionBar({
                                     size={15}
                                 />
                                 <span>{fullText.label}</span>
-                                <kbd>W</kbd>
+                                {singleKeyShortcuts && (
+                                    <kbd>{readerKeys.fullText}</kbd>
+                                )}
                             </MenuItem>
                             <hr className="context-menu-separator" />
                         </>
@@ -305,7 +300,9 @@ export function ArticleActionBar({
                             <Languages aria-hidden="true" size={15} />
                         )}
                         <span>{translationLabel}</span>
-                        <kbd>T</kbd>
+                        {singleKeyShortcuts && (
+                            <kbd>{readerKeys.translate}</kbd>
+                        )}
                     </MenuItem>
                     <hr className="context-menu-separator" />
                     <MenuItem
@@ -318,10 +315,8 @@ export function ArticleActionBar({
                         ) : (
                             <MailOpen aria-hidden="true" size={15} />
                         )}
-                        <span>
-                            {article.isRead ? "Mark as unread" : "Mark as read"}
-                        </span>
-                        <kbd>U</kbd>
+                        <span>{readLabel}</span>
+                        {singleKeyShortcuts && <kbd>{readerKeys.read}</kbd>}
                     </MenuItem>
                     <hr className="context-menu-separator" />
                     <MenuItem
@@ -331,7 +326,7 @@ export function ArticleActionBar({
                     >
                         <Copy aria-hidden="true" size={15} />
                         <span>Copy article link</span>
-                        <kbd>C</kbd>
+                        {singleKeyShortcuts && <kbd>{readerKeys.copy}</kbd>}
                     </MenuItem>
                     <MenuItem
                         onClick={() => {
@@ -340,7 +335,7 @@ export function ArticleActionBar({
                     >
                         <ExternalLink aria-hidden="true" size={15} />
                         <span>Open article source</span>
-                        <kbd>O</kbd>
+                        {singleKeyShortcuts && <kbd>{readerKeys.source}</kbd>}
                     </MenuItem>
                 </MenuPopup>
             </Menu.Root>

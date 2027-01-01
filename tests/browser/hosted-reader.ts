@@ -5,6 +5,7 @@ import type { Page } from "playwright-core";
 import { expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import type { ServicePolicy } from "../../src/server/service-policy.js";
 import { createTestApp } from "../helpers/app.js";
 import { launchBrowser } from "./diagnostics.js";
 import { installResponseDelay } from "./response-delay.js";
@@ -21,14 +22,16 @@ export async function register(page: Page, username: string) {
 
 type HostedReaderOptions = NonNullable<Parameters<typeof createTestApp>[2]> & {
   registrationMode?: "open" | "invite";
+  servicePolicy?: ServicePolicy;
 };
 
 export async function startHostedReader({
   registrationMode = "open",
+  servicePolicy,
   ...options
 }: HostedReaderOptions = {}) {
   const directory = await mkdtemp(join(tmpdir(), "feedfold-browser-"));
-  const database = new AppDatabase(":memory:");
+  const database = new AppDatabase(":memory:", undefined, servicePolicy);
   const auth = new AuthService(database.auth, 20, { registrationMode, maxAccounts: 8 });
   const server = await createTestApp(database, auth, options);
   const holdResponse = installResponseDelay(server.app);

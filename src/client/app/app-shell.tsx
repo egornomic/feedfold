@@ -287,9 +287,8 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                                     ? route.route.category
                                     : "appearance"
                             }
-                            settings={bootstrap.settings}
+                            bootstrap={bootstrap}
                             pending={pendingSettings}
-                            aiSettings={bootstrap.aiSettings}
                             onCategory={(category, historyMode) =>
                                 route.navigate(
                                     { kind: "settings", category },

@@ -3,13 +3,16 @@ import { toast } from "sonner";
 import { ALL_FEEDS } from "../../shared/app-routes";
 import type { BootstrapData } from "../../shared/types";
 import { useRefreshFeeds } from "../features/feeds/refresh";
-import { goToShortcuts } from "../features/navigation/jump";
+import {
+    goToShortcuts,
+    readerKeys,
+    readingViews,
+} from "../features/navigation/shortcuts";
 import type { ArticleActions } from "../features/reader/article-actions";
 import type { ArticleEnrichmentController } from "../features/reader/article-enrichment";
 import type { ArticleQueueController } from "../features/reader/article-queue";
 import { scrollArticlePage } from "../features/reader/interaction/reading-progress";
 import type { ReaderNavigation } from "../features/reader/navigation";
-import { readingViews } from "../library/reading-views";
 import { useInterfaceState, useReaderPreferences } from "../session/provider";
 
 interface AppShortcuts {
@@ -102,13 +105,16 @@ export function useAppShortcuts({
             return;
         }
 
-        const key = event.key.toLowerCase();
+        const key =
+            event.key.length === 1 ? event.key.toUpperCase() : event.key;
         if (
             sequence.current &&
             Date.now() - sequence.current.startedAt < 1200
         ) {
             sequence.current = null;
-            const destination = goToShortcuts.find((item) => item.key === key);
+            const destination = goToShortcuts.find(
+                (item) => item.key === key.toLowerCase(),
+            );
             if (!destination) {
                 return;
             }
@@ -124,26 +130,42 @@ export function useAppShortcuts({
             return;
         }
 
-        if (key === "?") {
+        if (key === readerKeys.help) {
             event.preventDefault();
             setShortcutHelpOpen(true);
             return;
         }
-        if (key === "g") {
+        if (key === "G") {
             sequence.current = { startedAt: Date.now() };
             return;
         }
+        const readerReady =
+            route.view === "reader" &&
+            !queue.loading &&
+            (!route.pending || route.current().kind === "article");
+        const appearance =
+            route.route.kind === "settings" &&
+            route.route.category === "appearance";
         if (
-            route.view !== "reader" ||
-            queue.loading ||
-            (route.pending && route.current().kind !== "article")
+            (readerReady || appearance) &&
+            (key === readerKeys.smaller || key === readerKeys.larger)
+        ) {
+            event.preventDefault();
+            const step = key === readerKeys.smaller ? -1 : 1;
+            const size = setArticleFontSize((current) => current + step);
+            toast(`Article text size set to ${size}px`);
+            return;
+        }
+        if (!readerReady) {
+            return;
+        }
+        if (
+            key === readerKeys.refresh &&
+            !bootstrap.capabilities.manualRefresh
         ) {
             return;
         }
-        if (key === "r" && !bootstrap.capabilities.manualRefresh) {
-            return;
-        }
-        if (event.shiftKey && key === "r") {
+        if (event.shiftKey && key === readerKeys.refresh) {
             event.preventDefault();
             void refresh(ALL_FEEDS);
             return;
@@ -179,12 +201,8 @@ export function useAppShortcuts({
         }
 
         const activeArticle = queue.activeArticle;
-        const adjustTextSize = (step: number) => {
-            const next = setArticleFontSize((current) => current + step);
-            toast(`Article text size set to ${next}px`);
-        };
         const actions: Record<string, () => void> = {
-            j: () => {
+            [readerKeys.next]: () => {
                 if (!event.shiftKey || !event.repeat) {
                     void articleActions.moveArticle(
                         event.shiftKey ? "skip" : 1,
@@ -192,33 +210,34 @@ export function useAppShortcuts({
                     );
                 }
             },
-            k: () => void articleActions.moveArticle(-1, true),
-            arrowright: () => void articleActions.moveArticle(1, true),
-            arrowleft: () => void articleActions.moveArticle(-1, true),
-            u: () =>
+            [readerKeys.previous]: () =>
+                void articleActions.moveArticle(-1, true),
+            ArrowRight: () => void articleActions.moveArticle(1, true),
+            ArrowLeft: () => void articleActions.moveArticle(-1, true),
+            [readerKeys.read]: () =>
                 activeArticle && articleActions.toggleRead(activeArticle, true),
-            s: () =>
+            [readerKeys.save]: () =>
                 activeArticle && articleActions.toggleSave(activeArticle, true),
-            c: () => void articleActions.copyArticleUrl(activeArticle),
-            o: () => articleActions.openArticleSource(activeArticle),
-            w: () => {
+            [readerKeys.copy]: () =>
+                void articleActions.copyArticleUrl(activeArticle),
+            [readerKeys.source]: () =>
+                articleActions.openArticleSource(activeArticle),
+            [readerKeys.fullText]: () => {
                 if (activeArticle) {
                     void articleEnrichment.toggleFullContent(activeArticle);
                 }
             },
-            m: () => {
+            [readerKeys.summary]: () => {
                 if (activeArticle) {
                     articleEnrichment.toggleArticleSummary(activeArticle);
                 }
             },
-            t: () => {
+            [readerKeys.translate]: () => {
                 if (activeArticle) {
                     articleEnrichment.toggleArticleTranslation(activeArticle);
                 }
             },
-            r: () => void refresh(route.readerRoute),
-            "[": () => adjustTextSize(-1),
-            "]": () => adjustTextSize(1),
+            [readerKeys.refresh]: () => void refresh(route.readerRoute),
         };
         if (actions[key]) {
             event.preventDefault();

@@ -8,9 +8,8 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
-import type { AiSettings } from "../../../shared/ai";
 import type { SettingsCategory } from "../../../shared/app-routes";
-import type { AppSettings } from "../../../shared/types";
+import type { BootstrapData } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
 import { settingsMutation, settingsMutationKey } from "../../library/settings";
@@ -41,17 +40,15 @@ const SETTINGS_CATEGORIES = [
 function SettingsPage({
     userId,
     category,
-    settings,
+    bootstrap: { settings, aiSettings, capabilities },
     pending,
-    aiSettings,
     onCategory,
     onAccountDeleted,
 }: {
     userId: string;
     category: SettingsCategory;
-    settings: AppSettings;
+    bootstrap: BootstrapData;
     pending: SettingsChange[];
-    aiSettings: AiSettings;
     onCategory: (
         category: SettingsCategory,
         historyMode?: "push" | "replace",
@@ -151,7 +148,9 @@ function SettingsPage({
                     role="tabpanel"
                     aria-labelledby="settings-appearance-tab"
                 >
-                    <AppearanceSettingsSection />
+                    <AppearanceSettingsSection
+                        singleKeyShortcuts={settings.singleKeyShortcuts}
+                    />
                 </div>
             ) : null}
 
@@ -163,6 +162,7 @@ function SettingsPage({
                     aria-labelledby="settings-reading-tab"
                 >
                     <ReadingSettingsSection
+                        manualRefreshEnabled={capabilities.manualRefresh}
                         settings={settings}
                         savingLanguage={pending.some(
                             (change) => !!change.translationLanguage,

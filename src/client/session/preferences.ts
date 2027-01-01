@@ -141,15 +141,16 @@ function storedView(userId: string, storage: Storage | null) {
     return { readingMode, articleFilters };
 }
 
+export function currentArticleFilter({
+    readingMode,
+    articleFilters,
+}: Pick<ReaderPreferences, "readingMode" | "articleFilters">): ArticleFilter {
+    return articleFilters[readingMode] ?? "unread";
+}
+
 export function startupReadingOptions(userId: string) {
-    const { readingMode, articleFilters } = storedView(
-        userId,
-        storageArea("localStorage"),
-    );
-    return {
-        mode: readingMode,
-        filter: articleFilters[readingMode] ?? "unread",
-    };
+    const view = storedView(userId, storageArea("localStorage"));
+    return { mode: view.readingMode, filter: currentArticleFilter(view) };
 }
 
 function storedPreferences(

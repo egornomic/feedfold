@@ -1,19 +1,6 @@
 import type { BootstrapData } from "../../../shared/types.js";
 import { folderTree } from "../../library/folders.js";
 
-export function jumpShortcut() {
-    return /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
-}
-
-export const goToShortcuts = [
-    { key: "u", label: "Unread", state: "unread" },
-    { key: "s", label: "Saved", state: "saved" },
-    { key: "a", label: "All articles", state: "all" },
-    { key: "f", label: "Manage feeds", view: "feeds" },
-    { key: "r", label: "Rules", view: "rules" },
-    { key: ",", label: "Settings", view: "settings" },
-] as const;
-
 export interface Destination {
     key: string;
     scope: "feed" | "folder";

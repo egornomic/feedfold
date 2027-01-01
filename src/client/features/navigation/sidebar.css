@@ -150,7 +150,7 @@
     margin-left: 0;
 }
 
-.quick-links .nav-item:focus-visible .nav-count {
+.quick-links .nav-item:focus-visible:has(kbd) .nav-count {
     opacity: 0;
 }
 
@@ -367,7 +367,7 @@
         opacity: 1;
     }
 
-    .quick-links .nav-item:hover .nav-count {
+    .quick-links .nav-item:hover:has(kbd) .nav-count {
         opacity: 0;
     }
 

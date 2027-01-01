@@ -24,13 +24,18 @@ import {
     useState,
 } from "react";
 import { toast } from "sonner";
-import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
-import { ALL_FEEDS, type ReaderRoute } from "../../../shared/app-routes";
+import {
+    type AddFeedSourceType,
+    ALL_FEEDS,
+    type AppView,
+    type ReaderRoute,
+} from "../../../shared/app-routes";
 import type { SessionUser } from "../../../shared/auth";
 import type { BootstrapData } from "../../../shared/types";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
+import { currentArticleFilter } from "../../session/preferences";
 import {
     useInterfaceState,
     useReaderPreferences,
@@ -45,7 +50,13 @@ import {
 import { visibleFeedStatus } from "../feeds/feed-filters";
 import { useRefreshFeeds } from "../feeds/refresh";
 import { useDrawerSwipe } from "./drawer-swipe";
-import { jumpShortcut } from "./jump";
+import {
+    articleDestinations,
+    jumpShortcut,
+    pageDestinations,
+    readerKeys,
+    shortcutLabel,
+} from "./shortcuts";
 import {
     SidebarContextMenu,
     type SidebarContextMenuState,
@@ -68,6 +79,8 @@ interface SidebarProps {
     onNavigate: (view: AppView) => void;
     onSignedOut: () => void;
 }
+
+const pageIcons = { feeds: Rss, rules: ListFilter, settings: Settings };
 
 function LogoutButton({
     username,
@@ -125,9 +138,8 @@ function SidebarContent({
     onSignedOut,
 }: SidebarProps) {
     const setJumpOpen = useInterfaceState((state) => state.setJumpOpen);
-    const feedShortcut = useReaderPreferences((state) =>
-        state.articleFilters[state.readingMode] === "all" ? "g a" : "g u",
-    );
+    const { singleKeyShortcuts } = bootstrap.settings;
+    const filter = useReaderPreferences(currentArticleFilter);
     const collapsed = useReaderPreferences(
         (state) => state.desktopSidebarCollapsed,
     );
@@ -274,7 +286,11 @@ function SidebarContent({
                                     variant="navigation"
                                     count={bootstrap.counts.unread}
                                 />
-                                <Kbd>{feedShortcut}</Kbd>
+                                {singleKeyShortcuts && (
+                                    <Kbd>
+                                        g {articleDestinations[filter].key}
+                                    </Kbd>
+                                )}
                             </button>
                         </li>
                         <li>
@@ -293,7 +309,9 @@ function SidebarContent({
                                 <Star aria-hidden="true" size={16} />
                                 <span>Saved</span>
                                 <ArticleCount count={bootstrap.counts.saved} />
-                                <Kbd>g s</Kbd>
+                                {singleKeyShortcuts && (
+                                    <Kbd>g {articleDestinations.saved.key}</Kbd>
+                                )}
                             </button>
                         </li>
                         <li>
@@ -340,7 +358,12 @@ function SidebarContent({
                                         onClick={() => void refresh(selection)}
                                         disabled={refreshing}
                                         aria-label="Refresh feeds"
-                                        title="Refresh feeds (R)"
+                                        title={shortcutLabel(
+                                            "Refresh feeds",
+                                            readerKeys.refresh,
+                                            singleKeyShortcuts &&
+                                                currentView === "reader",
+                                        )}
                                     >
                                         <RefreshCw
                                             className={refreshing ? "spin" : ""}
@@ -415,51 +438,34 @@ function SidebarContent({
                 </nav>
 
                 <div className="sidebar-footer">
-                    <button
-                        data-management-focus-fallback
-                        className="nav-item"
-                        aria-current={
-                            currentView === "feeds" ? "page" : undefined
-                        }
-                        type="button"
-                        onClick={() => onNavigate("feeds")}
-                    >
-                        {hasFeedErrors ? (
-                            <AlertTriangle
-                                className="status-warning"
-                                aria-hidden="true"
-                                size={16}
-                            />
-                        ) : (
-                            <Rss aria-hidden="true" size={16} />
-                        )}
-                        <span>Manage feeds</span>
-                        <Kbd>g f</Kbd>
-                    </button>
-                    <button
-                        className="nav-item"
-                        aria-current={
-                            currentView === "rules" ? "page" : undefined
-                        }
-                        type="button"
-                        onClick={() => onNavigate("rules")}
-                    >
-                        <ListFilter aria-hidden="true" size={16} />
-                        <span>Rules</span>
-                        <Kbd>g r</Kbd>
-                    </button>
-                    <button
-                        className="nav-item"
-                        aria-current={
-                            currentView === "settings" ? "page" : undefined
-                        }
-                        type="button"
-                        onClick={() => onNavigate("settings")}
-                    >
-                        <Settings aria-hidden="true" size={16} />
-                        <span>Settings</span>
-                        <Kbd>g ,</Kbd>
-                    </button>
+                    {pageDestinations.map(({ key, view, label }) => {
+                        const warning = view === "feeds" && hasFeedErrors;
+                        const Icon = warning ? AlertTriangle : pageIcons[view];
+                        return (
+                            <button
+                                key={view}
+                                data-management-focus-fallback={
+                                    view === "feeds" || undefined
+                                }
+                                className="nav-item"
+                                aria-current={
+                                    currentView === view ? "page" : undefined
+                                }
+                                type="button"
+                                onClick={() => onNavigate(view)}
+                            >
+                                <Icon
+                                    className={
+                                        warning ? "status-warning" : undefined
+                                    }
+                                    aria-hidden="true"
+                                    size={16}
+                                />
+                                <span>{label}</span>
+                                {singleKeyShortcuts && <Kbd>g {key}</Kbd>}
+                            </button>
+                        );
+                    })}
                     {!localApp ? (
                         <div className="sidebar-account">
                             <span
