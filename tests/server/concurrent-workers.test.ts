@@ -13,6 +13,8 @@ import { addJournal, journalEdition } from "../helpers/reader-backlog.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
+import { createTestYouTube } from "../helpers/youtube.js";
+import { startYouTubeProvider } from "../helpers/youtube-provider.js";
 
 it("downloads each queued article once when two servers resume the same library with one slot", async () => {
   const requests: string[] = [];
@@ -88,6 +90,41 @@ it("resumes scheduled feed checks after a busy startup", async () => {
   expect(() => services.refreshService.start()).not.toThrow();
   await expect.poll(() => database.feeds.getFeed(1, feed.id)?.totalCount).toBe(1);
 });
+
+it.each(["startup", "download"])(
+  "finishes the daily YouTube sync once despite a library write during %s",
+  async (phase) => {
+    const file = temporaryPath();
+    const database = openTestDatabase(file);
+    database.connection.pragma("busy_timeout = 25");
+    const { service, connect } = createTestYouTube(database, "http://localhost");
+    await createTestAuth(database).register("reader", "reader-password");
+    connect(1);
+    let downloads = 0;
+    const channelId = "UCsXVk37bltHxD1rDPwtNM8Q";
+    const close = await startYouTubeProvider(async (request, response) => {
+      if (request.url === "/token") {
+        response.end(JSON.stringify({ access_token: "access" }));
+        return;
+      }
+      downloads++;
+      if (phase === "download") await changeLanguage(file);
+      response.end(
+        JSON.stringify({
+          items: [{ snippet: { title: "Science", resourceId: { channelId } } }],
+        }),
+      );
+    });
+    afterTest(close);
+    afterTest(() => service.stop());
+    if (phase === "startup") await changeLanguage(file);
+    service.start();
+    await expect.poll(() => service.status(1).feedCount).toBe(1);
+    expect(database.feeds.listFeeds(1)).toMatchObject([{ title: "Science" }]);
+    expect(database.settings.getSettings(1).translationLanguage).toBe("Swedish");
+    expect(downloads).toBe(1);
+  },
+);
 
 it("keeps a completed feed download across a long library write", async () => {
   const file = temporaryPath();

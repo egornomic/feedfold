@@ -129,6 +129,18 @@ export class YouTubeRepository {
         }
     }
 
+    dueAccounts() {
+        return this.sqlite
+            .prepare<[string], number>(`
+            SELECT connection.user_id FROM youtube_connections connection
+            JOIN users ON users.id = connection.user_id WHERE connection.next_sync_at <= ?
+            AND users.enabled = 1
+        `)
+            .pluck()
+            .all(now());
+    }
+
+    // Another server may have finished the sync since this worker listed it.
     claimDueSync(userId: number) {
         const at = now();
         return this.sqlite
@@ -185,17 +197,9 @@ export class YouTubeRepository {
             .run(userId);
     }
 
-    dueAccounts() {
+    expireStates() {
         this.sqlite
             .prepare("DELETE FROM youtube_oauth_states WHERE expires_at <= ?")
             .run(now());
-        return this.sqlite
-            .prepare<[string], number>(`
-            SELECT connection.user_id FROM youtube_connections connection
-            JOIN users ON users.id = connection.user_id WHERE connection.next_sync_at <= ?
-            AND users.enabled = 1
-        `)
-            .pluck()
-            .all(now());
     }
 }

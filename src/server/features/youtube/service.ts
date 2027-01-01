@@ -5,6 +5,8 @@ import {
     type YouTubeStatus,
     youtubeChannelFeedUrl,
 } from "../../../shared/youtube.js";
+import { WorkerPool } from "../../background/workers.js";
+import { scheduleWrite } from "../../background/writes.js";
 import { ApplicationApiError } from "../../errors.js";
 import type { QuotaService } from "../../quota.js";
 import type { ReaderChanges } from "../../reader-changes.js";
@@ -16,8 +18,12 @@ import type { RuleRepository } from "../rules/repository.js";
 import type { YouTubeConfig } from "./config.js";
 import { digest, YouTubeTokenCipher } from "./crypto.js";
 import { type YouTubeChannel, YouTubeGoogleClient } from "./google.js";
-
 import { YouTubeRepository } from "./repository.js";
+
+interface DueSync {
+    userId: number;
+    connection: string;
+}
 
 export class YouTubeService {
     private readonly repository: YouTubeRepository;
@@ -25,9 +31,9 @@ export class YouTubeService {
     private readonly cipher: YouTubeTokenCipher;
     private readonly active = new Map<number, Promise<unknown>>();
     private readonly revocations = new Set<Promise<void>>();
-    private timer: NodeJS.Timeout | undefined;
-    private sweep: Promise<void> | undefined;
-    private stopped = false;
+    private readonly syncs: WorkerPool<DueSync>;
+    private due: number[] = [];
+    private stopPolling?: () => void;
 
     constructor(
         private readonly database: {
@@ -48,6 +54,20 @@ export class YouTubeService {
             this.cipher,
         );
         this.google = new YouTubeGoogleClient(google, database.quotas);
+        this.syncs = new WorkerPool(
+            database.connection,
+            1,
+            () => this.claimNext(),
+            async ({ userId, connection }) => {
+                try {
+                    await this.exclusive(userId, () =>
+                        this.performSync(userId, connection),
+                    );
+                } catch {
+                    // The connection records the failure and the next retry.
+                }
+            },
+        );
     }
 
     status(userId: number): YouTubeStatus {
@@ -100,7 +120,7 @@ export class YouTubeService {
         userId: number,
         action: () => Promise<T>,
     ): Promise<T> {
-        if (this.stopped) {
+        if (this.syncs.stopped) {
             throw new ApplicationApiError(
                 503,
                 "The server is restarting. Try again shortly.",
@@ -248,10 +268,9 @@ export class YouTubeService {
                 (await this.google.refresh(
                     this.cipher.decrypt(userId, connection),
                 ));
-            this.reconcile(
-                userId,
-                await this.google.subscriptions(token),
-                connection,
+            const channels = await this.google.subscriptions(token);
+            await this.syncs.save(() =>
+                this.reconcile(userId, channels, connection),
             );
         } catch (error) {
             const message =
@@ -259,7 +278,9 @@ export class YouTubeService {
                     ? error.message
                     : "YouTube sync could not finish. Your feeds have not " +
                       "changed. Try again later.";
-            this.repository.syncFailed(userId, connection, message);
+            await this.syncs.save(() =>
+                this.repository.syncFailed(userId, connection, message),
+            );
             throw new ApplicationApiError(
                 error instanceof ApplicationApiError ? error.status : 502,
                 message,
@@ -316,45 +337,43 @@ export class YouTubeService {
         });
     }
 
-    start(): void {
-        const tick = () => {
-            if (this.sweep || this.stopped) {
-                return;
-            }
-            this.sweep = this.syncDue().finally(() => {
-                this.sweep = undefined;
-            });
-        };
-        tick();
-        this.timer = setInterval(tick, 60_000);
-        this.timer.unref();
-    }
-
-    private async syncDue(): Promise<void> {
-        for (const userId of this.repository.dueAccounts()) {
-            if (this.stopped) {
-                break;
-            }
-            try {
-                await this.exclusive(userId, async () => {
-                    const connection = this.repository.claimDueSync(userId);
-                    if (connection !== undefined) {
-                        await this.performSync(userId, connection);
-                    }
-                });
-            } catch {
-                /* Status contains the recovery message; retry on the next scheduled attempt. */
+    private claimNext(): DueSync | undefined {
+        while (this.due[0] !== undefined) {
+            const userId = this.due[0];
+            const connection = this.active.has(userId)
+                ? undefined
+                : this.repository.claimDueSync(userId);
+            // Keep the account queued if the write was blocked.
+            this.due.shift();
+            if (connection !== undefined) {
+                return { userId, connection };
             }
         }
+        return undefined;
+    }
+
+    start(): void {
+        if (this.stopPolling || this.syncs.stopped) {
+            return;
+        }
+        this.stopPolling = scheduleWrite(
+            this.database.connection,
+            60_000,
+            () => {
+                this.repository.expireStates();
+                this.due = this.repository.dueAccounts();
+                this.syncs.start();
+            },
+            "now",
+        );
     }
 
     async stop(): Promise<void> {
-        this.stopped = true;
-        clearInterval(this.timer);
+        this.stopPolling?.();
         await Promise.allSettled([
+            this.syncs.stop(),
             ...this.active.values(),
             ...this.revocations,
-            ...(this.sweep !== undefined ? [this.sweep] : []),
         ]);
     }
 }
