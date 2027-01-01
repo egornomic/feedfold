@@ -86,6 +86,10 @@ export async function fastTests(source, directory) {
         ],
         [/feeds|onboarding/, ["add-feed", "web-feed-repair", "sign-in"]],
         [/web-feed/, ["web-feed-repair"]],
+        [
+            /opml|browser-api|http-request|settings\/feeds|feeds\/feeds/,
+            ["opml"],
+        ],
         [/youtube/, ["youtube-settings"]],
         [/content-filter|rules/, ["content-filters"]],
         [

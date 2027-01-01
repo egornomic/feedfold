@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { ApiInput } from "../../shared/api/operations.js";
+import { OPML_FILENAME, OPML_MEDIA_TYPE } from "../../shared/opml.js";
 import { FeedReadError } from "../features/feeds/error.js";
 import { bootstrap, libraryOperations, type Reader } from "../library.js";
 import type { ApplicationServices } from "../runtime/application-runtime.js";
@@ -127,10 +128,10 @@ export async function libraryRoutes(
     app.post("/api/opml/import", body(ops.importOpml));
     app.get("/api/opml/export", async (request, reply) => {
         return reply
-            .header("Content-Type", "text/x-opml; charset=utf-8")
+            .header("Content-Type", `${OPML_MEDIA_TYPE}; charset=utf-8`)
             .header(
                 "Content-Disposition",
-                'attachment; filename="feedfold-subscriptions.opml"',
+                `attachment; filename="${OPML_FILENAME}"`,
             )
             .send(ops.exportOpml(reader(request)));
     });

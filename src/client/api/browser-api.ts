@@ -5,8 +5,8 @@ import type {
     ApiOutput,
 } from "../../shared/api/operations.js";
 import type { BootstrapData } from "../../shared/types.js";
-import { appUrl } from "../platform/app-url.js";
 import { storageArea, storeItem } from "../platform/browser-storage.js";
+import { downloadOpml } from "../platform/opml.js";
 import {
     aiDevice,
     decryptAiKey,
@@ -234,7 +234,7 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
             return subscribeToReader(tabId, session?.readerVersion, listener);
         },
         async exportOpml() {
-            window.location.assign(appUrl("/api/opml/export"));
+            downloadOpml(await request("exportOpml", undefined));
         },
     };
 }

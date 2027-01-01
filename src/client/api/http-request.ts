@@ -1,3 +1,4 @@
+import { OPML_MEDIA_TYPE } from "../../shared/opml.js";
 import { appUrl } from "../platform/app-url.js";
 import { ApiError } from "./api-contract.js";
 
@@ -45,6 +46,9 @@ export async function httpRequest<T>(
 
     if (response.status === 204) {
         return undefined as T;
+    }
+    if (response.headers.get("Content-Type")?.startsWith(OPML_MEDIA_TYPE)) {
+        return (await response.text()) as T;
     }
     const data = (await response.json()) as T;
     if (

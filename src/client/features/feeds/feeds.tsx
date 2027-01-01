@@ -16,7 +16,7 @@ import { FeedDragProvider, type FeedDropTarget } from "./feed-drag";
 import { FeedFolders } from "./feed-folders";
 import { AnchoredPopover } from "./feed-management";
 import { defaultFilters, FeedSubscriptions } from "./feed-subscriptions";
-import { ExportOpmlLink, ImportOpmlButton } from "./opml";
+import { OpmlActions } from "./opml";
 import "./feeds.css";
 
 type FeedsPageTab = "subscriptions" | "folders";
@@ -34,8 +34,7 @@ function FeedTransferMenu() {
             }
             variant="transfer"
         >
-            <ImportOpmlButton menuItem />
-            <ExportOpmlLink menuItem />
+            <OpmlActions menuItem />
         </AnchoredPopover>
     );
 }

@@ -49,7 +49,7 @@ export default defineConfig({
                 "src/client/**/*.ts",
                 "src/client/{app,ui,library,session}/**/*.tsx",
                 "src/client/features/{auth,landing,navigation,onboarding,reader}/**/*.tsx",
-                "src/client/features/feeds/{feed-*,folder-form,feeds,opml}.tsx",
+                "src/client/features/feeds/{feed-*,folder-form,feeds,opml*}.tsx",
                 "src/client/features/settings/fields.tsx",
                 "src/client/features/rules/rule-presentation.tsx",
                 "src/server/**/*.ts",

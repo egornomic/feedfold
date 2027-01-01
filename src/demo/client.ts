@@ -1,4 +1,5 @@
 import { createApiClient } from "../client/api/api-client.js";
+import { downloadOpml } from "../client/platform/opml.js";
 import type { DemoStore } from "./store.js";
 
 export function createDemoClient(store: DemoStore, fileName: string) {
@@ -22,15 +23,7 @@ export function createDemoClient(store: DemoStore, fileName: string) {
             };
         },
         async exportOpml(): Promise<void> {
-            const opml = store.invoke("exportOpml", undefined);
-            const url = URL.createObjectURL(
-                new Blob([opml], { type: "application/xml" }),
-            );
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = fileName;
-            link.click();
-            URL.revokeObjectURL(url);
+            downloadOpml(store.invoke("exportOpml", undefined), fileName);
         },
     });
 }

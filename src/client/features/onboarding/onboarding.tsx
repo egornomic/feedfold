@@ -43,6 +43,7 @@ import {
     ADD_FEED_SOURCE_OPTIONS,
     feedSources,
 } from "../feeds/feed-source-options.js";
+import { OpmlInput } from "../feeds/opml-input.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { useYouTube } from "../youtube/use-youtube.js";
 import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
@@ -554,19 +555,9 @@ export default function Onboarding({
                 </div>
             </div>
             <footer className="onboarding-footer">
-                <input
+                <OpmlInput
                     ref={fileRef}
-                    name="subscriptions"
-                    hidden
-                    type="file"
-                    accept=".opml,.xml,text/xml,application/xml"
-                    onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = "";
-                        if (file) {
-                            perform("import", () => importFile(file));
-                        }
-                    }}
+                    onFile={(file) => perform("import", () => importFile(file))}
                 />
                 <button
                     className="quiet-button onboarding-import"

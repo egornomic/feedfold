@@ -8,7 +8,7 @@ import {
 } from "../../../shared/reading-options";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatRefreshInterval } from "../feeds/feed-format";
-import { ExportOpmlLink, ImportOpmlButton } from "../feeds/opml";
+import { OpmlActions } from "../feeds/opml";
 import type { SettingsPreferencesProps } from "./fields";
 import { SettingsSection } from "./fields";
 import { YouTubeSettings } from "./youtube";
@@ -84,8 +84,7 @@ export function FeedSettingsSection({
                         </p>
                     </div>
                     <div className="settings-actions">
-                        <ImportOpmlButton />
-                        <ExportOpmlLink />
+                        <OpmlActions />
                     </div>
                 </div>
             </SettingsSection>

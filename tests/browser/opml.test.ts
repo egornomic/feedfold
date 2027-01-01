@@ -1,0 +1,76 @@
+import { readFile } from "node:fs/promises";
+import type { Download, Page } from "playwright-core";
+import { expect, it, onTestFinished } from "vitest";
+import { startHostedReader } from "./hosted-reader.js";
+
+async function follow(page: Page, name: string) {
+  const added = await page.request.post("/api/feeds", {
+    data: {
+      sourceKind: "published",
+      title: name,
+      feedUrl: `https://${name}.test/feed`,
+      paused: true,
+    },
+  });
+  expect(added.ok()).toBe(true);
+}
+
+it("exports the current subscriptions and stops an old tab from downloading the next account's list", async () => {
+  const host = await startHostedReader();
+  onTestFinished(() => host.close());
+  const first = await host.reader("first-reader");
+  await follow(first, "journal");
+  await first.goto("/settings/feeds");
+  const button = first.getByRole("button", { name: "Export OPML" });
+  const download = first.waitForEvent("download");
+  await button.click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("feedfold-subscriptions.opml");
+  expect(await readFile(await file.path(), "utf8")).toContain("https://journal.test/feed");
+
+  const next = await first.context().newPage();
+  const session = await next.request.post("/api/auth/register", {
+    data: { username: "second-reader", password: "reader-password" },
+  });
+  expect(session.status()).toBe(201);
+  await follow(next, "newsletter");
+
+  const downloads: Download[] = [];
+  first.on("download", (item) => downloads.push(item));
+  await button.click();
+  const signIn = first.getByRole("heading", { name: "Sign in", exact: true });
+  await expect.poll(async () => downloads.length > 0 || (await signIn.isVisible())).toBe(true);
+  for (const item of downloads) {
+    expect(await readFile(await item.path(), "utf8")).not.toContain("https://newsletter.test/feed");
+  }
+  expect(downloads).toHaveLength(0);
+  expect(await signIn.isVisible()).toBe(true);
+}, 20000);
+
+it("imports subscriptions from Manage feeds after the transfer menu closes", async () => {
+  const host = await startHostedReader();
+  onTestFinished(() => host.close());
+  const page = await host.reader("importer");
+  await page.goto("/feeds");
+  const transfers = page.getByRole("button", { name: "Import or export feeds" });
+  await transfers.click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Import OPML" }).click();
+  const selection = await chooser;
+  await page.getByRole("menuitem", { name: "Import OPML" }).waitFor({ state: "hidden" });
+  await selection.setFiles({
+    name: "example.opml",
+    mimeType: "text/x-opml",
+    buffer: Buffer.from(
+      '<opml version="2.0"><body><outline type="rss" text="Journal" xmlUrl="https://journal.test/feed"/></body></opml>',
+    ),
+  });
+  await expect
+    .poll(async () =>
+      (await (await page.request.get("/api/bootstrap")).json()).feeds.map(
+        (feed: { title: string }) => feed.title,
+      ),
+    )
+    .toEqual(["Journal"]);
+  await page.getByText("OPML imported: 1 imported, 0 duplicates").waitFor();
+}, 20000);

@@ -19,6 +19,7 @@ import {
     DESKTOP_DATA_CHANGED_CHANNEL,
     type DesktopResponse,
 } from "../shared/desktop.js";
+import { OPML_FILENAME } from "../shared/opml.js";
 import { DesktopApi, desktopError } from "./api.js";
 import { DesktopCredentialCipher } from "./credential-cipher.js";
 import { registerClientProtocol } from "./protocol.js";
@@ -198,7 +199,7 @@ if (!hasInstanceLock) {
                 }
                 const options = {
                     title: "Export subscriptions",
-                    defaultPath: "feedfold-subscriptions.opml",
+                    defaultPath: OPML_FILENAME,
                     filters: [{ name: "OPML", extensions: ["opml", "xml"] }],
                 };
                 const result = mainWindow
