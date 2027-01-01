@@ -10,7 +10,7 @@ import type { AppSettings, Article, Feed, Folder } from "../shared/types.js";
 import { youtubeMediaFromUrl } from "../shared/youtube.js";
 import { createDemoFeed, type DemoData } from "./data.js";
 
-export const DEMO_CLIPPING_PROMPT_ID = "clipping";
+export const DEMO_CLIPPING_PROMPT_ID = "ad473f51-fc35-4f6d-9de2-133dae0dbba0";
 export const DEMO_RELEASE_ARTICLE_ID = 17;
 
 interface DemoArticleBase {
