@@ -22,7 +22,6 @@ import { SavingLabel, type SettingsChange } from "./fields";
 import { InvitationsSection } from "./invitations";
 import { PromptSettings } from "./prompts";
 import { ReadingSettingsSection } from "./reading";
-import { useSensitiveAction } from "./security";
 import "./settings.css";
 
 const SETTINGS_CATEGORIES = [
@@ -56,7 +55,6 @@ function SettingsPage({
     onAccountDeleted: () => void;
 }) {
     const pageRef = useRef<HTMLDivElement>(null);
-    const { runSensitive, authenticationDialog } = useSensitiveAction();
     const visibleCategories = isDesktopApp
         ? SETTINGS_CATEGORIES.filter((option) => option.id !== "account")
         : SETTINGS_CATEGORIES;
@@ -136,7 +134,6 @@ function SettingsPage({
                     <AccountSettingsSection
                         userId={userId}
                         onAccountDeleted={onAccountDeleted}
-                        runSensitive={runSensitive}
                     />
                 </div>
             ) : null}
@@ -179,10 +176,7 @@ function SettingsPage({
                     role="tabpanel"
                     aria-labelledby="settings-ai-tab"
                 >
-                    <AiConnection
-                        aiSettings={aiSettings}
-                        runSensitive={runSensitive}
-                    />
+                    <AiConnection aiSettings={aiSettings} />
                     <PromptSettings settings={settings} />
                 </div>
             ) : null}
@@ -200,7 +194,6 @@ function SettingsPage({
                     />
                 </div>
             ) : null}
-            {authenticationDialog}
         </div>
     );
 }

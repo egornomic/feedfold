@@ -4,6 +4,7 @@ import {
     type FormEvent,
     type SubmitEvent,
     useCallback,
+    useLayoutEffect,
     useRef,
     useState,
 } from "react";
@@ -65,11 +66,19 @@ export function useSensitiveAction() {
     const checking = stepUp.phase === "checking";
     const stepUpError = stepUp.phase === "asking" ? stepUp.error : null;
 
+    // A verification prompt belongs to the panel that requested it. Back
+    // can remove the panel before the server replies or while the prompt is open.
+    const pending = useRef<AbortController | null>(null);
+    useLayoutEffect(() => () => pending.current?.abort(), []);
+
     const runSensitive = useCallback<SensitiveAction>(
         async <T,>(
             action: () => Promise<T>,
             origin: AnimationOrigin | undefined,
         ) => {
+            const controller = new AbortController();
+            pending.current = controller;
+            const { signal } = controller;
             try {
                 return await action();
             } catch (caught) {
@@ -80,13 +89,19 @@ export function useSensitiveAction() {
                 ) {
                     throw caught;
                 }
+                const { operationId } = caught;
+                signal.throwIfAborted();
                 const credentials = await queryClient.fetchQuery(passkeysQuery);
+                signal.throwIfAborted();
                 setStepUpPassword("");
                 await new Promise<void>((resolve, reject) => {
+                    signal.addEventListener("abort", () =>
+                        reject(signal.reason),
+                    );
                     setStepUp({
                         phase: "asking",
                         request: {
-                            operationId: caught.operationId as string,
+                            operationId,
                             resolve,
                             reject,
                             hasPassword: credentials.hasPassword,
@@ -97,6 +112,8 @@ export function useSensitiveAction() {
                     stepUpDialog.open(origin);
                 });
                 return action();
+            } finally {
+                pending.current = null;
             }
         },
         [stepUpDialog.open, queryClient.fetchQuery],

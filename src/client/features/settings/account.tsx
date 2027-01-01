@@ -16,17 +16,17 @@ import {
     type SensitiveAction,
     submitOrigin,
     useCredentialChange,
+    useSensitiveAction,
 } from "./security";
 
 export function AccountSettingsSection({
     userId,
     onAccountDeleted,
-    runSensitive,
 }: {
     userId: string;
     onAccountDeleted: () => void;
-    runSensitive: SensitiveAction;
 }) {
+    const { runSensitive, authenticationDialog } = useSensitiveAction();
     const credentials = useQuery(passkeysQuery);
     const busy = useIsMutating({ mutationKey: accountMutationKey }) > 0;
     const { hasPassword = false, passkeys = [] } = credentials.data ?? {};
@@ -55,6 +55,7 @@ export function AccountSettingsSection({
                 busy={busy}
                 runSensitive={runSensitive}
             />
+            {authenticationDialog}
         </>
     );
 }

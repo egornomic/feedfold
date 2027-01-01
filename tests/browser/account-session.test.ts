@@ -46,6 +46,46 @@ it("keeps the saved AI key when the reader cancels verification for account dele
   }
 }, 20000);
 
+it.each(["before the prompt arrives", "with the prompt open"])(
+  "lets the reader change sign-in methods again after leaving Account %s",
+  async (timing) => {
+    const page = await host.reader("pending-confirmation");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const account = page.getByRole("tab", { name: "Account", exact: true });
+    const add = button("Add passkey");
+    const prompt = page.getByRole("dialog", { name: "Authenticate to continue" });
+    host.database.connection
+      .prepare("UPDATE sessions SET recent_auth_at = ?")
+      .run(new Date(0).toISOString());
+
+    await page.goto("/articles/unread");
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    await account.click();
+    const challenge = host.holdResponse("/api/auth/passkeys/options");
+    await add.click();
+    expect(await challenge.ready).toBe(428);
+    if (timing === "with the prompt open") {
+      challenge.release();
+      await prompt.waitFor();
+    }
+    await page.goBack();
+    await page.waitForURL("**/settings");
+    await expect.poll(() => prompt.isVisible()).toBe(false);
+    await page.goBack();
+    await page.waitForURL("**/articles/unread");
+    challenge.release();
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    await account.click();
+    await add.waitFor();
+    await expect.poll(() => add.isEnabled(), { timeout: 2500 }).toBe(true);
+    await add.click();
+    await prompt.getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(() => add.isEnabled()).toBe(true);
+    const credentials = await (await page.request.get("/api/auth/passkeys")).json();
+    expect(credentials).toMatchObject({ hasPassword: true, passkeys: [] });
+  },
+);
+
 it("shows a failed logout and lets the reader retry after reconnecting", async () => {
   const page = await host.reader("retry-logout");
   try {

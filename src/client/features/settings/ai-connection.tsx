@@ -15,15 +15,10 @@ import { isDesktopApp } from "../../platform/desktop";
 import { DropdownSelect } from "../../ui/dropdown";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 import { SettingsError, SettingsSection, useFocusAfterSave } from "./fields";
-import { type SensitiveAction, submitOrigin } from "./security";
+import { submitOrigin, useSensitiveAction } from "./security";
 
-export function AiConnection({
-    aiSettings,
-    runSensitive,
-}: {
-    aiSettings: AiSettings;
-    runSensitive: SensitiveAction;
-}) {
+export function AiConnection({ aiSettings }: { aiSettings: AiSettings }) {
+    const { runSensitive, authenticationDialog } = useSensitiveAction();
     const client = useQueryClient();
     const activeFeature = aiSettings.features.articleSummary;
     const savedProvider = activeFeature?.provider ?? "gemini";
@@ -353,6 +348,7 @@ export function AiConnection({
             </div>
 
             {error ? <SettingsError message={errorMessage(error)} /> : null}
+            {authenticationDialog}
         </SettingsSection>
     );
 }
