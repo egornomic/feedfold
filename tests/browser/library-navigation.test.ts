@@ -299,3 +299,22 @@ it("keeps a folder's new location and reading order when another device saves it
       .articles,
   ).toHaveLength(3);
 });
+
+it("lets readers manage a folder they created before subscribing to any feeds", async () => {
+  const host = await startHostedReader();
+  onTestFinished(() => host.close());
+  const page = await host.reader("organizer");
+  await page.goto("/articles/unread");
+  const sidebar = page.getByRole("complementary", { name: "Primary navigation" });
+  await sidebar.getByRole("button", { name: "Add subscription or folder" }).click();
+  await page.getByRole("menuitem", { name: "New folder" }).click();
+  await page.getByLabel("Folder name").fill("Newsletters");
+  await page.getByRole("button", { name: "Create folder" }).click();
+  await page.getByText("Created Newsletters", { exact: true }).waitFor();
+  const folder = sidebar.getByRole("button", { name: "Newsletters", exact: true });
+  expect(await sidebar.getByRole("button", { name: "Add your first feed" }).isVisible()).toBe(true);
+  await expect.poll(() => folder.isVisible()).toBe(true);
+  await folder.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Folder settings" }).click();
+  expect(await page.getByLabel("Folder name").inputValue()).toBe("Newsletters");
+});

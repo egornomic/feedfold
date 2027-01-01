@@ -147,6 +147,7 @@ function SidebarContent({
     }, []);
 
     const { draggedFeed } = useFeedDrag();
+    const hasFeeds = bootstrap.feeds.length > 0;
     const hasFeedErrors = bootstrap.feeds.some(
         (feed) => visibleFeedStatus(feed) === "needs_attention",
     );
@@ -390,7 +391,17 @@ function SidebarContent({
                             </span>
                         </fieldset>
 
-                        {!treeReady ? null : bootstrap.feeds.length === 0 ? (
+                        {treeReady &&
+                            (hasFeeds || bootstrap.folders.length > 0) && (
+                                <SidebarTree
+                                    bootstrap={bootstrap}
+                                    currentView={currentView}
+                                    selection={selection}
+                                    scopeButton={scopeButton}
+                                    onOpenMenu={openMenu}
+                                />
+                            )}
+                        {treeReady && !hasFeeds && (
                             <button
                                 className="sidebar-empty"
                                 type="button"
@@ -399,14 +410,6 @@ function SidebarContent({
                                 <Plus aria-hidden="true" size={15} />
                                 Add your first feed
                             </button>
-                        ) : (
-                            <SidebarTree
-                                bootstrap={bootstrap}
-                                currentView={currentView}
-                                selection={selection}
-                                scopeButton={scopeButton}
-                                onOpenMenu={openMenu}
-                            />
                         )}
                     </div>
                 </nav>

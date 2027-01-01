@@ -340,6 +340,10 @@
     white-space: nowrap;
 }
 
+.folder-tree + .sidebar-empty {
+    margin-top: var(--space-8);
+}
+
 .sidebar-empty {
     display: flex;
     width: 100%;
