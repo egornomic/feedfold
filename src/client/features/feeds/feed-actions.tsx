@@ -9,6 +9,10 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import type { FolderInput } from "../../../shared/api/inputs";
+import {
+    MAX_FEED_TITLE_LENGTH,
+    MAX_FOLDER_NAME_LENGTH,
+} from "../../../shared/feed-options";
 import { folderBranchIds } from "../../../shared/folder-tree";
 import type {
     BootstrapData,
@@ -134,6 +138,7 @@ export function RenameFeedForm({
                     data-dialog-initial-focus
                     required
                     value={title}
+                    maxLength={MAX_FEED_TITLE_LENGTH}
                     onChange={(event) => setTitle(event.target.value)}
                 />
                 <small>
@@ -316,6 +321,7 @@ export function FolderForm({
                     data-dialog-initial-focus
                     required
                     value={name}
+                    maxLength={MAX_FOLDER_NAME_LENGTH}
                     onChange={(event) =>
                         setChanges({ ...changes, name: event.target.value })
                     }

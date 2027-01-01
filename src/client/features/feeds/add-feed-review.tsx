@@ -24,6 +24,7 @@ import {
     feedSourceKey,
     subscriptionKey,
 } from "../../../shared/feed-identity.js";
+import { MAX_FEED_TITLE_LENGTH } from "../../../shared/feed-options";
 import {
     type FeedPreview,
     INITIAL_ARTICLE_LIMIT,
@@ -37,7 +38,7 @@ import { DropdownSelect } from "../../ui/dropdown";
 import { ShortsChoice, XPostChoices } from "./feed-choices";
 import { FeedEntriesPreview, FeedLink } from "./feed-entries-preview";
 import { feedHost } from "./feed-format";
-import { publishedSubscription } from "./feed-source";
+import { publishedSubscription, suggestedFeedTitle } from "./feed-source";
 import { feedSources } from "./feed-source-options";
 import { WebFeedSetup } from "./web-feed-setup";
 
@@ -90,6 +91,7 @@ function FeedConfirmationBar({
                     <span>Name</span>
                     <input
                         value={title}
+                        maxLength={MAX_FEED_TITLE_LENGTH}
                         disabled={disabled}
                         onChange={(event) => onTitleChange(event.target.value)}
                     />
@@ -177,10 +179,12 @@ export function AddFeedReview({
                   : sourceType
         ];
     const SelectedSourceIcon = source.icon;
-    const [title, setTitle] = useState(
-        review.kind === "published"
-            ? review.preview.title
-            : review.analysis.title,
+    const [title, setTitle] = useState(() =>
+        suggestedFeedTitle(
+            review.kind === "published"
+                ? review.preview.title
+                : review.analysis.title,
+        ),
     );
     const [xPosts, setXPosts] = useReducer(applyXPostOptions, DEFAULT_X_POSTS);
     const [includeShorts, setIncludeShorts] = useState(false);
@@ -218,8 +222,10 @@ export function AddFeedReview({
         let input: FeedInput;
         if (published) {
             input = {
-                ...publishedSubscription(published, { xPosts, includeShorts }),
-                title: title.trim() || published.title,
+                ...publishedSubscription(
+                    { ...published, title: title.trim() || published.title },
+                    { xPosts, includeShorts },
+                ),
                 folderId,
             };
         } else if (web && selectedCandidate) {
@@ -227,7 +233,9 @@ export function AddFeedReview({
             input = {
                 sourceKind: "web",
                 webConfig: config,
-                title: title.trim() || web.title || config.pageUrl,
+                title: suggestedFeedTitle(
+                    title.trim() || web.title || config.pageUrl,
+                ),
                 feedUrl: config.pageUrl,
                 siteUrl: config.pageUrl,
                 folderId,

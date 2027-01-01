@@ -1,5 +1,6 @@
 import type { FeedInput } from "../../../shared/api/inputs.js";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
+import { MAX_FEED_TITLE_LENGTH } from "../../../shared/feed-options.js";
 import {
     type FeedChoices,
     publishedFeedChoices,
@@ -81,13 +82,23 @@ export function feedSourceUrl(
     throw new Error("Enter an X profile URL or @handle.");
 }
 
+export function suggestedFeedTitle(title: string) {
+    if (title.length <= MAX_FEED_TITLE_LENGTH) {
+        return title;
+    }
+    const last = new Intl.Segmenter()
+        .segment(title)
+        .containing(MAX_FEED_TITLE_LENGTH - 1);
+    return `${title.slice(0, last?.index).trimEnd()}…`;
+}
+
 export function publishedSubscription(
     { title, feedUrl, siteUrl }: Pick<Feed, "title" | "feedUrl" | "siteUrl">,
     choices: FeedChoices,
 ): FeedInput {
     return {
         sourceKind: "published",
-        title,
+        title: suggestedFeedTitle(title),
         feedUrl,
         siteUrl,
         ...publishedFeedChoices(feedUrl, choices),

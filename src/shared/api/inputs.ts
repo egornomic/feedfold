@@ -5,6 +5,8 @@ import { parseHttpUrl } from "../article-links.js";
 import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
+    MAX_FEED_TITLE_LENGTH,
+    MAX_FOLDER_NAME_LENGTH,
     MAX_WEB_FEED_SELECTOR_LENGTH,
 } from "../feed-options.js";
 import {
@@ -53,7 +55,12 @@ const webFeedConfig = z
     .strict();
 const feedFields = z
     .object({
-        title: z.string().trim().min(1).max(300).exactOptional(),
+        title: z
+            .string()
+            .trim()
+            .min(1)
+            .max(MAX_FEED_TITLE_LENGTH)
+            .exactOptional(),
         feedUrl: httpUrl,
         siteUrl: httpUrl.nullable().exactOptional(),
         folderId: nullableId.exactOptional(),
@@ -77,7 +84,7 @@ const promptChange = z.union([
 ]);
 const folderFields = z
     .object({
-        name: z.string().trim().min(1).max(200),
+        name: z.string().trim().min(1).max(MAX_FOLDER_NAME_LENGTH),
         parentId: nullableId.exactOptional(),
         position: z.number().int().min(0).exactOptional(),
         ordering: ordering.nullable().exactOptional(),

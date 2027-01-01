@@ -45,6 +45,25 @@ it("leaves a single Manage feeds entry in history after returning from Add feed"
   expect(new URL(page.url()).pathname).toBe("/articles/saved");
 });
 
+it("offers a usable name for a long channel title without splitting an emoji", async () => {
+  const host = await openTestReader();
+  await (await host.readerContext("subscriber")).close();
+  const url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCworkshop";
+  const prefix = `${"Daily stories ".repeat(21)}News`;
+  const title = `${prefix}🌱 from our garden`;
+  await subscribeToFeed(host.database, url, { title, siteUrl: null, articles: [] });
+  const page = await host.reader("gardener");
+  await page.goto(`/feeds/add/${encodeURIComponent(url)}`);
+  await page.getByRole("heading", { name: title }).waitFor();
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  expect(await name.inputValue()).toBe(`${prefix}…`);
+  await name.clear();
+  await page.getByRole("button", { name: "Add YouTube feed" }).click();
+  await page.getByRole("heading", { name: "Manage feeds" }).waitFor();
+  const data = await (await page.request.get("/api/bootstrap")).json();
+  expect(data.feeds).toMatchObject([{ title: `${prefix}…` }]);
+});
+
 it("keeps the active settings page when a slow subscription finishes in the background", async () => {
   const host = await openTestReader();
   // A second account can preview an existing channel directly from the shared library.
