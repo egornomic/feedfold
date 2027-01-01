@@ -16,6 +16,8 @@ export const critical = [
     "tests/shared/x.test.ts",
 ];
 
+const testFile = /\.test\.tsx?$/;
+
 export async function fastTests(source, directory) {
     const list = join(directory, "affected.json");
     await run(process.execPath, [
@@ -36,8 +38,7 @@ export async function fastTests(source, directory) {
     // the import graph tells us which real browser flows use the helper.
     const helperChanged = source.changed.some(
         (file) =>
-            /^tests\/(browser|helpers)\//.test(file) &&
-            !file.endsWith(".test.ts"),
+            /^tests\/(browser|helpers)\//.test(file) && !testFile.test(file),
     );
     const files = new Set(global ? critical : []);
     for (const test of read(list)) {
@@ -132,7 +133,7 @@ export async function regressionTests(source, files, pattern, directory) {
     const selected = files.length
         ? files
         : source.changed.filter(
-              (file) => file.endsWith(".test.ts") && existsSync(file),
+              (file) => testFile.test(file) && existsSync(file),
           );
     if (!selected.length) {
         throw new Error(
@@ -160,7 +161,12 @@ export async function regressionTests(source, files, pattern, directory) {
     for (const test of read(list)) {
         const file = relative(process.cwd(), test.file);
         if (added.get(file)?.has(test.location?.line)) {
-            locations.add(`${file}:${test.location.line}`);
+            // Vitest lists TSX source lines, but Chromium runs the transformed component.
+            locations.add(
+                file.endsWith(".browser.test.tsx")
+                    ? file
+                    : `${file}:${test.location.line}`,
+            );
         }
     }
     // A fix can also strengthen an existing expectation without adding a test.
