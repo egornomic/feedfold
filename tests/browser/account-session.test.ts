@@ -1,6 +1,7 @@
 import type { Page } from "playwright-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
+import { addJournal } from "../helpers/reader-backlog.js";
 import { startHostedReader } from "./hosted-reader.js";
 import { updateSettings } from "./settings-requests.js";
 
@@ -144,6 +145,28 @@ it("opens the reader with a full browser storage area without removing other sit
     await page.context().close();
   }
 }, 20000);
+
+it("can save a story and receive changes with six reader tabs open", async () => {
+  const account = await host.readerContext("many-tabs");
+  await addJournal(host.database, "https://journal.test");
+  const save = (tab: Page) => tab.getByRole("button", { name: "Save spring", exact: true });
+  async function openTab() {
+    const tab = await account.newPage();
+    await tab.goto("/articles/all");
+    await save(tab).waitFor();
+    return tab;
+  }
+
+  const first = await openTab();
+  let last = first;
+  // On HTTP/1.1 the tabs share a limited number of connections.
+  for (let i = 1; i < 6; i++) last = await openTab();
+  await save(first).click();
+  const remove = last.getByRole("button", { name: "Remove spring from Saved", exact: true });
+  await expect.poll(() => remove.isVisible(), { timeout: 5500 }).toBe(true);
+  await remove.click();
+  await expect.poll(() => save(first).isVisible()).toBe(true);
+}, 30000);
 
 it("hides private reading data in a second tab when its session signs out", async () => {
   const page = await host.reader("shared-browser");

@@ -5,7 +5,12 @@ import type { AuthSessions } from "../features/auth/sessions.js";
 import type { ReaderChanges } from "../reader-changes.js";
 import { checkReaderAccount, type RequestSession } from "./access.js";
 
+// Six live responses can occupy every HTTP/1.1 connection in one browser.
+// Leave room for navigation and edits, independently for each signed-in device.
+const LIVE_STREAMS_PER_SESSION = 4;
+
 interface ReaderStream {
+    sessionHash: string;
     reader: string | undefined;
     sessionActive: () => boolean;
     close: () => void;
@@ -40,7 +45,7 @@ export function registerReaderEvents(
 
     type Updates = { Querystring: { reader?: string; account?: string } };
     app.get<Updates>("/api/refresh/events", (request, reply) => {
-        const { user, token } = session(request);
+        const { user, token, tokenHash } = session(request);
         const { reader, account } = request.query;
         checkReaderAccount(user.publicId, account);
         const accountId = user.id;
@@ -53,6 +58,14 @@ export function registerReaderEvents(
             "X-Accel-Buffering": "no",
         });
         const connections = streams.get(accountId) ?? new Set<ReaderStream>();
+        const version = readers.version(accountId);
+        const sameSession = [...connections].filter(
+            (connection) => connection.sessionHash === tokenHash,
+        );
+        if (sameSession.length >= LIVE_STREAMS_PER_SESSION) {
+            stream.end(`event: version\ndata: ${version}\n\n`);
+            return;
+        }
         streams.set(accountId, connections);
         const sessionActive = () =>
             sessions.verify(token)?.user.id === accountId;
@@ -99,15 +112,17 @@ export function registerReaderEvents(
                 stream.end();
             }
         };
-        const connection = { reader, sessionActive, close };
+        const connection = {
+            reader,
+            sessionHash: tokenHash,
+            sessionActive,
+            close,
+        };
         connections.add(connection);
         stream.once("close", cleanup);
         stream.once("finish", cleanup);
         stream.once("error", cleanup);
-        writeEvent(
-            stream,
-            `event: connected\ndata: ${readers.version(accountId)}\n\n`,
-        );
+        writeEvent(stream, `event: connected\ndata: ${version}\n\n`);
     });
 
     function notifyReaders(
