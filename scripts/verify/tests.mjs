@@ -27,52 +27,84 @@ const testFile = /\.test\.tsx?$/;
 // Vitest cannot follow imports through a separate Vite server and browser.
 // Each flow names the application paths that affect it. Run new flows on
 // application changes until their scope is known.
-const navigation =
-    /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail|search)|library-dialog|feed-actions|ui\/dialog|reader-toolbar|library\/(cache|folders|edits)/;
-const filters = /content-filter|rules|rule-matching/;
+const requests =
+    /client\/api\/(api[.-]|browser-|http-request)|shared\/api\/operations/;
+const account = [requests, /auth|session|account-(api|routes|actions)/];
+const library = /library\/(queries|cache|use-library)|server\/queries\//;
+const ordering =
+    /queue-refresh|ordering-options|reading\/ordering|reading-options/;
+const navigation = [
+    library,
+    ordering,
+    /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail|search)|library-dialog|feed-actions|ui\/dialog|reader-toolbar|library\/(folders|edits)/,
+];
+const filters = [library, /content-filter|rules|rule-matching/];
+const ai = [requests, /\/ai[/.-]|prompt|settings\/(account|settings)/];
+
 const browserFlows = {
-    "reader-state":
+    "reader-state": [
+        library,
         /reader|shared\/reading|client\/(api|app|library|session)|server\/features\/articles/,
-    "reader-content":
+    ],
+    "reader-content": [
         /reader\/article\/|article-detail|reader\.css|overlays\.css|shared\/x\.ts|server\/content\//,
-    "article-controls":
-        /article-(images|html|media|body|preload|enrichment)|footnotes|image-lightbox|code-block|post-media|telegram|server\/content\/|platform\/clipboard|reader\/interaction\//,
-    "reader-appearance":
+    ],
+    "article-controls": [
+        /article-(images|html|media|body|document|preload|enrichment)|footnotes|image-lightbox|code-block|post-media|telegram|server\/content\/|platform\/clipboard|reader\/interaction\//,
+    ],
+    "reader-appearance": [
         /preferences|appearance|browser-storage|(?:reader|ui|app)\/.*\.css|client\/styles\//,
-    "reader-virtualization": /reader\/views\/|reading-position|article-queue/,
-    "reader-download":
+    ],
+    "reader-virtualization": [/reader\/views\/|reading-position|article-queue/],
+    "reader-download": [
         /extraction|article-(content|detail|enrichment|action-bar|body)|shortcuts/,
-    "reader-sync":
-        /sync|delivery|reader-events|refresh|library\/(article-state|article-edits)/,
-    "reader-motion":
+    ],
+    "reader-sync": [
+        ...filters,
+        /sync|delivery|reader-events|refresh|ingestion|library\/(article-state|article-edits)/,
+    ],
+    "reader-motion": [
         /gesture|motion|transition|swipe|(?:navigation|reader)\/.*\.css/,
+    ],
     "reader-navigation": navigation,
     "library-navigation": navigation,
-    "keyboard-shortcuts":
+    "keyboard-shortcuts": [
         /shortcut|navigation\/jump|preferences|settings\/(reading|appearance)|reader-toolbar|article-(action-bar|group)|service-policy/,
-    "sign-in": /auth|session|onboarding|feeds/,
-    onboarding: /auth|session|onboarding|rules|youtube|use-library|opml/,
-    invitations:
-        /auth|invitation|settings\/(account|settings)|library\/settings/,
-    "account-session":
-        /auth|session|onboarding|browser-api|browser-storage|reader-events|sidebar|settings\/(account|security|passkeys)/,
-    settings:
+    ],
+    "sign-in": [...account, /landing|onboarding|feeds/],
+    onboarding: [...account, /onboarding|rules|youtube|use-library|opml/],
+    invitations: [
+        ...account,
+        /invitation|settings\/(account|settings)|library\/settings/,
+    ],
+    "account-session": [
+        ...account,
+        /onboarding|browser-storage|reader-events|sidebar|ai-vault|library\/settings|settings\/(account|security|passkeys)/,
+    ],
+    settings: [
         /settings|library-dialog|(?:menus|dialog|pages|segmented-control)\.css/,
-    "feed-drag":
+    ],
+    "feed-drag": [
         /feeds|folders|feed-drag|dropdown|(?:menus|overlays)\.css|sidebar/,
-    "add-feed": /feeds|onboarding|feed-(options|preview|identity)/,
-    "web-feed-repair": /feeds|onboarding|web-feed/,
-    "feed-settings": /feeds|feed-settings|shared\/x\.ts|feed-options/,
-    opml: /opml|browser-api|http-request|settings\/feeds|feeds\/feeds/,
-    "youtube-settings": /youtube/,
+    ],
+    "add-feed": [/feeds|onboarding|feed-(options|preview|identity)/],
+    "web-feed-repair": [/feeds|onboarding|web-feed|feed-status/],
+    "feed-settings": [
+        ordering,
+        /feeds|feed-(settings|status|options)|shared\/x\.ts/,
+    ],
+    opml: [requests, /opml|settings\/feeds|feeds\/feeds/],
+    "youtube-settings": [/youtube/],
     "content-filters": filters,
     "rule-editor": filters,
-    "reader-ai-actions":
-        /\/ai[/.-]|prompt|settings\/(account|settings)|article-(ai|enrichment|action-bar)|use-(summaries|translations|article-panels)/,
-    "ai-prompts":
-        /\/ai[/.-]|prompt|settings\/(account|settings)|library\/settings/,
-    "pwa-update":
+    "reader-ai-actions": [
+        ...ai,
+        /article-(ai|enrichment|action-bar)|use-(summaries|translations|article-panels)/,
+    ],
+    "ai-prompts": [...ai, /library\/settings/],
+    "pwa-update": [
         /client\/(worker|platform\/updates|app\/(entry|application-boundary))|static-files|vite\.config/,
+    ],
 };
 
 export async function fastTests(source, directory) {
@@ -111,11 +143,13 @@ export async function fastTests(source, directory) {
         (file) => file.startsWith("src/") || file === "vite.config.ts",
     );
     if (inputs.length) {
+        const changed = (pattern) =>
+            inputs.some((input) => pattern.test(input));
         for (const file of readdirSync("tests/browser").filter((name) =>
             testFile.test(name),
         )) {
-            const pattern = browserFlows[file.replace(testFile, "")];
-            if (!pattern || inputs.some((input) => pattern.test(input))) {
+            const patterns = browserFlows[file.replace(testFile, "")];
+            if (!patterns || patterns.some(changed)) {
                 files.add(`tests/browser/${file}`);
             }
         }
