@@ -20,6 +20,7 @@ const VERIFICATION_FAILED = "Authentication failed. Try again.";
 export interface AccountRouteOptions {
     authService: AuthService;
     session: RequestSession;
+    closeExpiredSessions: (request: FastifyRequest) => void;
     beforeLogout: (id: number, deviceId: string) => void;
     configuredOrigin?: string;
     beforeDeleteAccount: (userId: number) => Promise<void>;
@@ -30,6 +31,7 @@ export function accountRoutes(
     {
         authService,
         session,
+        closeExpiredSessions,
         beforeLogout,
         beforeDeleteAccount,
         configuredOrigin,
@@ -48,6 +50,8 @@ export function accountRoutes(
     }
 
     function clearSession(request: FastifyRequest, reply: FastifyReply) {
+        // Other tabs must recheck the session as soon as it ends.
+        closeExpiredSessions(request);
         return reply
             .header(
                 "Set-Cookie",
@@ -127,6 +131,7 @@ export function accountRoutes(
         const { user, token } = session(request);
         const body = authInputs.passwordCredential.parse(request.body);
         await authService.setPassword(user.id, token, body.password);
+        closeExpiredSessions(request);
         return reply.code(204).send();
     });
 

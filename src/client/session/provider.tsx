@@ -13,7 +13,6 @@ import { createInterfaceStore } from "./interface";
 import {
     applyReaderAppearance,
     createReaderPreferencesStore,
-    followReaderPreferences,
 } from "./preferences";
 
 type SessionStores = {
@@ -40,10 +39,7 @@ export function SessionStateProvider({
             );
         }),
     }));
-    useEffect(
-        () => followReaderPreferences(stores.preferences, userId),
-        [stores, userId],
-    );
+    useEffect(() => stores.preferences.followChanges(), [stores]);
     return (
         <SessionStateContext value={stores}>
             <ReaderAppearance />

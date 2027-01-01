@@ -1,12 +1,12 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { startHostedReader } from "./hosted-reader.js";
 
 let host: Awaited<ReturnType<typeof startHostedReader>>;
-beforeAll(async () => {
+beforeEach(async () => {
   host = await startHostedReader();
 }, 20000);
-afterAll(async () => host?.close());
+afterEach(async () => host?.close());
 
 it("keeps the saved AI key when the reader cancels verification for account deletion", async () => {
   const page = await host.reader("keep-account");
@@ -133,6 +133,55 @@ it("opens the reader with a full browser storage area without removing other sit
     await light.waitFor();
     expect(await light.getAttribute("aria-pressed")).toBe("true");
     expect((await page.request.get("/api/auth/session")).status()).toBe(200);
+  } finally {
+    await page.context().close();
+  }
+}, 20000);
+
+it("hides private reading data in a second tab when its session signs out", async () => {
+  const page = await host.reader("shared-browser");
+  const second = await page.context().newPage();
+  try {
+    await page.goto("/settings/reading");
+    const connected = second.waitForResponse("**/api/refresh/events?*");
+    await second.goto("/feeds");
+    await connected;
+    await second.getByRole("heading", { name: "Manage feeds" }).waitFor();
+    await page.getByRole("button", { name: "Log out shared-browser" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+    expect((await second.request.get("/api/auth/session")).status()).toBe(401);
+    await expect
+      .poll(() => second.getByLabel("Username").isVisible(), { timeout: 3000 })
+      .toBe(true);
+    expect(await second.getByRole("heading", { name: "Manage feeds" }).isVisible()).toBe(false);
+  } finally {
+    await page.context().close();
+  }
+}, 20000);
+
+it("prevents a second tab from restoring preferences after account deletion", async () => {
+  const page = await host.reader("remove-preferences");
+  const second = await page.context().newPage();
+  try {
+    await page.goto("/settings/appearance");
+    await page.getByRole("button", { name: "Dark", exact: true }).click();
+    await second.goto("/settings/appearance");
+    await second.getByRole("button", { name: "Dark", exact: true, pressed: true }).waitFor();
+    const accountItems = () =>
+      page.evaluate(
+        () => Object.keys(localStorage).filter((key) => key.startsWith("feedfold-account-")).length,
+      );
+    expect(await accountItems()).toBeGreaterThan(0);
+    await page.getByRole("tab", { name: "Account" }).click();
+    await page.getByRole("button", { name: "Delete account", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Delete account" })
+      .getByRole("button", { name: "Delete account" })
+      .click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+    await second.reload();
+    await second.getByLabel("Username").waitFor();
+    expect(await accountItems()).toBe(0);
   } finally {
     await page.context().close();
   }

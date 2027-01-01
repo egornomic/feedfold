@@ -5,6 +5,7 @@ import {
     type ColorPalette,
     DEFAULT_COLOR_PALETTE,
 } from "../ui/color-palettes.js";
+import { createReadingProgress } from "./reading-positions.js";
 
 export type Theme = "auto" | "dark" | "light";
 export type ResolvedTheme = Exclude<Theme, "auto">;
@@ -25,41 +26,23 @@ function clampArticleFontSize(size: number) {
     return Math.min(ARTICLE_FONT_MAX, Math.max(ARTICLE_FONT_MIN, size));
 }
 
-function storedValue<T extends string | null>(
-    storage: Storage | null,
-    key: string,
-    fallback: T,
-): T {
-    const value = storage?.getItem(key);
-    return (value as T | null) ?? fallback;
-}
-
 function accountStorageKey(userId: string, setting: string): string {
     return `feedfold-account-${userId}-${setting}`;
 }
 
 export function clearReaderPreferences(userId: string): void {
-    storageArea("localStorage")?.removeItem(STARTUP_APPEARANCE_KEY);
-    for (const setting of [
-        "reading-progress",
-        "reading-mode",
-        "article-filter-magazine",
-        "article-filter-grouped",
-        "theme",
-        "color-palette-light",
-        "color-palette-dark",
-        "article-font-size",
-        "show-unread-counts",
-        "desktop-sidebar-collapsed",
-        "recent-destinations",
-    ]) {
-        storageArea("localStorage")?.removeItem(
-            accountStorageKey(userId, setting),
-        );
+    const storage = storageArea("localStorage");
+    if (!storage) {
+        return;
+    }
+    storage.removeItem(STARTUP_APPEARANCE_KEY);
+    const settings = preferenceValues(storedPreferences(userId, storage));
+    for (const setting of ["reading-progress", ...Object.keys(settings)]) {
+        storage.removeItem(accountStorageKey(userId, setting));
     }
 }
 
-export function resolveAppearance(
+function resolveAppearance(
     theme: Theme,
     palettes: ColorPalettes,
     prefersLight: boolean,
@@ -115,42 +98,7 @@ export function applyReaderAppearance(
     return () => colorScheme.removeEventListener("change", apply);
 }
 
-interface ReadingPosition {
-    id: number;
-    full: boolean;
-    block: number;
-    offset: number;
-    atEnd?: boolean;
-}
-
-function createReadingProgress(storage: Storage | null, key: string) {
-    const read = (): ReadingPosition[] =>
-        JSON.parse(storage?.getItem(key) ?? "[]");
-    return {
-        get(id: number): ReadingPosition | undefined {
-            const resume = window.history.state?.[key];
-            return resume?.id === id
-                ? resume
-                : read().find((item) => item.id === id);
-        },
-        resumeAfterUpdate(position: ReadingPosition | null) {
-            window.history.replaceState(
-                { ...window.history.state, [key]: position },
-                "",
-            );
-        },
-        save(id: number, position: Omit<ReadingPosition, "id"> | null) {
-            const recent = read().filter((item) => item.id !== id);
-            if (position) {
-                recent.unshift({ id, ...position });
-            }
-            storeItem(storage, key, JSON.stringify(recent.slice(0, 100)));
-        },
-    };
-}
-
-interface ReaderPreferencesState {
-    progress: ReturnType<typeof createReadingProgress>;
+interface ReaderPreferences {
     readingMode: ReadingMode;
     articleFilters: Record<ReadingMode, ArticleFilter | null>;
     theme: Theme;
@@ -159,6 +107,10 @@ interface ReaderPreferencesState {
     showUnreadCounts: boolean;
     desktopSidebarCollapsed: boolean;
     recentDestinations: string[];
+}
+
+interface ReaderPreferencesState extends ReaderPreferences {
+    progress: ReturnType<typeof createReadingProgress>;
     rememberDestination: (key: string) => void;
     setShowUnreadCounts: (show: boolean) => void;
     setReadingMode: (mode: ReadingMode) => void;
@@ -171,88 +123,61 @@ interface ReaderPreferencesState {
     toggleDesktopSidebar: () => void;
 }
 
-function storedReadingMode(
-    userId: string,
-    storage: Storage | null,
-): ReadingMode {
-    const key = accountStorageKey(userId, "reading-mode");
-    const mode = storage?.getItem(key);
-    if (mode === "grouped") {
-        return mode;
-    }
-    if (mode === "expanded") {
-        storeItem(storage, key, "magazine");
-    }
-    return "magazine";
-}
-
-function storedArticleFilter(
-    userId: string,
-    storage: Storage | null,
-    mode: ReadingMode,
-) {
-    return storedValue<ArticleFilter | null>(
-        storage,
-        accountStorageKey(userId, `article-filter-${mode}`),
-        mode === "grouped" ? "all" : null,
-    );
+function storedView(userId: string, storage: Storage | null) {
+    const mode = storage?.getItem(accountStorageKey(userId, "reading-mode"));
+    const readingMode: ReadingMode =
+        mode === "grouped" ? "grouped" : "magazine";
+    const filter = (mode: ReadingMode) =>
+        storage?.getItem(
+            accountStorageKey(userId, `article-filter-${mode}`),
+        ) as ArticleFilter | null;
+    const articleFilters = {
+        magazine: filter("magazine") ?? null,
+        grouped: filter("grouped") ?? "all",
+    };
+    return { readingMode, articleFilters };
 }
 
 export function startupReadingOptions(userId: string) {
-    const storage = storageArea("localStorage");
-    const mode = storedReadingMode(userId, storage);
-    const filter = storedArticleFilter(userId, storage, mode) ?? "unread";
-    return { mode, filter };
+    const { readingMode, articleFilters } = storedView(
+        userId,
+        storageArea("localStorage"),
+    );
+    return {
+        mode: readingMode,
+        filter: articleFilters[readingMode] ?? "unread",
+    };
 }
 
-function storedPreferences(userId: string, storage: Storage | null) {
-    const storedFontSize = storage?.getItem(
-        accountStorageKey(userId, "article-font-size"),
-    );
-    const fontSize =
-        storedFontSize == null ? ARTICLE_FONT_DEFAULT : Number(storedFontSize);
+function storedPreferences(
+    userId: string,
+    storage: Storage | null,
+): ReaderPreferences {
+    const get = (setting: string) =>
+        storage?.getItem(accountStorageKey(userId, setting));
     return {
-        readingMode: storedReadingMode(userId, storage),
-        articleFilters: {
-            magazine: storedArticleFilter(userId, storage, "magazine"),
-            grouped: storedArticleFilter(userId, storage, "grouped"),
-        },
-        theme: storedValue<Theme>(
-            storage,
-            accountStorageKey(userId, "theme"),
-            DEFAULT_THEME,
-        ),
+        ...storedView(userId, storage),
+        theme: (get("theme") as Theme | null) ?? DEFAULT_THEME,
         colorPalettes: {
-            light: storedValue<ColorPalette>(
-                storage,
-                accountStorageKey(userId, "color-palette-light"),
+            light:
+                (get("color-palette-light") as ColorPalette | null) ??
                 DEFAULT_COLOR_PALETTE,
-            ),
-            dark: storedValue<ColorPalette>(
-                storage,
-                accountStorageKey(userId, "color-palette-dark"),
+            dark:
+                (get("color-palette-dark") as ColorPalette | null) ??
                 DEFAULT_COLOR_PALETTE,
-            ),
         },
-        showUnreadCounts:
-            storage?.getItem(
-                accountStorageKey(userId, "show-unread-counts"),
-            ) === "true",
-        articleFontSize: clampArticleFontSize(fontSize),
+        showUnreadCounts: get("show-unread-counts") === "true",
+        articleFontSize: clampArticleFontSize(
+            Number(get("article-font-size") ?? ARTICLE_FONT_DEFAULT),
+        ),
         recentDestinations:
-            storage
-                ?.getItem(accountStorageKey(userId, "recent-destinations"))
-                ?.split(",")
-                .filter(Boolean) ?? [],
-        desktopSidebarCollapsed:
-            storage?.getItem(
-                accountStorageKey(userId, "desktop-sidebar-collapsed"),
-            ) === "true",
+            get("recent-destinations")?.split(",").filter(Boolean) ?? [],
+        desktopSidebarCollapsed: get("desktop-sidebar-collapsed") === "true",
     };
 }
 
 function preferenceValues(
-    state: ReaderPreferencesState,
+    state: ReaderPreferences,
 ): Record<string, string | boolean | number | null> {
     return {
         "reading-mode": state.readingMode,
@@ -273,6 +198,10 @@ export function createReaderPreferencesStore(
     onSaveFailed?: () => void,
 ) {
     const storage = storageArea("localStorage");
+    const modeKey = accountStorageKey(userId, "reading-mode");
+    if (storage?.getItem(modeKey) === "expanded") {
+        storeItem(storage, modeKey, "magazine");
+    }
     storage?.removeItem(accountStorageKey(userId, "article-filter-expanded"));
     const store = createStore<ReaderPreferencesState>((set) => ({
         ...storedPreferences(userId, storage),
@@ -331,23 +260,28 @@ export function createReaderPreferencesStore(
         }
         previous = values;
     });
-    return store;
-}
 
-/** Applies the choices another tab saves for the account, so neither tab overwrites the other's. */
-export function followReaderPreferences(
-    store: ReturnType<typeof createReaderPreferencesStore>,
-    userId: string,
-    storage = storageArea("localStorage"),
-) {
-    const sync = (event: StorageEvent) => {
-        if (
-            event.storageArea === storage &&
-            event.key?.startsWith(accountStorageKey(userId, ""))
-        ) {
-            store.setState(storedPreferences(userId, storage));
-        }
-    };
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    function followChanges() {
+        const prefix = accountStorageKey(userId, "");
+        const sync = (event: StorageEvent) => {
+            if (
+                event.storageArea !== storage ||
+                !event.key?.startsWith(prefix)
+            ) {
+                return;
+            }
+            if (!Object.hasOwn(previous, event.key.slice(prefix.length))) {
+                return;
+            }
+            // A change from another tab is already saved. Writing it again
+            // would restore defaults after that tab deleted the account.
+            const next = storedPreferences(userId, storage);
+            previous = preferenceValues(next);
+            store.setState(next);
+        };
+        window.addEventListener("storage", sync);
+        return () => window.removeEventListener("storage", sync);
+    }
+
+    return { ...store, followChanges };
 }

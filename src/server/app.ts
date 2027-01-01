@@ -4,20 +4,19 @@ import Fastify, {
     type FastifyServerOptions,
     LogController,
 } from "fastify";
-import type { ApiInput } from "../shared/api/operations.js";
 import { applicationError } from "./application-error.js";
 import { aiRoutes } from "./features/ai/routes.js";
 import { ArticleMediaService } from "./features/articles/media.js";
 import { mediaRoutes } from "./features/articles/media-routes.js";
 import { authRoutes } from "./features/auth/routes.js";
 import type { AuthService } from "./features/auth/service.js";
-import { refreshRoutes } from "./features/refresh/routes.js";
 import { youtubeRoutes } from "./features/youtube/routes.js";
 import type { YouTubeService } from "./features/youtube/service.js";
 import { registerAccess } from "./http/access.js";
 import { compressResponse } from "./http/compression.js";
 import { libraryRoutes } from "./http/library-routes.js";
 import { registerOperationalLogging } from "./http/logging.js";
+import { registerReaderEvents } from "./http/reader-events.js";
 import { registerResponsePolicy } from "./http/response-policy.js";
 import { registerSite, type SiteOptions } from "./http/site.js";
 import type { ApplicationServices } from "./runtime/application-runtime.js";
@@ -49,17 +48,11 @@ export async function createApp(
     );
     const userId = (request: FastifyRequest) => session(request).user.id;
 
-    const notifyReaders = (
-        request: FastifyRequest,
-        change?: ApiInput<"updateArticleState">,
-    ) => {
-        const reader = request.headers["x-feedfold-reader"];
-        services.database.readers.publish(
-            userId(request),
-            typeof reader === "string" ? reader : undefined,
-            change,
-        );
-    };
+    const { notifyReaders, closeExpiredSessions } = registerReaderEvents(app, {
+        readers: services.database.readers,
+        sessions: services.authService.sessions,
+        session,
+    });
     app.setErrorHandler((error, request, reply) => {
         const known = applicationError(error);
         if (known) {
@@ -96,6 +89,7 @@ export async function createApp(
     }
     await app.register(authRoutes, {
         session,
+        closeExpiredSessions,
         beforeLogout: (id: number, deviceId: string) =>
             ai.models.deleteDeviceKeys(id, deviceId),
         readerVersion: (id: number) => services.database.readers.version(id),
@@ -121,11 +115,6 @@ export async function createApp(
         userId,
     });
     await app.register(aiRoutes, { ai, userId, notifyReaders });
-    await app.register(refreshRoutes, {
-        readers: services.database.readers,
-        authService: services.authService,
-        session,
-    });
     // biome-ignore-end lint/nursery/noMisusedPromises: End of async plugin registrations.
 
     await registerSite(app, services);

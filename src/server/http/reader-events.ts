@@ -1,26 +1,40 @@
 import type { ServerResponse } from "node:http";
-import type { FastifyInstance } from "fastify";
-import type { RequestSession } from "../../http/access.js";
-import type { ReaderChanges } from "../../reader-changes.js";
-import type { AuthService } from "../auth/service.js";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { ApiInput } from "../../shared/api/operations.js";
+import type { AuthSessions } from "../features/auth/sessions.js";
+import type { ReaderChanges } from "../reader-changes.js";
+import type { RequestSession } from "./access.js";
 
-export async function refreshRoutes(
+interface ReaderStream {
+    reader: string | undefined;
+    sessionActive: () => boolean;
+    close: () => void;
+}
+
+function sourceReader(request: FastifyRequest) {
+    const reader = request.headers["x-feedfold-reader"];
+    return typeof reader === "string" ? reader : undefined;
+}
+
+export function registerReaderEvents(
     app: FastifyInstance,
     {
         readers,
-        authService,
+        sessions,
         session,
     }: {
         readers: ReaderChanges;
-        authService: AuthService;
+        sessions: AuthSessions;
         session: RequestSession;
     },
-): Promise<void> {
-    const closeEventStreams = new Set<() => void>();
+) {
+    const streams = new Map<number, Set<ReaderStream>>();
 
     app.addHook("preClose", async () => {
-        for (const close of [...closeEventStreams]) {
-            close();
+        for (const connections of streams.values()) {
+            for (const connection of connections) {
+                connection.close();
+            }
         }
     });
 
@@ -38,9 +52,10 @@ export async function refreshRoutes(
             Connection: "keep-alive",
             "X-Accel-Buffering": "no",
         });
-        let closed = false;
+        const connections = streams.get(accountId) ?? new Set<ReaderStream>();
+        streams.set(accountId, connections);
         const sessionActive = () =>
-            authService.sessions.verify(token)?.user?.id === accountId;
+            sessions.verify(token)?.user.id === accountId;
         const unsubscribe = readers.subscribe(
             accountId,
             (sourceReaderId, change) => {
@@ -69,13 +84,14 @@ export async function refreshRoutes(
         }, 15_000);
         heartbeat.unref();
         const cleanup = () => {
-            if (closed) {
+            if (!connections.delete(connection)) {
                 return;
             }
-            closed = true;
             clearInterval(heartbeat);
             unsubscribe();
-            closeEventStreams.delete(close);
+            if (!connections.size) {
+                streams.delete(accountId);
+            }
         };
         const close = () => {
             cleanup();
@@ -83,7 +99,8 @@ export async function refreshRoutes(
                 stream.end();
             }
         };
-        closeEventStreams.add(close);
+        const connection = { reader, sessionActive, close };
+        connections.add(connection);
         stream.once("close", cleanup);
         stream.once("finish", cleanup);
         stream.once("error", cleanup);
@@ -92,6 +109,33 @@ export async function refreshRoutes(
             `event: connected\ndata: ${readers.version(accountId)}\n\n`,
         );
     });
+
+    function notifyReaders(
+        request: FastifyRequest,
+        change?: ApiInput<"updateArticleState">,
+    ) {
+        readers.publish(
+            session(request).user.id,
+            sourceReader(request),
+            change,
+        );
+    }
+
+    // Revoking a session closes only its event streams. Other devices keep
+    // their current library version and do not need to fetch their lists.
+    function closeExpiredSessions(request: FastifyRequest) {
+        const source = sourceReader(request);
+        const connections = streams.get(session(request).user.id);
+        for (const connection of connections ?? []) {
+            if (source !== undefined && connection.reader === source) {
+                continue;
+            }
+            if (!connection.sessionActive()) {
+                connection.close();
+            }
+        }
+    }
+    return { notifyReaders, closeExpiredSessions };
 }
 
 function writeEvent(stream: ServerResponse, event: string): void {

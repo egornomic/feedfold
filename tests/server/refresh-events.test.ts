@@ -6,7 +6,7 @@ import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
-import { registerReader } from "../helpers/session.js";
+import { cookieFrom, registerReader } from "../helpers/session.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -217,25 +217,35 @@ describe("feed refresh delivery events", () => {
     expect(providerChange.status).toBe(200);
     expect(await within(nextEvent())).toBe("data: changed");
 
+    const device = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { username: "stream-reader", password: "reader-password" },
+    });
+    expect(device.statusCode).toBe(200);
+    const otherStream = await fetch(`${origin}/api/refresh/events`, {
+      headers: { Cookie: cookieFrom(device.headers["set-cookie"]) },
+      signal: controller.signal,
+    });
+    const otherReader = otherStream.body?.getReader();
+    if (!otherReader) throw new Error("Missing active stream");
+    const deviceEvent = eventReader(otherReader);
+    expect(await within(deviceEvent())).toContain("event: connected");
+
     const logout = await fetch(`${origin}/api/auth/logout`, {
       method: "POST",
       headers: { Cookie: cookie },
     });
     expect(logout.status).toBe(204);
-    refresh.request([feed.id]);
-    await refresh.waitForIdle();
     expect((await within(reader.read())).done).toBe(true);
 
     // The tab that made the edit must reach the end of its stream without receiving an echo.
     expect((await within(sourceReader.read())).done).toBe(true);
 
-    const otherStream = await fetch(`${origin}/api/refresh/events`, {
-      headers: { Cookie: otherCookie },
-      signal: controller.signal,
-    });
-    const otherReader = otherStream.body?.getReader();
-    if (!otherReader) throw new Error("Missing active stream");
-    expect(await within(eventReader(otherReader)())).toContain("event: connected");
+    // The independently signed-in device can still receive new stories.
+    refresh.request([feed.id]);
+    await refresh.waitForIdle();
+    expect(await within(deviceEvent())).toBe("data: changed");
     await within(app.close());
     expect((await within(otherReader.read())).done).toBe(true);
   });
