@@ -29,6 +29,9 @@ export function createQueryClient() {
                 staleTime: 30_000,
                 retry: (failures, error) =>
                     failures < 3 &&
+                    !(
+                        error instanceof TypeError && navigator.onLine === false
+                    ) &&
                     !expiredArticlePage(error) &&
                     !(error instanceof ApiError && error.status < 500),
                 // IPC remains available when the computer has no network connection.

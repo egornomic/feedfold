@@ -195,6 +195,33 @@ it("cancels the bulk read confirmation when the reader leaves the feed before th
   expect(confirmations).toEqual([]);
 }, 20000);
 
+it("resumes a search on reconnect without repeating its failed requests offline", async () => {
+  const { page } = await openLibrary();
+  await page.goto("/articles/all");
+  const summer = page.getByRole("button", { name: "Open summer" });
+  await summer.waitFor();
+  let failures = 0;
+  page.on("requestfailed", (request) => {
+    if (new URL(request.url()).searchParams.get("search") === "spring") failures++;
+  });
+
+  await page.context().setOffline(true);
+  try {
+    await page.keyboard.press("Control+f");
+    const search = page.getByRole("searchbox", { name: "Search articles" });
+    await search.fill("spring");
+    await search.press("Enter");
+    await page.getByText("Could not load articles", { exact: true }).waitFor({ timeout: 15000 });
+    expect(failures).toBe(1);
+  } finally {
+    await page.context().setOffline(false);
+  }
+
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  expect(await summer.isVisible()).toBe(false);
+  expect(new URL(page.url()).searchParams.get("q")).toBe("spring");
+}, 25000);
+
 async function reopenJournalsThroughSettings(page: Page) {
   await page.getByRole("button", { name: /^Settings/ }).click();
   await page.getByRole("tab", { name: "Appearance", exact: true }).waitFor();
