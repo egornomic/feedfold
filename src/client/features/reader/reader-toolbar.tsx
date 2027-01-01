@@ -31,7 +31,7 @@ import { Menu, MenuItem, MenuPopup } from "../../ui/menu";
 import { triggerCenter } from "../../ui/motion";
 import { useRefreshFeeds } from "../feeds/refresh";
 import {
-    readerKeys,
+    readerShortcuts,
     readingViews,
     shortcutLabel,
 } from "../navigation/shortcuts";
@@ -218,7 +218,7 @@ export function ReaderToolbar({
                             <IconButton
                                 label={shortcutLabel(
                                     "Refresh this view",
-                                    readerKeys.refresh,
+                                    readerShortcuts.refresh,
                                     singleKeyShortcuts,
                                 )}
                                 onClick={() =>
@@ -236,7 +236,7 @@ export function ReaderToolbar({
                             <IconButton
                                 label={shortcutLabel(
                                     "Refresh all feeds",
-                                    `Shift+${readerKeys.refresh}`,
+                                    `Shift+${readerShortcuts.refresh}`,
                                     singleKeyShortcuts,
                                 )}
                                 onClick={() => void refresh(ALL_FEEDS)}
@@ -252,7 +252,7 @@ export function ReaderToolbar({
                     <IconButton
                         label={shortcutLabel(
                             "Open keyboard shortcut reference",
-                            readerKeys.help,
+                            readerShortcuts.help,
                             singleKeyShortcuts,
                         )}
                         onClick={(event) => {

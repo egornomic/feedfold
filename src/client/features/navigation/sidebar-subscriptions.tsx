@@ -9,7 +9,7 @@ import type { BootstrapData } from "../../../shared/types";
 import { useInterfaceState } from "../../session/provider";
 import { useFeedDropTarget } from "../feeds/feed-drag";
 import { useRefreshFeeds } from "../feeds/refresh";
-import { readerKeys, shortcutLabel } from "./shortcuts";
+import { readerShortcuts, shortcutLabel } from "./shortcuts";
 import {
     SidebarContextMenu,
     type SidebarContextMenuState,
@@ -95,7 +95,7 @@ export function SidebarSubscriptions({
                             aria-label="Refresh feeds"
                             title={shortcutLabel(
                                 "Refresh feeds",
-                                readerKeys.refresh,
+                                readerShortcuts.refresh,
                                 singleKeyShortcuts && currentView === "reader",
                             )}
                         >

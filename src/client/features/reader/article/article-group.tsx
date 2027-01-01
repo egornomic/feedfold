@@ -11,7 +11,7 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Article } from "../../../../shared/types";
 import { articleImageUrl } from "../../../ui/article-image";
-import { readerKeys } from "../../navigation/shortcuts";
+import { readerShortcuts } from "../../navigation/shortcuts";
 import { articleLabel, type StoryGroup, storyLabel } from "./article-format";
 
 const POST_PREVIEWS = 3;
@@ -91,7 +91,9 @@ export function ArticleGroup({
         : hasNext
           ? "Next article"
           : "Back to feed";
-    const shortcut = remaining ? `Shift+${readerKeys.next}` : readerKeys.next;
+    const shortcut = remaining
+        ? `Shift+${readerShortcuts.next}`
+        : readerShortcuts.next;
 
     return (
         <nav
@@ -134,8 +136,8 @@ export function ArticleGroup({
                     {singleKeyShortcuts && (
                         <kbd>
                             {remaining
-                                ? `⇧ ${readerKeys.next}`
-                                : readerKeys.next}
+                                ? `⇧ ${readerShortcuts.next}`
+                                : readerShortcuts.next}
                         </kbd>
                     )}
                 </button>

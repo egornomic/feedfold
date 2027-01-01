@@ -5,7 +5,7 @@ import type { BootstrapData } from "../../shared/types";
 import { useRefreshFeeds } from "../features/feeds/refresh";
 import {
     goToShortcuts,
-    readerKeys,
+    readerShortcuts,
     readingViews,
 } from "../features/navigation/shortcuts";
 import type { ArticleActions } from "../features/reader/article-actions";
@@ -130,7 +130,7 @@ export function useAppShortcuts({
             return;
         }
 
-        if (key === readerKeys.help) {
+        if (key === readerShortcuts.help) {
             event.preventDefault();
             setShortcutHelpOpen(true);
             return;
@@ -148,10 +148,10 @@ export function useAppShortcuts({
             route.route.category === "appearance";
         if (
             (readerReady || appearance) &&
-            (key === readerKeys.smaller || key === readerKeys.larger)
+            (key === readerShortcuts.smaller || key === readerShortcuts.larger)
         ) {
             event.preventDefault();
-            const step = key === readerKeys.smaller ? -1 : 1;
+            const step = key === readerShortcuts.smaller ? -1 : 1;
             const size = setArticleFontSize((current) => current + step);
             toast(`Article text size set to ${size}px`);
             return;
@@ -160,12 +160,12 @@ export function useAppShortcuts({
             return;
         }
         if (
-            key === readerKeys.refresh &&
+            key === readerShortcuts.refresh &&
             !bootstrap.capabilities.manualRefresh
         ) {
             return;
         }
-        if (event.shiftKey && key === readerKeys.refresh) {
+        if (event.shiftKey && key === readerShortcuts.refresh) {
             event.preventDefault();
             void refresh(ALL_FEEDS);
             return;
@@ -202,7 +202,7 @@ export function useAppShortcuts({
 
         const activeArticle = queue.activeArticle;
         const actions: Record<string, () => void> = {
-            [readerKeys.next]: () => {
+            [readerShortcuts.next]: () => {
                 if (!event.shiftKey || !event.repeat) {
                     void articleActions.moveArticle(
                         event.shiftKey ? "skip" : 1,
@@ -210,34 +210,34 @@ export function useAppShortcuts({
                     );
                 }
             },
-            [readerKeys.previous]: () =>
+            [readerShortcuts.previous]: () =>
                 void articleActions.moveArticle(-1, true),
             ArrowRight: () => void articleActions.moveArticle(1, true),
             ArrowLeft: () => void articleActions.moveArticle(-1, true),
-            [readerKeys.read]: () =>
+            [readerShortcuts.read]: () =>
                 activeArticle && articleActions.toggleRead(activeArticle, true),
-            [readerKeys.save]: () =>
+            [readerShortcuts.save]: () =>
                 activeArticle && articleActions.toggleSave(activeArticle, true),
-            [readerKeys.copy]: () =>
+            [readerShortcuts.copy]: () =>
                 void articleActions.copyArticleUrl(activeArticle),
-            [readerKeys.source]: () =>
+            [readerShortcuts.source]: () =>
                 articleActions.openArticleSource(activeArticle),
-            [readerKeys.fullText]: () => {
+            [readerShortcuts.fullText]: () => {
                 if (activeArticle) {
                     void articleEnrichment.toggleFullContent(activeArticle);
                 }
             },
-            [readerKeys.summary]: () => {
+            [readerShortcuts.summary]: () => {
                 if (activeArticle) {
                     articleEnrichment.toggleArticleSummary(activeArticle);
                 }
             },
-            [readerKeys.translate]: () => {
+            [readerShortcuts.translate]: () => {
                 if (activeArticle) {
                     articleEnrichment.toggleArticleTranslation(activeArticle);
                 }
             },
-            [readerKeys.refresh]: () => void refresh(route.readerRoute),
+            [readerShortcuts.refresh]: () => void refresh(route.readerRoute),
         };
         if (actions[key]) {
             event.preventDefault();

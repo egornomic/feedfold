@@ -6,35 +6,35 @@ import { Modal } from "../../ui/dialog";
 import {
     goToShortcuts,
     jumpShortcut,
-    readerKeys,
+    readerShortcuts,
     readingViews,
 } from "./shortcuts";
 import "./shortcut-help.css";
 
 const shortcuts = [
-    [`${readerKeys.next} / →`, "Next article"],
-    [`${readerKeys.previous} / ←`, "Previous article"],
+    [`${readerShortcuts.next} / →`, "Next article"],
+    [`${readerShortcuts.previous} / ←`, "Previous article"],
     [
-        `Shift ${readerKeys.next}`,
+        `Shift ${readerShortcuts.next}`,
         "Skip the rest of the group and mark it as read",
         "group",
     ],
     ["Space", "Scroll one article page"],
-    [readerKeys.read, "Toggle read state"],
-    [readerKeys.save, "Save or remove from Saved"],
-    [readerKeys.copy, "Copy the active article link"],
-    [readerKeys.source, "Open active article source"],
-    [readerKeys.fullText, "Toggle feed text and full article"],
-    [readerKeys.summary, "Open or create a summary"],
-    [readerKeys.translate, "Toggle article translation"],
-    [readerKeys.refresh, "Refresh the current view", "refresh"],
-    [`Shift ${readerKeys.refresh}`, "Refresh all feeds", "refresh"],
-    [readerKeys.smaller, "Decrease article text size"],
-    [readerKeys.larger, "Increase article text size"],
+    [readerShortcuts.read, "Toggle read state"],
+    [readerShortcuts.save, "Save or remove from Saved"],
+    [readerShortcuts.copy, "Copy the active article link"],
+    [readerShortcuts.source, "Open active article source"],
+    [readerShortcuts.fullText, "Toggle feed text and full article"],
+    [readerShortcuts.summary, "Open or create a summary"],
+    [readerShortcuts.translate, "Toggle article translation"],
+    [readerShortcuts.refresh, "Refresh the current view", "refresh"],
+    [`Shift ${readerShortcuts.refresh}`, "Refresh all feeds", "refresh"],
+    [readerShortcuts.smaller, "Decrease article text size"],
+    [readerShortcuts.larger, "Increase article text size"],
     ...readingViews.map(
         ({ shortcut, label }) => [shortcut, `${label} view`] as const,
     ),
-    [readerKeys.help, "Show shortcut reference"],
+    [readerShortcuts.help, "Show shortcut reference"],
 ] as const;
 
 export function ShortcutReference({

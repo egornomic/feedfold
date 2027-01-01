@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import type { AppSettings } from "../../../../shared/types";
 import { Menu, MenuItem, MenuPopup } from "../../../ui/menu";
-import { readerKeys, shortcutLabel } from "../../navigation/shortcuts";
+import { readerShortcuts, shortcutLabel } from "../../navigation/shortcuts";
 import type { ArticleActions } from "../article-actions";
 import type { ArticleEnrichmentController } from "../article-enrichment";
 import type { ArticleView } from "../interaction/article-transition";
@@ -96,31 +96,31 @@ export function ArticleActionBar({
             ? null
             : {
                   ...fullTextButtons[fullContent],
-                  shortcut: readerKeys.fullText,
+                  shortcut: readerShortcuts.fullText,
                   busy: fullContent === "loading",
                   onClick: () => void enrichment.toggleFullContent(article),
               };
     const translation = {
         ...translationButton(translationState.kind, translationLanguage),
-        shortcut: readerKeys.translate,
+        shortcut: readerShortcuts.translate,
         onClick: () => enrichment.toggleArticleTranslation(article),
     };
     const read = {
         label: article.isRead ? "Mark as unread" : "Mark as read",
         Icon: article.isRead ? MailOpen : Mail,
-        shortcut: readerKeys.read,
+        shortcut: readerShortcuts.read,
         onClick: () => actions.toggleRead(article),
     };
     const copy = {
         label: "Copy article link",
         Icon: Copy,
-        shortcut: readerKeys.copy,
+        shortcut: readerShortcuts.copy,
         onClick: () => void actions.copyArticleUrl(article),
     };
     const source = {
         label: "Open article source",
         Icon: ExternalLink,
-        shortcut: readerKeys.source,
+        shortcut: readerShortcuts.source,
         onClick: () => actions.openArticleSource(article),
     };
     const savedLabel = article.isSaved ? "Remove from Saved" : "Save article";
@@ -183,7 +183,7 @@ export function ArticleActionBar({
                 type="button"
                 disabled={!canPrevious}
                 onClick={() => void actions.moveArticle(-1)}
-                {...buttonLabel("Previous article", readerKeys.previous)}
+                {...buttonLabel("Previous article", readerShortcuts.previous)}
             >
                 <ArrowLeft aria-hidden="true" size={16} />
             </button>
@@ -192,7 +192,7 @@ export function ArticleActionBar({
                 type="button"
                 disabled={!canNext}
                 onClick={() => void actions.moveArticle(1)}
-                {...buttonLabel("Next article", readerKeys.next)}
+                {...buttonLabel("Next article", readerShortcuts.next)}
             >
                 <ArrowRight aria-hidden="true" size={16} />
             </button>
@@ -245,7 +245,9 @@ export function ArticleActionBar({
                     >
                         <Sparkles aria-hidden="true" size={15} />
                         <span>Summarize</span>
-                        {singleKeyShortcuts && <kbd>{readerKeys.summary}</kbd>}
+                        {singleKeyShortcuts && (
+                            <kbd>{readerShortcuts.summary}</kbd>
+                        )}
                     </MenuItem>
                     {customPrompts.length > 0 ? (
                         <hr className="context-menu-separator" />
@@ -278,7 +280,7 @@ export function ArticleActionBar({
                 type="button"
                 aria-pressed={article.isSaved}
                 onClick={() => actions.toggleSave(article)}
-                {...buttonLabel(savedLabel, readerKeys.save)}
+                {...buttonLabel(savedLabel, readerShortcuts.save)}
             >
                 <Star
                     aria-hidden="true"

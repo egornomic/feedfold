@@ -28,7 +28,7 @@ export const goToShortcuts = [
     ...pageDestinations,
 ];
 
-export const readerKeys = {
+export const readerShortcuts = {
     next: "J",
     previous: "K",
     read: "U",

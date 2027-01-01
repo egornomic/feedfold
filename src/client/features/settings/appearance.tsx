@@ -3,7 +3,7 @@ import { ARTICLE_FONT_MAX, ARTICLE_FONT_MIN } from "../../session/preferences";
 import { useReaderPreferences } from "../../session/provider";
 import { COLOR_PALETTES } from "../../ui/color-palettes";
 import { Kbd } from "../../ui/controls";
-import { readerKeys } from "../navigation/shortcuts";
+import { readerShortcuts } from "../navigation/shortcuts";
 import { SettingsSection } from "./fields";
 
 export function AppearanceSettingsSection({
@@ -166,7 +166,7 @@ export function AppearanceSettingsSection({
                         >
                             <Minus aria-hidden="true" size={16} />
                             {singleKeyShortcuts && (
-                                <Kbd>{readerKeys.smaller}</Kbd>
+                                <Kbd>{readerShortcuts.smaller}</Kbd>
                             )}
                         </button>
                         <output aria-labelledby="article-size-label">
@@ -180,7 +180,7 @@ export function AppearanceSettingsSection({
                         >
                             <Plus aria-hidden="true" size={16} />
                             {singleKeyShortcuts && (
-                                <Kbd>{readerKeys.larger}</Kbd>
+                                <Kbd>{readerShortcuts.larger}</Kbd>
                             )}
                         </button>
                     </div>
