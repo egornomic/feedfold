@@ -37,7 +37,8 @@ export async function createTestApp(
     youtube,
     async close() {
       await app.close();
-      await services.stop();
+      await Promise.all([services.refreshService.stop(), services.extractionQueue.stop()]);
+      await services.webFeedService.close();
     },
   };
 }
