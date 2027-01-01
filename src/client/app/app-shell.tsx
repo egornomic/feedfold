@@ -253,7 +253,8 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         <AddFeedPage
                             bootstrap={bootstrap}
                             initialSourceUrl={route.route.sourceUrl}
-                            initialSourceType={route.route.sourceType}
+                            sourceType={route.route.sourceType}
+                            onSourceChange={route.addSubscription}
                             onBack={() =>
                                 route.navigate({ kind: "feeds" }, "replace")
                             }

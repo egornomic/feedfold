@@ -6,7 +6,7 @@ import {
     LoaderCircle,
     Search,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
 import type { WebPageFeedDiscovery } from "../../../shared/feed-preview";
 import { xTimeline } from "../../../shared/x";
@@ -37,32 +37,28 @@ async function findFeed(
 
 export function AddFeedForm({
     initialSourceUrl,
-    initialSourceType,
+    sourceType,
+    onSourceChange,
+    address,
+    onAddressChange,
     ...subscription
 }: SubscriptionProps & {
     initialSourceUrl: string;
-    initialSourceType?: AddFeedSourceType | undefined;
+    sourceType: AddFeedSourceType | undefined;
+    onSourceChange: (source?: AddFeedSourceType) => void;
+    address: string;
+    onAddressChange: (source: AddFeedSourceType, address: string) => void;
 }) {
-    const [sourceType, setSourceType] = useState<AddFeedSourceType | null>(
-        initialSourceType ?? (initialSourceUrl ? "rss" : null),
-    );
-    const [addresses, setAddresses] = useState<
-        Partial<Record<AddFeedSourceType, string>>
-    >({ rss: initialSourceUrl });
-    const [folderId, setFolderId] = useState<number | null>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const flowRef = useRef<HTMLElement>(null);
-    function updateAddress(source: AddFeedSourceType, value: string) {
-        setAddresses((current) => ({ ...current, [source]: value }));
-    }
     const search = useMutation({
         mutationFn: findFeed,
         onSuccess(result, request) {
             if (request.kind === "discover" && result.kind === "published") {
                 const profile = xTimeline(result.preview.feedUrl)?.profileUrl;
                 if (profile) {
-                    updateAddress(request.sourceType, profile);
+                    onAddressChange(request.sourceType, profile);
                 }
             }
         },
@@ -115,7 +111,7 @@ export function AddFeedForm({
                                     className="add-feed-source-row"
                                     key={option.value}
                                     type="button"
-                                    onClick={() => setSourceType(option.value)}
+                                    onClick={() => onSourceChange(option.value)}
                                 >
                                     <span
                                         className="add-feed-source-mark"
@@ -234,14 +230,11 @@ export function AddFeedForm({
                     review={result}
                     sourceType={sourceType}
                     {...subscription}
-                    folderId={folderId}
-                    onFolderChange={setFolderId}
                     onBack={search.reset}
                 />
             );
         }
         const SelectedSourceIcon = source.icon;
-        const sourceInput = addresses[sourceType] ?? "";
         return (
             <div className="add-feed-stage">
                 <header className="add-feed-stage-heading">
@@ -263,10 +256,7 @@ export function AddFeedForm({
                     <button
                         className="quiet-button"
                         type="button"
-                        onClick={() => {
-                            setSourceType(null);
-                            search.reset();
-                        }}
+                        onClick={() => onSourceChange()}
                     >
                         Change
                     </button>
@@ -279,7 +269,7 @@ export function AddFeedForm({
                         find({
                             kind: "discover",
                             sourceType,
-                            address: sourceInput,
+                            address,
                         });
                     }}
                 >
@@ -293,7 +283,7 @@ export function AddFeedForm({
                                     sourceType === "rss" ? "url" : "text"
                                 }
                                 required
-                                value={sourceInput}
+                                value={address}
                                 title={source.help}
                                 placeholder={source.placeholder}
                                 autoCapitalize="none"
@@ -307,7 +297,7 @@ export function AddFeedForm({
                                         : "feed-url-help"
                                 }
                                 onChange={(event) => {
-                                    updateAddress(
+                                    onAddressChange(
                                         sourceType,
                                         event.target.value,
                                     );
@@ -334,7 +324,7 @@ export function AddFeedForm({
                     <button
                         className="primary-button"
                         type="submit"
-                        disabled={!sourceInput.trim()}
+                        disabled={!address.trim()}
                     >
                         <Search aria-hidden="true" size={16} />
                         {source.action}

@@ -2,6 +2,49 @@ import { expect, it } from "vitest";
 import { readerArticle, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { openTestReader } from "./hosted-reader.js";
 
+it("reopens the selected source from the sidebar and keeps each draft address separate", async () => {
+  const host = await openTestReader();
+  const page = await host.reader("drafts");
+  await page.goto("/articles/all");
+  const selectYouTube = async () => {
+    await page.getByRole("button", { name: "Add subscription or folder" }).click();
+    await page.getByRole("menuitem", { name: "YouTube channel" }).click();
+  };
+  await selectYouTube();
+  const channel = page.getByRole("textbox", { name: "YouTube channel handle or URL" });
+  await channel.fill("@workshop");
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("button", { name: /^X profile/ }).click();
+  const profile = page.getByRole("textbox", { name: /X profile/ });
+  await profile.fill("@garden");
+  await selectYouTube();
+  await expect.poll(() => channel.isVisible()).toBe(true);
+  expect(await channel.inputValue()).toBe("@workshop");
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("button", { name: /^X profile/ }).click();
+  expect(await profile.inputValue()).toBe("@garden");
+  await page.reload();
+  await profile.waitFor();
+  await page.goBack();
+  expect(new URL(page.url()).pathname).toBe("/articles/all");
+});
+
+it("leaves a single Manage feeds entry in history after returning from Add feed", async () => {
+  const host = await openTestReader();
+  const page = await host.reader("returning");
+  await page.goto("/articles/saved");
+  await page
+    .getByRole("button", { name: /^Manage feeds/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Add feed", exact: true }).click();
+  await page.getByRole("button", { name: /^Website or feed/ }).click();
+  await page.getByRole("button", { name: "All feeds", exact: true }).click();
+  await page.getByRole("heading", { name: "Manage feeds" }).waitFor();
+  await page.goBack();
+  expect(new URL(page.url()).pathname).toBe("/articles/saved");
+});
+
 it("keeps the active settings page when a slow subscription finishes in the background", async () => {
   const host = await openTestReader();
   // A second account can preview an existing channel directly from the shared library.

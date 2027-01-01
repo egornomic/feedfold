@@ -102,9 +102,22 @@ export function useAppRoute(filter: ArticleFilter) {
 
     const navigate = useCallback(
         (next: AppRoute, mode: HistoryMode = "push", articleIndex?: number) => {
+            const from = latest.current;
+            if (from.route.kind === "add-feed") {
+                if (next.kind === "add-feed") {
+                    visit(next, "replace", historyState());
+                    return;
+                }
+                if (next.kind === "feeds" && historyState().returnsWithBack) {
+                    window.history.back();
+                    return;
+                }
+            }
             const state: AppHistoryState = {};
-            if (next.kind === "article") {
-                const from = latest.current;
+            if (next.kind === "add-feed") {
+                state.returnsWithBack =
+                    mode === "push" && from.route.kind === "feeds";
+            } else if (next.kind === "article") {
                 state.returnTo = appRoutePath(from.readerRoute);
                 state.returnsWithBack =
                     mode === "push"

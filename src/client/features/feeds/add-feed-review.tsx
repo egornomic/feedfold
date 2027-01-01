@@ -144,6 +144,8 @@ export type FeedReview =
 export interface SubscriptionProps {
     feeds: Feed[];
     folders: Folder[];
+    folderId: number | null;
+    onFolderChange: (folderId: number | null) => void;
     youtubeSuggestion: ReactNode;
     onExit: () => void;
 }
@@ -160,8 +162,6 @@ export function AddFeedReview({
     onExit,
 }: SubscriptionProps & {
     review: FeedReview;
-    folderId: number | null;
-    onFolderChange: (folderId: number | null) => void;
     sourceType: AddFeedSourceType;
     onBack: () => void;
 }) {

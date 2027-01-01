@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import { useState } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
 import type { BootstrapData } from "../../../shared/types";
 import { PageHeader } from "../../library/page-header";
@@ -28,14 +29,21 @@ function YouTubeSyncSuggestion() {
 export default function AddFeedPage({
     bootstrap,
     initialSourceUrl,
-    initialSourceType,
+    sourceType = initialSourceUrl ? "rss" : undefined,
+    onSourceChange,
     onBack,
 }: {
     bootstrap: BootstrapData;
     initialSourceUrl: string;
-    initialSourceType?: AddFeedSourceType | undefined;
+    sourceType: AddFeedSourceType | undefined;
+    onSourceChange: (source?: AddFeedSourceType) => void;
     onBack: () => void;
 }) {
+    const [addresses, setAddresses] = useState<
+        Partial<Record<AddFeedSourceType, string>>
+    >({ rss: initialSourceUrl });
+    const [folderId, setFolderId] = useState<number | null>(null);
+
     return (
         <div className="management-page add-feed-page">
             <PageHeader
@@ -53,8 +61,15 @@ export default function AddFeedPage({
                 }
             />
             <AddFeedForm
-                key={`${initialSourceType ?? "choose"}:${initialSourceUrl}`}
-                initialSourceType={initialSourceType}
+                key={`${sourceType ?? "choose"}:${initialSourceUrl}`}
+                sourceType={sourceType}
+                onSourceChange={onSourceChange}
+                address={sourceType ? (addresses[sourceType] ?? "") : ""}
+                onAddressChange={(type, address) =>
+                    setAddresses((current) => ({ ...current, [type]: address }))
+                }
+                folderId={folderId}
+                onFolderChange={setFolderId}
                 feeds={bootstrap.feeds}
                 folders={bootstrap.folders}
                 initialSourceUrl={initialSourceUrl}
