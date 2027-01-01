@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
 import { type Browser, chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import type { FeedReadError } from "../../src/server/features/feeds/error.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/network/addresses.js";
@@ -9,6 +8,7 @@ import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
 import { listen } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 function savedArticleConfig(pageUrl: string): WebFeedConfig {
   return {
@@ -83,12 +83,11 @@ function fixturePage(broken: boolean): string {
 
 describe("web-feed browser loading and network security", () => {
   it("loads all page resources while keeping outbound requests within the shared limit", async () => {
-    const database = new AppDatabase(
+    const database = openTestDatabase(
       ":memory:",
       20,
       serverPolicy({ outboundRequestsConcurrent: 2 }),
     );
-    afterTest(() => database.close());
     let active = 0;
     let peak = 0;
     let completed = 0;
@@ -128,12 +127,11 @@ describe("web-feed browser loading and network security", () => {
   }, 15_000);
 
   it("cancels queued resources and releases capacity when the browser closes", async () => {
-    const database = new AppDatabase(
+    const database = openTestDatabase(
       ":memory:",
       20,
       serverPolicy({ outboundRequestsConcurrent: 1 }),
     );
-    afterTest(() => database.close());
     let scriptRequests = 0;
     let scriptStarted: () => void = () => {};
     const started = new Promise<void>((resolve) => {

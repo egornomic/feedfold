@@ -1,8 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { createServer, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import type { ServerResponse } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -11,8 +7,10 @@ import { FeedSubscriptionService } from "../../src/server/features/feeds/subscri
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
+import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const start = Date.parse("2026-09-28T12:00:00.000Z");
 const minute = 60_000;
@@ -25,19 +23,15 @@ const rss = (hints = "") => `<rss version="2.0"><channel><title>News</title>
 
 async function publisher(handler: (path: string, response: ServerResponse) => void) {
   const requests: string[] = [];
-  const server = createServer((request, response) => {
+  const origin = await serve((request, response) => {
     requests.push(request.url ?? "/");
     handler(request.url ?? "/", response);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  afterTest(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, requests };
+  return { origin, requests };
 }
 
 async function reader(webFeedService?: WebFeedService, maxPending?: number) {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-polling-"));
-  afterTest(() => rm(directory, { recursive: true, force: true }));
-  const path = join(directory, "feedfold.db");
+  const path = temporaryPath();
   let database = new AppDatabase(path, 10);
   const service = () =>
     new FeedRefreshService(
@@ -158,8 +152,7 @@ describe("publisher-aware polling over HTTP", () => {
     const app = await reader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
     expect(app.refresh.request([feed.id])).toEqual({ requested: 1, refreshingFeedIds: [feed.id] });
-    const second = new AppDatabase(app.database.connection.name);
-    afterTest(() => second.close());
+    const second = openTestDatabase(app.database.connection.name);
     const worker = new FeedRefreshService(second, localFeedClients(second.quotas));
     afterTest(() => worker.stop());
     expect(worker.request([feed.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
@@ -190,8 +183,7 @@ describe("publisher-aware polling over HTTP", () => {
     const job = extractions.claimExtraction(article.id);
     if (!job || !refresh) throw new Error("Missing work");
 
-    const second = new AppDatabase(connection.name);
-    afterTest(() => second.close());
+    const second = openTestDatabase(connection.name);
     expect(second.extractions.claimExtraction(article.id)).toBeUndefined();
     at(start + minute);
     app.database.worker.renew();

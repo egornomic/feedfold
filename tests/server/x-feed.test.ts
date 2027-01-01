@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
+import type { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
@@ -18,6 +18,7 @@ import { serve } from "../helpers/publisher.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const POST_ID = "2095678312773554533";
 const FEED_URL = "https://x.com/banteg/rss";
@@ -27,8 +28,7 @@ afterEach(() => {
 });
 
 function openReader() {
-  const database = new AppDatabase(":memory:");
-  afterTest(() => database.close());
+  const database = openTestDatabase(":memory:");
   return database;
 }
 
@@ -156,8 +156,7 @@ describe("X video lookup on configured feed servers", () => {
       reply.end(post(POST_ID, attachment(videoUrl))),
     );
     vi.stubEnv("NITTER_BASE_URLS", instance);
-    const db = new AppDatabase(":memory:", 10, serverPolicy({ outboundRequestsPerDay: 1 }));
-    afterTest(() => db.close());
+    const db = openTestDatabase(":memory:", 10, serverPolicy({ outboundRequestsPerDay: 1 }));
     const service = new XMediaService(new PublisherClient(fetchThrough(api), db.quotas), 2000);
     await expect(service.mediaForPost(POST_ID)).rejects.toBeInstanceOf(QuotaExceededError);
   });

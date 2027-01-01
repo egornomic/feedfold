@@ -1,21 +1,18 @@
 import { request } from "playwright-core";
 import { expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 import { startRevocationProvider } from "../helpers/youtube.js";
 
 it("keeps a reader's connected channels and filters if account deletion cannot commit", async () => {
-  const database = new AppDatabase(":memory:");
+  const database = openTestDatabase(":memory:");
   const { app, youtube, close } = await createTestApp(database, new AuthService(database.auth), {
     youtubeOrigin: "http://localhost",
   });
-  afterTest(async () => {
-    await close();
-    database.close();
-  });
+  afterTest(close);
   const headers = { cookie: await registerReader(app) };
   if (!youtube) throw new Error("Missing YouTube service");
   youtube.connect(1);
@@ -68,7 +65,7 @@ it("keeps a reader's connected channels and filters if account deletion cannot c
 });
 
 it("keeps a new login when the previous account's YouTube revocation finishes", async () => {
-  const database = new AppDatabase(":memory:");
+  const database = openTestDatabase(":memory:");
   const auth = new AuthService(database.auth, 20, { maxAccounts: 2, registrationMode: "open" });
   const { app, youtube, close } = await createTestApp(database, auth, {
     youtubeOrigin: "http://localhost",
@@ -86,7 +83,6 @@ it("keeps a new login when the previous account's YouTube revocation finishes", 
     await browser.dispose();
     await close();
     await closeProvider();
-    database.close();
   });
   if (!youtube) throw new Error("Missing YouTube service");
   const password = "reader-password";

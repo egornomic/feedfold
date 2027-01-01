@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import Sqlite from "better-sqlite3";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,16 +16,14 @@ import {
 import { xVideoPostIds } from "../../src/shared/x.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
-import { afterTest } from "../helpers/resources.js";
+import { temporaryPath } from "../helpers/resources.js";
 
 function articleBody(html: string): HTMLElement {
   return new JSDOM(`<body>${html}</body>`).window.document.body;
 }
 
 async function upgradeFrom(version: number, prepare: (database: Sqlite.Database) => void) {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-upgrade-"));
-  afterTest(() => rm(directory, { recursive: true, force: true }));
-  const path = join(directory, "library.db");
+  const path = temporaryPath("library.db");
   const previous = new Sqlite(path);
   try {
     migrateDatabase(previous, version);
@@ -185,9 +180,7 @@ describe("database migrations", () => {
   });
 
   it("opens a reader's existing library once per article and preserves saved text, rules and read choices", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-library-"));
-    afterTest(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "library.db");
+    const path = temporaryPath("library.db");
     const previous = new Sqlite(path);
     try {
       createPreviousLibrary(previous);
@@ -342,9 +335,7 @@ describe("database migrations", () => {
   });
 
   it("requires a full response for historical lists and premature 304s but accepts an empty feed", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-snapshots-"));
-    afterTest(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "library.db");
+    const path = temporaryPath("library.db");
     const previous = new Sqlite(path);
     try {
       createPreviousLibrary(previous);
@@ -1065,9 +1056,7 @@ describe("database migrations", () => {
   });
 
   it("moves existing X subscriptions and stored media off Nitter without changing article state", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-nitter-"));
-    afterTest(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "reader.db");
+    const path = temporaryPath("reader.db");
     const sqlite = new Sqlite(path);
     try {
       migrateDatabase(sqlite, 41);

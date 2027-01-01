@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
@@ -10,16 +7,14 @@ import { DEFAULT_SERVER_POLICY, registrationMode } from "../../src/server/servic
 import type { InvitationOverview, RegistrationMode } from "../../src/shared/auth.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const password = "reader-password";
 
 async function fixture() {
-  const directory = mkdtempSync(join(tmpdir(), "feedfold-invitations-"));
-  afterTest(() => rmSync(directory, { recursive: true, force: true }));
-  const path = join(directory, "feedfold.db");
-  const database = new AppDatabase(path, 20, DEFAULT_SERVER_POLICY);
-  afterTest(() => database.close());
+  const path = temporaryPath();
+  const database = openTestDatabase(path, 20, DEFAULT_SERVER_POLICY);
   const setup = new AuthService(database.auth, 20, { registrationMode: "open" });
   const owner = await setup.register("owner", password);
   if (!owner) throw new Error("Owner setup failed");

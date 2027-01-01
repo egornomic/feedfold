@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { TelegramArticleMedia } from "../../src/shared/telegram.js";
@@ -9,6 +8,7 @@ import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const EMBED_HTML = `<!doctype html><html><body>
   <div class="tgme_widget_message" data-post="Example_Channel/42">
@@ -24,7 +24,7 @@ const EMBED_HTML = `<!doctype html><html><body>
 
 describe("Telegram article media", () => {
   it("resolves fresh media for an owned article and exposes stable authenticated URLs", async () => {
-    const database = new AppDatabase(":memory:", 20, serverPolicy({ outboundRequestsPerDay: 1 }));
+    const database = openTestDatabase(":memory:", 20, serverPolicy({ outboundRequestsPerDay: 1 }));
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const reader = await authService.register("reader", "reader-password");
     const otherReader = await authService.register("other", "reader-password");
@@ -70,7 +70,6 @@ describe("Telegram article media", () => {
     const { app, close, services } = await createTestApp(database, authService, {
       fetchSource: fetchFrom(origin),
     });
-    afterTest(() => database.close());
     afterTest(close);
     const readerCookie = `feedfold_session=${reader.token}`;
     const request = (url: string) =>

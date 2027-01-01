@@ -1,17 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 import { createTestYouTube, startYouTubeProvider } from "../helpers/youtube.js";
 
 it.each(["authorization", "sync", "sync failure", "disconnect"] as const)(
   "preserves a replacement connection after a late YouTube %s",
   async (operation) => {
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const { service, connect } = createTestYouTube(database, "http://localhost");
     const started = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -50,7 +47,6 @@ it.each(["authorization", "sync", "sync failure", "disconnect"] as const)(
       release.resolve();
       await service.stop();
       await closeProvider();
-      database.close();
     });
     if (operation === "disconnect") connect(1);
     const pending =
@@ -79,10 +75,9 @@ it.each(["authorization", "sync", "sync failure", "disconnect"] as const)(
 );
 
 it("syncs each account once when another server finishes the second account first", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-youtube-"));
-  const file = join(directory, "library.db");
-  const first = new AppDatabase(file);
-  const second = new AppDatabase(file);
+  const file = temporaryPath("library.db");
+  const first = openTestDatabase(file);
+  const second = openTestDatabase(file);
   const auth = new AuthService(first.auth, 20, { maxAccounts: 2 });
   await auth.register("reader", "reader-password");
   await auth.register("partner", "partner-password");
@@ -110,9 +105,6 @@ it("syncs each account once when another server finishes the second account firs
     release.resolve();
     await Promise.all([service.stop(), partner.stop()]);
     await closeProvider();
-    first.close();
-    second.close();
-    await rm(directory, { recursive: true, force: true });
   });
   service.start();
   await started.promise;

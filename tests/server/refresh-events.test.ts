@@ -1,6 +1,5 @@
 import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { createTestApp } from "../helpers/app.js";
@@ -8,6 +7,7 @@ import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
 import { cookieFrom, registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -63,7 +63,7 @@ function eventReader(reader: ReadableStreamDefaultReader<Uint8Array>): () => Pro
 
 describe("feed refresh delivery events", () => {
   it("notifies only the owning account after delivered articles are committed", async () => {
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const firstUser = (await auth.register("first-reader", "reader-password"))?.user;
     const secondUser = (await auth.register("second-reader", "reader-password"))?.user;
@@ -74,7 +74,6 @@ describe("feed refresh delivery events", () => {
       folderId: null,
     });
     const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1_000), 1);
-    afterTest(() => database.close());
     afterTest(() => refresh.stop());
 
     const firstUserUnreadCounts: number[] = [];
@@ -95,13 +94,12 @@ describe("feed refresh delivery events", () => {
   });
 
   it("authenticates the hosted event stream, emits delivery changes, and closes cleanly", async () => {
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const { app, refresh, close } = await createTestApp(database, auth, {
       fetchSource: fetch,
     });
     const controller = new AbortController();
-    afterTest(() => database.close());
     afterTest(close);
     afterTest(() => controller.abort());
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });

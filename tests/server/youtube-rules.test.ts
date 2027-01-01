@@ -1,25 +1,22 @@
 import { readFileSync } from "node:fs";
 import Sqlite from "better-sqlite3";
 import { expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
 import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 import { startRevocationProvider } from "../helpers/youtube.js";
 
 it.each(["disconnect", "backup"])(
   "keeps a Shorts filter repurposed for a personal feed during %s",
   async (action) => {
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const { app, youtube, close } = await createTestApp(database, new AuthService(database.auth), {
       youtubeOrigin: "http://localhost",
     });
-    afterTest(async () => {
-      await close();
-      database.close();
-    });
+    afterTest(close);
     const headers = { cookie: await registerReader(app) };
     if (!youtube) throw new Error("Missing YouTube service");
     youtube.connect(1);

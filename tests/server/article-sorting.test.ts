@@ -1,6 +1,5 @@
 import type { InjectOptions } from "fastify";
 import { describe, expect, it, vi } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { SnapshotExpired } from "../../src/shared/reading/pages.js";
 import type { ArticlePage, Folder } from "../../src/shared/types.js";
@@ -9,11 +8,11 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 describe("continuing a reading list", () => {
   it("uses the current library and fills gaps without reordering the remaining results", () => {
-    const db = new AppDatabase(":memory:");
-    afterTest(() => db.close());
+    const db = openTestDatabase(":memory:");
     const sample = seedReaderBacklog(db, "Column", 8);
     const filter = { feedId: sample.feed.id, state: "unread", search: "Column", limit: 2 } as const;
     const original = db.articles.listArticlePage(1, { ...filter, limit: 8 }).articles;
@@ -81,13 +80,12 @@ describe("continuing a reading list", () => {
   });
 
   it("limits a continuation to its account and original filters", async () => {
-    const db = new AppDatabase(":memory:");
+    const db = openTestDatabase(":memory:");
     const auth = new AuthService(db.auth, 20, { maxAccounts: 2 });
     const reader = await auth.register("reader", "reader-password");
     const visitor = await auth.register("visitor", "reader-password");
     if (!reader || !visitor) throw new Error("Missing accounts");
     const { app, close } = await createTestApp(db, auth);
-    afterTest(() => db.close());
     afterTest(close);
     const { feed, articles, refresh } = seedReaderBacklog(db, "Account library", 3);
     const other = db.feeds.createFeed(visitor.user.id, {
@@ -124,8 +122,7 @@ describe("continuing a reading list", () => {
     afterTest(() => {
       vi.useRealTimers();
     });
-    const db = new AppDatabase(":memory:");
-    afterTest(() => db.close());
+    const db = openTestDatabase(":memory:");
     seedReaderBacklog(db, "Short stories", 6);
     const open = () => db.articles.listArticlePage(1, { state: "all", limit: 1 }).nextCursor;
     const active = open(),
@@ -144,8 +141,7 @@ describe("continuing a reading list", () => {
 
 describe("grouped articles", () => {
   it("uses the regular feed order after showing a read article linked from Unread", () => {
-    const db = new AppDatabase(":memory:");
-    afterTest(() => db.close());
+    const db = openTestDatabase(":memory:");
     const folder = db.folders.createFolder(1, { name: "News" });
     for (const [index, title] of ["Linked", "Sibling", "Other"].entries()) {
       const { feed, sourceId } = seedReaderBacklog(db, title, 1);
@@ -167,12 +163,11 @@ describe("grouped articles", () => {
   });
 
   it("uses each feed's direction for its first matching pair and keeps the full feed accessible", async () => {
-    const db = new AppDatabase(":memory:");
+    const db = openTestDatabase(":memory:");
     const auth = new AuthService(db.auth);
     const reader = await auth.register("reader", "reader-password");
     if (!reader) throw new Error("Missing reader");
     const { app, close } = await createTestApp(db, auth);
-    afterTest(() => db.close());
     afterTest(close);
     const id = reader.user.id;
     const { feed: busy } = seedReaderBacklog(db, "Busy", 135);
@@ -205,8 +200,7 @@ describe("grouped articles", () => {
   });
 
   it("continues a split pair without repeating a feed when the previous page is read", async () => {
-    const db = new AppDatabase(":memory:");
-    afterTest(() => db.close());
+    const db = openTestDatabase(":memory:");
     const reader = await new AuthService(db.auth).register("reader", "reader-password");
     if (!reader) throw new Error("Missing reader");
     const id = reader.user.id;
@@ -236,8 +230,7 @@ describe("folder article sorting", () => {
   it.each(["feed", "grouped"])(
     "pages long posts without splitting or skipping articles in a %s list",
     async (view) => {
-      const db = new AppDatabase(":memory:");
-      afterTest(() => db.close());
+      const db = openTestDatabase(":memory:");
       const account = await new AuthService(db.auth).register("reader", "reader-password");
       if (!account) throw new Error("Missing reader");
       const {
@@ -272,12 +265,11 @@ describe("folder article sorting", () => {
   );
 
   it("loads every story once across 300 folders in the balanced inbox over HTTP", async () => {
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const auth = new AuthService(database.auth);
     const reader = await auth.register("reader", "reader-password");
     if (!reader) throw new Error("Could not register the reader");
     const { app, close } = await createTestApp(database, auth);
-    afterTest(() => database.close());
     afterTest(close);
     database.settings.updateSettings(reader.user.id, { ordering: "balanced" });
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
@@ -331,8 +323,7 @@ describe("folder article sorting", () => {
   });
 
   it("balances feeds inside each folder and retains the next turn after marking a page read", async () => {
-    const db = new AppDatabase(":memory:");
-    afterTest(() => db.close());
+    const db = openTestDatabase(":memory:");
     const account = await new AuthService(db.auth).register("reader", "reader-password");
     if (!account) throw new Error("Missing reader");
     const user = account.user.id;
@@ -431,9 +422,8 @@ describe("folder article sorting", () => {
   });
 
   it("applies each folder order to its feeds and fairly merges aggregate pages", async () => {
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const { app, close } = await createTestApp(database, new AuthService(database.auth));
-    afterTest(() => database.close());
     afterTest(close);
     const cookie = await registerReader(app);
     const request = (options: InjectOptions) =>

@@ -1,9 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -20,8 +18,9 @@ import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import type { Rule } from "../../src/shared/rules.js";
 import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
-import { afterTest } from "../helpers/resources.js";
+import { temporaryPath } from "../helpers/resources.js";
 import { cookieFrom } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
 
 const first = { id: `UC${"a".repeat(22)}`, title: "First channel" };
@@ -31,9 +30,7 @@ const url = (id: string) => `https://www.youtube.com/feeds/videos.xml?channel_id
 
 describe("YouTube configuration", () => {
   it("loads local credentials or a complete secrets file without mixing their keys", () => {
-    const directory = mkdtempSync(join(tmpdir(), "youtube-config-"));
-    afterTest(() => rmSync(directory, { recursive: true, force: true }));
-    const file = join(directory, "secrets.json");
+    const file = temporaryPath("secrets.json");
     const key = randomBytes(32);
     const environment = {
       FEEDFOLD_YOUTUBE_CLIENT_ID: "local-client",
@@ -70,11 +67,10 @@ describe("YouTube configuration", () => {
 });
 
 function setup(limit: number | null = null, origin = "http://localhost:45173") {
-  const database = new AppDatabase(":memory:", 20, {
+  const database = openTestDatabase(":memory:", 20, {
     ...DESKTOP_POLICY,
     maxFeedsPerAccount: limit,
   });
-  afterTest(() => database.close());
   const youtube = createTestYouTube(database, origin);
   youtube.connect(1);
   return { database, ...youtube };
@@ -434,9 +430,7 @@ describe("YouTube data retention", () => {
   });
 
   it("migrates existing generated-rule ownership without claiming personal rules", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "feedfold-filters-"));
-    afterTest(() => rmSync(directory, { recursive: true, force: true }));
-    const path = join(directory, "library.db");
+    const path = temporaryPath("library.db");
     const previous = new Sqlite(path);
     try {
       migrateDatabase(previous, 51);
@@ -457,8 +451,7 @@ describe("YouTube data retention", () => {
     } finally {
       previous.close();
     }
-    const database = new AppDatabase(path);
-    afterTest(() => database.close());
+    const database = openTestDatabase(path);
     const { service, connect } = createTestYouTube(database, "http://localhost");
     connect(1);
     await service.disconnect(1, false);
@@ -681,9 +674,7 @@ describe("YouTube backup privacy", () => {
     if (!video) throw new Error("Missing video");
     database.articles.updateArticleState(owner.user.id, video.id, { isRead: true, isSaved: true });
 
-    const directory = mkdtempSync(join(tmpdir(), "feedfold-synced-backup-"));
-    afterTest(() => rmSync(directory, { recursive: true, force: true }));
-    const path = join(directory, "restore.db");
+    const path = temporaryPath("restore.db");
     await database.connection.backup(path);
     const snapshot = new Sqlite(path);
     try {
@@ -745,8 +736,7 @@ describe("YouTube backup privacy", () => {
       expect(snapshot.pragma("foreign_key_check")).toEqual([]);
       expect(database.feeds.listFeeds(1)).toHaveLength(2);
       expect(service.status(1).connected).toBe(true);
-      const directory = mkdtempSync(join(tmpdir(), "feedfold-recovery-"));
-      const path = join(directory, "feedfold.db");
+      const path = temporaryPath();
       writeFileSync(path, snapshot.serialize());
       const restored = new AppDatabase(path);
       try {
@@ -759,7 +749,6 @@ describe("YouTube backup privacy", () => {
         expect(restored.settings.getSettings(1)).toEqual(database.settings.getSettings(1));
       } finally {
         restored.close();
-        rmSync(directory, { recursive: true, force: true });
       }
     } finally {
       snapshot.close();

@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -11,7 +8,7 @@ import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
 import type { Feed } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
 import { localFeedClients } from "../helpers/refresh.js";
-import { afterTest } from "../helpers/resources.js";
+import { temporaryPath } from "../helpers/resources.js";
 
 function selection(feed: Feed, config: WebFeedConfig) {
   if (!feed.webSelectionId) throw new Error("Missing current selection");
@@ -19,12 +16,6 @@ function selection(feed: Feed, config: WebFeedConfig) {
 }
 
 const TEST_USER_ID = 1;
-
-async function temporaryDatabase(): Promise<AppDatabase> {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-web-feed-test-"));
-  afterTest(() => rm(directory, { recursive: true, force: true }));
-  return new AppDatabase(join(directory, "feedfold.db"));
-}
 
 function config(pageUrl: string, item = ".card"): WebFeedConfig {
   return {
@@ -160,7 +151,7 @@ describe("web feed persistence", () => {
   });
 
   it("updates the thumbnail when a web entry's image alone changes", async () => {
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(temporaryPath());
     const pageUrl = "https://example.test/updates";
     const item = article("one", "One", `${pageUrl}/one`);
     const parsed = { title: "News", siteUrl: pageUrl, articles: [item] };
@@ -188,7 +179,7 @@ describe("web feed persistence", () => {
   });
 
   it("limits a new page subscription without importing the skipped backlog later", async () => {
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(temporaryPath());
     const pageUrl = "https://example.test/updates";
     try {
       const initialArticles = Array.from({ length: 12 }, (_, index) => {
@@ -236,7 +227,7 @@ describe("web feed persistence", () => {
   it.each([false, true])(
     "keeps a saved link and downloaded text through a repair (shared selection: %s)",
     async (shared) => {
-      const database = await temporaryDatabase();
+      const database = new AppDatabase(temporaryPath());
       try {
         const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
         await auth.register("reader", "reader-password");
@@ -338,7 +329,7 @@ describe("web feed persistence", () => {
   );
 
   it("atomically saves selections and refreshes stable items without losing history or state", async () => {
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(temporaryPath());
     const pageUrl = "https://example.test/releases";
     try {
       const folder = database.folders.createFolder(TEST_USER_ID, { name: "Releases" });
@@ -552,9 +543,7 @@ describe("web feed persistence", () => {
   });
 
   it("uses settings only as the starting interval for new feeds", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-web-feed-schedule-test-"));
-    afterTest(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "feedfold.db");
+    const path = temporaryPath();
     const pageUrl = "https://example.test/publications";
     const database = new AppDatabase(path);
     const webFeed = database.feeds.createWebFeed(TEST_USER_ID, {
@@ -605,7 +594,7 @@ describe("web feed persistence", () => {
   });
 
   it("does not create a web feed without a usable initial selection", async () => {
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(temporaryPath());
     const pageUrl = "https://example.test/jobs";
     try {
       expect(() =>

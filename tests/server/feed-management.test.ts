@@ -1,19 +1,18 @@
 import type { InjectOptions } from "fastify";
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { Rule } from "../../src/shared/rules.js";
 import type { Feed, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 describe("feed and folder management", () => {
   it("manages a subscription in place and returns persisted feed settings", async () => {
-    const database = new AppDatabase(":memory:", 37);
+    const database = openTestDatabase(":memory:", 37);
     const authService = new AuthService(database.auth, 37, { maxAccounts: 100 });
     const { app, close } = await createTestApp(database, authService);
-    afterTest(() => database.close());
     afterTest(close);
 
     const readerCookie = await registerReader(app);

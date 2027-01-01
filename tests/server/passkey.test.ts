@@ -1,15 +1,13 @@
 import { chromium, type Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { afterTest } from "../helpers/resources.js";
-import { limitStorage } from "../helpers/storage.js";
+import { limitStorage, openTestDatabase } from "../helpers/storage.js";
 
 async function signup(registrationMode: "open" | "invite") {
-  const database = new AppDatabase(":memory:");
-  afterTest(() => database.close());
+  const database = openTestDatabase(":memory:");
   const auth = new AuthService(database.auth, 20, {
     registrationMode,
     maxAccounts: registrationMode === "invite" ? 2 : 1,

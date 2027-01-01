@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 import { createTestYouTube } from "../helpers/youtube.js";
 
 const channel = "UCsXVk37bltHxD1rDPwtNM8Q";
@@ -12,11 +12,10 @@ const feed = `https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`;
 const alternate = `https://youtube.com/feeds/videos.xml?channel_id=${channel}`;
 
 function openReader(limit: number | null = null) {
-  const database = new AppDatabase(":memory:", 30, {
+  const database = openTestDatabase(":memory:", 30, {
     ...DESKTOP_POLICY,
     maxFeedsPerAccount: limit,
   });
-  afterTest(() => database.close());
   return database;
 }
 

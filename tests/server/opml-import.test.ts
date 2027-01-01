@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { DEFAULT_SERVER_POLICY, type ServicePolicy } from "../../src/server/service-policy.js";
 import type { ImportResult } from "../../src/shared/opml.js";
@@ -8,21 +7,18 @@ import { createTestApp } from "../helpers/app.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
-import { limitStorage } from "../helpers/storage.js";
+import { limitStorage, openTestDatabase } from "../helpers/storage.js";
 
 async function openReader(policy?: ServicePolicy) {
   const origin = await serve((_, response) => {
     response.writeHead(200, { "Content-Type": "application/rss+xml" });
     response.end("<rss version='2.0'><channel><title>News</title></channel></rss>");
   });
-  const database = new AppDatabase(":memory:", 20, policy);
+  const database = openTestDatabase(":memory:", 20, policy);
   const { app, close } = await createTestApp(database, new AuthService(database.auth), {
     fetchSource: fetchFrom(origin),
   });
-  afterTest(async () => {
-    await close();
-    database.close();
-  });
+  afterTest(close);
   const headers = { cookie: await registerReader(app) };
   const sendBody = (payload: string, contentType = "application/json") =>
     app.inject({

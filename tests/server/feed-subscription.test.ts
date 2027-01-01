@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
@@ -12,6 +11,7 @@ import { desktopReader } from "../helpers/desktop.js";
 import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 describe("feed subscription workflow", () => {
   it("accepts the third web feed over HTTP and rejects the fourth before fetching", async () => {
@@ -23,8 +23,7 @@ describe("feed subscription workflow", () => {
         '<html><body><article><h2><a href="/story">Story</a></h2></article></body></html>',
       );
     });
-    const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    afterTest(() => database.close());
+    const database = openTestDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
     const { app, close } = await createTestApp(database, auth, {
       webFeed: { allowPrivateNetworks: true, settleQuietMs: 100 },
@@ -128,8 +127,7 @@ describe("feed subscription workflow", () => {
           <item><guid>story</guid><title>Published story</title></item>
           </channel></rss>`);
       });
-      const database = new AppDatabase(":memory:");
-      afterTest(() => database.close());
+      const database = openTestDatabase(":memory:");
       const services = createApplicationServices({
         credentialCipher: null,
         database,

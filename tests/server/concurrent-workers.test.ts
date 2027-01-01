@@ -1,12 +1,8 @@
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import Sqlite from "better-sqlite3";
 import { parseOpml } from "feedsmith";
 import { expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
@@ -16,8 +12,9 @@ import { liveOpenAiProvider } from "../helpers/ai-provider.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { addJournal } from "../helpers/reader-backlog.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 it("downloads each queued article once when two servers resume the same library with one slot", async () => {
   const requests: string[] = [];
@@ -32,12 +29,11 @@ it("downloads each queued article once when two servers resume the same library 
       response.end(`<article><p>${"Reporting from the field. ".repeat(50)}</p></article>`);
     }, 30);
   });
-  const dir = await mkdtemp(join(tmpdir(), "feedfold-extractions-"));
-  const file = join(dir, "feedfold.db");
+  const file = temporaryPath();
   const policy = serverPolicy({ articleExtractionsConcurrent: 1 });
   const open = () =>
     createApplicationServices({
-      database: new AppDatabase(file, 30, policy),
+      database: openTestDatabase(file, 30, policy),
       credentialCipher: null,
       feedFetcher: fetch,
     });
@@ -47,9 +43,7 @@ it("downloads each queued article once when two servers resume the same library 
   afterTest(async () => {
     for (const worker of [first, second]) {
       await worker.extractionQueue.stop();
-      worker.database.close();
     }
-    await rm(dir, { recursive: true, force: true });
   });
 
   await addJournal(database, origin);
@@ -66,15 +60,10 @@ it("downloads each queued article once when two servers resume the same library 
 });
 
 async function library(options?: Parameters<typeof createTestApp>[2]) {
-  const dir = await mkdtemp(join(tmpdir(), "feedfold-library-"));
-  const file = join(dir, "feedfold.db");
-  const database = new AppDatabase(file);
+  const file = temporaryPath();
+  const database = openTestDatabase(file);
   const { app, close } = await createTestApp(database, new AuthService(database.auth), options);
-  afterTest(async () => {
-    await close();
-    database.close();
-    await rm(dir, { recursive: true, force: true });
-  });
+  afterTest(close);
   return { file, database, app, cookie: await registerReader(app) };
 }
 

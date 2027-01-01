@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
+import type { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
@@ -7,13 +7,13 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
-async function sharedReaders(database = new AppDatabase(":memory:")) {
-  afterTest(() => database.close());
+async function sharedReaders(database = openTestDatabase(":memory:")) {
   const auth = new AuthService(database.auth, 20, { maxAccounts: 3, registrationMode: "open" });
   async function register(name: string) {
     const session = await auth.register(name, "reader-password");
@@ -134,8 +134,7 @@ describe("shared feed sources", () => {
   });
 
   it("discards a late summary after a different reader replaces a deleted account", async () => {
-    const database = new AppDatabase(":memory:");
-    afterTest(() => database.close());
+    const database = openTestDatabase(":memory:");
     const auth = new AuthService(database.auth, 20, { maxAccounts: 5 });
     const subscribe = async (username: string) => {
       const session = await auth.register(username, "reader-password");
@@ -247,8 +246,7 @@ describe("shared feed sources", () => {
   });
 
   it("updates each reader's matches when a shared article changes", async () => {
-    const database = new AppDatabase(":memory:");
-    afterTest(() => database.close());
+    const database = openTestDatabase(":memory:");
     const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
     const feedUrl = "https://publisher.example.test/revisions.xml";
     async function subscribe(name: string, pattern: string) {
@@ -336,7 +334,7 @@ describe("shared feed sources", () => {
       firstUser: fullUser,
       secondUser: availableUser,
     } = await sharedReaders(
-      new AppDatabase(":memory:", 20, serverPolicy({ articlesPerAccount: 1 })),
+      openTestDatabase(":memory:", 20, serverPolicy({ articlesPerAccount: 1 })),
     );
     const fullFeed = database.feeds.createFeed(fullUser.id, {
       feedUrl: "https://publisher.example.test/full.xml",
@@ -434,8 +432,7 @@ describe("shared feed sources", () => {
   );
 
   it("keeps history and accepts reused publisher IDs after a feed changes source", () => {
-    const database = new AppDatabase(":memory:");
-    afterTest(() => database.close());
+    const database = openTestDatabase(":memory:");
     const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/first.xml" });
     const publish = (name: string, ids: number[]) =>
       completeFeedRefresh(database, feed.id, {

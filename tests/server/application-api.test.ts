@@ -1,8 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { assert, describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
@@ -16,8 +11,9 @@ import { RUNTIME_CONFIGURATION } from "../../src/server/runtime/configuration.js
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { serve } from "../helpers/publisher.js";
 import { webReader } from "../helpers/reader-api.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 
 function testRuntime(options: Partial<ApplicationRuntimeOptions> = {}): ApplicationServices {
@@ -108,9 +104,7 @@ describe("local application API", () => {
   });
 
   it("starts with no subscriptions and keeps the library empty on restart", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-default-feed-"));
-    afterTest(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "feedfold.db");
+    const path = temporaryPath();
     for (const launch of ["first launch", "restart"]) {
       const runtime = createApplicationRuntime({
         servicePolicy: DESKTOP_POLICY,
@@ -274,7 +268,7 @@ describe("local application API", () => {
     "subscribes to a website, repairs its selection, and rejects invalid operations through %s",
     async (transport) => {
       let updated = false;
-      const source = createServer((_request, response) => {
+      const origin = await serve((_request, response) => {
         response.setHeader("Content-Type", "text/html");
         const titles = ["Alpha", "Beta", updated ? "Delta" : "Gamma"];
         response.end(
@@ -283,15 +277,7 @@ describe("local application API", () => {
         </section></main>`,
         );
       });
-      await new Promise<void>((resolve) => source.listen(0, "127.0.0.1", resolve));
-      afterTest(
-        () =>
-          new Promise<void>((resolve) => {
-            source.closeAllConnections();
-            source.close(() => resolve());
-          }),
-      );
-      const sourceUrl = `http://127.0.0.1:${(source.address() as AddressInfo).port}/`;
+      const sourceUrl = `${origin}/`;
       const { services, client } = await transportClient(transport, {
         servicePolicy: {
           ...DESKTOP_POLICY,

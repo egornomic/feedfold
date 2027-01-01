@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { decryptAiKey, encryptAiKey } from "../../src/client/api/ai-vault.js";
-import { AppDatabase } from "../../src/server/database.js";
+import type { AppDatabase } from "../../src/server/database.js";
 import {
   ARTICLE_SUMMARY_PROMPT_VERSION,
   prepareArticleSummary,
@@ -21,15 +21,14 @@ import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { liveOpenAiProvider, liveProviderEndpoint } from "../helpers/ai-provider.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
-import { afterTest } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 async function databaseWithUsers(): Promise<{
   database: AppDatabase;
   readerId: number;
   partnerId: number;
 }> {
-  const database = new AppDatabase(":memory:");
-  afterTest(() => database.close());
+  const database = openTestDatabase(":memory:");
   const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
   const reader = (await auth.register("reader", "reader-password"))?.user;
   const partner = (await auth.register("partner", "partner-password"))?.user;

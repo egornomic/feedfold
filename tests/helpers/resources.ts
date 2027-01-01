@@ -1,4 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { aroundEach, type TestContext } from "vitest";
 
 // Helpers can acquire a server or database after several awaits. The global
@@ -10,4 +14,10 @@ export function afterTest(close: () => void | PromiseLike<void>) {
   const test = owner.getStore();
   if (!test) throw new Error("Open test resources inside a test");
   test.onTestFinished(close);
+}
+
+export function temporaryPath(filename = "feedfold.db") {
+  const directory = mkdtempSync(join(tmpdir(), "feedfold-test-"));
+  afterTest(() => rm(directory, { recursive: true, force: true }));
+  return join(directory, filename);
 }

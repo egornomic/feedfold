@@ -4,18 +4,18 @@ import { AppDatabase } from "../../src/server/database.js";
 import { type AuthOptions, AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { webReader } from "../helpers/reader-api.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { cookieFrom, registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 async function authApp(publicOrigin?: string, options?: AuthOptions) {
-  const database = new AppDatabase(":memory:");
+  const database = openTestDatabase(":memory:");
   const authService = new AuthService(database.auth, 20, options);
   const { app, close } = await createTestApp(
     database,
     authService,
     publicOrigin ? { publicOrigin } : {},
   );
-  afterTest(() => database.close());
   afterTest(close);
   return { app, database };
 }
@@ -134,8 +134,7 @@ describe("hosted account authentication", () => {
   });
 
   it("does not exceed the account cap across database connections", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-auth-cap-"));
-    const databasePath = join(directory, "feedfold.db");
+    const databasePath = temporaryPath();
     const firstDatabase = new AppDatabase(databasePath);
     const secondDatabase = new AppDatabase(databasePath);
     try {
@@ -155,13 +154,11 @@ describe("hosted account authentication", () => {
     } finally {
       secondDatabase.close();
       firstDatabase.close();
-      await rm(directory, { recursive: true, force: true });
     }
   });
 
   it("persists keyed login cooldowns across authentication service instances", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-auth-limit-"));
-    const databasePath = join(directory, "feedfold.db");
+    const databasePath = temporaryPath();
     const firstDatabase = new AppDatabase(databasePath);
     const secondDatabase = new AppDatabase(databasePath);
     const limits: AuthOptions = {
@@ -180,7 +177,6 @@ describe("hosted account authentication", () => {
     } finally {
       secondDatabase.close();
       firstDatabase.close();
-      await rm(directory, { recursive: true, force: true });
     }
   });
 
@@ -835,7 +831,3 @@ describe("hosted account authentication", () => {
     },
   );
 });
-
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";

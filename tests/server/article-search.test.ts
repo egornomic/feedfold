@@ -1,9 +1,6 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import Sqlite from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
+import type { AppDatabase } from "../../src/server/database.js";
 import { ArticleRepository } from "../../src/server/features/articles/repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedArticle } from "../../src/server/features/feeds/publication.js";
@@ -14,7 +11,8 @@ import type { ArticlePageRequest } from "../../src/shared/api/inputs.js";
 import type { ArticlePage } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 function article(externalId: string, changes: Partial<ParsedArticle> = {}): ParsedArticle {
   return {
@@ -31,13 +29,12 @@ function article(externalId: string, changes: Partial<ParsedArticle> = {}): Pars
 }
 
 async function reader(path = ":memory:") {
-  const database = new AppDatabase(path);
+  const database = openTestDatabase(path);
   const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
   const session = await auth.register("search-reader", "reader-password");
   const stranger = await auth.register("other-reader", "reader-password");
   if (!session || !stranger) throw new Error("Accounts were not created");
   const server = await createTestApp(database, auth);
-  afterTest(() => database.close());
   afterTest(server.close);
   const origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   const feed = database.feeds.createFeed(session.user.id, {
@@ -327,9 +324,7 @@ describe("indexed article search", () => {
   });
 
   it("backfills existing text and maintains the index after reopening the database", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-search-migration-"));
-    afterTest(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "feedfold.db");
+    const path = temporaryPath();
     const connection = new Sqlite(path);
     migrateDatabase(connection, 58);
     connection.exec(`
@@ -350,8 +345,7 @@ describe("indexed article search", () => {
       repository.listArticlePage(1, { state: "all", search: "Existingbody" }).articles,
     ).toHaveLength(1);
     connection.close();
-    const reopened = new AppDatabase(path);
-    afterTest(() => reopened.close());
+    const reopened = openTestDatabase(path);
     reopened.connection
       .prepare("UPDATE articles SET feed_content_html = '<p>Reopenedneedle</p>' WHERE id = 1")
       .run();

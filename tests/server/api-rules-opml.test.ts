@@ -1,6 +1,5 @@
 import { createServer } from "node:http";
 import { assert, describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ImportResult } from "../../src/shared/opml.js";
 import type { Rule } from "../../src/shared/rules.js";
@@ -11,6 +10,7 @@ import { replacePrompts } from "../helpers/prompts.js";
 import { listen } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -24,8 +24,7 @@ describe("live API, OPML, and filtering rules", () => {
   it.each(["create", "update"] as const)(
     "rolls back a failed rule %s and commits its article changes on retry",
     async (operation) => {
-      const database = new AppDatabase(":memory:");
-      afterTest(() => database.close());
+      const database = openTestDatabase(":memory:");
       const auth = new AuthService(database.auth);
       const session = await auth.register("rule-reader", "reader-password");
       if (!session) throw new Error("Account was not created");
@@ -130,12 +129,11 @@ describe("live API, OPML, and filtering rules", () => {
   );
 
   async function twoReaders() {
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const { app, close } = await createTestApp(
       database,
       new AuthService(database.auth, 20, { maxAccounts: 2 }),
     );
-    afterTest(() => database.close());
     afterTest(close);
     async function signUp(username: string) {
       const cookie = await registerReader(app, username);
@@ -314,16 +312,13 @@ describe("live API, OPML, and filtering rules", () => {
     });
     feedBase = await listen(feedServer);
 
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const authService = new AuthService(database.auth);
     const { app, refresh, extraction, close } = await createTestApp(database, authService, {
       fetchSource: fetch,
     });
     const apiBase = await app.listen({ host: "127.0.0.1", port: 0 });
-    afterTest(async () => {
-      await close();
-      database.close();
-    });
+    afterTest(close);
 
     expect(await json(`${apiBase}/health`)).toEqual({ status: "ok" });
     expect((await fetch(`${apiBase}/api/bootstrap`)).status).toBe(401);

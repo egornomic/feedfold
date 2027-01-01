@@ -1,12 +1,8 @@
-import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { JSDOM } from "jsdom";
 import katex from "katex";
 import { assert, describe, expect, it, vi } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { extractArticle } from "../../src/server/features/extraction/article.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
@@ -20,15 +16,10 @@ import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { listen } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const TEST_USER_ID = 1;
-
-async function temporaryDatabase(): Promise<AppDatabase> {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-test-"));
-  afterTest(() => rm(directory, { recursive: true, force: true }));
-  return new AppDatabase(join(directory, "feedfold.db"));
-}
 
 describe("feed refresh and full-text extraction", () => {
   it("rejects oversized feed refreshes and recovers when the publisher returns a normal feed", async () => {
@@ -45,12 +36,9 @@ describe("feed refresh and full-text extraction", () => {
       response.end(gzipSync(source));
     });
     const feedUrl = await listen(server);
-    const database = await temporaryDatabase();
+    const database = openTestDatabase(temporaryPath());
     const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 5_000), 1);
-    afterTest(async () => {
-      await refresh.stop();
-      database.close();
-    });
+    afterTest(() => refresh.stop());
     const feed = database.feeds.createFeed(TEST_USER_ID, { feedUrl });
 
     refresh.request([feed.id]);
@@ -161,12 +149,9 @@ describe("feed refresh and full-text extraction", () => {
       </channel></rss>`);
     });
     const feedUrl = await listen(server);
-    const database = await temporaryDatabase();
+    const database = openTestDatabase(temporaryPath());
     const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
-    afterTest(async () => {
-      await refresh.stop();
-      database.close();
-    });
+    afterTest(() => refresh.stop());
 
     const feed = database.feeds.createFeed(TEST_USER_ID, { feedUrl });
     refresh.request([feed.id]);
@@ -280,7 +265,7 @@ describe("feed refresh and full-text extraction", () => {
     });
     baseUrl = await listen(server);
 
-    const database = await temporaryDatabase();
+    const database = openTestDatabase(temporaryPath());
     const authService = new AuthService(database.auth);
     const session = await authService.register("reader", "reader-password");
     if (!session) throw new Error("Missing reader");
@@ -288,10 +273,7 @@ describe("feed refresh and full-text extraction", () => {
     const { app, refresh, extraction, close } = await createTestApp(database, authService, {
       fetchSource: fetch,
     });
-    afterTest(async () => {
-      await close();
-      database.close();
-    });
+    afterTest(close);
 
     const media = await extractArticle(`${baseUrl}/video`, 20_000, new PublisherClient(fetch));
     expect(media).toMatchObject({
@@ -468,12 +450,9 @@ describe("feed refresh and full-text extraction", () => {
         </item></channel></rss>`);
       });
       const feedUrl = (await listen(server)) + path;
-      const database = await temporaryDatabase();
+      const database = openTestDatabase(temporaryPath());
       const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
-      afterTest(async () => {
-        await refresh.stop();
-        database.close();
-      });
+      afterTest(() => refresh.stop());
 
       const feed = database.feeds.createFeed(TEST_USER_ID, { feedUrl });
       const check = async () => {
@@ -505,8 +484,7 @@ describe("feed refresh and full-text extraction", () => {
   );
 
   it("stores large feed batches without scheduling publisher extraction", async () => {
-    const database = await temporaryDatabase();
-    afterTest(() => database.close());
+    const database = openTestDatabase(temporaryPath());
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       feedUrl: "https://example.test/feed",
       title: "Batch",
@@ -577,8 +555,7 @@ describe("feed refresh and full-text extraction", () => {
   });
 
   it("skips exact URL or title duplicates across feeds within the configured window", async () => {
-    const database = await temporaryDatabase();
-    afterTest(() => database.close());
+    const database = openTestDatabase(temporaryPath());
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const reader = (await authService.register("reader", "reader-password"))?.user;
     const partner = (await authService.register("partner", "partner-password"))?.user;
@@ -697,8 +674,7 @@ describe("feed refresh and full-text extraction", () => {
   });
 
   it("does not deliver skipped duplicates when the window expires, even on an unchanged feed", async () => {
-    const database = await temporaryDatabase();
-    afterTest(() => database.close());
+    const database = openTestDatabase(temporaryPath());
     const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/news" });
     const story = (externalId: string) => ({
       externalId,
@@ -728,8 +704,7 @@ describe("feed refresh and full-text extraction", () => {
   });
 
   it("preserves an extracted thumbnail when feed metadata changes", async () => {
-    const database = await temporaryDatabase();
-    afterTest(() => database.close());
+    const database = openTestDatabase(temporaryPath());
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       feedUrl: "https://example.test/feed",
       title: "Feed",
@@ -783,8 +758,7 @@ describe("feed refresh and full-text extraction", () => {
   it.each([false, true])(
     "rejects an obsolete extraction after a publisher edit (replacement in progress: %s)",
     async (restart) => {
-      const database = await temporaryDatabase();
-      afterTest(() => database.close());
+      const database = openTestDatabase(temporaryPath());
       const feed = database.feeds.createFeed(TEST_USER_ID, {
         feedUrl: "https://example.test/feed",
         title: "Feed",
@@ -864,8 +838,7 @@ describe("feed refresh and full-text extraction", () => {
   );
 
   it("stores playable media without text extraction and filters Shorts by media type", async () => {
-    const database = await temporaryDatabase();
-    afterTest(() => database.close());
+    const database = openTestDatabase(temporaryPath());
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample",
       title: "Video feed",
@@ -955,7 +928,7 @@ describe("feed refresh and full-text extraction", () => {
       response.end(articleBody);
     });
     const baseUrl = await listen(server);
-    const database = new AppDatabase(
+    const database = openTestDatabase(
       ":memory:",
       30,
       serverPolicy({ articleExtractionsPerDay: 3, articleExtractionsConcurrent: 1 }),
@@ -970,7 +943,6 @@ describe("feed refresh and full-text extraction", () => {
     afterTest(async () => {
       releaseFirst?.();
       await close();
-      database.close();
     });
 
     const feed = database.feeds.createFeed(TEST_USER_ID, {

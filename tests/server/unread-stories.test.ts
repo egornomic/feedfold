@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
-import { afterTest } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 function balancedReader() {
-  const db = new AppDatabase(":memory:");
-  afterTest(() => db.close());
+  const db = openTestDatabase(":memory:");
   db.settings.updateSettings(1, { ordering: "balanced" });
 
   function deliver(

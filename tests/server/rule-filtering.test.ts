@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
+import type { AppDatabase } from "../../src/server/database.js";
 import type { ParsedArticle } from "../../src/server/features/feeds/publication.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-import { afterTest } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const TEST_USER_ID = 1;
 
@@ -30,8 +30,7 @@ function seededDatabase(): {
   scopedFeedId: number;
   outsideFeedId: number;
 } {
-  const database = new AppDatabase(":memory:");
-  afterTest(() => database.close());
+  const database = openTestDatabase(":memory:");
 
   const folder = database.folders.createFolder(TEST_USER_ID, { name: "Scoped" });
   const scopedFeed = database.feeds.createFeed(TEST_USER_ID, {
@@ -211,8 +210,7 @@ describe("article filtering rules", () => {
   });
 
   it("applies saved rules when a feed refresh stores several articles at once", () => {
-    const database = new AppDatabase(":memory:");
-    afterTest(() => database.close());
+    const database = openTestDatabase(":memory:");
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       title: "Incoming",
       feedUrl: "https://incoming.example.test/feed",

@@ -1,23 +1,20 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { DESKTOP_POLICY, serverPolicy } from "../../src/server/service-policy.js";
 import type { Article, ArticlePage, BootstrapData } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-import { afterTest } from "../helpers/resources.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
-  const database = new AppDatabase(path, 30, policy);
+  const database = openTestDatabase(path, 30, policy);
   const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
   const reader = await auth.register("collector", "reader-password");
   const stranger = await auth.register("other-reader", "reader-password");
   if (!reader || !stranger) throw new Error("Accounts were not created");
   const { app, close } = await createTestApp(database, auth);
-  afterTest(() => database.close());
   afterTest(close);
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
   const request = (path: string, method = "GET", body?: unknown, token = reader.token) =>
@@ -776,17 +773,14 @@ describe("account-owned Saved", () => {
   });
 
   it("preserves retained content and save dates when the database is reopened", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-saved-"));
-    afterTest(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "reader.db");
+    const path = temporaryPath("reader.db");
     const { database, reader, feed, saved, request } = await savedReader(path);
     const before = await saved();
     const dates = database.connection
       .prepare("SELECT article_id, saved_at FROM library_articles WHERE saved_at IS NOT NULL")
       .all();
     expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);
-    const reopened = new AppDatabase(path);
-    afterTest(() => reopened.close());
+    const reopened = openTestDatabase(path);
     expect(reopened.articles.listArticlePage(reader.user.id, { state: "saved" }).articles).toEqual(
       before.map((article) => ({ ...article, feedId: null, folderId: null })),
     );

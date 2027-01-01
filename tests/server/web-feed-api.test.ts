@@ -1,9 +1,6 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import type { InjectOptions } from "fastify";
 import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { WebFeedPage } from "../../src/shared/api/web-feeds.js";
 import type { Article, ArticlePage, Feed, RefreshResult } from "../../src/shared/types.js";
@@ -11,6 +8,7 @@ import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 type FixtureMode = "initial" | "updated" | "http_error" | "changed";
 
@@ -71,8 +69,7 @@ describe("authenticated web-feed API", () => {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(`<!doctype html><title>News</title>${fixtureItems("initial")}`);
     });
-    const database = new AppDatabase(":memory:");
-    afterTest(() => database.close());
+    const database = openTestDatabase(":memory:");
     let executablePath: string | undefined = "/missing/feedfold/chromium";
     const { app, close } = await createTestApp(database, new AuthService(database.auth), {
       webFeed: {
@@ -120,7 +117,7 @@ describe("authenticated web-feed API", () => {
 
   it("creates, refreshes, diagnoses, and repairs a JavaScript-rendered web feed", async () => {
     let mode: FixtureMode = "initial";
-    const fixtureServer = createServer((request, response) => {
+    const pageUrl = await serve((request, response) => {
       if (mode === "changed" && request.url === "/") {
         response.writeHead(302, { Location: "/changelog" }).end();
         return;
@@ -154,18 +151,8 @@ describe("authenticated web-feed API", () => {
       </body>
     </html>`);
     });
-    await new Promise<void>((resolve) => fixtureServer.listen(0, "127.0.0.1", resolve));
-    afterTest(
-      () =>
-        new Promise<void>((resolve) => {
-          fixtureServer.closeAllConnections();
-          fixtureServer.close(() => resolve());
-        }),
-    );
-    const pageUrl = `http://127.0.0.1:${(fixtureServer.address() as AddressInfo).port}`;
 
-    const database = new AppDatabase(":memory:");
-    afterTest(() => database.close());
+    const database = openTestDatabase(":memory:");
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const {
       app,

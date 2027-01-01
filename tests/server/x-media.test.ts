@@ -1,6 +1,5 @@
 import { assert, describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
-import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import {
   parseXPostMedia,
@@ -14,6 +13,7 @@ import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const VIDEO_POST_ID = "2086315104472383847";
 const OUTER_POST_ID = "2086315619226681697";
@@ -95,7 +95,7 @@ describe("X article media", () => {
   });
 
   it("resolves a quoted video for an owned article and exposes authenticated URLs", async () => {
-    const database = new AppDatabase(":memory:");
+    const database = openTestDatabase(":memory:");
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const reader = await authService.register("reader", "reader-password");
     const otherReader = await authService.register("other", "reader-password");
@@ -158,7 +158,6 @@ describe("X article media", () => {
     const { app, close, services } = await createTestApp(database, authService, {
       fetchSource: fetchFrom(origin),
     });
-    afterTest(() => database.close());
     afterTest(close);
     const cookie = `feedfold_session=${reader.token}`;
     const request = (url: string) => app.inject({ method: "GET", url, headers: { cookie } });
