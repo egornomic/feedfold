@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { afterEach, assert, describe, expect, it } from "vitest";
 import { type ApiRuntime, createApiClient } from "../../src/client/api/api-client.js";
 import { ApiError } from "../../src/client/api/api-contract.js";
-import { createBrowserRequest } from "../../src/client/api/browser-api.js";
 import { createApp } from "../../src/server/app.js";
 import { ApplicationApi, type ApplicationApiServices } from "../../src/server/application-api.js";
 import { applicationError } from "../../src/server/application-error.js";
@@ -18,6 +17,7 @@ import {
 import { RUNTIME_CONFIGURATION } from "../../src/server/runtime/configuration.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { webReader } from "../helpers/reader-api.js";
 import { registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -53,17 +53,7 @@ async function webRequest(services: ApplicationApiServices) {
   cleanups.push(() => app.close());
   const cookie = await registerReader(app, "contract-reader");
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
-  return createBrowserRequest(async <T>(path: string, init?: RequestInit): Promise<T> => {
-    const headers = new Headers(init?.headers);
-    headers.set("cookie", cookie);
-    if (init?.body) headers.set("content-type", "application/json");
-    const response = await fetch(origin + path, { ...init, headers });
-    if (!response.ok) {
-      const error = (await response.json()) as { error: string; code?: string };
-      throw new ApiError(error.error, response.status, error.code);
-    }
-    return response.status === 204 ? (undefined as T) : response.json();
-  });
+  return webReader(origin, cookie);
 }
 
 function desktopRequest(services: ApplicationApiServices): ApiRuntime["request"] {
@@ -80,8 +70,9 @@ function desktopRequest(services: ApplicationApiServices): ApiRuntime["request"]
 }
 
 async function transportClient(transport: "web" | "desktop", services: ApplicationApiServices) {
+  if (transport === "web") return webRequest(services);
   return createApiClient({
-    request: transport === "web" ? await webRequest(services) : desktopRequest(services),
+    request: desktopRequest(services),
     subscribeReaderDataInvalidations: () => () => {},
     exportOpml: async () => {},
   });

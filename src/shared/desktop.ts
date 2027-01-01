@@ -14,7 +14,6 @@ export type DesktopResponse<T = ApiOutput<ApiOperation>> =
       };
 
 export interface FeedfoldDesktopBridge {
-    readonly platform: "desktop";
     invoke<K extends ApiOperation>(
         request: ApiRequest<K>,
     ): Promise<DesktopResponse<ApiOutput<K>>>;

@@ -10,7 +10,7 @@ import { registerUpdates } from "./platform/updates";
 import "./styles/base.css";
 import "./ui/overlays.css";
 
-if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && !isDesktopApp && "serviceWorker" in navigator) {
     // Registration must not depend on the reader mounting successfully.
     void registerUpdates().catch((error) =>
         console.error("Could not register feedfold updates.", error),

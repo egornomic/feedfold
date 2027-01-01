@@ -4,24 +4,25 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../../shared/api/operations.js";
-import type { BootstrapData, SessionUser } from "../../shared/types.js";
+import type { BootstrapData } from "../../shared/types.js";
+import { appUrl } from "../platform/app-url.js";
 import {
     aiDevice,
     decryptAiKey,
     encryptAiKey,
     forgetAiDevice,
 } from "./ai-vault.js";
-import type { ApiRequestOptions, ApiRuntime } from "./api-client.js";
+import {
+    type ApiRequestOptions,
+    type ApiRuntime,
+    readerApi,
+} from "./api-client.js";
+import { ApiError } from "./api-contract.js";
 import { browserRequests } from "./browser-requests.js";
+import type { httpRequest } from "./http-request.js";
+import { subscribeToReader } from "./reader-events.js";
 
-type HttpRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
-
-/** Identifies this tab so the server does not echo its own changes back to it. */
-const READER_TAB_HEADER = "X-Feedfold-Reader";
-export const readerTabId = Math.random().toString(36).slice(2);
-
-export const STARTUP_ACCOUNT = "feedfold-startup-account";
-
+const STARTUP_ACCOUNT = "feedfold-startup-account";
 export function forgetStartupAccount() {
     try {
         localStorage.removeItem(STARTUP_ACCOUNT);
@@ -30,15 +31,22 @@ export function forgetStartupAccount() {
     }
 }
 
-export function createBrowserRequest(
-    httpRequest: HttpRequest,
-    accountId: string | null = null,
-): ApiRuntime["request"] {
-    return async <K extends ApiOperation>(
+interface StartupRead {
+    accountId: string;
+    version: () => Promise<string | undefined>;
+}
+
+export function browserRuntime(send: typeof httpRequest): ApiRuntime {
+    // The server omits this tab's own edits from its update stream.
+    const tabId = Math.random().toString(36).slice(2);
+    let session: ApiOutput<"session"> | undefined;
+
+    async function request<K extends ApiOperation>(
         operation: K,
         payload: ApiInput<NoInfer<K>>,
         options?: ApiRequestOptions,
-    ): Promise<ApiOutput<K>> => {
+        startup?: StartupRead,
+    ): Promise<ApiOutput<K>> {
         const {
             path,
             method,
@@ -46,7 +54,7 @@ export function createBrowserRequest(
         } = browserRequests[operation](payload);
         let body = requestBody;
         const aiProvider = options?.aiProvider;
-        const account = accountId;
+        const account = startup?.accountId ?? session?.user.id;
         const endSession =
             operation === "logout" || operation === "deleteAccount";
         // Opening the AI vault would put an IndexedDB transaction in front
@@ -62,7 +70,7 @@ export function createBrowserRequest(
             account && needsDevice
                 ? await aiDevice(account).catch(() => null)
                 : null;
-        const headers = new Headers({ [READER_TAB_HEADER]: readerTabId });
+        const headers = new Headers({ "X-Feedfold-Reader": tabId });
         if (account) {
             headers.set("X-Feedfold-Account", account);
         }
@@ -97,7 +105,7 @@ export function createBrowserRequest(
             device &&
             account
         ) {
-            const { encryptedApiKey } = await httpRequest<{
+            const { encryptedApiKey } = await send<{
                 encryptedApiKey: string | null;
             }>(`/api/ai/providers/${aiProvider}/key`, { headers });
             if (encryptedApiKey) {
@@ -114,22 +122,35 @@ export function createBrowserRequest(
             }
         }
 
-        const result = await httpRequest<ApiOutput<K>>(path, {
-            method,
-            headers,
-            signal: options?.signal ?? null,
-            body: body === undefined ? null : JSON.stringify(body),
-        });
-        if (
-            [
-                "session",
-                "login",
-                "register",
-                "completePasskeySignup",
-                "passkeyLogin",
-            ].includes(operation)
-        ) {
-            accountId = (result as { user: SessionUser }).user.id;
+        let result: ApiOutput<K>;
+        try {
+            result = await send<ApiOutput<K>>(
+                path,
+                {
+                    method,
+                    headers,
+                    signal: options?.signal ?? null,
+                    body: body === undefined ? null : JSON.stringify(body),
+                },
+                startup?.version,
+            );
+        } catch (error) {
+            if (
+                operation === "session" &&
+                error instanceof ApiError &&
+                error.status === 401
+            ) {
+                session = undefined;
+                forgetStartupAccount();
+            }
+            throw error;
+        }
+        if (result && typeof result === "object" && "readerVersion" in result) {
+            session = result;
+            globalThis.window?.localStorage.setItem(
+                STARTUP_ACCOUNT,
+                result.user.id,
+            );
         }
         if (!device && operation === "bootstrap") {
             (result as BootstrapData).aiSettings.credentialStorageAvailable =
@@ -142,12 +163,49 @@ export function createBrowserRequest(
         }
         // A request for fresh verification leaves the current account and its keys intact.
         if (endSession) {
-            accountId = null;
+            session = undefined;
             forgetStartupAccount();
             if (device && account) {
                 await forgetAiDevice(account);
             }
         }
+
         return result;
+    }
+
+    return {
+        request,
+        startupReader(verifiedUser) {
+            const accountId = localStorage.getItem(STARTUP_ACCOUNT);
+            if (!accountId) {
+                return null;
+            }
+            // The cached public ID is only a hint. Check it before accepting
+            // data for a previously signed-in account.
+            const startup = {
+                accountId,
+                async version() {
+                    if ((await verifiedUser).id !== accountId) {
+                        throw new DOMException(
+                            "The account changed.",
+                            "AbortError",
+                        );
+                    }
+                    return session?.readerVersion;
+                },
+            };
+            return {
+                accountId,
+                reader: readerApi((operation, payload, options) =>
+                    request(operation, payload, options, startup),
+                ),
+            };
+        },
+        subscribeReaderDataInvalidations(listener) {
+            return subscribeToReader(tabId, session?.readerVersion, listener);
+        },
+        async exportOpml() {
+            window.location.assign(appUrl("/api/opml/export"));
+        },
     };
 }

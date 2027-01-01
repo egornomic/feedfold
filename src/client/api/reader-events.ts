@@ -1,0 +1,45 @@
+import type { ApiInput } from "../../shared/api/operations.js";
+import { appUrl } from "../platform/app-url.js";
+import type { ReaderDataInvalidation } from "./api-client.js";
+
+const STREAM_RECONNECT_DELAY_MS = 5_000;
+
+export function subscribeToReader(
+    tabId: string,
+    sessionVersion: string | undefined,
+    listener: (reason: ReaderDataInvalidation) => void,
+) {
+    let connectedBefore = false;
+    let events: EventSource;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    function connect() {
+        events = new EventSource(
+            appUrl(`/api/refresh/events?reader=${tabId}`),
+            { withCredentials: true },
+        );
+        events.addEventListener("connected", (event) => {
+            // Reconcile startup only when the library changed between
+            // checking the session and subscribing to updates.
+            if (connectedBefore || sessionVersion !== event.data) {
+                listener(connectedBefore ? "change" : "connected");
+            }
+            connectedBefore = true;
+        });
+        events.addEventListener("message", () => listener("change"));
+        events.addEventListener("article", (event) => {
+            listener(JSON.parse(event.data) as ApiInput<"updateArticleState">);
+        });
+        events.addEventListener("error", () => {
+            listener("change");
+            // EventSource retries lost connections, but stops on an HTTP error.
+            if (events.readyState === EventSource.CLOSED) {
+                retry = setTimeout(connect, STREAM_RECONNECT_DELAY_MS);
+            }
+        });
+    }
+    connect();
+    return () => {
+        clearTimeout(retry);
+        events.close();
+    };
+}

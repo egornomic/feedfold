@@ -375,7 +375,7 @@ export function AiSettingsSection({
                     <div className="ai-settings-warning" role="alert">
                         <AlertTriangle aria-hidden="true" size={17} />
                         <span>
-                            {isDesktopApp()
+                            {isDesktopApp
                                 ? "Secure API-key storage is unavailable on this Mac."
                                 : "Secure key storage is unavailable in this " +
                                   "browser. Use HTTPS and allow site storage."}
@@ -485,7 +485,7 @@ export function AiSettingsSection({
                             {provider.configured
                                 ? "A key is saved on this device. Enter a new " +
                                   "key only if you want to replace it."
-                                : isDesktopApp()
+                                : isDesktopApp
                                   ? "Your key is protected by this Mac’s Keychain."
                                   : "Your browser encrypts this key before " +
                                     "saving it. AI works automatically here; " +

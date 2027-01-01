@@ -9,7 +9,7 @@ export function useYouTube(userId: string, enabled = true) {
         queryKey: ["youtube", userId],
         enabled:
             enabled &&
-            !isDesktopApp() &&
+            !isDesktopApp &&
             import.meta.env.VITE_FEEDFOLD_DEMO !== "true",
         queryFn: ({ signal }) =>
             httpRequest<YouTubeStatus>("/api/youtube", { headers, signal }),

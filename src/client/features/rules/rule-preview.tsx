@@ -352,7 +352,7 @@ function PreviewEntry({
             </button>
         );
     }
-    const link = !isDesktopApp() && !checking;
+    const link = !isDesktopApp && !checking;
     return (
         <a
             className="rule-preview-row"

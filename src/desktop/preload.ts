@@ -11,7 +11,6 @@ import {
 } from "../shared/desktop.js";
 
 const bridge: FeedfoldDesktopBridge = Object.freeze({
-    platform: "desktop" as const,
     invoke: <K extends ApiOperation>(request: ApiRequest<K>) =>
         ipcRenderer.invoke("feedfold:invoke", request) as Promise<
             DesktopResponse<ApiOutput<K>>

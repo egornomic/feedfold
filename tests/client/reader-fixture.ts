@@ -21,6 +21,8 @@ export function readerFixture(
   count = 10,
   fetchSource: typeof fetchPublic = async () => new Response(null, { status: 304 }),
 ) {
+  // Each window starts a new application with its own desktop bridge.
+  vi.resetModules();
   const database = new AppDatabase(":memory:");
   for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
   const feed = createReaderFeed(database, "Reading queue", "https://example.test/reading.xml");
@@ -59,7 +61,6 @@ export function readerFixture(
     { wait: () => Promise<void>; release: () => void; beforeRequest: boolean }
   >();
   const bridge: FeedfoldDesktopBridge = {
-    platform: "desktop",
     invoke: async <K extends ApiOperation>(
       request: ApiRequest<K>,
     ): Promise<DesktopResponse<ApiOutput<K>>> => {

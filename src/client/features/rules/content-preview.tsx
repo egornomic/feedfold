@@ -225,7 +225,7 @@ function ContentExample({
                 key={`${index}:${filtered}:${filter.target}`}
             >
                 <h4 dir="auto" title={article.title}>
-                    {isDesktopApp() || sourceLine ? (
+                    {isDesktopApp || sourceLine ? (
                         title
                     ) : (
                         <a

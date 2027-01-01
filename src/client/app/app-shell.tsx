@@ -617,7 +617,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                 onClose={() => setNavOpen(false)}
                 bootstrap={bootstrap}
                 user={user}
-                localApp={isDesktopApp()}
+                localApp={isDesktopApp}
                 sourceUrl={DEMO_SOURCE_URL}
                 currentState={route.readerRoute.state}
                 selectedFeedId={selectedFeedId}

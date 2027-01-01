@@ -1,10 +1,8 @@
-import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createApiClient } from "../../src/client/api/api-client.js";
-import { createBrowserRequest } from "../../src/client/api/browser-api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { type AuthOptions, AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
+import { webReader } from "../helpers/reader-api.js";
 import { cookieFrom, registerReader } from "../helpers/session.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -28,26 +26,8 @@ async function authApp(publicOrigin?: string, options?: AuthOptions) {
 describe("hosted account authentication", () => {
   it("keeps reading and logout available when device key storage is unavailable", async () => {
     const { app, database } = await authApp();
-    await app.listen({ host: "127.0.0.1", port: 0 });
-    const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
-    let cookie = "";
-    const request = createBrowserRequest(
-      async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const headers = new Headers(init?.headers);
-        if (cookie) headers.set("cookie", cookie);
-        if (init?.body) headers.set("content-type", "application/json");
-        const response = await fetch(base + path, { ...init, headers });
-        if (response.headers.has("set-cookie"))
-          cookie = cookieFrom(response.headers.get("set-cookie") ?? undefined);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.status === 204 ? (undefined as T) : response.json();
-      },
-    );
-    const api = createApiClient({
-      request,
-      subscribeReaderDataInvalidations: () => () => {},
-      exportOpml: async () => {},
-    });
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const api = webReader(origin);
     await api.register("storage-unavailable", "reader-password");
     expect((await api.session()).username).toBe("storage-unavailable");
     expect((await api.bootstrap()).aiSettings.credentialStorageAvailable).toBe(false);
@@ -62,7 +42,7 @@ describe("hosted account authentication", () => {
       0,
     );
     await api.logout();
-    await expect(api.session()).rejects.toThrow("HTTP 401");
+    await expect(api.session()).rejects.toMatchObject({ status: 401 });
   });
 
   it("uses opaque public account IDs and atomically enforces the account cap", async () => {

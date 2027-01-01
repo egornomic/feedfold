@@ -28,7 +28,6 @@ import {
     rulesQuery,
 } from "../library/queries";
 import { appUrl } from "../platform/app-url";
-import { isDesktopApp } from "../platform/desktop";
 import {
     restoreStartupAppearance,
     storedArticleFilter,
@@ -76,7 +75,7 @@ const sessionQuery = queryOptions({
         const session = api.session();
         const startup = api.startupReader?.(session);
         // Desktop and demo data are local. Only the screen needs a head start.
-        const local = isDesktopApp() || !api.startupReader;
+        const local = !api.startupReader;
         if (local) {
             void client.prefetchQuery(readerBundle);
         } else if (startup && !onboardingSource(startup.accountId)) {

@@ -68,8 +68,7 @@ function SettingsPage({
 }) {
     const pageRef = useRef<HTMLDivElement>(null);
     const { runSensitive, authenticationDialog } = useSensitiveAction();
-    const desktopApp = isDesktopApp();
-    const visibleCategories = desktopApp
+    const visibleCategories = isDesktopApp
         ? SETTINGS_CATEGORIES.filter((option) => option.id !== "account")
         : SETTINGS_CATEGORIES;
 
@@ -83,10 +82,10 @@ function SettingsPage({
     }, [category]);
 
     useEffect(() => {
-        if (desktopApp && category === "account") {
+        if (isDesktopApp && category === "account") {
             onCategory("appearance", "replace");
         }
-    }, [category, desktopApp, onCategory]);
+    }, [category, onCategory]);
 
     const { mutate: saveSettings } = useMutation({
         ...settingsMutation,
@@ -138,7 +137,7 @@ function SettingsPage({
                 </div>
             </div>
 
-            {category === "account" && !desktopApp ? (
+            {category === "account" && !isDesktopApp ? (
                 <div
                     id="settings-account-panel"
                     className="settings-category-panel"
