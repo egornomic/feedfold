@@ -7,7 +7,7 @@ import type { YouTubeConnectionResult } from "../../../shared/youtube-sync.js";
 import { errorMessage } from "../../api/api-contract.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice } from "../feeds/feed-choices.js";
-import { OpmlInput } from "../feeds/opml-input.js";
+import { OpmlFailures, OpmlInput } from "../feeds/opml-input.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { AddedFeeds, SuggestedFeeds } from "./onboarding-feeds.js";
 import { onboardingSources } from "./onboarding-sources.js";
@@ -188,16 +188,7 @@ export default function Onboarding({
                             {failed.length === 1 ? "feed" : "feeds"} could not
                             be imported
                         </summary>
-                        <ul>
-                            {failed.map((failure) => (
-                                <li key={failure.url}>
-                                    <strong>
-                                        {failure.title || failure.url}
-                                    </strong>
-                                    <p>{failure.error}</p>
-                                </li>
-                            ))}
-                        </ul>
+                        <OpmlFailures failed={failed} />
                     </details>
                 )}
                 <div className="onboarding-context">

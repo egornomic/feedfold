@@ -40,6 +40,7 @@ const DEMO_SOURCE_URL =
         ? "https://github.com/egornomic/feedfold"
         : undefined;
 const FeedsPage = lazy(() => import("../features/feeds/feeds"));
+const OpmlReport = lazy(() => import("../features/feeds/opml"));
 const AddFeedPage = lazy(() => import("../features/feeds/add-feed"));
 const RulesPage = lazy(() => import("../features/rules/rules"));
 const SettingsPage = lazy(() => import("../features/settings/settings"));
@@ -68,6 +69,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const managementRequest = useInterfaceState(
         (state) => state.managementRequest,
     );
+    const opmlReport = useInterfaceState((state) => state.opmlReport);
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
     );
@@ -312,6 +314,11 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         }
                     />
                 </Suspense>
+                {opmlReport && !managementRequest && (
+                    <Suspense fallback={null}>
+                        <OpmlReport result={opmlReport} />
+                    </Suspense>
+                )}
                 {managementRequest ? (
                     <Suspense fallback={null}>
                         <LibraryDialog

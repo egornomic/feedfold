@@ -83,3 +83,42 @@ it("imports subscriptions from Manage feeds after the transfer menu closes", asy
   expect(await search.inputValue()).toBe("");
   await page.getByRole("button", { name: "Journal actions", exact: true }).waitFor();
 }, 20000);
+
+it("identifies each failed subscription and lets the reader retry the same file", async () => {
+  const host = await openTestReader();
+  const page = await host.reader("importer", { width: 320, height: 568 });
+  await follow(page, "journal");
+  await page.goto("/feeds");
+  const transfers = page.getByRole("button", { name: "Import or export feeds" });
+  const report = page.getByRole("dialog", { name: "OPML import" });
+  const file = {
+    name: "library.opml",
+    mimeType: "text/x-opml",
+    buffer: Buffer.from(`<opml version="2.0"><body>
+      <outline text="Journal" xmlUrl="https://journal.test/feed"/>
+      <outline text="Archive" xmlUrl="ftp://archive.test/feed"/>
+      <outline text="Sports" xmlUrl="sports.test/rss"/>
+    </body></opml>`),
+  };
+  for (const fromMenu of [true, false]) {
+    if (fromMenu) await transfers.click();
+    else await page.goto("/settings/feeds");
+    const pending = fromMenu ? host.holdResponse("/api/opml/import") : null;
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole(fromMenu ? "menuitem" : "button", { name: "Import OPML" }).click();
+    await (await chooser).setFiles(file);
+    if (pending) {
+      expect(await pending.ready).toBe(200);
+      await page.getByRole("tab", { name: /^Folders/ }).click();
+      pending.release();
+    }
+    await report.getByText("Archive", { exact: true }).waitFor();
+    expect(await report.getByRole("listitem").allTextContents()).toEqual([
+      expect.stringMatching(/Archive.*https/),
+      expect.stringMatching(/Sports.*https/),
+    ]);
+    expect(await report.innerText()).toContain("1 duplicate");
+    await page.keyboard.press("Escape");
+    await report.waitFor({ state: "hidden" });
+  }
+});

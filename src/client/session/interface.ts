@@ -1,3 +1,4 @@
+import type { ImportResult } from "../../shared/opml";
 import type { Article } from "../../shared/types";
 import { createStore } from "../platform/store.js";
 import type { AnimationOrigin } from "../ui/motion";
@@ -33,6 +34,8 @@ interface InterfaceState {
     shortcutHelpOpen: boolean;
     shortcutHelpOrigin: AnimationOrigin | undefined;
     managementRequest: ManagementRequest | null;
+    opmlReport: ImportResult | null;
+    setOpmlReport: (report: ImportResult | null) => void;
     setNavOpen: (open: boolean) => void;
     setShortcutHelpOpen: (open: boolean, origin?: AnimationOrigin) => void;
     setManagementRequest: (request: ManagementRequest | null) => void;
@@ -48,6 +51,8 @@ export function createInterfaceStore() {
         shortcutHelpOpen: false,
         shortcutHelpOrigin: undefined,
         managementRequest: null,
+        opmlReport: null,
+        setOpmlReport: (opmlReport) => set({ opmlReport }),
         setNavOpen: (navOpen) => set({ navOpen }),
         setShortcutHelpOpen: (shortcutHelpOpen, shortcutHelpOrigin) =>
             set({ shortcutHelpOpen, shortcutHelpOrigin }),

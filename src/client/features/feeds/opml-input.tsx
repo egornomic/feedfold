@@ -1,4 +1,19 @@
 import type { Ref } from "react";
+import type { ImportResult } from "../../../shared/opml.js";
+import "./opml.css";
+
+export function OpmlFailures({ failed }: Pick<ImportResult, "failed">) {
+    return (
+        <ul className="opml-failures">
+            {failed.map(({ title, url, error }) => (
+                <li key={url}>
+                    <strong dir="auto">{title || url}</strong>
+                    <p>{error}</p>
+                </li>
+            ))}
+        </ul>
+    );
+}
 
 export function OpmlInput({
     ref,
