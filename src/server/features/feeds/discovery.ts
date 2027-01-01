@@ -6,12 +6,9 @@ import type {
     FeedPreviewEntries,
 } from "../../../shared/types.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
-import {
-    publicArticleFields,
-    publicXLinks,
-    xSubscription,
-} from "../../content/x-links.js";
+import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
 import { ApplicationApiError } from "../../errors.js";
+import { xSubscription } from "../../network/nitter.js";
 import { fetchPublic, PublicNetworkError } from "../../network/public.js";
 import { PublisherClient } from "../../network/publisher.js";
 import { ResponseTooLarge } from "../../network/response.js";

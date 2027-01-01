@@ -4,12 +4,9 @@ import { httpUrl } from "../../../shared/api/inputs.js";
 import { feedSourceKey } from "../../../shared/feed-identity.js";
 import { exportOpml, type OpmlFeed } from "../../../shared/opml.js";
 import type { ImportResult } from "../../../shared/types.js";
-import {
-    nitterTimelineUrl,
-    publicXLinks,
-    xSubscription,
-} from "../../content/x-links.js";
+import { publicXLinks } from "../../content/x-links.js";
 import { InvalidRequestError } from "../../errors.js";
+import { nitterTimelineUrl, xSubscription } from "../../network/nitter.js";
 import type { QuotaService } from "../../quota.js";
 import { type FeedService, publishedFeedUrl } from "../feeds/service.js";
 import type { FolderRepository } from "../folders/repository.js";

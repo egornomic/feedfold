@@ -3,16 +3,7 @@ import { xPostId } from "../../../../shared/x.js";
 import { BoundedMap } from "../../../bounded-map.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
-
-// Nitter shows minutes on the page and whole seconds in RSS. X IDs
-// encode milliseconds, so even posts in the same second stay in order.
-export function xPublishedAt(id: string, rssDate?: string) {
-    const time = Number(BigInt(id) >> 22n) + 1288834974657;
-    if (rssDate && Date.parse(rssDate) !== Math.floor(time / 1000) * 1000) {
-        return rssDate;
-    }
-    return new Date(time).toISOString();
-}
+import { xPublishedAt } from "./post.js";
 
 // Reproduce the parts of a Nitter RSS item the reader uses. Leave out
 // navigation, reply counts, and the rest of the surrounding conversation.
@@ -205,7 +196,7 @@ async function fetchPage(
 export async function fetchXThread(
     account: string,
     postId: string,
-    instances: string[],
+    instances: readonly string[],
     publisher: PublisherClient,
     signal: AbortSignal,
 ) {

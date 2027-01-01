@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { type AtomFeed, parseFeed } from "feedsmith";
 import { DomUtils, parseDocument } from "htmlparser2";
 import { youtubeMediaFromUrl } from "../../../shared/youtube.js";
-import { removeMarginToggles } from "../../content/html.js";
+import { feedSummary } from "../../content/html.js";
 import { firstSafeImageUrl } from "../../content/images.js";
-import { escapeHtml, plainText } from "../../content/text.js";
+import { escapeHtml } from "../../content/text.js";
 import type { ParsedArticle, ParsedFeed } from "./types.js";
 
 function url(value: string | undefined, baseUrl: string): string | null {
@@ -14,10 +14,6 @@ function url(value: string | undefined, baseUrl: string): string | null {
 function date(value: string): string | null {
     const timestamp = Date.parse(value);
     return Number.isNaN(timestamp) ? null : new Date(timestamp).toISOString();
-}
-
-export function feedSummary(html: string | null): string {
-    return plainText(html && removeMarginToggles(html)).slice(0, 1_000);
 }
 
 function fallbackId(parts: Array<string | null>): string {

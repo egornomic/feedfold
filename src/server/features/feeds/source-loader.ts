@@ -1,4 +1,4 @@
-import { nitterConfig, xSubscription } from "../../content/x-links.js";
+import { nitterConfig, xSubscription } from "../../network/nitter.js";
 import { fetchPublic } from "../../network/public.js";
 import {
     PublisherClient,

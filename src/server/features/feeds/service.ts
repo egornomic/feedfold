@@ -7,13 +7,13 @@ import type {
 import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { BoundedMap } from "../../bounded-map.js";
-import { xSubscription } from "../../content/x-links.js";
 import {
     ApplicationApiError,
     InvalidRequestError,
     OperationForbiddenError,
     requireResource,
 } from "../../errors.js";
+import { xSubscription } from "../../network/nitter.js";
 import type { FeedCounts } from "../../queries/counts.js";
 import type { ServicePolicy } from "../../service-policy.js";
 import type { FolderRepository } from "../folders/repository.js";

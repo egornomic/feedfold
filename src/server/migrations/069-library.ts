@@ -1,11 +1,8 @@
 import { xPostId } from "../../shared/x.js";
-import {
-    publicXLinks,
-    xContentUrl,
-    xSubscription,
-} from "../content/x-links.js";
-import { xPostKind, xQuotedId } from "../features/feeds/x/feed.js";
+import { publicXLinks, xContentUrl } from "../content/x-links.js";
+import { xPostKind, xQuotedId } from "../features/feeds/x/post.js";
 import { RuleRepository } from "../features/rules/repository.js";
+import { xSubscription } from "../network/nitter.js";
 import { accountLibrary } from "./account-library.js";
 import type { Migration } from "./migration.js";
 

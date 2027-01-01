@@ -2,6 +2,7 @@ import { JSDOM } from "jsdom";
 import parseSrcset from "parse-srcset";
 import sanitizeHtml from "sanitize-html";
 import { markFootnotes } from "./footnotes.js";
+import { plainText } from "./text.js";
 import { publicXLinks } from "./x-links.js";
 
 const TABLE_SCROLL_CLASS = "article-table-scroll";
@@ -120,7 +121,7 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
     allowProtocolRelative: false,
 };
 
-export function removeMarginToggles(html: string): string {
+function removeMarginToggles(html: string): string {
     if (!html.includes("margin-toggle")) {
         return html;
     }
@@ -131,6 +132,10 @@ export function removeMarginToggles(html: string): string {
         }
     }
     return fragmentHtml(fragment);
+}
+
+export function feedSummary(html: string | null): string {
+    return plainText(html && removeMarginToggles(html)).slice(0, 1_000);
 }
 
 function prepareArticleHtml(html: string, baseUrl?: string): string {

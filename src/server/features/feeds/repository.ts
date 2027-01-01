@@ -6,7 +6,8 @@ import type {
 import type { OpmlFeed } from "../../../shared/opml.js";
 import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
-import { publicXLinks, xSubscription } from "../../content/x-links.js";
+import { publicXLinks } from "../../content/x-links.js";
+import { xSubscription } from "../../network/nitter.js";
 import { type FeedCounts, feedCounts } from "../../queries/counts.js";
 import { now, toBoolean } from "../../sqlite.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./schedule.js";

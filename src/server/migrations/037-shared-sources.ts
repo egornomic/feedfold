@@ -1,6 +1,6 @@
 import { xTimeline } from "../../shared/x.js";
 import { xContentUrl } from "../content/x-links.js";
-import { xContentHtml } from "../features/feeds/x/feed.js";
+import { xContentHtml } from "../features/feeds/x/post.js";
 import {
     addFactcheck,
     updateAnthropic,

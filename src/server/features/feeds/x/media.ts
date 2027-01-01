@@ -1,6 +1,7 @@
 import { JSDOM } from "jsdom";
 import { xPostId } from "../../../../shared/x.js";
-import { nitterConfig, xContentUrl } from "../../../content/x-links.js";
+import { xContentUrl } from "../../../content/x-links.js";
+import { nitterConfig } from "../../../network/nitter.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
 
