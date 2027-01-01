@@ -181,13 +181,13 @@ export function useArticleNavigation({
             openArticle(next, keyboard);
         } else if (queue.hasMore) {
             return false;
-        } else {
+        } else if (route.readerRoute.state === "all" && filter !== "all") {
             route.navigate(
-                filter === "all" && route.readerRoute.state === "all"
-                    ? route.readerRoute
-                    : { ...route.readerRoute, state: "unread" },
+                { ...route.readerRoute, state: "unread" },
                 "replace",
             );
+        } else {
+            returnToQueue(keyboard);
         }
         return true;
     }

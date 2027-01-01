@@ -42,6 +42,13 @@ type HistoryMode = "push" | "replace";
 // browser history carry the return path without storing article content.
 type Screen = AppRoute | { kind: "rules"; draft: RuleFormDraft };
 
+function managementParent(route: Screen) {
+    if (route.kind === "add-feed") {
+        return "feeds";
+    }
+    return route.kind === "reader" && route.state === "hidden" ? "rules" : null;
+}
+
 function locationFor(route: Screen, previous: ReaderRoute) {
     if (route.kind === "reader") {
         return { route, readerRoute: route };
@@ -103,20 +110,20 @@ export function useAppRoute(filter: ArticleFilter) {
     const navigate = useCallback(
         (next: AppRoute, mode: HistoryMode = "push", articleIndex?: number) => {
             const from = latest.current;
-            if (from.route.kind === "add-feed") {
-                if (next.kind === "add-feed") {
-                    visit(next, "replace", historyState());
-                    return;
-                }
-                if (next.kind === "feeds" && historyState().returnsWithBack) {
-                    window.history.back();
-                    return;
-                }
+            const parent = managementParent(from.route);
+            const nextParent = managementParent(next);
+            if (parent && nextParent === parent) {
+                visit(next, "replace", historyState());
+                return;
+            }
+            if (next.kind === parent && historyState().returnsWithBack) {
+                window.history.back();
+                return;
             }
             const state: AppHistoryState = {};
-            if (next.kind === "add-feed") {
+            if (nextParent) {
                 state.returnsWithBack =
-                    mode === "push" && from.route.kind === "feeds";
+                    mode === "push" && from.route.kind === nextParent;
             } else if (next.kind === "article") {
                 state.returnTo = appRoutePath(from.readerRoute);
                 state.returnsWithBack =

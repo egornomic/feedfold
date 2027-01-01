@@ -120,6 +120,48 @@ it("keeps the selected settings tab and its form in view when text size changes"
   expect(await accountVisible()).toBe(true);
 });
 
+it("returns to the selected hidden feed after the final story and leaves Rules in one Back step", async () => {
+  const { host, page, feed } = await openLibrary();
+  await subscribeToFeed(host.database, "https://other.test/feed", {
+    title: "Magazine",
+    siteUrl: null,
+    articles: [],
+  });
+  host.database.rules.createRule(1, {
+    name: "Seasonal updates",
+    action: "hide",
+    conditionOperator: "and",
+    conditions: [{ field: "title", pattern: "spring" }],
+  });
+  await page.goto("/articles/saved");
+  await page.getByRole("button", { name: /^Rules/ }).click();
+  await page.getByRole("button", { name: "Hidden articles" }).click();
+  const filter = page.getByRole("combobox", { name: "Filter by feed" });
+  await filter.click();
+  await page.getByRole("option", { name: feed.title, exact: true }).click();
+  const hidden = `/rules/hidden?feed=${feed.id}`;
+  await page.waitForURL(hidden);
+  const story = page.getByRole("button", { name: "Open spring", exact: true });
+  await story.click();
+  await page.getByRole("button", { name: /^Next article/ }).click();
+  await expect.poll(() => page.url().endsWith(hidden)).toBe(true);
+  await story.waitFor();
+  await page.getByRole("button", { name: "Back to rules" }).click();
+  await page.getByRole("button", { name: "Hidden articles" }).waitFor();
+  await page.goBack();
+  expect(new URL(page.url()).pathname).toBe("/articles/saved");
+});
+
+it("returns to Saved when advancing past the final bookmark", async () => {
+  const { host, page, story } = await openLibrary();
+  host.database.articles.updateArticleState(1, story.id, { isSaved: true });
+  await page.goto("/articles/saved");
+  await page.getByRole("button", { name: "Open spring", exact: true }).click();
+  await page.getByRole("button", { name: /^Next article/ }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/articles/saved");
+  await page.getByRole("button", { name: "Open spring", exact: true }).waitFor();
+});
+
 it("keeps a failed unsubscribe visible in the confirmation dialog until the reader retries", async ({
   expect,
 }) => {
