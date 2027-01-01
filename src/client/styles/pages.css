@@ -64,6 +64,8 @@
 .management-tabs {
     display: flex;
     max-width: var(--content-width);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
     align-items: center;
     gap: var(--space-24);
     margin-inline: auto;
@@ -94,7 +96,7 @@
 .management-tabs button::after {
     position: absolute;
     right: 0;
-    bottom: -1px;
+    bottom: 0;
     left: 0;
     height: 2px;
     background: transparent;
@@ -405,8 +407,6 @@
 
     .management-tabs {
         gap: var(--space-20);
-        overflow-x: auto;
-        overscroll-behavior-inline: contain;
         scrollbar-width: none;
     }
 

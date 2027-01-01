@@ -22,6 +22,51 @@ async function requestUnsubscribe(page: Page, title: string) {
   await page.getByRole("menuitem", { name: "Unsubscribe from feed" }).click();
 }
 
+it("shows the top of the selected tab after scrolling through a long subscription list", async () => {
+  const { host, page } = await openLibrary();
+  await page.setViewportSize({ width: 390, height: 568 });
+  for (let index = 0; index < 12; index++) {
+    const name = `Journal ${index}`;
+    const folder = host.database.folders.createFolder(1, { name });
+    host.database.feeds.createFeed(1, {
+      title: name,
+      folderId: folder.id,
+      feedUrl: `https://journal.test/${index}.xml`,
+    });
+  }
+  await page.goto("/feeds");
+  const folders = page.getByRole("tab", { name: /^Folders/ });
+  const search = page.getByRole("searchbox", { name: "Search feeds or folders" });
+  await page.getByRole("tabpanel").getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await folders.click();
+  const heading = page.getByRole("heading", { name: "Folder structure" });
+  expect((await heading.boundingBox())?.y).toBeGreaterThan(0);
+  await page.getByRole("tabpanel").getByRole("group").last().scrollIntoViewIfNeeded();
+  await folders.press("ArrowLeft");
+  await search.waitFor();
+  expect((await search.boundingBox())?.y).toBeGreaterThan(0);
+});
+
+it("keeps the selected settings tab and its form in view when text size changes", async () => {
+  const { page } = await openLibrary();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: "Appearance" }).press("End");
+  const account = page.getByRole("tab", { name: "Account", selected: true });
+  await account.waitFor();
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  const accountVisible = () =>
+    account.evaluate((el) => el.getBoundingClientRect().right <= innerWidth);
+  await expect.poll(accountVisible).toBe(true);
+  await account.press("Home");
+  await page.getByRole("tab", { name: "Appearance", selected: true }).press("End");
+  await account.waitFor();
+  const panel = page.getByRole("tabpanel", { name: "Account" });
+  const left = await page.getByRole("main").evaluate((el) => el.getBoundingClientRect().left);
+  expect((await panel.boundingBox())?.x).toBeGreaterThanOrEqual(left);
+  expect(await accountVisible()).toBe(true);
+});
+
 it("keeps a failed unsubscribe visible in the confirmation dialog until the reader retries", async ({
   expect,
 }) => {

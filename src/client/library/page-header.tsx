@@ -1,5 +1,10 @@
 import { Menu } from "lucide-react";
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import {
+    type KeyboardEvent as ReactKeyboardEvent,
+    type ReactNode,
+    useLayoutEffect,
+    useRef,
+} from "react";
 import { useInterfaceState } from "../session/provider";
 
 export function PageHeader({
@@ -31,6 +36,25 @@ export function PageHeader({
             ) : null}
         </header>
     );
+}
+
+export function useTabbedPage(selectedTabId: string) {
+    const pageRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const page = pageRef.current;
+        page?.scrollTo({ top: 0 });
+        const tab = page?.querySelector(`#${selectedTabId}`);
+        if (!tab?.parentElement) {
+            return;
+        }
+        const revealTab = () =>
+            tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const observer = new ResizeObserver(revealTab);
+        observer.observe(tab.parentElement);
+        observer.observe(tab);
+        return () => observer.disconnect();
+    }, [selectedTabId]);
+    return pageRef;
 }
 
 export function handleTabListKeyDown(event: ReactKeyboardEvent<HTMLElement>) {

@@ -8,7 +8,11 @@ import {
 import { useMemo, useState } from "react";
 import type { BootstrapData } from "../../../shared/types";
 import { byFolderName, folderTree } from "../../library/folders";
-import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
+import {
+    handleTabListKeyDown,
+    PageHeader,
+    useTabbedPage,
+} from "../../library/page-header";
 import { useInterfaceState } from "../../session/provider";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
@@ -57,6 +61,7 @@ function FeedsPage({
         });
     const [filters, setFilters] = useState(defaultFilters);
     const [activeTab, setActiveTab] = useState<FeedsPageTab>("subscriptions");
+    const pageRef = useTabbedPage(`${activeTab}-tab`);
     const tree = useMemo(
         () =>
             folderTree(
@@ -69,7 +74,7 @@ function FeedsPage({
         Set<FeedDropTarget>
     >(() => new Set());
     return (
-        <div className="management-page feeds-management-page">
+        <div ref={pageRef} className="management-page feeds-management-page">
             <PageHeader
                 title="Manage feeds"
                 actions={

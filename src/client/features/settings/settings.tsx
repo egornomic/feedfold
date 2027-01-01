@@ -6,12 +6,16 @@ import {
     ShieldCheck,
     Sparkles,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import type { SettingsCategory } from "../../../shared/app-routes";
 import type { BootstrapData } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
-import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
+import {
+    handleTabListKeyDown,
+    PageHeader,
+    useTabbedPage,
+} from "../../library/page-header";
 import { settingsMutation, settingsMutationKey } from "../../library/settings";
 import { isDesktopApp } from "../../platform/desktop";
 import { AccountSettingsSection } from "./account";
@@ -54,19 +58,10 @@ function SettingsPage({
     ) => void;
     onAccountDeleted: () => void;
 }) {
-    const pageRef = useRef<HTMLDivElement>(null);
+    const pageRef = useTabbedPage(`settings-${category}-tab`);
     const visibleCategories = isDesktopApp
         ? SETTINGS_CATEGORIES.filter((option) => option.id !== "account")
         : SETTINGS_CATEGORIES;
-
-    useLayoutEffect(() => {
-        const page = pageRef.current;
-        page?.scrollTo({ top: 0 });
-        page?.querySelector(`#settings-${category}-tab`)?.scrollIntoView({
-            block: "nearest",
-            inline: "nearest",
-        });
-    }, [category]);
 
     useEffect(() => {
         if (isDesktopApp && category === "account") {
