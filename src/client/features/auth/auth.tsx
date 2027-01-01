@@ -6,8 +6,8 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, KeyRound, LoaderCircle } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { ApiOutput } from "../../../shared/api/operations.js";
 import {
+    type AuthConfig,
     INVITE_CODE_INPUT_MAX_LENGTH,
     INVITE_CODE_LENGTH,
     INVITE_CODE_PATTERN_SOURCE,
@@ -15,11 +15,11 @@ import {
     normalizeInviteCode,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
+    type SessionUser,
     USERNAME_MAX_LENGTH,
     USERNAME_MIN_LENGTH,
     USERNAME_PATTERN_SOURCE,
 } from "../../../shared/auth.js";
-import type { SessionUser } from "../../../shared/types.js";
 import { api } from "../../api/api.js";
 import { errorMessage } from "../../api/api-contract.js";
 import { LegalLinks } from "../../ui/legal-links.js";
@@ -36,7 +36,7 @@ export function LoginForm({
     switchMode,
 }: {
     joining: boolean;
-    config: ApiOutput<"authConfig"> | undefined;
+    config: AuthConfig | undefined;
     initialError: string | null;
     onAuthenticated: (
         user: SessionUser,

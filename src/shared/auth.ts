@@ -30,3 +30,49 @@ export function isValidUsername(value: string): boolean {
         USERNAME_PATTERN.test(username)
     );
 }
+
+export interface SessionUser {
+    id: string;
+    username: string;
+    hasPassword: boolean;
+}
+
+export interface SessionResponse {
+    user: SessionUser;
+    readerVersion?: string;
+}
+
+export type RegistrationMode = "closed" | "invite" | "open";
+
+export interface AuthConfig {
+    registrationMode: RegistrationMode;
+    registrationAvailable: boolean;
+    passkeysAvailable: boolean;
+}
+
+export interface PasskeySummary {
+    id: string;
+    name: string;
+    createdAt: string;
+    lastUsedAt: string | null;
+    deviceType: string;
+    backedUp: boolean;
+}
+
+export interface InvitationSummary {
+    id: string;
+    number: number;
+    createdAt: string;
+    expiresAt: string;
+    revokedAt: string | null;
+    redeemedAt: string | null;
+}
+
+export type InvitationAllowance =
+    { kind: "unlimited" } | { kind: "limited"; remaining: 0 | 1 };
+
+export interface InvitationOverview {
+    enabled: boolean;
+    allowance: InvitationAllowance;
+    invitations: InvitationSummary[];
+}

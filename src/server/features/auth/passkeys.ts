@@ -7,7 +7,7 @@ import {
     verifyAuthenticationResponse,
     verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import type { PasskeySummary } from "../../../shared/api/operations.js";
+import type { PasskeySummary } from "../../../shared/auth.js";
 import { now } from "../../sqlite.js";
 import type {
     NewPasskey,

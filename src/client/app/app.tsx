@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { preconnect } from "react-dom";
-import type { SessionUser } from "../../shared/types";
+import type { SessionUser } from "../../shared/auth";
 import { api } from "../api/api";
 import type { readerApi } from "../api/api-client";
 import {

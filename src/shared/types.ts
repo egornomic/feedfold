@@ -6,26 +6,6 @@ import type {
 import type { ArticleOrdering, SortDirection } from "./reading-options.js";
 import type { XPostKind, XPostOptions } from "./x.js";
 
-export type RegistrationMode = "closed" | "invite" | "open";
-
-export interface InvitationSummary {
-    id: string;
-    number: number;
-    createdAt: string;
-    expiresAt: string;
-    revokedAt: string | null;
-    redeemedAt: string | null;
-}
-
-export type InvitationAllowance =
-    { kind: "unlimited" } | { kind: "limited"; remaining: 0 | 1 };
-
-export interface InvitationOverview {
-    enabled: boolean;
-    allowance: InvitationAllowance;
-    invitations: InvitationSummary[];
-}
-
 export type ReadingMode = "magazine" | "grouped";
 type ExtractionStatus =
     "pending" | "processing" | "complete" | "failed" | "feed";
@@ -63,12 +43,6 @@ export interface XArticleMedia {
     sourceUrl: string;
     posterUrl: string | null;
     aspectRatio: number | null;
-}
-
-export interface SessionUser {
-    id: string;
-    username: string;
-    hasPassword: boolean;
 }
 
 export interface Folder {

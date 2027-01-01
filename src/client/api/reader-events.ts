@@ -1,4 +1,5 @@
-import type { ApiInput, ApiOutput } from "../../shared/api/operations.js";
+import type { ApiInput } from "../../shared/api/operations.js";
+import type { SessionResponse } from "../../shared/auth.js";
 import { appUrl } from "../platform/app-url.js";
 import type { ReaderDataInvalidation } from "./api-client.js";
 
@@ -6,7 +7,7 @@ const STREAM_RECONNECT_DELAY_MS = 5_000;
 
 export function subscribeToReader(
     tabId: string,
-    session: ApiOutput<"session">,
+    session: SessionResponse,
     listener: (reason: ReaderDataInvalidation) => void,
 ) {
     // EventSource cannot send the account header used by other requests.

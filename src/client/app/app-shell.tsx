@@ -9,7 +9,7 @@ import {
     useRef,
 } from "react";
 import { appRoutePath, DEFAULT_READER_ROUTE } from "../../shared/app-routes";
-import type { SessionUser } from "../../shared/types";
+import type { SessionUser } from "../../shared/auth";
 import { errorMessage } from "../api/api-contract";
 import { JumpDialog } from "../features/navigation/jump-dialog";
 import { usePageFocus } from "../features/navigation/page-focus";

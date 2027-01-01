@@ -26,7 +26,8 @@ import {
 import { toast } from "sonner";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
 import { ALL_FEEDS, type ReaderRoute } from "../../../shared/app-routes";
-import type { BootstrapData, SessionUser } from "../../../shared/types";
+import type { SessionUser } from "../../../shared/auth";
+import type { BootstrapData } from "../../../shared/types";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";

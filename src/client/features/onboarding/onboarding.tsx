@@ -15,7 +15,8 @@ import {
     useState,
 } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
-import type { Feed, SessionUser } from "../../../shared/types.js";
+import type { SessionUser } from "../../../shared/auth.js";
+import type { Feed } from "../../../shared/types.js";
 import {
     applyXPostOptions,
     DEFAULT_X_POSTS,

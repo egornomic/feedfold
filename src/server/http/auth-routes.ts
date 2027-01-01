@@ -4,6 +4,7 @@ import type {
 } from "@simplewebauthn/server";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { authInputs } from "../../shared/api/auth-inputs.js";
+import type { AuthConfig, SessionResponse } from "../../shared/auth.js";
 import { ApplicationApiError, InvalidRequestError } from "../errors.js";
 import type { LoginSession } from "../features/auth/sessions.js";
 import { type AccountRouteOptions, accountRoutes } from "./account-routes.js";
@@ -33,7 +34,9 @@ export async function authRoutes(
         );
     }
 
-    const sessionData = (user: LoginSession["user"]) => ({
+    const sessionData = (
+        user: LoginSession["user"],
+    ): Required<SessionResponse> => ({
         user: {
             id: user.publicId,
             username: user.username,
@@ -58,13 +61,17 @@ export async function authRoutes(
             .send(sessionData(session.user));
     }
 
-    app.get("/api/auth/config", publicRoute, async (request) => ({
-        registrationAvailable: authService.registrationAvailable(),
-        registrationMode: authService.registrationMode,
-        passkeysAvailable: passkeysAvailable(
-            publicOrigin(request, configuredOrigin),
-        ),
-    }));
+    app.get<{ Reply: AuthConfig }>(
+        "/api/auth/config",
+        publicRoute,
+        async (request) => ({
+            registrationAvailable: authService.registrationAvailable(),
+            registrationMode: authService.registrationMode,
+            passkeysAvailable: passkeysAvailable(
+                publicOrigin(request, configuredOrigin),
+            ),
+        }),
+    );
 
     app.post("/api/auth/login", publicRoute, async (request, reply) => {
         const body = authInputs.loginCredentials.parse(request.body);

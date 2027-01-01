@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffectEvent, useLayoutEffect, useState } from "react";
-import type { SessionUser } from "../../shared/types";
+import type { SessionUser } from "../../shared/auth";
 import { AUTH_REQUIRED_EVENT, errorMessage } from "../api/api-contract";
 import { enterReader } from "../features/landing/entry-motion";
 import { Homepage } from "../features/landing/homepage";

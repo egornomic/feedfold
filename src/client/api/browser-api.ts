@@ -4,6 +4,7 @@ import type {
     ApiOutput,
 } from "../../shared/api/operations.js";
 import { assert } from "../../shared/assert.js";
+import type { SessionResponse } from "../../shared/auth.js";
 import { storageArea, storeItem } from "../platform/browser-storage.js";
 import { downloadOpml } from "../platform/opml.js";
 import { aiDevice, forgetAiDevice } from "./ai-vault.js";
@@ -37,7 +38,7 @@ interface StartupRead {
 export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
     // The server omits this tab's own edits from its update stream.
     const tabId = Math.random().toString(36).slice(2);
-    let session: ApiOutput<"session"> | undefined;
+    let session: SessionResponse | undefined;
     let requests = new AbortController();
 
     function clearSession() {

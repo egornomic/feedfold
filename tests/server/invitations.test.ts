@@ -7,7 +7,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { setInvitationOwner } from "../../src/server/features/auth/invitation-repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { DEFAULT_SERVER_POLICY, registrationMode } from "../../src/server/service-policy.js";
-import type { InvitationOverview, RegistrationMode } from "../../src/shared/types.js";
+import type { InvitationOverview, RegistrationMode } from "../../src/shared/auth.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
 

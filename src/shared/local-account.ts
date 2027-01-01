@@ -1,5 +1,5 @@
 import type { ApiOutput } from "./api/operations.js";
-import type { SessionUser } from "./types.js";
+import type { SessionUser } from "./auth.js";
 import { UNAVAILABLE_YOUTUBE } from "./youtube.js";
 
 export interface LocalAccount {

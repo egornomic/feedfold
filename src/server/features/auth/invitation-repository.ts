@@ -1,9 +1,9 @@
 import type Sqlite from "better-sqlite3";
-import { INVITE_EXPIRATION_MS } from "../../../shared/auth.js";
 import type {
     InvitationAllowance,
     InvitationSummary,
-} from "../../../shared/types.js";
+} from "../../../shared/auth.js";
+import { INVITE_EXPIRATION_MS } from "../../../shared/auth.js";
 import { writeTransaction } from "../../sqlite.js";
 
 type CreateInvitationResult =

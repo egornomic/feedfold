@@ -1,4 +1,4 @@
-import type { RegistrationMode } from "../shared/types.js";
+import type { RegistrationMode } from "../shared/auth.js";
 
 export const SESSION_SECONDS = 60 * 60 * 24 * 30;
 

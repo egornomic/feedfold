@@ -10,6 +10,12 @@ import type {
     ArticleAiSummary,
     ArticleAiTranslation,
 } from "../ai.js";
+import type {
+    AuthConfig,
+    InvitationOverview,
+    PasskeySummary,
+    SessionResponse,
+} from "../auth.js";
 import type { Rule, RulePreview } from "../rules.js";
 import type {
     AppSettings,
@@ -20,10 +26,7 @@ import type {
     FeedDiscoveryResult,
     Folder,
     ImportResult,
-    InvitationOverview,
     RefreshResult,
-    RegistrationMode,
-    SessionUser,
     TelegramArticleMedia,
     WebFeedAnalysis,
     XArticleMedia,
@@ -32,29 +35,12 @@ import type {
 import type { authInputs } from "./auth-inputs.js";
 import type { inputs } from "./inputs.js";
 
-interface AuthConfig {
-    registrationMode: RegistrationMode;
-    registrationAvailable: boolean;
-    passkeysAvailable: boolean;
-}
-
-export interface PasskeySummary {
-    id: string;
-    name: string;
-    createdAt: string;
-    lastUsedAt: string | null;
-    deviceType: string;
-    backedUp: boolean;
-}
-
 type Input<K extends keyof typeof inputs> = z.input<(typeof inputs)[K]>;
 type AuthInput<K extends keyof typeof authInputs> = z.input<
     (typeof authInputs)[K]
 >;
 type ResourceId = { id: number };
 type Operation<Payload, Result> = { input: Payload; output: Result };
-
-type SessionResponse = { user: SessionUser; readerVersion?: string };
 
 interface ApiOperations {
     session: Operation<undefined, SessionResponse>;

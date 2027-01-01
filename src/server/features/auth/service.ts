@@ -1,10 +1,10 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
+import type { RegistrationMode } from "../../../shared/auth.js";
 import {
     DEFAULT_FEED_POLL_INTERVAL_MINUTES,
     normalizeFeedPollInterval,
 } from "../../../shared/feed-options.js";
-import type { RegistrationMode } from "../../../shared/types.js";
 import { OperationForbiddenError } from "../../errors.js";
 import { QuotaExceededError } from "../../quota.js";
 import { now } from "../../sqlite.js";

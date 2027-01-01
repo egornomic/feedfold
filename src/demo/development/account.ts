@@ -1,4 +1,4 @@
-import type { InvitationSummary } from "../../shared/types.js";
+import type { InvitationSummary } from "../../shared/auth.js";
 import type { DemoData } from "../data.js";
 import type { DataMode } from "./modes.js";
 

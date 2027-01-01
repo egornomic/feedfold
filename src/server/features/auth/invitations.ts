@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
+import type { InvitationOverview } from "../../../shared/auth.js";
 import {
     INVITE_CODE_ALPHABET,
     INVITE_CODE_LENGTH,
     normalizeInviteCode,
 } from "../../../shared/auth.js";
-import type { InvitationOverview } from "../../../shared/types.js";
 import { OperationForbiddenError } from "../../errors.js";
 import type { InvitationRepository } from "./invitation-repository.js";
 
