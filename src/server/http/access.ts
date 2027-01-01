@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { SessionRequiredError } from "../errors.js";
-import type { AuthenticatedSession } from "../features/auth/repository.js";
 import type { AuthService } from "../features/auth/service.js";
+import type { AuthenticatedSession } from "../features/auth/session-repository.js";
 import type { ReaderChanges } from "../reader-changes.js";
 import { checkLimit, publicOrigin, sessionToken } from "./session.js";
 

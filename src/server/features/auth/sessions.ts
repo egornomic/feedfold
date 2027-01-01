@@ -1,17 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
-import {
-    accountActivityCutoff,
-    accountActivityTouchBefore,
-} from "../../account-activity.js";
+import { accountActivityCutoff } from "../../account-activity.js";
 import { ApplicationApiError } from "../../errors.js";
-import { SESSION_SECONDS } from "../../service-policy.js";
+import { SESSION_IDLE_DAYS, SESSION_SECONDS } from "../../service-policy.js";
 import { now } from "../../sqlite.js";
 import { verifyPassword } from "./password.js";
+import type { AuthRepository } from "./repository.js";
 import type {
     AuthenticatedSession,
-    AuthRepository,
     StoredSession,
-} from "./repository.js";
+} from "./session-repository.js";
 import type { AccountUser } from "./users.js";
 
 export interface LoginSession {
@@ -43,10 +40,8 @@ export function newSession(): { token: string; stored: StoredSession } {
         stored: {
             tokenHash: tokenHash(token),
             createdAt,
-            lastSeenAt: createdAt,
-            recentAuthAt: createdAt,
             expiresAt: new Date(
-                Date.now() + SESSION_SECONDS * 1_000,
+                Date.parse(createdAt) + SESSION_SECONDS * 1_000,
             ).toISOString(),
         },
     };
@@ -58,15 +53,15 @@ export class AuthSessions {
         private readonly recentAuthenticationSeconds = 5 * 60,
     ) {
         const current = now();
-        repository.deleteExpiredSessions(
+        repository.sessions.deleteExpired(
             current,
-            accountActivityCutoff(current),
+            accountActivityCutoff(current, SESSION_IDLE_DAYS),
         );
     }
 
     create({ id, publicId, username, hasPassword }: AccountUser): LoginSession {
         const { token, stored } = newSession();
-        this.repository.insertSession(id, stored);
+        this.repository.sessions.insert(id, stored);
         return { token, user: { id, publicId, username, hasPassword } };
     }
 
@@ -75,16 +70,15 @@ export class AuthSessions {
             return null;
         }
         const current = now();
-        return this.repository.sessionForTokenHash(
+        return this.repository.sessions.verifyAndTouch(
             tokenHash(token),
             current,
-            accountActivityCutoff(current),
-            accountActivityTouchBefore(current),
+            accountActivityCutoff(current, SESSION_IDLE_DAYS),
         );
     }
 
     end(token: string): void {
-        this.repository.deleteSession(tokenHash(token));
+        this.repository.sessions.delete(tokenHash(token));
     }
 
     beginSensitiveOperation(
@@ -100,7 +94,7 @@ export class AuthSessions {
         }
         const operationId = randomBytes(32).toString("base64url");
         const startedAt = now();
-        this.repository.storeAuthOperation({
+        this.repository.sessions.storeOperation({
             idHash: tokenHash(operationId),
             sessionHash: session.tokenHash,
             userId: session.user.id,
@@ -119,7 +113,7 @@ export class AuthSessions {
         operationId: string,
         password: string,
     ): Promise<boolean> {
-        const operation = this.repository.authOperation(
+        const operation = this.repository.sessions.operation(
             tokenHash(operationId),
             session.tokenHash,
             now(),
@@ -135,7 +129,7 @@ export class AuthSessions {
         ) {
             return false;
         }
-        return this.repository.markSessionRecentlyAuthenticated(
+        return this.repository.sessions.markRecentlyAuthenticated(
             session.tokenHash,
             now(),
         );

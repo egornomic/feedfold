@@ -14,7 +14,8 @@ import type {
     StoredAuthChallenge,
     StoredPasskey,
 } from "./passkey-repository.js";
-import type { AuthenticatedSession, AuthRepository } from "./repository.js";
+import type { AuthRepository } from "./repository.js";
+import type { AuthenticatedSession } from "./session-repository.js";
 import {
     type AuthSessions,
     challengeExpiry,
@@ -105,7 +106,7 @@ export class Passkeys {
         context: WebAuthnContext,
     ) {
         const operationHash = tokenHash(operationId);
-        const operation = this.repository.authOperation(
+        const operation = this.repository.sessions.operation(
             operationHash,
             session.tokenHash,
             now(),
@@ -151,7 +152,7 @@ export class Passkeys {
         ) {
             return false;
         }
-        const operation = this.repository.authOperation(
+        const operation = this.repository.sessions.operation(
             challenge.operationIdHash,
             session.tokenHash,
             now(),
@@ -173,7 +174,7 @@ export class Passkeys {
         if (!verified) {
             return false;
         }
-        return this.repository.markSessionRecentlyAuthenticated(
+        return this.repository.sessions.markRecentlyAuthenticated(
             session.tokenHash,
             now(),
         );

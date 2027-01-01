@@ -1,4 +1,4 @@
-import { accountActivityTouchBefore } from "../server/account-activity.js";
+import { recordAccountActivity } from "../server/account-activity.js";
 import { applicationError } from "../server/application-error.js";
 import { ApplicationApiError, requireResource } from "../server/errors.js";
 import {
@@ -128,12 +128,7 @@ export class DesktopApi {
         }
         try {
             const { database } = this.services;
-            const activityAt = new Date().toISOString();
-            database.auth.touchUserActivity(
-                LOCAL_USER_ID,
-                activityAt,
-                accountActivityTouchBefore(activityAt),
-            );
+            recordAccountActivity(database.connection, LOCAL_USER_ID);
             const value = await this.#handlers[request.operation](
                 {
                     userId: LOCAL_USER_ID,

@@ -1,6 +1,7 @@
 import type { RegistrationMode } from "../shared/auth.js";
 
 export const SESSION_SECONDS = 60 * 60 * 24 * 30;
+export const SESSION_IDLE_DAYS = 7;
 
 export interface ResourceQuotas {
     feedDiscoveriesPerDay: number | null;

@@ -2,30 +2,16 @@ import type Sqlite from "better-sqlite3";
 import type { FeedPollIntervalMinutes } from "../../../shared/feed-options.js";
 import type { QuotaService } from "../../quota.js";
 import type { RequestLimits } from "../../request-limits.js";
-import { writeTransaction } from "../../sqlite.js";
+import { toBoolean, writeTransaction } from "../../sqlite.js";
 import { InvitationRepository } from "./invitation-repository.js";
 import { type NewPasskey, PasskeyRepository } from "./passkey-repository.js";
+import { SessionRepository, type StoredSession } from "./session-repository.js";
 import {
     type AccountUser,
     accountCounts,
     createUser,
     type StoredUser,
 } from "./users.js";
-
-export interface StoredSession {
-    tokenHash: string;
-    createdAt: string;
-    lastSeenAt: string;
-    expiresAt: string;
-    recentAuthAt: string;
-}
-
-export interface AuthenticatedSession {
-    user: AccountUser;
-    tokenHash: string;
-    recentAuthAt: string | null;
-    passwordEnrolledAt: string | null;
-}
 
 interface StoredPendingRegistration {
     inviteHash: string | null;
@@ -35,16 +21,6 @@ interface StoredPendingRegistration {
     challenge: string;
     origin: string;
     rpId: string;
-    expiresAt: string;
-}
-
-interface StoredAuthOperation {
-    idHash: string;
-    sessionHash: string;
-    userId: number;
-    startedAt: string;
-    passwordEnrolledAt: string | null;
-    passkeyIds: string[];
     expiresAt: string;
 }
 
@@ -69,15 +45,8 @@ type StoredRegistrationResult =
 type StorePendingRegistrationResult =
     "stored" | "unavailable" | "invite-unavailable";
 
-function booleanRow<T extends { hasPassword: number }>(
-    row: T,
-): Omit<T, "hasPassword"> & {
-    hasPassword: boolean;
-} {
-    return { ...row, hasPassword: row.hasPassword === 1 };
-}
-
 export class AuthRepository {
+    readonly sessions: SessionRepository;
     readonly invitations: InvitationRepository;
     readonly passkeys: PasskeyRepository;
     constructor(
@@ -88,6 +57,7 @@ export class AuthRepository {
     ) {
         this.invitations = new InvitationRepository(sqlite);
         this.passkeys = new PasskeyRepository(sqlite);
+        this.sessions = new SessionRepository(sqlite);
     }
 
     authHashSecret(): Buffer {
@@ -97,14 +67,6 @@ export class AuthRepository {
             )
             .pluck()
             .get() as Buffer;
-    }
-
-    deleteExpiredSessions(at: string, idleCutoff: string): void {
-        this.sqlite
-            .prepare(
-                "DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?",
-            )
-            .run(at, idleCutoff);
     }
 
     registrationStatus(
@@ -171,7 +133,7 @@ export class AuthRepository {
                 this.passkeys.insert(user.id, signup.passkey);
             }
             this.invitations.redeem(inviteHash, user.publicId);
-            this.insertSession(user.id, session);
+            this.sessions.insert(user.id, session);
             this.quotas.assertGlobalStorage();
             return { status: "created", user };
         });
@@ -253,121 +215,17 @@ export class AuthRepository {
                 ? "username = ? COLLATE NOCASE"
                 : "id = ?";
         const row = this.sqlite
-            .prepare(
+            .prepare<
+                [string | number],
+                Omit<StoredUser, "hasPassword"> & { hasPassword: number }
+            >(
                 `SELECT id, public_id AS publicId, username, password_hash AS passwordHash,
                 has_password AS hasPassword, password_enrolled_at AS passwordEnrolledAt,
                 webauthn_user_id AS webauthnUserId
          FROM users WHERE ${condition} AND enabled = 1`,
             )
-            .get(identifier) as
-            | (Omit<StoredUser, "hasPassword"> & { hasPassword: number })
-            | undefined;
-        return row ? booleanRow(row) : null;
-    }
-
-    insertSession(userId: number, session: StoredSession): void {
-        writeTransaction(this.sqlite, () => {
-            this.sqlite
-                .prepare(
-                    `INSERT INTO sessions (
-             token_hash, user_id, created_at, last_seen_at, expires_at, recent_auth_at
-           ) VALUES (?, ?, ?, ?, ?, ?)`,
-                )
-                .run(
-                    session.tokenHash,
-                    userId,
-                    session.createdAt,
-                    session.lastSeenAt,
-                    session.expiresAt,
-                    session.recentAuthAt,
-                );
-            this.sqlite
-                .prepare("UPDATE users SET last_active_at = ? WHERE id = ?")
-                .run(session.lastSeenAt, userId);
-        });
-    }
-
-    touchUserActivity(
-        userId: number,
-        at: string,
-        touchBefore: string,
-        lastActiveAt?: string,
-    ): void {
-        const lastActivity =
-            lastActiveAt ??
-            this.sqlite
-                .prepare<[number], string>(
-                    "SELECT last_active_at FROM users WHERE id = ?",
-                )
-                .pluck()
-                .get(userId);
-        if (!lastActivity || lastActivity > touchBefore) {
-            return;
-        }
-        this.sqlite
-            .prepare(
-                "UPDATE users SET last_active_at = ? WHERE id = ? AND last_active_at <= ?",
-            )
-            .run(at, userId, touchBefore);
-    }
-
-    sessionForTokenHash(
-        hash: string,
-        at: string,
-        idleCutoff: string,
-        touchBefore: string,
-    ): AuthenticatedSession | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT sessions.recent_auth_at AS recentAuthAt, sessions.last_seen_at AS lastSeenAt,
-                 users.last_active_at AS lastActiveAt, users.id, users.public_id AS publicId,
-                 users.username, users.has_password AS hasPassword, users.password_enrolled_at AS passwordEnrolledAt
-                 FROM sessions JOIN users ON users.id = sessions.user_id
-                 WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-                   AND sessions.last_seen_at > ? AND users.enabled = 1`,
-            )
-            .get(hash, at, idleCutoff) as
-            | {
-                  id: number;
-                  publicId: string;
-                  username: string;
-                  hasPassword: number;
-                  recentAuthAt: string | null;
-                  passwordEnrolledAt: string | null;
-                  lastSeenAt: string;
-                  lastActiveAt: string;
-              }
-            | undefined;
-        if (!row) {
-            return null;
-        }
-        const {
-            recentAuthAt,
-            passwordEnrolledAt,
-            lastSeenAt,
-            lastActiveAt,
-            ...user
-        } = row;
-        if (lastSeenAt <= touchBefore) {
-            this.sqlite
-                .prepare(
-                    "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at <= ?",
-                )
-                .run(at, hash, touchBefore);
-        }
-        this.touchUserActivity(user.id, at, touchBefore, lastActiveAt);
-        return {
-            tokenHash: hash,
-            recentAuthAt,
-            passwordEnrolledAt: user.hasPassword ? passwordEnrolledAt : null,
-            user: booleanRow(user),
-        };
-    }
-
-    deleteSession(hash: string): void {
-        this.sqlite
-            .prepare("DELETE FROM sessions WHERE token_hash = ?")
-            .run(hash);
+            .get(identifier);
+        return row ? { ...row, hasPassword: toBoolean(row.hasPassword) } : null;
     }
 
     deleteAccount(userId: number): boolean {
@@ -382,16 +240,6 @@ export class AuthRepository {
                     .run(userId).changes > 0
             );
         });
-    }
-
-    markSessionRecentlyAuthenticated(hash: string, at: string): boolean {
-        return (
-            this.sqlite
-                .prepare(
-                    "UPDATE sessions SET recent_auth_at = ? WHERE token_hash = ?",
-                )
-                .run(at, hash).changes > 0
-        );
     }
 
     updatePassword(
@@ -442,57 +290,5 @@ export class AuthRepository {
                 "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
             )
             .run(passwordHash, at, userId);
-    }
-
-    storeAuthOperation(operation: StoredAuthOperation): void {
-        writeTransaction(this.sqlite, () => {
-            this.sqlite
-                .prepare("DELETE FROM auth_operations WHERE expires_at <= ?")
-                .run(operation.startedAt);
-            this.sqlite
-                .prepare(
-                    `INSERT INTO auth_operations (
-             id_hash, session_hash, user_id, started_at, password_enrolled_at,
-             passkey_ids_json, expires_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                )
-                .run(
-                    operation.idHash,
-                    operation.sessionHash,
-                    operation.userId,
-                    operation.startedAt,
-                    operation.passwordEnrolledAt,
-                    JSON.stringify(operation.passkeyIds),
-                    operation.expiresAt,
-                );
-        });
-    }
-
-    authOperation(
-        idHash: string,
-        sessionHash: string,
-        at: string,
-    ): StoredAuthOperation | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT id_hash AS idHash, session_hash AS sessionHash, user_id AS userId,
-                started_at AS startedAt, password_enrolled_at AS passwordEnrolledAt,
-                passkey_ids_json AS passkeyIdsJson, expires_at AS expiresAt
-         FROM auth_operations
-         WHERE id_hash = ? AND session_hash = ? AND expires_at > ?`,
-            )
-            .get(idHash, sessionHash, at) as
-            | (Omit<StoredAuthOperation, "passkeyIds"> & {
-                  passkeyIdsJson: string;
-              })
-            | undefined;
-        if (!row) {
-            return null;
-        }
-        const { passkeyIdsJson, ...operation } = row;
-        return {
-            ...operation,
-            passkeyIds: JSON.parse(passkeyIdsJson) as string[],
-        };
     }
 }
