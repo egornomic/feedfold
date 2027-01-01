@@ -12,6 +12,7 @@ import {
     USERNAME_MAX_LENGTH,
     USERNAME_MIN_LENGTH,
     USERNAME_PATTERN,
+    USERNAME_REQUIREMENTS,
 } from "../auth.js";
 
 const username = z
@@ -25,11 +26,7 @@ const username = z
         USERNAME_MAX_LENGTH,
         `Use no more than ${USERNAME_MAX_LENGTH} characters for the username.`,
     )
-    .regex(
-        USERNAME_PATTERN,
-        "Use letters, numbers, dots, hyphens, or underscores; start and " +
-            "end with a letter or number.",
-    );
+    .regex(USERNAME_PATTERN, USERNAME_REQUIREMENTS);
 const loginUsername = z.string().trim().min(1).max(LOGIN_USERNAME_MAX_LENGTH);
 const password = z
     .string()

@@ -243,6 +243,22 @@ it("keeps a reader link and username when switching account forms, but clears th
   expect(page.url()).toBe(new URL(saved, origin).href);
 });
 
+it("explains invalid usernames and accepts a pasted name with surrounding spaces", async () => {
+  const { expect } = getReader();
+  const { page, button } = await openVisitor();
+  await page.goto("/join");
+  const name = page.getByLabel("Username");
+  await name.fill("reader@example.test");
+  await page.getByLabel("Password", { exact: true }).fill(crypto.randomUUID());
+  await button("Create account").click();
+  expect(await name.evaluate((field: HTMLInputElement) => field.validationMessage)).toMatch(
+    /letters.*digits.*underscores/i,
+  );
+  await name.fill("  Weekly.Reader_7  ");
+  await button("Create account").click();
+  await button("Skip for now").waitFor();
+});
+
 it("supports phone signup and setup with a passkey, then opens the reader directly on the next sign-in", async () => {
   const { expect, origin } = getReader();
   const { page, visitor, button } = await openVisitor({

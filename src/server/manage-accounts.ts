@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import Sqlite from "better-sqlite3";
-import { isValidUsername } from "../shared/auth.js";
+import { isValidUsername, USERNAME_REQUIREMENTS } from "../shared/auth.js";
 import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
 
 import { setInvitationOwner } from "./features/auth/invitation-repository.js";
@@ -49,10 +49,7 @@ async function createOwner(
     username: string,
 ): Promise<void> {
     if (!isValidUsername(username)) {
-        throw new Error(
-            "Use a username of 3–32 letters, numbers, dots, hyphens, or " +
-                "underscores; start and end with a letter or number.",
-        );
+        throw new Error(USERNAME_REQUIREMENTS);
     }
     const usersTableExists = connection
         .prepare(

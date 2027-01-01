@@ -3,6 +3,22 @@ import { openTestReader } from "./hosted-reader.js";
 
 const endpoint = "/api/auth/invitations";
 
+it("points to a malformed invite before starting passkey registration", async () => {
+  const host = await openTestReader({ auth: { registrationMode: "invite" } });
+  const page = await host.guest();
+  await page.goto("/join");
+  await page.getByLabel("Username").fill("reader");
+  const invite = page.getByLabel("Invite code");
+  await invite.fill("ABC!23");
+  await page.getByRole("button", { name: "Create account with a passkey" }).click();
+  expect(
+    await invite.evaluate((field: HTMLInputElement) => ({
+      focused: document.activeElement === field,
+      hint: field.validationMessage,
+    })),
+  ).toEqual({ focused: true, hint: expect.stringMatching(/6 letters or digits/i) });
+});
+
 async function openInvites() {
   const host = await openTestReader({ auth: { registrationMode: "invite" } });
   const page = await host.reader("sender");

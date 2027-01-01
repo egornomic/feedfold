@@ -6,6 +6,7 @@ import {
     INVITE_CODE_INPUT_MAX_LENGTH,
     INVITE_CODE_LENGTH,
     INVITE_CODE_PATTERN_SOURCE,
+    isValidUsername,
     LOGIN_USERNAME_MAX_LENGTH,
     normalizeInviteCode,
     PASSWORD_MAX_LENGTH,
@@ -13,7 +14,7 @@ import {
     type SessionUser,
     USERNAME_MAX_LENGTH,
     USERNAME_MIN_LENGTH,
-    USERNAME_PATTERN_SOURCE,
+    USERNAME_REQUIREMENTS,
 } from "../../../shared/auth.js";
 import { api } from "../../api/api.js";
 import { errorMessage } from "../../api/api-contract.js";
@@ -42,6 +43,8 @@ export function LoginForm({
     switchMode: () => void;
 }) {
     const form = useRef<HTMLFormElement>(null);
+    const usernameField = useRef<HTMLInputElement>(null);
+    const inviteField = useRef<HTMLInputElement>(null);
     const registrationMode = config?.registrationMode ?? "closed";
     const registrationAvailable = config?.registrationAvailable ?? false;
     const passkeysAvailable = config?.passkeysAvailable;
@@ -61,6 +64,19 @@ export function LoginForm({
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState(initialError);
+    useLayoutEffect(() => {
+        usernameField.current?.setCustomValidity(
+            registering && username && !isValidUsername(username)
+                ? USERNAME_REQUIREMENTS
+                : "",
+        );
+        const invite = inviteField.current;
+        invite?.setCustomValidity(
+            inviteCode && invite.validity.patternMismatch
+                ? `Enter the ${INVITE_CODE_LENGTH} letters or digits from your invite. Codes do not use I, L, O or U.`
+                : "",
+        );
+    }, [registering, username, inviteCode]);
     const { mutate, isPending, variables } = useMutation({
         async mutationFn(method: "password" | "passkey") {
             if (method === "password") {
@@ -112,7 +128,16 @@ export function LoginForm({
                 className="primary-button login-button"
                 type="button"
                 disabled={isPending || needsDetails}
-                onClick={() => mutate("passkey")}
+                onClick={() => {
+                    if (
+                        registering &&
+                        (!usernameField.current?.reportValidity() ||
+                            inviteField.current?.reportValidity() === false)
+                    ) {
+                        return;
+                    }
+                    mutate("passkey");
+                }}
             >
                 {usingPasskey ? (
                     spinner
@@ -167,6 +192,7 @@ export function LoginForm({
                     <label className="form-field" htmlFor="auth-username">
                         <span>Username</span>
                         <input
+                            ref={usernameField}
                             id="auth-username"
                             name="username"
                             type="text"
@@ -182,11 +208,6 @@ export function LoginForm({
                                     ? USERNAME_MAX_LENGTH
                                     : LOGIN_USERNAME_MAX_LENGTH
                             }
-                            pattern={
-                                registering
-                                    ? USERNAME_PATTERN_SOURCE
-                                    : undefined
-                            }
                             value={username}
                             onChange={(event) =>
                                 setUsername(event.target.value)
@@ -197,6 +218,7 @@ export function LoginForm({
                         <label className="form-field" htmlFor="auth-invite">
                             <span>Invite code</span>
                             <input
+                                ref={inviteField}
                                 id="auth-invite"
                                 name="inviteCode"
                                 type="text"

@@ -4,9 +4,10 @@ export const PASSKEY_NAME_MAX_LENGTH = 80;
 export const LOGIN_USERNAME_MAX_LENGTH = 80;
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 32;
-export const USERNAME_PATTERN_SOURCE =
-    "[A-Za-z0-9](?:[A-Za-z0-9._\\-]*[A-Za-z0-9])?";
-export const USERNAME_PATTERN = new RegExp(`^${USERNAME_PATTERN_SOURCE}$`);
+export const USERNAME_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
+export const USERNAME_REQUIREMENTS =
+    `Use ${USERNAME_MIN_LENGTH} to ${USERNAME_MAX_LENGTH} letters (A–Z, a–z) or digits for the username. ` +
+    "You can put dots, hyphens and underscores between them.";
 
 export const INVITE_CODE_LENGTH = 6;
 export const INVITE_CODE_INPUT_MAX_LENGTH = 32;
