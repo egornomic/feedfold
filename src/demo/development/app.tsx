@@ -32,7 +32,6 @@ export function StressApp() {
     }
     return (
         <>
-            <App key={mode} />
             <fieldset
                 className="stress-data-switch"
                 aria-label="Development test data"
@@ -51,6 +50,7 @@ export function StressApp() {
                     </button>
                 ))}
             </fieldset>
+            <App key={mode} />
         </>
     );
 }

@@ -1,32 +1,38 @@
-.stress-data-switch {
-    position: fixed;
-    z-index: 10000;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    left: 50%;
+#root:has(> .stress-data-switch) {
     display: flex;
-    flex-wrap: wrap;
+    height: 100dvh;
+    flex-direction: column;
+}
+
+.stress-data-switch ~ .app-shell {
+    min-height: 0;
+    flex: 1;
+}
+
+.stress-data-switch {
+    display: flex;
+    min-width: 0;
+    flex: none;
     justify-content: center;
-    width: max-content;
-    max-width: calc(100vw - 16px);
     padding: var(--space-2);
     margin: 0;
-    border: var(--control-border);
-    border-radius: 8px;
+    border: 0;
+    border-bottom: var(--rule);
     background: var(--surface);
     color: var(--text);
     font: var(--type-meta) / 1.4 var(--font-ui);
-    transform: translateX(-50%);
 }
 
 .stress-data-switch button {
     min-width: 0;
     min-height: 0;
-    padding: var(--space-4) var(--space-4);
+    padding: var(--space-4);
     border: 0;
     border-radius: 5px;
     background: transparent;
     color: inherit;
     font: inherit;
+    overflow-wrap: anywhere;
     cursor: pointer;
 }
 
