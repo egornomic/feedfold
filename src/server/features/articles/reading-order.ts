@@ -1,13 +1,13 @@
 import type Sqlite from "better-sqlite3";
 import type { ArticleQuery } from "../../../shared/api/inputs.js";
+import { averagePostingGap } from "../../../shared/posting-frequency.js";
 import {
     articleOrdering,
     type FolderOrder,
     type ReadingOrder,
     type StoryHeadline,
     savedStream,
-} from "../../../shared/article-ordering.js";
-import { averagePostingGap } from "../../../shared/posting-frequency.js";
+} from "../../../shared/reading/ordering.js";
 import type { AppSettings, Feed } from "../../../shared/types.js";
 import { recentSourcePosts } from "../../queries/source-posts.js";
 import { now, toBoolean } from "../../sqlite.js";
@@ -18,6 +18,12 @@ const headlineColumns = `articles.id, articles.title, articles.url,
     CASE WHEN articles.published_at IS NOT NULL THEN articles.x_post_kind END AS xPostKind,
     articles.x_quoted_id AS xQuotedId, articles.x_thread_id AS xThreadId,
     articles.media_json IS NOT NULL AS hasMedia`;
+
+type HeadlineRow = Omit<StoryHeadline, "hasMedia"> & { hasMedia: number };
+
+function headline(row: HeadlineRow): StoryHeadline {
+    return { ...row, hasMedia: toBoolean(row.hasMedia) };
+}
 
 export function loadReadingOrder(
     sqlite: Sqlite.Database,
@@ -77,9 +83,13 @@ export function loadReadingOrder(
         groupRelatedArticles: toBoolean(defaults.groupRelatedArticles),
         loadHeadlines: (ids) =>
             sqlite
-                .prepare(`SELECT ${headlineColumns} FROM articles
+                .prepare<
+                    [string],
+                    HeadlineRow
+                >(`SELECT ${headlineColumns} FROM articles
                         WHERE articles.id IN (SELECT value FROM json_each(?))`)
-                .all(JSON.stringify(ids)) as StoryHeadline[],
+                .all(JSON.stringify(ids))
+                .map(headline),
         recentReads: () => {
             const time = Date.now();
             const since = new Date(time - 3 * 86_400_000).toISOString();
@@ -87,9 +97,13 @@ export function loadReadingOrder(
             return {
                 now: time,
                 read: sqlite
-                    .prepare(`SELECT ${headlineColumns} ${history.sql}
+                    .prepare<
+                        [typeof history.values & { since: string }],
+                        HeadlineRow
+                    >(`SELECT ${headlineColumns} ${history.sql}
                             AND library.read_at >= @since ORDER BY library.read_at DESC, articles.id DESC LIMIT 400`)
-                    .all({ ...history.values, since }) as StoryHeadline[],
+                    .all({ ...history.values, since })
+                    .map(headline),
             };
         },
     };

@@ -2,18 +2,6 @@ import type { ArticleAiSummary } from "../shared/ai.js";
 import type { ArticlePageRequest, ArticleQuery } from "../shared/api/inputs.js";
 import type { ApiInput, ApiOutput } from "../shared/api/operations.js";
 import {
-    articleOrdering,
-    type ReadingOrder,
-    savedStream,
-} from "../shared/article-ordering.js";
-import { ArticleSnapshots } from "../shared/article-page.js";
-import {
-    articleMatchesState,
-    MARK_READ_COUNT_CHANGED,
-    markReadCutoff,
-    type OlderArticleQuery,
-} from "../shared/article-query.js";
-import {
     articleSearchColumns,
     articleTextMatcher,
 } from "../shared/article-search.js";
@@ -22,6 +10,18 @@ import {
     averagePostingGap,
     recentPostTimes,
 } from "../shared/posting-frequency.js";
+import {
+    articleOrdering,
+    type ReadingOrder,
+    savedStream,
+} from "../shared/reading/ordering.js";
+import { ArticleSnapshots } from "../shared/reading/pages.js";
+import {
+    articleMatchesState,
+    MARK_READ_COUNT_CHANGED,
+    markReadCutoff,
+    type OlderArticleQuery,
+} from "../shared/reading/query.js";
 import type { Article, ArticlePage } from "../shared/types.js";
 
 import type { DemoData, DemoHandlers } from "./data.js";

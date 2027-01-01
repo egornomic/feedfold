@@ -7,7 +7,7 @@ import {
     type ArticleState,
     articleMatchesState,
     groupsByFeed,
-} from "../../../shared/article-query.js";
+} from "../../../shared/reading/query.js";
 import type {
     Article,
     ArticlePage,

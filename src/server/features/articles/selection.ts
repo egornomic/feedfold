@@ -1,9 +1,9 @@
 import type { ArticleQuery } from "../../../shared/api/inputs.js";
-import type { OlderArticleQuery } from "../../../shared/article-query.js";
 import {
     articleSearchColumns,
     normalizeSearchText,
 } from "../../../shared/article-search.js";
+import type { OlderArticleQuery } from "../../../shared/reading/query.js";
 import { folderBranchSql } from "../../queries/folder-branch.js";
 import { visibleClause } from "../../queries/visibility.js";
 

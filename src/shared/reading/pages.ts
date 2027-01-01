@@ -3,15 +3,15 @@ import type {
     ArticleListRequest,
     ArticlePageRequest,
     ArticleQuery,
-} from "./api/inputs.js";
+} from "../api/inputs.js";
+import { MAX_ARTICLE_PAGE_SIZE } from "../reading-options.js";
 import {
     type QueueEntry,
     type ReadingOrder,
     readingOrder,
-} from "./article-ordering.js";
-import { articlePageSize, groupsByFeed } from "./article-query.js";
-import { MAX_ARTICLE_PAGE_SIZE } from "./reading-options.js";
-import { balanceUnread, feedHeadlines } from "./unread-stories.js";
+} from "./ordering.js";
+import { articlePageSize, groupsByFeed } from "./query.js";
+import { balanceUnread, feedHeadlines } from "./stories.js";
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
 const MAX_PER_ACCOUNT = 16;
@@ -72,7 +72,7 @@ function orderedArticleIds(
             groupStories ? loadHeadlines : undefined,
         );
     } else if (unread) {
-        balanceUnread(rows, order);
+        rows = balanceUnread(rows, order);
     }
     const anchor =
         anchorId === undefined

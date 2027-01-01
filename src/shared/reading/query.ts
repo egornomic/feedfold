@@ -1,9 +1,9 @@
-import type { ArticleFilters, ArticleQuery } from "./api/inputs.js";
+import type { ArticleFilters, ArticleQuery } from "../api/inputs.js";
 import {
     MAX_ARTICLE_PAGE_SIZE,
     type MarkReadAgeDays,
-} from "./reading-options.js";
-import type { Article } from "./types.js";
+} from "../reading-options.js";
+import type { Article } from "../types.js";
 
 export type ArticleState = ArticleFilters["state"];
 export interface OlderArticleQuery extends ArticleFilters {

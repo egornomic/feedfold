@@ -4,12 +4,12 @@ import type {
     ArticlePageRequest,
     ArticleQuery,
 } from "../../../shared/api/inputs.js";
-import { ArticleSnapshots } from "../../../shared/article-page.js";
+import { ArticleSnapshots } from "../../../shared/reading/pages.js";
 import {
     MARK_READ_COUNT_CHANGED,
     markReadCutoff,
     type OlderArticleQuery,
-} from "../../../shared/article-query.js";
+} from "../../../shared/reading/query.js";
 import type { MarkReadAgeDays } from "../../../shared/reading-options.js";
 import type { Article, ArticlePage } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";

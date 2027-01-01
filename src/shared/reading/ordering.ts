@@ -1,7 +1,7 @@
-import type { ArticleQuery } from "./api/inputs.js";
-import type { ArticleOrdering, SortDirection } from "./reading-options.js";
-import type { AppSettings, Feed, Folder } from "./types.js";
-import type { XPostKind } from "./x.js";
+import type { ArticleQuery } from "../api/inputs.js";
+import type { ArticleOrdering, SortDirection } from "../reading-options.js";
+import type { AppSettings, Feed, Folder } from "../types.js";
+import type { XPostKind } from "../x.js";
 
 type Preferences = Pick<AppSettings, "ordering" | "sortDirection">;
 export type FolderOrder = Pick<Folder, "id" | "parentId" | keyof Preferences>;
@@ -203,7 +203,7 @@ export interface StoryHeadline {
     title: string;
     url: string | null;
     date: string;
-    hasMedia: boolean | number;
+    hasMedia: boolean;
     xPostKind?: XPostKind | null;
     xQuotedId?: string | null;
     xThreadId?: string | null;

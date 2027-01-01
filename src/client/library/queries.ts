@@ -12,7 +12,7 @@ import type {
 import {
     articleMatchesState,
     groupsByFeed,
-} from "../../shared/article-query.js";
+} from "../../shared/reading/query.js";
 import type { Article, ArticlePage } from "../../shared/types.js";
 import { api } from "../api/api.js";
 import type { ReaderDataInvalidation } from "../api/api-client.js";

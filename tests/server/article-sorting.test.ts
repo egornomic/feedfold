@@ -2,7 +2,7 @@ import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { SnapshotExpired } from "../../src/shared/article-page.js";
+import { SnapshotExpired } from "../../src/shared/reading/pages.js";
 import type { ArticlePage, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";

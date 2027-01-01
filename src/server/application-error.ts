@@ -1,6 +1,6 @@
 import { SqliteError } from "better-sqlite3";
 import { ZodError } from "zod";
-import { SnapshotExpired } from "../shared/article-page.js";
+import { SnapshotExpired } from "../shared/reading/pages.js";
 import { ApplicationApiError } from "./errors.js";
 import { FeedReadError } from "./features/feeds/error.js";
 

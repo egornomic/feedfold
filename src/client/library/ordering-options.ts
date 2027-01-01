@@ -1,4 +1,4 @@
-import { folderPreferences } from "../../shared/article-ordering";
+import { folderPreferences } from "../../shared/reading/ordering";
 import {
     ARTICLE_ORDERINGS,
     type ArticleOrdering,

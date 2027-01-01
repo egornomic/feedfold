@@ -26,7 +26,7 @@ import {
 import {
     articleMatchesState,
     groupsByFeed,
-} from "../../../shared/article-query";
+} from "../../../shared/reading/query";
 import type {
     AppSettings,
     Article,
