@@ -18,7 +18,7 @@ import {
     type SubscriptionProps,
 } from "./add-feed-review";
 import { FeedPreviewSkeleton } from "./feed-entries-preview";
-import { feedSourceUrl, sourceAddresses } from "./feed-source";
+import { feedSourceUrl } from "./feed-source";
 import { ADD_FEED_SOURCE_OPTIONS, feedSources } from "./feed-source-options";
 import "./add-feed-form.css";
 
@@ -46,9 +46,9 @@ export function AddFeedForm({
     const [sourceType, setSourceType] = useState<AddFeedSourceType | null>(
         initialSourceType ?? (initialSourceUrl ? "rss" : null),
     );
-    const [addresses, setAddresses] = useState(() =>
-        sourceAddresses(initialSourceUrl),
-    );
+    const [addresses, setAddresses] = useState<
+        Partial<Record<AddFeedSourceType, string>>
+    >({ rss: initialSourceUrl });
     const [folderId, setFolderId] = useState<number | null>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -241,7 +241,7 @@ export function AddFeedForm({
             );
         }
         const SelectedSourceIcon = source.icon;
-        const sourceInput = addresses[sourceType];
+        const sourceInput = addresses[sourceType] ?? "";
         return (
             <div className="add-feed-stage">
                 <header className="add-feed-stage-heading">

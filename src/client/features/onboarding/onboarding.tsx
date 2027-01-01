@@ -1,40 +1,17 @@
-import {
-    ArrowRight,
-    Check,
-    ChevronDown,
-    Link2,
-    LoaderCircle,
-    Plus,
-    Upload,
-} from "lucide-react";
-import {
-    useEffect,
-    useLayoutEffect,
-    useReducer,
-    useRef,
-    useState,
-} from "react";
+import { ArrowRight, Check, ChevronDown, Link2, Upload } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
 import type { SessionUser } from "../../../shared/auth.js";
 import type { Feed } from "../../../shared/types.js";
-import {
-    applyXPostOptions,
-    DEFAULT_X_POSTS,
-    xTimeline,
-} from "../../../shared/x.js";
 import { errorMessage } from "../../api/api-contract.js";
 import { useDelayedPending } from "../../ui/loading.js";
-import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
-import { feedSourceUrl, sourceAddresses } from "../feeds/feed-source.js";
-import {
-    ADD_FEED_SOURCE_OPTIONS,
-    feedSources,
-} from "../feeds/feed-source-options.js";
+import { ShortsChoice } from "../feeds/feed-choices.js";
 import { OpmlInput } from "../feeds/opml-input.js";
 import { AccountBrand } from "../landing/entry-motion";
 import { AddedFeeds, SuggestedFeeds } from "./onboarding-feeds.js";
 import { onboardingSources } from "./onboarding-sources.js";
 import { onboardingSource, saveOnboardingSource } from "./onboarding-state.js";
+import { SetupAddress, type SetupDraft } from "./setup-address.js";
 import { useSetupLibrary } from "./use-setup-library.js";
 import "./onboarding.css";
 
@@ -50,10 +27,12 @@ export default function Onboarding({
     const [source, setSource] = useState<AddFeedSourceType>(
         () => onboardingSource(user.id) ?? "rss",
     );
-    const [addresses, setAddresses] = useState(() => sourceAddresses());
+    const [drafts, setDrafts] = useState<
+        Partial<Record<AddFeedSourceType, SetupDraft>>
+    >({});
+    const draft: SetupDraft = drafts[source] ?? { address: "", choices: {} };
+    const { address, choices } = draft;
     const [expanded, setExpanded] = useState(false);
-    const [xPosts, setXPosts] = useReducer(applyXPostOptions, DEFAULT_X_POSTS);
-    const [includeShorts, setIncludeShorts] = useState(false);
     const [connectionNotice, setConnectionNotice] = useState(() => {
         if (!youtubeResult) {
             return "";
@@ -66,14 +45,7 @@ export default function Onboarding({
     });
     const headingRef = useRef<HTMLHeadingElement>(null);
     const countRef = useRef<HTMLButtonElement>(null);
-    const inputRef = useRef<HTMLInputElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
-    const address = addresses[source];
-    const addingX =
-        source === "x" ||
-        (source === "rss" && !!xTimeline(feedSourceUrl(source, address)));
-    const { addressLabel, heading } = onboardingSources[source];
-    const SourceIcon = feedSources[source].icon;
     const {
         feeds,
         folders,
@@ -92,10 +64,6 @@ export default function Onboarding({
         ? connectionNotice
         : (request.data?.message ?? "");
     const failed = request.data?.failed ?? [];
-    const choices = {
-        ...(addingX && { xPosts }),
-        ...(source === "youtube" && { includeShorts }),
-    };
     const feedback =
         showProgress && busy === "address"
             ? "Looking for a feed…"
@@ -122,9 +90,22 @@ export default function Onboarding({
         setConnectionNotice("");
     }
 
-    function resetChoices() {
-        setXPosts(DEFAULT_X_POSTS);
-        setIncludeShorts(false);
+    function saveDraft(next: SetupDraft) {
+        setDrafts((current) => ({ ...current, [source]: next }));
+    }
+
+    function addAddress() {
+        request.mutate(
+            { kind: "address", address, choices },
+            {
+                onSuccess(result) {
+                    saveDraft({
+                        address: "",
+                        choices: result?.added ? {} : choices,
+                    });
+                },
+            },
+        );
     }
 
     function remove(feed: Feed, fromList = false) {
@@ -182,118 +163,23 @@ export default function Onboarding({
                         onRemove={(feed) => remove(feed, true)}
                     />
                 )}
-                <form
-                    className="onboarding-address"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        request.mutate(
-                            { kind: "address", address, choices },
-                            {
-                                onSuccess(result) {
-                                    if (result?.added) {
-                                        resetChoices();
-                                    }
-                                    setAddresses({
-                                        ...addresses,
-                                        [source]: "",
-                                    });
-                                },
-                            },
-                        );
+                <SetupAddress
+                    source={source}
+                    draft={draft}
+                    busy={!!busy}
+                    searching={showProgress && busy === "address"}
+                    disabled={disabled}
+                    onSelect={(value) => {
+                        clearMessages();
+                        saveOnboardingSource(user.id, value);
+                        setSource(value);
                     }}
-                >
-                    <label className="form-field">
-                        <SourceIcon size={18} aria-hidden="true" />
-                        <input
-                            ref={inputRef}
-                            name="feed-address"
-                            type="text"
-                            inputMode={source === "rss" ? "url" : "text"}
-                            enterKeyHint="go"
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            autoComplete="off"
-                            spellCheck={false}
-                            aria-label={addressLabel}
-                            placeholder={
-                                source === "rss"
-                                    ? addressLabel
-                                    : "@handle or URL"
-                            }
-                            value={address}
-                            readOnly={!!busy}
-                            onChange={(event) => {
-                                clearMessages();
-                                setAddresses({
-                                    ...addresses,
-                                    [source]: event.target.value,
-                                });
-                            }}
-                        />
-                    </label>
-                    <button
-                        className="primary-button"
-                        type="submit"
-                        disabled={disabled || !address.trim()}
-                    >
-                        {showProgress && busy === "address" ? (
-                            <LoaderCircle
-                                className="spin"
-                                size={16}
-                                aria-hidden="true"
-                            />
-                        ) : (
-                            <Plus size={16} aria-hidden="true" />
-                        )}
-                        Add
-                    </button>
-                </form>
-                <div className="onboarding-sources">
-                    {ADD_FEED_SOURCE_OPTIONS.map(
-                        ({ value, label, icon: Icon }) => (
-                            <button
-                                type="button"
-                                key={value}
-                                aria-label={label}
-                                aria-pressed={value === source}
-                                className="quiet-button"
-                                disabled={!!busy}
-                                onMouseDown={(event) => {
-                                    if (
-                                        document.activeElement ===
-                                        inputRef.current
-                                    ) {
-                                        event.preventDefault();
-                                    }
-                                }}
-                                onClick={(event) => {
-                                    clearMessages();
-                                    saveOnboardingSource(user.id, value);
-                                    setSource(value);
-                                    if (
-                                        event.detail === 0 ||
-                                        window.matchMedia("(pointer: fine)")
-                                            .matches
-                                    ) {
-                                        inputRef.current?.focus({
-                                            preventScroll: true,
-                                        });
-                                    }
-                                }}
-                            >
-                                <Icon size={16} aria-hidden="true" />
-                                <span>{onboardingSources[value].label}</span>
-                            </button>
-                        ),
-                    )}
-                </div>
-                {addingX && (
-                    <XPostChoices
-                        value={xPosts}
-                        disabled={disabled}
-                        onChange={setXPosts}
-                    />
-                )}
+                    onChange={(next) => {
+                        clearMessages();
+                        saveDraft(next);
+                    }}
+                    onSubmit={addAddress}
+                />
                 {failed.length > 0 && (
                     <details className="onboarding-failures">
                         <summary>
@@ -319,7 +205,7 @@ export default function Onboarding({
                         aria-live="polite"
                         className={error || feedback ? "sr-only" : undefined}
                     >
-                        {heading}
+                        {onboardingSources[source].heading}
                     </h2>
                     {error && (
                         <div className="form-error" role="alert">
@@ -362,7 +248,8 @@ export default function Onboarding({
                                         onClick={() =>
                                             request.mutate({
                                                 kind: "youtube",
-                                                filterShorts: !includeShorts,
+                                                filterShorts:
+                                                    !choices.includeShorts,
                                             })
                                         }
                                     >
@@ -373,14 +260,18 @@ export default function Onboarding({
                                     </button>
                                 ))}
                             <ShortsChoice
-                                value={includeShorts}
+                                value={choices.includeShorts ?? false}
                                 disabled={disabled}
-                                onChange={setIncludeShorts}
+                                onChange={(includeShorts) =>
+                                    saveDraft({
+                                        address,
+                                        choices: { includeShorts },
+                                    })
+                                }
                             />
                         </div>
                     )}
                 </div>
-                {/* Keep loaded icons mounted when revisiting a source. */}
                 <SuggestedFeeds
                     source={source}
                     subscriptions={subscriptions}
@@ -390,7 +281,14 @@ export default function Onboarding({
                     onAdd={(item) =>
                         request.mutate(
                             { kind: "suggestion", item, choices },
-                            { onSuccess: resetChoices },
+                            {
+                                onSuccess() {
+                                    // Keep a typed address and its choices together.
+                                    if (!address.trim()) {
+                                        saveDraft({ address: "", choices: {} });
+                                    }
+                                },
+                            },
                         )
                     }
                     onRemove={remove}

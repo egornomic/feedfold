@@ -36,6 +36,69 @@ it.for(["cookie removal", "an account switch"])(
   },
 );
 
+it("keeps each X profile's post choices with its own address during setup", async ({ expect }) => {
+  const host = await openTestReader();
+  const page = await host.guest();
+  await register(page, "drafts");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const website = page.getByRole("textbox", { name: "Website or feed URL" });
+  const replies = page.getByRole("switch", { name: "Include replies to other accounts" });
+  const retweets = page.getByRole("switch", { name: "Include retweets without commentary" });
+  await website.fill("https://x.com/museum");
+  await replies.click();
+  await button("X profile").click();
+  await page.getByLabel("X @handle or URL").fill("@gallery");
+  expect(await replies.isChecked()).toBe(false);
+  await retweets.click();
+  await button("Website or feed").click();
+  expect(await website.inputValue()).toBe("https://x.com/museum");
+  expect(await replies.isChecked()).toBe(true);
+  expect(await retweets.isChecked()).toBe(false);
+}, 20000);
+
+it("keeps drafts and saves the chosen Shorts setting after adding a suggested website", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
+  await (await host.readerContext("subscriber")).close();
+  const channel = "https://www.youtube.com/feeds/videos.xml?channel_id=UCmuseum";
+  for (const [feedUrl, title] of [
+    ["https://dynomight.net/feed.xml", "Dynomight"],
+    [channel, "Museum"],
+  ] as const) {
+    await subscribeToFeed(host.database, feedUrl, {
+      title,
+      siteUrl: null,
+      articles: backlogArticles(title, [{}]),
+    });
+  }
+  const page = await host.guest();
+  await register(page, "channel-setup");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("YouTube channel").click();
+  const address = page.getByLabel("YouTube @handle or URL");
+  await address.fill(channel);
+  const shorts = page.getByRole("switch", { name: "Include Shorts" });
+  await shorts.click();
+  await button("Website or feed").click();
+  const profile = page.getByRole("textbox", { name: "Website or feed URL" });
+  await profile.fill("https://x.com/museum");
+  const replies = page.getByRole("switch", { name: "Include replies to other accounts" });
+  await replies.click();
+  await button("Add Dynomight").click();
+  await button("1 feed added").waitFor();
+  expect(await profile.inputValue()).toBe("https://x.com/museum");
+  expect(await replies.isChecked()).toBe(true);
+  await button("YouTube channel").click();
+  expect(await address.inputValue()).toBe(channel);
+  expect(await shorts.isChecked()).toBe(true);
+  await button("Add").click();
+  await button("2 feeds added").waitFor();
+  const { feeds } = await (await page.request.get("/api/bootstrap")).json();
+  expect(feeds).toContainEqual(expect.objectContaining({ feedUrl: channel, includeShorts: true }));
+  expect(await shorts.isChecked()).toBe(false);
+}, 20000);
+
 it("lets a reader retry a failed Shorts rule in setup without adding it twice", async ({
   expect,
 }) => {

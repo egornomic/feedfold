@@ -90,12 +90,6 @@ export function feedSourceUrl(
     throw new Error("Enter an X profile URL or @handle.");
 }
 
-export function sourceAddresses(
-    website = "",
-): Record<AddFeedSourceType, string> {
-    return { rss: website, youtube: "", telegram: "", x: "" };
-}
-
 export function publishedSubscription(
     { title, feedUrl, siteUrl }: Pick<Feed, "title" | "feedUrl" | "siteUrl">,
     choices: FeedChoices,
