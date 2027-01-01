@@ -1,5 +1,4 @@
 import {
-    memo,
     type ReactPortal,
     useEffect,
     useEffectEvent,
@@ -40,8 +39,7 @@ export function HiddenPassage({
     );
 }
 
-// Replacing unchanged inner HTML collapses any native text range inside it.
-export const ArticleHtml = memo(function ArticleHtml({
+export function ArticleHtml({
     sanitizedHtml,
     className = "article-content",
 }: {
@@ -83,7 +81,7 @@ export const ArticleHtml = memo(function ArticleHtml({
             )}
         </>
     );
-});
+}
 
 function articleControls(content: DocumentFragment) {
     const controls: ReactPortal[] = [];
@@ -125,6 +123,35 @@ function articleControls(content: DocumentFragment) {
     return controls;
 }
 
+function prepareArticle(
+    html: string,
+    onFootnote?: (note: Footnote | null) => void,
+) {
+    // Set image loading before the browser starts fetching a long post.
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    // Use the first letter of each italic run to select its script. Symbols
+    // can belong to several ranges, so let layout choose their font.
+    const italic = Array.from(
+        template.content.querySelectorAll("em, i, cite, var, dfn"),
+        (element) => element.textContent.match(/[\p{Letter}0-9]/u)?.[0],
+    ).join("");
+    if (italic) {
+        void document.fonts?.load(
+            'italic 1em "IBM Plex Sans Variable"',
+            italic,
+        );
+    }
+    onFootnote?.(null);
+    if (onFootnote && html.includes("data-reader-note-ref")) {
+        linkFootnotes(template.content, onFootnote);
+    }
+    return {
+        content: template.content,
+        controls: articleControls(template.content),
+    };
+}
+
 function ArticleMarkup({
     html,
     className,
@@ -137,45 +164,38 @@ function ArticleMarkup({
     onImage: (gallery: ImageLightboxState) => void;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const rendered = useRef<{
+        html: string;
+        pending: HTMLImageElement[];
+    } | null>(null);
     const openImage = useEffectEvent(onImage);
     const [controls, setControls] = useState<ReactPortal[]>([]);
 
     useLayoutEffect(() => {
-        // Set image loading before the browser starts fetching a long post.
-        const template = document.createElement("template");
-        template.innerHTML = html;
-        // Use the first letter of each italic run to select its script. Symbols
-        // can belong to several ranges, so let layout choose their font.
-        const italic = Array.from(
-            template.content.querySelectorAll("em, i, cite, var, dfn"),
-            (element) => element.textContent.match(/[\p{Letter}0-9]/u)?.[0],
-        ).join("");
-        if (italic) {
-            void document.fonts?.load(
-                'italic 1em "IBM Plex Sans Variable"',
-                italic,
-            );
-        }
         const container = containerRef.current;
         if (!container) {
             return;
         }
 
-        onFootnote?.(null);
-        if (onFootnote && html.includes("data-reader-note-ref")) {
-            linkFootnotes(template.content, onFootnote);
+        // React can reconnect effects while the same article is on screen.
+        // Replacing its nodes would discard text selections and restart media.
+        if (rendered.current?.html !== html) {
+            const { content, controls: embedded } = prepareArticle(
+                html,
+                onFootnote,
+            );
+            const pending = prepareArticleImages(content);
+            container.replaceChildren(content);
+            rendered.current = { html, pending };
+            setControls((current) =>
+                embedded.length || current.length ? embedded : current,
+            );
         }
-        const embedded = articleControls(template.content);
-        setControls((current) =>
-            embedded.length || current.length ? embedded : current,
+        return bindArticleGallery(
+            container,
+            rendered.current.pending,
+            openImage,
         );
-        const stopObserving = prepareArticleImages(template.content, container);
-        container.replaceChildren(template.content);
-        const unbindGallery = bindArticleGallery(container, openImage);
-        return () => {
-            stopObserving?.();
-            unbindGallery();
-        };
     }, [html, onFootnote]);
 
     useEffect(() => {

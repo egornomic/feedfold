@@ -142,10 +142,7 @@ function reserveSpace(image: HTMLImageElement, content: DocumentFragment) {
     }
 }
 
-export function prepareArticleImages(
-    content: DocumentFragment,
-    container: HTMLElement,
-) {
+export function prepareArticleImages(content: DocumentFragment) {
     // Native lazy loading can request several screens at once on slow links.
     // Leave picture and srcset selection to the browser.
     const pending: HTMLImageElement[] = [];
@@ -171,6 +168,10 @@ export function prepareArticleImages(
         }
         prepareImageTrigger(image, ++number);
     }
+    return pending;
+}
+
+function observeImages(container: HTMLElement, pending: HTMLImageElement[]) {
     if (!pending.length) {
         return;
     }
@@ -197,6 +198,7 @@ export function prepareArticleImages(
 
 export function bindArticleGallery(
     container: HTMLElement,
+    pending: HTMLImageElement[],
     open: (gallery: ImageLightboxState) => void,
 ) {
     function activate(event: MouseEvent) {
@@ -236,6 +238,10 @@ export function bindArticleGallery(
         event.stopPropagation();
         open({ images: images.map(galleryItem), index, returnFocus: trigger });
     }
+    const stopObserving = observeImages(container, pending);
     container.addEventListener("click", activate);
-    return () => container.removeEventListener("click", activate);
+    return () => {
+        stopObserving?.();
+        container.removeEventListener("click", activate);
+    };
 }
