@@ -26,14 +26,18 @@ const smokeDirectory = await mkdtemp(
 );
 const userData = join(smokeDirectory, "feedfold");
 await mkdir(userData);
-const publisher = `<!doctype html>
+let latestStory = 3;
+function publication() {
+    return `<!doctype html>
 <html>
     <head><title>Rendered reading list</title></head>
     <body>
         <main id="entries"></main>
         <script>
             setTimeout(() => {
-                document.querySelector('#entries').innerHTML = [1, 2, 3]
+                const stories = Array.from({ length: ${latestStory} }, (_, index) => index + 1);
+                document.querySelector('#entries').innerHTML = stories
+                    .map((number) => String(number).padStart(3, '0'))
                     .map((id) =>
                         '<article><a href="/story-' + id + '"><h2>Story ' + id +
                         '</h2><p>Summary ' + id + '</p></a></article>'
@@ -43,9 +47,10 @@ const publisher = `<!doctype html>
         </script>
     </body>
 </html>`;
+}
 const server = createServer((_request, response) => {
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    response.end(publisher);
+    response.end(publication());
 });
 
 await new Promise((resolve, reject) => {
@@ -79,37 +84,79 @@ async function withReader(check) {
     }
 }
 
+// Use the desktop API for the local web feed. Normal address discovery
+// rejects loopback addresses, including in the packaged app.
+async function subscribe(page) {
+    await page.evaluate(async (url) => {
+        async function invoke(operation, payload) {
+            const response = await window.feedfoldDesktop.invoke({
+                operation,
+                payload,
+            });
+            if (!response.ok) {
+                throw new Error(response.error.message);
+            }
+            return response.value;
+        }
+        const { candidates } = await invoke("analyzeWebPage", { url });
+        if (!candidates.length) {
+            throw new Error(
+                "The packaged browser did not find the rendered entries.",
+            );
+        }
+        await invoke("createFeed", {
+            sourceKind: "web",
+            feedUrl: url,
+            webConfig: candidates[0].config,
+        });
+    }, `http://127.0.0.1:${address.port}/`);
+}
+
+function story(page, number) {
+    return page.getByRole("button", {
+        name: `Open Story ${number}`,
+        exact: true,
+    });
+}
+
 try {
     await withReader(async (page) => {
         await page
             .getByRole("heading", { name: "Add your first feed" })
             .waitFor();
-        await page.evaluate(async (url) => {
-            async function invoke(operation, payload) {
-                const response = await window.feedfoldDesktop.invoke({
-                    operation,
-                    payload,
-                });
-                if (!response.ok) {
-                    throw new Error(response.error.message);
-                }
-                return response.value;
-            }
-            const { candidates } = await invoke("analyzeWebPage", { url });
-            if (!candidates.length) {
-                throw new Error(
-                    "The packaged browser did not find the rendered entries.",
-                );
-            }
-            await invoke("createFeed", {
-                sourceKind: "web",
-                feedUrl: url,
-                webConfig: candidates[0].config,
-            });
-        }, `http://127.0.0.1:${address.port}/`);
+        await subscribe(page);
+        await story(page, "001").waitFor();
+
+        // Refresh beyond the first page, then use both keys and scrolling.
+        latestStory = 125;
+        await page.getByRole("button", { name: /^Refresh this view/ }).click();
+        await story(page, "125").click();
+        await page.getByRole("heading", { name: /^Story 125/ }).waitFor();
+        await page.keyboard.press("j");
+        await page.getByRole("heading", { name: /^Story 124/ }).waitFor();
+        await page.keyboard.press("Escape");
+        await story(page, "123").waitFor();
+
+        const list = page.getByLabel("Articles", { exact: true });
+        await list.evaluate((element) => {
+            element.scrollTop = element.scrollHeight;
+        });
         await page
-            .getByRole("button", { name: "Open Story 1", exact: true })
-            .click();
+            .getByText("No more articles here", { exact: true })
+            .scrollIntoViewIfNeeded();
+        await list.press("PageUp");
+        await story(page, "006").click();
+        await page.getByRole("heading", { name: /^Story 006/ }).waitFor();
+        await page.keyboard.press("Escape");
+        await page
+            .getByRole("button", { name: "Search articles", exact: true })
+            .waitFor();
+
+        await page.keyboard.press("ControlOrMeta+f");
+        const search = page.getByRole("searchbox", { name: "Search articles" });
+        await search.fill("Story 001");
+        await search.press("Enter");
+        await story(page, "001").click();
         await page
             .getByRole("button", { name: "Save article (S)", exact: true })
             .click();
@@ -121,9 +168,7 @@ try {
 
     await withReader(async (page) => {
         await page.getByRole("button", { name: /^Saved\b/ }).click();
-        await page
-            .getByRole("button", { name: "Open Story 1", exact: true })
-            .waitFor();
+        await story(page, "001").waitFor();
         console.log("FEEDFOLD_DESKTOP_SMOKE_OK");
     });
 } finally {

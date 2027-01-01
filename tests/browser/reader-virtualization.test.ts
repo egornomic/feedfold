@@ -5,8 +5,6 @@ import {
   backlog,
   bottom,
   database,
-  desktop,
-  desktopAppPath,
   open,
   origin,
   other,
@@ -15,7 +13,7 @@ import {
   surface,
 } from "./reader-browser-fixture.js";
 
-describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+describe("Long article lists", () => {
   it("keeps grouped stories unread when scrolling even with automatic reading enabled", async () => {
     const sample = seedReaderBacklog(database, "Scroll past the feed name", 3);
     const page = await open("magazine");
@@ -163,25 +161,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
         expect(scrolling).toMatchObject({ blankFrames: 0, detachedFrames: 0 });
         expect(scrolling.maxRows).toBeLessThan(25);
         if (process.env.FEEDFOLD_READER_METRICS) console.info(scrolling);
-        if (desktop) {
-          const window = await desktop.browserWindow(page);
-          await window.evaluate(({ webContents }) => {
-            webContents.ipc.handleOnce("feedfold:invoke", () => ({
-              ok: false,
-              error: { status: 400, message: "Invalid article cursor", code: null },
-            }));
-          });
-        } else {
-          await page.route(
-            /\/api\/articles\?.*cursor=/,
-            async (route) => {
-              const url = new URL(route.request().url());
-              url.searchParams.set("cursor", "invalid-test-cursor");
-              await route.continue({ url: url.href });
-            },
-            { times: 1 },
-          );
-        }
+        await page.route(
+          /\/api\/articles\?.*cursor=/,
+          async (route) => {
+            const url = new URL(route.request().url());
+            url.searchParams.set("cursor", "invalid-test-cursor");
+            await route.continue({ url: url.href });
+          },
+          { times: 1 },
+        );
         await bottom(page);
         await page.getByRole("button", { name: "Try loading more articles again" }).click();
         await page

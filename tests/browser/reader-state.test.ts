@@ -6,7 +6,6 @@ import {
   browser,
   context,
   database,
-  desktopAppPath,
   holdResponse,
   open,
   origin,
@@ -38,30 +37,27 @@ async function confirmOlderRead(page: Page, accept: boolean): Promise<string> {
   return message;
 }
 
-describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
-  it.skipIf(Boolean(desktopAppPath))(
-    "opens feed management from an empty All articles queue",
-    async () => {
-      for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
-      seedReaderBacklog(database, "Empty subscription", 0);
-      const page = await context.newPage();
-      try {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/articles/all");
-        const empty = page.locator(".empty-state");
-        await empty.getByRole("heading", { name: "No articles in this view" }).waitFor();
-        await empty.getByRole("button", { name: "Manage feeds", exact: true }).click();
-        await page.waitForURL(`${origin}feeds`);
-        await page.getByRole("heading", { name: "Manage feeds", exact: true }).waitFor();
-        await page
-          .getByRole("list", { name: "Subscriptions", exact: true })
-          .getByText("Empty subscription", { exact: true })
-          .waitFor();
-      } finally {
-        await page.close();
-      }
-    },
-  );
+describe("Reader filters and lists", () => {
+  it("opens feed management from an empty All articles queue", async () => {
+    for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
+    seedReaderBacklog(database, "Empty subscription", 0);
+    const page = await context.newPage();
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/articles/all");
+      const empty = page.locator(".empty-state");
+      await empty.getByRole("heading", { name: "No articles in this view" }).waitFor();
+      await empty.getByRole("button", { name: "Manage feeds", exact: true }).click();
+      await page.waitForURL(`${origin}feeds`);
+      await page.getByRole("heading", { name: "Manage feeds", exact: true }).waitFor();
+      await page
+        .getByRole("list", { name: "Subscriptions", exact: true })
+        .getByText("Empty subscription", { exact: true })
+        .waitFor();
+    } finally {
+      await page.close();
+    }
+  });
 
   it.each(["feed", "folder"] as const)(
     "broadens an empty All articles queue for a %s",
@@ -323,16 +319,14 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       try {
         // Chromium can discard the response body during navigation. Check the
         // actual page request against the live API, then wait for its first row.
-        const firstPage = desktopAppPath
-          ? `/api/articles?state=unread&${scope}Id=${scopeId}&limit=100`
-          : page
-              .waitForRequest((request) => {
-                const { pathname, searchParams } = new URL(request.url());
-                return (
-                  pathname === "/api/articles" && searchParams.get(`${scope}Id`) === String(scopeId)
-                );
-              })
-              .then((request) => request.url());
+        const firstPage = page
+          .waitForRequest((request) => {
+            const { pathname, searchParams } = new URL(request.url());
+            return (
+              pathname === "/api/articles" && searchParams.get(`${scope}Id`) === String(scopeId)
+            );
+          })
+          .then((request) => request.url());
         await page.goto(`${origin}${scope}s/${scopeId}/unread`);
         const response = await readerApi.get(await firstPage);
         const initial = await response.json();

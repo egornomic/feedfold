@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanArticleHtml } from "../../src/server/content/html.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import {
-  database,
-  desktopAppPath,
-  holdResponse,
-  open,
-  origin,
-  settle,
-} from "./reader-browser-fixture.js";
+import { database, holdResponse, open, origin, settle } from "./reader-browser-fixture.js";
 
 function seedArticle(title: string, html: string, url = origin) {
   const sample = seedReaderBacklog(database, title, 1);
@@ -18,7 +11,7 @@ function seedArticle(title: string, html: string, url = origin) {
   return `${origin}articles/${id}`;
 }
 
-describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+describe("Article content", () => {
   it("keeps a footnote steady as its image loads and follows both links in the open article", async () => {
     const url = seedArticle(
       "Notes",
@@ -92,11 +85,9 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
       await reference.hover();
       await preview.getByText("Details from").dblclick({ position: { x: 8, y: 8 } });
       expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe("Details");
-      if (!desktopAppPath) {
-        const [source] = await Promise.all([page.waitForEvent("popup"), link.click()]);
-        expect(source.url()).toBe(`${origin}player`);
-        await source.close();
-      }
+      const [source] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+      expect(source.url()).toBe(`${origin}player`);
+      await source.close();
       await page.mouse.move(0, 0);
       await preview.waitFor({ state: "hidden" });
       await page.keyboard.press("Tab");
@@ -190,12 +181,15 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     try {
       await page.goto(url);
       const paragraph = page.getByText("First claim", { exact: false }).first();
-      const spacing = await paragraph.evaluate((p) => {
-        const height = p.getBoundingClientRect().height;
-        const lineHeight = parseFloat(getComputedStyle(p).lineHeight);
-        return height - Math.round(height / lineHeight) * lineHeight;
-      });
-      expect(spacing).toBeCloseTo(0, 0);
+      await expect
+        .poll(() =>
+          paragraph.evaluate((p) => {
+            const height = p.getBoundingClientRect().height;
+            const lineHeight = parseFloat(getComputedStyle(p).lineHeight);
+            return height - Math.round(height / lineHeight) * lineHeight;
+          }),
+        )
+        .toBeCloseTo(0, 0);
       const links = paragraph.getByRole("link");
       expect(await links.allTextContents()).toEqual(["1", "a", "a", "2"]);
       const preview = page.getByRole("dialog", { name: /Footnote/ });

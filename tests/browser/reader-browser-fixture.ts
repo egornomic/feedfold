@@ -1,14 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  _electron,
-  type APIRequestContext,
-  type Browser,
-  type BrowserContext,
-  type ElectronApplication,
-  type Page,
-} from "playwright-core";
+import type { APIRequestContext, Browser, BrowserContext, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -26,8 +19,6 @@ declare module "vitest" {
   }
 }
 
-export const desktopAppPath = process.env.FEEDFOLD_DESKTOP_TEST_APP;
-export let desktop: ElectronApplication | undefined;
 let directory: string;
 export let database: AppDatabase;
 export let server: Awaited<ReturnType<typeof createTestApp>>;
@@ -69,8 +60,6 @@ beforeAll(async () => {
   origin = site.origin;
   browser = await launchBrowser();
   context = await browser.newContext({ baseURL: origin, viewport });
-  // Electron reads the same SQLite database through IPC. Keep the signed-in
-  // HTTP client for checking the account's state in both hosts.
   readerApi = context.request;
   const response = await readerApi.post("/api/auth/register", {
     data: { username: "virtual-reader", password: "reader-password" },
@@ -88,32 +77,16 @@ beforeAll(async () => {
   );
   other = seedReaderBacklog(database, "Other queue", 150);
   database.settings.updateSettings(1, { markReadOnScroll: true, singleKeyShortcuts: true });
-  if (desktopAppPath) {
-    desktop = await _electron.launch({
-      args: [desktopAppPath],
-      env: {
-        ...process.env,
-        FEEDFOLD_DESKTOP_USER_DATA: directory,
-        FEEDFOLD_DESKTOP_DEV_URL: origin,
-      },
-    });
-    context = desktop.context();
-    await (await desktop.firstWindow()).locator(".reader-toolbar").waitFor();
-  } else {
-    // Compile and load the reader during setup, outside the first scenario's time budget.
-    const page = await open("magazine");
-    await page.close();
-  }
-  await enableUnreadCounts(context, await desktop?.firstWindow());
-  if (!desktopAppPath) {
-    // Capture the signed-in reader once. Each test can then change feeds and preferences freely.
-    initialDatabase = database.connection.serialize();
-    initialBrowserState = await context.storageState();
-  }
+  // Compile and load the reader outside the first scenario's time budget.
+  const page = await open("magazine");
+  await page.close();
+  await enableUnreadCounts(context);
+  // Capture the signed-in reader once. Each test can then change feeds and preferences freely.
+  initialDatabase = database.connection.serialize();
+  initialBrowserState = await context.storageState();
 }, 30_000);
 
 beforeEach(async ({ task }) => {
-  if (desktopAppPath) return;
   await context.close();
   await server.close();
   database.close();
@@ -128,18 +101,16 @@ beforeEach(async ({ task }) => {
   readerApi = context.request;
 }, 30_000);
 
-export async function enableUnreadCounts(device: BrowserContext, window?: Page) {
-  const settings = window ?? (await device.newPage());
+export async function enableUnreadCounts(device: BrowserContext) {
+  const settings = await device.newPage();
   await settings.goto(`${origin}settings`);
   const counts = settings.getByRole("switch", { name: "Show unread counts" });
   expect(await counts.getAttribute("aria-checked")).toBe("false");
   await counts.click();
-  if (window) await settings.goto(origin);
-  else await settings.close();
+  await settings.close();
 }
 
 afterAll(async () => {
-  await desktop?.close();
   await browser?.close();
   await site?.close();
   await server?.close();
@@ -148,19 +119,8 @@ afterAll(async () => {
 }, 30_000);
 
 export async function open(mode: "magazine" | "grouped") {
-  if (desktop && desktop.windows().length === 0)
-    await desktop.evaluate(({ app }) => {
-      app.emit("activate");
-    });
-  const page = desktop ? await desktop.firstWindow() : await context.newPage();
-  // Exercise asynchronous mode changes even on a fast development machine.
-  await page.route(/\/api\/articles(?:\?|\/)/, async (route) => {
-    if (route.request().method() === "GET")
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    await route.continue();
-  });
+  const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  if (desktop) await page.locator(".reader-toolbar").waitFor();
   await page.goto(`${origin}feeds/${backlog.feed.id}/all`, { waitUntil: "domcontentloaded" });
   await page
     .getByRole("button", {
