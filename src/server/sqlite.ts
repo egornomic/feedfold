@@ -4,6 +4,23 @@ export function isStorageFull(error: unknown): boolean {
     return error instanceof Sqlite.SqliteError && error.code === "SQLITE_FULL";
 }
 
+export function enableWal(connection: Sqlite.Database) {
+    try {
+        connection.pragma("journal_mode = WAL");
+    } catch (error) {
+        if (
+            !(error instanceof Sqlite.SqliteError) ||
+            error.code !== "SQLITE_BUSY"
+        ) {
+            throw error;
+        }
+        // Concurrent openers can both hold read locks on a new file.
+        // Wait for the writer with the configured timeout before retrying.
+        connection.exec("BEGIN IMMEDIATE; COMMIT");
+        connection.pragma("journal_mode = WAL");
+    }
+}
+
 // Reserve the writer before reading any state the change depends on. SQLite
 // cannot upgrade a read snapshot after another connection has written to it.
 export function writeTransaction<T>(

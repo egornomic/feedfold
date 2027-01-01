@@ -211,6 +211,80 @@ it("reads the last committed settings while another server is writing", async ()
   }
 });
 
+it("shares the sign-in limit across servers while a feed refresh holds the writer", async () => {
+  const file = temporaryPath();
+  const options = { rateLimits: { requestsPerIp: { attempts: 3, windowMs: 60_000 } } };
+  async function server() {
+    const database = openTestDatabase(file);
+    database.connection.pragma("busy_timeout = 25");
+    const { app, close } = await createTestApp(database, createTestAuth(database, options));
+    afterTest(close);
+    return app;
+  }
+  const first = await server();
+  const cookie = await registerReader(first);
+  const second = await server();
+  const writer = new Sqlite(file);
+  const url = "/api/auth/session";
+  try {
+    writer.exec("BEGIN IMMEDIATE");
+    const session = await second.inject({ url, headers: { cookie } });
+    expect(session.statusCode).toBe(200);
+    expect(session.json().user.username).toBe("reader");
+    expect((await first.inject({ url })).statusCode).toBe(401);
+    const limited = await second.inject({ url, headers: { cookie } });
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
+  } finally {
+    writer.close();
+  }
+  const restarted = await server();
+  expect((await restarted.inject({ url: "/api/auth/config" })).statusCode).toBe(429);
+});
+
+async function returningReader() {
+  const reader = await library();
+  const sqlite = reader.database.connection;
+  sqlite.pragma("busy_timeout = 25");
+  const earlier = new Date(Date.now() - 6 * 60_000).toISOString();
+  sqlite.prepare("UPDATE sessions SET last_seen_at = ?").run(earlier);
+  sqlite.prepare("UPDATE users SET last_active_at = ?").run(earlier);
+  const writer = new Sqlite(reader.file);
+  afterTest(() => {
+    writer.close();
+  });
+  writer.exec("BEGIN IMMEDIATE");
+  const get = (url: string) => reader.app.inject({ url, headers: { cookie: reader.cookie } });
+  return { writer, sqlite, earlier, get };
+}
+
+it("opens the reader immediately and records the visit when the writer finishes", async () => {
+  const { writer, sqlite, get } = await returningReader();
+  const start = new Date().toISOString();
+  for (const url of ["/api/articles", "/api/auth/session"]) {
+    expect((await get(url)).statusCode).toBe(200);
+  }
+  const end = new Date().toISOString();
+  writer.exec("COMMIT");
+  const activity = sqlite.prepare(
+    `SELECT last_seen_at, last_active_at FROM sessions JOIN users ON user_id = users.id
+     WHERE last_seen_at BETWEEN ? AND ? AND last_active_at BETWEEN ? AND ?`,
+  );
+  await expect.poll(() => activity.get(start, end, start, end)).toBeDefined();
+});
+
+it("keeps the account active after another server signs out a returning reader", async () => {
+  const { writer, sqlite, earlier, get } = await returningReader();
+  const session = () => get("/api/auth/session");
+  writer.exec("DELETE FROM sessions");
+  expect((await session()).statusCode).toBe(200);
+  writer.exec("COMMIT");
+  expect((await session()).statusCode).toBe(401);
+  const active = sqlite.prepare("SELECT last_active_at FROM users").pluck();
+  await expect.poll(() => active.get()).not.toBe(earlier);
+  expect((await session()).statusCode).toBe(401);
+});
+
 it("reports a busy library and accepts the edit once the other writer finishes", async () => {
   const { file, database, app, cookie } = await library();
   database.connection.pragma("busy_timeout = 25");

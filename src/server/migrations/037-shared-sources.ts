@@ -1,5 +1,6 @@
 import { xTimeline } from "../../shared/x.js";
 import { xContentHtml } from "../features/feeds/x/post.js";
+import { requestLimitSchema } from "../request-limits.js";
 import {
     addFactcheck,
     updateAnthropic,
@@ -418,12 +419,7 @@ export const sharedSources: Migration[] = [
       );
       CREATE INDEX auth_operations_expires_at_idx ON auth_operations(expires_at);
 
-      CREATE TABLE auth_rate_limits (
-        key_hash TEXT PRIMARY KEY,
-        attempts INTEGER NOT NULL,
-        reset_at INTEGER NOT NULL
-      );
-      CREATE INDEX auth_rate_limits_reset_at_idx ON auth_rate_limits(reset_at);
+      ${requestLimitSchema}
 
       CREATE TABLE auth_secrets (
         name TEXT PRIMARY KEY,

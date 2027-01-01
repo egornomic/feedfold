@@ -34,6 +34,7 @@ export class AuthLimits {
         return this.requests.consume(
             this.hash("auth-ip", ip),
             this.limits.requestsPerIp,
+            "burst",
         );
     }
 
