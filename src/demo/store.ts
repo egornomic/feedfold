@@ -9,6 +9,7 @@ import {
     changedSummaryPromptIds,
     PROMPT_CONFLICT,
 } from "../shared/settings.js";
+import { UNAVAILABLE_YOUTUBE } from "../shared/youtube.js";
 import { demoArticles } from "./articles.js";
 import type { DemoHandlers } from "./data.js";
 import { demoSubscriptions } from "./feeds.js";
@@ -63,6 +64,9 @@ export class DemoStore {
             deletePasskey: accountManagementUnavailable,
             passkeyAuthenticationOptions: accountManagementUnavailable,
             passkeyLogin: accountManagementUnavailable,
+            youtubeStatus: () => UNAVAILABLE_YOUTUBE,
+            connectYouTube: accountManagementUnavailable,
+            disconnectYouTube: accountManagementUnavailable,
 
             ...reader.handlers,
             ...demoSubscriptions(data, rules, reader),

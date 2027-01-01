@@ -28,6 +28,7 @@ import type {
     TelegramArticleMedia,
     WebFeedAnalysis,
     XArticleMedia,
+    YouTubeStatus,
 } from "../types.js";
 import type { authInputs } from "./auth-inputs.js";
 import type { inputs } from "./inputs.js";
@@ -125,6 +126,9 @@ interface ApiOperations {
         { ceremonyId: string; response: AuthenticationResponseJSON },
         SessionResponse
     >;
+    youtubeStatus: Operation<undefined, YouTubeStatus>;
+    connectYouTube: Operation<Input<"connectYouTube">, { url: string }>;
+    disconnectYouTube: Operation<Input<"disconnectYouTube">, void>;
     bootstrap: Operation<undefined, BootstrapData>;
     articles: Operation<Input<"articles">, ArticlePage>;
     article: Operation<ResourceId, Article>;

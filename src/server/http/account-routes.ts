@@ -5,7 +5,11 @@ import type {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { authInputs } from "../../shared/api/auth-inputs.js";
 import type { accountActions } from "../account-actions.js";
-import { ApplicationApiError, InvalidRequestError } from "../errors.js";
+import {
+    ApplicationApiError,
+    InvalidRequestError,
+    SessionRequiredError,
+} from "../errors.js";
 import type { AuthService } from "../features/auth/service.js";
 import type { RequestSession } from "./access.js";
 import { browserDeviceId, recentAuthRoute } from "./routes.js";
@@ -156,22 +160,18 @@ export function accountRoutes(
         };
     });
 
-    app.post(
-        "/api/auth/passkeys/options",
-        recentAuthRoute,
-        async (request, reply) => {
-            const { user } = session(request);
-            const context = webAuthnContext(request, configuredOrigin);
-            const result = await authService.passkeys.registrationOptions(
-                user.id,
-                context,
-            );
-            if (!result) {
-                return reply.code(401).send({ error: "Sign in to continue." });
-            }
-            return result;
-        },
-    );
+    app.post("/api/auth/passkeys/options", recentAuthRoute, async (request) => {
+        const { user } = session(request);
+        const context = webAuthnContext(request, configuredOrigin);
+        const result = await authService.passkeys.registrationOptions(
+            user.id,
+            context,
+        );
+        if (!result) {
+            throw new SessionRequiredError();
+        }
+        return result;
+    });
 
     app.post("/api/auth/passkeys", recentAuthRoute, async (request, reply) => {
         const { user } = session(request);

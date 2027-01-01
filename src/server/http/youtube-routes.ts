@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { inputs } from "../../shared/api/inputs.js";
 import { UNAVAILABLE_YOUTUBE } from "../../shared/youtube.js";
 import { ApplicationApiError } from "../errors.js";
 import type { YouTubeService } from "../features/youtube/service.js";
@@ -40,9 +41,9 @@ export async function youtubeRoutes(
             user: { id: userId },
             token,
         } = options.session(request);
-        const { filterShorts } = z
-            .object({ filterShorts: z.boolean().default(false) })
-            .parse(request.body ?? {});
+        const { filterShorts } = inputs.connectYouTube.parse(
+            request.body ?? {},
+        );
         const retryAfter = youtube.consumeConnectionAttempt(userId);
         if (retryAfter !== null) {
             return reply.header("Retry-After", retryAfter).code(429).send({
@@ -85,9 +86,7 @@ export async function youtubeRoutes(
         return reply.redirect(`/settings/feeds?youtube=${result}`, 303);
     });
     app.delete("/api/youtube", async (request, reply) => {
-        const { removeFeeds } = z
-            .object({ removeFeeds: z.boolean() })
-            .parse(request.body);
+        const { removeFeeds } = inputs.disconnectYouTube.parse(request.body);
         await service().disconnect(
             options.session(request).user.id,
             removeFeeds,

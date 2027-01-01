@@ -117,7 +117,10 @@ describe("feed refresh delivery events", () => {
 
     const unauthorized = await fetch(`${origin}/api/refresh/events`);
     expect(unauthorized.status).toBe(401);
-    expect(await unauthorized.json()).toEqual({ error: "Sign in to continue." });
+    expect(await unauthorized.json()).toEqual({
+      error: "Sign in to continue.",
+      code: "SESSION_REQUIRED",
+    });
 
     const cookie = await registerReader(app, "stream-reader");
     const account = database.auth.findEnabledUser("stream-reader");

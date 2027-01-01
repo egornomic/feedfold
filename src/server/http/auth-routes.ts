@@ -14,7 +14,6 @@ import {
     publicOrigin,
     secureRequest,
     sessionCookie,
-    sessionToken,
     webAuthnContext,
 } from "./session.js";
 
@@ -132,15 +131,9 @@ export async function authRoutes(
         },
     );
 
-    app.get("/api/auth/session", publicRoute, async (request, reply) => {
-        const user = authService.sessions.verify(
-            sessionToken(request.headers.cookie),
-        )?.user;
-        if (!user) {
-            return reply.code(401).send({ error: "Sign in to continue." });
-        }
-        return sessionData(user);
-    });
+    app.get("/api/auth/session", async (request) =>
+        sessionData(options.session(request).user),
+    );
 
     app.post(
         "/api/auth/passkey/options",

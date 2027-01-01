@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Page } from "playwright-core";
 import { expect } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -8,6 +9,15 @@ import { createTestApp } from "../helpers/app.js";
 import { launchBrowser } from "./diagnostics.js";
 import { installResponseDelay } from "./response-delay.js";
 import { startBrowserServer } from "./vite-server.js";
+
+export async function register(page: Page, username: string) {
+  await page.goto("/join");
+  page.setDefaultTimeout(4000);
+  await page.getByRole("textbox", { name: "Username" }).fill(username);
+  await page.locator("#auth-password").fill("reader-password");
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.getByRole("button", { name: "Skip for now" }).waitFor();
+}
 
 type HostedReaderOptions = NonNullable<Parameters<typeof createTestApp>[2]> & {
   registrationMode?: "open" | "invite";
@@ -55,6 +65,7 @@ export async function startHostedReader({
     database,
     origin,
     readerContext,
+    guest: () => browser.newPage({ baseURL: origin }),
     login: (username: string) => accountSession("login", username),
     holdResponse,
     async reader(username: string, viewport?: { width: number; height: number }) {

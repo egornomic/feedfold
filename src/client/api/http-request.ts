@@ -1,5 +1,5 @@
 import { appUrl } from "../platform/app-url.js";
-import { ApiError, AUTH_REQUIRED_EVENT } from "./api-contract.js";
+import { ApiError } from "./api-contract.js";
 
 export async function httpRequest<T>(
     path: string,
@@ -39,14 +39,6 @@ export async function httpRequest<T>(
             operationId = body.operationId ?? null;
         } catch {
             // The status code still gives the user a useful error when no JSON body exists.
-        }
-        if (
-            response.status === 401 &&
-            !startupVersion &&
-            !path.startsWith("/api/auth/") &&
-            typeof window !== "undefined"
-        ) {
-            window.dispatchEvent(new window.Event(AUTH_REQUIRED_EVENT));
         }
         throw new ApiError(message, response.status, code, operationId);
     }

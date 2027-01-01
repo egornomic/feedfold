@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import type Sqlite from "better-sqlite3";
+import type { YouTubeStatus } from "../../../shared/types.js";
 import {
     hideShortsRule,
     isShortsRule,
     UNAVAILABLE_YOUTUBE,
-    type YouTubeStatus,
     youtubeChannelFeedUrl,
 } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";

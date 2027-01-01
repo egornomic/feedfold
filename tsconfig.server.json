@@ -5,7 +5,7 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "jsx": "react-jsx",
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
   "exclude": ["tests/client/*.browser.test.tsx"],
   "include": ["src/server", "src/shared", "tests", ".codex/scripts", "vitest.config.ts"]

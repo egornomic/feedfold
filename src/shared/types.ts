@@ -270,6 +270,16 @@ export interface Rule {
     updatedAt: string;
 }
 
+export interface YouTubeStatus {
+    available: boolean;
+    connected: boolean;
+    channelTitle: string | null;
+    lastSyncAt: string | null;
+    nextSyncAt: string | null;
+    feedCount: number;
+    error: string | null;
+}
+
 export interface AppSettings {
     ordering: ArticleOrdering;
     sortDirection: SortDirection;

@@ -123,10 +123,7 @@ export default function Onboarding({
         () => new Map(feeds.map((feed) => [subscriptionKey(feed), feed])),
         [feeds],
     );
-    const { status: youtube, connect } = useYouTube(
-        user.id,
-        source === "youtube",
-    );
+    const { status: youtube, connect } = useYouTube(source === "youtube");
     const defaultRule = useDefaultShortsRule(user.id, rules.data);
     const request = useMutation({
         mutationFn: ({ run }: { key: string; run: () => Promise<unknown> }) =>

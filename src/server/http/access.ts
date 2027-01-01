@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { SessionRequiredError } from "../errors.js";
 import type { AuthenticatedSession } from "../features/auth/repository.js";
 import type { AuthService } from "../features/auth/service.js";
 import type { ReaderChanges } from "../reader-changes.js";
@@ -47,14 +48,14 @@ export function registerAccess(
         const token = sessionToken(request.headers.cookie);
         const verified = auth.sessions.verify(token);
         if (!token || !verified) {
-            return reply.code(401).send({ error: "Sign in to continue." });
+            throw new SessionRequiredError();
         }
         const { user } = verified;
         const browserAccount = request.headers["x-feedfold-account"];
         if (browserAccount !== undefined && browserAccount !== user.publicId) {
-            return reply.code(401).send({
-                error: "The signed-in account changed. Sign in again to continue.",
-            });
+            throw new SessionRequiredError(
+                "The signed-in account changed. Sign in again to continue.",
+            );
         }
         if (browserAccount && request.method === "GET") {
             reply.header("X-Feedfold-Reader-Version", readers.version(user.id));

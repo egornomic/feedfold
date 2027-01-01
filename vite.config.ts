@@ -32,9 +32,6 @@ const demoApiPath = fileURLToPath(
 const stressApiPath = fileURLToPath(
     new URL("./src/demo/development/api.ts", import.meta.url),
 );
-const stressHttpPath = fileURLToPath(
-    new URL("./src/demo/development/http.ts", import.meta.url),
-);
 
 function legalPages(server: ViteDevServer | PreviewServer): void {
     server.middlewares.use((request, response, next) => {
@@ -315,14 +312,6 @@ export default defineConfig(({ command, mode }) => ({
                           replacement:
                               command === "serve" ? stressApiPath : demoApiPath,
                       },
-                      ...(command === "serve"
-                          ? [
-                                {
-                                    find: /^(?:(?:\.\.\/)+api\/|\.\/)http-request(?:\.js)?$/,
-                                    replacement: stressHttpPath,
-                                },
-                            ]
-                          : []),
                   ]
                 : [],
     },

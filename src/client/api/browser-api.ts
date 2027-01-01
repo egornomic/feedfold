@@ -18,14 +18,17 @@ import {
     type ApiRuntime,
     readerApi,
 } from "./api-client.js";
-import { ApiError } from "./api-contract.js";
+import { ApiError, AUTH_REQUIRED_EVENT } from "./api-contract.js";
 import { browserRequests } from "./browser-requests.js";
 import type { httpRequest } from "./http-request.js";
 import { subscribeToReader } from "./reader-events.js";
 
 const STARTUP_ACCOUNT = "feedfold-startup-account";
-export function forgetStartupAccount() {
-    storageArea("localStorage")?.removeItem(STARTUP_ACCOUNT);
+export function forgetStartupAccount(accountId?: string) {
+    const storage = storageArea("localStorage");
+    if (!accountId || storage?.getItem(STARTUP_ACCOUNT) === accountId) {
+        storage?.removeItem(STARTUP_ACCOUNT);
+    }
 }
 
 interface StartupRead {
@@ -37,6 +40,14 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
     // The server omits this tab's own edits from its update stream.
     const tabId = Math.random().toString(36).slice(2);
     let session: ApiOutput<"session"> | undefined;
+    let requests = new AbortController();
+
+    function clearSession() {
+        forgetStartupAccount(session?.user.id);
+        requests.abort();
+        requests = new AbortController();
+        session = undefined;
+    }
 
     async function request<K extends ApiOperation>(
         operation: K,
@@ -51,6 +62,10 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
         } = browserRequests[operation](payload);
         let body = requestBody;
         const aiProvider = options?.aiProvider;
+        // A late response from a previous login must never change the next reader's data.
+        const signal = options?.signal
+            ? AbortSignal.any([requests.signal, options.signal])
+            : requests.signal;
         const account = startup?.accountId ?? session?.user.id;
         const endSession =
             operation === "logout" || operation === "deleteAccount";
@@ -73,6 +88,34 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
         }
         if (device) {
             headers.set("X-Feedfold-Device", device.id);
+        }
+
+        async function sendRequest<T>(url: string, init?: RequestInit) {
+            try {
+                const data = await send<T>(
+                    url,
+                    { ...init, headers, signal },
+                    startup?.version,
+                );
+                signal.throwIfAborted();
+                return data;
+            } catch (error) {
+                signal.throwIfAborted();
+                if (
+                    !startup &&
+                    error instanceof ApiError &&
+                    error.code === "SESSION_REQUIRED"
+                ) {
+                    const expired = session && operation !== "logout";
+                    clearSession();
+                    if (expired && typeof window !== "undefined") {
+                        window.dispatchEvent(
+                            new window.Event(AUTH_REQUIRED_EVENT),
+                        );
+                    }
+                }
+                throw error;
+            }
         }
 
         if (operation === "saveAiProviderKey") {
@@ -102,9 +145,9 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
             device &&
             account
         ) {
-            const { encryptedApiKey } = await send<{
+            const { encryptedApiKey } = await sendRequest<{
                 encryptedApiKey: string | null;
-            }>(`/api/ai/providers/${aiProvider}/key`, { headers });
+            }>(`/api/ai/providers/${aiProvider}/key`);
             if (encryptedApiKey) {
                 const apiKey = await decryptAiKey(
                     device,
@@ -119,30 +162,14 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
             }
         }
 
-        let result: ApiOutput<K>;
-        try {
-            result = await send<ApiOutput<K>>(
-                path,
-                {
-                    method,
-                    headers,
-                    signal: options?.signal ?? null,
-                    body: body === undefined ? null : JSON.stringify(body),
-                },
-                startup?.version,
-            );
-        } catch (error) {
-            if (
-                operation === "session" &&
-                error instanceof ApiError &&
-                error.status === 401
-            ) {
-                session = undefined;
-                forgetStartupAccount();
-            }
-            throw error;
-        }
+        const result = await sendRequest<ApiOutput<K>>(path, {
+            method,
+            body: body === undefined ? null : JSON.stringify(body),
+        });
         if (result && typeof result === "object" && "readerVersion" in result) {
+            if (session) {
+                clearSession();
+            }
             session = result;
             storeItem(
                 storageArea("localStorage"),
@@ -161,8 +188,7 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
         }
         // A request for fresh verification leaves the current account and its keys intact.
         if (endSession) {
-            session = undefined;
-            forgetStartupAccount();
+            clearSession();
             if (device && account) {
                 await forgetAiDevice(account);
             }

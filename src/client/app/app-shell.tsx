@@ -255,7 +255,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         />
                     ) : route.route.kind === "add-feed" ? (
                         <AddFeedPage
-                            userId={user.id}
                             bootstrap={bootstrap}
                             initialSourceUrl={route.route.sourceUrl}
                             initialSourceType={route.route.sourceType}

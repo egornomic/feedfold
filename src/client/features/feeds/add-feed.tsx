@@ -7,8 +7,8 @@ import { useYouTube } from "../youtube/use-youtube";
 import { AddFeedForm } from "./add-feed-form";
 import "./add-feed.css";
 
-function YouTubeSyncSuggestion({ userId }: { userId: string }) {
-    const { status, connect } = useYouTube(userId);
+function YouTubeSyncSuggestion() {
+    const { status, connect } = useYouTube();
     if (!status.data?.available || status.data.connected) {
         return null;
     }
@@ -26,13 +26,11 @@ function YouTubeSyncSuggestion({ userId }: { userId: string }) {
 }
 
 export default function AddFeedPage({
-    userId,
     bootstrap,
     initialSourceUrl,
     initialSourceType,
     onBack,
 }: {
-    userId: string;
     bootstrap: BootstrapData;
     initialSourceUrl: string;
     initialSourceType?: AddFeedSourceType | undefined;
@@ -61,7 +59,7 @@ export default function AddFeedPage({
                 folders={bootstrap.folders}
                 initialSourceUrl={initialSourceUrl}
                 onExit={onBack}
-                youtubeSuggestion={<YouTubeSyncSuggestion userId={userId} />}
+                youtubeSuggestion={<YouTubeSyncSuggestion />}
             />
         </div>
     );

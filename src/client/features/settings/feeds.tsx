@@ -14,12 +14,9 @@ import { SettingsSection } from "./fields";
 import { YouTubeSettings } from "./youtube";
 
 export function FeedSettingsSection({
-    userId,
     settings,
     saveSettings,
-}: SettingsPreferencesProps & {
-    userId: string;
-}) {
+}: SettingsPreferencesProps) {
     return (
         <>
             <SettingsSection title="Refresh">
@@ -75,7 +72,7 @@ export function FeedSettingsSection({
                 </div>
             </SettingsSection>
 
-            <YouTubeSettings userId={userId} />
+            <YouTubeSettings />
 
             <SettingsSection title="Subscriptions">
                 <div className="setting-row">

@@ -1,5 +1,5 @@
 import type { AppDatabase } from "./database.js";
-import { ApplicationApiError } from "./errors.js";
+import { SessionRequiredError } from "./errors.js";
 import type { AuthService } from "./features/auth/service.js";
 import type { LoginSession } from "./features/auth/sessions.js";
 import type { YouTubeService } from "./features/youtube/service.js";
@@ -29,7 +29,7 @@ export function accountActions(
             const revoke = writeTransaction(database.connection, () => {
                 const revokeAccess = youtubeService?.prepareRevocation(userId);
                 if (!database.auth.deleteAccount(userId)) {
-                    throw new ApplicationApiError(401, "Sign in to continue.");
+                    throw new SessionRequiredError();
                 }
                 return revokeAccess;
             });

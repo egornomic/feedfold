@@ -1,5 +1,5 @@
 import type Sqlite from "better-sqlite3";
-import type { YouTubeStatus } from "../../../shared/youtube.js";
+import type { YouTubeStatus } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
 import { now, writeTransaction } from "../../sqlite.js";
 import { digest, type YouTubeTokenCipher } from "./crypto.js";

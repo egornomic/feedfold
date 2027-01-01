@@ -171,6 +171,15 @@ export function createApiClient(runtime: ApiRuntime) {
             return body.user;
         },
 
+        youtubeStatus: (signal: AbortSignal) =>
+            request("youtubeStatus", undefined, { signal }),
+
+        connectYouTube: (filterShorts: boolean) =>
+            request("connectYouTube", { filterShorts }),
+
+        disconnectYouTube: (removeFeeds: boolean) =>
+            request("disconnectYouTube", { removeFeeds }),
+
         ...readerApi(request),
         startupReader: runtime.startupReader,
         subscribeReaderDataInvalidations:

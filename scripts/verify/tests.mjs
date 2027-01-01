@@ -72,7 +72,7 @@ export async function fastTests(source, directory) {
         [/auth|session|onboarding/, ["sign-in"]],
         [/auth|invitation|settings/, ["invitations"]],
         [
-            /auth|session|browser-api|browser-storage|reader-events|sidebar|settings\/(account|security|passkeys)/,
+            /auth|session|onboarding|browser-api|browser-storage|reader-events|sidebar|settings\/(account|security|passkeys)/,
             ["account-session"],
         ],
         [

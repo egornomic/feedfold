@@ -18,8 +18,8 @@ function patch(path: string, body: object): BrowserRequest {
     return { path, method: "PATCH", body };
 }
 
-function remove(path: string): BrowserRequest {
-    return { path, method: "DELETE" };
+function remove(path: string, body?: object): BrowserRequest {
+    return { path, method: "DELETE", body };
 }
 
 export const browserRequests: {
@@ -57,6 +57,9 @@ export const browserRequests: {
     stepUpPasskey: (payload) => post("/api/auth/step-up/passkey", payload),
     passkeyAuthenticationOptions: () => post("/api/auth/passkey/options"),
     passkeyLogin: (payload) => post("/api/auth/passkey", payload),
+    youtubeStatus: () => get("/api/youtube"),
+    connectYouTube: (payload) => post("/api/youtube/connect", payload),
+    disconnectYouTube: (payload) => remove("/api/youtube", payload),
     bootstrap: () => get("/api/bootstrap"),
     articles: (payload) => {
         const query = new URLSearchParams();

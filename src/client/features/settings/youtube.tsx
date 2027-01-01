@@ -6,8 +6,8 @@ import { useYouTube } from "../youtube/use-youtube";
 import { SettingsSection } from "./fields";
 import "../../ui/editor.css";
 
-export function YouTubeSettings({ userId }: { userId: string }) {
-    const { status: query, connect, disconnect } = useYouTube(userId);
+export function YouTubeSettings() {
+    const { status: query, connect, disconnect } = useYouTube();
     const status = query.data;
     const [notice, setNotice] = useState("");
     const [confirmDisconnect, setConfirmDisconnect] = useState(false);

@@ -196,7 +196,6 @@ function SettingsPage({
                     aria-labelledby="settings-feeds-tab"
                 >
                     <FeedSettingsSection
-                        userId={userId}
                         settings={settings}
                         saveSettings={saveSettings}
                     />

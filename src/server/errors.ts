@@ -19,6 +19,12 @@ export function requireResource<T>(
     return value;
 }
 
+export class SessionRequiredError extends ApplicationApiError {
+    constructor(message = "Sign in to continue.") {
+        super(401, message, "SESSION_REQUIRED");
+    }
+}
+
 export class InvalidRequestError extends ApplicationApiError {
     constructor(message: string) {
         super(400, message);

@@ -1,5 +1,5 @@
 import type { RuleInput } from "./api/inputs.js";
-import type { ArticleMedia, Rule } from "./types.js";
+import type { ArticleMedia, Rule, YouTubeStatus } from "./types.js";
 
 interface YouTubeMediaDetails {
     videoId?: string | null;
@@ -57,16 +57,6 @@ export function youtubeMediaFromUrl(
             `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
         viewCount: details.viewCount ?? null,
     };
-}
-
-export interface YouTubeStatus {
-    available: boolean;
-    connected: boolean;
-    channelTitle: string | null;
-    lastSyncAt: string | null;
-    nextSyncAt: string | null;
-    feedCount: number;
-    error: string | null;
 }
 
 export const UNAVAILABLE_YOUTUBE: YouTubeStatus = {

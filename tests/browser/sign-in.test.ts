@@ -3,6 +3,7 @@ import { expect, it, onTestFinished } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
+import { register } from "./hosted-reader.js";
 import { browser, database, holdResponse, origin } from "./reader-browser-fixture.js";
 
 async function openVisitor(options: BrowserContextOptions = {}) {
@@ -291,15 +292,6 @@ it("supports phone signup and setup with a passkey, then opens the reader direct
   const session = await visitor.request.get("/api/auth/session");
   expect((await session.json()).user.username).toBe("paper-reader");
 }, 30_000);
-
-async function register(page: Page, username: string) {
-  await page.goto("/join");
-  page.setDefaultTimeout(4000);
-  await page.getByRole("textbox", { name: "Username" }).fill(username);
-  await page.locator("#auth-password").fill("reader-password");
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await page.getByRole("button", { name: "Skip for now" }).waitFor();
-}
 
 it("saves suggestions from each selected source and resumes setup after a reload", async () => {
   const { onboardingSources } = await import(

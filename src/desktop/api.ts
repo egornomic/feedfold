@@ -16,6 +16,7 @@ import type {
     ApiRequest,
 } from "../shared/api/operations.js";
 import type { DesktopResponse } from "../shared/desktop.js";
+import { UNAVAILABLE_YOUTUBE } from "../shared/youtube.js";
 
 function macOsAuthentication(): never {
     throw new ApplicationApiError(
@@ -99,6 +100,9 @@ export class DesktopApi {
             deletePasskey: macOsAuthentication,
             passkeyAuthenticationOptions: macOsAuthentication,
             passkeyLogin: macOsAuthentication,
+            youtubeStatus: () => UNAVAILABLE_YOUTUBE,
+            connectYouTube: macOsAuthentication,
+            disconnectYouTube: macOsAuthentication,
 
             bootstrap: ({ userId }) => bootstrap(services, userId),
             telegramArticleMedia: async ({ userId }, payload) => {
