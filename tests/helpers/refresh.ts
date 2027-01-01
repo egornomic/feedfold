@@ -1,12 +1,20 @@
 import { XMirrors } from "../../src/server/content/x-mirrors.js";
 import { AppDatabase } from "../../src/server/database.js";
+import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
+import type { FeedService } from "../../src/server/features/feeds/service.js";
 import type { FeedClients } from "../../src/server/features/feeds/source-loader.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { XThreads } from "../../src/server/features/feeds/x/thread.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 import type { QuotaService } from "../../src/server/quota.js";
 import { afterTest, temporaryPath } from "./resources.js";
+
+export async function previewFeed(feeds: FeedService, userId: number, address: string) {
+  const result = await discoverFeed(address, 2_000, new PublisherClient(fetch), { userId, feeds });
+  if (result.kind !== "published") throw new Error("Missing published feed preview");
+  return result.preview;
+}
 
 export function localFeedClients(
   quotas: QuotaService,
