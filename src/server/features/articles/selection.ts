@@ -11,13 +11,11 @@ export const firstMembership = `SELECT feed_id FROM feed_articles JOIN feeds ON 
     WHERE feed_articles.user_id = library.user_id AND article_id = library.article_id
     ORDER BY (${visibleClause}) DESC, feed_id LIMIT 1`;
 
-export const articleDateSql =
-    "COALESCE(articles.x_repost_sort_at, articles.published_at, articles.discovered_at)";
-
 function membershipJoin(
     query: ArticleQuery,
     anchor: number | undefined,
     page: boolean,
+    hasVisibilityRules: boolean,
 ) {
     const saved = query.state === "saved";
     const scope: string[] = [];
@@ -28,8 +26,18 @@ function membershipJoin(
         scope.push(`feeds.folder_id IN (${folderBranchSql})`);
     }
     const scoped = scope.length > 0;
+    const filterVisibility = hasVisibilityRules || query.state === "hidden";
+    // With no visibility rules, the first delivery in the ownership index
+    // is the preferred subscription. Detached saves still have no delivery.
+    if (!scoped && !saved && !filterVisibility) {
+        return `JOIN feeds ON feeds.id = (
+                SELECT feed_id FROM feed_articles
+                WHERE user_id = library.user_id AND article_id = library.article_id
+                ORDER BY feed_id LIMIT 1
+            )`;
+    }
     let membership = "min(feed_articles.feed_id)";
-    if (!saved) {
+    if (!saved && filterVisibility) {
         if (anchor !== undefined) {
             // A direct link can open a hidden item. Prefer a visible
             // delivery when the same item also matches this queue.
@@ -101,10 +109,18 @@ function searchFilter(search: string, page: boolean) {
 export function selectArticles(
     userId: number,
     query: ArticleQuery,
-    ids?: number[],
+    {
+        ids,
+        hasVisibilityRules = true,
+    }: { ids?: number[]; hasVisibilityRules?: boolean } = {},
 ) {
     const anchor = query.state === "hidden" ? undefined : query.anchorId;
-    const feed = membershipJoin(query, anchor, ids !== undefined);
+    const feed = membershipJoin(
+        query,
+        anchor,
+        ids !== undefined,
+        hasVisibilityRules,
+    );
     const queueWhere: string[] = [];
     if (query.state === "saved") {
         queueWhere.push("library.saved_at IS NOT NULL");
@@ -156,7 +172,7 @@ export function olderUnreadSelection(userId: number, query: OlderArticleQuery) {
     const { sql, values } = selectArticles(userId, query);
     return {
         selection: `SELECT library.article_id ${sql}
-              AND library.is_read = 0 AND ${articleDateSql} < @olderThan`,
-        values: { ...values, olderThan: query.olderThan },
+              AND library.is_read = 0 AND articles.sort_at_ms < @olderThan`,
+        values: { ...values, olderThan: Date.parse(query.olderThan) },
     };
 }

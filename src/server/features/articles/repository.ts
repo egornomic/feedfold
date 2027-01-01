@@ -53,7 +53,7 @@ export class ArticleRepository {
     private pageEntries(userId: number, query: ArticleQuery, ids: number[]) {
         // Recheck the page against this account's current subscriptions,
         // article state, rules and search text before loading any bodies.
-        const { sql, values, feedId } = selectArticles(userId, query, ids);
+        const { sql, values, feedId } = selectArticles(userId, query, { ids });
         return this.sqlite
             .prepare(`SELECT articles.id, ${feedId} AS feedId ${sql}`)
             .all(values) as {

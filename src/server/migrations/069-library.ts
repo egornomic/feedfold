@@ -212,4 +212,18 @@ export const library: Migration[] = [
             }
         },
     },
+    {
+        version: 82,
+        // Store the effective reading date in the index, including reposts.
+        // A queue can then read millisecond timestamps without opening bodies.
+        sql: `ALTER TABLE articles ADD COLUMN sort_at_ms INTEGER GENERATED ALWAYS AS (
+                  round(unixepoch(coalesce(x_repost_sort_at, published_at, discovered_at), 'subsec') * 1000)
+              ) VIRTUAL;
+              DROP INDEX article_stats_idx;
+              CREATE INDEX article_stats_idx ON articles(
+                  id, published_at, sort_at_ms, content_bytes, stored_bytes
+              );
+              CREATE INDEX library_unread_idx ON library_articles(user_id, article_id)
+                  WHERE is_read = 0;`,
+    },
 ];

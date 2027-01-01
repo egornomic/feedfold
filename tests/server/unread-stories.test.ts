@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-import { createReaderFeed } from "../helpers/reader-backlog.js";
+import { createReaderFeed, seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 function balancedReader() {
@@ -179,6 +179,46 @@ describe("balanced unread stories", () => {
       { ...third, storyId: third.id },
       { ...update, storyId: third.id },
     ]);
+  });
+
+  it("uses older headlines to distinguish recurring phrases in a two-story preview", () => {
+    const { db, deliver } = balancedReader();
+    const [library, weather] = deliver("local", [
+      { title: "Oxford council approves library" },
+      { title: "Weekend weather forecast", hours: 1 },
+      { title: "Oxford council approves transit", hours: 2 },
+      { title: "Oxford council approves playground", hours: 72 },
+      { title: "Oxford council approves budget", hours: 80 },
+      { title: "Oxford council approves housing", hours: 90 },
+      { title: "Oxford council approves bridge", hours: 100 },
+    ]);
+    const preview = db.articles.listArticlePage(1, { state: "unread", groupBy: "feed" });
+    expect(preview.articles).toEqual([library, weather]);
+  });
+
+  it("includes the full 48 hours after the second lead and keeps the cutoff article unread", () => {
+    const { db } = balancedReader();
+    const cutoff = "2026-09-20T12:00:00.001Z";
+    seedReaderBacklog(db, "space", [
+      { title: "Weather forecast", publishedAt: "2026-09-23T12:00:00.000Z" },
+      { title: "Orion crew capsule lands", publishedAt: "2026-09-22T12:00:00.001Z" },
+      { title: "Orion crew capsule lands safely", publishedAt: cutoff },
+      { title: "Orion crew capsule lands offshore", publishedAt: "2026-09-20T12:00:00.000Z" },
+    ]);
+    const query = { state: "unread", groupBy: "feed" } as const;
+    const preview = db.articles.listArticlePage(1, query);
+    expect(preview.articles.map((article) => article.title)).toEqual([
+      "Weather forecast",
+      "Orion crew capsule lands",
+      "Orion crew capsule lands safely",
+    ]);
+    const marked = db.articles.markArticlesRead(1, {
+      state: "unread",
+      olderThan: cutoff,
+      confirmedCount: 1,
+    });
+    expect(marked).toBe(1);
+    expect(db.articles.listArticlePage(1, { state: "unread" }).articles).toEqual(preview.articles);
   });
 
   it("keeps a linked story together and limits only Balanced Unread previews by story", () => {

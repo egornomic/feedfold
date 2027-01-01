@@ -1,6 +1,6 @@
 import type { ArticleQuery } from "../api/inputs.js";
 import type { SortDirection } from "../reading-options.js";
-import { matchHeadlines } from "./headline-matching.js";
+import { matchHeadlines, STORY_WINDOW } from "./headline-matching.js";
 import type { QueueEntry, ReadingOrder, StoryHeadline } from "./ordering.js";
 import { groupsByFeed } from "./query.js";
 import { xPostGroups } from "./x-threads.js";
@@ -64,19 +64,20 @@ function group(
         // Only leads accept members. A chain of weak matches cannot bridge two stories.
         matches.addLead(row);
         if (preview && stories.size === 2) {
-            // Stop after the last possible match for either preview. Keep
-            // intervening leads in play: one may be a better match.
+            // Dates in one feed move in one direction. Nothing beyond the
+            // second lead's window can match either preview. Verified X
+            // threads are already complete, even across a longer interval.
             end =
                 entries.findLastIndex(
-                    (candidate, i) => i === index || !!findStory(candidate),
+                    (candidate, i) =>
+                        i === index ||
+                        (Math.abs(candidate.sortAt - row.sortAt) <=
+                            STORY_WINDOW &&
+                            !!findStory(candidate)),
                 ) + 1;
         }
     }
     return [...stories.values()];
-}
-
-function headlines(rows: StoryHeadline[]) {
-    return new Map(rows.map((item) => [item.id, item]));
 }
 
 function pair<T>(items: T[], linked: T | undefined) {
@@ -95,26 +96,19 @@ export function feedHeadlines(
     load: ReadingOrder["loadHeadlines"] | undefined,
 ) {
     const preview = groupsByFeed(query);
-    const canGroup = (rows: QueueEntry[]) =>
-        load && rows.length > 1 && rows[0]?.order.balanced;
-    const ids = feeds
-        .filter(canGroup)
-        .flatMap((rows) => rows.map((row) => row.id));
-    const incoming = headlines(load && ids.length ? load(ids) : []);
     const { anchorId } = query;
     return feeds.flatMap((rows) => {
         const linked =
             preview && anchorId !== undefined
                 ? rows.find((row) => row.id === anchorId)
                 : undefined;
-        if (!canGroup(rows)) {
+        if (!load || rows.length < 2 || !rows[0]?.order.balanced) {
             return preview ? pair(rows, linked) : rows;
         }
-        const matches = matchHeadlines(
-            rows.flatMap((row) => incoming.get(row.id) ?? []),
-            "feed",
-        );
-        const stories = group(rows, incoming, matches, preview && !linked);
+        // Only these titles can affect this feed's stories and word weights.
+        const titles = load(rows.map((row) => row.id));
+        const matches = matchHeadlines(titles, "feed");
+        const stories = group(rows, titles, matches, preview && !linked);
         const anchor =
             linked &&
             stories.find(
@@ -207,12 +201,14 @@ export function balanceUnread(rows: QueueEntry[], order: ReadingOrder) {
     const incoming =
         order.groupRelatedArticles || read.length
             ? order.loadHeadlines(ids)
-            : [];
+            : new Map<number, StoryHeadline>();
     const matches = matchHeadlines(incoming, "library", read);
     const stories = order.groupRelatedArticles
-        ? group(head, headlines(incoming), matches)
+        ? group(head, incoming, matches)
         : head.map((lead) => ({ lead, first: lead, members: [] }));
-    return rank(stories, matches, order.direction, now)
-        .flatMap(storyRows)
-        .concat(rows.slice(head.length));
+    const ranked = rank(stories, matches, order.direction, now).flatMap(
+        storyRows,
+    );
+    rows.splice(0, head.length, ...ranked);
+    return rows;
 }

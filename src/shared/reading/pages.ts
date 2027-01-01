@@ -100,17 +100,18 @@ function orderedArticleIds(
         rows = [...order].flatMap((key) => feeds.get(key) ?? []);
     }
     // Keep only IDs. SQLite article IDs can exceed 32 bits.
-    const ids = Float64Array.from(rows, (entry) => entry.id);
+    const ids = new Float64Array(rows.length);
     const lastStory = groupStories
         ? rows.findLastIndex((row) => row.storyId)
         : -1;
     const storyIds =
-        lastStory < 0
-            ? undefined
-            : Float64Array.from(
-                  rows.slice(0, lastStory + 1),
-                  (row) => row.storyId ?? 0,
-              );
+        lastStory < 0 ? undefined : new Float64Array(lastStory + 1);
+    for (const [index, row] of rows.entries()) {
+        ids[index] = row.id;
+        if (row.storyId && storyIds) {
+            storyIds[index] = row.storyId;
+        }
+    }
     return {
         start,
         ids,

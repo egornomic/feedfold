@@ -178,20 +178,22 @@ function interleave(streams: QueueEntry[][], direction: SortDirection) {
 }
 
 export function readingOrder(entries: QueueEntry[], direction: SortDirection) {
-    const groups = Map.groupBy(entries, (entry) => entry.order.group);
+    // Each stream belongs to one folder. Group the streams so the second
+    // pass visits each stream once, even in a large backlog.
+    const streams = Map.groupBy(entries, (entry) => entry.order.stream);
+    const groups = Map.groupBy(
+        streams.values(),
+        ([first]) => first?.order.group,
+    );
     const queues: QueueEntry[][] = [];
     for (const group of groups.values()) {
-        const streams = Map.groupBy(group, (entry) => entry.order.stream);
-        for (const stream of streams.values()) {
+        for (const stream of group) {
             stream.sort(
                 stream[0]?.order.direction === "oldest" ? oldest : newest,
             );
         }
         queues.push(
-            interleave(
-                [...streams.values()],
-                group[0]?.order.groupDirection ?? direction,
-            ),
+            interleave(group, group[0]?.[0]?.order.groupDirection ?? direction),
         );
     }
     return interleave(queues, direction);
@@ -202,7 +204,7 @@ export interface StoryHeadline {
     sourceId: number;
     title: string;
     url: string | null;
-    date: string;
+    time: number;
     hasMedia: boolean;
     xPostKind?: XPostKind | null;
     xQuotedId?: string | null;
@@ -213,6 +215,6 @@ export interface ReadingOrder {
     entries: QueueEntry[];
     direction: SortDirection;
     groupRelatedArticles: boolean;
-    loadHeadlines: (ids: number[]) => StoryHeadline[];
+    loadHeadlines: (ids: number[]) => ReadonlyMap<number, StoryHeadline>;
     recentReads: () => { now: number; read: StoryHeadline[] };
 }

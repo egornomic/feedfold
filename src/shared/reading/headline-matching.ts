@@ -1,7 +1,7 @@
 import type { QueueEntry, StoryHeadline } from "./ordering.js";
 
 const HOUR = 3_600_000;
-const STORY_WINDOW = 48 * HOUR;
+export const STORY_WINDOW = 48 * HOUR;
 
 // Keep short names and version numbers. A description can be a sponsorship,
 // quoted post or shared channel bio, so only titles enter the index.
@@ -50,19 +50,22 @@ function prepare(article: StoryHeadline) {
         sourceId: article.sourceId,
         hasMedia: article.hasMedia,
         link: article.url?.replace(/\/$/, ""),
-        time: Date.parse(article.date),
+        time: article.time,
         repository: github?.[2] === "commit" ? github[1] : undefined,
         words,
         first,
         second,
         numbers: [...words].filter((word) => /\d/.test(word)),
         weight: 0,
+        compared: 0,
+        overlap: undefined as string[] | undefined,
     };
 }
 
 type Headline = ReturnType<typeof prepare>;
 
 class HeadlineIndex {
+    private comparison = 0;
     private readonly words = new Map<string, Headline[]>();
     private readonly links = new Map<string, Headline[]>();
 
@@ -99,7 +102,7 @@ class HeadlineIndex {
         }
     }
 
-    match(a: Headline, scoring: ReturnType<typeof headlineScoring>) {
+    match(a: Headline, scores: () => ReturnType<typeof headlineScoring>) {
         const read = this.scope === "history";
         if (!a.words.size || (read && a.hasMedia)) {
             return;
@@ -116,31 +119,40 @@ class HeadlineIndex {
                 }
             }
         }
-        // Compare each possible headline once. Reject unrelated versions
-        // before scoring long lists of releases with a common title.
-        const candidates = new Set<Headline>();
+        // Collect shared words in the same pass that finds candidates.
+        // Each lead belongs to one index. Keep its first encounter order
+        // for tied scores and check its dates and versions only once.
+        const candidates: Headline[] = [];
+        const comparison = ++this.comparison;
         for (const word of a.words) {
             for (const b of this.words.get(word) ?? []) {
-                if (Math.abs(a.time - b.time) <= STORY_WINDOW) {
-                    candidates.add(b);
+                if (b.compared === comparison) {
+                    b.overlap?.push(word);
+                    continue;
                 }
+                b.compared = comparison;
+                if (
+                    Math.abs(a.time - b.time) > STORY_WINDOW ||
+                    (read ? !canRepeat(a, b) : !canGroup(a, b))
+                ) {
+                    b.overlap = undefined;
+                    continue;
+                }
+                b.overlap = [word];
+                candidates.push(b);
             }
         }
         let best: Headline | undefined;
         let highest = 0;
         for (const b of candidates) {
-            if (read ? !canRepeat(a, b) : !canGroup(a, b)) {
+            const overlap = b.overlap;
+            if (
+                !overlap ||
+                overlap.length < (read ? 4 : minimumSharedWords(a, b))
+            ) {
                 continue;
             }
-            const overlap = [];
-            for (const word of a.words) {
-                if (b.words.has(word)) {
-                    overlap.push(word);
-                }
-            }
-            if (overlap.length < (read ? 4 : 2)) {
-                continue;
-            }
+            const scoring = scores();
             const score =
                 scoring.weight(overlap) / Math.sqrt(a.weight * b.weight);
             if (read) {
@@ -175,9 +187,26 @@ function canRepeat(a: Headline, b: Headline) {
 
 function canGroup(a: Headline, b: Headline) {
     // Different episode numbers can still be part of the same broadcast.
+    if (a.hasMedia && b.hasMedia) {
+        return true;
+    }
+    if (hasNewNumber(a, b) && hasNewNumber(b, a)) {
+        return false;
+    }
+    // A recurring suffix alone ("release date, new trailer") is too weak.
     return (
-        (a.hasMedia && b.hasMedia) || !hasNewNumber(a, b) || !hasNewNumber(b, a)
+        a.sourceId !== b.sourceId ||
+        a.words.has(b.first) ||
+        b.words.has(a.first)
     );
+}
+
+function minimumSharedWords(a: Headline, b: Headline) {
+    // Only a short headline from another publisher can match on two names.
+    if (a.sourceId === b.sourceId || (a.hasMedia && b.hasMedia)) {
+        return 3;
+    }
+    return Math.min(a.words.size, b.words.size) <= 3 ? 2 : 3;
 }
 
 function related(
@@ -189,17 +218,12 @@ function related(
 ) {
     const sameSource = a.sourceId === b.sourceId;
     if (a.hasMedia && b.hasMedia) {
-        return shared.length >= 3 && score >= 0.45;
+        return score >= 0.45;
     }
     const names = shared.filter(distinctive);
     const specific = names.length >= 2;
     if (sameSource) {
-        // A recurring suffix alone ("release date, new trailer") is too weak.
-        return (
-            shared.length >= 3 &&
-            score >= (specific ? 0.5 : 0.6) &&
-            (a.words.has(b.first) || b.words.has(a.first))
-        );
+        return score >= (specific ? 0.5 : 0.6);
     }
     // A name at the start can survive translation even when the rest of the
     // headline changes. A shared product and version number alone cannot.
@@ -230,12 +254,10 @@ function headlineScoring(headlines: Headline[]) {
     }
     // Weighted cosine on sets of words. Names specific to a story carry more
     // weight than words that occur across many headlines in this queue.
-    const weights = new Map(
-        [...counts].map(([word, count]) => [
-            word,
-            Math.log1p(headlines.length / count),
-        ]),
-    );
+    const weights = new Map<string, number>();
+    for (const [word, count] of counts) {
+        weights.set(word, Math.log1p(headlines.length / count));
+    }
     function distinctive(word: string) {
         return (
             word.length >= 3 &&
@@ -257,13 +279,37 @@ function headlineScoring(headlines: Headline[]) {
 }
 
 export function matchHeadlines(
-    articles: StoryHeadline[],
+    articles: ReadonlyMap<number, StoryHeadline>,
     scope: "feed" | "library",
     read: StoryHeadline[] = [],
 ) {
-    const incoming = new Map(articles.map((item) => [item.id, prepare(item)]));
+    const incoming = new Map<number, Headline>();
     const recent = read.map(prepare);
-    const scoring = headlineScoring([...incoming.values(), ...recent]);
+    function getHeadline(id: number) {
+        const cached = incoming.get(id);
+        if (cached) {
+            return cached;
+        }
+        const article = articles.get(id);
+        if (!article) {
+            return;
+        }
+        const headline = prepare(article);
+        incoming.set(id, headline);
+        return headline;
+    }
+    let scoring: ReturnType<typeof headlineScoring> | undefined;
+    function scores() {
+        if (!scoring) {
+            // A preview often has no plausible match. Once a comparison
+            // needs weights, every title still contributes to word frequency.
+            for (const id of articles.keys()) {
+                getHeadline(id);
+            }
+            scoring = headlineScoring([...incoming.values(), ...recent]);
+        }
+        return scoring;
+    }
     const leads = new HeadlineIndex(scope);
     const history = new HeadlineIndex("history");
     for (const article of recent) {
@@ -272,25 +318,24 @@ export function matchHeadlines(
     const commits = new Map<string, QueueEntry>();
     return {
         alreadyRead(id: number) {
-            const headline = incoming.get(id);
-            return !!(
-                headline &&
-                recent.length &&
-                history.match(headline, scoring)
-            );
+            if (!recent.length) {
+                return false;
+            }
+            const headline = getHeadline(id);
+            return !!(headline && history.match(headline, scores));
         },
         findLead(row: QueueEntry) {
-            const headline = incoming.get(row.id);
+            const headline = getHeadline(row.id);
             if (headline?.repository) {
                 const lead = commits.get(headline.repository);
                 return lead && Math.abs(row.sortAt - lead.sortAt) <= 24 * HOUR
                     ? lead.id
                     : undefined;
             }
-            return headline && leads.match(headline, scoring)?.id;
+            return headline && leads.match(headline, scores)?.id;
         },
         addLead(row: QueueEntry) {
-            const headline = incoming.get(row.id);
+            const headline = getHeadline(row.id);
             if (headline?.repository) {
                 commits.set(headline.repository, row);
             } else if (headline) {

@@ -14,6 +14,7 @@ import {
 import {
     articleOrdering,
     type ReadingOrder,
+    type StoryHeadline,
     savedStream,
 } from "../shared/reading/ordering.js";
 import { ArticleSnapshots } from "../shared/reading/pages.js";
@@ -104,12 +105,13 @@ export function demoArticles(
                 sortAt: saved ? (savedAt.get(article.id) ?? 0) : published,
             };
         });
-        const headline = (article: Article) => ({
+        const byId = new Map(articles.map((article) => [article.id, article]));
+        const headline = (article: Article): StoryHeadline => ({
             id: article.id,
             title: article.title,
             url: article.url,
             sourceId: article.feedId ?? 0,
-            date: article.publishedAt ?? article.discoveredAt,
+            time: Date.parse(article.publishedAt ?? article.discoveredAt),
             hasMedia: !!article.media,
         });
         return {
@@ -117,10 +119,14 @@ export function demoArticles(
             direction,
             groupRelatedArticles: data.settings.groupRelatedArticles,
             loadHeadlines: (ids) => {
-                const selected = new Set(ids);
-                return articles
-                    .filter((row) => selected.has(row.id))
-                    .map(headline);
+                const incoming = new Map<number, StoryHeadline>();
+                for (const id of ids) {
+                    const article = byId.get(id);
+                    if (article) {
+                        incoming.set(id, headline(article));
+                    }
+                }
+                return incoming;
             },
             recentReads: () => ({
                 read: filteredArticles({ state: "read" }, recentReads).map(
