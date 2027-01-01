@@ -1,7 +1,8 @@
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
+import { PinnedPublicProxy } from "../../src/server/network/proxy.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 import { xTimeline } from "../../src/shared/x.js";
 import { listen } from "../helpers/publisher.js";
@@ -163,7 +164,11 @@ describe("feed discovery", () => {
     });
     const baseUrl = await listen(server);
 
-    await expect(discoverFeed(baseUrl, 2_000)).rejects.toMatchObject({ kind: "inaccessible" });
+    const proxy = new PinnedPublicProxy();
+    onTestFinished(() => proxy.close());
+    await expect(
+      discoverFeed(baseUrl, 2_000, new PublisherClient(proxy.fetch)),
+    ).rejects.toMatchObject({ kind: "inaccessible" });
     expect(hits).toBe(0);
   });
 

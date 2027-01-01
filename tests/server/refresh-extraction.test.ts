@@ -5,13 +5,14 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { JSDOM } from "jsdom";
 import katex from "katex";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { extractArticle } from "../../src/server/features/extraction/article.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { sessionCookie } from "../../src/server/http/session.js";
+import { PinnedPublicProxy } from "../../src/server/network/proxy.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
@@ -1036,7 +1037,9 @@ describe("feed refresh and full-text extraction", () => {
     });
     const baseUrl = await listen(server);
 
-    const outcome = await extractArticle(baseUrl);
+    const proxy = new PinnedPublicProxy();
+    onTestFinished(() => proxy.close());
+    const outcome = await extractArticle(baseUrl, 2000, new PublisherClient(proxy.fetch));
 
     expect(outcome).toMatchObject({
       status: "failed",

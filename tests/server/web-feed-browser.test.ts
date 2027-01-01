@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import type { FeedReadError } from "../../src/server/features/feeds/error.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
-import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/network/public.js";
+import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/network/addresses.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
 import { listen } from "../helpers/publisher.js";

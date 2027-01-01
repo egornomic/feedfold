@@ -3,7 +3,7 @@ import type { AppDatabase } from "../../src/server/database.js";
 import type { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { AiService } from "../../src/server/features/ai/service.js";
 import type { AuthService } from "../../src/server/features/auth/service.js";
-import type { fetchPublic } from "../../src/server/network/public.js";
+import type { PublisherFetch } from "../../src/server/network/publisher.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { createTestYouTube } from "./youtube.js";
 
@@ -11,7 +11,7 @@ type TestAppOptions = Pick<Parameters<typeof createApplicationServices>[0], "web
   Pick<Parameters<typeof createApp>[0], "staticDir" | "demoDir" | "publicOrigin" | "logger"> & {
     aiProviders?: ReturnType<typeof createAiProviders>;
     youtubeOrigin?: string;
-    fetchSource?: typeof fetchPublic;
+    fetchSource?: PublisherFetch;
   };
 
 export async function createTestApp(

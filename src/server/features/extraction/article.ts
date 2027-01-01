@@ -4,7 +4,7 @@ import sanitizeHtml from "sanitize-html";
 import { articleSerializer } from "../../content/footnotes.js";
 import { cleanArticleHtml } from "../../content/html.js";
 import { firstSafeImageUrl } from "../../content/images.js";
-import { PublisherClient } from "../../network/publisher.js";
+import type { PublisherClient } from "../../network/publisher.js";
 import { readResponseText } from "../../network/response.js";
 export const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
 
@@ -58,8 +58,8 @@ async function readHtml(response: Response) {
 
 export async function extractArticle(
     url: string | null,
-    timeoutMs = 20_000,
-    publisher = new PublisherClient(),
+    timeoutMs: number,
+    publisher: PublisherClient,
 ): Promise<ExtractionOutcome> {
     if (!url) {
         return extractionFailure("This article has no source link.");

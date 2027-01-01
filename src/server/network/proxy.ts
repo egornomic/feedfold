@@ -1,4 +1,3 @@
-import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import {
     createServer,
@@ -8,171 +7,14 @@ import {
     request as requestHttp,
     type ServerResponse,
 } from "node:http";
-import {
-    type AddressInfo,
-    BlockList,
-    connect as connectTcp,
-    isIP,
-    type Socket,
-} from "node:net";
+import { type AddressInfo, connect as connectTcp, type Socket } from "node:net";
 import { ProxyAgent, fetch as undiciFetch } from "undici";
-
-const blockedIpv4Addresses = new BlockList();
-for (const [network, prefix] of [
-    ["0.0.0.0", 8],
-    ["10.0.0.0", 8],
-    ["100.64.0.0", 10],
-    ["127.0.0.0", 8],
-    ["169.254.0.0", 16],
-    ["172.16.0.0", 12],
-    ["192.0.0.0", 24],
-    ["192.0.2.0", 24],
-    ["192.88.99.0", 24],
-    ["192.168.0.0", 16],
-    ["198.18.0.0", 15],
-    ["198.51.100.0", 24],
-    ["203.0.113.0", 24],
-    ["224.0.0.0", 4],
-    ["240.0.0.0", 4],
-] as const) {
-    blockedIpv4Addresses.addSubnet(network, prefix, "ipv4");
-}
-
-const blockedIpv6Addresses = new BlockList();
-for (const [network, prefix] of [
-    ["::", 128],
-    ["::1", 128],
-    ["::ffff:0:0", 96],
-    ["64:ff9b:1::", 48],
-    ["100::", 64],
-    ["2001::", 23],
-    ["2001:db8::", 32],
-    ["2002::", 16],
-    ["fc00::", 7],
-    ["fe80::", 10],
-    ["ff00::", 8],
-] as const) {
-    blockedIpv6Addresses.addSubnet(network, prefix, "ipv6");
-}
-
-type PublicNetworkErrorKind = "inaccessible" | "network";
-
-export class PublicNetworkError extends Error {
-    constructor(
-        message: string,
-        readonly kind: PublicNetworkErrorKind,
-    ) {
-        super(message);
-        this.name = "PublicNetworkError";
-    }
-}
-
-export interface PinnedAddress {
-    address: string;
-    family: 4 | 6;
-}
-
-export function isBlockedNetworkAddress(address: string): boolean {
-    const version = isIP(address);
-    if (version === 4) {
-        return blockedIpv4Addresses.check(address, "ipv4");
-    }
-    if (version === 6) {
-        return blockedIpv6Addresses.check(address, "ipv6");
-    }
-    return true;
-}
-
-export function publicHostname(hostnameInput: string): string {
-    return hostnameInput
-        .replace(/^\[|\]$/g, "")
-        .toLowerCase()
-        .replace(/\.$/, "");
-}
-
-export async function resolvePublicAddress(
-    hostnameInput: string,
-): Promise<PinnedAddress> {
-    const hostname = publicHostname(hostnameInput);
-    if (
-        !hostname ||
-        hostname === "localhost" ||
-        hostname.endsWith(".localhost") ||
-        hostname.endsWith(".local") ||
-        hostname.endsWith(".internal")
-    ) {
-        throw new PublicNetworkError(
-            "This page is not public. Use a page that is available on the public internet.",
-            "inaccessible",
-        );
-    }
-
-    let addresses: PinnedAddress[];
-    const literalFamily = isIP(hostname);
-    if (literalFamily === 4 || literalFamily === 6) {
-        addresses = [{ address: hostname, family: literalFamily }];
-    } else {
-        try {
-            addresses = (await lookup(hostname, { all: true, verbatim: true }))
-                .filter(
-                    (entry): entry is { address: string; family: 4 | 6 } =>
-                        entry.family === 4 || entry.family === 6,
-                )
-                .map((entry) => ({
-                    address: entry.address,
-                    family: entry.family,
-                }));
-        } catch {
-            throw new PublicNetworkError(
-                "Could not find this page's network address. Check the URL and try again.",
-                "network",
-            );
-        }
-    }
-
-    if (addresses.length === 0) {
-        throw new PublicNetworkError(
-            "Could not find this page's network address. Check the URL and try again.",
-            "network",
-        );
-    }
-    if (addresses.some(({ address }) => isBlockedNetworkAddress(address))) {
-        throw new PublicNetworkError(
-            "This page is not public. Use a page that is available on the public internet.",
-            "inaccessible",
-        );
-    }
-
-    return (
-        addresses.find(({ family }) => family === 4) ??
-        (addresses[0] as PinnedAddress)
-    );
-}
-
-export function publicHttpUrl(value: string): URL {
-    let url: URL;
-    try {
-        url = new URL(value);
-    } catch {
-        throw new PublicNetworkError(
-            "Enter a valid public page URL.",
-            "inaccessible",
-        );
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-        throw new PublicNetworkError(
-            "Enter a public URL that begins with http:// or https://.",
-            "inaccessible",
-        );
-    }
-    if (url.username || url.password) {
-        throw new PublicNetworkError(
-            "Remove the username and password from this URL. feedfold only supports public pages.",
-            "inaccessible",
-        );
-    }
-    return url;
-}
+import {
+    type PublicAddressResolver,
+    PublicNetworkError,
+    publicHttpUrl,
+    resolvePublicAddress,
+} from "./addresses.js";
 
 function proxyError(response: ServerResponse): void {
     if (response.headersSent) {
@@ -183,14 +25,12 @@ function proxyError(response: ServerResponse): void {
     response.end("Public target unavailable");
 }
 
-export type PublicAddressResolver = (
-    hostname: string,
-) => Promise<PinnedAddress>;
-
 export class PinnedPublicProxy {
     readonly #server: HttpServer;
     readonly #sockets = new Set<Socket>();
     #url: Promise<string> | undefined;
+    #agent: ProxyAgent | undefined;
+    #closed = false;
 
     constructor(
         private readonly connectTimeoutMs = 15_000,
@@ -206,6 +46,14 @@ export class PinnedPublicProxy {
     }
 
     url(): Promise<string> {
+        if (this.#closed) {
+            return Promise.reject(
+                new PublicNetworkError(
+                    "Publisher connections have stopped.",
+                    "network",
+                ),
+            );
+        }
         this.#url ??= this.#listen();
         return this.#url;
     }
@@ -218,8 +66,24 @@ export class PinnedPublicProxy {
         return `http://127.0.0.1:${address.port}`;
     }
 
+    // Validate before dispatch to report a useful error to the reader. The
+    // proxy validates again at the point where it opens the connection.
+    fetch = async (value: string, options: RequestInit): Promise<Response> => {
+        const url = publicHttpUrl(value);
+        await this.resolveAddress(url.hostname);
+        const uri = await this.url();
+        this.#agent ??= new ProxyAgent({ uri, proxyTunnel: true });
+        const response = await undiciFetch(url, {
+            ...(options as unknown as Parameters<typeof undiciFetch>[1]),
+            dispatcher: this.#agent,
+        });
+        return response as unknown as Response;
+    };
+
     async close(): Promise<void> {
+        this.#closed = true;
         await this.#url?.catch(() => undefined);
+        await this.#agent?.destroy();
         for (const socket of this.#sockets) {
             socket.destroy();
         }
@@ -370,64 +234,4 @@ export class PinnedPublicProxy {
         this.#sockets.add(socket);
         socket.once("close", () => this.#sockets.delete(socket));
     }
-}
-
-interface PublicNetworkRuntime {
-    proxy: PinnedPublicProxy;
-    proxyAgent: ProxyAgent;
-    proxyUrl: string;
-}
-
-let runtimePromise: Promise<PublicNetworkRuntime> | null = null;
-
-async function runtime(): Promise<PublicNetworkRuntime> {
-    if (!runtimePromise) {
-        runtimePromise = (async () => {
-            const proxy = new PinnedPublicProxy();
-            const proxyUrl = await proxy.url();
-            return {
-                proxy,
-                proxyAgent: new ProxyAgent({
-                    uri: proxyUrl,
-                    proxyTunnel: true,
-                }),
-                proxyUrl,
-            };
-        })();
-    }
-    return runtimePromise;
-}
-
-export async function publicProxyUrl(): Promise<string> {
-    return (await runtime()).proxyUrl;
-}
-
-export async function fetchPublic(
-    value: string,
-    options: RequestInit,
-): Promise<Response> {
-    const url = publicHttpUrl(value);
-    await resolvePublicAddress(url.hostname);
-    const { proxyAgent } = await runtime();
-    const requestOptions: NonNullable<Parameters<typeof undiciFetch>[1]> = {
-        ...(options as unknown as NonNullable<
-            Parameters<typeof undiciFetch>[1]
-        >),
-        dispatcher: proxyAgent,
-    };
-    return (await undiciFetch(url, requestOptions)) as unknown as Response;
-}
-
-export async function closePublicNetwork(): Promise<void> {
-    const pending = runtimePromise;
-    runtimePromise = null;
-    if (!pending) {
-        return;
-    }
-    const { proxy, proxyAgent } = await pending.catch(() => ({
-        proxy: null,
-        proxyAgent: null,
-    }));
-    await proxyAgent?.destroy();
-    await proxy?.close();
 }

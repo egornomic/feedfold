@@ -2,9 +2,9 @@ import { JSDOM } from "jsdom";
 import type { FeedDiscoveryResult } from "../../../shared/feed-preview.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";
+import { PublicNetworkError } from "../../network/addresses.js";
 import { xSubscription } from "../../network/nitter.js";
-import { PublicNetworkError } from "../../network/public.js";
-import { PublisherClient } from "../../network/publisher.js";
+import type { PublisherClient } from "../../network/publisher.js";
 import { ResponseTooLarge } from "../../network/response.js";
 import { FeedReadError, feedHttpError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
@@ -107,8 +107,8 @@ async function fetchSource(
 
 export async function discoverFeed(
     inputUrl: string,
-    timeoutMs = 15_000,
-    publisher = new PublisherClient(),
+    timeoutMs: number,
+    publisher: PublisherClient,
     reader?: { userId: number; feeds: FeedService },
 ): Promise<FeedDiscoveryResult> {
     async function published(url: string, load: () => Promise<DownloadedFeed>) {

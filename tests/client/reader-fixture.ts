@@ -9,7 +9,7 @@ import { VirtuosoMockContext } from "react-virtuoso";
 import { expect, vi } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { AppDatabase } from "../../src/server/database.js";
-import type { fetchPublic } from "../../src/server/network/public.js";
+import type { PublisherFetch } from "../../src/server/network/publisher.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/operations.js";
 import type { DesktopResponse, FeedfoldDesktopBridge } from "../../src/shared/desktop.js";
@@ -18,11 +18,7 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
 
-export function readerFixture(
-  path = "/articles/unread",
-  count = 10,
-  fetchSource?: typeof fetchPublic,
-) {
+export function readerFixture(path = "/articles/unread", count = 10, fetchSource?: PublisherFetch) {
   // Each window starts a new application with its own desktop bridge.
   vi.resetModules();
   const directory = mkdtempDisposableSync(join(tmpdir(), "feedfold-reader-"));

@@ -8,14 +8,13 @@ import type { WebFeedConfig } from "../../../../shared/api/web-feeds.js";
 import { ApplicationApiError } from "../../../errors.js";
 import {
     type PinnedAddress,
-    PinnedPublicProxy,
     type PublicAddressResolver,
     PublicNetworkError,
     publicHostname,
     publicHttpUrl,
-    publicProxyUrl,
     resolvePublicAddress,
-} from "../../../network/public.js";
+} from "../../../network/addresses.js";
+import { PinnedPublicProxy } from "../../../network/proxy.js";
 import type { PublisherPolicy } from "../../../network/publisher.js";
 import type { QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
@@ -101,7 +100,7 @@ function browserFailure(error: unknown): FeedReadError {
 
 export class WebFeedBrowserLoader {
     readonly #timing: RenderTiming;
-    readonly #customPublicProxy: PinnedPublicProxy | undefined;
+    readonly #proxy: PinnedPublicProxy | undefined;
     #browserPromise: Promise<Browser> | null = null;
     #closed = false;
 
@@ -111,8 +110,8 @@ export class WebFeedBrowserLoader {
             settleQuietMs: options.settleQuietMs ?? 500,
             settleTimeoutMs: options.settleTimeoutMs ?? 8_000,
         };
-        if (options.publicAddressResolver && !options.allowPrivateNetworks) {
-            this.#customPublicProxy = new PinnedPublicProxy(
+        if (!options.allowPrivateNetworks) {
+            this.#proxy = new PinnedPublicProxy(
                 this.#timing.timeoutMs,
                 options.publicAddressResolver,
             );
@@ -127,7 +126,7 @@ export class WebFeedBrowserLoader {
             const browser = await browserPromise.catch(() => null);
             await browser?.close().catch(() => undefined);
         }
-        await this.#customPublicProxy?.close();
+        await this.#proxy?.close();
     }
 
     async publicCandidates(candidates: RankedWebFeedCandidate[]) {
@@ -201,14 +200,9 @@ export class WebFeedBrowserLoader {
                 acceptDownloads: false,
                 javaScriptEnabled: true,
                 permissions: [],
-                ...(this.options.allowPrivateNetworks
-                    ? {}
-                    : {
-                          proxy: {
-                              server: await (this.#customPublicProxy?.url() ??
-                                  publicProxyUrl()),
-                          },
-                      }),
+                ...(this.#proxy && {
+                    proxy: { server: await this.#proxy.url() },
+                }),
                 serviceWorkers: "block",
                 viewport: { width: 900, height: 900 },
             });

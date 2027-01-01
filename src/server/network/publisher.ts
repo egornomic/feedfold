@@ -1,10 +1,14 @@
 import manifest from "../../../package.json" with { type: "json" };
 import type { QuotaService } from "../quota.js";
-import { fetchPublic } from "./public.js";
 import { readResponseText } from "./response.js";
 
 const USER_AGENT = `feedfold/${manifest.version} (+self-hosted feed reader)`;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+export type PublisherFetch = (
+    url: string,
+    options: RequestInit,
+) => Promise<Response>;
 
 export interface PublisherPolicy {
     beforeRequest(url: string): void;
@@ -27,7 +31,7 @@ function readFeed(response: Response) {
 
 export class PublisherClient {
     constructor(
-        private readonly fetcher: typeof fetchPublic = fetchPublic,
+        private readonly fetcher: PublisherFetch,
         private readonly quotas?: QuotaService,
         private readonly policy?: PublisherPolicy,
     ) {}

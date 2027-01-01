@@ -14,8 +14,8 @@ import {
 } from "../features/feeds/web/service.js";
 import { XMediaService } from "../features/feeds/x/media.js";
 import { nitterConfig } from "../network/nitter.js";
-import { closePublicNetwork, fetchPublic } from "../network/public.js";
-import { PublisherClient } from "../network/publisher.js";
+import { PinnedPublicProxy } from "../network/proxy.js";
+import { PublisherClient, type PublisherFetch } from "../network/publisher.js";
 import {
     DEFAULT_SERVER_POLICY,
     type ServicePolicy,
@@ -30,7 +30,7 @@ interface ApplicationServicesOptions {
     configuration?: typeof RUNTIME_CONFIGURATION;
     webFeed?: Omit<WebFeedServiceOptions, "quotas" | "timeoutMs">;
     aiService?: AiService;
-    feedFetcher?: typeof fetchPublic;
+    feedFetcher?: PublisherFetch;
 }
 
 /** Builds services for an existing database; the caller owns their lifetime. */
@@ -39,11 +39,15 @@ export function createApplicationServices({
     credentialCipher,
     configuration = RUNTIME_CONFIGURATION,
     webFeed,
-    feedFetcher = fetchPublic,
+    feedFetcher,
     aiService = new AiService(database, { credentialCipher }),
 }: ApplicationServicesOptions) {
     nitterConfig();
-    const publisher = new PublisherClient(feedFetcher, database.quotas);
+    const proxy = new PinnedPublicProxy();
+    const publisher = new PublisherClient(
+        feedFetcher ?? proxy.fetch,
+        database.quotas,
+    );
     const webFeedService = new WebFeedService({
         ...webFeed,
         timeoutMs: configuration.webFeedLoadTimeoutMs,
@@ -84,7 +88,7 @@ export function createApplicationServices({
         ),
         async stop() {
             await Promise.all([refreshService.stop(), extractionQueue.stop()]);
-            await webFeedService.close();
+            await Promise.all([webFeedService.close(), proxy.close()]);
         },
     };
 }
@@ -139,7 +143,6 @@ export function createApplicationRuntime({
         async close(): Promise<void> {
             clearInterval(retentionTimer);
             await services.stop();
-            await closePublicNetwork();
             database.close();
         },
     };
