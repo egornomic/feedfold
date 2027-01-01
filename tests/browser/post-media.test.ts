@@ -208,3 +208,32 @@ it("enlarges a photo in a footnote preview and returns to the reference", async 
   await viewer.waitFor({ state: "hidden" });
   await expect.poll(() => reference.evaluate((link) => document.activeElement === link)).toBe(true);
 });
+
+it("copies code from a footnote preview before visiting the endnote", async () => {
+  const { page } = await openPhotoEssay(
+    `<p>Query the exhibition index.<sup><a href="#fn:1">1</a></sup></p>
+      <ol><li id="fn:1"><pre><code>SELECT title FROM exhibits</code></pre></li></ol>`,
+  );
+  await page.context().grantPermissions(["clipboard-write"]);
+  await page.getByRole("link", { name: "1", exact: true }).hover();
+  const preview = page.getByRole("dialog", { name: "Footnote 1" });
+  const button = preview.getByRole("button", { name: "Copy code" });
+  await button.click();
+  await expect.poll(() => button.getByRole("status").innerText()).toBe("Copied");
+});
+
+it("keeps an equation visible while moving between two references to the same footnote", async () => {
+  const { page } = await openPhotoEssay(
+    String.raw`<p>First sketch<sup><a href="#fn:1">1</a></sup> and a later sketch by the same artist<sup><a href="#fn:1">1</a></sup></p>
+      <ol><li id="fn:1">Area \(x^2\)</li></ol>`,
+  );
+  const references = page.getByRole("link", { name: "1", exact: true });
+  const preview = page.getByRole("dialog", { name: "Footnote 1" });
+  await references.first().hover();
+  const equation = preview.getByRole("math");
+  await equation.waitFor();
+  const start = await preview.boundingBox();
+  await references.last().hover();
+  await expect.poll(async () => (await preview.boundingBox())?.x).toBeGreaterThan(start?.x ?? 0);
+  expect(await equation.isVisible()).toBe(true);
+});

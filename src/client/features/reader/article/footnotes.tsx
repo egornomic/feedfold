@@ -1,19 +1,9 @@
 import { Popover } from "@base-ui/react/popover";
-import { useCallback } from "react";
-import { bindArticleGallery } from "./article-images.js";
-import type { ImageLightboxState } from "./image-lightbox.js";
+import type { ReactNode } from "react";
 
 export interface Footnote {
     reference: HTMLAnchorElement;
-    note: HTMLElement;
-}
-
-function previewContent(element: HTMLDivElement, note: HTMLElement) {
-    const copy = note.cloneNode(true) as HTMLElement;
-    for (const back of copy.querySelectorAll("[data-reader-note-back]")) {
-        back.remove();
-    }
-    element.replaceChildren(...copy.childNodes);
+    html: string;
 }
 
 function jumpTo(target: HTMLElement) {
@@ -35,11 +25,11 @@ function highlightLine(reference: HTMLAnchorElement) {
 type Preview = (footnote: Footnote | null) => void;
 
 function bindReference(
-    { reference, note }: Footnote,
+    { reference, html }: Footnote,
     preview: Preview,
     follow: () => void,
 ) {
-    const show = () => preview({ reference, note });
+    const show = () => preview({ reference, html });
     const hide = () => preview(null);
     reference.onpointerenter = (event) => {
         if (event.pointerType === "mouse") {
@@ -85,7 +75,7 @@ function noteListItem(source: HTMLElement) {
     return item;
 }
 
-function returnLinks(note: HTMLElement, reference: HTMLAnchorElement) {
+function prepareNote(note: HTMLElement, reference: HTMLAnchorElement) {
     const links = note.querySelectorAll<HTMLAnchorElement>(
         "a[data-reader-note-back]",
     );
@@ -97,6 +87,9 @@ function returnLinks(note: HTMLElement, reference: HTMLAnchorElement) {
         }
     }
 
+    // Capture the note before adding reader controls. The preview renders
+    // its own working buttons, and the return links stay in the endnote.
+    const html = note.innerHTML;
     const back = links[0] ?? document.createElement("a");
     back.href ||= reference.href;
     back.dataset.readerNoteBack = "";
@@ -121,7 +114,7 @@ function returnLinks(note: HTMLElement, reference: HTMLAnchorElement) {
     }
     end.append(back);
     note.prepend(marker);
-    return [marker, back];
+    return { html, returnLinks: [marker, back] };
 }
 
 export function linkFootnotes(article: DocumentFragment, preview: Preview) {
@@ -167,7 +160,8 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
                 }
             }
         }
-        for (const back of returnLinks(note, origin)) {
+        const { html, returnLinks } = prepareNote(note, origin);
+        for (const back of returnLinks) {
             back.onclick = (event) => {
                 event.preventDefault();
                 jumpTo(origin);
@@ -176,7 +170,7 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
             };
         }
         for (const reference of links) {
-            bindReference({ reference, note }, preview, () => {
+            bindReference({ reference, html }, preview, () => {
                 origin = reference;
                 jumpTo(note);
             });
@@ -187,7 +181,6 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
 function connectPreview(
     reference: HTMLAnchorElement,
     panel: HTMLDivElement,
-    onPreviewImage: (gallery: ImageLightboxState) => void,
     onClose: () => void,
 ) {
     let timeout: number;
@@ -211,15 +204,6 @@ function connectPreview(
             onClose();
         }
     };
-    // Place the portal's controls immediately after the reference in the tab order.
-    const controls = [
-        reference,
-        ...panel.querySelectorAll<HTMLElement>("a[href], button"),
-    ];
-    const unbindGallery = bindArticleGallery(panel, (gallery) => {
-        onClose();
-        onPreviewImage({ ...gallery, returnFocus: reference });
-    });
     reference.onkeydown = panel.onkeydown = (event) => {
         if (event.key === "Escape") {
             event.stopPropagation();
@@ -230,6 +214,12 @@ function connectPreview(
         if (event.key !== "Tab" || !(event.target instanceof HTMLElement)) {
             return;
         }
+
+        // Place the portal's controls immediately after the reference in the tab order.
+        const controls = [
+            reference,
+            ...panel.querySelectorAll<HTMLElement>("a[href], button"),
+        ];
         const index = controls.indexOf(event.target);
         const next = controls[index + (event.shiftKey ? -1 : 1)];
         if (next) {
@@ -242,7 +232,6 @@ function connectPreview(
         }
     };
     return () => {
-        unbindGallery();
         window.clearTimeout(timeout);
         reference.onpointerleave = panel.onpointerleave = null;
         reference.onblur = reference.onkeydown = panel.onkeydown = null;
@@ -250,22 +239,14 @@ function connectPreview(
 }
 
 export function FootnotePreview({
-    footnote: { reference, note },
-    onPreviewImage,
+    reference,
+    children,
     onClose,
 }: {
-    footnote: Footnote;
-    onPreviewImage: (gallery: ImageLightboxState) => void;
+    reference: HTMLAnchorElement;
+    children: ReactNode;
     onClose: () => void;
 }) {
-    const setContent = useCallback(
-        (element: HTMLDivElement | null) => {
-            if (element) {
-                previewContent(element, note);
-            }
-        },
-        [note],
-    );
     return (
         <Popover.Root
             open
@@ -286,12 +267,7 @@ export function FootnotePreview({
                     <Popover.Popup
                         ref={(panel) =>
                             panel
-                                ? connectPreview(
-                                      reference,
-                                      panel,
-                                      onPreviewImage,
-                                      onClose,
-                                  )
+                                ? connectPreview(reference, panel, onClose)
                                 : undefined
                         }
                         className="article-content footnote-preview"
@@ -300,7 +276,7 @@ export function FootnotePreview({
                         finalFocus={false}
                     >
                         <Popover.Arrow className="footnote-arrow" />
-                        <div ref={setContent} />
+                        {children}
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>

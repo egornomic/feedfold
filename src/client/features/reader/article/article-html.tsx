@@ -1,8 +1,8 @@
 import {
-    createElement,
-    Fragment,
     memo,
+    type ReactPortal,
     useEffect,
+    useEffectEvent,
     useLayoutEffect,
     useRef,
     useState,
@@ -10,11 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { preloadMathFonts } from "../../../fonts/preload.js";
 import { PassageToggle } from "../../../ui/passage-fold.js";
-import {
-    bindArticleGallery,
-    loadImage,
-    prepareArticleImages,
-} from "./article-images.js";
+import { bindArticleGallery, prepareArticleImages } from "./article-images.js";
 import { CopyCodeButton } from "./code-block.js";
 import { type Footnote, FootnotePreview, linkFootnotes } from "./footnotes.js";
 import { ImageLightbox, type ImageLightboxState } from "./image-lightbox.js";
@@ -52,20 +48,102 @@ export const ArticleHtml = memo(function ArticleHtml({
     sanitizedHtml: string;
     className?: string;
 }) {
-    const containerRef = useRef<HTMLDivElement>(null);
     const [footnote, setFootnote] = useState<Footnote | null>(null);
     const [lightbox, setLightbox] = useState<ImageLightboxState | null>(null);
-    const [passages, setPassages] = useState<
-        Array<{ wrapper: HTMLDivElement; source: HTMLTemplateElement }>
-    >([]);
-    const [codeBlocks, setCodeBlocks] = useState<
-        Array<{ block: HTMLPreElement; wrapper: HTMLDivElement }>
-    >([]);
+    return (
+        <>
+            <ArticleMarkup
+                html={sanitizedHtml}
+                className={className}
+                onFootnote={setFootnote}
+                onImage={setLightbox}
+            />
+            {footnote && (
+                <FootnotePreview
+                    reference={footnote.reference}
+                    onClose={() => setFootnote(null)}
+                >
+                    <ArticleMarkup
+                        html={footnote.html}
+                        onImage={(gallery) => {
+                            setLightbox({
+                                ...gallery,
+                                returnFocus: footnote.reference,
+                            });
+                            setFootnote(null);
+                        }}
+                    />
+                </FootnotePreview>
+            )}
+            {lightbox && (
+                <ImageLightbox
+                    state={lightbox}
+                    onClose={() => setLightbox(null)}
+                />
+            )}
+        </>
+    );
+});
+
+function articleControls(content: DocumentFragment) {
+    const controls: ReactPortal[] = [];
+    for (const source of content.querySelectorAll<HTMLTemplateElement>(
+        "template[data-reader-hidden]",
+    )) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "article-hidden-passage";
+        source.replaceWith(wrapper);
+        controls.push(
+            createPortal(
+                <HiddenPassage
+                    unit={source.dataset.readerHidden ?? "paragraph"}
+                    count={source.content.childElementCount}
+                >
+                    <ArticleHtml
+                        sanitizedHtml={source.innerHTML}
+                        className="article-original-passage"
+                    />
+                </HiddenPassage>,
+                wrapper,
+                String(controls.length),
+            ),
+        );
+    }
+    for (const block of content.querySelectorAll("pre")) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "article-code-block";
+        block.before(wrapper);
+        wrapper.append(block);
+        controls.push(
+            createPortal(
+                <CopyCodeButton getText={() => block.textContent ?? ""} />,
+                wrapper,
+                String(controls.length),
+            ),
+        );
+    }
+    return controls;
+}
+
+function ArticleMarkup({
+    html,
+    className,
+    onFootnote,
+    onImage,
+}: {
+    html: string;
+    className?: string;
+    onFootnote?: (note: Footnote | null) => void;
+    onImage: (gallery: ImageLightboxState) => void;
+}) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const openImage = useEffectEvent(onImage);
+    const [controls, setControls] = useState<ReactPortal[]>([]);
 
     useLayoutEffect(() => {
         // Set image loading before the browser starts fetching a long post.
         const template = document.createElement("template");
-        template.innerHTML = sanitizedHtml;
+        template.innerHTML = html;
         // Use the first letter of each italic run to select its script. Symbols
         // can belong to several ranges, so let layout choose their font.
         const italic = Array.from(
@@ -82,45 +160,28 @@ export const ArticleHtml = memo(function ArticleHtml({
         if (!container) {
             return;
         }
-        const hidden = Array.from(
-            template.content.querySelectorAll<HTMLTemplateElement>(
-                "template[data-reader-hidden]",
-            ),
-            (source) => {
-                const wrapper = document.createElement("div");
-                wrapper.className = "article-hidden-passage";
-                source.replaceWith(wrapper);
-                return { wrapper, source };
-            },
-        );
-        setPassages((current) =>
-            hidden.length || current.length ? hidden : current,
-        );
-        setFootnote(null);
-        if (sanitizedHtml.includes("data-reader-note-ref")) {
-            linkFootnotes(template.content, (preview) => {
-                // A preview can be visible long before its endnote scrolls into view.
-                if (preview) {
-                    for (const image of preview.note.querySelectorAll("img")) {
-                        loadImage(image);
-                    }
-                }
-                setFootnote(preview);
-            });
+
+        onFootnote?.(null);
+        if (onFootnote && html.includes("data-reader-note-ref")) {
+            linkFootnotes(template.content, onFootnote);
         }
+        const embedded = articleControls(template.content);
+        setControls((current) =>
+            embedded.length || current.length ? embedded : current,
+        );
         const stopObserving = prepareArticleImages(template.content, container);
         container.replaceChildren(template.content);
-        const unbindGallery = bindArticleGallery(container, setLightbox);
+        const unbindGallery = bindArticleGallery(container, openImage);
         return () => {
             stopObserving?.();
             unbindGallery();
         };
-    }, [sanitizedHtml]);
+    }, [html, onFootnote]);
 
     useEffect(() => {
         const container = containerRef.current;
         if (
-            !sanitizedHtml ||
+            !html ||
             !container ||
             !MATH_DELIMITER.test(container.textContent)
         ) {
@@ -166,71 +227,12 @@ export const ArticleHtml = memo(function ArticleHtml({
         return () => {
             active = false;
         };
-    }, [sanitizedHtml]);
+    }, [html]);
 
-    useLayoutEffect(() => {
-        if (!sanitizedHtml.includes("<pre")) {
-            setCodeBlocks((current) => (current.length ? [] : current));
-            return;
-        }
-        const blocks = Array.from(
-            containerRef.current?.querySelectorAll("pre") ?? [],
-        );
-        const targets = blocks.map((block) => {
-            const wrapper = document.createElement("div");
-            wrapper.className = "article-code-block";
-            block.before(wrapper);
-            wrapper.append(block);
-            return { block, wrapper };
-        });
-        setCodeBlocks(targets);
-        return () => {
-            for (const { block, wrapper } of targets) {
-                wrapper.replaceWith(block);
-            }
-        };
-    }, [sanitizedHtml]);
-
-    return createElement(
-        Fragment,
-        null,
-        createElement("div", { ref: containerRef, className, dir: "auto" }),
-        ...passages.map(({ wrapper, source }, index) =>
-            createPortal(
-                <HiddenPassage
-                    unit={source.dataset.readerHidden ?? "paragraph"}
-                    count={source.content.childElementCount}
-                >
-                    <ArticleHtml
-                        sanitizedHtml={source.innerHTML}
-                        className="article-original-passage"
-                    />
-                </HiddenPassage>,
-                wrapper,
-                `passage-${index}`,
-            ),
-        ),
-        ...codeBlocks.map(({ block, wrapper }, index) =>
-            createPortal(
-                createElement(CopyCodeButton, {
-                    getText: () => block.textContent ?? "",
-                }),
-                wrapper,
-                String(index),
-            ),
-        ),
-        footnote
-            ? createElement(FootnotePreview, {
-                  footnote,
-                  onPreviewImage: setLightbox,
-                  onClose: () => setFootnote(null),
-              })
-            : null,
-        lightbox
-            ? createElement(ImageLightbox, {
-                  state: lightbox,
-                  onClose: () => setLightbox(null),
-              })
-            : null,
+    return (
+        <>
+            <div ref={containerRef} className={className} dir="auto" />
+            {controls}
+        </>
     );
-});
+}

@@ -5,7 +5,7 @@ import type {
 
 const TRACKING_PIXEL_SIZE = 1;
 
-export function loadImage(image: HTMLImageElement) {
+function loadImage(image: HTMLImageElement) {
     image.loading = "eager";
     if (image.dataset.originalSrc) {
         image.src = image.dataset.originalSrc;
@@ -195,8 +195,6 @@ export function prepareArticleImages(
     return () => observer.disconnect();
 }
 
-// Footnotes display copies of the article markup. Listen on each reading
-// surface so its buttons work even when their images came from a copy.
 export function bindArticleGallery(
     container: HTMLElement,
     open: (gallery: ImageLightboxState) => void,
