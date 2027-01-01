@@ -1,6 +1,5 @@
 import {
     type MutationFilters,
-    type QueryClient,
     useIsMutating,
     useMutation,
     useMutationState,
@@ -69,58 +68,6 @@ export function usePendingSettings(
 
 interface CounterMutation extends ArticleEdit {
     request: (ids: number[]) => Promise<unknown>;
-}
-
-type RefreshOutcome =
-    | { kind: "cancelled" }
-    | { kind: "unconfirmed" }
-    | { kind: "finished"; refreshed: number; total: number };
-
-function waitForRefresh(
-    client: QueryClient,
-    previousSuccess: ReadonlyMap<number, string | null>,
-): Promise<RefreshOutcome> {
-    return new Promise((resolve) => {
-        function check() {
-            const state = client.getQueryState<BootstrapData>(
-                readerKeys.bootstrap,
-            );
-            if (!state) {
-                unsubscribe();
-                resolve({ kind: "cancelled" });
-                return;
-            }
-            if (state.fetchStatus !== "idle") {
-                return;
-            }
-            if (state.status === "error") {
-                unsubscribe();
-                resolve({ kind: "unconfirmed" });
-                return;
-            }
-            if (state.isInvalidated || !state.data) {
-                return;
-            }
-            const feeds = state.data.feeds.filter((feed) =>
-                previousSuccess.has(feed.id),
-            );
-            if (feeds.some((feed) => feed.refreshing)) {
-                return;
-            }
-            // A publisher can defer the request without reporting a failure.
-            const refreshed = feeds.filter(
-                (feed) =>
-                    !feed.deliveryError &&
-                    !feed.lastErrorKind &&
-                    feed.lastSuccessAt !== null &&
-                    feed.lastSuccessAt !== previousSuccess.get(feed.id),
-            ).length;
-            unsubscribe();
-            resolve({ kind: "finished", refreshed, total: feeds.length });
-        }
-        const unsubscribe = client.getQueryCache().subscribe(check);
-        check();
-    });
 }
 
 // An individual feed can load while another feed is updating. Combined
@@ -269,30 +216,6 @@ export function useLibrary() {
                     change,
                     request,
                 }) as Promise<T>,
-            beginRefresh: async (feedIds?: number[]) => {
-                const before = client.getQueryData<BootstrapData>(
-                    readerKeys.bootstrap,
-                );
-                const scope = feedIds && new Set(feedIds);
-                const previousSuccess = new Map(
-                    before?.feeds
-                        .filter(
-                            (feed) =>
-                                !feed.paused && (!scope || scope.has(feed.id)),
-                        )
-                        .map((feed) => [feed.id, feed.lastSuccessAt]),
-                );
-                const result = await run(() => api.refresh(feedIds), false);
-                for (const id of result.refreshingFeedIds) {
-                    if (!previousSuccess.has(id)) {
-                        previousSuccess.set(id, null);
-                    }
-                }
-                return {
-                    result,
-                    settled: waitForRefresh(client, previousSuccess),
-                };
-            },
         };
     }, [client, mutate, counterMutation]);
 

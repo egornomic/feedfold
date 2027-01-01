@@ -9,12 +9,7 @@ import {
     useState,
 } from "react";
 import { toast as showToast } from "sonner";
-import {
-    ALL_FEEDS,
-    appRoutePath,
-    DEFAULT_READER_ROUTE,
-    feedScope,
-} from "../../shared/app-routes";
+import { appRoutePath, DEFAULT_READER_ROUTE } from "../../shared/app-routes";
 import type { Feed, SessionUser } from "../../shared/types";
 import { errorMessage } from "../api/api-contract";
 import { JumpDialog } from "../features/navigation/jump-dialog";
@@ -23,7 +18,6 @@ import { useArticleActions } from "../features/reader/article-actions";
 import { useArticleEnrichment } from "../features/reader/article-enrichment";
 import { useArticleQueue } from "../features/reader/article-queue";
 import { useReaderNavigation } from "../features/reader/navigation";
-import { refreshFeedIds } from "../features/reader/reader-state";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-draft";
 import { folderTree } from "../library/folders";
@@ -261,58 +255,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         [dataResource, queue, route],
     );
 
-    const refresh = useCallback(
-        async (feedId?: number, forceAll = false) => {
-            if (!bootstrap?.capabilities.manualRefresh) {
-                return;
-            }
-            const target = forceAll
-                ? ALL_FEEDS
-                : feedId === undefined
-                  ? route.readerRoute
-                  : feedScope(feedId);
-            const ids = refreshFeedIds(bootstrap, target);
-            try {
-                const { result, settled } =
-                    await dataResource.beginRefresh(ids);
-                const progress = result.requested
-                    ? {
-                          id: showToast(
-                              `Refreshing ${result.requested} ${result.requested === 1 ? "feed" : "feeds"}`,
-                          ),
-                      }
-                    : {};
-                const outcome = await settled;
-                if (outcome.kind === "unconfirmed") {
-                    showToast(
-                        "Could not confirm the refresh. Check your connection and try again.",
-                        progress,
-                    );
-                } else if (outcome.kind === "finished") {
-                    const { refreshed, total } = outcome;
-                    if (!total) {
-                        showToast("No active feeds to refresh", progress);
-                    } else if (refreshed === total) {
-                        showToast(
-                            total === 1 ? "Feed refreshed" : "Feeds refreshed",
-                            progress,
-                        );
-                    } else {
-                        showToast(
-                            total === 1
-                                ? "Could not refresh the feed. Check Feed settings."
-                                : `Refreshed ${refreshed} of ${total} feeds`,
-                            progress,
-                        );
-                    }
-                }
-            } catch (error) {
-                showToast(`Could not refresh feeds: ${errorMessage(error)}`);
-            }
-        },
-        [bootstrap, dataResource, route.readerRoute],
-    );
-
     useAppShortcuts({
         bootstrap,
         drawerOpen,
@@ -320,7 +262,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         queue,
         articleActions,
         articleEnrichment,
-        refresh,
         readingWorkspaceRef,
     });
 
@@ -368,7 +309,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                 onAddSubscription={route.addSubscription}
                 onNavigate={route.navigateToView}
                 onMoveFeed={moveFeed}
-                onRefresh={() => void refresh()}
                 onSignedOut={onSignedOut}
             />
 
@@ -416,7 +356,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         articleEnrichment={articleEnrichment}
                         route={route}
                         readingWorkspaceRef={readingWorkspaceRef}
-                        refresh={refresh}
                     />
                 ) : route.route.kind === "add-feed" ? (
                     <AddFeedPage
@@ -435,7 +374,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         bootstrap={bootstrap}
                         mutations={dataResource}
                         onAddFeed={() => route.addSubscription()}
-                        onRefresh={(feedId) => void refresh(feedId)}
                         onMoveFeed={moveFeed}
                         showToast={showToast}
                     />
@@ -511,7 +449,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         bootstrap={bootstrap}
                         mutations={dataResource}
                         onClose={() => setManagementRequest(null)}
-                        onRefresh={(feedId) => refresh(feedId)}
                         onMoveFeed={moveFeed}
                         onUnsubscribe={unsubscribeFromFeed}
                         showToast={showToast}

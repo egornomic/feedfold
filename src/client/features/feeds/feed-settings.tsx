@@ -7,6 +7,7 @@ import {
     Play,
     RefreshCw,
 } from "lucide-react";
+import { feedScope } from "../../../shared/app-routes";
 import type { BootstrapData, Feed } from "../../../shared/types";
 import type { XPostOptions } from "../../../shared/x";
 import { api } from "../../api/api";
@@ -21,22 +22,22 @@ import { ShortsChoice, XPostChoices } from "./feed-choices";
 import { FeedLink } from "./feed-entries-preview";
 import { feedStatusLabel, visibleFeedStatus } from "./feed-filters";
 import { formatDate, formatRefreshInterval } from "./feed-format";
+import { useRefreshFeeds } from "./refresh";
 
 export function FeedSettingsPanel({
     feed: initial,
     mutations,
     bootstrap,
     onClose,
-    onRefresh,
     showToast,
 }: {
     feed: Feed;
     mutations: LibraryMutations;
     bootstrap: BootstrapData;
     onClose: () => void;
-    onRefresh: (feedId: number) => Promise<void>;
     showToast: (message: string) => void;
 }) {
+    const refresh = useRefreshFeeds();
     const details = useQuery({
         queryKey: ["reader", "feed", initial.id],
         queryFn: () => api.feed(initial.id),
@@ -54,7 +55,7 @@ export function FeedSettingsPanel({
                 | { xPosts: XPostOptions },
         ) => {
             if (change === "refresh") {
-                await onRefresh(feed.id);
+                await refresh(feedScope(feed.id));
                 await details.refetch();
                 return;
             }

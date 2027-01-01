@@ -2,17 +2,12 @@ import type {
     ArticleFilters,
     ArticleQuery,
 } from "../../../shared/api/inputs.js";
-import {
-    ALL_FEEDS,
-    type ReaderRoute,
-    type ReaderScope,
-} from "../../../shared/app-routes.js";
+import { ALL_FEEDS, type ReaderRoute } from "../../../shared/app-routes.js";
 import {
     type ArticleState,
     articleMatchesState,
     groupsByFeed,
 } from "../../../shared/article-query.js";
-import { folderBranchIds } from "../../../shared/folder-tree.js";
 import { changedSummaryPromptIds } from "../../../shared/settings.js";
 import type {
     AppSettings,
@@ -230,27 +225,6 @@ export function readerHeading(
         all: "Feed",
     };
     return { title: titles[state], unreadCount: bootstrap.counts.unread };
-}
-
-export function refreshFeedIds(
-    bootstrap: BootstrapData,
-    target: ReaderScope,
-): number[] | undefined {
-    if (target.scope === "feed") {
-        return [target.scopeId];
-    }
-    if (target.scope === "all") {
-        return undefined;
-    }
-    const folderIds = folderBranchIds(target.scopeId, bootstrap.folders);
-    return bootstrap.feeds
-        .filter(
-            (feed) =>
-                !feed.paused &&
-                feed.folderId !== null &&
-                folderIds.has(feed.folderId),
-        )
-        .map((feed) => feed.id);
 }
 
 export function articleSettingsInvalidation(

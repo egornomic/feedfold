@@ -10,6 +10,7 @@ import {
     X,
 } from "lucide-react";
 import { memo, useState } from "react";
+import { feedScope } from "../../../shared/app-routes";
 import type { Feed } from "../../../shared/types";
 import { useInterfaceState } from "../../session/provider";
 import { DropdownSelect } from "../../ui/dropdown";
@@ -34,6 +35,7 @@ import {
     formatRelativeDate,
 } from "./feed-format";
 import { FeedActionMenuItems } from "./feed-management";
+import { useRefreshFeeds } from "./refresh";
 
 export const defaultFilters: FeedFilters = {
     query: "",
@@ -46,7 +48,6 @@ export function FeedSubscriptions({
     folderLabel,
     manualRefresh,
     onAddFeed,
-    onRefresh,
     filters,
     setFilters,
 }: {
@@ -54,7 +55,6 @@ export function FeedSubscriptions({
     folderLabel: (id: number | null) => string;
     manualRefresh: boolean;
     onAddFeed: () => void;
-    onRefresh: (feedId: number) => void;
     filters: FeedFilters;
     setFilters: (next: FeedFilters) => void;
 }) {
@@ -311,7 +311,6 @@ export function FeedSubscriptions({
                                         feed={feed}
                                         folderLabel={folderLabel(feed.folderId)}
                                         manualRefreshEnabled={manualRefresh}
-                                        onRefresh={onRefresh}
                                         menu={subscriptionMenu}
                                     />
                                 </li>
@@ -343,16 +342,15 @@ const FeedRowContent = memo(function FeedRowContent({
     feed,
     folderLabel,
     manualRefreshEnabled,
-    onRefresh,
     menu,
 }: {
     feed: Feed;
     folderLabel: string;
     manualRefreshEnabled: boolean;
-    onRefresh: (feedId: number) => void;
     menu: Menu.Handle<Feed>;
 }) {
     const open = useInterfaceState((state) => state.setManagementRequest);
+    const refresh = useRefreshFeeds();
     const pollInterval = feed.pollIntervalMinutes;
     const status = visibleFeedStatus(feed);
     const sourceUrl = feed.siteUrl ?? feed.feedUrl;
@@ -457,7 +455,7 @@ const FeedRowContent = memo(function FeedRowContent({
                         className="feed-refresh-button"
                         type="button"
                         disabled={feed.refreshing || feed.paused}
-                        onClick={() => onRefresh(feed.id)}
+                        onClick={() => void refresh(feedScope(feed.id))}
                         aria-label={`Refresh ${feed.title}`}
                         title="Refresh feed"
                     >

@@ -42,6 +42,7 @@ import {
     useFeedDropTarget,
 } from "../feeds/feed-drag";
 import { visibleFeedStatus } from "../feeds/feed-filters";
+import { useRefreshFeeds } from "../feeds/refresh";
 import { useDrawerSwipe } from "./drawer-swipe";
 import { jumpShortcut } from "./jump";
 import {
@@ -64,7 +65,6 @@ interface SidebarProps {
     onAddSubscription: (sourceType?: AddFeedSourceType) => void;
     onNavigate: (view: AppView) => void;
     onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
-    onRefresh: () => void;
     onSignedOut: () => void;
 }
 
@@ -121,7 +121,6 @@ function SidebarContent({
     scopeButton,
     onAddSubscription,
     onNavigate,
-    onRefresh,
     onSignedOut,
 }: SidebarProps) {
     const setJumpOpen = useInterfaceState((state) => state.setJumpOpen);
@@ -150,6 +149,7 @@ function SidebarContent({
     const hasFeedErrors = bootstrap.feeds.some(
         (feed) => visibleFeedStatus(feed) === "needs_attention",
     );
+    const refresh = useRefreshFeeds();
     const refreshing = bootstrap.feeds.some((feed) => feed.refreshing);
     const closeContextMenu = useCallback(() => {
         contextMenu?.trigger.focus();
@@ -335,7 +335,7 @@ function SidebarContent({
                                 {bootstrap.capabilities.manualRefresh ? (
                                     <button
                                         type="button"
-                                        onClick={onRefresh}
+                                        onClick={() => void refresh(selection)}
                                         disabled={refreshing}
                                         aria-label="Refresh feeds"
                                         title="Refresh feeds (R)"

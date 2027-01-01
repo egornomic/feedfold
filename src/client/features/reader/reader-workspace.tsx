@@ -8,6 +8,7 @@ import {
 import type { Article, BootstrapData, Rule } from "../../../shared/types";
 import { useReaderPreferences } from "../../session/provider";
 import type { AnimationOrigin } from "../../ui/motion";
+import { useRefreshFeeds } from "../feeds/refresh";
 import { ContentFilters, useContentFilters } from "./article/content-rules";
 import type { useArticleActions } from "./article-actions";
 import type { ArticleEnrichmentController } from "./article-enrichment";
@@ -27,7 +28,6 @@ interface ReaderWorkspaceProps {
     articleEnrichment: ArticleEnrichmentController;
     route: ReaderNavigation;
     readingWorkspaceRef: RefObject<HTMLDivElement | null>;
-    refresh: (feedId?: number, forceAll?: boolean) => Promise<void>;
 }
 
 export function ReaderWorkspace({
@@ -38,8 +38,8 @@ export function ReaderWorkspace({
     articleEnrichment,
     route,
     readingWorkspaceRef,
-    refresh,
 }: ReaderWorkspaceProps) {
+    const refresh = useRefreshFeeds();
     const filters = useContentFilters(rules, bootstrap.folders);
     // A Latin preview can hide a Cyrillic post. Prepare both faces before navigation.
     useEffect(() => {
@@ -192,8 +192,8 @@ export function ReaderWorkspace({
                 }}
                 onClearSearch={clearSearch}
                 onModeChange={changeReadingMode}
-                onRefresh={() => void refresh()}
-                onRefreshAll={() => void refresh(undefined, true)}
+                onRefresh={() => void refresh(route.readerRoute)}
+                onRefreshAll={() => void refresh(ALL_FEEDS)}
                 onMarkRead={() => void articleActions.markVisibleRead()}
                 onMarkReadByAge={(days) =>
                     void articleActions.markOlderArticlesRead(days)

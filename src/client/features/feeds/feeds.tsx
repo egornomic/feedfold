@@ -56,13 +56,11 @@ function FeedsPage({
     bootstrap,
     mutations,
     onAddFeed,
-    onRefresh,
     showToast,
 }: {
     bootstrap: BootstrapData;
     mutations: LibraryMutations;
     onAddFeed: () => void;
-    onRefresh: (feedId: number) => void;
     onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
     showToast: (message: string) => void;
 }) {
@@ -170,7 +168,6 @@ function FeedsPage({
                     filters={filters}
                     setFilters={setFilters}
                     onAddFeed={onAddFeed}
-                    onRefresh={onRefresh}
                 />
             ) : (
                 <FeedDragProvider onMoveFeed={onMoveFeed}>

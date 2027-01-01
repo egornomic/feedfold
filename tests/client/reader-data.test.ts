@@ -1,6 +1,7 @@
 import { act, createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { ArticleStateChange } from "../../src/client/library/queries.js";
+import { ALL_FEEDS, feedScope, type ReaderScope } from "../../src/shared/app-routes.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { saveSummary } from "../helpers/prompts.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
@@ -20,6 +21,7 @@ async function dataFixture(count = 1) {
   );
   const queries = await import("../../src/client/library/queries.js");
   const { useLibrary } = await import("../../src/client/library/use-library.js");
+  const { beginRefresh } = await import("../../src/client/library/refresh.js");
   const client = queries.createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 5 } });
   let current: ReturnType<typeof useLibrary> | undefined;
@@ -40,6 +42,11 @@ async function dataFixture(count = 1) {
     ...fixture,
     client,
     queries,
+    refresh(scope: ReaderScope) {
+      const library = current?.bootstrap.data;
+      if (!library) throw new Error("Missing reader library");
+      return beginRefresh(client, library, scope);
+    },
     get current() {
       if (!current) throw new Error("Reader has not mounted");
       return current;
@@ -528,7 +535,7 @@ describe("reader query coordination", () => {
         "the pending save in the sidebar",
         () => fixture.current.bootstrap.data?.counts.saved === 1,
       );
-      const refresh = await act(async () => fixture.current.data.beginRefresh([feed.id]));
+      const refresh = await act(async () => fixture.refresh(feedScope(feed.id)));
       await act(async () => fixture.services.refreshService.waitForIdle());
       let settled = false;
       void refresh.settled.then(() => {
@@ -560,7 +567,7 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       const reply = fixture.hold("refresh");
-      const refresh = fixture.current.data.beginRefresh([fixture.feed.id]);
+      const refresh = fixture.refresh(feedScope(fixture.feed.id));
       await reply.waitForRequest();
       await act(async () => fixture.services.refreshService.waitForIdle());
       const snapshot = fixture.hold("bootstrap");
@@ -596,7 +603,7 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       const reply = fixture.hold("refresh");
-      const refresh = fixture.current.data.beginRefresh();
+      const refresh = fixture.refresh(ALL_FEEDS);
       await reply.waitForRequest();
       await act(async () => fixture.deliver("Delivered story"));
       await act(async () => {
@@ -617,7 +624,7 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       const request = fixture.hold("refresh", true);
-      const refresh = fixture.current.data.beginRefresh([fixture.feed.id]);
+      const refresh = fixture.refresh(feedScope(fixture.feed.id));
       await request.waitForRequest();
       await act(async () => {
         request.fail();

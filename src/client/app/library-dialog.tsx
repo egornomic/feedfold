@@ -64,7 +64,6 @@ interface LibraryDialogProps {
     bootstrap: BootstrapData;
     mutations: LibraryMutations;
     onClose: () => void;
-    onRefresh: (feedId: number) => Promise<void>;
     onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
     onUnsubscribe: (feed: Feed) => Promise<boolean>;
     showToast: (message: string) => void;
@@ -75,7 +74,6 @@ function editorFor(
         request,
         bootstrap,
         mutations,
-        onRefresh,
         onMoveFeed,
         onUnsubscribe,
         showToast,
@@ -164,7 +162,6 @@ function editorFor(
                         {...form}
                         bootstrap={bootstrap}
                         feed={feed}
-                        onRefresh={onRefresh}
                     />,
                 );
             case "web-feed-selection":

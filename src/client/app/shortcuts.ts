@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { toast as showToast } from "sonner";
 import { ALL_FEEDS } from "../../shared/app-routes";
 import type { BootstrapData } from "../../shared/types";
+import { useRefreshFeeds } from "../features/feeds/refresh";
 import { goToShortcuts } from "../features/navigation/jump";
 import type { useArticleActions } from "../features/reader/article-actions";
 import type { ArticleEnrichmentController } from "../features/reader/article-enrichment";
@@ -18,7 +19,6 @@ interface AppShortcuts {
     queue: ArticleQueueController;
     articleActions: ReturnType<typeof useArticleActions>;
     articleEnrichment: ArticleEnrichmentController;
-    refresh: (feedId?: number, forceAll?: boolean) => Promise<void>;
     readingWorkspaceRef: RefObject<HTMLDivElement | null>;
 }
 
@@ -29,9 +29,9 @@ export function useAppShortcuts({
     queue,
     articleActions,
     articleEnrichment,
-    refresh,
     readingWorkspaceRef,
 }: AppShortcuts) {
+    const refresh = useRefreshFeeds();
     const managementRequest = useInterfaceState(
         (state) => state.managementRequest,
     );
@@ -145,7 +145,7 @@ export function useAppShortcuts({
         }
         if (event.shiftKey && key === "r") {
             event.preventDefault();
-            void refresh(undefined, true);
+            void refresh(ALL_FEEDS);
             return;
         }
         if (key === " ") {
@@ -216,7 +216,7 @@ export function useAppShortcuts({
                     articleEnrichment.toggleArticleTranslation(activeArticle);
                 }
             },
-            r: () => void refresh(),
+            r: () => void refresh(route.readerRoute),
             "[": () => adjustTextSize(-1),
             "]": () => adjustTextSize(1),
         };

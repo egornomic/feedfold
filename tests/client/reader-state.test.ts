@@ -12,7 +12,6 @@ import {
   readerHeading,
   readerPageQuery,
   reconcileArticles,
-  refreshFeedIds,
 } from "../../src/client/features/reader/reader-state.js";
 import { filterRuleName } from "../../src/client/features/rules/rule-draft.js";
 import {
@@ -24,6 +23,7 @@ import {
   invalidateArticleSummaries,
   readerKeys,
 } from "../../src/client/library/queries.js";
+import { refreshFeedIds } from "../../src/client/library/refresh.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { ALL_FEEDS, feedScope, readerRoute } from "../../src/shared/app-routes.js";
 import type { Article, BootstrapData } from "../../src/shared/types.js";
