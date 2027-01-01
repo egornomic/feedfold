@@ -32,9 +32,10 @@ export interface StoredSession {
 }
 
 export interface AuthenticatedSession {
+    user: Pick<StoredUser, "id" | "publicId" | "username" | "hasPassword">;
     tokenHash: string;
     recentAuthAt: string | null;
-    user: StoredUser;
+    passwordEnrolledAt: string | null;
 }
 
 export interface StoredPendingRegistration {
@@ -411,30 +412,35 @@ export class AuthRepository {
     ): AuthenticatedSession | null {
         const row = this.sqlite
             .prepare(
-                `SELECT sessions.token_hash AS tokenHash, sessions.recent_auth_at AS recentAuthAt,
-                sessions.last_seen_at AS lastSeenAt, users.last_active_at AS lastActiveAt,
-                users.id, users.public_id AS publicId, users.username,
-                users.password_hash AS passwordHash, users.has_password AS hasPassword,
-                users.password_enrolled_at AS passwordEnrolledAt,
-                users.webauthn_user_id AS webauthnUserId
-         FROM sessions JOIN users ON users.id = sessions.user_id
-         WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-           AND sessions.last_seen_at > ? AND users.enabled = 1`,
+                `SELECT sessions.recent_auth_at AS recentAuthAt, sessions.last_seen_at AS lastSeenAt,
+                 users.last_active_at AS lastActiveAt, users.id, users.public_id AS publicId,
+                 users.username, users.has_password AS hasPassword, users.password_enrolled_at AS passwordEnrolledAt
+                 FROM sessions JOIN users ON users.id = sessions.user_id
+                 WHERE sessions.token_hash = ? AND sessions.expires_at > ?
+                   AND sessions.last_seen_at > ? AND users.enabled = 1`,
             )
             .get(hash, at, idleCutoff) as
-            | (Omit<StoredUser, "hasPassword"> & {
-                  tokenHash: string;
+            | {
+                  id: number;
+                  publicId: string;
+                  username: string;
+                  hasPassword: number;
                   recentAuthAt: string | null;
+                  passwordEnrolledAt: string | null;
                   lastSeenAt: string;
                   lastActiveAt: string;
-                  hasPassword: number;
-              })
+              }
             | undefined;
         if (!row) {
             return null;
         }
-        const { tokenHash, recentAuthAt, lastSeenAt, lastActiveAt, ...user } =
-            row;
+        const {
+            recentAuthAt,
+            passwordEnrolledAt,
+            lastSeenAt,
+            lastActiveAt,
+            ...user
+        } = row;
         if (lastSeenAt <= touchBefore) {
             this.sqlite
                 .prepare(
@@ -443,7 +449,12 @@ export class AuthRepository {
                 .run(at, hash, touchBefore);
         }
         this.touchUserActivity(user.id, at, touchBefore, lastActiveAt);
-        return { tokenHash, recentAuthAt, user: booleanRow(user) };
+        return {
+            tokenHash: hash,
+            recentAuthAt,
+            passwordEnrolledAt: user.hasPassword ? passwordEnrolledAt : null,
+            user: booleanRow(user),
+        };
     }
 
     deleteSession(hash: string): void {

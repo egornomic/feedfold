@@ -86,24 +86,24 @@ export function accountRoutes(
     });
 
     app.post("/api/auth/step-up/password", async (request, reply) => {
-        const { token } = session(request);
-        checkLimit(reply, authService.limits.stepUp(token));
+        const current = session(request);
+        checkLimit(reply, authService.limits.stepUp(current.token));
         const body = authInputs.stepUpPassword.parse(request.body);
         const verified = await authService.sessions.stepUpWithPassword(
-            token,
+            current,
             body.operationId,
             body.password,
         );
-        return finishStepUp(token, verified, reply);
+        return finishStepUp(current.token, verified, reply);
     });
 
     app.post("/api/auth/step-up/passkey/options", async (request, reply) => {
-        const { token } = session(request);
-        checkLimit(reply, authService.limits.stepUp(token));
+        const current = session(request);
+        checkLimit(reply, authService.limits.stepUp(current.token));
         const body = authInputs.stepUpOptions.parse(request.body);
         const context = webAuthnContext(request, configuredOrigin);
         const result = await authService.passkeys.stepUpOptions(
-            token,
+            current,
             body.operationId,
             context,
         );
@@ -114,14 +114,14 @@ export function accountRoutes(
     });
 
     app.post("/api/auth/step-up/passkey", async (request, reply) => {
-        const { token } = session(request);
+        const current = session(request);
         const body = authInputs.passkeyCeremony.parse(request.body);
         const verified = await authService.passkeys.verifyStepUp(
-            token,
+            current,
             body.ceremonyId,
             body.response as unknown as AuthenticationResponseJSON,
         );
-        return finishStepUp(token, verified, reply);
+        return finishStepUp(current.token, verified, reply);
     });
 
     app.put("/api/auth/password", recentAuthRoute, async (request, reply) => {

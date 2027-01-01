@@ -14,7 +14,7 @@ import type {
     StoredAuthChallenge,
     StoredPasskey,
 } from "./passkey-repository.js";
-import type { AuthRepository } from "./repository.js";
+import type { AuthenticatedSession, AuthRepository } from "./repository.js";
 import {
     type AuthSessions,
     challengeExpiry,
@@ -100,14 +100,10 @@ export class Passkeys {
     ) {}
 
     async stepUpOptions(
-        token: string,
+        session: AuthenticatedSession,
         operationId: string,
         context: WebAuthnContext,
     ) {
-        const session = this.sessions.verify(token);
-        if (!session) {
-            return null;
-        }
         const operationHash = tokenHash(operationId);
         const operation = this.repository.authOperation(
             operationHash,
@@ -140,17 +136,15 @@ export class Passkeys {
     }
 
     async verifyStepUp(
-        token: string,
+        session: AuthenticatedSession,
         ceremonyId: string,
         response: AuthenticationResponseJSON,
     ): Promise<boolean> {
-        const session = this.sessions.verify(token);
         const challenge = this.consumeChallenge(
             ceremonyId,
             "step-up-authentication",
         );
         if (
-            !session ||
             !challenge ||
             challenge.sessionHash !== session.tokenHash ||
             !challenge.operationIdHash

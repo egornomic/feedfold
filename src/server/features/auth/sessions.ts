@@ -8,6 +8,7 @@ import { SESSION_SECONDS } from "../../service-policy.js";
 import { now } from "../../sqlite.js";
 import { verifyPassword } from "./password.js";
 import type {
+    AuthenticatedSession,
     AuthRepository,
     StoredSession,
     StoredUser,
@@ -15,21 +16,7 @@ import type {
 
 export interface LoginSession {
     token: string;
-    user: AuthenticatedUser;
-}
-
-export interface AuthenticatedUser {
-    id: number;
-    publicId: string;
-    username: string;
-    hasPassword: boolean;
-}
-
-interface VerifiedSession {
-    user: AuthenticatedUser;
-    tokenHash: string;
-    recentAuthAt: string | null;
-    passwordEnrolledAt: string | null;
+    user: AuthenticatedSession["user"];
 }
 
 export function tokenHash(token: string): string {
@@ -44,7 +31,9 @@ export function lastSignInMethodError(): ApplicationApiError {
     );
 }
 
-export function authenticatedUser(user: StoredUser): AuthenticatedUser {
+export function authenticatedUser(
+    user: StoredUser,
+): AuthenticatedSession["user"] {
     return {
         id: user.id,
         publicId: user.publicId,
@@ -92,7 +81,7 @@ export class AuthSessions {
         return { token, user: authenticatedUser(user) };
     }
 
-    private sessionForToken(token: string | null) {
+    verify(token: string | null): AuthenticatedSession | null {
         if (!token) {
             return null;
         }
@@ -105,28 +94,12 @@ export class AuthSessions {
         );
     }
 
-    verify(token: string | null): VerifiedSession | null {
-        const session = this.sessionForToken(token);
-        if (!session) {
-            return null;
-        }
-        const { user, tokenHash, recentAuthAt } = session;
-        return {
-            user: authenticatedUser(user),
-            tokenHash,
-            recentAuthAt,
-            passwordEnrolledAt: user.hasPassword
-                ? user.passwordEnrolledAt
-                : null,
-        };
-    }
-
     end(token: string): void {
         this.repository.deleteSession(tokenHash(token));
     }
 
     beginSensitiveOperation(
-        session: VerifiedSession,
+        session: AuthenticatedSession,
     ): { required: false } | { required: true; operationId: string } {
         const recentCutoff =
             Date.now() - this.recentAuthenticationSeconds * 1_000;
@@ -153,25 +126,23 @@ export class AuthSessions {
     }
 
     async stepUpWithPassword(
-        token: string,
+        session: AuthenticatedSession,
         operationId: string,
         password: string,
     ): Promise<boolean> {
-        const session = this.sessionForToken(token);
-        if (!session) {
-            return false;
-        }
         const operation = this.repository.authOperation(
             tokenHash(operationId),
             session.tokenHash,
             now(),
         );
+        if (!operation?.passwordEnrolledAt) {
+            return false;
+        }
+        const user = this.repository.findEnabledUser(session.user.id);
         if (
-            !operation ||
-            !session.user.hasPassword ||
-            !session.user.passwordEnrolledAt ||
-            session.user.passwordEnrolledAt !== operation.passwordEnrolledAt ||
-            !(await verifyPassword(password, session.user.passwordHash))
+            !user?.hasPassword ||
+            user.passwordEnrolledAt !== operation.passwordEnrolledAt ||
+            !(await verifyPassword(password, user.passwordHash))
         ) {
             return false;
         }

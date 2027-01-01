@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { AuthenticatedSession } from "../features/auth/repository.js";
 import type { AuthService } from "../features/auth/service.js";
-import type { LoginSession } from "../features/auth/sessions.js";
 import type { ReaderChanges } from "../reader-changes.js";
 import { checkLimit, publicOrigin, sessionToken } from "./session.js";
 
-export type RequestSession = (request: FastifyRequest) => LoginSession;
+type ActiveSession = AuthenticatedSession & { token: string };
+export type RequestSession = (request: FastifyRequest) => ActiveSession;
 
 export function registerAccess(
     app: FastifyInstance,
@@ -13,7 +14,7 @@ export function registerAccess(
     readers: ReaderChanges,
     configuredOrigin?: string,
 ): RequestSession {
-    const sessions = new WeakMap<FastifyRequest, LoginSession>();
+    const sessions = new WeakMap<FastifyRequest, ActiveSession>();
 
     app.addHook("onRequest", async (request, reply) => {
         const path =
@@ -58,7 +59,7 @@ export function registerAccess(
         if (browserAccount && request.method === "GET") {
             reply.header("X-Feedfold-Reader-Version", readers.version(user.id));
         }
-        sessions.set(request, { user, token });
+        sessions.set(request, { ...verified, token });
         if (access !== "recent-auth") {
             return;
         }
