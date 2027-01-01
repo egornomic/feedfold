@@ -1,5 +1,5 @@
 import { ListFilter, Search, X } from "lucide-react";
-import { type MouseEvent, useCallback, useRef, useState } from "react";
+import { type MouseEvent, useState } from "react";
 import type { Feed, FeedSourceKind } from "../../../shared/types.js";
 import {
     FEED_STATUS_LABELS,
@@ -8,7 +8,6 @@ import {
 } from "../../library/feed-status.js";
 import { DropdownSelect } from "../../ui/dropdown.js";
 import { formatNumber } from "../../ui/number-format.js";
-import { useFindShortcut } from "../navigation/shortcuts.js";
 
 const FEED_STATUSES = Object.keys(FEED_STATUS_LABELS) as VisibleFeedStatus[];
 
@@ -58,24 +57,19 @@ function countLabel(label: string, count: number) {
 }
 
 export function FeedFilterBar({
+    searchRef,
     feeds,
     filters,
     setFilters,
     count,
 }: {
+    searchRef: React.RefObject<HTMLInputElement | null>;
     feeds: Feed[];
     filters: FeedFilters;
     setFilters: (next: FeedFilters) => void;
     count: number;
 }) {
     const [open, setOpen] = useState(false);
-    const searchRef = useRef<HTMLInputElement>(null);
-    const findFeed = useCallback(() => {
-        searchRef.current?.focus();
-        searchRef.current?.select();
-        searchRef.current?.scrollIntoView({ block: "nearest" });
-    }, []);
-    useFindShortcut(findFeed);
 
     function reset(event: MouseEvent, query = "") {
         setFilters({ ...defaultFilters, query });

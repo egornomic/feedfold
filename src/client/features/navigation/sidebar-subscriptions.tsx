@@ -38,6 +38,9 @@ export function SidebarSubscriptions({
     );
     const [contextMenu, setContextMenu] =
         useState<SidebarContextMenuState | null>(null);
+    const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(
+        null,
+    );
 
     // Let React yield to the reader while mounting large subscription trees.
     const [treeReady, setTreeReady] = useState(currentView !== "reader");
@@ -64,7 +67,7 @@ export function SidebarSubscriptions({
     } = useFeedDropTarget(null, "Top level");
 
     return (
-        <div className="sidebar-scroll">
+        <div ref={setScrollParent} className="sidebar-scroll">
             <fieldset
                 className={
                     "sidebar-section-heading " +
@@ -149,6 +152,7 @@ export function SidebarSubscriptions({
 
             {treeReady && (hasFeeds || bootstrap.folders.length > 0) && (
                 <SidebarTree
+                    scrollParent={scrollParent}
                     bootstrap={bootstrap}
                     currentView={currentView}
                     selection={selection}

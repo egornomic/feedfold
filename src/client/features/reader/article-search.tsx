@@ -50,6 +50,7 @@ export function ArticleSearch({
         }
         setSearchOpen(true);
         searchInputRef.current?.focus();
+        searchInputRef.current?.select();
     }, [searchExpanded, setSearchOpen]);
 
     useFindShortcut(readingArticle ? null : openSearch);

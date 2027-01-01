@@ -7,12 +7,6 @@ import {
     Rss,
 } from "lucide-react";
 import { memo, useState } from "react";
-import {
-    type ContextProp,
-    type ItemProps,
-    type ListProps,
-    Virtuoso,
-} from "react-virtuoso";
 import { feedScope } from "../../../shared/app-routes";
 import type { Feed } from "../../../shared/types";
 import { feedStatusLabel, visibleFeedStatus } from "../../library/feed-status";
@@ -27,39 +21,12 @@ import {
     formatRefreshInterval,
     formatRelativeDate,
 } from "./feed-format";
+import { FeedList } from "./feed-list";
 import { FeedActionMenuItems } from "./feed-management";
 import { useRefreshFeeds } from "./refresh";
 
-function FeedRows({
-    context: _context,
-    ...props
-}: ListProps<HTMLUListElement> & ContextProp<number>) {
-    return (
-        <ul
-            {...props}
-            className="feed-management-rows"
-            aria-label="Subscriptions"
-        />
-    );
-}
-
-function FeedRow({
-    item,
-    context,
-    ...props
-}: ItemProps<Feed> & ContextProp<number>) {
-    return (
-        <li
-            {...props}
-            className="feed-management-row"
-            data-feed-status={visibleFeedStatus(item)}
-            aria-posinset={props["data-item-index"] + 1}
-            aria-setsize={context}
-        />
-    );
-}
-
 export function FeedSubscriptions({
+    searchRef,
     scrollParent,
     feeds,
     folderLabel,
@@ -68,6 +35,7 @@ export function FeedSubscriptions({
     filters,
     setFilters,
 }: {
+    searchRef: React.RefObject<HTMLInputElement | null>;
     scrollParent: HTMLElement | null;
     feeds: Feed[];
     folderLabel: (id: number | null) => string;
@@ -95,6 +63,7 @@ export function FeedSubscriptions({
 
                 {feeds.length > 0 ? (
                     <FeedFilterBar
+                        searchRef={searchRef}
                         feeds={feeds}
                         filters={filters}
                         setFilters={setFilters}
@@ -131,18 +100,12 @@ export function FeedSubscriptions({
                             <span>Last Post</span>
                             <span />
                         </div>
-                        <Virtuoso
-                            customScrollParent={scrollParent}
-                            components={{ List: FeedRows, Item: FeedRow }}
-                            data={filteredFeeds}
-                            context={filteredFeeds.length}
-                            computeItemKey={(_, feed) => feed.id}
-                            initialItemCount={Math.min(
-                                12,
-                                filteredFeeds.length,
-                            )}
-                            minOverscanItemCount={5}
-                            itemContent={(_, feed) => (
+                        <FeedList
+                            variant="subscriptions"
+                            scrollParent={scrollParent}
+                            feeds={filteredFeeds}
+                        >
+                            {(feed) => (
                                 <FeedRowContent
                                     feed={feed}
                                     folderLabel={folderLabel(feed.folderId)}
@@ -150,7 +113,7 @@ export function FeedSubscriptions({
                                     menu={subscriptionMenu}
                                 />
                             )}
-                        />
+                        </FeedList>
                         <Menu.Root handle={subscriptionMenu} modal={false}>
                             {({ payload: feed }) =>
                                 feed && (

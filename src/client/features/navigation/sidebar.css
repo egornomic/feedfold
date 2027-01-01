@@ -67,7 +67,8 @@
 }
 
 .nav-list,
-.folder-tree {
+.folder-tree,
+.feed-branch-rows {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -247,7 +248,7 @@
     padding-left: var(--space-4);
 }
 
-.feed-nav-item {
+.feed-nav-item.is-draggable {
     cursor: grab;
 }
 

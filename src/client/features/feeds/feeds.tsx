@@ -5,7 +5,8 @@ import {
     Plus,
     Rss,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { BootstrapData } from "../../../shared/types";
 import { byFolderName, folderTree } from "../../library/folders";
 import {
@@ -16,6 +17,7 @@ import {
 import { useInterfaceState, useListFilters } from "../../session/provider";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
+import { useFindShortcut } from "../navigation/shortcuts";
 import { FeedDragProvider, type FeedDropTarget } from "./feed-drag";
 import { defaultFilters } from "./feed-filters";
 import { FeedFolders } from "./feed-folders";
@@ -66,6 +68,15 @@ function FeedsPage({
     );
     const [activeTab, setActiveTab] = useState<FeedsPageTab>("subscriptions");
     const { page, pageRef } = useTabbedPage(`${activeTab}-tab`);
+    const searchRef = useRef<HTMLInputElement>(null);
+    const findFeed = useCallback(() => {
+        // Mount the input before the next keystroke, even from the Folders tab.
+        flushSync(() => setActiveTab("subscriptions"));
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        searchRef.current?.scrollIntoView({ block: "nearest" });
+    }, []);
+    useFindShortcut(bootstrap.feeds.length ? findFeed : null);
     const tree = useMemo(
         () =>
             folderTree(
@@ -151,6 +162,7 @@ function FeedsPage({
 
             {activeTab === "subscriptions" ? (
                 <FeedSubscriptions
+                    searchRef={searchRef}
                     scrollParent={page}
                     feeds={bootstrap.feeds}
                     folderLabel={tree.label}
@@ -162,6 +174,7 @@ function FeedsPage({
             ) : (
                 <FeedDragProvider>
                     <FeedFolders
+                        scrollParent={page}
                         tree={tree}
                         feedCount={bootstrap.feeds.length}
                         expandedLocations={expandedLocations}

@@ -391,7 +391,8 @@
 
 .folder-management-list > li + li,
 .folder-management-children,
-.folder-management-children > li + li {
+.folder-management-children > li + li,
+.folder-management-children .feed-branch-rows > li + li {
     border-top: var(--rule);
 }
 

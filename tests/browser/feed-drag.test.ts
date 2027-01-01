@@ -207,6 +207,44 @@ it("keeps an untouched move dialog in sync with a move on another device", async
   await expect.poll(() => location(context, feed)).toBe(second.id);
 });
 
+it.for(["sidebar", "folders"] as const)(
+  "keeps keyboard focus on a feed moved to the end of a long list in %s",
+  async (surface, { expect }) => {
+    const host = await openTestReader();
+    const page = await host.reader("drag-reader");
+    const archive = host.database.folders.createFolder(1, { name: "Archive" });
+    const feed = host.database.feeds.createFeed(1, {
+      title: "World news",
+      folderId: archive.id,
+      feedUrl: "https://news.test/world.xml",
+    });
+    for (let index = 0; index < 85; index++) {
+      host.database.feeds.createFeed(1, {
+        title: `Publication ${index}`,
+        feedUrl: `https://news.test/${index}.xml`,
+      });
+    }
+    const sidebar = surface === "sidebar";
+    await page.goto(sidebar ? "/articles/unread" : "/feeds");
+    if (!sidebar) await page.getByRole("tab", { name: /^Folders/ }).click();
+    const scope = page.getByRole(sidebar ? "complementary" : "tabpanel");
+    await scope.getByRole("button", { name: "Expand Archive" }).click();
+    const source = scope
+      .getByRole("button")
+      .filter({ has: page.getByTitle("World news", { exact: true }) });
+    const target = sidebar
+      ? scope.locator(".sidebar-top-level-drop")
+      : scope.getByRole("group", { name: "Top level folder" });
+    await source.focus();
+    await drag(expect, page, source, target, "keyboard");
+    await expect.poll(() => location(page.context(), feed)).toBeNull();
+    await expect.poll(() => source.and(page.locator(":focus")).count()).toBe(1);
+    await page.keyboard.press("Enter");
+    if (sidebar) await page.waitForURL(`**/feeds/${feed.id}/unread`);
+    else await page.getByRole("dialog", { name: "Move to folder" }).waitFor();
+  },
+);
+
 for (const surface of ["sidebar", "folders"] as const) {
   describe(`${surface} feed moves`, () => {
     it("distinguishes identically named folders when dragging and choosing a destination", async ({

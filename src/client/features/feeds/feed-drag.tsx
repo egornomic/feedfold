@@ -31,6 +31,7 @@ export type FeedDropTarget = number | "top-level";
 export interface FeedDragState {
     draggedFeed: Feed | null;
     movingFeedId: number | null;
+    focusAfterMove: FeedFocusTarget | null;
 }
 
 interface FeedFocusTarget {
@@ -47,7 +48,6 @@ const IDLE: FeedDragPhase = { phase: "idle", focusAfterMove: null };
 
 const FeedDragContext = createContext<
     FeedDragState & {
-        focusAfterMove: FeedFocusTarget | null;
         clearFocusAfterMove: () => void;
     }
 >({

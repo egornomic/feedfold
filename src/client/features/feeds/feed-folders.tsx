@@ -25,6 +25,7 @@ import {
 } from "./feed-drag";
 import { FeedSourceIcon } from "./feed-favicon";
 import { feedHost } from "./feed-format";
+import { FeedList } from "./feed-list";
 import {
     AnchoredPopover,
     FeedActionMenuItems,
@@ -32,12 +33,14 @@ import {
 } from "./feed-management";
 
 export function FeedFolders({
+    scrollParent,
     tree,
     feedCount,
     expandedLocations,
     setExpandedLocations,
     onAddFolder,
 }: {
+    scrollParent: HTMLElement | null;
     tree: ReturnType<typeof folderTree>;
     feedCount: number;
     expandedLocations: ReadonlySet<FeedDropTarget>;
@@ -120,6 +123,7 @@ export function FeedFolders({
                     {[tree.topLevel, ...tree.roots].map((branch) => (
                         <FolderRow
                             key={branch.folder?.id ?? "top"}
+                            scrollParent={scrollParent}
                             branch={branch}
                             expandedLocations={expandedLocations}
                             feedDrag={feedDrag}
@@ -146,7 +150,7 @@ function FolderFeedRow({
     const moving = feedDrag.movingFeedId === feed.id;
 
     return (
-        <li
+        <div
             className={
                 `folder-feed-row${dragging ? " is-dragging" : ""}` +
                 `${moving ? " is-moving" : ""}`
@@ -197,17 +201,19 @@ function FolderFeedRow({
                     sourceKind={feed.sourceKind}
                 />
             </AnchoredPopover>
-        </li>
+        </div>
     );
 }
 
 function FolderRow({
+    scrollParent,
     branch,
     expandedLocations,
     feedDrag,
     onToggle,
     onReveal,
 }: {
+    scrollParent: HTMLElement | null;
     branch: FolderBranch<Folder | null>;
     expandedLocations: ReadonlySet<FeedDropTarget>;
     feedDrag: FeedDragState;
@@ -304,6 +310,7 @@ function FolderRow({
                     {childFolders.map((childFolder) => (
                         <FolderRow
                             key={childFolder.folder.id}
+                            scrollParent={scrollParent}
                             branch={childFolder}
                             expandedLocations={expandedLocations}
                             feedDrag={feedDrag}
@@ -311,13 +318,15 @@ function FolderRow({
                             onReveal={onReveal}
                         />
                     ))}
-                    {childFeeds.map((feed) => (
-                        <FolderFeedRow
-                            key={feed.id}
-                            feed={feed}
-                            feedDrag={feedDrag}
-                        />
-                    ))}
+                    <FeedList
+                        variant="branch"
+                        feeds={childFeeds}
+                        scrollParent={scrollParent}
+                    >
+                        {(feed) => (
+                            <FolderFeedRow feed={feed} feedDrag={feedDrag} />
+                        )}
+                    </FeedList>
                 </ul>
             ) : null}
         </li>

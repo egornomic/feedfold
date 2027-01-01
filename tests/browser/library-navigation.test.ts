@@ -66,6 +66,8 @@ async function openLongSubscriptionList() {
 it("edits a feed outside the first screen and shows its new position when the filter is cleared", async () => {
   const { page, list } = await openLongSubscriptionList();
   const search = page.getByRole("searchbox", { name: "Search feeds or folders" });
+  await page.getByRole("tab", { name: /^Folders/ }).click();
+  await page.getByRole("tabpanel").getByRole("button", { name: "Expand Journals" }).click();
   await page.keyboard.press("Control+f");
   await page.keyboard.type("Publication 199");
   expect(await search.inputValue()).toBe("Publication 199");
@@ -533,6 +535,17 @@ it("keeps the shortcut heading in place before and after a visit to Settings", a
   await page.getByRole("tab", { name: "Appearance" }).waitFor();
   await page.goBack();
   expect(await shortcutTitlePosition()).toBeCloseTo(before, 0);
+});
+
+it("replaces a previous article search when the reader uses Find again", async () => {
+  const { page } = await openLibrary();
+  await page.goto("/articles/all?q=spring");
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  await page.keyboard.press("Meta+f");
+  await page.keyboard.type("summer");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Open summer" }).waitFor();
+  expect(new URL(page.url()).searchParams.get("q")).toBe("summer");
 });
 
 it("lets J open the first search result after returning from Settings with G A", async ({

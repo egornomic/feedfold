@@ -16,7 +16,7 @@ import {
     useFeedDraggable,
     useFeedDropTarget,
 } from "../feeds/feed-drag";
-
+import { FeedList } from "../feeds/feed-list";
 import { itemMenu, type SidebarContextMenuState } from "./sidebar-menu";
 
 export type ScopeButton = (
@@ -25,6 +25,7 @@ export type ScopeButton = (
 ) => React.ButtonHTMLAttributes<HTMLButtonElement>;
 
 interface TreeProps {
+    scrollParent: HTMLElement | null;
     currentView: AppView;
     selection: ReaderScope;
     selectedFolderPathIds: Set<number>;
@@ -82,20 +83,25 @@ function TreeItems({
                     {...props}
                 />
             ))}
-            {feeds.map((feed) => (
-                <FeedRow
-                    key={feed.id}
-                    feed={feed}
-                    selected={
-                        props.currentView === "reader" &&
-                        props.selection.scope === "feed" &&
-                        props.selection.scopeId === feed.id
-                    }
-                    feedDrag={feedDrag}
-                    scopeButton={props.scopeButton}
-                    onOpenMenu={props.onOpenMenu}
-                />
-            ))}
+            <FeedList
+                variant="branch"
+                feeds={feeds}
+                scrollParent={props.scrollParent}
+            >
+                {(feed) => (
+                    <FeedRow
+                        feed={feed}
+                        selected={
+                            props.currentView === "reader" &&
+                            props.selection.scope === "feed" &&
+                            props.selection.scopeId === feed.id
+                        }
+                        feedDrag={feedDrag}
+                        scopeButton={props.scopeButton}
+                        onOpenMenu={props.onOpenMenu}
+                    />
+                )}
+            </FeedList>
         </>
     );
 }
@@ -238,52 +244,48 @@ const SidebarFeed = memo(function SidebarFeed({
     const moving = feedDrag.movingFeedId === feed.id;
 
     return (
-        <li>
-            <div
-                className={
-                    `feed-tree-row${dragging ? " is-dragging" : ""}` +
-                    `${moving ? " is-moving" : ""}`
-                }
+        <div
+            className={
+                `feed-tree-row${dragging ? " is-dragging" : ""}` +
+                `${moving ? " is-moving" : ""}`
+            }
+        >
+            <button
+                data-management-feed-id={feed.id}
+                className={`nav-item feed-nav-item${dragRef ? " is-draggable" : ""}`}
+                aria-current={selected ? "page" : undefined}
+                aria-haspopup="menu"
+                aria-busy={moving || undefined}
+                ref={dragRef}
+                type="button"
+                {...scopeButton({ scope: "feed", scopeId: feed.id })}
+                {...menu.trigger}
             >
-                <button
-                    data-management-feed-id={feed.id}
-                    className="nav-item feed-nav-item"
-                    aria-current={selected ? "page" : undefined}
-                    aria-haspopup="menu"
-                    aria-busy={moving || undefined}
-                    ref={dragRef}
-                    type="button"
-                    {...scopeButton({ scope: "feed", scopeId: feed.id })}
-                    {...menu.trigger}
-                >
-                    <span
-                        className={`status-dot ${status}`}
-                        role="img"
-                        aria-label={`Feed health: ${healthLabel}`}
-                        title={
-                            feed.lastError ?? feed.deliveryError ?? healthLabel
-                        }
+                <span
+                    className={`status-dot ${status}`}
+                    role="img"
+                    aria-label={`Feed health: ${healthLabel}`}
+                    title={feed.lastError ?? feed.deliveryError ?? healthLabel}
+                />
+                <span className="truncate" dir="auto" title={feed.title}>
+                    {feed.title}
+                </span>
+                {feed.unreadCount > 0 ? (
+                    <UnreadIndicator
+                        variant="navigation"
+                        count={feed.unreadCount}
                     />
-                    <span className="truncate" dir="auto" title={feed.title}>
-                        {feed.title}
-                    </span>
-                    {feed.unreadCount > 0 ? (
-                        <UnreadIndicator
-                            variant="navigation"
-                            count={feed.unreadCount}
-                        />
-                    ) : null}
-                </button>
-                <button
-                    className="feed-menu-button"
-                    type="button"
-                    aria-label={`Manage ${feed.title}`}
-                    title={`Manage ${feed.title}`}
-                    onClick={menu.onClick}
-                >
-                    <Ellipsis aria-hidden="true" size={15} />
-                </button>
-            </div>
-        </li>
+                ) : null}
+            </button>
+            <button
+                className="feed-menu-button"
+                type="button"
+                aria-label={`Manage ${feed.title}`}
+                title={`Manage ${feed.title}`}
+                onClick={menu.onClick}
+            >
+                <Ellipsis aria-hidden="true" size={15} />
+            </button>
+        </div>
     );
 });
