@@ -93,3 +93,16 @@ it("renames a rule without reactivating a filter disabled on another device", as
     { name: "Closed season", enabled: false, conditions: [{ field: "title", pattern: "summer" }] },
   ]);
 }, 30_000);
+
+it("saves with the keyboard immediately after removing a blank condition", async () => {
+  const { page, dialog, condition } = await openRuleEditor();
+  await dialog.getByRole("button", { name: "Add condition" }).click();
+  await dialog.getByRole("button", { name: "Remove condition 2" }).click();
+  await condition.press("Control+Enter");
+  await expect
+    .poll(async () => (await (await page.request.get("/api/rules")).json()).rules, {
+      timeout: 2000,
+    })
+    .toMatchObject([{ conditions: [{ field: "title", pattern: "spring" }] }]);
+  await dialog.waitFor({ state: "detached" });
+}, 30_000);

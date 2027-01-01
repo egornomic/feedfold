@@ -293,7 +293,7 @@ export function RuleForm({
                         data-dialog-initial-focus={
                             (!contentMode && index === 0) || undefined
                         }
-                        disabled={contentMode}
+                        disabled={contentMode || motion === "closed"}
                         value={pattern}
                         placeholder={field === "media" ? "short" : "sponsored"}
                         onChange={(event) =>
