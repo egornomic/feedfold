@@ -37,7 +37,9 @@ it("shows the top of the selected tab after scrolling through a long subscriptio
   await page.goto("/feeds");
   const folders = page.getByRole("tab", { name: /^Folders/ });
   const search = page.getByRole("searchbox", { name: "Search feeds or folders" });
-  await page.getByRole("tabpanel").getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await page.getByRole("tabpanel").getByRole("listitem").first().hover();
+  await page.mouse.wheel(0, 1000);
+  await expect.poll(async () => (await search.boundingBox())?.y).toBeLessThan(0);
   await folders.click();
   const heading = page.getByRole("heading", { name: "Folder structure" });
   expect((await heading.boundingBox())?.y).toBeGreaterThan(0);

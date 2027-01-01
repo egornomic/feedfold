@@ -603,7 +603,8 @@ it("interrupts a summary entrance with keyboard toggles without stale text or sh
 });
 
 it("closes the phone navigation drawer when it is dragged back toward its edge", async () => {
-  const { expect } = getReader();
+  const { database, expect } = getReader();
+  database.folders.createFolder(1, { name: "News" });
   const { page, touch } = await openTouchReader();
   const drawerX = () =>
     page
@@ -639,10 +640,17 @@ it("closes the phone navigation drawer when it is dragged back toward its edge",
   }
   await touch("touchEnd");
   expect(await drawerX()).toBe(0);
-  await touch("touchStart", 220, 300);
+  const feedY = await page
+    .locator(".sidebar .feed-nav-item")
+    .first()
+    .evaluate((feed) => {
+      const box = feed.getBoundingClientRect();
+      return box.top + box.height / 2;
+    });
+  await touch("touchStart", 220, feedY);
   await page.waitForTimeout(400);
   for (let step = 1; step <= 8; step++) {
-    await touch("touchMove", 220 - step * 15, 300);
+    await touch("touchMove", 220 - step * 15, feedY);
     await page.waitForTimeout(16);
   }
   expect(await page.locator(".sidebar.is-dragging-feed").count()).toBe(1);

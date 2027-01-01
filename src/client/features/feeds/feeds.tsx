@@ -179,7 +179,6 @@ function FeedsPage({
                         feedCount={bootstrap.feeds.length}
                         expandedLocations={expandedLocations}
                         setExpandedLocations={setExpandedLocations}
-                        onAddFolder={onAddFolder}
                     />
                 </FeedDragProvider>
             )}

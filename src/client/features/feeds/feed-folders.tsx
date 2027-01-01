@@ -2,7 +2,6 @@ import {
     ChevronDown,
     ChevronRight,
     Folder as FolderIcon,
-    FolderPlus,
     GripVertical,
     MoreHorizontal,
     Rss,
@@ -38,14 +37,12 @@ export function FeedFolders({
     feedCount,
     expandedLocations,
     setExpandedLocations,
-    onAddFolder,
 }: {
     scrollParent: HTMLElement | null;
     tree: ReturnType<typeof folderTree>;
     feedCount: number;
     expandedLocations: ReadonlySet<FeedDropTarget>;
     setExpandedLocations: Dispatch<SetStateAction<Set<FeedDropTarget>>>;
-    onAddFolder: (button: HTMLButtonElement) => void;
 }) {
     const feedDrag = useFeedDrag();
     const toggleLocation = (target: FeedDropTarget) => {
@@ -103,14 +100,6 @@ export function FeedFolders({
                         Create a folder to group feeds. Until then, feeds remain
                         at the top level.
                     </p>
-                    <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={(event) => onAddFolder(event.currentTarget)}
-                    >
-                        <FolderPlus aria-hidden="true" size={16} />
-                        Add folder
-                    </button>
                 </div>
             ) : (
                 <ul
