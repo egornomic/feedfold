@@ -7,8 +7,18 @@
     --gutter: var(--space-32);
     --content-width: 1180px;
     --header-height: 64px;
+    --sticky-header-height: var(--header-height);
+    scroll-padding-top: var(--sticky-header-height);
     padding: 0 var(--gutter) var(--space-64);
     background: var(--bg);
+}
+
+.management-page:has(.management-tabs-shell) {
+    scroll-padding-top: calc(
+        var(--sticky-header-height) +
+        var(--control-size-touch) +
+        var(--space-8)
+    );
 }
 
 .page-header {
@@ -53,7 +63,7 @@
 
 .management-tabs-shell {
     position: sticky;
-    top: var(--header-height);
+    top: var(--sticky-header-height);
     z-index: 4;
     margin-inline: calc(-1 * var(--gutter));
     padding-inline: var(--gutter);
@@ -363,6 +373,7 @@
 @media (max-width: 1020px) {
     .management-page {
         --gutter: var(--space-24);
+        --sticky-header-height: 0px;
     }
 
     .page-header {
@@ -382,10 +393,6 @@
 
     .page-header p {
         display: none;
-    }
-
-    .management-tabs-shell {
-        top: 0;
     }
 }
 

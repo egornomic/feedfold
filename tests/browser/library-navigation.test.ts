@@ -47,6 +47,34 @@ it("shows the top of the selected tab after scrolling through a long subscriptio
   expect((await search.boundingBox())?.y).toBeGreaterThan(0);
 });
 
+it("keeps feed controls visible when tabbing back through a long subscription list", async () => {
+  const { host, page, folder } = await openLibrary();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (let index = 100; index < 200; index++) {
+    host.database.feeds.createFeed(1, {
+      title: `Publication ${index}`,
+      folderId: folder.id,
+      feedUrl: `https://news.test/${index}.xml`,
+    });
+  }
+  await page.goto("/feeds");
+  const list = page.getByRole("list", { name: "Subscriptions" });
+  await list.getByRole("listitem").first().waitFor();
+  await page.mouse.move(900, 600);
+  await page.mouse.wheel(0, 10000);
+  await list.getByRole("button", { name: "Publication 199 actions" }).focus();
+  for (let step = 0; step < 38; step++) {
+    await page.keyboard.press("Shift+Tab");
+    const focused = list.locator(":focus");
+    expect(
+      await focused.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }),
+    ).toBe(true);
+  }
+});
+
 it("keeps the selected settings tab and its form in view when text size changes", async () => {
   const { page } = await openLibrary();
   await page.setViewportSize({ width: 1024, height: 768 });
