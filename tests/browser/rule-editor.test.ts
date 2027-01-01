@@ -1,17 +1,16 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { addJournal } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 
 async function openRuleEditor() {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+  const host = await openTestReader();
   const page = await host.reader("rules");
   const feed = await addJournal(host.database, "https://journal.test");
   await page.goto("/rules");
   await page.getByText("No rules yet", { exact: true }).waitFor();
   const add = page.getByRole("button", { name: "Add rule", exact: true });
   await add.click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: /^(Add|Edit) rule$/ });
   const condition = dialog.getByLabel("Text to match for condition 1");
   const save = dialog.getByRole("button", { name: "Save rule", exact: true });
   await condition.fill("spring");
@@ -19,7 +18,9 @@ async function openRuleEditor() {
   return { host, feed, page, add, dialog, condition, save };
 }
 
-it("updates the preview without losing the draft after another device removes a feed", async () => {
+it("updates the preview without losing the draft after another device removes a feed", async ({
+  expect,
+}) => {
   const { host, feed, dialog, condition } = await openRuleEditor();
   const device = await host.login("rules");
   const removed = await device.request.delete(`/api/feeds/${feed.id}`);
@@ -33,7 +34,9 @@ it("updates the preview without losing the draft after another device removes a 
   expect(await condition.inputValue()).toBe("spring");
 });
 
-it("requires a new selection when another device removes the feed selected in a draft", async () => {
+it("requires a new selection when another device removes the feed selected in a draft", async ({
+  expect,
+}) => {
   const { host, feed, page, dialog, condition, save } = await openRuleEditor();
   const scope = dialog.getByRole("combobox", { name: "Apply to" });
   await scope.click();
@@ -141,7 +144,7 @@ it("renames a rule without reactivating a filter disabled on another device", as
   ]);
 }, 30_000);
 
-it("saves with the keyboard immediately after removing a blank condition", async () => {
+it("saves with the keyboard immediately after removing a blank condition", async ({ expect }) => {
   const { page, dialog, condition } = await openRuleEditor();
   await dialog.getByRole("button", { name: "Add condition" }).click();
   await dialog.getByRole("button", { name: "Remove condition 2" }).click();

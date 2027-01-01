@@ -1,10 +1,9 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { readerArticle, subscribeToFeed } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 
 it("keeps the active settings page when a slow subscription finishes in the background", async () => {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+  const host = await openTestReader();
   // A second account can preview an existing channel directly from the shared library.
   await (await host.readerContext("original-reader")).close();
   const url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCoffice";
@@ -39,8 +38,7 @@ it("keeps the active settings page when a slow subscription finishes in the back
 }, 20000);
 
 it("opens feed management from an empty All articles queue", async () => {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+  const host = await openTestReader();
   const page = await host.reader("navigator", { width: 390, height: 844 });
   await subscribeToFeed(host.database, "https://journal.test/empty.xml", {
     title: "Empty subscription",

@@ -1,60 +1,32 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
+import type { BrowserContext, Locator, Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import type { BootstrapData, Feed, Folder } from "../../src/shared/types.js";
-import { createTestApp } from "../helpers/app.js";
-import { launchBrowser } from "./diagnostics.js";
-import { type BrowserServer, startBrowserServer } from "./vite-server.js";
+import { afterTest } from "../helpers/resources.js";
+import { startHostedReader } from "./hosted-reader.js";
 
 type Input = "mouse" | "touch" | "keyboard";
 type Surface = "sidebar" | "folders";
-let browser: Browser;
-let site: BrowserServer;
-let server: Awaited<ReturnType<typeof createTestApp>>;
-let database: AppDatabase;
-let directory: string;
+let host: Awaited<ReturnType<typeof startHostedReader>>;
 let account = 0;
 
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "feedfold-drag-"));
-  database = new AppDatabase(join(directory, "test.db"));
-  server = await createTestApp(
-    database,
-    new AuthService(database.auth, 20, {
+  host = await startHostedReader({
+    auth: {
       maxAccounts: 100,
-      registrationMode: "open",
       rateLimits: { registrationPerIp: { attempts: 100, windowMs: 60_000 } },
-    }),
-  );
-  const apiOrigin = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  site = await startBrowserServer(apiOrigin);
-  browser = await launchBrowser();
+    },
+  });
 }, 30_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await site?.close();
-  await server?.close();
-  database?.close();
-  if (directory) await rm(directory, { recursive: true, force: true });
-});
+afterAll(async () => host?.close());
 
 async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
-  const context = await browser.newContext({
-    baseURL: site.origin,
+  const reader = ++account;
+  const context = await host.readerContext(`drag-reader-${reader}`, {
     viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 900 },
     hasTouch: touch,
     isMobile: touch,
   });
-  onTestFinished(() => context.close());
-  const registration = await context.request.post("/api/auth/register", {
-    data: { username: `drag-reader-${++account}`, password: "reader-password" },
-  });
-  expect(registration.status()).toBe(201);
+  afterTest(() => context.close());
   const folder = async (name: string, parentId: number | null = null): Promise<Folder> => {
     const response = await context.request.post("/api/folders", { data: { name, parentId } });
     expect(response.status()).toBe(200);
@@ -68,14 +40,13 @@ async function setup(surface: Surface, touch: boolean, duplicateNames = false) {
     data: {
       sourceKind: "published",
       title: "Daily news",
-      feedUrl: `https://example.test/${account}/feed.xml`,
+      feedUrl: `https://example.test/${reader}/feed.xml`,
       paused: true,
     },
   });
   expect(response.ok()).toBe(true);
   const feed: Feed = await response.json();
   const page = await context.newPage();
-  page.setDefaultTimeout(5_000);
   await page.goto(surface === "sidebar" ? "/articles/unread" : "/feeds");
   if (surface === "folders") {
     await page.getByRole("tab", { name: /^Folders/ }).click();
@@ -141,6 +112,7 @@ async function selectMoveFolder(page: Page, name: string) {
 }
 
 async function drag(
+  expect: TestContext["expect"],
   page: Page,
   source: Locator,
   target: Locator,
@@ -208,7 +180,9 @@ async function drag(
 
 for (const surface of ["sidebar", "folders"] as const) {
   describe(`${surface} feed moves`, () => {
-    it("distinguishes identically named folders when dragging and choosing a destination", async () => {
+    it("distinguishes identically named folders when dragging and choosing a destination", async ({
+      expect,
+    }) => {
       const { context, page, scope, source, target, feed, nested, workNews } = await setup(
         surface,
         false,
@@ -221,7 +195,7 @@ for (const surface of ["sidebar", "folders"] as const) {
         await page.getByText(`Moved Daily news to ${name}`, { exact: true }).waitFor();
       };
       await scope.getByRole("button", { name: "Expand Personal", exact: true }).click();
-      await drag(page, source, target(nested), "mouse");
+      await drag(expect, page, source, target(nested), "mouse");
       await expectMoved(nested.id, "Personal / News");
       await openMove(page, surface, source);
       await selectMoveFolder(page, "Top level");
@@ -233,7 +207,7 @@ for (const surface of ["sidebar", "folders"] as const) {
       await expectMoved(workNews.id, "Work / News");
     });
 
-    it("adds a subscription from the destination folder's menu", async () => {
+    it("adds a subscription from the destination folder's menu", async ({ expect }) => {
       const { context, page, scope, target, feed, nested } = await setup(surface, false, true);
       await scope.getByRole("button", { name: "Expand Personal", exact: true }).click();
       if (surface === "sidebar") {
@@ -249,13 +223,13 @@ for (const surface of ["sidebar", "folders"] as const) {
       await page.getByText("Moved Daily news to Personal / News", { exact: true }).waitFor();
     });
 
-    it.each(["dialog", "drag"])(
+    it.for(["dialog", "drag"])(
       "allows a retry after the %s destination is deleted in another tab",
-      async (method) => {
+      async (method, { expect }) => {
         const { context, page, source, target, feed, first, second } = await setup(surface, false);
         const dialog = page.getByRole("dialog");
         const move = async (folder: Folder) => {
-          if (method === "drag") return drag(page, source, target(folder), "mouse");
+          if (method === "drag") return drag(expect, page, source, target(folder), "mouse");
           await selectMoveFolder(page, folder.name);
           await dialog.getByRole("button", { name: "Save folder", exact: true }).click();
         };
@@ -291,7 +265,9 @@ for (const surface of ["sidebar", "folders"] as const) {
     );
 
     for (const input of ["mouse", "touch", "keyboard"] as const) {
-      it(`moves a feed with ${input} and lets the reader open it at its destination`, async () => {
+      it(`moves a feed with ${input} and lets the reader open it at its destination`, async ({
+        expect,
+      }) => {
         const { context, page, source, target, feed, first, second, nested } = await setup(
           surface,
           input === "touch",
@@ -300,7 +276,7 @@ for (const surface of ["sidebar", "folders"] as const) {
         const destinations =
           input === "keyboard" ? [first, second, nested, null] : [second, nested];
         for (const destination of destinations) {
-          await drag(page, source, target(destination), input);
+          await drag(expect, page, source, target(destination), input);
           await expect.poll(() => location(context, feed)).toBe(destination?.id ?? null);
           await source.waitFor();
           expect(await page.getByRole("dialog", { name: /^(?!Primary navigation$)/ }).count()).toBe(
@@ -321,7 +297,9 @@ for (const surface of ["sidebar", "folders"] as const) {
         else await page.getByRole("dialog").waitFor();
       });
 
-      it(`cancels a ${input} move without saving a change or opening the feed`, async () => {
+      it(`cancels a ${input} move without saving a change or opening the feed`, async ({
+        expect,
+      }) => {
         const { context, page, source, target, feed, first } = await setup(
           surface,
           input === "touch",
@@ -332,13 +310,13 @@ for (const surface of ["sidebar", "folders"] as const) {
             writes.push(request.url());
         });
         if (input === "keyboard") await source.focus();
-        await drag(page, source, target(first), input, "cancel");
+        await drag(expect, page, source, target(first), input, "cancel");
         if (input === "mouse") {
-          await drag(page, source, target(null), input, "invalid");
+          await drag(expect, page, source, target(null), input, "invalid");
           const outside = page.locator(
             surface === "sidebar" ? ".brand" : ".folder-section-heading",
           );
-          await drag(page, source, outside, input, "invalid");
+          await drag(expect, page, source, outside, input, "invalid");
         }
         expect(await location(context, feed)).toBeNull();
         expect(writes).toEqual([]);

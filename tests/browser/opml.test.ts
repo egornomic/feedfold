@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Download, Page } from "playwright-core";
-import { expect, it, onTestFinished } from "vitest";
-import { startHostedReader } from "./hosted-reader.js";
+import { expect, it } from "vitest";
+import { openTestReader } from "./hosted-reader.js";
 
 async function follow(page: Page, name: string) {
   const added = await page.request.post("/api/feeds", {
@@ -15,9 +15,10 @@ async function follow(page: Page, name: string) {
   expect(added.ok()).toBe(true);
 }
 
-it("exports the current subscriptions and stops an old tab from downloading the next account's list", async () => {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+it("exports the current subscriptions and stops an old tab from downloading the next account's list", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
   const first = await host.reader("first-reader");
   await follow(first, "journal");
   await first.goto("/settings/feeds");
@@ -47,9 +48,8 @@ it("exports the current subscriptions and stops an old tab from downloading the 
   expect(await signIn.isVisible()).toBe(true);
 }, 20000);
 
-it("imports subscriptions from Manage feeds after the transfer menu closes", async () => {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+it("imports subscriptions from Manage feeds after the transfer menu closes", async ({ expect }) => {
+  const host = await openTestReader();
   const page = await host.reader("importer");
   await page.goto("/feeds");
   const transfers = page.getByRole("button", { name: "Import or export feeds" });

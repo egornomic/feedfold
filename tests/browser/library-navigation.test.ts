@@ -1,11 +1,10 @@
 import type { Page } from "playwright-core";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, type TestContext } from "vitest";
 import { addJournal, backlogArticles, subscribeToFeed } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 
 async function openLibrary() {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+  const host = await openTestReader();
   const page = await host.reader("navigator");
   const folder = host.database.folders.createFolder(1, { name: "Journals" });
   const feed = await addJournal(host.database, "https://journal.test", folder.id);
@@ -23,7 +22,9 @@ async function requestUnsubscribe(page: Page, title: string) {
   await page.getByRole("menuitem", { name: "Unsubscribe from feed" }).click();
 }
 
-it("keeps a failed unsubscribe visible in the confirmation dialog until the reader retries", async () => {
+it("keeps a failed unsubscribe visible in the confirmation dialog until the reader retries", async ({
+  expect,
+}) => {
   const { page, feed } = await openLibrary();
   await page.goto(`/feeds/${feed.id}/all`);
   await requestUnsubscribe(page, feed.title);
@@ -42,7 +43,7 @@ it("keeps a failed unsubscribe visible in the confirmation dialog until the read
   expect((await (await page.request.get("/api/bootstrap")).json()).feeds).toEqual([]);
 });
 
-it("keeps the open article when the reader unsubscribes from another feed", async () => {
+it("keeps the open article when the reader unsubscribes from another feed", async ({ expect }) => {
   const { page, story, feed } = await openLibrary();
   const added = await page.request.post("/api/feeds", {
     data: {
@@ -71,7 +72,9 @@ it("keeps the open article when the reader unsubscribes from another feed", asyn
   await article.waitFor({ state: "hidden" });
 });
 
-it("returns to the same search across all subscriptions after deleting the open folder", async () => {
+it("returns to the same search across all subscriptions after deleting the open folder", async ({
+  expect,
+}) => {
   const { page, folder } = await openLibrary();
   await page.goto(`/folders/${folder.id}/all?q=spring`);
   await page.getByRole("heading", { name: "Journals", exact: true }).waitFor();
@@ -84,7 +87,9 @@ it("returns to the same search across all subscriptions after deleting the open 
   await expect.poll(() => page.getByRole("button", { name: "Open spring" }).count()).toBe(1);
 });
 
-it("keeps the saved article in view when another device removes the selected feed", async () => {
+it("keeps the saved article in view when another device removes the selected feed", async ({
+  expect,
+}) => {
   const { page, feed, story } = await openLibrary();
   const saved = await page.request.patch(`/api/articles/${story.id}/state`, {
     data: { isSaved: true },
@@ -122,7 +127,9 @@ it("leaves a selected-text filter behind when Back exits the editor and Rules is
   expect(await dialog.getByRole("button", { name: "Back to article" }).count()).toBe(0);
 });
 
-it("keeps arrow keys on Rules from opening and marking a previous article as read", async () => {
+it("keeps arrow keys on Rules from opening and marking a previous article as read", async ({
+  expect,
+}) => {
   const { page, feed, story } = await openLibrary();
   await page.goto(`/feeds/${feed.id}/all?q=spring`);
   await page.getByRole("button", { name: "Open spring" }).waitFor();
@@ -195,9 +202,8 @@ it("cancels the bulk read confirmation when the reader leaves the feed before th
   expect(confirmations).toEqual([]);
 }, 20000);
 
-async function openLongQueue() {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+async function openLongQueue(expect: TestContext["expect"]) {
+  const host = await openTestReader();
   const page = await host.reader("navigator");
   for (let index = 0; index < 11; index++) {
     const title = `Journal ${index}`;
@@ -234,8 +240,10 @@ async function openLongQueue() {
   return { host, page, open, previous, last, following, scrollToEnd };
 }
 
-it("keeps Next usable after opening the penultimate result while another page loads", async () => {
-  const { host, page, open, previous, last, scrollToEnd } = await openLongQueue();
+it("keeps Next usable after opening the penultimate result while another page loads", async ({
+  expect,
+}) => {
+  const { host, page, open, previous, last, scrollToEnd } = await openLongQueue(expect);
   const held = host.holdResponse(/\/api\/articles\?cursor=/);
   try {
     await scrollToEnd();
@@ -256,8 +264,10 @@ it("keeps Next usable after opening the penultimate result while another page lo
   }
 }, 20000);
 
-it("continues from the current article after other lists evict its reading order", async () => {
-  const { page, open, last, following, scrollToEnd } = await openLongQueue();
+it("continues from the current article after other lists evict its reading order", async ({
+  expect,
+}) => {
+  const { page, open, last, following, scrollToEnd } = await openLongQueue(expect);
   // Another device opens enough queues to displace this one.
   for (let n = 0; n < 20; n++) {
     const other = await page.request.get(`/api/articles?state=unread&limit=2&anchorId=${n + 1}`);
@@ -309,7 +319,9 @@ async function reopenJournalsThroughSettings(page: Page) {
   await page.getByRole("button", { name: /^Journals/ }).click();
 }
 
-it("loads the selected folder after leaving a missing article through Settings", async () => {
+it("loads the selected folder after leaving a missing article through Settings", async ({
+  expect,
+}) => {
   const { page } = await openLibrary();
   await page.goto("/articles/999999999");
   await page.getByRole("alert").waitFor();
@@ -317,7 +329,7 @@ it("loads the selected folder after leaving a missing article through Settings",
   await expect.poll(() => page.getByRole("button", { name: "Open spring" }).count()).toBe(1);
 });
 
-it("removes a newly read article when returning to Unread through Settings", async () => {
+it("removes a newly read article when returning to Unread through Settings", async ({ expect }) => {
   const { page, story, folder, host } = await openLibrary();
   await page.goto(`/folders/${folder.id}/unread`);
   const spring = page.getByRole("button", { name: "Open spring" });
@@ -353,7 +365,9 @@ it("keeps the shortcut heading in place before and after a visit to Settings", a
   expect(await shortcutTitlePosition()).toBeCloseTo(before, 0);
 });
 
-it("lets J open the first search result after returning from Settings with G A", async () => {
+it("lets J open the first search result after returning from Settings with G A", async ({
+  expect,
+}) => {
   const { page, feed, story } = await openLibrary();
   await page.goto(`/feeds/${feed.id}/all`);
   const spring = page.getByRole("button", { name: "Open spring" });
@@ -379,8 +393,7 @@ it("lets J open the first search result after returning from Settings with G A",
 });
 
 async function openEditions() {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+  const host = await openTestReader();
   const page = await host.reader("navigator");
   const device = await host.login("navigator");
   const { database } = host;
@@ -402,14 +415,14 @@ async function openEditions() {
   return { page, device, database, parent, folder, feed };
 }
 
-it.each(["feed", "parent folder", "move"] as const)(
+it.for(["feed", "parent folder", "move"] as const)(
   "applies a new reading order from another device to the open list after a %s change",
-  async (change) => {
+  async (change, { expect }) => {
     const { page, device, database, parent, folder, feed } = await openEditions();
     // Watch the folder for a feed change, and the feed for inherited changes.
     await page.goto(change === "feed" ? `/folders/${folder.id}/all` : `/feeds/${feed.id}/all`);
     const first = page.getByRole("button", { name: /^Open Edition / }).first();
-    await expect.poll(() => first.textContent()).toBe("Open Edition 0000");
+    expect(await first.textContent()).toBe("Open Edition 0000");
     const endpoint =
       change === "parent folder" ? `/api/folders/${parent.id}` : `/api/feeds/${feed.id}`;
     const data =
@@ -425,11 +438,13 @@ it.each(["feed", "parent folder", "move"] as const)(
   },
 );
 
-it("uses the changed reading order when returning from Saved to a cached feed", async () => {
+it("uses the changed reading order when returning from Saved to a cached feed", async ({
+  expect,
+}) => {
   const { page, device, feed } = await openEditions();
   await page.goto(`/feeds/${feed.id}/all`);
   const first = page.getByRole("button", { name: /^Open Edition / }).first();
-  await expect.poll(() => first.textContent()).toBe("Open Edition 0000");
+  expect(await first.textContent()).toBe("Open Edition 0000");
   await page
     .getByRole("button", { name: /^Saved / })
     .first()
@@ -490,9 +505,10 @@ it("keeps a folder's new location and reading order when another device saves it
   ).toHaveLength(3);
 });
 
-it("lets readers manage a folder they created before subscribing to any feeds", async () => {
-  const host = await startHostedReader();
-  onTestFinished(() => host.close());
+it("lets readers manage a folder they created before subscribing to any feeds", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
   const page = await host.reader("organizer");
   await page.goto("/articles/unread");
   const sidebar = page.getByRole("complementary", { name: "Primary navigation" });
@@ -530,7 +546,7 @@ it("opens a subscription from the mobile drawer and dismisses both panels", asyn
   expect(new URL(page.url()).pathname).toBe("/feeds");
 });
 
-it("keeps keyboard focus in the mobile navigation drawer", async () => {
+it("keeps keyboard focus in the mobile navigation drawer", async ({ expect }) => {
   const { page, feed } = await openLibrary();
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto(`/feeds/${feed.id}/all`);

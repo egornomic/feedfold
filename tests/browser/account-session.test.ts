@@ -1,15 +1,9 @@
 import type { Page } from "playwright-core";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { addJournal } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 import { updateSettings } from "./settings-requests.js";
-
-let host: Awaited<ReturnType<typeof startHostedReader>>;
-beforeEach(async () => {
-  host = await startHostedReader();
-}, 20000);
-afterEach(async () => host?.close());
 
 async function saveDeviceKey(page: Page) {
   await page.goto("/settings/ai");
@@ -22,33 +16,31 @@ async function saveDeviceKey(page: Page) {
 }
 
 it("keeps the saved AI key when the reader cancels verification for account deletion", async () => {
+  const host = await openTestReader();
   const page = await host.reader("keep-account");
-  try {
-    const replace = await saveDeviceKey(page);
-    const reader = host.database.auth.findEnabledUser("keep-account");
-    if (!reader) throw new Error("Missing reader");
-    host.database.connection
-      .prepare("UPDATE sessions SET recent_auth_at = ? WHERE user_id = ?")
-      .run(new Date(0).toISOString(), reader.id);
-    await page.goto("/settings/account");
-    await page.getByRole("button", { name: "Delete account", exact: true }).click();
-    const deletion = page.getByRole("dialog", { name: "Delete account" });
-    await deletion.getByRole("button", { name: "Delete account" }).click();
-    const verification = page.getByRole("dialog", { name: "Authenticate to continue" });
-    await verification.getByRole("button", { name: "Cancel" }).click();
-    await deletion.getByRole("button", { name: "Cancel" }).click();
-    await page.goto("/settings/ai");
-    await page.locator("#ai-api-key").waitFor();
-    expect(await replace.isVisible()).toBe(true);
-    expect((await page.request.get("/api/auth/session")).status()).toBe(200);
-  } finally {
-    await page.context().close();
-  }
+  const replace = await saveDeviceKey(page);
+  const reader = host.database.auth.findEnabledUser("keep-account");
+  if (!reader) throw new Error("Missing reader");
+  host.database.connection
+    .prepare("UPDATE sessions SET recent_auth_at = ? WHERE user_id = ?")
+    .run(new Date(0).toISOString(), reader.id);
+  await page.goto("/settings/account");
+  await page.getByRole("button", { name: "Delete account", exact: true }).click();
+  const deletion = page.getByRole("dialog", { name: "Delete account" });
+  await deletion.getByRole("button", { name: "Delete account" }).click();
+  const verification = page.getByRole("dialog", { name: "Authenticate to continue" });
+  await verification.getByRole("button", { name: "Cancel" }).click();
+  await deletion.getByRole("button", { name: "Cancel" }).click();
+  await page.goto("/settings/ai");
+  await page.locator("#ai-api-key").waitFor();
+  expect(await replace.isVisible()).toBe(true);
+  expect((await page.request.get("/api/auth/session")).status()).toBe(200);
 }, 20000);
 
-it.each(["before the prompt arrives", "with the prompt open"])(
+it.for(["before the prompt arrives", "with the prompt open"])(
   "lets the reader change sign-in methods again after leaving Account %s",
-  async (timing) => {
+  async (timing, { expect }) => {
+    const host = await openTestReader();
     const page = await host.reader("pending-confirmation");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const account = page.getByRole("tab", { name: "Account", exact: true });
@@ -86,107 +78,103 @@ it.each(["before the prompt arrives", "with the prompt open"])(
   },
 );
 
-it("shows a failed logout and lets the reader retry after reconnecting", async () => {
+it("shows a failed logout and lets the reader retry after reconnecting", async ({ expect }) => {
+  const host = await openTestReader();
   const page = await host.reader("retry-logout");
-  try {
-    await page.goto("/settings/reading");
-    const logout = page.getByRole("button", { name: "Log out retry-logout" });
-    await logout.waitFor();
-    await page.context().setOffline(true);
-    const failed = page.waitForEvent("requestfailed", (request) =>
-      request.url().endsWith("/api/auth/logout"),
-    );
-    await logout.click();
-    await failed;
-    await page.context().setOffline(false);
-    expect((await page.request.get("/api/auth/session")).status()).toBe(200);
-    await expect
-      .poll(() => page.getByText(/could not log out/i).isVisible(), { timeout: 2000 })
-      .toBe(true);
-    await logout.click();
-    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
-    expect((await page.request.get("/api/auth/session")).status()).toBe(401);
-  } finally {
-    await page.context().close();
-  }
+  await page.goto("/settings/reading");
+  const logout = page.getByRole("button", { name: "Log out retry-logout" });
+  await logout.waitFor();
+  await page.context().setOffline(true);
+  const failed = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/api/auth/logout"),
+  );
+  await logout.click();
+  await failed;
+  await page.context().setOffline(false);
+  expect((await page.request.get("/api/auth/session")).status()).toBe(200);
+  await expect
+    .poll(() => page.getByText(/could not log out/i).isVisible(), { timeout: 2000 })
+    .toBe(true);
+  await logout.click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  expect((await page.request.get("/api/auth/session")).status()).toBe(401);
 }, 20000);
 
-it("shows the current passkey after another device renames it and the reader removes the password", async () => {
+it("shows the current passkey after another device renames it and the reader removes the password", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
   const page = await host.reader("passkey-reader");
-  try {
-    await enableVirtualPasskeys(page);
-    await page.goto("/settings/account");
-    const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await button("Add passkey").click();
-    await page.getByText("Passkey added", { exact: true }).waitFor();
-    const { passkeys } = await (await page.request.get("/api/auth/passkeys")).json();
-    expect(passkeys).toHaveLength(1);
-    const response = await page.request.patch(
-      `/api/auth/passkeys/${encodeURIComponent(passkeys[0].id)}`,
-      { data: { name: "Office laptop" } },
-    );
-    expect(response.status()).toBe(200);
-    await button("Remove password").click();
-    await button("Add password").waitFor();
-    await expect.poll(() => button("Rename Office laptop").isVisible()).toBe(true);
-    expect(await button("Remove Office laptop").isVisible()).toBe(false);
-    await button("Rename Office laptop").click();
-    await page.getByLabel("Passkey name", { exact: true }).fill("Home laptop");
-    await button("Save passkey name").click();
-    await button("Rename Home laptop").waitFor();
-    const saved = await (await page.request.get("/api/auth/passkeys")).json();
-    expect(saved).toMatchObject({ hasPassword: false, passkeys: [{ name: "Home laptop" }] });
-  } finally {
-    await page.context().close();
-  }
+  await enableVirtualPasskeys(page);
+  await page.goto("/settings/account");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Add passkey").click();
+  await page.getByText("Passkey added", { exact: true }).waitFor();
+  const { passkeys } = await (await page.request.get("/api/auth/passkeys")).json();
+  expect(passkeys).toHaveLength(1);
+  const response = await page.request.patch(
+    `/api/auth/passkeys/${encodeURIComponent(passkeys[0].id)}`,
+    { data: { name: "Office laptop" } },
+  );
+  expect(response.status()).toBe(200);
+  await button("Remove password").click();
+  await button("Add password").waitFor();
+  await expect.poll(() => button("Rename Office laptop").isVisible()).toBe(true);
+  expect(await button("Remove Office laptop").isVisible()).toBe(false);
+  await button("Rename Office laptop").click();
+  await page.getByLabel("Passkey name", { exact: true }).fill("Home laptop");
+  await button("Save passkey name").click();
+  await button("Rename Home laptop").waitFor();
+  const saved = await (await page.request.get("/api/auth/passkeys")).json();
+  expect(saved).toMatchObject({ hasPassword: false, passkeys: [{ name: "Home laptop" }] });
 }, 20000);
 
-it("opens the reader with a full browser storage area without removing other site data", async () => {
+it("opens the reader with a full browser storage area without removing other site data", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
   const page = await host.reader("full-storage");
-  try {
-    await page.goto("/api/auth/config");
-    const filled = await page.evaluate(() => {
-      // Another app on the same origin has used the remaining Web Storage quota.
-      let used = "";
-      for (let size = 1024 * 1024; size >= 1; size = Math.floor(size / 2)) {
-        const part = "a".repeat(size);
-        for (;;) {
-          try {
-            localStorage.setItem("other-app", used + part);
-            used += part;
-          } catch (error) {
-            if (!(error instanceof DOMException && error.name === "QuotaExceededError")) {
-              throw error;
-            }
-            break;
+  await page.goto("/api/auth/config");
+  const filled = await page.evaluate(() => {
+    // Another app on the same origin has used the remaining Web Storage quota.
+    let used = "";
+    for (let size = 1024 * 1024; size >= 1; size = Math.floor(size / 2)) {
+      const part = "a".repeat(size);
+      for (;;) {
+        try {
+          localStorage.setItem("other-app", used + part);
+          used += part;
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === "QuotaExceededError")) {
+            throw error;
           }
+          break;
         }
       }
-      return used.length;
-    });
-    expect(filled).toBeGreaterThan(0);
-    await page.goto("/settings/appearance");
-    const dark = page.getByRole("button", { name: "Dark", exact: true });
-    await expect.poll(() => dark.isVisible(), { timeout: 2500 }).toBe(true);
-    await dark.click();
-    expect(await dark.getAttribute("aria-pressed")).toBe("true");
-    await page
-      .getByText("Could not save your preferences. Changes apply only in this tab.")
-      .waitFor();
-    expect(await page.evaluate(() => localStorage.getItem("other-app")?.length)).toBe(filled);
-    await page.evaluate(() => localStorage.removeItem("other-app"));
-    const light = page.getByRole("button", { name: "Light", exact: true });
-    await light.click();
-    await page.reload();
-    await light.waitFor();
-    expect(await light.getAttribute("aria-pressed")).toBe("true");
-    expect((await page.request.get("/api/auth/session")).status()).toBe(200);
-  } finally {
-    await page.context().close();
-  }
+    }
+    return used.length;
+  });
+  expect(filled).toBeGreaterThan(0);
+  await page.goto("/settings/appearance");
+  const dark = page.getByRole("button", { name: "Dark", exact: true });
+  await expect.poll(() => dark.isVisible(), { timeout: 5000 }).toBe(true);
+  await dark.click();
+  expect(await dark.getAttribute("aria-pressed")).toBe("true");
+  await page
+    .getByText("Could not save your preferences. Changes apply only in this tab.")
+    .waitFor();
+  expect(await page.evaluate(() => localStorage.getItem("other-app")?.length)).toBe(filled);
+  await page.evaluate(() => localStorage.removeItem("other-app"));
+  const light = page.getByRole("button", { name: "Light", exact: true });
+  await light.click();
+  await page.reload();
+  await light.waitFor();
+  expect(await light.getAttribute("aria-pressed")).toBe("true");
+  expect((await page.request.get("/api/auth/session")).status()).toBe(200);
 }, 20000);
 
-it("can save a story and receive changes with six reader tabs open", async () => {
+it("can save a story and receive changes with six reader tabs open", async ({ expect }) => {
+  const host = await openTestReader();
   const account = await host.readerContext("many-tabs");
   await addJournal(host.database, "https://journal.test");
   const save = (tab: Page) => tab.getByRole("button", { name: "Save spring", exact: true });
@@ -208,82 +196,72 @@ it("can save a story and receive changes with six reader tabs open", async () =>
   await expect.poll(() => save(first).isVisible()).toBe(true);
 }, 30000);
 
-it("hides private reading data in a second tab when its session signs out", async () => {
+it("hides private reading data in a second tab when its session signs out", async ({ expect }) => {
+  const host = await openTestReader();
   const page = await host.reader("shared-browser");
   const second = await page.context().newPage();
-  try {
-    await page.goto("/settings/reading");
-    const connected = second.waitForResponse("**/api/refresh/events?*");
-    await second.goto("/feeds");
-    await connected;
-    await second.getByRole("heading", { name: "Manage feeds" }).waitFor();
-    await page.getByRole("button", { name: "Log out shared-browser" }).click();
-    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
-    expect((await second.request.get("/api/auth/session")).status()).toBe(401);
-    await expect
-      .poll(() => second.getByLabel("Username").isVisible(), { timeout: 3000 })
-      .toBe(true);
-    expect(await second.getByRole("heading", { name: "Manage feeds" }).isVisible()).toBe(false);
-  } finally {
-    await page.context().close();
-  }
+  await page.goto("/settings/reading");
+  const connected = second.waitForResponse("**/api/refresh/events?*");
+  await second.goto("/feeds");
+  await connected;
+  await second.getByRole("heading", { name: "Manage feeds" }).waitFor();
+  await page.getByRole("button", { name: "Log out shared-browser" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  expect((await second.request.get("/api/auth/session")).status()).toBe(401);
+  await expect.poll(() => second.getByLabel("Username").isVisible(), { timeout: 3000 }).toBe(true);
+  expect(await second.getByRole("heading", { name: "Manage feeds" }).isVisible()).toBe(false);
 }, 20000);
 
 it("prevents a second tab from restoring preferences after account deletion", async () => {
+  const host = await openTestReader();
   const page = await host.reader("remove-preferences");
   const second = await page.context().newPage();
-  try {
-    await page.goto("/settings/appearance");
-    await page.getByRole("button", { name: "Dark", exact: true }).click();
-    await second.goto("/settings/appearance");
-    await second.getByRole("button", { name: "Dark", exact: true, pressed: true }).waitFor();
-    const accountItems = () =>
-      page.evaluate(
-        () => Object.keys(localStorage).filter((key) => key.startsWith("feedfold-account-")).length,
-      );
-    expect(await accountItems()).toBeGreaterThan(0);
-    await page.getByRole("tab", { name: "Account" }).click();
-    await page.getByRole("button", { name: "Delete account", exact: true }).click();
-    await page
-      .getByRole("dialog", { name: "Delete account" })
-      .getByRole("button", { name: "Delete account" })
-      .click();
-    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
-    await second.reload();
-    await second.getByLabel("Username").waitFor();
-    expect(await accountItems()).toBe(0);
-  } finally {
-    await page.context().close();
-  }
+  await page.goto("/settings/appearance");
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await second.goto("/settings/appearance");
+  await second.getByRole("button", { name: "Dark", exact: true, pressed: true }).waitFor();
+  const accountItems = () =>
+    page.evaluate(
+      () => Object.keys(localStorage).filter((key) => key.startsWith("feedfold-account-")).length,
+    );
+  expect(await accountItems()).toBeGreaterThan(0);
+  await page.getByRole("tab", { name: "Account" }).click();
+  await page.getByRole("button", { name: "Delete account", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete account" })
+    .getByRole("button", { name: "Delete account" })
+    .click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  await second.reload();
+  await second.getByLabel("Username").waitFor();
+  expect(await accountItems()).toBe(0);
 }, 20000);
 
 it("preserves the saved device key when the server cannot end the session", async () => {
+  const host = await openTestReader();
   const page = await host.reader("retry-device");
-  try {
-    const replace = await saveDeviceKey(page);
-    const logout = page.getByRole("button", { name: "Log out retry-device" });
-    host.database.connection.exec(`
-      CREATE TEMP TRIGGER reject_logout BEFORE DELETE ON sessions
-      BEGIN SELECT RAISE(ABORT, 'session still in use'); END;
-    `);
-    const attempt = page.waitForResponse("**/api/auth/logout");
-    await logout.click();
-    expect((await attempt).status()).toBe(500);
-    expect((await page.request.get("/api/auth/session")).status()).toBe(200);
-    await page.goto("/settings/ai");
-    await page.locator("#ai-api-key").waitFor();
-    expect(await replace.isVisible()).toBe(true);
+  const replace = await saveDeviceKey(page);
+  const logout = page.getByRole("button", { name: "Log out retry-device" });
+  host.database.connection.exec(`
+    CREATE TEMP TRIGGER reject_logout BEFORE DELETE ON sessions
+    BEGIN SELECT RAISE(ABORT, 'session still in use'); END;
+  `);
+  const attempt = page.waitForResponse("**/api/auth/logout");
+  await logout.click();
+  expect((await attempt).status()).toBe(500);
+  expect((await page.request.get("/api/auth/session")).status()).toBe(200);
+  await page.goto("/settings/ai");
+  await page.locator("#ai-api-key").waitFor();
+  expect(await replace.isVisible()).toBe(true);
 
-    host.database.connection.exec("DROP TRIGGER reject_logout");
-    await logout.click();
-    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
-    expect((await page.request.get("/api/auth/session")).status()).toBe(401);
-  } finally {
-    await page.context().close();
-  }
+  host.database.connection.exec("DROP TRIGGER reject_logout");
+  await logout.click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  expect((await page.request.get("/api/auth/session")).status()).toBe(401);
 }, 20000);
 
-it("returns to sign-in when the account page detects an expired session", async () => {
+it("returns to sign-in when the account page detects an expired session", async ({ expect }) => {
+  const host = await openTestReader();
   const page = await host.reader("expired-settings");
   await page.goto("/settings/reading");
   const account = page.getByRole("tab", { name: "Account" });
@@ -312,6 +290,7 @@ async function signInFromCover(page: Page, username: string) {
 }
 
 it("keeps a late settings save out of the next reader's account on a shared browser", async () => {
+  const host = await openTestReader();
   const first = await host.reader("previous-reader");
   const second = await host.readerContext("next-reader");
   await updateSettings(second, { translationLanguage: "German" });
@@ -347,6 +326,7 @@ it("keeps a late settings save out of the next reader's account on a shared brow
 }, 20000);
 
 it("ignores an expired session response that arrives after the next reader signs in", async () => {
+  const host = await openTestReader();
   const page = await host.reader("expired-reader");
   await (await host.readerContext("current-reader")).close();
   await page.goto("/settings/reading");
@@ -370,7 +350,10 @@ it("ignores an expired session response that arrives after the next reader signs
   expect(await page.getByRole("button", { name: "Log out current-reader" }).isVisible()).toBe(true);
 }, 20000);
 
-it("keeps the active account's theme during startup after an older tab changes its theme", async () => {
+it("keeps the active account's theme during startup after an older tab changes its theme", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
   const first = await host.reader("earlier-theme");
   await first.goto("/settings/appearance");
   const dark = first.getByRole("button", { name: "Dark", exact: true });
@@ -403,6 +386,7 @@ it("keeps the active account's theme during startup after an older tab changes i
 }, 20000);
 
 it("refuses live updates for a different account when a tab connects late", async () => {
+  const host = await openTestReader();
   const page = await host.reader("early-reader");
   const connect = Promise.withResolvers<void>();
   await page.route("**/api/refresh/events?*", async (route) => {

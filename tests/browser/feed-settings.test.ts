@@ -1,12 +1,11 @@
 import type { Page } from "playwright-core";
-import { expect, it, onTestFinished } from "vitest";
+import { it } from "vitest";
 import { serve } from "../helpers/publisher.js";
 import { addJournal } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 
-async function feedManager(options?: Parameters<typeof startHostedReader>[0]) {
-  const host = await startHostedReader(options);
-  onTestFinished(() => host.close());
+async function feedManager(options?: Parameters<typeof openTestReader>[0]) {
+  const host = await openTestReader(options);
   const page = await host.reader("posts");
   return { host, page };
 }
@@ -17,7 +16,9 @@ async function openSettings(page: Page, title: string) {
   await page.getByRole("dialog").waitFor();
 }
 
-it("distinguishes an unreadable feed from an HTTP error in the list and settings", async () => {
+it("distinguishes an unreadable feed from an HTTP error in the list and settings", async ({
+  expect,
+}) => {
   const origin = await serve((request, response) => {
     response.writeHead(request.url === "/down" ? 503 : 200, {
       "Content-Type": "application/rss+xml",
@@ -46,7 +47,9 @@ it("distinguishes an unreadable feed from an HTTP error in the list and settings
   expect(await settings.getByText("200", { exact: true }).isVisible()).toBe(true);
 });
 
-it("keeps a second device's retweet setting when the first one saves replies", async () => {
+it("keeps a second device's retweet setting when the first one saves replies", async ({
+  expect,
+}) => {
   const { host, page } = await feedManager();
   const second = await host.login("posts");
   const created = await page.request.post("/api/feeds", {
@@ -94,7 +97,7 @@ it("keeps a second device's retweet setting when the first one saves replies", a
     .toBe(true);
 }, 20_000);
 
-it("explains and preserves saved articles when unsubscribing from a feed", async () => {
+it("explains and preserves saved articles when unsubscribing from a feed", async ({ expect }) => {
   const { host, page } = await feedManager();
   const feed = await addJournal(host.database, "https://journal.test");
   const {
@@ -117,7 +120,9 @@ it("explains and preserves saved articles when unsubscribing from a feed", async
   expect(articles).toMatchObject([{ id: entry.id, title: entry.title }]);
 }, 20000);
 
-it("checks for changes from another session each time a reader opens feed settings", async () => {
+it("checks for changes from another session each time a reader opens feed settings", async ({
+  expect,
+}) => {
   const { host, page } = await feedManager();
   const feed = await addJournal(host.database, "https://journal.test");
   await page.goto("/feeds");

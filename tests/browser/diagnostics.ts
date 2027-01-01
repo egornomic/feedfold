@@ -1,7 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
-import { beforeEach, expect } from "vitest";
+import { beforeEach, expect, type TestContext } from "vitest";
+import { currentTest } from "../helpers/resources.js";
 
 type Capture = {
   errors: string[];
@@ -9,16 +10,25 @@ type Capture = {
   expected: string[];
   lastFrame?: Buffer;
 };
-let current: Capture | undefined;
+const captures = new Map<TestContext, Capture>();
+
+function activeCapture() {
+  const test = currentTest();
+  if (test) return captures.get(test);
+  // A browser context opened in beforeAll can serve several tests in sequence.
+  return captures.size === 1 ? captures.values().next().value : undefined;
+}
 
 export function expectPageErrors(...messages: string[]) {
+  const current = activeCapture();
   if (!current) throw new Error("No active browser test.");
   current.expected = messages;
 }
 
-beforeEach(({ task, onTestFailed }) => {
+beforeEach((context) => {
+  const { task, onTestFailed } = context;
   const capture: Capture = { errors: [], uncaught: [], expected: [] };
-  current = capture;
+  captures.set(context, capture);
   onTestFailed(async () => {
     const directory = process.env.FEEDFOLD_TEST_ARTIFACTS ?? "test-results/browser";
     await mkdir(directory, { recursive: true });
@@ -46,13 +56,12 @@ beforeEach(({ task, onTestFailed }) => {
     console.error(`Browser diagnostics saved at ${diagnostics}`);
   });
   return () => {
-    current = undefined;
+    captures.delete(context);
     expect(capture.uncaught, "Uncaught browser errors").toEqual(capture.expected);
   };
 });
 
-function capturePage(page: Page) {
-  const capture = current;
+function capturePage(page: Page, capture: Capture | undefined) {
   if (!capture) return;
   page.on("pageerror", (error) => capture.uncaught.push(error.message));
   page.on("console", (message) => {
@@ -76,10 +85,13 @@ function capturePage(page: Page) {
 export async function launchBrowser() {
   const browser = await chromium.launch({ headless: true });
   browser.on("context", (context) => {
-    context.on("page", capturePage);
+    // Playwright reports pages on the browser connection, which can be
+    // older than the test that opened this context.
+    const owner = activeCapture();
+    context.on("page", (page) => capturePage(page, owner ?? activeCapture()));
     // Browser layout errors reach window without a JavaScript exception.
     void context.exposeBinding("reportWindowError", (_, message: string) => {
-      current?.uncaught.push(message);
+      (owner ?? activeCapture())?.uncaught.push(message);
     });
     void context.addInitScript(() => {
       window.addEventListener("error", (event) => {

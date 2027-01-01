@@ -1,16 +1,17 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { DEFAULT_SERVER_POLICY, DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { addJournal } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 
 async function openReader(servicePolicy = DESKTOP_POLICY) {
-  const host = await startHostedReader({ servicePolicy });
-  onTestFinished(() => host.close());
+  const host = await openTestReader({ servicePolicy });
   const page = await host.reader("keyboard-reader");
   return { page, database: host.database };
 }
 
-it("honors the text size keys shown in Appearance and keeps the new size on reload", async () => {
+it("honors the text size keys shown in Appearance and keeps the new size on reload", async ({
+  expect,
+}) => {
   const { page } = await openReader();
   await page.goto("/settings/appearance");
   const size = page.getByLabel("Article text size", { exact: true });

@@ -4,11 +4,12 @@ import { join } from "node:path";
 import react from "@vitejs/plugin-react";
 import type { Browser, Page } from "playwright-core";
 import { build, type Plugin } from "vite";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
+import { afterTest } from "../helpers/resources.js";
 import { installResponseDelay } from "../helpers/response-delay.js";
 import { expectPageErrors, launchBrowser } from "./diagnostics.js";
 
@@ -142,7 +143,7 @@ async function openPage(
 ) {
   await deploy(release);
   const context = await browser.newContext({ baseURL: origin, serviceWorkers });
-  onTestFinished(() => context.close());
+  afterTest(() => context.close());
   context.setDefaultTimeout(5000);
   if (user === "reader") {
     const response = await context.request.post("/api/auth/login", { data: accountDetails });
@@ -232,7 +233,7 @@ describe("release recovery against the current API", () => {
     "resumes at the %s of an article only in the tab that chose Update",
     async (place) => {
       const { context, page } = await openPage("reader", "previous");
-      onTestFinished(() => {
+      afterTest(() => {
         database.articles.updateArticleState(1, 2, { isRead: false });
       });
       await page.goto("/articles/unread");

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { onTestFinished } from "vitest";
+import { afterTest } from "./resources.js";
 
 // Hold the real response after the server has committed the change. Installing
 // a browser route on an open page can miss the next request.
@@ -19,7 +19,7 @@ export function installResponseDelay(app: FastifyInstance) {
       ready.resolve(status);
       return release.promise;
     };
-    onTestFinished(() => {
+    afterTest(() => {
       delay = undefined;
       release.resolve();
     });

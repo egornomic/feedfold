@@ -1,9 +1,11 @@
-import { expect, it, onTestFinished } from "vitest";
+import { it } from "vitest";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { addJournal } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 
-it("keeps a single download pending and retries only after the reader sees a failure", async () => {
+it("keeps a single download pending and retries only after the reader sees a failure", async ({
+  expect,
+}) => {
   let requests = 0;
   let offline = true;
   const publisher = await serve((_request, response) => {
@@ -20,8 +22,7 @@ it("keeps a single download pending and retries only after the reader sees a fai
         "</p></article></main></body></html>",
     );
   });
-  const reader = await startHostedReader({ fetchSource: fetchFrom(publisher) });
-  onTestFinished(() => reader.close());
+  const reader = await openTestReader({ fetchSource: fetchFrom(publisher) });
   const page = await reader.reader("full-text");
   await addJournal(reader.database, "https://journal.test");
   reader.database.settings.updateSettings(1, { singleKeyShortcuts: true });

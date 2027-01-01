@@ -1,14 +1,15 @@
 import type { BrowserContextOptions, Locator, Page, Route } from "playwright-core";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
+import { afterTest } from "../helpers/resources.js";
 import { register } from "./hosted-reader.js";
 import { browser, database, holdResponse, origin } from "./reader-browser-fixture.js";
 
 async function openVisitor(options: BrowserContextOptions = {}) {
   const visitor = await browser.newContext({ baseURL: origin, ...options });
-  onTestFinished(() => visitor.close());
+  afterTest(() => visitor.close());
   const page = await visitor.newPage();
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   return { page, visitor, button };

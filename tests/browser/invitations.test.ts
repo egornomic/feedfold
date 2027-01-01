@@ -1,11 +1,10 @@
-import { expect, it, onTestFinished } from "vitest";
-import { startHostedReader } from "./hosted-reader.js";
+import { expect, it } from "vitest";
+import { openTestReader } from "./hosted-reader.js";
 
 const endpoint = "/api/auth/invitations";
 
 async function openInvites() {
-  const host = await startHostedReader({ registrationMode: "invite" });
-  onTestFinished(() => host.close());
+  const host = await openTestReader({ auth: { registrationMode: "invite" } });
   const page = await host.reader("sender");
   await page.goto("/settings/account");
   const create = page.getByRole("button", { name: "Create invite" });
@@ -43,7 +42,9 @@ it("stops offering a revoked code when a slow invite creation finishes", async (
   await create.waitFor();
 });
 
-it("shows the current invite allowance on returning to Account after a second device revokes a code", async () => {
+it("shows the current invite allowance on returning to Account after a second device revokes a code", async ({
+  expect,
+}) => {
   const { page, create, copy, revokeInAnotherSession } = await openInvites();
   await create.click();
   await copy.waitFor();

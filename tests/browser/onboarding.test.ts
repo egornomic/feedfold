@@ -1,17 +1,13 @@
 import type { Page, Request } from "playwright-core";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { it } from "vitest";
 import { backlogArticles, subscribeToFeed } from "../helpers/reader-backlog.js";
-import { register, startHostedReader } from "./hosted-reader.js";
+import { openTestReader, register } from "./hosted-reader.js";
 
-let host: Awaited<ReturnType<typeof startHostedReader>>;
-beforeEach(async () => {
-  host = await startHostedReader();
-}, 20000);
-afterEach(async () => host?.close());
-
-it.each(["cookie removal", "an account switch"])(
+it.for(["cookie removal", "an account switch"])(
   "returns to sign-in when setup loses the session after %s in another tab",
-  async (change) => {
+  { timeout: 20000 },
+  async (change, { expect }) => {
+    const host = await openTestReader();
     const page = await host.guest();
     const setup = page.waitForResponse(
       (response) => response.url().endsWith("/api/rules") && response.request().method() === "POST",
@@ -38,10 +34,12 @@ it.each(["cookie removal", "an account switch"])(
     await page.getByRole("link", { name: "Try the demo" }).waitFor();
     expect(new URL(page.url()).pathname).toBe("/");
   },
-  20000,
 );
 
-it("lets a reader retry a failed Shorts rule in setup without adding it twice", async () => {
+it("lets a reader retry a failed Shorts rule in setup without adding it twice", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
   const page = await host.guest();
   host.database.connection.exec(`
     CREATE TRIGGER reject_default_rule BEFORE INSERT ON rules
@@ -77,7 +75,10 @@ function isRuleSave(request: Request) {
   return request.url().endsWith("/api/rules") && request.method() === "POST";
 }
 
-it("keeps a single Shorts filter when two tabs finish setting up the same account", async () => {
+it("keeps a single Shorts filter when two tabs finish setting up the same account", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
   const first = await host.guest();
   const release = await delayRules(first, "POST");
   const save = first.waitForRequest(isRuleSave);
@@ -99,7 +100,10 @@ it("keeps a single Shorts filter when two tabs finish setting up the same accoun
   expect(await rules()).toMatchObject([{ name: "Hide YouTube Shorts", enabled: true }]);
 }, 20000);
 
-it("hides Shorts even when the reader skips setup before the filter list loads", async () => {
+it("hides Shorts even when the reader skips setup before the filter list loads", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
   const first = await host.guest();
   const release = await delayRules(first, "GET");
   try {
@@ -114,7 +118,8 @@ it("hides Shorts even when the reader skips setup before the filter list loads",
     .toMatchObject([{ name: "Hide YouTube Shorts", enabled: true }]);
 }, 20000);
 
-it("updates the open reader when its setup filter finishes late", async () => {
+it("updates the open reader when its setup filter finishes late", async ({ expect }) => {
+  const host = await openTestReader();
   const page = await host.guest();
   const release = await delayRules(page, "POST");
   const save = page.waitForRequest(isRuleSave);

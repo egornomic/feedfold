@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { subscribeToFeed } from "../helpers/reader-backlog.js";
-import { startHostedReader } from "./hosted-reader.js";
+import { openTestReader } from "./hosted-reader.js";
 
 const mural =
   '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="blue"/></svg>';
@@ -35,8 +35,7 @@ async function photoJournal() {
       </div>`,
     );
   });
-  const reader = await startHostedReader({ fetchSource: fetchFrom(publisher) });
-  onTestFinished(() => reader.close());
+  const reader = await openTestReader({ fetchSource: fetchFrom(publisher) });
   const page = await reader.reader("visitor", { width: 360, height: 800 });
   const feedUrl = `${publisher}/arts.xml`;
   const preview = await page.request.post("/api/feeds/discover", { data: { url: feedUrl } });
@@ -61,7 +60,9 @@ async function photoJournal() {
   };
 }
 
-it("requests an unavailable post photo once and loads it when the reader retries", async () => {
+it("requests an unavailable post photo once and loads it when the reader retries", async ({
+  expect,
+}) => {
   const { page, openPost, lookups, publish } = await photoJournal();
   await openPost();
   const error = page.getByRole("alert").filter({ hasText: "Telegram media" });
@@ -79,7 +80,7 @@ it("requests an unavailable post photo once and loads it when the reader retries
   expect(lookups()).toBe(2);
 }, 20000);
 
-it("navigates the photos inside the post when J follows Enter immediately", async () => {
+it("navigates the photos inside the post when J follows Enter immediately", async ({ expect }) => {
   const { page, openPost, publish } = await photoJournal();
   publish();
   await openPost();
@@ -125,8 +126,7 @@ async function openArticle(feedContentHtml: string) {
         .end("<title>Original edition</title>");
     return response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(mural);
   });
-  const reader = await startHostedReader();
-  onTestFinished(() => reader.close());
+  const reader = await openTestReader();
   reader.database.settings.updateSettings(1, { singleKeyShortcuts: true });
   const page = await reader.reader("visitor");
   const { id } = await subscribeToFeed(reader.database, `${source}/arts.xml`, {
@@ -150,7 +150,9 @@ async function openArticle(feedContentHtml: string) {
   return { page, source, requests };
 }
 
-it("scrolls a wide price list with the arrow keys and skips the publisher's link grid", async () => {
+it("scrolls a wide price list with the arrow keys and skips the publisher's link grid", async ({
+  expect,
+}) => {
   const { page } = await openArticle(`<table>
     <tr><td><a href="/news">News</a></td><td><a href="/reviews">Reviews</a></td></tr>
     <tr><td><a href="/jobs">Jobs</a></td><td><a href="/about">About</a></td></tr>
@@ -172,7 +174,7 @@ it("scrolls a wide price list with the arrow keys and skips the publisher's link
   await expect.poll(() => prices.evaluate((table) => table.scrollLeft)).toBeGreaterThan(0);
 });
 
-it("plays a focused video with Space without scrolling the article past it", async () => {
+it("plays a focused video with Space without scrolling the article past it", async ({ expect }) => {
   const { page } = await openArticle(
     `<video src="/film.mp4" controls></video>${"<p>Text below the video.</p>".repeat(50)}`,
   );
@@ -187,7 +189,9 @@ it("plays a focused video with Space without scrolling the article past it", asy
   expect(await top()).toBe(position);
 });
 
-it("opens a photo supplied only in several sizes and selects later pictures on demand", async () => {
+it("opens a photo supplied only in several sizes and selects later pictures on demand", async ({
+  expect,
+}) => {
   const { page, source, requests } =
     await openArticle(`<img srcset="/detail.svg 640w, /full.svg 1600w" sizes="320px" alt="Mural">
         ${"<p>Along the river.</p>".repeat(240)}
@@ -218,7 +222,9 @@ it("opens a photo supplied only in several sizes and selects later pictures on d
   expect(requests).not.toContain("/fallback.svg");
 });
 
-it("follows a linked photo's caption with Enter and enlarges just the image on click", async () => {
+it("follows a linked photo's caption with Enter and enlarges just the image on click", async ({
+  expect,
+}) => {
   const { page, source } = await openArticle(
     '<p><a href="/visit"><img src="/gallery.svg" alt="Mural">Visit the gallery</a></p>',
   );
@@ -236,7 +242,7 @@ it("follows a linked photo's caption with Enter and enlarges just the image on c
   await expect.poll(() => viewer.getByRole("img", { name: "Mural" }).isVisible()).toBe(true);
 });
 
-it("enlarges a photo in a footnote preview and returns to the reference", async () => {
+it("enlarges a photo in a footnote preview and returns to the reference", async ({ expect }) => {
   const { page } = await openArticle(
     `<p>Gallery plan<sup><a href="#fn:1">1</a></sup></p>
        <ol><li id="fn:1"><p>North entrance.<img src="/gallery.svg" alt="Plan"></p></li></ol>`,
@@ -252,7 +258,7 @@ it("enlarges a photo in a footnote preview and returns to the reference", async 
   await expect.poll(() => reference.evaluate((link) => document.activeElement === link)).toBe(true);
 });
 
-it("copies code from a footnote preview before visiting the endnote", async () => {
+it("copies code from a footnote preview before visiting the endnote", async ({ expect }) => {
   const { page } = await openArticle(
     `<p>Query the exhibition index.<sup><a href="#fn:1">1</a></sup></p>
       <ol><li id="fn:1"><pre><code>SELECT title FROM exhibits</code></pre></li></ol>`,
@@ -265,7 +271,9 @@ it("copies code from a footnote preview before visiting the endnote", async () =
   await expect.poll(() => button.getByRole("status").innerText()).toBe("Copied");
 });
 
-it("keeps an equation visible while moving between two references to the same footnote", async () => {
+it("keeps an equation visible while moving between two references to the same footnote", async ({
+  expect,
+}) => {
   const { page } = await openArticle(
     String.raw`<p>First sketch<sup><a href="#fn:1">1</a></sup> and a later sketch by the same artist<sup><a href="#fn:1">1</a></sup></p>
       <ol><li id="fn:1">Area \(x^2\)</li></ol>`,
