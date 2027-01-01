@@ -25,7 +25,7 @@ const rulesWithCounts = `SELECT ${ruleColumns},
 // Individual channel choices override both defaults. Synced channels follow
 // the folder default. Personal rules apply to every feed in their scope.
 const ruleAppliesToFeed = `rules.user_id = feeds.user_id AND (
-    NOT rules.shorts_default OR feeds.youtube_shorts IS NULL
+    rules.owner = 'reader' OR feeds.youtube_shorts IS NULL
     OR (feeds.youtube_shorts = 'sync' AND rules.folder_id IS NOT NULL)
 )`;
 
@@ -204,7 +204,10 @@ export class RuleRepository {
 
     createRule(
         userId: number,
-        input: RuleInput & { youtubeGenerated?: true },
+        input: RuleInput,
+        owner: "reader" | "setup" | "youtube" = input.shortsDefault
+            ? "setup"
+            : "reader",
     ): Rule {
         return this.sqlite.transaction(() => {
             this.assertRuleScope(userId, input.feedId, input.folderId);
@@ -214,8 +217,8 @@ export class RuleRepository {
                 .prepare(
                     `INSERT INTO rules (
            user_id, name, feed_id, folder_id, conditions_json, condition_operator, action, enabled,
-           shorts_default, youtube_generated, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           owner, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 )
                 .run(
                     userId,
@@ -226,8 +229,7 @@ export class RuleRepository {
                     input.conditionOperator,
                     input.action,
                     (input.enabled ?? true) ? 1 : 0,
-                    input.shortsDefault ? 1 : 0,
-                    input.youtubeGenerated ? 1 : 0,
+                    owner,
                     timestamp,
                     timestamp,
                 );
@@ -257,7 +259,7 @@ export class RuleRepository {
                 .prepare(
                     `UPDATE rules
          SET name = ?, feed_id = ?, folder_id = ?, conditions_json = ?, condition_operator = ?,
-             action = ?, enabled = ?, shorts_default = shorts_default AND ?, updated_at = ?
+             action = ?, enabled = ?, owner = CASE WHEN ? THEN 'reader' ELSE owner END, updated_at = ?
          WHERE id = ? AND user_id = ?`,
                 )
                 .run(
@@ -268,7 +270,7 @@ export class RuleRepository {
                     next.conditionOperator,
                     next.action,
                     next.enabled ? 1 : 0,
-                    customized ? 0 : 1,
+                    Number(customized),
                     now(),
                     id,
                     userId,
@@ -291,7 +293,7 @@ export class RuleRepository {
     deleteYouTubeRules(userId: number): void {
         this.sqlite
             .prepare(
-                "DELETE FROM rules WHERE user_id = ? AND youtube_generated = 1",
+                "DELETE FROM rules WHERE user_id = ? AND owner = 'youtube'",
             )
             .run(userId);
     }

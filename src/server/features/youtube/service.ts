@@ -152,10 +152,11 @@ export class YouTubeService {
                 .listRules(userId)
                 .some((rule) => rule.enabled && isShortsRule(rule, folderId));
             if (!existing) {
-                this.database.rules.createRule(userId, {
-                    ...hideShortsRule(folderId),
-                    youtubeGenerated: true,
-                });
+                this.database.rules.createRule(
+                    userId,
+                    hideShortsRule(folderId),
+                    "youtube",
+                );
             }
         })();
     }

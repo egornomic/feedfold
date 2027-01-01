@@ -442,31 +442,45 @@ describe("YouTube data retention", () => {
   });
 
   it("migrates existing generated-rule ownership without claiming personal rules", async () => {
-    const { database, service, connect } = setup();
-    service.reconcile(1, [first]);
-    service.createShortsRule(1);
-    const generated = database.rules.listRules(1)[0];
-    if (!generated) throw new Error("Missing generated rule");
-    const personal = database.rules.createRule(1, {
-      name: "My own filter",
-      conditions: [{ field: "title", pattern: "advertisement" }],
-      conditionOperator: "and",
-      action: "hide",
-    });
-    database.connection.exec(`
-      ALTER TABLE rules DROP COLUMN youtube_generated;
-      ALTER TABLE youtube_connections ADD COLUMN shorts_rule_id INTEGER REFERENCES rules(id) ON DELETE SET NULL;
-      DELETE FROM migrations WHERE version = 52;
-    `);
-    database.connection
-      .prepare("UPDATE youtube_connections SET shorts_rule_id = ? WHERE user_id = 1")
-      .run(generated.id);
-    migrateDatabase(database.connection);
+    const directory = mkdtempSync(join(tmpdir(), "feedfold-filters-"));
+    const path = join(directory, "library.db");
+    const previous = new Sqlite(path);
+    try {
+      migrateDatabase(previous, 51);
+      previous.exec(`
+        INSERT INTO folders(id,user_id,name,created_at,updated_at) VALUES (1,1,'YouTube','2026','2026');
+        INSERT INTO rules(id,user_id,folder_id,name,conditions_json,condition_operator,action,created_at,updated_at)
+        VALUES (1,1,1,'Generated','[{"field":"media","pattern":"short"}]','and','hide','2026','2026'),
+               (2,1,1,'Personal','[{"field":"media","pattern":"short"}]','and','hide','2026','2026');
+        INSERT INTO youtube_connections(user_id,channel_id,channel_title,refresh_token,next_sync_at,shorts_rule_id)
+        VALUES (1,'test','Channel','fixture','2026',1);
+      `);
+      migrateDatabase(previous, 78);
+      // A filter edited before this upgrade still carries the old generation flag.
+      previous.exec(`
+        INSERT INTO rules(user_id,name,conditions_json,condition_operator,action,created_at,updated_at,youtube_generated,shorts_default)
+        VALUES (1,'Repurposed','[{"field":"title","pattern":"ad"}]','and','hide','2026','2026',1,0);
+      `);
+    } finally {
+      previous.close();
+    }
+    const database = new AppDatabase(path);
+    cleanups.push(
+      () => database.close(),
+      () => rmSync(directory, { recursive: true, force: true }),
+    );
+    const { service, connect } = createTestYouTube(database, "http://localhost");
+    connect(1);
     await service.disconnect(1, false);
     connect(1);
     service.reconcile(1, [first]);
     await service.disconnect(1, true);
-    expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
+    expect(
+      database.rules
+        .listRules(1)
+        .map((rule) => rule.name)
+        .sort(),
+    ).toEqual(["Personal", "Repurposed"]);
     expect(database.connection.pragma("foreign_key_check")).toEqual([]);
   });
 

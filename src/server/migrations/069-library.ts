@@ -169,4 +169,15 @@ export const library: Migration[] = [
               AND name = 'Hide YouTube Shorts' AND pattern = 'youtube short' GROUP BY user_id
         );`,
     },
+    {
+        version: 79,
+        // Editing the definition of a generated rule cleared shorts_default
+        // but left youtube_generated set. The edited rule belongs to the reader.
+        sql: `ALTER TABLE rules ADD COLUMN owner TEXT NOT NULL DEFAULT 'reader'
+              CHECK(owner IN ('reader', 'setup', 'youtube'));
+            UPDATE rules SET owner = CASE WHEN youtube_generated THEN 'youtube' ELSE 'setup' END
+              WHERE shorts_default = 1;
+            ALTER TABLE rules DROP COLUMN shorts_default;
+            ALTER TABLE rules DROP COLUMN youtube_generated;`,
+    },
 ];
