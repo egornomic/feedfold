@@ -35,10 +35,11 @@
     display: none;
 }
 
-.telegram-media-state {
+.post-media-error {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    width: fit-content;
+    width: 100%;
     max-width: 70ch;
     min-height: 40px;
     gap: var(--space-8);
@@ -47,18 +48,21 @@
     border: var(--rule);
     border-radius: var(--radius-sm);
     background: var(--surface);
-    color: var(--muted);
+    color: var(--accent);
     font-size: var(--type-supporting);
 }
 
-.telegram-media-state.telegram-media-error {
-    width: 100%;
-    color: var(--accent);
+.post-media-actions {
+    display: flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    white-space: nowrap;
 }
 
-.telegram-media-state .secondary-button {
+.post-media-actions .secondary-button {
     min-height: var(--control-size-compact);
-    margin-inline-start: var(--space-4);
     padding-block: var(--space-4);
 }
 
@@ -127,36 +131,6 @@
 .telegram-media-gallery.is-grouped .telegram-image-lightbox-trigger,
 .telegram-media-gallery.is-grouped .telegram-image-lightbox-trigger img {
     height: 100%;
-}
-
-.x-media-state {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    max-width: 70ch;
-    min-height: 40px;
-    gap: var(--space-8);
-    margin-top: var(--space-24);
-    padding: var(--space-8);
-    border: var(--rule);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--muted);
-    font-size: var(--type-supporting);
-}
-
-.x-media-state.x-media-error {
-    color: var(--accent);
-}
-
-.x-media-state .secondary-button {
-    min-height: var(--control-size-compact);
-    margin-inline-start: var(--space-4);
-    padding-block: var(--space-4);
-}
-
-.x-media-state a {
-    margin-inline-start: auto;
 }
 
 .x-video-player,

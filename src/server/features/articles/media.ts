@@ -15,7 +15,7 @@ async function loadMedia<T>(resource: string, load: () => Promise<T>) {
         }
         throw new ApplicationApiError(
             502,
-            `${resource} is temporarily unavailable. Try again.`,
+            `${resource} is temporarily unavailable.`,
         );
     }
 }

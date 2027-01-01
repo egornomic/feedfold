@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
-import { useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Article, PostMedia } from "../../../../shared/types";
 import { xPostId } from "../../../../shared/x";
@@ -20,6 +20,35 @@ function PendingMedia({ article }: { article: Article }) {
     return article.imageUrl ? (
         <div className="article-media-placeholder" aria-busy="true" />
     ) : null;
+}
+
+function MediaError({
+    error,
+    onRetry,
+    children,
+}: {
+    error: Error;
+    onRetry: () => void;
+    children?: ReactNode;
+}) {
+    return (
+        <div className="post-media-error" role="alert">
+            <span className="error-message with-inline-icon">
+                <AlertTriangle aria-hidden="true" size={16} />
+                {errorMessage(error)}
+            </span>
+            <div className="post-media-actions">
+                <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={onRetry}
+                >
+                    Try again
+                </button>
+                {children}
+            </div>
+        </div>
+    );
 }
 
 function ArticleVideo({
@@ -71,25 +100,15 @@ export function XPostVideo({
         );
     }, [article.feedContentHtml, targetId]);
 
+    let content: ReactNode;
     if (mediaQuery.isPending) {
-        const pending = <PendingMedia article={article} />;
-        return portalTarget ? createPortal(pending, portalTarget) : pending;
-    }
-    const isQuotedPostVideo = xPostId(article.url) !== postId;
-    if (mediaQuery.isError) {
-        const error = (
-            <div className="x-media-state x-media-error" role="alert">
-                <span className="error-message with-inline-icon">
-                    <AlertTriangle aria-hidden="true" size={16} />
-                    {errorMessage(mediaQuery.error)}
-                </span>
-                <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => void mediaQuery.refetch()}
-                >
-                    Try again
-                </button>
+        content = <PendingMedia article={article} />;
+    } else if (mediaQuery.isError) {
+        content = (
+            <MediaError
+                error={mediaQuery.error}
+                onRetry={() => void mediaQuery.refetch()}
+            >
                 <a
                     href={`https://x.com/i/status/${postId}`}
                     target="_blank"
@@ -97,23 +116,22 @@ export function XPostVideo({
                 >
                     Open on X
                 </a>
-            </div>
+            </MediaError>
         );
-        return portalTarget ? createPortal(error, portalTarget) : error;
+    } else {
+        content = (
+            <ArticleVideo
+                className="x-video-player"
+                media={mediaQuery.data}
+                label={
+                    xPostId(article.url) !== postId
+                        ? "X video from quoted post"
+                        : `X video from ${article.author ?? "this post"}`
+                }
+            />
+        );
     }
-
-    const video = (
-        <ArticleVideo
-            className="x-video-player"
-            media={mediaQuery.data}
-            label={
-                isQuotedPostVideo
-                    ? "X video from quoted post"
-                    : `X video from ${article.author ?? "this post"}`
-            }
-        />
-    );
-    return portalTarget ? createPortal(video, portalTarget) : video;
+    return portalTarget ? createPortal(content, portalTarget) : content;
 }
 
 export function TelegramPostMedia({ article }: { article: Article }) {
@@ -124,52 +142,31 @@ export function TelegramPostMedia({ article }: { article: Article }) {
     }
     if (mediaQuery.isError) {
         return (
-            <div
-                className="telegram-media-state telegram-media-error"
-                role="alert"
-            >
-                <span className="error-message with-inline-icon">
-                    <AlertTriangle aria-hidden="true" size={16} />
-                    {errorMessage(mediaQuery.error)}
-                </span>
-                <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => void mediaQuery.refetch()}
-                >
-                    Try again
-                </button>
-            </div>
+            <MediaError
+                error={mediaQuery.error}
+                onRetry={() => void mediaQuery.refetch()}
+            />
         );
     }
-    if (mediaQuery.data.items.length === 0) {
+    const { items } = mediaQuery.data;
+    if (!items.length) {
         return null;
     }
+    const photos = items.filter((item) => item.kind === "image");
+    const galleryImages: ImageLightboxItem[] = photos.map((photo, index) => ({
+        src: articleImageUrl(photo.sourceUrl),
+        alt: `Telegram post image ${index + 1} of ${photos.length}`,
+    }));
 
-    const multiple = mediaQuery.data.items.length > 1;
-    const galleryImages: ImageLightboxItem[] = mediaQuery.data.items
-        .filter((item) => item.kind === "image")
-        .map((item, index, images) => ({
-            src: articleImageUrl(item.sourceUrl),
-            alt: `Telegram post image ${index + 1} of ${images.length}`,
-        }));
     return (
         <>
             <section
-                className={`telegram-media-gallery${multiple ? " is-grouped" : ""}`}
+                className={`telegram-media-gallery${items.length > 1 ? " is-grouped" : ""}`}
                 aria-label="Telegram post media"
             >
-                {mediaQuery.data.items.map((item, index) => {
-                    const label =
-                        `Telegram post ${item.kind} ` +
-                        `${index + 1} of ` +
-                        `${mediaQuery.data.items.length}`;
+                {items.map((item, index) => {
+                    const label = `Telegram post ${item.kind} ${index + 1} of ${items.length}`;
                     if (item.kind === "image") {
-                        const galleryIndex = mediaQuery.data.items
-                            .slice(0, index)
-                            .filter(
-                                (candidate) => candidate.kind === "image",
-                            ).length;
                         return (
                             <button
                                 key={item.sourceUrl}
@@ -180,7 +177,7 @@ export function TelegramPostMedia({ article }: { article: Article }) {
                                 onClick={(event) =>
                                     setLightbox({
                                         images: galleryImages,
-                                        index: galleryIndex,
+                                        index: photos.indexOf(item),
                                         returnFocus: event.currentTarget,
                                     })
                                 }
