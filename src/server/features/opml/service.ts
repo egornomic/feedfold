@@ -2,8 +2,11 @@ import type Sqlite from "better-sqlite3";
 import { type Opml, parseOpml } from "feedsmith";
 import { httpUrl } from "../../../shared/api/inputs.js";
 import { feedSourceKey } from "../../../shared/feed-identity.js";
-import { exportOpml, type OpmlFeed } from "../../../shared/opml.js";
-import type { ImportResult } from "../../../shared/types.js";
+import {
+    exportOpml,
+    type ImportResult,
+    type OpmlFeed,
+} from "../../../shared/opml.js";
 import { publicXLinks } from "../../content/x-links.js";
 import { InvalidRequestError } from "../../errors.js";
 import { nitterTimelineUrl, xSubscription } from "../../network/nitter.js";

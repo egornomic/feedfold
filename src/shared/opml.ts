@@ -4,6 +4,12 @@ import type { Feed, Folder } from "./types.js";
 export const OPML_FILENAME = "feedfold-subscriptions.opml";
 export const OPML_MEDIA_TYPE = "text/x-opml";
 
+export interface ImportResult {
+    imported: number;
+    duplicates: number;
+    failed: Array<{ title: string; url: string; error: string }>;
+}
+
 export type OpmlFeed = Pick<Feed, "title" | "feedUrl" | "siteUrl" | "folderId">;
 type OpmlFolder = Pick<Folder, "id" | "name" | "parentId">;
 

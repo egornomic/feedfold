@@ -5,10 +5,15 @@ import {
     type RuleArticle,
     ruleMatcher,
 } from "../shared/rule-matching.js";
-import type { Rule, RuleScope } from "../shared/rules.js";
-import { assertRuleAction, ruleDefinitionChanges } from "../shared/rules.js";
+import {
+    assertRuleAction,
+    hideShortsRule,
+    isShortsRule,
+    type Rule,
+    type RuleScope,
+    ruleDefinitionChanges,
+} from "../shared/rules.js";
 import type { Article } from "../shared/types.js";
-import { hideShortsRule, isShortsRule } from "../shared/youtube.js";
 
 import { type DemoData, type DemoHandlers, idAfter } from "./data.js";
 

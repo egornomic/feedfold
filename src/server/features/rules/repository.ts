@@ -3,12 +3,13 @@ import type Sqlite from "better-sqlite3";
 import type { RuleInput } from "../../../shared/api/inputs.js";
 import type { ApiInput } from "../../../shared/api/operations.js";
 import { previewRule } from "../../../shared/rule-matching.js";
-import type { Rule } from "../../../shared/rules.js";
 import {
     assertRuleAction,
+    hideShortsRule,
+    isShortsRule,
+    type Rule,
     ruleDefinitionChanges,
 } from "../../../shared/rules.js";
-import { hideShortsRule, isShortsRule } from "../../../shared/youtube.js";
 import { InvalidRequestError } from "../../errors.js";
 import { now, writeTransaction } from "../../sqlite.js";
 import { RuleMatches } from "./matches.js";

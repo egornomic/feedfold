@@ -1,8 +1,8 @@
 import type { AiUsage, ArticleAiSummary } from "../../shared/ai.js";
-import type { ArticleMedia } from "../../shared/types.js";
+import type { YouTubeMedia } from "../../shared/youtube.js";
 
-export function parseArticleMedia(value: string | null): ArticleMedia | null {
-    return value === null ? null : (JSON.parse(value) as ArticleMedia);
+export function parseArticleMedia(value: string | null): YouTubeMedia | null {
+    return value === null ? null : (JSON.parse(value) as YouTubeMedia);
 }
 
 // The same projection is used in the reader, when generating answers and after a save.

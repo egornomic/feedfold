@@ -1,6 +1,6 @@
 import type { FeedEntryDate } from "../../../shared/feed-preview.js";
-import type { ArticleMedia } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
+import type { YouTubeMedia } from "../../../shared/youtube.js";
 
 export interface ParsedArticle extends FeedEntryDate {
     externalId: string;
@@ -9,7 +9,7 @@ export interface ParsedArticle extends FeedEntryDate {
     author: string | null;
     summary: string;
     imageUrl: string | null;
-    media?: ArticleMedia | null;
+    media?: YouTubeMedia | null;
     xPostKind?: XPostKind;
     xQuotedId?: string | null;
     xThreadId?: string | null;

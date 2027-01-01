@@ -1,4 +1,3 @@
-import type { ReadingMode } from "../../shared/types.js";
 import { storageArea, storeItem } from "../platform/browser-storage.js";
 import { createStore } from "../platform/store.js";
 import {
@@ -10,6 +9,7 @@ import { createReadingProgress } from "./reading-positions.js";
 type Theme = "auto" | "dark" | "light";
 type ResolvedTheme = Exclude<Theme, "auto">;
 type ColorPalettes = Record<ResolvedTheme, ColorPalette>;
+export type ReadingMode = "magazine" | "grouped";
 export type ArticleFilter = "unread" | "all";
 
 const DEFAULT_THEME = "auto" as const;

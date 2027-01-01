@@ -19,10 +19,10 @@ import {
     MARK_READ_AGE_DAYS,
     type MarkReadAgeDays,
 } from "../../../shared/reading-options";
-import type { BootstrapData, ReadingMode } from "../../../shared/types";
+import type { BootstrapData } from "../../../shared/types";
 import { readingViews } from "../../library/reading-views";
 import { UnreadIndicator } from "../../library/unread-indicator";
-import type { ArticleFilter } from "../../session/preferences";
+import type { ArticleFilter, ReadingMode } from "../../session/preferences";
 import {
     useInterfaceState,
     useReaderPreferences,

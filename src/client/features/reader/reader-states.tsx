@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { ReaderRoute } from "../../../shared/app-routes";
 import type { ArticleState } from "../../../shared/reading/query";
-import type { ReadingMode } from "../../../shared/types";
+import type { ReadingMode } from "../../session/preferences";
 
 export function ArticleContentSkeleton() {
     return (

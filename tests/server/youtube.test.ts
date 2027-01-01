@@ -19,7 +19,6 @@ import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import type { Rule } from "../../src/shared/rules.js";
-import { hideShortsRule } from "../../src/shared/youtube.js";
 import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
 import { cookieFrom } from "../helpers/session.js";
 import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
@@ -156,8 +155,7 @@ describe("individual YouTube channels", () => {
     const defaults = database.rules.listRules(1);
     expect(defaults.map((rule) => rule.matchedCount)).toEqual([0, 0]);
     for (const rule of defaults) expect(preview(rule)).toHaveLength(rule.matchedCount);
-    const personal = hideShortsRule(null);
-    const rule = database.rules.createRule(1, personal);
+    const rule = database.rules.createRule(1, setupRule);
     expect(preview(rule)).toEqual(["one"]);
     expect(visible()).toHaveLength(0);
     database.rules.deleteRule(1, rule.id);

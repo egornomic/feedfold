@@ -9,9 +9,9 @@ import {
     type ReaderScope,
 } from "../../../shared/app-routes";
 import type { ArticleState } from "../../../shared/reading/query";
-import type { ReadingMode } from "../../../shared/types";
 import { counterMutationsForFeed } from "../../library/article-edits";
 import { articlePagesQuery } from "../../library/queries";
+import type { ReadingMode } from "../../session/preferences";
 import {
     useInterfaceState,
     useReaderPreferences,

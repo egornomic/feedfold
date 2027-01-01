@@ -5,8 +5,8 @@ import type {
 } from "./feed-options.js";
 import type { ArticleOrdering, SortDirection } from "./reading-options.js";
 import type { XPostKind, XPostOptions } from "./x.js";
+import type { YouTubeMedia } from "./youtube.js";
 
-export type ReadingMode = "magazine" | "grouped";
 type ExtractionStatus =
     "pending" | "processing" | "complete" | "failed" | "feed";
 export type FeedSourceKind = "published" | "web";
@@ -20,14 +20,6 @@ export type FeedErrorKind =
     | "javascript_timeout"
     | "unsupported_content"
     | "selection_broken";
-export interface ArticleMedia {
-    provider: "youtube";
-    type: "video" | "short";
-    embedUrl: string;
-    thumbnailUrl: string;
-    viewCount: number | null;
-}
-
 export interface PostMedia {
     sourceUrl: string;
     posterUrl: string | null;
@@ -91,7 +83,7 @@ export interface Article {
     discoveredAt: string;
     summary: string;
     imageUrl: string | null;
-    media: ArticleMedia | null;
+    media: YouTubeMedia | null;
     feedContentHtml: string | null;
     contentHtml: string | null;
     contentSource: "article" | "feed" | null;
@@ -101,16 +93,6 @@ export interface Article {
     isRead: boolean;
     isSaved: boolean;
     hiddenByRuleIds?: number[] | undefined;
-}
-
-export interface YouTubeStatus {
-    available: boolean;
-    connected: boolean;
-    channelTitle: string | null;
-    lastSyncAt: string | null;
-    nextSyncAt: string | null;
-    feedCount: number;
-    error: string | null;
 }
 
 export interface AppSettings {
@@ -154,12 +136,6 @@ export interface ArticlePage {
     // The first page can distinguish removals from stories pushed past the loaded window.
     snapshotId?: string;
     removedIds?: number[];
-}
-
-export interface ImportResult {
-    imported: number;
-    duplicates: number;
-    failed: Array<{ title: string; url: string; error: string }>;
 }
 
 export interface RefreshResult {

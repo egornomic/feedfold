@@ -1,5 +1,20 @@
-import type { Rule, RuleDefinition } from "./rules.js";
-import type { ArticleMedia, YouTubeStatus } from "./types.js";
+export interface YouTubeStatus {
+    available: boolean;
+    connected: boolean;
+    channelTitle: string | null;
+    lastSyncAt: string | null;
+    nextSyncAt: string | null;
+    feedCount: number;
+    error: string | null;
+}
+
+export interface YouTubeMedia {
+    provider: "youtube";
+    type: "video" | "short";
+    embedUrl: string;
+    thumbnailUrl: string;
+    viewCount: number | null;
+}
 
 interface YouTubeMediaDetails {
     videoId?: string | null;
@@ -38,7 +53,7 @@ export function youtubeVideoId(
 export function youtubeMediaFromUrl(
     value: string | null,
     details: YouTubeMediaDetails = {},
-): ArticleMedia | null {
+): YouTubeMedia | null {
     const url = value && URL.parse(value);
     if (!url) {
         return null;
@@ -68,34 +83,6 @@ export const UNAVAILABLE_YOUTUBE: YouTubeStatus = {
     feedCount: 0,
     error: null,
 };
-
-// The setup rule applies across the library. Sync creates a rule in the YouTube folder.
-function shortsPattern(folderId: number | null) {
-    return folderId === null ? "youtube short" : "short";
-}
-
-export function hideShortsRule(folderId: number | null): RuleDefinition {
-    return {
-        name: "Hide YouTube Shorts",
-        feedId: null,
-        folderId,
-        conditions: [{ field: "media", pattern: shortsPattern(folderId) }],
-        conditionOperator: "and",
-        action: "hide",
-        enabled: true,
-    };
-}
-
-export function isShortsRule(rule: Rule, folderId: number | null): boolean {
-    return (
-        rule.action === "hide" &&
-        rule.feedId === null &&
-        rule.folderId === folderId &&
-        rule.conditions.length === 1 &&
-        rule.conditions[0]?.field === "media" &&
-        rule.conditions[0].pattern === shortsPattern(folderId)
-    );
-}
 
 export function youtubeChannelFeedUrl(channelId: string): string {
     return `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;

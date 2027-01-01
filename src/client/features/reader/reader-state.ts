@@ -12,8 +12,8 @@ import type {
     Article,
     ArticlePage,
     BootstrapData,
-    ReadingMode,
 } from "../../../shared/types.js";
+import type { ReadingMode } from "../../session/preferences.js";
 
 export interface QueuePosition {
     article: Article;

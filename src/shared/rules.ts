@@ -114,3 +114,31 @@ export function ruleDefinitionChanges(rule: Rule, next: Filter) {
     }
     return Object.keys(changes).length ? changes : null;
 }
+
+// The setup rule applies across the library. Sync creates a rule in the YouTube folder.
+function shortsPattern(folderId: number | null) {
+    return folderId === null ? "youtube short" : "short";
+}
+
+export function hideShortsRule(folderId: number | null): RuleDefinition {
+    return {
+        name: "Hide YouTube Shorts",
+        feedId: null,
+        folderId,
+        conditions: [{ field: "media", pattern: shortsPattern(folderId) }],
+        conditionOperator: "and",
+        action: "hide",
+        enabled: true,
+    };
+}
+
+export function isShortsRule(rule: Rule, folderId: number | null): boolean {
+    return (
+        rule.action === "hide" &&
+        rule.feedId === null &&
+        rule.folderId === folderId &&
+        rule.conditions.length === 1 &&
+        rule.conditions[0]?.field === "media" &&
+        rule.conditions[0].pattern === shortsPattern(folderId)
+    );
+}

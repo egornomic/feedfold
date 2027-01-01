@@ -17,6 +17,7 @@ import type {
     SessionResponse,
 } from "../auth.js";
 import type { FeedDiscoveryResult } from "../feed-preview.js";
+import type { ImportResult } from "../opml.js";
 import type { Rule, RulePreview } from "../rules.js";
 import type { TelegramArticleMedia } from "../telegram.js";
 import type {
@@ -26,11 +27,10 @@ import type {
     BootstrapData,
     Feed,
     Folder,
-    ImportResult,
     PostMedia,
     RefreshResult,
-    YouTubeStatus,
 } from "../types.js";
+import type { YouTubeStatus } from "../youtube.js";
 import type { authInputs } from "./auth-inputs.js";
 import type { inputs } from "./inputs.js";
 import type { WebFeedAnalysis } from "./web-feeds.js";

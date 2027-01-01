@@ -17,8 +17,8 @@ import type {
     ApiOutput,
 } from "../../shared/api/operations.js";
 import type { SessionUser } from "../../shared/auth.js";
+import type { ImportResult } from "../../shared/opml.js";
 import type { Rule } from "../../shared/rules.js";
-import type { ImportResult } from "../../shared/types.js";
 
 export type ReaderDataInvalidation =
     "connected" | "change" | ApiInput<"updateArticleState">;

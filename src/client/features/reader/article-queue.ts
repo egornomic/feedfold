@@ -27,12 +27,7 @@ import {
     articleMatchesState,
     groupsByFeed,
 } from "../../../shared/reading/query";
-import type {
-    AppSettings,
-    Article,
-    ArticlePage,
-    ReadingMode,
-} from "../../../shared/types";
+import type { AppSettings, Article, ArticlePage } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { counterMutationsForFeed } from "../../library/article-edits";
 import {
@@ -41,6 +36,7 @@ import {
     readerKeys,
 } from "../../library/cache";
 import { articlePagesQuery } from "../../library/queries";
+import type { ReadingMode } from "../../session/preferences";
 import { useReaderPreferences } from "../../session/provider";
 import { useDelayedPending } from "../../ui/loading";
 import type { AppRouteController } from "../navigation/route";
