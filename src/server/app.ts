@@ -5,7 +5,6 @@ import Fastify, {
     LogController,
 } from "fastify";
 import { accountActions } from "./account-actions.js";
-import { applicationError } from "./application-error.js";
 import type { AuthService } from "./features/auth/service.js";
 import type { YouTubeService } from "./features/youtube/service.js";
 import { registerAccess } from "./http/access.js";
@@ -16,6 +15,7 @@ import { libraryRoutes } from "./http/library-routes.js";
 import { registerOperationalLogging } from "./http/logging.js";
 import { mediaRoutes } from "./http/media-routes.js";
 import { registerReaderEvents } from "./http/reader-events.js";
+import { registerRequestErrors } from "./http/request-errors.js";
 import { registerResponsePolicy } from "./http/response-policy.js";
 import { registerSite, type SiteOptions } from "./http/site.js";
 import { youtubeRoutes } from "./http/youtube-routes.js";
@@ -37,6 +37,7 @@ export async function createApp(
         trustProxy: ["loopback", "linklocal", "uniquelocal"],
     });
     registerOperationalLogging(app);
+    registerRequestErrors(app);
     app.addHook("onSend", compressResponse);
     registerResponsePolicy(app, services.publicOrigin);
     const { aiService: ai, mediaService } = services;
@@ -53,24 +54,6 @@ export async function createApp(
         sessions: services.authService.sessions,
         session,
     });
-    app.setErrorHandler((error, request, reply) => {
-        const known = applicationError(error);
-        if (known) {
-            reply.code(known.status).send({
-                error: known.message,
-                ...(known.code ? { code: known.code } : {}),
-            });
-            return;
-        }
-        request.log.error(
-            { event: "request_handler_failed" },
-            "request handler failed",
-        );
-        reply.code(500).send({
-            error: "The server could not complete the request. Try again.",
-        });
-    });
-
     app.get("/health", async () => {
         services.database.connection.prepare("SELECT 1").get();
         return { status: "ok" };

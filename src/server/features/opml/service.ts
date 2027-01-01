@@ -7,7 +7,8 @@ import type { ImportResult } from "../../../shared/types.js";
 import { publicXLinks } from "../../content/x-links.js";
 import { InvalidRequestError } from "../../errors.js";
 import { nitterTimelineUrl, xSubscription } from "../../network/nitter.js";
-import type { QuotaService } from "../../quota.js";
+import { QuotaExceededError } from "../../quota.js";
+import type { ResourceQuotas } from "../../service-policy.js";
 import { writeTransaction } from "../../sqlite.js";
 import { type FeedService, publishedFeedUrl } from "../feeds/service.js";
 import type { FolderRepository } from "../folders/repository.js";
@@ -54,12 +55,31 @@ export class OpmlService {
         private readonly sqlite: Sqlite.Database,
         private readonly feeds: FeedService,
         private readonly folders: FolderRepository,
-        private readonly quotas: QuotaService,
+        private readonly limits: Pick<
+            ResourceQuotas,
+            "opmlUploadBytes" | "opmlFeedsPerImport"
+        >,
     ) {}
 
     import(userId: number, source: string): OpmlImportOutcome {
+        const bytes = Buffer.byteLength(source, "utf8");
+        const byteLimit = this.limits.opmlUploadBytes;
+        if (byteLimit !== null && bytes > byteLimit) {
+            throw new QuotaExceededError(
+                `This OPML file is larger than the ${
+                    byteLimit >= 1_048_576 && byteLimit % 1_048_576 === 0
+                        ? `${byteLimit / 1_048_576} MiB`
+                        : `${byteLimit.toLocaleString("en-US")} bytes`
+                } upload limit.`,
+            );
+        }
         const outlines = readOutlines(source);
-        this.quotas.assertOpmlUpload(source, countFeeds(outlines));
+        const feedLimit = this.limits.opmlFeedsPerImport;
+        if (feedLimit !== null && countFeeds(outlines) > feedLimit) {
+            throw new QuotaExceededError(
+                `An OPML file can import up to ${feedLimit} ${feedLimit === 1 ? "feed" : "feeds"}.`,
+            );
+        }
         // A bad subscription only affects that entry. A storage failure must
         // roll back the file, including its folders, so it can be retried.
         return writeTransaction(this.sqlite, () =>

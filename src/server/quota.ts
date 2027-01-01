@@ -239,26 +239,6 @@ export class QuotaService {
         }
     }
 
-    assertOpmlUpload(source: string, feedCount: number): void {
-        const bytes = Buffer.byteLength(source, "utf8");
-        const byteLimit = this.policy.quotas.opmlUploadBytes;
-        if (byteLimit !== null && bytes > byteLimit) {
-            throw new QuotaExceededError(
-                `This OPML file is larger than the ${
-                    byteLimit >= 1_048_576 && byteLimit % 1_048_576 === 0
-                        ? `${byteLimit / 1_048_576} MiB`
-                        : `${byteLimit.toLocaleString("en-US")} bytes`
-                } upload limit.`,
-            );
-        }
-        const feedLimit = this.policy.quotas.opmlFeedsPerImport;
-        if (feedLimit !== null && feedCount > feedLimit) {
-            throw new QuotaExceededError(
-                `An OPML file can import up to ${feedLimit} ${feedLimit === 1 ? "feed" : "feeds"}.`,
-            );
-        }
-    }
-
     canRegisterAccount(): boolean {
         const limit = this.policy.quotas.registeredAccounts;
         if (limit === null) {

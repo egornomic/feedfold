@@ -96,7 +96,7 @@ export class AppDatabase {
             this.connection,
             this.feeds,
             this.folders,
-            this.quotas,
+            servicePolicy.quotas,
         );
     }
 
