@@ -16,6 +16,7 @@ import {
     tau,
 } from "./drawing";
 import { listenToGestures } from "./gestures";
+import { Letters } from "./letters";
 import { annotations } from "./notes";
 import { Poster, PosterImage } from "./poster";
 import { Rain } from "./rain";
@@ -76,6 +77,7 @@ export function mountScene(
         c: Drawing,
         umbrella: Umbrella,
         rain: Rain,
+        letters: Letters,
         water: Water,
         birds: Birds,
         poster: Poster;
@@ -140,7 +142,8 @@ export function mountScene(
         }
         umbrella = new Umbrella(g);
         water = new Water(g, poster, reader);
-        rain = new Rain(g, c, poster, water, state.progress);
+        letters = new Letters(g, water);
+        rain = new Rain(g, poster, letters, state.progress);
         birds = new Birds(g);
         change = null;
         ribbon.hidden = true;
@@ -159,6 +162,7 @@ export function mountScene(
             const step = elapsed / steps;
             umbrella.flex(step);
             if (!progress.finished) {
+                letters.move(step, umbrella, rain.opacity);
                 rain.tick(step, time, umbrella);
             }
         }
@@ -168,14 +172,14 @@ export function mountScene(
             art.style.cursor = "default";
         }
         if (!progress.finished) {
-            rain.paint();
+            rain.paint(c);
         }
         poster.draw(c, dt, time, paused);
         water.surface(c, dt, time);
         poster.fold(c);
         umbrella.paint(c, time, night);
         if (!progress.finished) {
-            rain.letters.paint(c, night, rain.opacity);
+            letters.paint(c, night, rain.opacity);
         }
         water.paint(c, dt, time);
         birds.draw(c, dt, time, night);
@@ -241,7 +245,7 @@ export function mountScene(
         if (!state.paused) {
             const x = at ?? panel.m;
             umbrella.note(panel);
-            rain.note(x, umbrella.surface(x));
+            letters.note(x, umbrella.surface(x));
         }
         audio.note(index);
         played.add(index);
