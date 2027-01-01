@@ -207,22 +207,25 @@ async function runWriter(url: URL, workerData: object) {
   await once(writer, "message");
 }
 
-async function libraryWithMovingFeed() {
+async function journalFolders() {
   const { file, database, app, cookie } = await library();
   const folders = ["Current", "Archive"].map(
     (name) => database.folders.createFolder(1, { name }).id,
   );
   const feed = await addJournal(database, "https://journal.test", folders[0]);
-  await runWriter(new URL("../helpers/move-feed.ts", import.meta.url), {
-    file,
-    folders,
-    feedId: feed.id,
-  });
-  return { app, cookie, folders, database, feed };
+  function startMoves() {
+    return runWriter(new URL("../helpers/move-feed.ts", import.meta.url), {
+      file,
+      folders,
+      feedId: feed.id,
+    });
+  }
+  return { app, cookie, folders, database, feed, startMoves };
 }
 
 it("keeps the sidebar counts and feed location consistent while another server moves a feed", async () => {
-  const { app, cookie, folders } = await libraryWithMovingFeed();
+  const { app, cookie, folders, startMoves } = await journalFolders();
+  await startMoves();
   const seen = new Set<number>();
   for (let i = 0; i < 300; i++) {
     const response = await app.inject({ url: "/api/bootstrap", headers: { cookie } });
@@ -235,10 +238,11 @@ it("keeps the sidebar counts and feed location consistent while another server m
 });
 
 it("exports each subscription under its current folder during a library reorganization", async () => {
-  const { database } = await libraryWithMovingFeed();
+  const { database, startMoves } = await journalFolders();
   for (let month = 1; month <= 48; month++) {
     database.folders.createFolder(1, { name: `Month ${month}` });
   }
+  await startMoves();
   for (let i = 0; i < 600; i++) {
     const folders = parseOpml(database.opml.export(1)).body?.outlines;
     const current = folders?.find((folder) => folder.text === "Current");
@@ -247,7 +251,7 @@ it("exports each subscription under its current folder during a library reorgani
 });
 
 it("shows counts for the current feed folder while the other server moves it", async () => {
-  const { app, cookie, feed, folders, database } = await libraryWithMovingFeed();
+  const { app, cookie, feed, folders, database, startMoves } = await journalFolders();
   const [winter] = folders;
   if (!winter) throw new Error("Missing winter folder");
   database.rules.createRule(1, {
@@ -257,6 +261,7 @@ it("shows counts for the current feed folder while the other server moves it", a
     conditionOperator: "and",
     conditions: [{ field: "title", pattern: "winter" }],
   });
+  await startMoves();
   const counts = new Set<number>();
   for (let i = 0; i < 300; i++) {
     const response = await app.inject({ url: `/api/feeds/${feed.id}`, headers: { cookie } });
