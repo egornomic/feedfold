@@ -16,7 +16,7 @@ async function dataFixture(count = 1) {
     count,
     fetchFrom(origin),
   );
-  const { QueryClientProvider, useInfiniteQuery, useIsMutating } = await import(
+  const { QueryClientProvider, useInfiniteQuery, useIsMutating, useMutation } = await import(
     "@tanstack/react-query"
   );
   const queries = await import("../../src/client/library/queries.js");
@@ -24,11 +24,15 @@ async function dataFixture(count = 1) {
   const { beginRefresh } = await import("../../src/client/library/refresh.js");
   const client = queries.createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 5 } });
-  let current: ReturnType<typeof useLibrary> | undefined;
+  const { settingsMutation } = await import("../../src/client/library/settings.js");
+  type Reader = ReturnType<typeof useLibrary> & {
+    saveSettings: typeof fixture.reader.updateSettings;
+  };
+  let current: Reader | undefined;
   let titles: string[] = [];
   // biome-ignore lint/correctness/noComponentHookFactories: Each fixture mounts its own component once.
   function Harness() {
-    current = useLibrary();
+    current = { ...useLibrary(), saveSettings: useMutation(settingsMutation).mutateAsync };
     const pending = useIsMutating({ mutationKey: queries.counterMutationKey });
     const articles = useInfiniteQuery({
       ...queries.articlePagesQuery({ state: "all", limit: 100 }),
@@ -645,10 +649,9 @@ describe("reader query coordination", () => {
       const snapshot = fixture.hold("bootstrap");
       await act(async () => fixture.services.database.readers.publish(1));
       await snapshot.waitForRequest();
-      const settings = fixture.database.settings.updateSettings(1, { singleKeyShortcuts: false });
-      await act(async () =>
-        fixture.current.data.mutateBootstrap((current) => ({ ...current, settings })),
-      );
+      await act(async () => {
+        await fixture.current.saveSettings({ singleKeyShortcuts: false });
+      });
       await waitFor(
         "saved settings",
         () => fixture.current.bootstrap.data?.settings.singleKeyShortcuts === false,

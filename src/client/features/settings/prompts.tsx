@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import type { AiCustomPrompt } from "../../../shared/ai";
 import type { AppSettings } from "../../../shared/types";
 import { ApiError, errorMessage } from "../../api/api-contract";
-import { readerKeys, settingsMutation } from "../../library/queries";
+import { readerKeys } from "../../library/queries";
+import { settingsMutation } from "../../library/settings";
 import { Modal, useDialog } from "../../ui/dialog";
 import { triggerCenter } from "../../ui/motion";
 import {
@@ -18,19 +19,12 @@ import { CustomPromptForm, DefaultPromptsForm } from "./prompt-editor";
 
 type Editor = "defaults" | "new" | AiCustomPrompt;
 
-export function PromptSettings({
-    settings,
-    onSettings,
-}: {
-    settings: AppSettings;
-    onSettings: (settings: AppSettings) => void;
-}) {
+export function PromptSettings({ settings }: { settings: AppSettings }) {
     const client = useQueryClient();
     const [editor, setEditor] = useState<Editor | null>(null);
     const addPromptRef = useRef<HTMLButtonElement>(null);
     const change = useMutation({
         ...settingsMutation,
-        onSuccess: onSettings,
         async onError(caught) {
             if (caught instanceof ApiError && caught.status === 409) {
                 await client.invalidateQueries({

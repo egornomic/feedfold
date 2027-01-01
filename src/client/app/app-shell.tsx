@@ -12,7 +12,8 @@ import { useArticleQueue } from "../features/reader/article-queue";
 import { useReaderNavigation } from "../features/reader/navigation";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-draft";
-import { useLibrary, usePendingSettings } from "../library/use-library";
+import { usePendingSettings } from "../library/settings";
+import { useLibrary } from "../library/use-library";
 import { isDesktopApp } from "../platform/desktop";
 import {
     SessionStateProvider,
@@ -97,7 +98,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         // Reload the queue in its new order only after the server saves it.
         bootstrap: confirmedBootstrap,
         queue,
-        dataResource,
     });
     const articleActions = useArticleActions({
         queue,
@@ -296,8 +296,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                                 historyMode,
                             )
                         }
-                        onSettings={articleEnrichment.applySettings}
-                        onAiSettings={articleEnrichment.applyAiSettings}
                         onAccountDeleted={onSignedOut}
                     />
                 )}

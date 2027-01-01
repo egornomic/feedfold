@@ -2,13 +2,11 @@ import {
     type MutationFilters,
     useIsMutating,
     useMutation,
-    useMutationState,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { ApiInput } from "../../shared/api/operations.js";
-import type { Article, BootstrapData } from "../../shared/types.js";
+import type { Article } from "../../shared/types.js";
 import { api } from "../api/api.js";
 import { belongsToFeed, updateReaderArticleStates } from "./article-state.js";
 import {
@@ -17,10 +15,8 @@ import {
     bootstrapQuery,
     counterMutationKey,
     invalidateReader,
-    patchReaderData,
     readerKeys,
     rulesQuery,
-    settingsMutationKey,
 } from "./queries.js";
 
 export type LibraryMutations = Pick<
@@ -37,34 +33,6 @@ export type LibraryMutations = Pick<
     | "updateRule"
     | "deleteRule"
 >;
-
-// Keep the reader and Settings in sync even if the user goes back before
-// a save finishes. The language form owns its draft until the server confirms.
-export function usePendingSettings(
-    userId: string,
-    saved: BootstrapData | null,
-) {
-    const pending = useMutationState({
-        filters: {
-            mutationKey: settingsMutationKey(userId),
-            status: "pending",
-        },
-        select: ({ state }) => state.variables as ApiInput<"updateSettings">,
-    });
-    const bootstrap = useMemo(() => {
-        if (!saved || !pending.length) {
-            return saved;
-        }
-        const settings = { ...saved.settings };
-        for (const change of pending) {
-            if (change.translationLanguage === undefined) {
-                Object.assign(settings, change);
-            }
-        }
-        return { ...saved, settings };
-    }, [saved, pending]);
-    return { bootstrap, pendingSettings: pending };
-}
 
 interface CounterMutation extends ArticleEdit {
     request: (ids: number[]) => Promise<unknown>;
@@ -194,17 +162,6 @@ export function useLibrary() {
             ...mutations,
             loadBootstrap: () =>
                 client.invalidateQueries({ queryKey: readerKeys.bootstrap }),
-            mutateBootstrap: (
-                update: (current: BootstrapData) => BootstrapData,
-            ) => {
-                const snapshot = { queryKey: readerKeys.bootstrap };
-                const interrupted = client.isFetching(snapshot) > 0;
-                void client.cancelQueries(snapshot);
-                patchReaderData(client, readerKeys.bootstrap, update);
-                if (interrupted) {
-                    void client.invalidateQueries(snapshot);
-                }
-            },
             runCounterMutation: <T>(
                 articles: readonly Article[],
                 request: (ids: number[]) => Promise<T>,

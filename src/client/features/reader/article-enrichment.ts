@@ -2,20 +2,14 @@ import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-    type AiSettings,
     type ArticleAiSummary,
     YOUTUBE_SUMMARY_PROVIDER,
 } from "../../../shared/ai";
-import type {
-    AppSettings,
-    Article,
-    BootstrapData,
-} from "../../../shared/types";
+import type { Article, BootstrapData } from "../../../shared/types";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
 import { useRequestMutation } from "../../api/use-request-mutation";
 import { invalidateArticleSummaries, readerKeys } from "../../library/queries";
-import type { LibraryData } from "../../library/use-library";
 import {
     type ArticleSummaryViewState,
     type ArticleTranslationViewState,
@@ -38,7 +32,6 @@ import { articleSettingsInvalidation } from "./reader-state";
 interface ArticleEnrichmentOptions {
     bootstrap: BootstrapData | null;
     queue: ArticleQueueController;
-    dataResource: LibraryData;
 }
 
 function summaryQueryKey(article: Article, promptId: string | null) {
@@ -99,7 +92,6 @@ function useArticlePanels<T>(empty: T, outdated?: (state: T) => T) {
 export function useArticleEnrichment({
     bootstrap,
     queue,
-    dataResource,
 }: ArticleEnrichmentOptions) {
     const client = useQueryClient();
     const { run: mutateRequest } = useRequestMutation();
@@ -481,26 +473,6 @@ export function useArticleEnrichment({
         setArticleTranslationStates,
     ]);
 
-    const applySettings = useCallback(
-        (settings: AppSettings) => {
-            dataResource.mutateBootstrap((current) => ({
-                ...current,
-                settings,
-            }));
-        },
-        [dataResource],
-    );
-
-    const applyAiSettings = useCallback(
-        (aiSettings: AiSettings) => {
-            dataResource.mutateBootstrap((current) => ({
-                ...current,
-                aiSettings,
-            }));
-        },
-        [dataResource],
-    );
-
     return {
         fullContentVisible,
         summaryState: summaryFor(queue.activeArticle),
@@ -511,8 +483,6 @@ export function useArticleEnrichment({
         regenerateArticleSummary,
         toggleArticleTranslation: (article: Article) =>
             void translateArticle(article),
-        applySettings,
-        applyAiSettings,
     };
 }
 

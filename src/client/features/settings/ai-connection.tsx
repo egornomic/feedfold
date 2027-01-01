@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { type FormEvent, type SubmitEvent, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import {
 } from "../../../shared/ai";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
+import { applySavedSettings } from "../../library/settings";
 import { isDesktopApp } from "../../platform/desktop";
 import { DropdownSelect } from "../../ui/dropdown";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
@@ -18,13 +19,12 @@ import { type SensitiveAction, submitOrigin } from "./security";
 
 export function AiConnection({
     aiSettings,
-    onAiSettings,
     runSensitive,
 }: {
     aiSettings: AiSettings;
-    onAiSettings: (settings: AiSettings) => void;
     runSensitive: SensitiveAction;
 }) {
+    const client = useQueryClient();
     const activeFeature = aiSettings.features.articleSummary;
     const savedProvider = activeFeature?.provider ?? "gemini";
     const savedModel =
@@ -78,7 +78,7 @@ export function AiConnection({
     const model = useMutation({
         mutationFn: updateModel,
         onSuccess(settings) {
-            onAiSettings(settings);
+            applySavedSettings(client, { aiSettings: settings });
             toast("AI provider and model saved");
         },
     });
@@ -96,7 +96,7 @@ export function AiConnection({
                     origin,
                 );
                 clearKey();
-                onAiSettings(updated);
+                applySavedSettings(client, { aiSettings: updated });
                 toast(`${providerLabel} API key removed`);
                 return;
             }
@@ -107,12 +107,12 @@ export function AiConnection({
             clearKey();
             try {
                 const updated = await updateModel();
-                onAiSettings(updated);
+                applySavedSettings(client, { aiSettings: updated });
                 toast(
                     `${providerLabel} API key saved for summaries and translations`,
                 );
             } catch (caught) {
-                onAiSettings(saved);
+                applySavedSettings(client, { aiSettings: saved });
                 throw new Error(
                     `${providerLabel} API key saved. Could not save the model. ${errorMessage(caught)}`,
                     { cause: caught },

@@ -93,13 +93,6 @@ export const readerKeys = {
 };
 export const counterMutationKey = ["article-state"];
 
-// Each response contains all settings. Keep writes in order across tabs in Settings.
-export const settingsMutation = {
-    scope: { id: "settings" },
-    mutationFn: api.updateSettings,
-};
-export const settingsMutationKey = (userId: string) => ["settings", userId];
-
 export const authConfigQuery = queryOptions({
     queryKey: ["auth-config"],
     queryFn: () => api.authConfig(),

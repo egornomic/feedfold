@@ -13,7 +13,7 @@ import type { SettingsCategory } from "../../../shared/app-routes";
 import type { AppSettings } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { handleTabListKeyDown, PageHeader } from "../../library/page-header";
-import { settingsMutation, settingsMutationKey } from "../../library/queries";
+import { settingsMutation, settingsMutationKey } from "../../library/settings";
 import type { LibraryMutations } from "../../library/use-library";
 import { isDesktopApp } from "../../platform/desktop";
 import { AccountSettingsSection } from "./account";
@@ -48,8 +48,6 @@ function SettingsPage({
     aiSettings,
     mutations,
     onCategory,
-    onSettings,
-    onAiSettings,
     onAccountDeleted,
 }: {
     userId: string;
@@ -62,8 +60,6 @@ function SettingsPage({
         category: SettingsCategory,
         historyMode?: "push" | "replace",
     ) => void;
-    onSettings: (settings: AppSettings) => void;
-    onAiSettings: (settings: AiSettings) => void;
     onAccountDeleted: () => void;
 }) {
     const pageRef = useRef<HTMLDivElement>(null);
@@ -90,8 +86,7 @@ function SettingsPage({
     const { mutate: saveSettings } = useMutation({
         ...settingsMutation,
         mutationKey: settingsMutationKey(userId),
-        onSuccess(saved, change) {
-            onSettings(saved);
+        onSuccess(_saved, change) {
             if (change.translationLanguage) {
                 toast("Settings saved");
             }
@@ -190,13 +185,9 @@ function SettingsPage({
                 >
                     <AiConnection
                         aiSettings={aiSettings}
-                        onAiSettings={onAiSettings}
                         runSensitive={runSensitive}
                     />
-                    <PromptSettings
-                        settings={settings}
-                        onSettings={onSettings}
-                    />
+                    <PromptSettings settings={settings} />
                 </div>
             ) : null}
 
