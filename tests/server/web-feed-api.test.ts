@@ -257,7 +257,7 @@ describe("authenticated web-feed API", () => {
     });
     expect(createResponse.statusCode).toBe(200);
     const created = createResponse.json<Feed>();
-    expect.soft(created).toMatchObject({
+    expect(created).toMatchObject({
       lastHttpStatus: 203,
       title: "Tracked updates",
       sourceKind: "web",
@@ -375,7 +375,7 @@ describe("authenticated web-feed API", () => {
       payload: { config: replacement.config, savedSelectionId: repairAnalysis.savedSelectionId },
     });
     expect(repairResponse.statusCode).toBe(200);
-    expect.soft(repairResponse.json<Feed>()).toMatchObject({
+    expect(repairResponse.json<Feed>()).toMatchObject({
       lastHttpStatus: 203,
       feedUrl: `${pageUrl}/changelog`,
       lastErrorKind: null,

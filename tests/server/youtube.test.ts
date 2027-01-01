@@ -21,7 +21,8 @@ import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/fee
 import { temporaryPath } from "../helpers/resources.js";
 import { cookieFrom } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
-import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
+import { createTestYouTube } from "../helpers/youtube.js";
+import { startRevocationProvider } from "../helpers/youtube-provider.js";
 
 const first = { id: `UC${"a".repeat(22)}`, title: "First channel" };
 const second = { id: `UC${"b".repeat(22)}`, title: "Second channel" };

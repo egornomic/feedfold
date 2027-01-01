@@ -3,7 +3,8 @@ import { expect, it } from "vitest";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { openTestDatabase } from "../helpers/storage.js";
-import { createTestYouTube, startYouTubeProvider } from "../helpers/youtube.js";
+import { createTestYouTube } from "../helpers/youtube.js";
+import { startYouTubeProvider } from "../helpers/youtube-provider.js";
 
 it.each(["authorization", "sync", "sync failure", "disconnect"] as const)(
   "preserves a replacement connection after a late YouTube %s",
@@ -74,7 +75,9 @@ it.each(["authorization", "sync", "sync failure", "disconnect"] as const)(
   },
 );
 
-it("syncs each account once when another server finishes the second account first", async () => {
+it("syncs each account once when another server finishes the second account first", async ({
+  expect,
+}) => {
   const file = temporaryPath("library.db");
   const first = openTestDatabase(file);
   const second = openTestDatabase(file);

@@ -10,8 +10,12 @@ import { aroundEach, type TestContext } from "vitest";
 const owner = new AsyncLocalStorage<TestContext>();
 aroundEach((run, context) => owner.run(context, run));
 
+export function currentTest() {
+  return owner.getStore();
+}
+
 export function afterTest(close: () => void | PromiseLike<void>) {
-  const test = owner.getStore();
+  const test = currentTest();
   if (!test) throw new Error("Open test resources inside a test");
   test.onTestFinished(close);
 }

@@ -9,9 +9,11 @@ import { openTestDatabase } from "../helpers/storage.js";
 async function setup(maxPending?: number) {
   const requests: string[] = [];
   const waiting: ServerResponse[] = [];
+  let received = Promise.withResolvers<void>();
   const origin = await serve((request, response) => {
     requests.push(request.url ?? "");
     waiting.push(response);
+    received.resolve();
   });
   const database = openTestDatabase(":memory:");
   const refresh = new FeedRefreshService(
@@ -30,8 +32,11 @@ async function setup(maxPending?: number) {
     refresh,
     requests,
     feed: (name: string) => database.feeds.createFeed(1, { feedUrl: `${origin}/${name}.xml` }),
+    requested: () => received.promise,
     async reply(path: string) {
-      await expect.poll(() => waiting.length).toBe(1);
+      await received.promise;
+      expect(waiting).toHaveLength(1);
+      received = Promise.withResolvers<void>();
       const response = waiting.shift();
       expect(response?.req.url).toBe(path);
       response
@@ -45,7 +50,7 @@ async function setup(maxPending?: number) {
 
 describe("feed refresh queue", () => {
   it("limits waiting and running refreshes and ignores feeds that are already queued", async () => {
-    const { refresh, feed, requests, reply } = await setup(1);
+    const { refresh, feed, requests, requested, reply } = await setup(1);
     const first = feed("first");
     const second = feed("second");
     const third = feed("third");
@@ -60,7 +65,8 @@ describe("feed refresh queue", () => {
     });
     expect(refresh.request([third.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
     await reply("/first.xml");
-    await expect.poll(() => requests).toEqual(["/first.xml", "/second.xml"]);
+    await requested();
+    expect(requests).toEqual(["/first.xml", "/second.xml"]);
     expect(refresh.request([first.id])).toEqual({ requested: 1, refreshingFeedIds: [first.id] });
 
     await reply("/second.xml");
@@ -70,11 +76,12 @@ describe("feed refresh queue", () => {
   });
 
   it("finishes running refreshes on shutdown, fails queued ones, and refuses new work", async () => {
-    const { database, refresh, feed, requests, reply } = await setup();
+    const { database, refresh, feed, requests, requested, reply } = await setup();
     const running = feed("running");
     const queued = feed("queued");
     refresh.request([running.id, queued.id]);
-    await expect.poll(() => requests).toEqual(["/running.xml"]);
+    await requested();
+    expect(requests).toEqual(["/running.xml"]);
 
     const stopping = refresh.stop();
     expect(database.feeds.getFeed(1, queued.id)).toMatchObject({

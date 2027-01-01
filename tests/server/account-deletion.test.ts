@@ -5,9 +5,11 @@ import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
-import { startRevocationProvider } from "../helpers/youtube.js";
+import { startRevocationProvider } from "../helpers/youtube-provider.js";
 
-it("keeps a reader's connected channels and filters if account deletion cannot commit", async () => {
+it("keeps a reader's connected channels and filters if account deletion cannot commit", async ({
+  expect,
+}) => {
   const database = openTestDatabase(":memory:");
   const { app, youtube, close } = await createTestApp(database, new AuthService(database.auth), {
     youtubeOrigin: "http://localhost",

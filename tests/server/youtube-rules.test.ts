@@ -7,7 +7,7 @@ import { createTestApp } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
-import { startRevocationProvider } from "../helpers/youtube.js";
+import { startRevocationProvider } from "../helpers/youtube-provider.js";
 
 it.each(["disconnect", "backup"])(
   "keeps a Shorts filter repurposed for a personal feed during %s",
