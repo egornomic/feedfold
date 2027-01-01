@@ -1,18 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { Browser, Page } from "playwright-core";
-import type { ViteDevServer } from "vite";
+import type { Page } from "playwright-core";
 import { afterAll, assert, beforeAll, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { Feed, WebFeedAnalysis } from "../../src/shared/types.js";
-import { launchBrowser } from "./diagnostics.js";
-import { startBrowserServer } from "./vite-server.js";
+import { startHostedReader } from "./hosted-reader.js";
 
 function group(label: string, titles: string[]) {
   return `<section id="${label}" aria-label="${label}">${titles
@@ -35,54 +26,25 @@ const publisher = createServer((request, response) => {
   return response.end(`<!doctype html><title>Changed page</title><main>${groups}</main>`);
 });
 let pageUrl: string;
-let origin: string;
-let directory: string;
-let database: AppDatabase;
-let services: ReturnType<typeof createApplicationServices>;
-let app: Awaited<ReturnType<typeof createApp>>;
-let vite: ViteDevServer;
-let browser: Browser;
+let host: Awaited<ReturnType<typeof startHostedReader>>;
 
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "feedfold-web-selections-"));
   await new Promise<void>((resolve) => publisher.listen(0, "127.0.0.1", resolve));
   pageUrl = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}/updates`;
-  database = new AppDatabase(":memory:");
-  services = createApplicationServices({
-    database,
-    credentialCipher: null,
-    feedFetcher: fetch,
+  host = await startHostedReader({
+    fetchSource: fetch,
     webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 1500 },
   });
-  app = await createApp({
-    ...services,
-    authService: new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 4 }),
-  });
-  const api = await app.listen({ host: "127.0.0.1", port: 0 });
-  ({ vite, origin } = await startBrowserServer(directory, api));
-  browser = await launchBrowser();
 }, 20000);
 
 afterAll(async () => {
-  await browser?.close();
-  await vite?.close();
-  await app?.close();
-  await services?.refreshService.stop();
-  await services?.webFeedService.close();
-  database?.close();
+  await host?.close();
   publisher.closeAllConnections();
   publisher.close();
-  if (directory) await rm(directory, { recursive: true, force: true });
 });
 
-async function reader(username: string) {
-  const page = await browser.newPage({ baseURL: origin, viewport: { width: 390, height: 844 } });
-  page.setDefaultTimeout(5000);
-  const response = await page.request.post("/api/auth/register", {
-    data: { username, password: "reader-password" },
-  });
-  expect(response.status()).toBe(201);
-  return page;
+function reader(username: string) {
+  return host.reader(username, { width: 390, height: 844 });
 }
 
 async function subscribe(page: Page, label: string) {
@@ -105,7 +67,7 @@ it("lets a reader follow two different groups on one page and blocks the same gr
   try {
     const { feed, candidate } = await subscribe(page, "Cards");
     expect(feed.webSelectionId).toBe(candidate.id);
-    await page.goto(`${origin}feeds/add/${encodeURIComponent(pageUrl)}`);
+    await page.goto(`${host.origin}feeds/add/${encodeURIComponent(pageUrl)}`);
     await page.getByRole("button", { name: "Set up web feed" }).click();
     await page.getByRole("button", { name: /Cards/ }).click();
     expect(await page.getByRole("button", { name: "Already added" }).isDisabled()).toBe(true);
@@ -141,7 +103,7 @@ it("keeps a manually selected group when retrying a failed web feed repair", asy
       .poll(async () => (await details()).lastErrorKind, { timeout: 5000 })
       .toBe("selection_broken");
     mode = "unavailable";
-    await page.goto(`${origin}feeds`);
+    await page.goto(`${host.origin}feeds`);
     await page.getByRole("button", { name: "Repair", exact: true }).click();
     const dialog = page.getByRole("dialog");
     const save = dialog.getByRole("button", { name: "Save selection", exact: true });
@@ -187,7 +149,7 @@ it("explains and preserves saved articles when unsubscribing from a feed", async
       data: { isSaved: true },
     });
     expect(saved.ok()).toBe(true);
-    await page.goto(`${origin}feeds`);
+    await page.goto(`${host.origin}feeds`);
     await page.getByRole("button", { name: "Changed page actions" }).click();
     await page.getByRole("menuitem", { name: "Unsubscribe from feed" }).click();
     const dialog = page.getByRole("dialog");
@@ -208,7 +170,7 @@ it("checks for changes from another session each time a reader opens feed settin
   const page = await reader("switchdevices");
   try {
     const { feed } = await subscribe(page, "Cards");
-    await page.goto(`${origin}feeds`);
+    await page.goto(`${host.origin}feeds`);
     const dialog = page.getByRole("dialog");
     async function settings() {
       await page.getByRole("button", { name: "Changed page actions" }).click();
@@ -224,9 +186,9 @@ it("checks for changes from another session each time a reader opens feed settin
     await dialog.waitFor({ state: "hidden" });
 
     // Another process writes the library without sending this tab a refresh event.
-    const user = database.auth.findEnabledUser("switchdevices");
+    const user = host.database.auth.findEnabledUser("switchdevices");
     assert.isNotNull(user);
-    database.feeds.updateFeed(user.id, feed.id, { paused: true });
+    host.database.feeds.updateFeed(user.id, feed.id, { paused: true });
 
     await settings();
     await expect

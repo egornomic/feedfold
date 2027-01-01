@@ -79,8 +79,7 @@ const LibraryDialog = lazy(() => import("./library-dialog"));
 
 interface AppShellProps {
     user: SessionUser;
-    onLogout: () => Promise<void>;
-    onAccountDeleted: () => void;
+    onSignedOut: () => void;
 }
 
 export default function AppShell(props: AppShellProps) {
@@ -92,7 +91,7 @@ export default function AppShell(props: AppShellProps) {
     );
 }
 
-function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
+function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const readingMode = useReaderPreferences((state) => state.readingMode);
     const articleFilters = useReaderPreferences(
         (state) => state.articleFilters,
@@ -642,7 +641,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                 onNavigate={navigateTo}
                 onMoveFeed={moveFeed}
                 onRefresh={() => void refresh()}
-                onLogout={onLogout}
+                onSignedOut={onSignedOut}
             />
 
             <JumpDialog
@@ -765,7 +764,7 @@ function AppShellContent({ user, onLogout, onAccountDeleted }: AppShellProps) {
                         }
                         onSettings={articleEnrichment.applySettings}
                         onAiSettings={articleEnrichment.applyAiSettings}
-                        onAccountDeleted={onAccountDeleted}
+                        onAccountDeleted={onSignedOut}
                         showToast={showToast}
                     />
                 )}

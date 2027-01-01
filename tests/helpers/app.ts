@@ -5,20 +5,22 @@ import type { fetchPublic } from "../../src/server/network/public.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { createTestYouTube } from "./youtube.js";
 
-type TestAppOptions = Pick<
-  Parameters<typeof createApp>[0],
-  "staticDir" | "demoDir" | "publicOrigin" | "logger"
-> & { youtubeOrigin?: string; fetchSource?: typeof fetchPublic };
+type TestAppOptions = Pick<Parameters<typeof createApplicationServices>[0], "webFeed"> &
+  Pick<Parameters<typeof createApp>[0], "staticDir" | "demoDir" | "publicOrigin" | "logger"> & {
+    youtubeOrigin?: string;
+    fetchSource?: typeof fetchPublic;
+  };
 
 export async function createTestApp(
   database: AppDatabase,
   authService: AuthService,
-  { youtubeOrigin, fetchSource, ...options }: TestAppOptions = {},
+  { youtubeOrigin, fetchSource, webFeed, ...options }: TestAppOptions = {},
 ) {
   const youtube = youtubeOrigin ? createTestYouTube(database, youtubeOrigin) : undefined;
   const services = createApplicationServices({
     credentialCipher: null,
     database,
+    ...(webFeed && { webFeed }),
     ...(fetchSource && { feedFetcher: fetchSource }),
   });
   const app = await createApp({

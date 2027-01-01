@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import {
     AlertTriangle,
     CornerDownRight,
@@ -22,9 +23,12 @@ import {
     useLayoutEffect,
     useState,
 } from "react";
+import { toast } from "sonner";
 import type { AddFeedSourceType, AppView } from "../../../shared/app-routes";
 import type { ArticleState } from "../../../shared/article-query";
 import type { BootstrapData, Feed, SessionUser } from "../../../shared/types";
+import { api } from "../../api/api";
+import { ApiError, errorMessage } from "../../api/api-contract";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
 import {
     useInterfaceState,
@@ -64,7 +68,39 @@ interface SidebarProps {
     onNavigate: (view: AppView) => void;
     onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
     onRefresh: () => void;
-    onLogout: () => Promise<void>;
+    onSignedOut: () => void;
+}
+
+function LogoutButton({
+    username,
+    onSignedOut,
+}: {
+    username: string;
+    onSignedOut: () => void;
+}) {
+    const logout = useMutation({
+        mutationFn: api.logout,
+        onSuccess: onSignedOut,
+        onError: (error) => {
+            if (error instanceof ApiError && error.status === 401) {
+                onSignedOut();
+                return;
+            }
+            toast.error(`Could not log out. ${errorMessage(error)}`);
+        },
+    });
+    return (
+        <button
+            className="icon-button"
+            type="button"
+            aria-label={`Log out ${username}`}
+            title="Log out"
+            disabled={logout.isPending}
+            onClick={() => logout.mutate()}
+        >
+            <LogOut aria-hidden="true" size={16} />
+        </button>
+    );
 }
 
 export function Sidebar(props: SidebarProps) {
@@ -92,7 +128,7 @@ function SidebarContent({
     onAddSubscription,
     onNavigate,
     onRefresh,
-    onLogout,
+    onSignedOut,
 }: SidebarProps) {
     const setJumpOpen = useInterfaceState((state) => state.setJumpOpen);
     const feedShortcut = useReaderPreferences((state) =>
@@ -456,15 +492,10 @@ function SidebarContent({
                                         />
                                     </a>
                                 ) : null}
-                                <button
-                                    className="icon-button"
-                                    type="button"
-                                    aria-label={`Log out ${user.username}`}
-                                    title="Log out"
-                                    onClick={() => void onLogout()}
-                                >
-                                    <LogOut aria-hidden="true" size={16} />
-                                </button>
+                                <LogoutButton
+                                    username={user.username}
+                                    onSignedOut={onSignedOut}
+                                />
                             </span>
                         </div>
                     ) : null}

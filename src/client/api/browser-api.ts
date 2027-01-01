@@ -114,42 +114,40 @@ export function createBrowserRequest(
             }
         }
 
-        try {
-            const result = await httpRequest<ApiOutput<K>>(path, {
-                method,
-                headers,
-                signal: options?.signal ?? null,
-                body: body === undefined ? null : JSON.stringify(body),
-            });
-            if (
-                [
-                    "session",
-                    "login",
-                    "register",
-                    "completePasskeySignup",
-                    "passkeyLogin",
-                ].includes(operation)
-            ) {
-                accountId = (result as { user: SessionUser }).user.id;
-            }
-            if (!device && operation === "bootstrap") {
-                (
-                    result as BootstrapData
-                ).aiSettings.credentialStorageAvailable = false;
-            } else if (
-                !device &&
-                ["updateAiModel", "deleteAiProviderKey"].includes(operation)
-            ) {
-                (result as AiSettings).credentialStorageAvailable = false;
-            }
-            return result;
-        } finally {
-            if (endSession && account) {
-                accountId = null;
-                if (device) {
-                    await forgetAiDevice(account);
-                }
+        const result = await httpRequest<ApiOutput<K>>(path, {
+            method,
+            headers,
+            signal: options?.signal ?? null,
+            body: body === undefined ? null : JSON.stringify(body),
+        });
+        if (
+            [
+                "session",
+                "login",
+                "register",
+                "completePasskeySignup",
+                "passkeyLogin",
+            ].includes(operation)
+        ) {
+            accountId = (result as { user: SessionUser }).user.id;
+        }
+        if (!device && operation === "bootstrap") {
+            (result as BootstrapData).aiSettings.credentialStorageAvailable =
+                false;
+        } else if (
+            !device &&
+            ["updateAiModel", "deleteAiProviderKey"].includes(operation)
+        ) {
+            (result as AiSettings).credentialStorageAvailable = false;
+        }
+        // A request for fresh verification leaves the current account and its keys intact.
+        if (endSession) {
+            accountId = null;
+            forgetStartupAccount();
+            if (device && account) {
+                await forgetAiDevice(account);
             }
         }
+        return result;
     };
 }

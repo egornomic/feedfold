@@ -1,0 +1,40 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect } from "vitest";
+import { AppDatabase } from "../../src/server/database.js";
+import { AuthService } from "../../src/server/features/auth/service.js";
+import { createTestApp } from "../helpers/app.js";
+import { launchBrowser } from "./diagnostics.js";
+import { startBrowserServer } from "./vite-server.js";
+
+export async function startHostedReader(options?: Parameters<typeof createTestApp>[2]) {
+  const directory = await mkdtemp(join(tmpdir(), "feedfold-browser-"));
+  const database = new AppDatabase(":memory:");
+  const auth = new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 8 });
+  const server = await createTestApp(database, auth, options);
+  const api = await server.app.listen({ host: "127.0.0.1", port: 0 });
+  const { vite, origin } = await startBrowserServer(directory, api);
+  const browser = await launchBrowser();
+
+  return {
+    database,
+    origin,
+    async reader(username: string, viewport = { width: 1280, height: 900 }) {
+      const page = await browser.newPage({ baseURL: origin, viewport });
+      page.setDefaultTimeout(5000);
+      const response = await page.request.post("/api/auth/register", {
+        data: { username, password: "reader-password" },
+      });
+      expect(response.status()).toBe(201);
+      return page;
+    },
+    async close() {
+      await browser.close();
+      await vite.close();
+      await server.close();
+      database.close();
+      await rm(directory, { recursive: true, force: true });
+    },
+  };
+}

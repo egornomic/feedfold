@@ -2,7 +2,6 @@ import {
     type QueryClient,
     QueryClientProvider,
     queryOptions,
-    useMutation,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
@@ -138,11 +137,6 @@ function Session() {
     const client = useQueryClient();
     const [onboardingComplete, setOnboardingComplete] = useState(false);
     const session = useQuery(sessionQuery);
-    const { mutateAsync: logout } = useMutation({
-        mutationFn: api.logout,
-        onSettled: () => signedOut(),
-    });
-
     const clearSession = useCallback(() => {
         // Keep the observed session query so subscribers receive the signed-out value.
         client.removeQueries({
@@ -211,14 +205,5 @@ function Session() {
         return <SessionLoading />;
     }
     const AppShell = reader.data.default;
-    return (
-        <AppShell
-            key={user.id}
-            user={user}
-            onLogout={async () => {
-                await logout();
-            }}
-            onAccountDeleted={signedOut}
-        />
-    );
+    return <AppShell key={user.id} user={user} onSignedOut={signedOut} />;
 }

@@ -52,9 +52,6 @@ export const api = createApiClient({
         options?: ApiRequestOptions,
     ): Promise<ApiOutput<K>> {
         if (!isDesktopApp()) {
-            if (operation === "logout" || operation === "deleteAccount") {
-                forgetStartupAccount();
-            }
             try {
                 const result = await browserRequest<K>(
                     operation,
