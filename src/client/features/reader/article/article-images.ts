@@ -131,7 +131,7 @@ function reserveSpace(image: HTMLImageElement, content: DocumentFragment) {
     if (
         !image.hasAttribute("height") &&
         (wrapper.parentNode === content ||
-            image.closest("figure") ||
+            image.closest("figure, [data-reader-note]") ||
             (wrapper.parentElement?.childElementCount === 1 &&
                 !wrapper.parentElement.textContent?.trim()))
     ) {

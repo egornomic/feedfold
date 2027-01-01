@@ -119,6 +119,7 @@
 .article-content li:has(> a[data-reader-note-label]) {
     position: relative;
     list-style: none;
+    scroll-margin-block: var(--space-12);
 }
 
 .article-content a[data-reader-note-label] {

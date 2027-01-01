@@ -6,9 +6,23 @@ export interface Footnote {
     html: string;
 }
 
-function jumpTo(target: HTMLElement) {
-    target.scrollIntoView({ block: "center" });
-    target.focus({ preventScroll: true });
+function followNote(note: HTMLElement) {
+    // A long note starts at its first line. At the end of the article the browser
+    // may run out of room to scroll until an illustration finishes loading.
+    note.scrollIntoView({ block: "start" });
+    note.focus({ preventScroll: true });
+    let top = note.getBoundingClientRect().top;
+    const resize = new ResizeObserver(() => {
+        if (Math.abs(note.getBoundingClientRect().top - top) > 1) {
+            // The reader has already scrolled elsewhere.
+            resize.disconnect();
+            return;
+        }
+        note.scrollIntoView({ block: "nearest" });
+        top = note.getBoundingClientRect().top;
+    });
+    resize.observe(note);
+    note.addEventListener("blur", () => resize.disconnect(), { once: true });
 }
 
 function highlightLine(reference: HTMLAnchorElement) {
@@ -164,7 +178,8 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
         for (const back of returnLinks) {
             back.onclick = (event) => {
                 event.preventDefault();
-                jumpTo(origin);
+                origin.scrollIntoView({ block: "center" });
+                origin.focus({ preventScroll: true });
                 preview(null);
                 highlightLine(origin);
             };
@@ -172,7 +187,7 @@ export function linkFootnotes(article: DocumentFragment, preview: Preview) {
         for (const reference of links) {
             bindReference({ reference, html }, preview, () => {
                 origin = reference;
-                jumpTo(note);
+                followNote(note);
             });
         }
     }

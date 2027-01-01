@@ -258,6 +258,31 @@ it("enlarges a photo in a footnote preview and returns to the reference", async 
   await expect.poll(() => reference.evaluate((link) => document.activeElement === link)).toBe(true);
 });
 
+it("starts at the first line of an endnote longer than the screen", async ({ expect }) => {
+  const { page } = await openArticle(
+    `<p>Site history<sup><a href="#fn:1">1</a></sup></p>
+       ${"<p>More about the gallery.</p>".repeat(30)}
+       <ol><li id="fn:1"><p>Sources in date order.</p>
+         ${"<p>Notes from the exhibition archive.</p>".repeat(30)}</li></ol>`,
+  );
+  await page.setViewportSize({ width: 360, height: 640 });
+  const reference = page.getByRole("link", { name: "1", exact: true });
+  await reference.press("Enter");
+  const marker = page.getByRole("link", { name: "1. Return to text" });
+  await expect
+    .poll(() =>
+      marker.evaluate((link) => {
+        const rect = link.getBoundingClientRect();
+        return (
+          document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === link
+        );
+      }),
+    )
+    .toBe(true);
+  await marker.click();
+  expect(await reference.evaluate((link) => document.activeElement === link)).toBe(true);
+});
+
 it("copies code from a footnote preview before visiting the endnote", async ({ expect }) => {
   const { page } = await openArticle(
     `<p>Query the exhibition index.<sup><a href="#fn:1">1</a></sup></p>

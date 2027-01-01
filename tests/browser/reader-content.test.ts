@@ -44,9 +44,11 @@ describe("Article content", () => {
       await expect
         .poll(() =>
           back.evaluate((a) => {
+            const note = a.closest("li");
             const rect = a.getBoundingClientRect();
             return (
-              a.closest("li") === document.activeElement &&
+              note === document.activeElement &&
+              !!note?.querySelector("img")?.naturalWidth &&
               rect.top >= 0 &&
               rect.bottom <= innerHeight
             );
