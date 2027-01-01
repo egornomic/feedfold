@@ -141,6 +141,8 @@ it("returns to the selected hidden feed after the final story and leaves Rules i
   });
   await page.goto("/articles/saved");
   await page.getByRole("button", { name: /^Rules/ }).click();
+  const search = page.getByRole("searchbox", { name: "Search rules" });
+  await search.fill("Seasonal");
   await page.getByRole("button", { name: "Hidden articles" }).click();
   const filter = page.getByRole("combobox", { name: "Filter by feed" });
   await filter.click();
@@ -154,6 +156,11 @@ it("returns to the selected hidden feed after the final story and leaves Rules i
   await story.waitFor();
   await page.getByRole("button", { name: "Back to rules" }).click();
   await page.getByRole("button", { name: "Hidden articles" }).waitFor();
+  expect(await search.inputValue()).toBe("Seasonal");
+  await search.fill("unmatched");
+  await page.getByRole("button", { name: "Clear search" }).press("Enter");
+  await page.keyboard.type("updates");
+  expect(await search.inputValue()).toBe("updates");
   await page.goBack();
   expect(new URL(page.url()).pathname).toBe("/articles/saved");
 });

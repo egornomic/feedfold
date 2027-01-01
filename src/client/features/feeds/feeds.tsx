@@ -13,7 +13,7 @@ import {
     PageHeader,
     useTabbedPage,
 } from "../../library/page-header";
-import { useInterfaceState } from "../../session/provider";
+import { useInterfaceState, useListFilters } from "../../session/provider";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 import { FeedDragProvider, type FeedDropTarget } from "./feed-drag";
@@ -59,10 +59,11 @@ function FeedsPage({
             kind: "create-folder",
             origin: triggerCenter(trigger),
         });
-    const [filters, setFilters] = useState(defaultFilters);
-    if (!bootstrap.feeds.length && filters !== defaultFilters) {
-        setFilters(defaultFilters);
-    }
+    const [filters, setFilters] = useListFilters(
+        "feeds",
+        defaultFilters,
+        bootstrap.feeds.length,
+    );
     const [activeTab, setActiveTab] = useState<FeedsPageTab>("subscriptions");
     const { page, pageRef } = useTabbedPage(`${activeTab}-tab`);
     const tree = useMemo(

@@ -20,6 +20,7 @@ import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { folderTree } from "../../library/folders";
 import { PageHeader } from "../../library/page-header";
+import { useListFilters } from "../../session/provider";
 import { Modal, useDialog } from "../../ui/dialog";
 import { useDelayedPending } from "../../ui/loading";
 import { triggerCenter } from "../../ui/motion";
@@ -103,10 +104,8 @@ function RulesPage({
     onRetry: () => Promise<void> | void;
 }) {
     const showLoading = useDelayedPending(rules === null && !error, "rules");
-    const [query, setQuery] = useState("");
-    if (rules?.length === 0 && query) {
-        setQuery("");
-    }
+    const [query, setQuery] = useListFilters("rules", "", rules?.length);
+    const searchRef = useRef<HTMLInputElement>(null);
     const words = query.trim().toLocaleLowerCase().split(/\s+/);
     const { paths } = folderTree(bootstrap.folders);
     const titles = new Map(
@@ -215,6 +214,7 @@ function RulesPage({
                         <label className="management-search rule-search-field">
                             <Search aria-hidden="true" size={16} />
                             <input
+                                ref={searchRef}
                                 type="search"
                                 aria-label="Search rules"
                                 placeholder="Search rules"
@@ -268,7 +268,12 @@ function RulesPage({
                         <button
                             className="secondary-button"
                             type="button"
-                            onClick={() => setQuery("")}
+                            onClick={(event) => {
+                                setQuery("");
+                                if (event.detail === 0) {
+                                    searchRef.current?.focus();
+                                }
+                            }}
                         >
                             Clear search
                         </button>

@@ -32,17 +32,30 @@ it("reopens the selected source from the sidebar and keeps each draft address se
 it("leaves a single Manage feeds entry in history after returning from Add feed", async () => {
   const host = await openTestReader();
   const page = await host.reader("returning");
+  await subscribeToFeed(host.database, "https://journal.test/feed", {
+    title: "Journal",
+    siteUrl: null,
+    articles: [],
+  });
   await page.goto("/articles/saved");
   await page
     .getByRole("button", { name: /^Manage feeds/ })
     .first()
     .click();
+  const search = page.getByRole("searchbox", { name: "Search feeds or folders" });
+  await search.fill("journal");
   await page.getByRole("button", { name: "Add feed", exact: true }).click();
   await page.getByRole("button", { name: /^Website or feed/ }).click();
   await page.getByRole("button", { name: "All feeds", exact: true }).click();
   await page.getByRole("heading", { name: "Manage feeds" }).waitFor();
+  expect(await search.inputValue()).toBe("journal");
   await page.goBack();
   expect(new URL(page.url()).pathname).toBe("/articles/saved");
+  await page
+    .getByRole("button", { name: /^Manage feeds/ })
+    .first()
+    .click();
+  expect(await search.inputValue()).toBe("");
 });
 
 it("offers a usable name for a long channel title without splitting an emoji", async () => {
