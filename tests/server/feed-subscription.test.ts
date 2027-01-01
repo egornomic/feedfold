@@ -58,6 +58,7 @@ describe("feed subscription workflow", () => {
     });
     for (let index = 0; index < 2; index += 1) {
       database.feeds.createWebFeed(1, {
+        httpStatus: 200,
         title: "Updates",
         folderId: null,
         config: config(index),

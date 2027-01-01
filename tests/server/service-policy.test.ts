@@ -300,6 +300,7 @@ describe("service policy", () => {
       ).toThrow("This account can subscribe to up to 300 feeds.");
       expect(() =>
         serverDatabase.feeds.createWebFeed(1, {
+          httpStatus: 200,
           title: "Web over limit",
           folderId: null,
           config: {

@@ -813,7 +813,7 @@ describe("publisher policy at the actual request destination", () => {
         title: "News",
         folderId: null,
         config,
-        parsed: initial.parsed,
+        ...initial,
       });
       expect(feed.totalCount).toBe(2);
       const limited = app.database.feeds.createFeed(1, {

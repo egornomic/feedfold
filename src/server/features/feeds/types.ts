@@ -41,3 +41,8 @@ export interface ParsedFeed extends PublisherHints {
     siteUrl: string | null;
     articles: ParsedArticle[];
 }
+
+export interface WebFeedExtraction {
+    parsed: ParsedFeed;
+    httpStatus: number;
+}

@@ -5,7 +5,7 @@ import { BoundedMap } from "../../../bounded-map.js";
 import type { PublisherPolicy } from "../../../network/publisher.js";
 import type { QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
-import type { ParsedFeed } from "../types.js";
+import type { WebFeedExtraction } from "../types.js";
 import {
     type LoadedWebFeedPage,
     WebFeedBrowserLoader,
@@ -24,11 +24,6 @@ const MAX_SNAPSHOTS = 100;
 export interface WebFeedServiceOptions extends WebFeedBrowserLoaderOptions {
     snapshotTtlMs?: number;
     now?: () => number;
-}
-
-interface WebFeedExtraction {
-    parsed: ParsedFeed;
-    httpStatus: number | null;
 }
 
 interface StoredSnapshot {

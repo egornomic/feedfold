@@ -52,7 +52,7 @@ export class FeedSubscriptionService {
             title: input.title ?? extracted.parsed.title,
             folderId: input.folderId ?? null,
             config: input.webConfig,
-            parsed: extracted.parsed,
+            ...extracted,
         });
     }
 
@@ -98,11 +98,6 @@ export class FeedSubscriptionService {
         // Skip the download if the editor is already out of date.
         this.feeds.webFeedSelection(userId, id, input.savedSelectionId);
         const extracted = await this.clients.web.extract(input.config);
-        return this.feeds.updateWebFeedSelection(
-            userId,
-            id,
-            input,
-            extracted.parsed,
-        );
+        return this.feeds.updateWebFeedSelection(userId, id, input, extracted);
     }
 }

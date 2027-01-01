@@ -503,12 +503,14 @@ describe("shared feed sources", () => {
       ],
     };
     database.feeds.createWebFeed(firstUser.id, {
+      httpStatus: 200,
       title: "First selection",
       folderId: null,
       config,
       parsed,
     });
     database.feeds.createWebFeed(secondUser.id, {
+      httpStatus: 200,
       title: "Second selection",
       folderId: null,
       config,
@@ -519,6 +521,7 @@ describe("shared feed sources", () => {
     expect(database.connection.prepare("SELECT COUNT(*) FROM feed_articles").pluck().get()).toBe(2);
 
     database.feeds.createWebFeed(firstUser.id, {
+      httpStatus: 200,
       title: "Different selection",
       folderId: null,
       config: { ...config, selectors: { ...config.selectors, item: "li.release" } },

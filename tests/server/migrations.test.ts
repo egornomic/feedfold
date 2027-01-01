@@ -1264,14 +1264,21 @@ describe("database migrations", () => {
           },
         ],
       };
-      const feed = database.feeds.updateWebFeedSelection(1, 1, selection, parsed);
+      const feed = database.feeds.updateWebFeedSelection(1, 1, selection, {
+        parsed,
+        httpStatus: 200,
+      });
       expect(feed).toMatchObject({ title: "My releases", lastMatchCount: 1, totalCount: 1 });
       expect(database.sources.sourceIdForFeed(1)).toBe(1);
       expect(database.feeds.getFeed(2, 2)?.lastMatchCount).toBe(3);
-      database.feeds.updateWebFeedSelection(2, 2, database.feeds.webFeedSelection(2, 2), parsed);
+      database.feeds.updateWebFeedSelection(2, 2, database.feeds.webFeedSelection(2, 2), {
+        parsed,
+        httpStatus: 200,
+      });
       expect(database.sources.sourceIdForFeed(2)).toBe(2);
       expect(() =>
         database.feeds.createWebFeed(2, {
+          httpStatus: 200,
           title: "Same releases",
           folderId: null,
           config,

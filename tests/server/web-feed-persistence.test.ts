@@ -75,6 +75,7 @@ describe("web feed persistence", () => {
         articles: [article("one", "One", `${pageUrl}/one`)],
       };
       const queued = database.feeds.createWebFeed(TEST_USER_ID, {
+        httpStatus: 200,
         title: parsed.title,
         config: config(pageUrl),
         folderId: null,
@@ -86,7 +87,7 @@ describe("web feed persistence", () => {
         TEST_USER_ID,
         queued.id,
         selection(queued, config(pageUrl)),
-        parsed,
+        { parsed: parsed, httpStatus: 200 },
       );
       await refresh.stop();
       expect(database.feeds.getFeed(TEST_USER_ID, queued.id)).toMatchObject({
@@ -121,6 +122,7 @@ describe("web feed persistence", () => {
           title: "Updates",
           folderId: null,
           config: config(pageUrl),
+          httpStatus: 200,
           parsed: {
             title: "Updates",
             siteUrl: pageUrl,
@@ -144,7 +146,7 @@ describe("web feed persistence", () => {
         1,
         second.id,
         selection(second, changed.config),
-        changed.parsed,
+        changed,
       );
       expect(database.feeds.webFeedSelection(1, second.id).config).toEqual(changed.config);
       database.feeds.deleteFeed(1, first.id);
@@ -169,6 +171,7 @@ describe("web feed persistence", () => {
     const parsed = { title: "News", siteUrl: pageUrl, articles: [item] };
     try {
       const feed = database.feeds.createWebFeed(1, {
+        httpStatus: 200,
         title: parsed.title,
         folderId: null,
         config: config(pageUrl),
@@ -198,6 +201,7 @@ describe("web feed persistence", () => {
         return article(`web:${number}`, `Update ${number}`, `${pageUrl}/${number}`);
       });
       const feed = database.feeds.createWebFeed(TEST_USER_ID, {
+        httpStatus: 200,
         title: "Updates",
         folderId: null,
         config: config(pageUrl),
@@ -250,6 +254,7 @@ describe("web feed persistence", () => {
           title: "Updates",
           config: config(pageUrl),
           folderId: null,
+          httpStatus: 200,
           parsed,
         };
         const feed = database.feeds.createWebFeed(1, input);
@@ -273,11 +278,14 @@ describe("web feed persistence", () => {
           feed.id,
           selection(feed, config(pageUrl, "article")),
           {
-            ...parsed,
-            articles: [
-              article(item.externalId, "Corrected", item.url),
-              article("new", "Next", `${pageUrl}/next`),
-            ],
+            httpStatus: 200,
+            parsed: {
+              ...parsed,
+              articles: [
+                article(item.externalId, "Corrected", item.url),
+                article("new", "Next", `${pageUrl}/next`),
+              ],
+            },
           },
         );
         expect(database.articles.getArticle(1, story.id)).toMatchObject({
@@ -316,7 +324,7 @@ describe("web feed persistence", () => {
           1,
           later.id,
           selection(later, shared ? input.config : config(pageUrl, "article")),
-          parsed,
+          { parsed: parsed, httpStatus: 200 },
         );
         expect(database.articles.listArticlePage(1, { state: "all" }).articles).toMatchObject([
           { id: current.id, isRead: false, isSaved: false },
@@ -349,6 +357,7 @@ describe("web feed persistence", () => {
         ],
       };
       const feed = database.feeds.createWebFeed(TEST_USER_ID, {
+        httpStatus: 200,
         title: "Tracked releases",
         folderId: folder.id,
         config: config(pageUrl),
@@ -423,7 +432,7 @@ describe("web feed persistence", () => {
           TEST_USER_ID,
           feed.id,
           selection(feed, config(pageUrl, "article.release")),
-          revised,
+          { parsed: revised, httpStatus: 200 },
         ),
       ).toMatchObject({ lastMatchCount: 2, totalCount: 3, pollIntervalMinutes: 180 });
 
@@ -554,6 +563,7 @@ describe("web feed persistence", () => {
     const pageUrl = "https://example.test/publications";
     const database = new AppDatabase(path);
     const webFeed = database.feeds.createWebFeed(TEST_USER_ID, {
+      httpStatus: 200,
       title: "Publications",
       folderId: null,
       config: config(pageUrl),
@@ -608,6 +618,7 @@ describe("web feed persistence", () => {
           title: "Jobs",
           folderId: null,
           config: config(pageUrl),
+          httpStatus: 200,
           parsed: { title: "Jobs", siteUrl: pageUrl, articles: [] },
         }),
       ).toThrow("This selection does not match any entries. Choose another entry group.");
@@ -632,9 +643,12 @@ describe("web feed persistence", () => {
           published.id,
           { config: config("https://example.test/feed.xml"), savedSelectionId: "unknown" },
           {
-            title: "Not web",
-            siteUrl: null,
-            articles: [article("one", "One", "https://example.test/one")],
+            httpStatus: 200,
+            parsed: {
+              title: "Not web",
+              siteUrl: null,
+              articles: [article("one", "One", "https://example.test/one")],
+            },
           },
         ),
       ).toThrow("Choose a web feed before editing a page selection.");

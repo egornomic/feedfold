@@ -28,7 +28,7 @@ import type {
     NewSubscription,
     WebSubscription,
 } from "./repository.js";
-import type { ParsedFeed } from "./types.js";
+import type { ParsedFeed, WebFeedExtraction } from "./types.js";
 import { webSelectionId } from "./web/selection.js";
 
 export function publishedFeedUrl(value: string) {
@@ -202,14 +202,7 @@ export class FeedService {
                 userId,
                 { ...input, config },
             );
-            this.ingestion.completeRefresh(sourceId, {
-                httpStatus: 200,
-                etag: null,
-                parsed: input.parsed,
-            });
-            const feed = this.getFeed(userId, id);
-            assert(feed, "The new web feed is missing");
-            return feed;
+            return this.saveWebEntries(userId, id, sourceId, input);
         });
     }
 
@@ -237,9 +230,9 @@ export class FeedService {
         userId: number,
         id: number,
         input: WebFeedSelectionInput,
-        parsed: ParsedFeed,
+        page: WebFeedExtraction,
     ): Feed {
-        const config = webSelection(input.config, parsed);
+        const config = webSelection(input.config, page.parsed);
         return writeTransaction(this.sqlite, () => {
             // Another tab can repair or delete the subscription during the download.
             this.webFeedSelection(userId, id, input.savedSelectionId);
@@ -247,15 +240,24 @@ export class FeedService {
                 userId,
                 id,
                 config,
-                parsed,
+                page.parsed,
             );
-            this.ingestion.completeRefresh(sourceId, {
-                httpStatus: 200,
-                etag: null,
-                parsed,
-            });
-            return requireResource(this.getFeed(userId, id), "Feed");
+            return this.saveWebEntries(userId, id, sourceId, page);
         });
+    }
+
+    private saveWebEntries(
+        userId: number,
+        id: number,
+        sourceId: number,
+        { parsed, httpStatus }: WebFeedExtraction,
+    ) {
+        this.ingestion.completeRefresh(sourceId, {
+            httpStatus,
+            etag: null,
+            parsed,
+        });
+        return requireResource(this.getFeed(userId, id), "Feed");
     }
 
     private updatedUrl(userId: number, feed: Feed, address?: string): string {

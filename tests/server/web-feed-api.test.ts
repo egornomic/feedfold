@@ -148,7 +148,7 @@ describe("authenticated web-feed API", () => {
         response.writeHead(204, { "Cache-Control": "no-store" }).end();
         return;
       }
-      response.writeHead(200, {
+      response.writeHead(mode === "updated" ? 200 : 203, {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
       });
@@ -281,7 +281,8 @@ describe("authenticated web-feed API", () => {
     });
     expect(createResponse.statusCode).toBe(200);
     const created = createResponse.json<Feed>();
-    expect(created).toMatchObject({
+    expect.soft(created).toMatchObject({
+      lastHttpStatus: 203,
       title: "Tracked updates",
       sourceKind: "web",
       lastErrorKind: null,
@@ -353,6 +354,7 @@ describe("authenticated web-feed API", () => {
     });
     expect(database.feeds.getFeed(1, created.id)).toMatchObject({
       lastErrorKind: null,
+      lastHttpStatus: 200,
       lastMatchCount: 3,
       totalCount: 4,
     });
@@ -370,7 +372,7 @@ describe("authenticated web-feed API", () => {
     await refresh();
     expect(database.feeds.getFeed(1, created.id)).toMatchObject({
       lastErrorKind: "selection_broken",
-      lastHttpStatus: 200,
+      lastHttpStatus: 203,
       lastMatchCount: 0,
       totalCount: 4,
     });
@@ -397,7 +399,8 @@ describe("authenticated web-feed API", () => {
       payload: { config: replacement.config, savedSelectionId: repairAnalysis.savedSelectionId },
     });
     expect(repairResponse.statusCode).toBe(200);
-    expect(repairResponse.json<Feed>()).toMatchObject({
+    expect.soft(repairResponse.json<Feed>()).toMatchObject({
+      lastHttpStatus: 203,
       feedUrl: `${pageUrl}/changelog`,
       lastErrorKind: null,
       lastError: null,

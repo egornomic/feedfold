@@ -11,18 +11,17 @@ import { publicXLinks } from "../../content/x-links.js";
 import { now } from "../../sqlite.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./schedule.js";
 import type { FeedSourceRepository } from "./source-repository.js";
-import type { ParsedFeed } from "./types.js";
+import type { ParsedFeed, WebFeedExtraction } from "./types.js";
 
 export type ImportSource = "opml" | "youtube";
 export type NewSubscription = PublishedFeedInput & {
     importedFrom?: ImportSource;
 };
 
-export interface WebSubscription {
+export interface WebSubscription extends WebFeedExtraction {
     title: string;
     folderId: number | null;
     config: WebFeedConfig;
-    parsed: ParsedFeed;
 }
 
 function youtubeShorts(

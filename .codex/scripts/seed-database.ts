@@ -126,6 +126,7 @@ if (!existsSync(path)) {
                 if (source.sourceKind === "web") {
                     assert(siteUrl);
                     feed = database.feeds.createWebFeed(userId, {
+                        httpStatus: 200,
                         title,
                         folderId,
                         parsed,

@@ -43,7 +43,7 @@ export interface LoadedWebFeedPage {
     html: string;
     pageUrl: string;
     title: string;
-    httpStatus: number | null;
+    httpStatus: number;
     domContentLoaded: boolean;
     contentError: FeedReadError | null;
 }
