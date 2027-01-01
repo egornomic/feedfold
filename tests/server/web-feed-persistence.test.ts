@@ -7,7 +7,8 @@ import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
-import type { Feed, WebFeedConfig } from "../../src/shared/types.js";
+import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
+import type { Feed } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
 import { localFeedClients } from "../helpers/refresh.js";
 

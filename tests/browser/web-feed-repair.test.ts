@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Page } from "playwright-core";
 import { afterAll, assert, beforeAll, expect, it } from "vitest";
-import type { Feed, WebFeedAnalysis } from "../../src/shared/types.js";
+import type { WebFeedAnalysis } from "../../src/shared/api/web-feeds.js";
+import type { Feed } from "../../src/shared/types.js";
 import { startHostedReader } from "./hosted-reader.js";
 
 function group(label: string, titles: string[]) {

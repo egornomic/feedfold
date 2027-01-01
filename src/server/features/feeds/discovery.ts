@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import type { FeedDiscoveryResult } from "../../../shared/types.js";
+import type { FeedDiscoveryResult } from "../../../shared/feed-preview.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";
 import { xSubscription } from "../../network/nitter.js";

@@ -1,4 +1,4 @@
-import type { WEB_FEED_MESSAGES } from "../../../../shared/web-feed-messages.js";
+import type { WEB_FEED_MESSAGES } from "../../../../shared/api/web-feeds.js";
 
 // The sandboxed preview runs this function on its own. Pass all data as
 // arguments so the page needs no imports, network access or app globals.

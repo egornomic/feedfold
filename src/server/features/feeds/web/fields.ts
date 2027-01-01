@@ -1,4 +1,4 @@
-import type { WebFeedSelectors } from "../../../../shared/types.js";
+import type { WebFeedSelectors } from "../../../../shared/api/web-feeds.js";
 import { imageThumbnailUrl } from "../../../content/images.js";
 import { escapeHtml, singleLine } from "../../../content/text.js";
 import { FeedReadError } from "../error.js";

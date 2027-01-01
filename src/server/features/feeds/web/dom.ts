@@ -1,18 +1,18 @@
-import { webFeedPreview } from "../../../../shared/feed-preview.js";
-import type {
-    WebFeedCandidate,
-    WebFeedConfig,
-    WebFeedSelectors,
-} from "../../../../shared/types.js";
+import {
+    type WebFeedCandidate,
+    type WebFeedConfig,
+    type WebFeedSelectors,
+    webFeedPreview,
+} from "../../../../shared/api/web-feeds.js";
 import { singleLine } from "../../../content/text.js";
 import { FeedReadError } from "../error.js";
-import type { WebFeedEntry } from "./fields.js";
 import {
     extractEntries,
     invalidSelection,
     normalizedHttpUrl,
     selectorsFor,
     truncated,
+    type WebFeedEntry,
 } from "./fields.js";
 import { webSelectionId } from "./selection.js";
 

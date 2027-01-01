@@ -5,7 +5,7 @@ import { createWebFeedSnapshot } from "../../src/server/features/feeds/web/snaps
 import {
   parseWebFeedSelectionMessage,
   webFeedHighlightMessage,
-} from "../../src/shared/web-feed-messages.js";
+} from "../../src/shared/api/web-feeds.js";
 
 describe("web-feed snapshot sanitization", () => {
   it("creates an inert, selectable copy of an analyzed document", async () => {

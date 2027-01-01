@@ -1,6 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { JSDOM } from "jsdom";
-import type { WebFeedConfig, WebFeedPage } from "../../../../shared/types.js";
+import type {
+    WebFeedConfig,
+    WebFeedPage,
+} from "../../../../shared/api/web-feeds.js";
 import { BoundedMap } from "../../../bounded-map.js";
 import type { PublisherPolicy } from "../../../network/publisher.js";
 import type { QuotaService } from "../../../quota.js";

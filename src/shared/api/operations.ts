@@ -16,6 +16,7 @@ import type {
     PasskeySummary,
     SessionResponse,
 } from "../auth.js";
+import type { FeedDiscoveryResult } from "../feed-preview.js";
 import type { Rule, RulePreview } from "../rules.js";
 import type {
     AppSettings,
@@ -23,17 +24,16 @@ import type {
     ArticlePage,
     BootstrapData,
     Feed,
-    FeedDiscoveryResult,
     Folder,
     ImportResult,
     RefreshResult,
     TelegramArticleMedia,
-    WebFeedAnalysis,
     XArticleMedia,
     YouTubeStatus,
 } from "../types.js";
 import type { authInputs } from "./auth-inputs.js";
 import type { inputs } from "./inputs.js";
+import type { WebFeedAnalysis } from "./web-feeds.js";
 
 type Input<K extends keyof typeof inputs> = z.input<(typeof inputs)[K]>;
 type AuthInput<K extends keyof typeof authInputs> = z.input<

@@ -4,7 +4,7 @@ import {
     chromium,
     errors as playwrightErrors,
 } from "playwright-core";
-import type { WebFeedConfig } from "../../../../shared/types.js";
+import type { WebFeedConfig } from "../../../../shared/api/web-feeds.js";
 import { ApplicationApiError } from "../../../errors.js";
 import {
     type PinnedAddress,

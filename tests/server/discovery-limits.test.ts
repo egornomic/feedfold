@@ -4,7 +4,8 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import type { Feed, FeedPreview } from "../../src/shared/types.js";
+import type { FeedPreview } from "../../src/shared/feed-preview.js";
+import type { Feed } from "../../src/shared/types.js";
 import { serve } from "../helpers/publisher.js";
 import { registerReader } from "../helpers/session.js";
 

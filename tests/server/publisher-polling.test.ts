@@ -10,7 +10,7 @@ import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import type { WebFeedConfig } from "../../src/shared/types.js";
+import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
 import { localFeedClients } from "../helpers/refresh.js";
 
 const start = Date.parse("2026-09-28T12:00:00.000Z");

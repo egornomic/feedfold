@@ -18,18 +18,17 @@ import {
 } from "react";
 import { toast } from "sonner";
 import type { FeedInput } from "../../../shared/api/inputs";
+import type { WebFeedAnalysis } from "../../../shared/api/web-feeds";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
 import {
     feedSourceKey,
     subscriptionKey,
 } from "../../../shared/feed-identity.js";
-import { INITIAL_ARTICLE_LIMIT } from "../../../shared/feed-preview";
-import type {
-    Feed,
-    FeedPreview,
-    Folder,
-    WebFeedAnalysis,
-} from "../../../shared/types";
+import {
+    type FeedPreview,
+    INITIAL_ARTICLE_LIMIT,
+} from "../../../shared/feed-preview";
+import type { Feed, Folder } from "../../../shared/types";
 import { applyXPostOptions, DEFAULT_X_POSTS } from "../../../shared/x";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";

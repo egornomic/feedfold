@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type Sqlite from "better-sqlite3";
+import type { WebFeedConfig } from "../../../shared/api/web-feeds.js";
 import type { FeedPollIntervalMinutes } from "../../../shared/feed-options.js";
-import type { FeedErrorKind, WebFeedConfig } from "../../../shared/types.js";
+import type { FeedErrorKind } from "../../../shared/types.js";
 import { accountActivityCutoff } from "../../account-activity.js";
 import { now, writeTransaction } from "../../sqlite.js";
 import { FeedPollingPolicy } from "./polling-policy.js";

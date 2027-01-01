@@ -1,24 +1,16 @@
 import { ArrowDown, ArrowLeft, Check, LockKeyhole } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef } from "react";
-import type {
-    WebFeedAnalysis,
-    WebFeedCandidate,
-    WebFeedField,
-} from "../../../shared/types";
+import {
+    WEB_FEED_FIELDS,
+    type WebFeedAnalysis,
+    type WebFeedCandidate,
+    type WebFeedField,
+} from "../../../shared/api/web-feeds";
 import { useMediaQuery } from "../../ui/use-media-query";
 import { FeedEntriesPreview } from "./feed-entries-preview";
 import { groupWebFeedCandidates } from "./web-feed-candidate-options";
 import { WebFeedPreview } from "./web-feed-preview";
 import "./web-feed-setup.css";
-
-const WEB_FEED_FIELDS: WebFeedField[] = [
-    "title",
-    "link",
-    "date",
-    "author",
-    "summary",
-    "image",
-];
 
 const WEB_FEED_FIELD_LABELS: Record<WebFeedField, string> = {
     title: "Title",

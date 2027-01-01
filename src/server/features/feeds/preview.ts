@@ -1,5 +1,8 @@
-import { FEED_PREVIEW_ARTICLE_LIMIT } from "../../../shared/feed-preview.js";
-import type { FeedPreview, FeedPreviewEntries } from "../../../shared/types.js";
+import {
+    FEED_PREVIEW_ARTICLE_LIMIT,
+    type FeedPreview,
+    type FeedPreviewEntries,
+} from "../../../shared/feed-preview.js";
 import { compareXPostIds } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicArticleFields, publicXLinks } from "../../content/x-links.js";

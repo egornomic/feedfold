@@ -1,4 +1,4 @@
-import type { WebFeedCandidate } from "../../../shared/types.js";
+import type { WebFeedCandidate } from "../../../shared/api/web-feeds.js";
 
 export function groupWebFeedCandidates(
     candidates: WebFeedCandidate[],

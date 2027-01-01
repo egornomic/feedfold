@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { WEB_FEED_MESSAGES } from "../../../../shared/web-feed-messages.js";
+import { WEB_FEED_MESSAGES } from "../../../../shared/api/web-feeds.js";
 import type { RankedWebFeedCandidate } from "./dom.js";
 import { installPicker } from "./picker.js";
 

@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
-import { byNewestEntry } from "../../../shared/feed-preview.js";
+import {
+    byNewestEntry,
+    type FeedEntryDate,
+} from "../../../shared/feed-preview.js";
 import { POSTING_GAP_LIMIT } from "../../../shared/posting-frequency.js";
-import type {
-    Article,
-    FeedEntryDate,
-    FeedSourceKind,
-} from "../../../shared/types.js";
+import type { Article, FeedSourceKind } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
 import { now } from "../../sqlite.js";
 import type { ParsedArticle, ParsedFeed } from "./publication.js";

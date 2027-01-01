@@ -1,20 +1,18 @@
 import type { FeedUpdateInput } from "../shared/api/inputs.js";
 import {
+    WEB_SELECTION_CHANGED,
+    type WebFeedAnalysis,
+    webFeedPreview,
+} from "../shared/api/web-feeds.js";
+import {
     FEED_PREVIEW_ARTICLE_LIMIT,
+    type FeedDiscoveryResult,
     publishedFeedChoices,
     sampleEntries,
-    WEB_SELECTION_CHANGED,
-    webFeedPreview,
 } from "../shared/feed-preview.js";
 import { folderBranchIds, validFolderParent } from "../shared/folder-tree.js";
 import { exportOpml } from "../shared/opml.js";
-import type {
-    Article,
-    Feed,
-    FeedDiscoveryResult,
-    Folder,
-    WebFeedAnalysis,
-} from "../shared/types.js";
+import type { Article, Feed, Folder } from "../shared/types.js";
 import { xTimeline } from "../shared/x.js";
 import { youtubeFeedChannelId } from "../shared/youtube.js";
 import type { demoArticles } from "./articles.js";

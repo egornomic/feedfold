@@ -1,4 +1,5 @@
-import type { ArticleMedia, FeedEntryDate } from "../../../shared/types.js";
+import type { FeedEntryDate } from "../../../shared/feed-preview.js";
+import type { ArticleMedia } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
 
 export interface ParsedArticle extends FeedEntryDate {

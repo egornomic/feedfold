@@ -3,9 +3,10 @@ import type {
     FeedUpdateInput,
     PublishedFeedInput,
 } from "../../../shared/api/inputs.js";
+import type { WebFeedConfig } from "../../../shared/api/web-feeds.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "../../../shared/feed-options.js";
 import type { OpmlFeed } from "../../../shared/opml.js";
-import type { Feed, WebFeedConfig } from "../../../shared/types.js";
+import type { Feed } from "../../../shared/types.js";
 import { applyXPostOptions } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicXLinks } from "../../content/x-links.js";

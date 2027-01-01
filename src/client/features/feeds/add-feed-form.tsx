@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
-import type { WebPageFeedDiscovery } from "../../../shared/types";
+import type { WebPageFeedDiscovery } from "../../../shared/feed-preview";
 import { xTimeline } from "../../../shared/x";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";

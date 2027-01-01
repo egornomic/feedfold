@@ -1,16 +1,55 @@
-import type {
-    Feed,
-    FeedEntryDate,
-    FeedPreview,
-    FeedPreviewArticle,
-    FeedPreviewEntries,
-    WebFeedField,
-} from "./types.js";
-import { applyXPostOptions, type XPostOptions, xTimeline } from "./x.js";
+import type { Feed } from "./types.js";
+import {
+    applyXPostOptions,
+    type XPostKind,
+    type XPostOptions,
+    xTimeline,
+} from "./x.js";
 import { youtubeFeedChannelId } from "./youtube.js";
 
-export const WEB_SELECTION_CHANGED =
-    "The page selection changed elsewhere. Reload the page to review the saved selection.";
+export interface FeedEntryDate {
+    publishedAt: string | null;
+    // Ordering only. The original post keeps its own publication date.
+    xRepostSortAt?: string | null;
+}
+
+export interface FeedPreviewArticle extends FeedEntryDate {
+    isShort?: boolean;
+    xPostKind?: XPostKind;
+    xThreadSize?: number;
+    title: string;
+    url: string | null;
+    author: string | null;
+    summary: string;
+    imageUrl: string | null;
+}
+
+export interface FeedPreviewEntries {
+    totalArticles: number;
+    articles: FeedPreviewArticle[];
+}
+
+export interface FeedPreview extends FeedPreviewEntries {
+    feedUrl: string;
+    title: string;
+    siteUrl: string | null;
+    xExtras?: { replies: FeedPreviewEntries; retweets: FeedPreviewEntries };
+    shorts?: FeedPreviewEntries;
+}
+
+interface PublishedFeedDiscovery {
+    kind: "published";
+    preview: FeedPreview;
+}
+
+export interface WebPageFeedDiscovery {
+    kind: "web_page";
+    pageUrl: string;
+    title: string;
+}
+
+export type FeedDiscoveryResult = PublishedFeedDiscovery | WebPageFeedDiscovery;
+
 export const FEED_PREVIEW_ARTICLE_LIMIT = 3;
 export const INITIAL_ARTICLE_LIMIT = 10;
 
@@ -80,31 +119,4 @@ export function sampleEntries(articles: FeedPreviewArticle[]) {
             summary,
             imageUrl,
         }));
-}
-
-export function webFeedPreview(articles: FeedPreviewArticle[]) {
-    const fields: WebFeedField[] = [];
-    if (articles.some((article) => article.title.length > 0)) {
-        fields.push("title");
-    }
-    if (articles.some((article) => article.url)) {
-        fields.push("link");
-    }
-    if (articles.some((article) => article.publishedAt)) {
-        fields.push("date");
-    }
-    if (articles.some((article) => article.author)) {
-        fields.push("author");
-    }
-    if (articles.some((article) => article.summary)) {
-        fields.push("summary");
-    }
-    if (articles.some((article) => article.imageUrl)) {
-        fields.push("image");
-    }
-    return {
-        availableFields: fields,
-        itemCount: articles.length,
-        articles: sampleEntries(articles),
-    };
 }

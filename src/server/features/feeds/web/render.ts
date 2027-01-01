@@ -2,7 +2,7 @@ import type { Page, Response } from "playwright-core";
 import type {
     WebFeedConfig,
     WebFeedSelectors,
-} from "../../../../shared/types.js";
+} from "../../../../shared/api/web-feeds.js";
 import { singleLine } from "../../../content/text.js";
 import { FeedReadError } from "../error.js";
 import { capturePage, checkDocumentSize } from "./capture.js";

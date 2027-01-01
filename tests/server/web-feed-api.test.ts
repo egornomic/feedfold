@@ -5,13 +5,8 @@ import { chromium } from "playwright-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import type {
-  Article,
-  ArticlePage,
-  Feed,
-  RefreshResult,
-  WebFeedPage,
-} from "../../src/shared/types.js";
+import type { WebFeedPage } from "../../src/shared/api/web-feeds.js";
+import type { Article, ArticlePage, Feed, RefreshResult } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 
 import { serve } from "../helpers/publisher.js";

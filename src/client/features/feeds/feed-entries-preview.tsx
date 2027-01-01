@@ -1,14 +1,12 @@
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
+import type { WebFeedCandidate } from "../../../shared/api/web-feeds";
 import {
     type FeedChoices,
+    type FeedPreview,
+    type FeedPreviewArticle,
     selectedPreview,
 } from "../../../shared/feed-preview";
-import type {
-    FeedPreview,
-    FeedPreviewArticle,
-    WebFeedCandidate,
-} from "../../../shared/types";
 import {
     ArticleThumbnailPlaceholder,
     articleImageUrl,

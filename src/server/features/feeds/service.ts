@@ -5,9 +5,12 @@ import type {
     PublishedFeedInput,
     WebFeedSelectionInput,
 } from "../../../shared/api/inputs.js";
+import {
+    WEB_SELECTION_CHANGED,
+    type WebFeedConfig,
+} from "../../../shared/api/web-feeds.js";
 import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
-import { WEB_SELECTION_CHANGED } from "../../../shared/feed-preview.js";
-import type { Feed, WebFeedConfig } from "../../../shared/types.js";
+import type { Feed } from "../../../shared/types.js";
 import { BoundedMap } from "../../bounded-map.js";
 import {
     ApplicationApiError,
