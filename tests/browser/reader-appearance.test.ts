@@ -34,7 +34,7 @@ it("combines the browser font size with the reader's saved text size", async () 
     const headingFontSize = () =>
       heading.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
 
-    expect(await fontSize()).toBe("18px");
+    await expect.poll(fontSize).toBe("18px");
     const originalHeadingSize = await headingFontSize();
     const browserSettings = await context.newCDPSession(page);
     await browserSettings.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
@@ -51,7 +51,7 @@ it("combines the browser font size with the reader's saved text size", async () 
     await page.keyboard.press("]");
     await expect.poll(fontSize).toBe("38px");
     await page.reload();
-    expect(await fontSize()).toBe("38px");
+    await expect.poll(fontSize).toBe("38px");
     await browserSettings.send("Page.setFontSizes", { fontSizes: { standard: 16 } });
     expect(await fontSize()).toBe("19px");
 
@@ -62,7 +62,7 @@ it("combines the browser font size with the reader's saved text size", async () 
     await page.getByRole("button", { name: "Decrease article text size" }).click();
     expect(await sizeSetting.textContent()).toBe("19px");
     await page.goBack();
-    expect(await fontSize()).toBe("19px");
+    await expect.poll(fontSize).toBe("19px");
     await page.keyboard.press("[");
     await expect.poll(fontSize).toBe("18px");
   } finally {
