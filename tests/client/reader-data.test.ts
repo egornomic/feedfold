@@ -448,15 +448,16 @@ describe("reader query coordination", () => {
         "empty snapshot",
         () => matches() === 0 && fixture.current.bootstrap.data?.counts.unread === 0,
       );
-      const snapshot = fixture.hold("bootstrap");
-      const rules = fixture.hold("rules");
+      const snapshot = fixture.hold("bootstrap", true);
+      const rules = fixture.hold("rules", true);
       await act(async () => fixture.deliver("Delivered while reading"));
       await snapshot.waitForRequest();
       await rules.waitForRequest();
-      await act(async () => {
-        snapshot.fail();
-        rules.fail();
-      });
+      await act(() =>
+        fixture.whileLocked(async () => {
+          await Promise.all([snapshot.expectBusy(), rules.expectBusy()]);
+        }),
+      );
       await waitFor(
         "retried delivery",
         () => matches() === 1 && fixture.current.bootstrap.data?.counts.unread === 1,
@@ -565,12 +566,16 @@ describe("reader query coordination", () => {
       const refresh = fixture.refresh(feedScope(fixture.feed.id));
       await reply.waitForRequest();
       await act(async () => fixture.services.refreshService.waitForIdle());
-      const snapshot = fixture.hold("bootstrap");
+      const snapshot = fixture.hold("bootstrap", true);
       await act(async () => reply.release());
       await snapshot.waitForRequest();
-      await act(async () => snapshot.fail(403));
-      const { settled } = await refresh;
-      await expect(settled).resolves.toEqual({ kind: "unconfirmed" });
+      await act(() =>
+        fixture.whileLocked(async () => {
+          await snapshot.expectBusy();
+          const { settled } = await refresh;
+          await expect(settled).resolves.toEqual({ kind: "unconfirmed" });
+        }),
+      );
       expect(fixture.titles).toEqual(["Article 1"]);
       await act(async () => fixture.queries.invalidateReader(fixture.client));
       await waitFor("recovery", () => fixture.current.bootstrap.isSuccess);
@@ -622,8 +627,12 @@ describe("reader query coordination", () => {
       const refresh = fixture.refresh(feedScope(fixture.feed.id));
       await request.waitForRequest();
       await act(async () => {
-        request.fail();
-        await expect(refresh).rejects.toMatchObject({ status: 503 });
+        fixture.database.feeds.updateFeed(1, fixture.feed.id, { paused: true });
+        request.release();
+        await expect(refresh).rejects.toMatchObject({
+          status: 400,
+          message: "Resume paused feeds before refreshing them.",
+        });
       });
       expect(fixture.current.bootstrap.data?.counts.unread).toBe(1);
       expect(fixture.titles).toEqual(["Article 1"]);

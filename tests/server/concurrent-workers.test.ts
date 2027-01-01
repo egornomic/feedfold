@@ -95,6 +95,32 @@ it("reads the last committed settings while another server is writing", async ()
   }
 });
 
+it("reports a busy library and accepts the edit once the other writer finishes", async () => {
+  const { file, database, app, cookie } = await library();
+  database.connection.pragma("busy_timeout = 25");
+  const language = () => database.settings.getSettings(1).translationLanguage;
+  const before = language();
+  const save = () =>
+    app.inject({
+      method: "PATCH",
+      url: "/api/settings",
+      headers: { cookie },
+      payload: { translationLanguage: "Norwegian" },
+    });
+  const writer = new Sqlite(file);
+  try {
+    writer.exec("BEGIN IMMEDIATE");
+    const delayed = await save();
+    expect(delayed.statusCode).toBe(503);
+    expect(delayed.json().error).toMatch(/busy.*try again/i);
+    expect(language()).toBe(before);
+  } finally {
+    writer.close();
+  }
+  expect((await save()).statusCode).toBe(200);
+  expect(language()).toBe("Norwegian");
+});
+
 async function editLibrary(file: string, sql: string, ...values: (string | number)[]) {
   const writer = new Worker(new URL("../helpers/commit-edit.ts", import.meta.url), {
     execArgv: [],

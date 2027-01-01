@@ -1,11 +1,14 @@
+import { mkdtempDisposableSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import Sqlite from "better-sqlite3";
 import { JSDOM } from "jsdom";
 import { act, createElement, type ReactElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { VirtuosoMockContext } from "react-virtuoso";
-import { vi } from "vitest";
-import { DesktopApi, desktopError } from "../../src/desktop/api.js";
+import { expect, vi } from "vitest";
+import { DesktopApi } from "../../src/desktop/api.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { ApplicationApiError } from "../../src/server/errors.js";
 import type { fetchPublic } from "../../src/server/network/public.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/operations.js";
@@ -22,7 +25,9 @@ export function readerFixture(
 ) {
   // Each window starts a new application with its own desktop bridge.
   vi.resetModules();
-  const database = new AppDatabase(":memory:");
+  const directory = mkdtempDisposableSync(join(tmpdir(), "feedfold-reader-"));
+  const file = join(directory.path, "library.db");
+  const database = new AppDatabase(file);
   for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
   const feed = createReaderFeed(database, "Reading queue", "https://example.test/reading.xml");
   completeFeedRefresh(database, feed.id, {
@@ -51,26 +56,28 @@ export function readerFixture(
   const application = new DesktopApi(services);
   const gates = new Map<
     ApiOperation,
-    { wait: () => Promise<void>; release: () => void; beforeRequest: boolean }
+    {
+      wait: () => Promise<void>;
+      release: () => void;
+      beforeRequest: boolean;
+      completed: (response: DesktopResponse) => void;
+    }
   >();
   const bridge: FeedfoldDesktopBridge = {
     ...desktopBridge(application),
     invoke: async <K extends ApiOperation>(
       request: ApiRequest<K>,
     ): Promise<DesktopResponse<ApiOutput<K>>> => {
-      try {
-        const gate = gates.get(request.operation);
-        if (gate?.beforeRequest) {
-          await gate.wait();
-        }
-        const response = await application.invoke<K>(request);
-        if (gate && !gate.beforeRequest) {
-          await gate.wait();
-        }
-        return response;
-      } catch (error) {
-        return desktopError(error);
+      const gate = gates.get(request.operation);
+      if (gate?.beforeRequest) {
+        await gate.wait();
       }
+      const response = await application.invoke<K>(request);
+      if (gate && !gate.beforeRequest) {
+        await gate.wait();
+      }
+      gate?.completed(response);
+      return response;
     },
   };
   const dom = new JSDOM('<div id="app"></div>', {
@@ -98,11 +105,36 @@ export function readerFixture(
     reader: desktopReader(application),
     container,
     dom,
+    async whileLocked(run: () => Promise<void>) {
+      // An exclusive maintenance transaction must block reads as well as writes.
+      const { connection } = database;
+      const timeout = connection.pragma("busy_timeout", { simple: true });
+      connection.pragma("journal_mode = DELETE");
+      connection.pragma("busy_timeout = 0");
+      const writer = new Sqlite(file);
+      try {
+        writer.exec("BEGIN EXCLUSIVE");
+        await run();
+      } finally {
+        writer.close();
+        connection.pragma("journal_mode = WAL");
+        connection.pragma(`busy_timeout = ${timeout}`);
+      }
+    },
     hold(operation: ApiOperation, beforeRequest = false) {
       let waiting = false;
       const reply = Promise.withResolvers<void>();
+      const response = Promise.withResolvers<DesktopResponse>();
       const gate = {
         beforeRequest,
+        completed: response.resolve,
+        async expectBusy() {
+          gate.release();
+          await expect(response.promise).resolves.toMatchObject({
+            ok: false,
+            error: { status: 503 },
+          });
+        },
         waitForRequest: () => waitFor(`pending ${operation} request`, () => waiting),
         wait() {
           waiting = true;
@@ -111,10 +143,6 @@ export function readerFixture(
         release() {
           gates.delete(operation);
           reply.resolve();
-        },
-        fail(status = 503) {
-          gates.delete(operation);
-          reply.reject(new ApplicationApiError(status, "Request failed"));
         },
       };
       gates.set(operation, gate);
@@ -142,6 +170,7 @@ export function readerFixture(
       });
       await services.stop();
       database.close();
+      directory.remove();
       dom.window.close();
       restore();
     },

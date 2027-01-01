@@ -35,6 +35,14 @@ export function applicationError(
         };
     }
     if (error instanceof SqliteError) {
+        if (error.code === "SQLITE_BUSY") {
+            return {
+                status: 503,
+                message:
+                    "The library is busy. Wait a few seconds and try again.",
+                code: null,
+            };
+        }
         if (error.code === "SQLITE_FULL") {
             return {
                 status: 507,

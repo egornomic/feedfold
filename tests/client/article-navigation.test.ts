@@ -187,7 +187,7 @@ describe("reader navigation", () => {
       const selected = fixture.database.articles.listArticlePage(1, { state: "all" }).articles[0];
       if (!selected) throw new Error("The fixture has no article");
       fixture.dom.window.history.replaceState(null, "", `/articles/${selected.id}`);
-      let articles = fixture.hold("articles");
+      let articles = fixture.hold("articles", true);
       const readState = fixture.hold("updateArticleState");
       try {
         await fixture.mount();
@@ -200,7 +200,7 @@ describe("reader navigation", () => {
         );
         if (result === "failed") {
           await act(async () => {
-            articles.fail();
+            await fixture.whileLocked(articles.expectBusy);
             // The automatic read save can restart the failed list request.
             articles = fixture.hold("articles");
             readState.release();
@@ -615,7 +615,7 @@ describe("reader navigation", () => {
     "lets readers return from a bookmarked article while its neighbors are %s",
     async (result) => {
       const fixture = readerFixture();
-      const articles = fixture.hold("articles");
+      const articles = fixture.hold("articles", true);
       const selected = fixture.database.articles.listArticlePage(1, { state: "all" }).articles[4];
       if (!selected) throw new Error("The fixture has no bookmarked article");
       fixture.dom.window.history.replaceState(null, "", `/articles/${selected.id}`);
@@ -628,7 +628,7 @@ describe("reader navigation", () => {
             fixture.container.querySelector(".article-swipe-layer.is-active .article-content")
               ?.textContent === "Full content 5",
         );
-        if (result === "failed") await act(async () => articles.fail());
+        if (result === "failed") await act(() => fixture.whileLocked(articles.expectBusy));
         expect(
           fixture.container.querySelector(".article-swipe-layer.is-active .article-content")
             ?.textContent,
