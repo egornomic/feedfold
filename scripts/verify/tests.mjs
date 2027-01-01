@@ -307,9 +307,10 @@ export async function runTests({
                 test.failureMessages.every(
                     (message) =>
                         message.startsWith("AssertionError:") ||
-                        // Vitest wraps mismatches from expect.poll in a plain Error.
+                        // Vitest wraps poll and rejects mismatches in a plain Error.
                         (message.startsWith("Error: expected ") &&
-                            message.includes("__VITEST_POLL_CHAIN__")),
+                            (message.includes("__VITEST_POLL_CHAIN__") ||
+                                message.includes("__VITEST_REJECTS__"))),
                 );
         }
         if (!failed && suite.status === "failed") {
