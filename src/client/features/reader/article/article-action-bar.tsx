@@ -288,8 +288,12 @@ export function ArticleActionBar({
                     fill={article.isSaved ? "currentColor" : "none"}
                 />
             </button>
-            {toolbarButton(copy, "copy-action")}
-            {toolbarButton(source, "open-source-action")}
+            {article.url && (
+                <>
+                    {toolbarButton(copy, "copy-action")}
+                    {toolbarButton(source, "open-source-action")}
+                </>
+            )}
             <Menu.Root modal={false}>
                 <Menu.Trigger
                     className="article-more-action"
@@ -317,9 +321,13 @@ export function ArticleActionBar({
                         ...read,
                         Icon: article.isRead ? Mail : MailOpen,
                     })}
-                    <hr className="context-menu-separator" />
-                    {menuItem(copy)}
-                    {menuItem(source)}
+                    {article.url && (
+                        <>
+                            <hr className="context-menu-separator" />
+                            {menuItem(copy)}
+                            {menuItem(source)}
+                        </>
+                    )}
                 </MenuPopup>
             </Menu.Root>
         </div>

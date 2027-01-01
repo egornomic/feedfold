@@ -1,11 +1,39 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { fetchFrom, serve } from "../helpers/publisher.js";
-import { subscribeToFeed } from "../helpers/reader-backlog.js";
+import { seedReaderBacklog, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { openTestReader } from "./hosted-reader.js";
 
 const mural =
   '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="blue"/></svg>';
+
+it("offers link actions only on articles with a source URL", async () => {
+  const host = await openTestReader();
+  const page = await host.reader("links");
+  const { feed } = seedReaderBacklog(host.database, "Journal", [
+    { title: "Local bulletin", url: null },
+    { title: "Privacy overview", url: `${host.origin}privacy` },
+  ]);
+  await page.goto(`/feeds/${feed.id}/all`);
+  await page.getByRole("button", { name: "Open Local bulletin" }).click();
+  const next = page.getByRole("button", { name: /^Next article/ });
+  await next.waitFor();
+  const name = /^(Copy article link|Open article source)/;
+  expect(await page.getByRole("button", { name }).count()).toBe(0);
+
+  await page.setViewportSize({ width: 320, height: 600 });
+  const more = page.getByRole("button", { name: "More article actions" });
+  await more.click();
+  await page.getByRole("menuitem", { name: /^Mark as/ }).waitFor();
+  const links = page.getByRole("menuitem", { name });
+  expect(await links.count()).toBe(0);
+  await page.keyboard.press("Escape");
+  await next.click();
+  await page.getByRole("heading", { name: "Privacy overview" }).waitFor();
+  await more.click();
+  await links.first().waitFor();
+  expect(await links.count()).toBe(2);
+});
 
 async function photoJournal() {
   let available = false;
