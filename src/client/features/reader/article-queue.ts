@@ -147,7 +147,7 @@ export function useArticleQueue({
         updatedAt: number;
         reconciliationRevision: number;
     } | null>(null);
-    const previousRouteKind = useRef(route.route.kind);
+    const visitingArticle = useRef(false);
 
     const request = readerPageQuery(route.readerRoute, readingMode, anchor);
     const grouped = groupsByFeed(request);
@@ -252,13 +252,15 @@ export function useArticleQueue({
     ]);
 
     useLayoutEffect(() => {
-        const returning =
-            previousRouteKind.current === "article" &&
-            route.route.kind === "reader";
-        previousRouteKind.current = route.route.kind;
-        if (!returning) {
+        // Settings and the rule editor can interrupt a visit. Only opening a
+        // list ends it, even if the linked article never finished loading.
+        if (route.route.kind === "article") {
+            visitingArticle.current = true;
+        }
+        if (route.route.kind !== "reader" || !visitingArticle.current) {
             return;
         }
+        visitingArticle.current = false;
         setListAnchor({ phase: "unanchored" });
         if (grouped) {
             // The open article may have been outside its feed's latest pair.

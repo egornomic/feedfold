@@ -194,3 +194,29 @@ it("cancels the bulk read confirmation when the reader leaves the feed before th
   ).toHaveLength(3);
   expect(confirmations).toEqual([]);
 }, 20000);
+
+async function reopenJournalsThroughSettings(page: Page) {
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Journals/ }).click();
+}
+
+it("loads the selected folder after leaving a missing article through Settings", async () => {
+  const { page } = await openLibrary();
+  await page.goto("/articles/999999999");
+  await page.getByRole("alert").waitFor();
+  await reopenJournalsThroughSettings(page);
+  await expect.poll(() => page.getByRole("button", { name: "Open spring" }).count()).toBe(1);
+});
+
+it("removes a newly read article when returning to Unread through Settings", async () => {
+  const { page, story, folder, host } = await openLibrary();
+  await page.goto(`/folders/${folder.id}/unread`);
+  const spring = page.getByRole("button", { name: "Open spring" });
+  await spring.click();
+  await page.getByRole("heading", { name: /spring/i }).waitFor();
+  await expect.poll(() => host.database.articles.getArticle(1, story.id)?.isRead).toBe(true);
+  await reopenJournalsThroughSettings(page);
+  await page.getByRole("button", { name: "Open summer" }).waitFor();
+  await expect.poll(() => spring.count()).toBe(0);
+});
