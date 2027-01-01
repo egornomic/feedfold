@@ -1,8 +1,3 @@
-import {
-    browserSupportsWebAuthn,
-    startAuthentication,
-    startRegistration,
-} from "@simplewebauthn/browser";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, KeyRound, LoaderCircle } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -49,8 +44,7 @@ export function LoginForm({
     const form = useRef<HTMLFormElement>(null);
     const registrationMode = config?.registrationMode ?? "closed";
     const registrationAvailable = config?.registrationAvailable ?? false;
-    const passkeysAvailable =
-        !!config?.passkeysAvailable && browserSupportsWebAuthn();
+    const passkeysAvailable = config?.passkeysAvailable;
     const registering = registrationAvailable && joining;
     const heading = useRef<HTMLHeadingElement>(null);
     useLayoutEffect(() => {
@@ -74,20 +68,9 @@ export function LoginForm({
                     ? api.register(username, password, inviteCode)
                     : api.login(username, password);
             }
-            if (registering) {
-                const { registrationId, options } =
-                    await api.passkeySignupOptions(username, inviteCode);
-                const response = await startRegistration({
-                    optionsJSON: options,
-                });
-                return api.completePasskeySignup(registrationId, response);
-            }
-            const { ceremonyId, options } =
-                await api.passkeyAuthenticationOptions();
-            const response = await startAuthentication({
-                optionsJSON: options,
-            });
-            return api.passkeyLogin(ceremonyId, response);
+            return registering
+                ? api.registerWithPasskey(username, inviteCode)
+                : api.loginWithPasskey();
         },
         onMutate() {
             setError(null);

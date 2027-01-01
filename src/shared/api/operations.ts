@@ -1,8 +1,6 @@
 import type {
-    AuthenticationResponseJSON,
     PublicKeyCredentialCreationOptionsJSON,
     PublicKeyCredentialRequestOptionsJSON,
-    RegistrationResponseJSON,
 } from "@simplewebauthn/browser";
 import type { z } from "zod";
 import type {
@@ -54,7 +52,7 @@ interface ApiOperations {
         }
     >;
     completePasskeySignup: Operation<
-        { registrationId: string; response: RegistrationResponseJSON },
+        AuthInput<"passkeySignupCeremony">,
         SessionResponse
     >;
     logout: Operation<undefined, void>;
@@ -76,10 +74,7 @@ interface ApiOperations {
             options: PublicKeyCredentialRequestOptionsJSON;
         }
     >;
-    stepUpPasskey: Operation<
-        { ceremonyId: string; response: AuthenticationResponseJSON },
-        void
-    >;
+    stepUpPasskey: Operation<AuthInput<"passkeyAuthentication">, void>;
     passkeys: Operation<
         undefined,
         { passkeys: PasskeySummary[]; hasPassword: boolean }
@@ -92,7 +87,7 @@ interface ApiOperations {
         }
     >;
     registerPasskey: Operation<
-        { ceremonyId: string; response: RegistrationResponseJSON },
+        AuthInput<"passkeyRegistration">,
         { passkey: PasskeySummary }
     >;
     renamePasskey: Operation<
@@ -108,7 +103,7 @@ interface ApiOperations {
         }
     >;
     passkeyLogin: Operation<
-        { ceremonyId: string; response: AuthenticationResponseJSON },
+        AuthInput<"passkeyAuthentication">,
         SessionResponse
     >;
     youtubeStatus: Operation<undefined, YouTubeStatus>;

@@ -1,7 +1,3 @@
-import type {
-    AuthenticationResponseJSON,
-    RegistrationResponseJSON,
-} from "@simplewebauthn/server";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { authInputs } from "../../shared/api/auth-inputs.js";
 import type { accountActions } from "../account-actions.js";
@@ -119,11 +115,11 @@ export function accountRoutes(
 
     app.post("/api/auth/step-up/passkey", async (request, reply) => {
         const current = session(request);
-        const body = authInputs.passkeyCeremony.parse(request.body);
+        const body = authInputs.passkeyAuthentication.parse(request.body);
         const verified = await authService.passkeys.verifyStepUp(
             current,
             body.ceremonyId,
-            body.response as unknown as AuthenticationResponseJSON,
+            body.response,
         );
         return finishStepUp(current.token, verified, reply);
     });
@@ -175,11 +171,11 @@ export function accountRoutes(
 
     app.post("/api/auth/passkeys", recentAuthRoute, async (request, reply) => {
         const { user } = session(request);
-        const body = authInputs.passkeyCeremony.parse(request.body);
+        const body = authInputs.passkeyRegistration.parse(request.body);
         const passkey = await authService.passkeys.register(
             user.id,
             body.ceremonyId,
-            body.response as unknown as RegistrationResponseJSON,
+            body.response,
         );
         if (!passkey) {
             throw new InvalidRequestError(

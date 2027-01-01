@@ -1,7 +1,3 @@
-import type {
-    AuthenticationResponseJSON,
-    RegistrationResponseJSON,
-} from "@simplewebauthn/server";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { authInputs } from "../../shared/api/auth-inputs.js";
 import type { AuthConfig, SessionResponse } from "../../shared/auth.js";
@@ -126,7 +122,7 @@ export async function authRoutes(
             const body = authInputs.passkeySignupCeremony.parse(request.body);
             const session = await authService.completePasskeySignup(
                 body.registrationId,
-                body.response as unknown as RegistrationResponseJSON,
+                body.response,
             );
             if (!session) {
                 authService.assertRegistrationAvailable();
@@ -153,11 +149,11 @@ export async function authRoutes(
     );
 
     app.post("/api/auth/passkey", publicRoute, async (request, reply) => {
-        const body = authInputs.passkeyCeremony.parse(request.body);
+        const body = authInputs.passkeyAuthentication.parse(request.body);
         checkLimit(reply, authService.limits.passkeyAccount(body.response.id));
         const session = await authService.passkeys.authenticate(
             body.ceremonyId,
-            body.response as unknown as AuthenticationResponseJSON,
+            body.response,
         );
         if (!session) {
             throw new ApplicationApiError(

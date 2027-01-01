@@ -1,7 +1,3 @@
-import type {
-    AuthenticationResponseJSON,
-    RegistrationResponseJSON,
-} from "@simplewebauthn/browser";
 import type { AiArticleSourceKind, AiProvider } from "../../shared/ai.js";
 import type {
     ArticlePageRequest,
@@ -11,29 +7,18 @@ import type {
     RuleInput,
     WebFeedSelectionInput,
 } from "../../shared/api/inputs.js";
-import type {
-    ApiInput,
-    ApiOperation,
-    ApiOutput,
-} from "../../shared/api/operations.js";
+import type { ApiInput } from "../../shared/api/operations.js";
 import type { SessionUser } from "../../shared/auth.js";
 import type { ImportResult } from "../../shared/opml.js";
 import type { Rule } from "../../shared/rules.js";
+import { accountApi } from "./account-api.js";
+import type { SendRequest } from "./api-contract.js";
 
 export type ReaderDataInvalidation =
     "connected" | "change" | ApiInput<"updateArticleState">;
 
-export interface ApiRequestOptions {
-    signal?: AbortSignal | undefined;
-    aiProvider?: AiProvider | null | undefined;
-}
-
 export interface ApiRuntime {
-    request<K extends ApiOperation>(
-        operation: K,
-        payload: ApiInput<NoInfer<K>>,
-        options?: ApiRequestOptions,
-    ): Promise<ApiOutput<K>>;
+    request: SendRequest;
     startupAccountId: () => string | null;
     startupReader?: (session: Promise<SessionUser>) => {
         accountId: string;
@@ -45,7 +30,7 @@ export interface ApiRuntime {
     exportOpml(): Promise<void>;
 }
 
-export function readerApi(request: ApiRuntime["request"]) {
+export function readerApi(request: SendRequest) {
     return {
         bootstrap: (signal?: AbortSignal) =>
             request("bootstrap", undefined, { signal }),
@@ -68,102 +53,7 @@ export function readerApi(request: ApiRuntime["request"]) {
 export function createApiClient(runtime: ApiRuntime) {
     const { request } = runtime;
     return {
-        async session(): Promise<SessionUser> {
-            const body = await request("session", undefined);
-            return body.user;
-        },
-
-        async login(username: string, password: string): Promise<SessionUser> {
-            const body = await request("login", { username, password });
-            return body.user;
-        },
-
-        async register(
-            username: string,
-            password: string,
-            inviteCode?: string,
-        ): Promise<SessionUser> {
-            const body = await request("register", {
-                username,
-                password,
-                inviteCode,
-            });
-            return body.user;
-        },
-
-        passkeySignupOptions: (username: string, inviteCode?: string) =>
-            request("passkeySignupOptions", { username, inviteCode }),
-
-        async completePasskeySignup(
-            registrationId: string,
-            response: RegistrationResponseJSON,
-        ): Promise<SessionUser> {
-            const body = await request("completePasskeySignup", {
-                registrationId,
-                response,
-            });
-            return body.user;
-        },
-
-        logout: () => request("logout", undefined),
-
-        authConfig: () => request("authConfig", undefined),
-
-        invitations: () => request("invitations", undefined),
-        createInvitation: (replaceId?: string) =>
-            request(
-                "createInvitation",
-                replaceId === undefined ? {} : { replaceId },
-            ),
-        revokeInvitation: (id: string) => request("revokeInvitation", { id }),
-
-        changePassword: (password: string) =>
-            request("changePassword", { password }),
-
-        removePassword: () => request("removePassword", undefined),
-
-        deleteAccount: () => request("deleteAccount", undefined),
-
-        passkeys: () => request("passkeys", undefined),
-
-        passkeyRegistrationOptions: () =>
-            request("passkeyRegistrationOptions", undefined),
-
-        registerPasskey: (
-            ceremonyId: string,
-            response: RegistrationResponseJSON,
-        ) => request("registerPasskey", { ceremonyId, response }),
-
-        renamePasskey: (id: string, name: string) =>
-            request("renamePasskey", { id, name }),
-
-        deletePasskey: (id: string) => request("deletePasskey", { id }),
-
-        stepUpPassword: (operationId: string, password: string) =>
-            request("stepUpPassword", { operationId, password }),
-
-        stepUpPasskeyOptions: (operationId: string) =>
-            request("stepUpPasskeyOptions", { operationId }),
-
-        stepUpPasskey: (
-            ceremonyId: string,
-            response: AuthenticationResponseJSON,
-        ) => request("stepUpPasskey", { ceremonyId, response }),
-
-        passkeyAuthenticationOptions: () =>
-            request("passkeyAuthenticationOptions", undefined),
-
-        async passkeyLogin(
-            ceremonyId: string,
-            response: AuthenticationResponseJSON,
-        ): Promise<SessionUser> {
-            const body = await request("passkeyLogin", {
-                ceremonyId,
-                response,
-            });
-            return body.user;
-        },
-
+        ...accountApi(request),
         youtubeStatus: (signal: AbortSignal) =>
             request("youtubeStatus", undefined, { signal }),
 

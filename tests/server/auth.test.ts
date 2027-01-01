@@ -291,7 +291,7 @@ describe("hosted account authentication", () => {
 
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
     const reader = webReader(origin, cookie);
-    const blocked = await reader.passkeyRegistrationOptions().catch((error: unknown) => error);
+    const blocked = await reader.registerPasskey().catch((error: unknown) => error);
     if (!(blocked instanceof ApiError))
       throw new Error("Passkey enrollment did not require a fresh sign-in");
     expect(blocked.status).toBe(428);
@@ -311,8 +311,13 @@ describe("hosted account authentication", () => {
       status: 401,
     });
     await reader.stepUpPassword(operationId, "reader-password");
-    const { options } = await reader.passkeyRegistrationOptions();
-    expect(options.user.name).toBe("reader");
+    const enrollment = await app.inject({
+      method: "POST",
+      url: "/api/auth/passkeys/options",
+      headers: { cookie },
+    });
+    expect(enrollment.statusCode).toBe(200);
+    expect(enrollment.json().options.user.name).toBe("reader");
   });
 
   it("requires recent authentication for encoded password-change URLs", async () => {

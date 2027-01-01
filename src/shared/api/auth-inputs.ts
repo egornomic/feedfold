@@ -1,3 +1,7 @@
+import type {
+    AuthenticationResponseJSON,
+    RegistrationResponseJSON,
+} from "@simplewebauthn/browser";
 import { z } from "zod";
 import {
     INVITE_CODE_INPUT_MAX_LENGTH,
@@ -46,22 +50,35 @@ const inviteCode = z.string().max(INVITE_CODE_INPUT_MAX_LENGTH).optional();
 const registrationCredentials = z.object({ username, password, inviteCode });
 const passkeySignup = z.object({ username, inviteCode });
 const passwordCredential = z.object({ password });
-const ceremonyId = z.string().min(32).max(128);
 const operationId = z.string().min(32).max(128);
 const passkeyId = z.string().min(1).max(2_048);
-const passkeyResponse = z
-    .object({
-        id: passkeyId,
-        rawId: z.string().min(1).max(2_048),
-        response: z.object({}).passthrough(),
-        type: z.literal("public-key"),
-        clientExtensionResults: z.object({}).passthrough(),
-    })
-    .passthrough();
-const passkeyCeremony = z.object({ ceremonyId, response: passkeyResponse });
-const passkeySignupCeremony = z.object({
-    registrationId: operationId,
-    response: passkeyResponse,
+
+// Check the required fields for each browser response. Preserve the optional
+// authenticator data and extensions for SimpleWebAuthn to verify.
+const passkey = z.looseObject({
+    id: passkeyId,
+    rawId: passkeyId,
+    type: z.literal("public-key"),
+    clientExtensionResults: z.looseObject({}),
+});
+const registration: z.ZodType<
+    RegistrationResponseJSON,
+    RegistrationResponseJSON
+> = passkey.extend({
+    response: z.looseObject({
+        clientDataJSON: z.string(),
+        attestationObject: z.string(),
+    }),
+});
+const authentication: z.ZodType<
+    AuthenticationResponseJSON,
+    AuthenticationResponseJSON
+> = passkey.extend({
+    response: z.looseObject({
+        clientDataJSON: z.string(),
+        authenticatorData: z.string(),
+        signature: z.string(),
+    }),
 });
 const stepUpPassword = z.object({
     operationId,
@@ -88,8 +105,18 @@ export const authInputs = {
     registrationCredentials,
     passkeySignup,
     passwordCredential,
-    passkeyCeremony,
-    passkeySignupCeremony,
+    passkeySignupCeremony: z.object({
+        registrationId: operationId,
+        response: registration,
+    }),
+    passkeyRegistration: z.object({
+        ceremonyId: operationId,
+        response: registration,
+    }),
+    passkeyAuthentication: z.object({
+        ceremonyId: operationId,
+        response: authentication,
+    }),
     stepUpPassword,
     stepUpOptions,
     passkey: z.object({ id: passkeyId }),

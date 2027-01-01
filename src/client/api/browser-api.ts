@@ -8,12 +8,12 @@ import type { SessionResponse } from "../../shared/auth.js";
 import { storageArea, storeItem } from "../platform/browser-storage.js";
 import { downloadOpml } from "../platform/opml.js";
 import { aiDevice, forgetAiDevice } from "./ai-vault.js";
+import { type ApiRuntime, readerApi } from "./api-client.js";
 import {
+    ApiError,
     type ApiRequestOptions,
-    type ApiRuntime,
-    readerApi,
-} from "./api-client.js";
-import { ApiError, AUTH_REQUIRED_EVENT } from "./api-contract.js";
+    AUTH_REQUIRED_EVENT,
+} from "./api-contract.js";
 import { browserRequests } from "./browser-requests.js";
 import { type BrowserFetch, httpRequest } from "./http-request.js";
 import { subscribeToReader } from "./reader-events.js";

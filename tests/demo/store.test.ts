@@ -267,7 +267,7 @@ describe("static demo data", () => {
     await expect(demoApi.changePassword("demo-password")).rejects.toThrow(
       "Account management is unavailable in the demo.",
     );
-    await expect(demoApi.passkeyAuthenticationOptions()).rejects.toThrow(
+    await expect(demoApi.loginWithPasskey()).rejects.toThrow(
       "Account management is unavailable in the demo.",
     );
     await expect(demoApi.session()).resolves.toMatchObject({ id: "demo", hasPassword: false });

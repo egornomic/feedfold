@@ -1,7 +1,3 @@
-import {
-    browserSupportsWebAuthn,
-    startRegistration,
-} from "@simplewebauthn/browser";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, KeyRound, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -20,12 +16,6 @@ type PasskeyChange =
     | { action: "remove"; origin: AnimationOrigin; id: string }
     | { action: "rename"; id: string; name: string };
 
-async function registerPasskey() {
-    const { ceremonyId, options } = await api.passkeyRegistrationOptions();
-    const response = await startRegistration({ optionsJSON: options });
-    await api.registerPasskey(ceremonyId, response);
-}
-
 export function PasskeySettings({
     passkeys,
     hasPassword,
@@ -38,8 +28,7 @@ export function PasskeySettings({
     runSensitive: SensitiveAction;
 }) {
     const config = useQuery(authConfigQuery);
-    const passkeysAvailable =
-        !!config.data?.passkeysAvailable && browserSupportsWebAuthn();
+    const passkeysAvailable = config.data?.passkeysAvailable;
     const [editingPasskeyId, setEditingPasskeyId] = useState<string | null>(
         null,
     );
@@ -48,7 +37,7 @@ export function PasskeySettings({
         async mutationFn(request: PasskeyChange) {
             switch (request.action) {
                 case "add":
-                    await runSensitive(registerPasskey, request.origin);
+                    await runSensitive(api.registerPasskey, request.origin);
                     return "Passkey added";
                 case "remove":
                     await runSensitive(

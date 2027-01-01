@@ -1,4 +1,3 @@
-import { startAuthentication } from "@simplewebauthn/browser";
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, LoaderCircle, X } from "lucide-react";
 import {
@@ -136,17 +135,8 @@ export function useSensitiveAction() {
         );
     };
 
-    const authenticateWithPasskey = async () => {
-        await finishStepUp(async (request) => {
-            const { ceremonyId, options } = await api.stepUpPasskeyOptions(
-                request.operationId,
-            );
-            const response = await startAuthentication({
-                optionsJSON: options,
-            });
-            await api.stepUpPasskey(ceremonyId, response);
-        });
-    };
+    const authenticateWithPasskey = () =>
+        finishStepUp((request) => api.stepUpPasskey(request.operationId));
 
     const cancelStepUp = () => {
         if (stepUp.phase !== "asking") {
