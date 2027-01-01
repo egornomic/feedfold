@@ -43,6 +43,12 @@ function externalHttpUrl(value: string | null): string | null {
     }
 }
 
+// Gallery shortcuts belong to the viewer as soon as the trigger opens it,
+// including keystrokes that arrive before its first animation frame.
+function focusCloseButton(button: HTMLButtonElement | null) {
+    button?.focus({ preventScroll: true });
+}
+
 export function ImageLightbox({
     state,
     onClose,
@@ -61,11 +67,7 @@ export function ImageLightbox({
     const wheelDelta = useRef(0);
     const pinch = useRef<Pinch | null>(null);
     const displayedRequest = useRef(state);
-    const finishClose = useCallback(() => {
-        onClose();
-        window.requestAnimationFrame(() => state.returnFocus?.focus());
-    }, [onClose, state.returnFocus]);
-    const dialog = useDialog(finishClose, { openRequest: state });
+    const dialog = useDialog(onClose, { openRequest: state });
     const image = state.images[index] ?? state.images[0];
     const multiple = state.images.length > 1;
 
@@ -263,7 +265,8 @@ export function ImageLightbox({
     return (
         <Modal
             dialog={dialog}
-            finalFocus={false}
+            initialFocus={false}
+            finalFocus={() => state.returnFocus}
             className="image-lightbox"
             aria-label="Image preview"
             onKeyDownCapture={(event) => {
@@ -308,6 +311,7 @@ export function ImageLightbox({
             }}
         >
             <button
+                ref={dialog.isOpen ? focusCloseButton : null}
                 className="image-lightbox-close"
                 type="button"
                 onClick={dialog.close}
