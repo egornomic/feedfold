@@ -139,7 +139,7 @@ describe("individual YouTube channels", () => {
     const preview = (rule: Rule) =>
       database.rules.previewRule(1, { ...rule, ruleId: rule.id }).matches.map((item) => item.title);
     const folder = database.folders.createFolder(1, { name: "YouTube" });
-    const setupRule = database.rules.createRule(1, hideShortsRule(null));
+    const setupRule = database.rules.ensureShortsRule(1, null);
     const feed = database.feeds.createFeed(1, {
       feedUrl: url(first.id),
       folderId: folder.id,
@@ -156,7 +156,7 @@ describe("individual YouTube channels", () => {
     const defaults = database.rules.listRules(1);
     expect(defaults.map((rule) => rule.matchedCount)).toEqual([0, 0]);
     for (const rule of defaults) expect(preview(rule)).toHaveLength(rule.matchedCount);
-    const { shortsDefault, ...personal } = hideShortsRule(null);
+    const personal = hideShortsRule(null);
     const rule = database.rules.createRule(1, personal);
     expect(preview(rule)).toEqual(["one"]);
     expect(visible()).toHaveLength(0);
@@ -170,7 +170,7 @@ describe("individual YouTube channels", () => {
 describe("YouTube subscription sync", () => {
   it("uses the connection's Shorts choice without changing the default for OPML imports", () => {
     const { database, service } = setup();
-    database.rules.createRule(1, hideShortsRule(null));
+    database.rules.ensureShortsRule(1, null);
     service.reconcile(1, [first]);
     const [synced] = database.feeds.listFeeds(1);
     if (!synced) throw new Error("Missing synced feed");
@@ -519,6 +519,11 @@ describe("YouTube data retention", () => {
       action: "hide",
     });
     service.createShortsRule(1);
+    expect(database.rules.listRules(1)).toEqual([personal]);
+    const disabled = database.rules.updateRule(1, personal.id, { enabled: false });
+    service.createShortsRule(1);
+    expect(database.rules.listRules(1)).toHaveLength(2);
+    expect(database.rules.getRule(1, personal.id)).toEqual(disabled);
     await service.disconnect(1, true);
     expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
   });
@@ -589,13 +594,26 @@ describe("YouTube data retention", () => {
         conditionOperator: "and",
         action: "hide",
       });
+      const generated = database.rules.listRules(1).find((rule) => rule.id !== personal.id);
+      if (!generated) throw new Error("Missing Shorts filter");
+      database.rules.updateRule(1, generated.id, { name: "Skip short clips", enabled: false });
       const retained = database.rules.listRules(1);
       await service.disconnect(1, false);
       expect(database.rules.listRules(1)).toEqual(retained);
       connect(1);
       service.reconcile(1, [first]);
       if (filterShorts) service.createShortsRule(1);
-      expect(database.rules.listRules(1)).toEqual(retained);
+      expect(database.rules.listRules(1)).toEqual(
+        expect.arrayContaining([
+          personal,
+          expect.objectContaining({
+            id: generated.id,
+            name: "Skip short clips",
+            enabled: filterShorts,
+          }),
+        ]),
+      );
+      expect(database.rules.listRules(1)).toHaveLength(2);
       await service.disconnect(1, true);
       expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
     },

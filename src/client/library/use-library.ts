@@ -4,7 +4,7 @@ import { api } from "../api/api.js";
 import { counterMutationKey } from "./article-edits.js";
 import { bootstrapQuery, invalidateReader, rulesQuery } from "./queries.js";
 
-export function useLibrary() {
+export function useLibraryOverview() {
     const client = useQueryClient();
     const [deliveryPending, setDeliveryPending] = useState(false);
     const changingCounters =
@@ -17,11 +17,6 @@ export function useLibrary() {
                 ? 1_000
                 : false,
     });
-    const rules = useQuery({
-        ...rulesQuery(),
-        enabled: !changingCounters,
-    });
-
     useEffect(
         () =>
             api.subscribeReaderDataInvalidations((reason) => {
@@ -42,6 +37,16 @@ export function useLibrary() {
             void invalidateReader(client);
         }
     }, [client, deliveryPending]);
+
+    return { bootstrap, changingCounters };
+}
+
+export function useLibrary() {
+    const { bootstrap, changingCounters } = useLibraryOverview();
+    const rules = useQuery({
+        ...rulesQuery(),
+        enabled: !changingCounters,
+    });
 
     return { bootstrap, rules };
 }

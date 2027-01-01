@@ -77,7 +77,6 @@ function shortsPattern(folderId: number | null) {
 export function hideShortsRule(folderId: number | null): RuleInput {
     return {
         name: "Hide YouTube Shorts",
-        shortsDefault: true,
         folderId,
         conditions: [{ field: "media", pattern: shortsPattern(folderId) }],
         conditionOperator: "and",

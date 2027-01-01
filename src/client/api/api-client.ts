@@ -263,7 +263,8 @@ export function createApiClient(runtime: ApiRuntime) {
         previewRule: (input: ApiInput<"previewRule">, signal?: AbortSignal) =>
             request("previewRule", input, { signal: signal ?? null }),
 
-        createRule: (input: RuleInput) => request("createRule", input),
+        createRule: (input: ApiInput<"createRule">) =>
+            request("createRule", input),
 
         updateRule: (id: number, input: Partial<RuleInput>) =>
             request("updateRule", { id, input }),

@@ -2,8 +2,6 @@ import { randomBytes } from "node:crypto";
 import type Sqlite from "better-sqlite3";
 import type { YouTubeStatus } from "../../../shared/types.js";
 import {
-    hideShortsRule,
-    isShortsRule,
     UNAVAILABLE_YOUTUBE,
     youtubeChannelFeedUrl,
 } from "../../../shared/youtube.js";
@@ -160,17 +158,10 @@ export class YouTubeService {
 
     createShortsRule(userId: number): void {
         writeTransaction(this.database.connection, () => {
-            const folderId = this.youtubeFolderId(userId);
-            const existing = this.database.rules
-                .listRules(userId)
-                .some((rule) => rule.enabled && isShortsRule(rule, folderId));
-            if (!existing) {
-                this.database.rules.createRule(
-                    userId,
-                    hideShortsRule(folderId),
-                    "youtube",
-                );
-            }
+            this.database.rules.ensureShortsRule(
+                userId,
+                this.youtubeFolderId(userId),
+            );
         });
     }
 

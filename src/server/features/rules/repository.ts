@@ -8,6 +8,7 @@ import {
     ruleDefinitionChanged,
 } from "../../../shared/article-rules.js";
 import type { Rule } from "../../../shared/types.js";
+import { hideShortsRule, isShortsRule } from "../../../shared/youtube.js";
 import { InvalidRequestError } from "../../errors.js";
 import { now, writeTransaction } from "../../sqlite.js";
 import { RuleMatches } from "./matches.js";
@@ -54,43 +55,80 @@ export class RuleRepository {
         );
     }
 
-    createRule(
+    createRule(userId: number, input: RuleInput): Rule {
+        return writeTransaction(this.sqlite, () =>
+            this.insertRule(userId, input, "reader"),
+        );
+    }
+
+    // Setup can run in more than one tab. Check and write in one transaction.
+    // A folder filter is an explicit choice on connecting YouTube. Setup must
+    // also respect a reader who previously disabled the library-wide default.
+    ensureShortsRule(userId: number, folderId: number | null): Rule {
+        return writeTransaction(this.sqlite, () => {
+            const existing = this.listRules(userId).find(
+                (rule) =>
+                    (folderId === null || rule.enabled) &&
+                    isShortsRule(rule, folderId),
+            );
+            if (existing) {
+                return existing;
+            }
+            if (folderId !== null) {
+                const retained = this.sqlite
+                    .prepare<[number, number], { id: number }>(
+                        "SELECT id FROM rules WHERE user_id = ? AND folder_id = ? AND owner = 'youtube' AND enabled = 0",
+                    )
+                    .get(userId, folderId);
+                if (retained) {
+                    const rule = this.updateRule(userId, retained.id, {
+                        enabled: true,
+                    });
+                    assert(rule, "The retained rule is missing");
+                    return rule;
+                }
+            }
+            return this.insertRule(
+                userId,
+                hideShortsRule(folderId),
+                folderId === null ? "setup" : "youtube",
+            );
+        });
+    }
+
+    private insertRule(
         userId: number,
         input: RuleInput,
-        owner: "reader" | "setup" | "youtube" = input.shortsDefault
-            ? "setup"
-            : "reader",
+        owner: "reader" | "setup" | "youtube",
     ): Rule {
-        return writeTransaction(this.sqlite, () => {
-            this.assertRuleScope(userId, input.feedId, input.folderId);
-            assertRuleAction(input, InvalidRequestError);
-            const timestamp = now();
-            const result = this.sqlite
-                .prepare(
-                    `INSERT INTO rules (
+        this.assertRuleScope(userId, input.feedId, input.folderId);
+        assertRuleAction(input, InvalidRequestError);
+        const timestamp = now();
+        const result = this.sqlite
+            .prepare(
+                `INSERT INTO rules (
            user_id, name, feed_id, folder_id, conditions_json, condition_operator, action, enabled,
            owner, created_at, updated_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                )
-                .run(
-                    userId,
-                    input.name,
-                    input.feedId ?? null,
-                    input.folderId ?? null,
-                    JSON.stringify(input.conditions),
-                    input.conditionOperator,
-                    input.action,
-                    (input.enabled ?? true) ? 1 : 0,
-                    owner,
-                    timestamp,
-                    timestamp,
-                );
-            const id = Number(result.lastInsertRowid);
-            this.matches.applyRule(id);
-            const rule = this.getRule(userId, id);
-            assert(rule, "The new rule is missing");
-            return rule;
-        });
+            )
+            .run(
+                userId,
+                input.name,
+                input.feedId ?? null,
+                input.folderId ?? null,
+                JSON.stringify(input.conditions),
+                input.conditionOperator,
+                input.action,
+                (input.enabled ?? true) ? 1 : 0,
+                owner,
+                timestamp,
+                timestamp,
+            );
+        const id = Number(result.lastInsertRowid);
+        this.matches.applyRule(id);
+        const rule = this.getRule(userId, id);
+        assert(rule, "The new rule is missing");
+        return rule;
     }
 
     updateRule(

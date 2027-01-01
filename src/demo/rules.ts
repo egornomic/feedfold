@@ -8,6 +8,7 @@ import {
 import { articleSearchText } from "../shared/article-search.js";
 import { changedFolderScopes, ruleScope } from "../shared/folder-tree.js";
 import type { Article, Rule } from "../shared/types.js";
+import { hideShortsRule, isShortsRule } from "../shared/youtube.js";
 
 import { type DemoData, type DemoHandlers, idAfter } from "./data.js";
 
@@ -134,6 +135,15 @@ export function demoRules(data: DemoData) {
             return previewRule(articles, input, searchableArticle);
         },
         createRule: (input) => {
+            if ("preset" in input) {
+                const existing = data.rules.find((rule) =>
+                    isShortsRule(rule, null),
+                );
+                if (existing) {
+                    return ruleWithCount(existing);
+                }
+                input = hideShortsRule(null);
+            }
             assertRuleAction(input);
             const now = new Date().toISOString();
             const rule: Rule = {

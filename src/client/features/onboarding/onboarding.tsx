@@ -16,20 +16,13 @@ import {
     feedSourceKey,
     subscriptionKey,
 } from "../../../shared/feed-identity.js";
-import type {
-    Feed,
-    ImportResult,
-    Rule,
-    SessionUser,
-} from "../../../shared/types.js";
+import type { Feed, ImportResult, SessionUser } from "../../../shared/types.js";
 import { DEFAULT_X_POSTS, xTimeline } from "../../../shared/x.js";
-import { hideShortsRule, isShortsRule } from "../../../shared/youtube.js";
 import { api } from "../../api/api.js";
 import { errorMessage } from "../../api/api-contract.js";
-import { readerKeys } from "../../library/cache.js";
 import { libraryEdits } from "../../library/edits.js";
 import { folderTree } from "../../library/folders.js";
-import { useLibrary } from "../../library/use-library.js";
+import { useLibraryOverview } from "../../library/use-library.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice, XPostChoices } from "../feeds/feed-choices.js";
 import { FeedFavicon } from "../feeds/feed-favicon.js";
@@ -50,22 +43,17 @@ import { onboardingSources, type Suggestion } from "./onboarding-sources.js";
 import { onboardingSource, saveOnboardingSource } from "./onboarding-state.js";
 import "./onboarding.css";
 
-function useDefaultShortsRule(userId: string, rules: Rule[] | undefined) {
+function useSetupLibrary(userId: string) {
+    const { bootstrap } = useLibraryOverview();
     const client = useQueryClient();
+    const edits = useMemo(() => libraryEdits(client), [client]);
+    // A reader may already have skipped setup when this change reaches the server.
     const defaultRule = useMutation({
         mutationKey: ["onboarding-default-rule", userId],
-        mutationFn: () => api.createRule(hideShortsRule(null)),
-        onSuccess: (rule) => {
-            client.setQueryData(
-                readerKeys.rules,
-                (current: Rule[] | undefined) => [...(current ?? []), rule],
-            );
-        },
+        mutationFn: () => edits.createRule({ preset: "hide-shorts" }),
     });
     useEffect(() => {
         if (
-            rules &&
-            !rules.some((rule) => isShortsRule(rule, null)) &&
             defaultRule.isIdle &&
             client.isMutating({
                 mutationKey: ["onboarding-default-rule", userId],
@@ -73,8 +61,8 @@ function useDefaultShortsRule(userId: string, rules: Rule[] | undefined) {
         ) {
             defaultRule.mutate();
         }
-    }, [rules, defaultRule.mutate, defaultRule.isIdle, client, userId]);
-    return defaultRule;
+    }, [defaultRule.mutate, defaultRule.isIdle, client, userId]);
+    return { bootstrap, edits, defaultRule };
 }
 
 export default function Onboarding({
@@ -114,9 +102,7 @@ export default function Onboarding({
         (source === "rss" && !!xTimeline(feedSourceUrl(source, address)));
     const { addressLabel, heading } = onboardingSources[source];
     const SourceIcon = feedSources[source].icon;
-    const { bootstrap, rules } = useLibrary();
-    const client = useQueryClient();
-    const edits = useMemo(() => libraryEdits(client), [client]);
+    const { bootstrap, edits, defaultRule } = useSetupLibrary(user.id);
     const feeds = bootstrap.data?.feeds ?? [];
     const folders = bootstrap.data?.folders ?? [];
     const folderLabel = useMemo(() => folderTree(folders).label, [folders]);
@@ -125,7 +111,6 @@ export default function Onboarding({
         [feeds],
     );
     const { status: youtube, connect } = useYouTube(source === "youtube");
-    const defaultRule = useDefaultShortsRule(user.id, rules.data);
     const request = useMutation({
         mutationFn: ({ run }: { key: string; run: () => Promise<unknown> }) =>
             run(),
@@ -135,7 +120,6 @@ export default function Onboarding({
     const disabled = !!busy || !bootstrap.data;
     const setupError =
         bootstrap.error ??
-        rules.error ??
         defaultRule.error ??
         (source === "youtube" ? youtube.error : null);
     const error =
@@ -480,9 +464,6 @@ export default function Onboarding({
                                     onClick={() => {
                                         if (bootstrap.error) {
                                             void bootstrap.refetch();
-                                        }
-                                        if (rules.error) {
-                                            void rules.refetch();
                                         }
                                         if (youtube.error) {
                                             void youtube.refetch();

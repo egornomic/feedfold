@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { enableVirtualPasskeys } from "../helpers/passkeys.js";
-import { register, startHostedReader } from "./hosted-reader.js";
+import { startHostedReader } from "./hosted-reader.js";
 import { updateSettings } from "./settings-requests.js";
 
 let host: Awaited<ReturnType<typeof startHostedReader>>;
@@ -237,60 +237,6 @@ it("returns to sign-in when the account page detects an expired session", async 
   expect(await page.getByRole("button", { name: "Log out expired-settings" }).isVisible()).toBe(
     false,
   );
-}, 20000);
-
-it.each(["cookie removal", "an account switch"])(
-  "returns to sign-in when setup loses the session after %s in another tab",
-  async (change) => {
-    const page = await host.guest();
-    const setup = page.waitForResponse(
-      (response) => response.url().endsWith("/api/rules") && response.request().method() === "POST",
-    );
-    await register(page, "setup-reader");
-    expect((await setup).ok()).toBe(true);
-    await expect
-      .poll(() => page.getByRole("button", { name: "Import OPML" }).isEnabled())
-      .toBe(true);
-    if (change === "cookie removal") {
-      await page.context().clearCookies();
-      expect((await page.request.get("/api/auth/session")).status()).toBe(401);
-    } else {
-      const session = await page.request.post("/api/auth/register", {
-        data: { username: "another-reader", password: "reader-password" },
-      });
-      expect(session.status()).toBe(201);
-    }
-    await page.getByRole("button", { name: "YouTube channel" }).click();
-    await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
-    expect(await page.getByRole("button", { name: "Skip for now" }).isVisible()).toBe(false);
-    await page.getByRole("button", { name: "Back to landing page" }).waitFor();
-    await page.keyboard.press("Escape");
-    await page.getByRole("link", { name: "Try the demo" }).waitFor();
-    expect(new URL(page.url()).pathname).toBe("/");
-  },
-  20000,
-);
-
-it("lets a reader retry a failed Shorts rule in setup without adding it twice", async () => {
-  const page = await host.guest();
-  host.database.connection.exec(`
-    CREATE TRIGGER reject_default_rule BEFORE INSERT ON rules
-    BEGIN SELECT RAISE(ABORT, 'default rule write rejected'); END;
-  `);
-  await register(page, "setup-retry");
-  const alert = page.getByRole("alert");
-  await alert.waitFor();
-  expect(await (await page.request.get("/api/rules")).json()).toEqual({ rules: [] });
-  host.database.connection.exec("DROP TRIGGER reject_default_rule");
-  await alert.getByRole("button", { name: "Retry" }).click();
-  await expect
-    .poll(async () => (await page.request.get("/api/rules")).json())
-    .toMatchObject({
-      rules: [{ name: "Hide YouTube Shorts", enabled: true }],
-    });
-  expect(await alert.isVisible()).toBe(false);
-  await page.getByRole("button", { name: "Skip for now" }).click();
-  await page.getByRole("button", { name: "Log out setup-retry" }).waitFor();
 }, 20000);
 
 async function signInFromCover(page: Page, username: string) {

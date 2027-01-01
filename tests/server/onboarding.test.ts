@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { hideShortsRule, youtubeMediaFromUrl } from "../../src/shared/youtube.js";
+import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
 describe("onboarding Shorts preference", () => {
@@ -42,7 +42,7 @@ describe("onboarding Shorts preference", () => {
         ["Article about Shorts", "https://example.com/shorts"],
       ]);
       expect(titles()).toEqual(["Article about Shorts", "Short", "Video"]);
-      const rule = database.rules.createRule(1, hideShortsRule(null));
+      const rule = database.rules.ensureShortsRule(1, null);
       expect(titles()).toEqual(["Article about Shorts", "Video"]);
       refresh([["Incoming Short", "https://www.youtube.com/shorts/short456"]]);
       expect(titles()).toEqual(["Article about Shorts", "Video"]);

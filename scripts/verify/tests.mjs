@@ -70,6 +70,10 @@ export async function fastTests(source, directory) {
         [/sync|delivery|reader-events|refresh/, ["reader-sync"]],
         [/gesture|motion|transition|swipe/, ["reader-motion"]],
         [/auth|session|onboarding/, ["sign-in"]],
+        [
+            /auth|session|onboarding|rules|youtube|use-library|opml/,
+            ["onboarding"],
+        ],
         [/auth|invitation|settings/, ["invitations"]],
         [
             /auth|session|onboarding|browser-api|browser-storage|reader-events|sidebar|settings\/(account|security|passkeys)/,

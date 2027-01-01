@@ -243,9 +243,10 @@ export const inputs = {
                 .strict()
                 .exactOptional(),
         }),
-    createRule: ruleFields.extend({
-        shortsDefault: z.literal(true).exactOptional(),
-    }),
+    createRule: z.union([
+        ruleFields,
+        z.strictObject({ preset: z.literal("hide-shorts") }),
+    ]),
     updateRule: ruleFields.exactPartial(),
     updateSettings: z
         .object({
@@ -311,7 +312,7 @@ export type PublishedFeedInput = Omit<
 export type FeedUpdateInput = z.input<typeof inputs.updateFeed>;
 export type CustomPromptChange = z.input<typeof promptChange>;
 export type FolderInput = z.input<typeof inputs.createFolder>;
-export type RuleInput = z.input<typeof inputs.createRule>;
+export type RuleInput = z.input<typeof ruleFields>;
 export type ArticleFilters = z.output<typeof articleFilters>;
 export type ArticleQuery = z.output<typeof articleList>;
 export type ArticleListRequest = z.output<typeof openList>;

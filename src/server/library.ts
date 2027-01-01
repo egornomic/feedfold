@@ -164,7 +164,9 @@ export function libraryOperations(services: ApplicationServices) {
         previewRule: ({ userId }, payload) =>
             rules.previewRule(userId, inputs.previewRule.parse(payload)),
         createRule: change(inputs.createRule, (userId, input) =>
-            rules.createRule(userId, input),
+            "preset" in input
+                ? rules.ensureShortsRule(userId, null)
+                : rules.createRule(userId, input),
         ),
         updateRule: change(edit(inputs.updateRule), (userId, { id, input }) =>
             requireResource(rules.updateRule(userId, id, input), "Rule"),

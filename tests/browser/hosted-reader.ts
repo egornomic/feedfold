@@ -16,7 +16,7 @@ export async function register(page: Page, username: string) {
   await page.getByRole("textbox", { name: "Username" }).fill(username);
   await page.locator("#auth-password").fill("reader-password");
   await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await page.getByRole("button", { name: "Skip for now" }).waitFor();
+  await page.getByRole("button", { name: /Skip for now|Start reading/ }).waitFor();
 }
 
 type HostedReaderOptions = NonNullable<Parameters<typeof createTestApp>[2]> & {
