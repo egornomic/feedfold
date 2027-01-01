@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { once } from "node:events";
 import {
     createServer,
     type Server as HttpServer,
@@ -189,7 +190,7 @@ export type PublicAddressResolver = (
 export class PinnedPublicProxy {
     readonly #server: HttpServer;
     readonly #sockets = new Set<Socket>();
-    #url: string | null = null;
+    #url: Promise<string> | undefined;
 
     constructor(
         private readonly connectTimeoutMs = 15_000,
@@ -204,24 +205,21 @@ export class PinnedPublicProxy {
         this.#server.on("connection", (socket) => this.#trackSocket(socket));
     }
 
-    async url(): Promise<string> {
-        if (this.#url) {
-            return this.#url;
-        }
-        await new Promise<void>((resolve, reject) => {
-            this.#server.once("error", reject);
-            this.#server.listen(0, "127.0.0.1", () => {
-                this.#server.off("error", reject);
-                resolve();
-            });
-        });
-        this.#server.unref();
-        const address = this.#server.address() as AddressInfo;
-        this.#url = `http://127.0.0.1:${address.port}`;
+    url(): Promise<string> {
+        this.#url ??= this.#listen();
         return this.#url;
     }
 
+    async #listen() {
+        this.#server.listen(0, "127.0.0.1");
+        await once(this.#server, "listening");
+        this.#server.unref();
+        const address = this.#server.address() as AddressInfo;
+        return `http://127.0.0.1:${address.port}`;
+    }
+
     async close(): Promise<void> {
+        await this.#url?.catch(() => undefined);
         for (const socket of this.#sockets) {
             socket.destroy();
         }
@@ -247,6 +245,9 @@ export class PinnedPublicProxy {
                 );
             }
             const pinned = await this.resolveAddress(target.hostname);
+            if (response.destroyed) {
+                return;
+            }
             const headers: OutgoingHttpHeaders = {
                 ...request.headers,
                 host: target.host,
@@ -268,6 +269,7 @@ export class PinnedPublicProxy {
                         upstreamResponse.statusMessage,
                         upstreamResponse.headers,
                     );
+                    upstreamResponse.once("error", () => response.destroy());
                     upstreamResponse.pipe(response);
                 },
             );
@@ -276,7 +278,13 @@ export class PinnedPublicProxy {
             );
             upstream.once("socket", (socket) => this.#trackSocket(socket));
             upstream.once("error", () => proxyError(response));
-            request.once("aborted", () => upstream.destroy());
+            // The request may already be complete when the browser leaves
+            // an open response, such as a live news stream.
+            response.once("close", () => {
+                if (!response.writableFinished) {
+                    upstream.destroy();
+                }
+            });
             request.pipe(upstream);
         } catch {
             proxyError(response);
@@ -300,7 +308,9 @@ export class PinnedPublicProxy {
             }
             let target: URL;
             try {
-                target = new URL(`http://${authority}`);
+                // URL removes the scheme's default port. Match the fallback
+                // below so an explicit port 80 survives the tunnel.
+                target = new URL(`https://${authority}`);
             } catch {
                 throw new PublicNetworkError(
                     "The proxy target is invalid.",
@@ -315,6 +325,9 @@ export class PinnedPublicProxy {
                 );
             }
             const pinned = await this.resolveAddress(target.hostname);
+            if (client.destroyed || client.readableEnded) {
+                return;
+            }
             const upstream = connectTcp({
                 family: pinned.family,
                 host: pinned.address,
@@ -350,6 +363,10 @@ export class PinnedPublicProxy {
     }
 
     #trackSocket(socket: Socket): void {
+        // A keep-alive socket can serve many HTTP requests.
+        if (this.#sockets.has(socket)) {
+            return;
+        }
         this.#sockets.add(socket);
         socket.once("close", () => this.#sockets.delete(socket));
     }
