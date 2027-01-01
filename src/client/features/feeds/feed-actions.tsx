@@ -8,10 +8,17 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import type { Feed, Folder as FolderType } from "../../../shared/types";
+import type { FolderInput } from "../../../shared/api/inputs";
+import { folderBranchIds } from "../../../shared/folder-tree";
+import type {
+    BootstrapData,
+    Feed,
+    Folder as FolderType,
+} from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { folderOptions } from "../../library/folders";
+import { inheritedOrderOptions } from "../../library/ordering-options";
 import { DialogError } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { useMoveFeed } from "./move-feed";
@@ -255,6 +262,114 @@ export function UnsubscribeForm({
                 Unsubscribing removes this feed and the rules that apply only to
                 it. You keep your saved articles. You cannot undo this action.
             </p>
+        </ActionForm>
+    );
+}
+
+export function FolderForm({
+    bootstrap,
+    initial,
+    defaultParentId,
+    onClose,
+}: {
+    bootstrap: BootstrapData;
+    initial?: FolderType;
+    defaultParentId?: number;
+    onClose: () => void;
+}) {
+    const edits = useLibraryEdits();
+    const { folders } = bootstrap;
+    const [changes, setChanges] = useState<Partial<FolderInput>>({});
+    const { name, parentId, ordering, sortDirection } = {
+        name: "",
+        parentId: defaultParentId ?? null,
+        ...initial,
+        ...changes,
+    };
+    const options = inheritedOrderOptions(bootstrap, parentId, "folder");
+    const unavailableParentIds = initial
+        ? folderBranchIds(initial.id, folders)
+        : undefined;
+    return (
+        <ActionForm
+            onClose={onClose}
+            kind="save"
+            submit={initial ? "Save folder" : "Create folder"}
+            disabled={!name.trim()}
+            onSubmit={async () => {
+                const saved = initial
+                    ? await edits.updateFolder(
+                          initial.id,
+                          changes.name === undefined
+                              ? changes
+                              : { ...changes, name: name.trim() },
+                      )
+                    : await edits.createFolder({
+                          ...changes,
+                          name: name.trim(),
+                          parentId,
+                      });
+                toast(`${initial ? "Saved" : "Created"} ${saved.name}`);
+            }}
+        >
+            <label className="field">
+                <span>Folder name</span>
+                <input
+                    data-dialog-initial-focus
+                    required
+                    value={name}
+                    onChange={(event) =>
+                        setChanges({ ...changes, name: event.target.value })
+                    }
+                />
+            </label>
+            <div className="field">
+                <span>Parent folder</span>
+                <DropdownSelect
+                    ariaLabel="Parent folder"
+                    value={parentId === null ? "" : String(parentId)}
+                    options={folderOptions(
+                        folders,
+                        "No parent",
+                        unavailableParentIds,
+                    )}
+                    onChange={(value) =>
+                        setChanges({
+                            ...changes,
+                            parentId: value ? Number(value) : null,
+                        })
+                    }
+                />
+            </div>
+            <div className="field">
+                <span>Ordering</span>
+                <DropdownSelect
+                    ariaLabel="Ordering"
+                    value={ordering ?? ""}
+                    options={options.ordering}
+                    onChange={(value) =>
+                        setChanges({
+                            ...changes,
+                            ordering: (value || null) as FolderType["ordering"],
+                        })
+                    }
+                />
+            </div>
+            <div className="field">
+                <span>Direction</span>
+                <DropdownSelect
+                    ariaLabel="Direction"
+                    value={sortDirection ?? ""}
+                    options={options.direction}
+                    onChange={(value) =>
+                        setChanges({
+                            ...changes,
+                            sortDirection: (value ||
+                                null) as FolderType["sortDirection"],
+                        })
+                    }
+                />
+            </div>
         </ActionForm>
     );
 }

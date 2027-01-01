@@ -358,22 +358,6 @@
     margin-top: var(--space-16);
 }
 
-.compact-form {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(160px, 1fr)) auto;
-    align-items: end;
-    gap: var(--space-8);
-    margin: var(--space-8) 0 var(--space-16);
-    padding: var(--space-12);
-    border: var(--rule);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-}
-
-.compact-form .form-actions {
-    margin: 0;
-}
-
 @media (max-width: 1020px) {
     .management-page {
         --gutter: var(--space-24);
@@ -403,22 +387,9 @@
     }
 }
 
-@media (max-width: 900px) {
-    .compact-form {
-        grid-template-columns: 1fr 1fr;
-    }
-    .compact-form .form-actions {
-        grid-column: 1 / -1;
-    }
-}
-
 @media (max-width: 620px) {
-    .form-grid,
-    .compact-form {
+    .form-grid {
         grid-template-columns: 1fr;
-    }
-    .compact-form .form-actions {
-        grid-column: auto;
     }
 
     .management-page {

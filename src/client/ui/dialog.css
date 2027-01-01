@@ -51,16 +51,8 @@
     padding: var(--space-16);
 }
 
-.management-dialog-body > .compact-form {
-    grid-template-columns: 1fr;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-}
-
-.management-dialog-body > .compact-form .form-actions {
-    margin-top: var(--space-4);
+.management-dialog-body > .field + .field {
+    margin-top: var(--space-8);
 }
 
 .management-dialog-footer {

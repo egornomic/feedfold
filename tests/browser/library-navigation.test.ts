@@ -269,3 +269,33 @@ it("lets J open the first search result after returning from Settings with G A",
   await spring.waitFor();
   expect(await search.inputValue()).toBe("spring");
 });
+
+it("keeps a folder's new location and reading order when another device saves its name", async () => {
+  const { host, page, folder } = await openLibrary();
+  const parent = host.database.folders.createFolder(1, { name: "Research" });
+  await page.goto(`/folders/${folder.id}/all`);
+  await page.getByRole("button", { name: "Manage Journals", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Folder settings", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Folder settings" });
+  await editor.getByLabel("Folder name").fill("Scientific journals");
+  const device = await host.login("navigator");
+  const update = await device.request.patch(`/api/folders/${folder.id}`, {
+    data: { parentId: parent.id, sortDirection: "oldest" },
+  });
+  expect(update.ok()).toBe(true);
+  await editor.getByRole("button", { name: "Save folder" }).click();
+  await editor.waitFor({ state: "detached" });
+  const library = await (await device.request.get("/api/bootstrap")).json();
+  expect(library.folders).toContainEqual(
+    expect.objectContaining({
+      id: folder.id,
+      name: "Scientific journals",
+      parentId: parent.id,
+      sortDirection: "oldest",
+    }),
+  );
+  expect(
+    (await (await device.request.get(`/api/articles?folderId=${parent.id}&state=all`)).json())
+      .articles,
+  ).toHaveLength(3);
+});

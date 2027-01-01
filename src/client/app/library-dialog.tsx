@@ -1,10 +1,10 @@
 import { Folder, MousePointer2, Rss, Trash2, X } from "lucide-react";
 import { lazy, type ReactNode, useCallback, useEffect, useRef } from "react";
-import { toast } from "sonner";
-import type { BootstrapData, Folder as FolderType } from "../../shared/types";
+import type { BootstrapData } from "../../shared/types";
 import {
     AddFeedToFolderForm,
     DeleteFolderForm,
+    FolderForm,
     MoveFeedForm,
     RenameFeedForm,
     UnsubscribeForm,
@@ -15,9 +15,6 @@ import type { RuleFormPreset } from "../features/rules/rule-draft";
 import type { ManagementRequest } from "../session/interface";
 import { Modal, useDialog } from "../ui/dialog";
 
-const FolderForm = lazy(async () => ({
-    default: (await import("../features/feeds/folder-form")).FolderForm,
-}));
 const RuleForm = lazy(async () => ({
     default: (await import("../features/rules/rule-form")).RuleForm,
 }));
@@ -100,26 +97,6 @@ function editorFor(
         };
     }
 
-    function folderForm(
-        initial?: FolderType,
-        defaultParentId: number | null = null,
-    ) {
-        return (
-            <div className="management-dialog-body">
-                <FolderForm
-                    bootstrap={bootstrap}
-                    initial={initial}
-                    defaultParentId={defaultParentId}
-                    onCancel={close}
-                    onSaved={(saved) => {
-                        toast(`${initial ? "Saved" : "Created"} ${saved.name}`);
-                        close();
-                    }}
-                />
-            </div>
-        );
-    }
-
     if ("feedId" in request) {
         const feed = bootstrap.feeds.find((item) => item.id === request.feedId);
         if (!feed) {
@@ -192,7 +169,7 @@ function editorFor(
             "Add folder",
             "Organize subscriptions",
             icon,
-            folderForm(),
+            <FolderForm bootstrap={bootstrap} onClose={close} />,
         );
     }
     const folder = bootstrap.folders.find(
@@ -207,14 +184,22 @@ function editorFor(
                 "Folder settings",
                 folder.name,
                 icon,
-                folderForm(folder),
+                <FolderForm
+                    bootstrap={bootstrap}
+                    initial={folder}
+                    onClose={close}
+                />,
             );
         case "create-subfolder":
             return editor(
                 "Add subfolder",
                 folder.name,
                 icon,
-                folderForm(undefined, folder.id),
+                <FolderForm
+                    bootstrap={bootstrap}
+                    defaultParentId={folder.id}
+                    onClose={close}
+                />,
             );
         case "delete-folder":
             return editor(
