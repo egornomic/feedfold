@@ -1,13 +1,3 @@
-export interface YouTubeStatus {
-    available: boolean;
-    connected: boolean;
-    channelTitle: string | null;
-    lastSyncAt: string | null;
-    nextSyncAt: string | null;
-    feedCount: number;
-    error: string | null;
-}
-
 export interface YouTubeMedia {
     provider: "youtube";
     type: "video" | "short";
@@ -82,16 +72,6 @@ export function youtubeMediaFromUrl(
         viewCount: details.viewCount ?? null,
     };
 }
-
-export const UNAVAILABLE_YOUTUBE: YouTubeStatus = {
-    available: false,
-    connected: false,
-    channelTitle: null,
-    lastSyncAt: null,
-    nextSyncAt: null,
-    feedCount: 0,
-    error: null,
-};
 
 export function youtubeChannelFeedUrl(channelId: string): string {
     return `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;

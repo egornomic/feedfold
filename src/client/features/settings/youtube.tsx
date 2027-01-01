@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { youtubeConnectionResult } from "../../../shared/youtube-sync";
 import { appUrl } from "../../platform/app-url";
 import { ConnectYouTube } from "../youtube/connect";
 import { useYouTube } from "../youtube/use-youtube";
@@ -33,7 +34,7 @@ export function YouTubeSettings() {
             return;
         }
         const url = new URL(window.location.href);
-        const result = url.searchParams.get("youtube");
+        const result = youtubeConnectionResult(url.search);
         if (!result) {
             return;
         }

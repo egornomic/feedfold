@@ -1,17 +1,14 @@
 import type { FastifyInstance } from "fastify";
-import { z } from "zod";
 import { inputs } from "../../shared/api/inputs.js";
-import { UNAVAILABLE_YOUTUBE } from "../../shared/youtube.js";
+import {
+    YOUTUBE_SYNC_UNAVAILABLE,
+    type YouTubeConnectionResult,
+} from "../../shared/youtube-sync.js";
 import { ApplicationApiError } from "../errors.js";
 import type { YouTubeService } from "../features/youtube/service.js";
 import type { RequestSession } from "./access.js";
 import { secureRequest, sessionCookie } from "./session.js";
 
-const callback = z.object({
-    state: z.string().min(1).max(200),
-    code: z.string().max(4096).optional(),
-    error: z.string().max(200).optional(),
-});
 export async function youtubeRoutes(
     app: FastifyInstance,
     options: {
@@ -33,7 +30,7 @@ export async function youtubeRoutes(
         "/api/youtube",
         async (request) =>
             options.youtube?.status(options.session(request).user.id) ??
-            UNAVAILABLE_YOUTUBE,
+            YOUTUBE_SYNC_UNAVAILABLE,
     );
     app.post("/api/youtube/connect", async (request, reply) => {
         const youtube = service();
@@ -44,44 +41,32 @@ export async function youtubeRoutes(
         const { filterShorts } = inputs.connectYouTube.parse(
             request.body ?? {},
         );
-        const retryAfter = youtube.consumeConnectionAttempt(userId);
-        if (retryAfter !== null) {
-            return reply.header("Retry-After", retryAfter).code(429).send({
-                error: "Too many YouTube connection attempts. Try again in a few minutes.",
-            });
+        const result = youtube.beginAuthorization(userId, token, filterShorts);
+        if ("retryAfter" in result) {
+            return reply
+                .header("Retry-After", result.retryAfter)
+                .code(429)
+                .send({
+                    error: "Too many YouTube connection attempts. Try again in a few minutes.",
+                });
         }
-        const url = youtube.authorize(userId, token, filterShorts);
         reply.header(
             "Set-Cookie",
             sessionCookie(token, secureRequest(request, options.publicOrigin)),
         );
-        return { url };
+        return result;
     });
     app.get("/api/youtube/callback", async (request, reply) => {
-        const input = callback.safeParse(request.query);
-        let result = "failed";
-        if (input.success) {
-            const { user, token } = options.session(request);
-            try {
-                const { verifier, filterShorts } = service().consumeState(
-                    user.id,
-                    token,
-                    input.data.state,
-                );
-                if (input.data.error) {
-                    result = "cancelled";
-                } else if (input.data.code) {
-                    await service().connect(
-                        user.id,
-                        input.data.code,
-                        verifier,
-                        filterShorts,
-                    );
-                    result = "connected";
-                }
-            } catch {
-                /* Do not expose Google's callback or tokens in error output. */
-            }
+        const { user, token } = options.session(request);
+        let result: YouTubeConnectionResult = "failed";
+        try {
+            result = await service().completeAuthorization(
+                user.id,
+                token,
+                request.query,
+            );
+        } catch {
+            // Never include Google's response or credentials in the redirect.
         }
         return reply.redirect(`/settings/feeds?youtube=${result}`, 303);
     });

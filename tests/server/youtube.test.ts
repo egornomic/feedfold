@@ -6,7 +6,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { youtubeConfiguration } from "../../src/server/features/youtube/config.js";
-import { digest } from "../../src/server/features/youtube/crypto.js";
 import { sessionCookie } from "../../src/server/http/session.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
@@ -213,21 +212,6 @@ describe("YouTube subscription sync", () => {
     expect(visible.filter((article) => article.media?.type === "video")).toHaveLength(2);
   });
 
-  it.each([false, true])(
-    "carries the Shorts preference %s through authorization without creating a rule early",
-    async (filterShorts) => {
-      const { database, service } = setup();
-      const auth = createTestAuth(database);
-      const session = await auth.register("shorts-reader", "test-password-long");
-      if (!session) throw new Error("Registration failed");
-      const authorization = new URL(service.authorize(1, session.token, filterShorts));
-      const state = authorization.searchParams.get("state") as string;
-      expect(service.consumeState(1, session.token, state).filterShorts).toBe(filterShorts);
-      expect(database.rules.listRules(1)).toHaveLength(0);
-      expect(database.getBootstrap(1).folders).toHaveLength(0);
-    },
-  );
-
   it("keeps an existing login when returning from another site after starting YouTube connect", async () => {
     const { database, service } = setup();
     database.connection.prepare("DELETE FROM youtube_connections").run();
@@ -375,32 +359,6 @@ describe("YouTube subscription sync", () => {
     const modified = Buffer.from(encrypted, "base64");
     modified[modified.length - 1] = (modified[modified.length - 1] ?? 0) ^ 1;
     expect(() => cipher.decrypt(1, modified.toString("base64"))).toThrow();
-  });
-
-  it("binds authorization to its account and login session and accepts each callback only once", async () => {
-    const { database, service } = setup();
-    const auth = createTestAuth(database);
-    const session = await auth.register("youtube-reader", "test-password-long");
-    if (!session) throw new Error("Registration failed");
-    // The authorized user id comes from the same session lookup used by HTTP authentication.
-    const user = auth.sessions.verify(session.token)?.user;
-    if (!user) throw new Error("Session not found");
-    const authorization = new URL(service.authorize(user.id, session.token));
-    const state = authorization.searchParams.get("state") as string;
-    expect(authorization.searchParams.get("scope")).toBe(
-      "https://www.googleapis.com/auth/youtube.readonly",
-    );
-    expect(() => service.consumeState(user.id + 1, session.token, state)).toThrow("expired");
-    expect(() => service.consumeState(user.id, "another-session", state)).toThrow("expired");
-    const { verifier, filterShorts } = service.consumeState(user.id, session.token, state);
-    expect(filterShorts).toBe(false);
-    expect(digest(verifier)).toBe(authorization.searchParams.get("code_challenge"));
-    expect(() => service.consumeState(user.id, session.token, state)).toThrow("expired");
-    const expired = new URL(service.authorize(user.id, session.token));
-    database.connection.prepare("UPDATE youtube_oauth_states SET expires_at = '2000-01-01'").run();
-    expect(() =>
-      service.consumeState(user.id, session.token, expired.searchParams.get("state") as string),
-    ).toThrow("expired");
   });
 });
 
@@ -843,7 +801,10 @@ describe("YouTube HTTP account boundaries", () => {
       }
       const newSession = await auth.login("first-reader", "test-password-long");
       if (!newSession) throw new Error("Login failed");
-      const throttled = await connect(cookieFrom(sessionCookie(newSession.token, false)));
+      const newCookie = cookieFrom(sessionCookie(newSession.token, false));
+      const wrongSession = await cancel(newCookie, pendingState);
+      expect(wrongSession.headers.location).toBe("/settings/feeds?youtube=failed");
+      const throttled = await connect(newCookie);
       expect(throttled.statusCode).toBe(429);
       expect(Number(throttled.headers["retry-after"])).toBeGreaterThan(0);
       expect(Number(throttled.headers["retry-after"])).toBeLessThanOrEqual(600);
@@ -854,6 +815,15 @@ describe("YouTube HTTP account boundaries", () => {
       database.connection.prepare("UPDATE auth_rate_limits SET reset_at = 0").run();
       const afterCooldown = await connect(cookie);
       expect(afterCooldown.statusCode).toBe(200);
+      const expiredState = new URL(afterCooldown.json<{ url: string }>().url).searchParams.get(
+        "state",
+      );
+      database.connection
+        .prepare("UPDATE youtube_oauth_states SET expires_at = '2000-01-01'")
+        .run();
+      expect((await cancel(cookie, expiredState)).headers.location).toBe(
+        "/settings/feeds?youtube=failed",
+      );
       const missingChoice = await app.inject({
         method: "DELETE",
         url: "/api/youtube",

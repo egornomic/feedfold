@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
 import type { SessionUser } from "../../../shared/auth.js";
 import type { Feed } from "../../../shared/types.js";
+import type { YouTubeConnectionResult } from "../../../shared/youtube-sync.js";
 import { errorMessage } from "../../api/api-contract.js";
 import { useDelayedPending } from "../../ui/loading.js";
 import { ShortsChoice } from "../feeds/feed-choices.js";
@@ -21,7 +22,7 @@ export default function Onboarding({
     onFinish,
 }: {
     user: SessionUser;
-    youtubeResult: string | null;
+    youtubeResult: YouTubeConnectionResult | null;
     onFinish: () => void;
 }) {
     const [source, setSource] = useState<AddFeedSourceType>(

@@ -28,7 +28,7 @@ import type {
     PostMedia,
     RefreshResult,
 } from "../types.js";
-import type { YouTubeStatus } from "../youtube.js";
+import type { YouTubeSyncStatus } from "../youtube-sync.js";
 import type { authInputs } from "./auth-inputs.js";
 import type { inputs } from "./inputs.js";
 import type { WebFeedAnalysis } from "./web-feeds.js";
@@ -106,7 +106,7 @@ interface ApiOperations {
         AuthInput<"passkeyAuthentication">,
         SessionResponse
     >;
-    youtubeStatus: Operation<undefined, YouTubeStatus>;
+    youtubeStatus: Operation<undefined, YouTubeSyncStatus>;
     connectYouTube: Operation<Input<"connectYouTube">, { url: string }>;
     disconnectYouTube: Operation<Input<"disconnectYouTube">, void>;
     bootstrap: Operation<undefined, BootstrapData>;

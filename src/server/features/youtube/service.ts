@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import type Sqlite from "better-sqlite3";
+import { youtubeChannelFeedUrl } from "../../../shared/youtube.js";
 import {
-    UNAVAILABLE_YOUTUBE,
-    type YouTubeStatus,
-    youtubeChannelFeedUrl,
-} from "../../../shared/youtube.js";
+    YOUTUBE_SYNC_UNAVAILABLE,
+    type YouTubeConnectionResult,
+    type YouTubeSyncStatus,
+} from "../../../shared/youtube-sync.js";
 import { WorkerPool } from "../../background/workers.js";
 import { scheduleWrite } from "../../background/writes.js";
 import { ApplicationApiError } from "../../errors.js";
@@ -17,7 +18,11 @@ import type { FolderRepository } from "../folders/repository.js";
 import type { RuleRepository } from "../rules/repository.js";
 import type { YouTubeConfig } from "./config.js";
 import { digest, YouTubeTokenCipher } from "./crypto.js";
-import { type YouTubeChannel, YouTubeGoogleClient } from "./google.js";
+import {
+    authorizationResponse,
+    type YouTubeChannel,
+    YouTubeGoogleClient,
+} from "./google.js";
 import { YouTubeRepository } from "./repository.js";
 
 interface DueSync {
@@ -29,7 +34,7 @@ export class YouTubeService {
     private readonly repository: YouTubeRepository;
     private readonly google: YouTubeGoogleClient;
     private readonly cipher: YouTubeTokenCipher;
-    private readonly active = new Map<number, Promise<unknown>>();
+    private readonly active = new Map<number, Promise<void>>();
     private readonly revocations = new Set<Promise<void>>();
     private readonly syncs: WorkerPool<DueSync>;
     private due: number[] = [];
@@ -70,18 +75,25 @@ export class YouTubeService {
         );
     }
 
-    status(userId: number): YouTubeStatus {
+    status(userId: number): YouTubeSyncStatus {
         const status = this.repository.status(userId);
         return status
             ? { available: true, connected: true, ...status }
-            : { ...UNAVAILABLE_YOUTUBE, available: true };
+            : { ...YOUTUBE_SYNC_UNAVAILABLE, available: true };
     }
 
-    authorize(
+    beginAuthorization(
         userId: number,
         sessionToken: string,
-        filterShorts = false,
-    ): string {
+        filterShorts: boolean,
+    ): { url: string } | { retryAfter: number } {
+        const retryAfter = this.database.requestLimits.consume(
+            digest(`youtube-connect:${userId}`),
+            { attempts: 5, windowMs: 10 * 60_000 },
+        );
+        if (retryAfter !== null) {
+            return { retryAfter };
+        }
         const state = randomBytes(32).toString("base64url");
         const verifier = randomBytes(32).toString("base64url");
         this.repository.storeState(
@@ -91,35 +103,13 @@ export class YouTubeService {
             verifier,
             filterShorts,
         );
-        return this.google.authorizationUrl(state, digest(verifier));
+        return { url: this.google.authorizationUrl(state, digest(verifier)) };
     }
 
-    consumeConnectionAttempt(userId: number): number | null {
-        return this.database.requestLimits.consume(
-            digest(`youtube-connect:${userId}`),
-            { attempts: 5, windowMs: 10 * 60_000 },
-        );
-    }
-
-    consumeState(
+    private async exclusive(
         userId: number,
-        sessionToken: string,
-        state: string,
-    ): { verifier: string; filterShorts: boolean } {
-        const row = this.repository.consumeState(userId, sessionToken, state);
-        if (!row) {
-            throw new ApplicationApiError(
-                400,
-                "This YouTube connection request expired. Connect again from Settings.",
-            );
-        }
-        return row;
-    }
-
-    private async exclusive<T>(
-        userId: number,
-        action: () => Promise<T>,
-    ): Promise<T> {
+        action: () => Promise<void>,
+    ): Promise<void> {
         if (this.syncs.stopped) {
             throw new ApplicationApiError(
                 503,
@@ -135,21 +125,35 @@ export class YouTubeService {
         const promise = action();
         this.active.set(userId, promise);
         try {
-            return await promise;
+            await promise;
         } finally {
             this.active.delete(userId);
         }
     }
 
-    async connect(
+    async completeAuthorization(
         userId: number,
-        code: string,
-        verifier: string,
-        filterShorts: boolean,
-    ): Promise<void> {
+        sessionToken: string,
+        response: unknown,
+    ): Promise<YouTubeConnectionResult> {
+        const { state, code, error } = authorizationResponse.parse(response);
+        const attempt = this.repository.consumeState(
+            userId,
+            sessionToken,
+            state,
+        );
+        if (!attempt) {
+            return "failed";
+        }
+        if (error) {
+            return "cancelled";
+        }
+        if (!code) {
+            return "failed";
+        }
         await this.exclusive(userId, async () => {
             const previous = this.repository.encryptedRefreshToken(userId);
-            const tokens = await this.google.exchange(code, verifier);
+            const tokens = await this.google.exchange(code, attempt.verifier);
             const channel = await this.google.channel(tokens.accessToken);
             const connection = writeTransaction(
                 this.database.connection,
@@ -160,7 +164,7 @@ export class YouTubeService {
                         channel,
                         tokens.refreshToken,
                     );
-                    if (filterShorts) {
+                    if (attempt.filterShorts) {
                         this.createShortsRule(userId);
                     }
                     return encrypted;
@@ -168,6 +172,7 @@ export class YouTubeService {
             );
             await this.performSync(userId, connection, tokens.accessToken);
         });
+        return "connected";
     }
 
     private youtubeFolderId(userId: number): number {

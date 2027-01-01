@@ -7,6 +7,7 @@ import {
     parseAppRoute,
     type ReaderRoute,
 } from "../../../shared/app-routes";
+import { youtubeConnectionResult } from "../../../shared/youtube-sync";
 import { appBasePath, appUrl, routeUrl } from "../../platform/app-url";
 import type { ArticleFilter } from "../../session/preferences";
 import type { RuleFormDraft } from "../rules/rule-draft";
@@ -123,14 +124,8 @@ export function useAppRoute(filter: ArticleFilter) {
         const parsed = startupRoute(filter);
         const url = new URL(routeUrl(parsed), window.location.origin);
         if (parsed.kind === "settings" && parsed.category === "feeds") {
-            const result = new URLSearchParams(window.location.search).get(
-                "youtube",
-            );
-            if (
-                result === "connected" ||
-                result === "cancelled" ||
-                result === "failed"
-            ) {
+            const result = youtubeConnectionResult(window.location.search);
+            if (result) {
                 url.searchParams.set("youtube", result);
             }
         }

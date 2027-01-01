@@ -6,6 +6,11 @@ import type { YouTubeConfig } from "./config.js";
 
 const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
 const channelId = z.string().regex(YOUTUBE_CHANNEL_ID);
+export const authorizationResponse = z.object({
+    state: z.string().min(1).max(200),
+    code: z.string().max(4096).optional(),
+    error: z.string().max(200).optional(),
+});
 const tokenResponse = z.object({
     access_token: z.string().min(1),
     refresh_token: z.string().min(1).optional(),
@@ -178,7 +183,7 @@ export class YouTubeGoogleClient {
     }
 
     async subscriptions(accessToken: string): Promise<YouTubeChannel[]> {
-        const channels = new Map<string, YouTubeChannel>();
+        const channels: YouTubeChannel[] = [];
         const pages = new Set<string>();
         let pageToken: string | undefined;
         do {
@@ -196,7 +201,7 @@ export class YouTubeGoogleClient {
                 ),
             );
             for (const { snippet } of result.items) {
-                channels.set(snippet.resourceId.channelId, {
+                channels.push({
                     id: snippet.resourceId.channelId,
                     title: snippet.title,
                 });
@@ -212,7 +217,7 @@ export class YouTubeGoogleClient {
                 pages.add(pageToken);
             }
         } while (pageToken);
-        return [...channels.values()];
+        return channels;
     }
 
     async revoke(token: string): Promise<void> {

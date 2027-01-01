@@ -1,5 +1,5 @@
 import type Sqlite from "better-sqlite3";
-import type { YouTubeStatus } from "../../../shared/youtube.js";
+import type { YouTubeSyncStatus } from "../../../shared/youtube-sync.js";
 import { ApplicationApiError } from "../../errors.js";
 import { now, writeTransaction } from "../../sqlite.js";
 import { digest, type YouTubeTokenCipher } from "./crypto.js";
@@ -8,7 +8,7 @@ import type { YouTubeChannel } from "./google.js";
 const HOUR = 3_600_000;
 const after = (delay: number) => new Date(Date.now() + delay).toISOString();
 
-type Status = Omit<YouTubeStatus, "available" | "connected">;
+type Status = Omit<YouTubeSyncStatus, "available" | "connected">;
 
 function connectionChanged() {
     return new ApplicationApiError(

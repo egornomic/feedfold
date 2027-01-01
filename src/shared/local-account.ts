@@ -1,6 +1,6 @@
 import type { ApiOutput } from "./api/operations.js";
 import type { SessionUser } from "./auth.js";
-import { UNAVAILABLE_YOUTUBE } from "./youtube.js";
+import { YOUTUBE_SYNC_UNAVAILABLE } from "./youtube-sync.js";
 
 export interface LocalAccount {
     session: ApiOutput<"session">;
@@ -56,7 +56,7 @@ export function localAccountOperations(
         deletePasskey: unavailable,
         passkeyAuthenticationOptions: unavailable,
         passkeyLogin: unavailable,
-        youtubeStatus: () => UNAVAILABLE_YOUTUBE,
+        youtubeStatus: () => YOUTUBE_SYNC_UNAVAILABLE,
         connectYouTube: unavailable,
         disconnectYouTube: unavailable,
     };
