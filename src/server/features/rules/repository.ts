@@ -5,7 +5,7 @@ import type { ApiInput } from "../../../shared/api/operations.js";
 import {
     assertRuleAction,
     previewRule,
-    ruleDefinitionChanged,
+    ruleDefinitionChanges,
 } from "../../../shared/article-rules.js";
 import type { Rule } from "../../../shared/types.js";
 import { hideShortsRule, isShortsRule } from "../../../shared/youtube.js";
@@ -142,7 +142,7 @@ export class RuleRepository {
                 return null;
             }
             const next = { ...existing, ...input };
-            const customized = ruleDefinitionChanged(existing, next);
+            const customized = ruleDefinitionChanges(existing, next) !== null;
             this.assertRuleScope(userId, next.feedId, next.folderId);
             assertRuleAction(next, InvalidRequestError);
             this.sqlite

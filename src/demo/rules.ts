@@ -2,7 +2,7 @@ import {
     assertRuleAction,
     previewRule,
     type RuleArticle,
-    ruleDefinitionChanged,
+    ruleDefinitionChanges,
     ruleMatcher,
 } from "../shared/article-rules.js";
 import { articleSearchText } from "../shared/article-search.js";
@@ -173,7 +173,7 @@ export function demoRules(data: DemoData) {
             assertRuleAction(next);
             const reapply =
                 rule.enabled !== next.enabled ||
-                ruleDefinitionChanged(rule, next);
+                ruleDefinitionChanges(rule, next) !== null;
             Object.assign(rule, next);
             if (reapply) {
                 applyReadRule(rule, data.articles);

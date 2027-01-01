@@ -67,3 +67,29 @@ it("keeps the save error and the draft together until the reader retries", async
     { conditions: [{ pattern: "spring" }] },
   ]);
 }, 30_000);
+
+it("renames a rule without reactivating a filter disabled on another device", async () => {
+  const { host, page, save, dialog } = await openRuleEditor();
+  await save.click();
+  await dialog.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Edit Filter: spring" }).click();
+  await dialog.getByRole("textbox", { name: "Rule name" }).fill("Closed season");
+  const other = await host.login("rules");
+  const {
+    rules: [rule],
+  } = await (await other.request.get("/api/rules")).json();
+  const result = await other.request.patch(`/api/rules/${rule.id}`, {
+    data: { enabled: false, conditions: [{ field: "title", pattern: "summer" }] },
+  });
+  expect(result.status()).toBe(200);
+  const articles = async () =>
+    (await (await other.request.get("/api/articles?state=all")).json()).articles;
+  expect(await articles()).toHaveLength(3);
+  await save.click();
+  await dialog.waitFor({ state: "detached" });
+  expect(await articles()).toHaveLength(3);
+  const saved = await (await other.request.get("/api/rules")).json();
+  expect(saved.rules).toMatchObject([
+    { name: "Closed season", enabled: false, conditions: [{ field: "title", pattern: "summer" }] },
+  ]);
+}, 30_000);

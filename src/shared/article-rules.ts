@@ -75,15 +75,23 @@ export function assertRuleAction(
     }
 }
 
-export function ruleDefinitionChanged(
-    rule: Rule,
-    next: Criteria & Pick<Rule, "action" | "feedId" | "folderId">,
-): boolean {
-    return (
-        next.action !== rule.action ||
-        next.feedId !== rule.feedId ||
-        next.folderId !== rule.folderId ||
-        next.conditionOperator !== rule.conditionOperator ||
+type RuleDefinition = Criteria & Pick<Rule, "action" | "feedId" | "folderId">;
+
+// Names and the enabled switch don't change what matches. A scope is one
+// choice, so a change always replaces both IDs together.
+export function ruleDefinitionChanges(rule: Rule, next: RuleDefinition) {
+    const changes: Partial<RuleDefinition> = {};
+    if (next.feedId !== rule.feedId || next.folderId !== rule.folderId) {
+        changes.feedId = next.feedId;
+        changes.folderId = next.folderId;
+    }
+    if (next.action !== rule.action) {
+        changes.action = next.action;
+    }
+    if (next.conditionOperator !== rule.conditionOperator) {
+        changes.conditionOperator = next.conditionOperator;
+    }
+    if (
         next.conditions.length !== rule.conditions.length ||
         next.conditions.some((condition, index) => {
             const previous = rule.conditions[index];
@@ -96,7 +104,10 @@ export function ruleDefinitionChanged(
                         condition.wholeWords !== previous.wholeWords))
             );
         })
-    );
+    ) {
+        changes.conditions = next.conditions;
+    }
+    return Object.keys(changes).length ? changes : null;
 }
 
 export function ruleMatcher(rule: Criteria) {

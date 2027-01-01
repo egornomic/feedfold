@@ -2,8 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { RuleInput } from "../../../shared/api/inputs";
-import { ruleDefinitionChanged } from "../../../shared/article-rules";
+import { ruleDefinitionChanges } from "../../../shared/article-rules";
 import { contentMatcher, matchContent } from "../../../shared/content-filter";
 import { ruleScope } from "../../../shared/folder-tree";
 import type {
@@ -109,16 +108,6 @@ export function RuleForm({
               };
     });
     const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-    const save = useMutation({
-        mutationFn: (input: RuleInput) =>
-            initial
-                ? edits.updateRule(initial.id, input)
-                : edits.createRule(input),
-        onSuccess: (rule) => {
-            toast(initial ? `Saved ${rule.name}` : `Added ${rule.name}`);
-        },
-    });
-
     useEffect(
         () => () => {
             for (const timer of conditionRemovalTimers.current.values()) {
@@ -142,10 +131,10 @@ export function RuleForm({
               })),
         conditionOperator,
     };
+    const changes =
+        initial && ruleDefinitionChanges(initial, { ...criteria, action });
     const previewCriteria =
-        initial && !ruleDefinitionChanged(initial, { ...criteria, action })
-            ? { ...criteria, ruleId: initial.id }
-            : criteria;
+        initial && !changes ? { ...criteria, ruleId: initial.id } : criteria;
     const complete = criteria.conditions.every(
         ({ pattern }) => pattern.length > 0 && pattern.length <= 500,
     );
@@ -172,6 +161,29 @@ export function RuleForm({
             : null;
     }, [selection, complete, feedId, folderId, bootstrap.folders, filter]);
     const firstPattern = criteria.conditions[0]?.pattern;
+    const defaultName = firstPattern ? filterRuleName(firstPattern) : "";
+    const save = useMutation({
+        mutationFn: () => {
+            const ruleName = name.trim() || defaultName;
+            if (!initial) {
+                return edits.createRule({
+                    ...criteria,
+                    name: ruleName,
+                    action,
+                    enabled,
+                });
+            }
+            return edits.updateRule(initial.id, {
+                ...changes,
+                ...(ruleName !== initial.name && { name: ruleName }),
+                ...(enabled !== initial.enabled && { enabled }),
+            });
+        },
+        onSuccess: (rule) => {
+            toast(initial ? `Saved ${rule.name}` : `Added ${rule.name}`);
+        },
+    });
+
     const canSave = complete && !save.isPending;
     const saveLabel = preset?.pattern ? "Save and return" : "Save rule";
     function changeMode(content: boolean) {
@@ -308,8 +320,6 @@ export function RuleForm({
         );
     }
 
-    const defaultName = firstPattern ? filterRuleName(firstPattern) : "";
-
     return (
         <form
             className="rule-form"
@@ -328,15 +338,7 @@ export function RuleForm({
                 if (!canSave) {
                     return;
                 }
-                save.mutate(
-                    {
-                        ...criteria,
-                        name: name.trim() || defaultName,
-                        action,
-                        enabled,
-                    },
-                    { onSuccess: onClose },
-                );
+                save.mutate(undefined, { onSuccess: onClose });
             }}
         >
             <div className="management-dialog-heading">
