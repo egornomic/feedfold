@@ -206,7 +206,7 @@ async function drag(
   await dragging.waitFor({ state: "detached" });
 }
 
-export function feedDragScenarios(surface: Surface) {
+for (const surface of ["sidebar", "folders"] as const) {
   describe(`${surface} feed moves`, () => {
     it("distinguishes identically named folders when dragging and choosing a destination", async () => {
       const { context, page, scope, source, target, feed, nested, workNews } = await setup(

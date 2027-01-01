@@ -29,8 +29,6 @@ const testFile = /\.test\.tsx?$/;
 // application changes until their scope is known.
 const navigation =
     /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail|search)|library-dialog|feed-actions|ui\/dialog|reader-toolbar|library\/(cache|folders|edits)/;
-const feedDrag =
-    /feeds|folders|feed-drag|dropdown|(?:menus|overlays)\.css|sidebar/;
 const filters = /content-filter|rules|rule-matching/;
 const browserFlows = {
     "reader-state":
@@ -60,8 +58,8 @@ const browserFlows = {
         /auth|session|onboarding|browser-api|browser-storage|reader-events|sidebar|settings\/(account|security|passkeys)/,
     settings:
         /settings|library-dialog|(?:menus|dialog|pages|segmented-control)\.css/,
-    "feed-drag-sidebar": feedDrag,
-    "feed-drag-folders": feedDrag,
+    "feed-drag":
+        /feeds|folders|feed-drag|dropdown|(?:menus|overlays)\.css|sidebar/,
     "add-feed": /feeds|onboarding|feed-(options|preview|identity)/,
     "web-feed-repair": /feeds|onboarding|web-feed/,
     "feed-settings": /feeds|feed-settings|shared\/x\.ts|feed-options/,
@@ -110,10 +108,7 @@ export async function fastTests(source, directory) {
         }
     }
     const inputs = source.changed.filter(
-        (file) =>
-            file.startsWith("src/") ||
-            file === "vite.config.ts" ||
-            file.endsWith("-scenarios.ts"),
+        (file) => file.startsWith("src/") || file === "vite.config.ts",
     );
     if (inputs.length) {
         for (const file of readdirSync("tests/browser").filter((name) =>
@@ -150,6 +145,9 @@ export async function regressionTests(source, files, pattern, directory) {
         vitest,
         "list",
         ...selected,
+        // Collect the cases Vitest actually runs. Static parsing can mistake
+        // helper calls for tests and misplace parameterized cases.
+        "--no-staticParse",
         "--includeTaskLocation",
         `--json=${list}`,
     ]);
