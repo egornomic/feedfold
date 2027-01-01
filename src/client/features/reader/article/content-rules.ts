@@ -6,7 +6,8 @@ import {
     useMemo,
 } from "react";
 import { ruleScope } from "../../../../shared/folder-tree.js";
-import type { Article, Folder, Rule } from "../../../../shared/types.js";
+import type { Rule } from "../../../../shared/rules.js";
+import type { Article, Folder } from "../../../../shared/types.js";
 
 type Engine = typeof import("../../../../shared/content-filter.js");
 let engine: Promise<Engine> | undefined;

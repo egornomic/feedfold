@@ -1,6 +1,7 @@
 import { DomUtils, parseDocument } from "htmlparser2";
 import { normalizeSearchText } from "./article-search.js";
-import type { Article, ParagraphCondition } from "./types.js";
+import type { ParagraphCondition } from "./rules.js";
+import type { Article } from "./types.js";
 
 type Tag = ReturnType<typeof DomUtils.findAll>[number];
 

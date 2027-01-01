@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
 import type { RuleInput } from "../../../shared/api/inputs.js";
 import type { ApiInput } from "../../../shared/api/operations.js";
+import { previewRule } from "../../../shared/rule-matching.js";
+import type { Rule } from "../../../shared/rules.js";
 import {
     assertRuleAction,
-    previewRule,
     ruleDefinitionChanges,
-} from "../../../shared/article-rules.js";
-import type { Rule } from "../../../shared/types.js";
+} from "../../../shared/rules.js";
 import { hideShortsRule, isShortsRule } from "../../../shared/youtube.js";
 import { InvalidRequestError } from "../../errors.js";
 import { now, writeTransaction } from "../../sqlite.js";

@@ -11,6 +11,14 @@ import {
     MAX_ARTICLE_PAGE_SIZE,
     SORT_DIRECTIONS,
 } from "../reading-options.js";
+import {
+    CONDITION_OPERATORS,
+    CONTENT_TARGETS,
+    RULE_ACTIONS,
+    RULE_FIELDS,
+    RULE_NAME_MAX_LENGTH,
+    RULE_PATTERN_MAX_LENGTH,
+} from "../rules.js";
 
 export const resourceId = z.number().int().positive();
 const nullableId = resourceId.nullable();
@@ -76,30 +84,24 @@ const folderFields = z
         sortDirection: sortDirection.nullable().exactOptional(),
     })
     .strict();
+const rulePattern = z.string().trim().min(1).max(RULE_PATTERN_MAX_LENGTH);
 const ruleFields = z
     .object({
-        name: z.string().trim().min(1).max(200),
+        name: z.string().trim().min(1).max(RULE_NAME_MAX_LENGTH),
         feedId: nullableId.exactOptional(),
         folderId: nullableId.exactOptional(),
         conditions: z
             .array(
                 z.discriminatedUnion("field", [
                     z.strictObject({
-                        field: z.enum([
-                            "title",
-                            "author",
-                            "summary",
-                            "content",
-                            "media",
-                            "any",
-                        ]),
-                        pattern: z.string().trim().min(1).max(500),
+                        field: z.enum(RULE_FIELDS),
+                        pattern: rulePattern,
                     }),
                     z.strictObject({
                         field: z.literal("paragraph"),
-                        pattern: z.string().trim().min(1).max(500),
+                        pattern: rulePattern,
                         wholeWords: z.boolean(),
-                        target: z.enum(["paragraph", "section"]),
+                        target: z.enum(CONTENT_TARGETS),
                     }),
                 ]),
             )
@@ -110,8 +112,8 @@ const ruleFields = z
                     conditions.every(({ field }) => field !== "paragraph"),
                 "Use one word or phrase per content rule.",
             ),
-        conditionOperator: z.enum(["and", "or"]),
-        action: z.enum(["hide", "keep", "mark_read", "hide_content"]),
+        conditionOperator: z.enum(CONDITION_OPERATORS),
+        action: z.enum(RULE_ACTIONS),
         enabled: z.boolean().exactOptional(),
     })
     .strict();

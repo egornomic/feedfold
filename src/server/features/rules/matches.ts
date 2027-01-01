@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
-import { ruleMatcher } from "../../../shared/article-rules.js";
+import { ruleMatcher } from "../../../shared/rule-matching.js";
 import { folderBranchSql } from "../../queries/folder-branch.js";
 import {
     mapRule,

@@ -18,7 +18,7 @@ import { createApplicationServices } from "../../src/server/runtime/application-
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
-import type { Rule } from "../../src/shared/types.js";
+import type { Rule } from "../../src/shared/rules.js";
 import { hideShortsRule } from "../../src/shared/youtube.js";
 import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
 import { cookieFrom } from "../helpers/session.js";

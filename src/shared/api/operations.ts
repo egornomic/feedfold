@@ -10,6 +10,7 @@ import type {
     ArticleAiSummary,
     ArticleAiTranslation,
 } from "../ai.js";
+import type { Rule, RulePreview } from "../rules.js";
 import type {
     AppSettings,
     Article,
@@ -22,8 +23,6 @@ import type {
     InvitationOverview,
     RefreshResult,
     RegistrationMode,
-    Rule,
-    RulePreview,
     SessionUser,
     TelegramArticleMedia,
     WebFeedAnalysis,

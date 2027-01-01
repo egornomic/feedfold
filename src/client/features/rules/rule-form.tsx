@@ -2,18 +2,23 @@ import { useMutation } from "@tanstack/react-query";
 import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ruleDefinitionChanges } from "../../../shared/article-rules";
 import { contentMatcher, matchContent } from "../../../shared/content-filter";
 import { ruleScope } from "../../../shared/folder-tree";
 import type {
     ArticleCondition,
-    BootstrapData,
     ParagraphCondition,
     Rule,
     RuleAction,
     RuleConditionOperator,
     RuleField,
-} from "../../../shared/types";
+} from "../../../shared/rules";
+import {
+    ARTICLE_ACTIONS,
+    RULE_NAME_MAX_LENGTH,
+    RULE_PATTERN_MAX_LENGTH,
+    ruleDefinitionChanges,
+} from "../../../shared/rules";
+import type { BootstrapData } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { DialogError } from "../../ui/dialog";
@@ -136,7 +141,8 @@ export function RuleForm({
     const previewCriteria =
         initial && !changes ? { ...criteria, ruleId: initial.id } : criteria;
     const complete = criteria.conditions.every(
-        ({ pattern }) => pattern.length > 0 && pattern.length <= 500,
+        ({ pattern }) =>
+            pattern.length > 0 && pattern.length <= RULE_PATTERN_MAX_LENGTH,
     );
     const filter = useMemo(
         () => (contentMode ? contentMatcher(paragraph) : null),
@@ -289,7 +295,9 @@ export function RuleForm({
                     <input
                         id={valueId}
                         required
-                        aria-invalid={pattern.trim().length > 500}
+                        aria-invalid={
+                            pattern.trim().length > RULE_PATTERN_MAX_LENGTH
+                        }
                         data-dialog-initial-focus={
                             (!contentMode && index === 0) || undefined
                         }
@@ -415,10 +423,11 @@ export function RuleForm({
                             {conditions.map(renderCondition)}
                         </ol>
                         {criteria.conditions.some(
-                            (c) => c.pattern.length > 500,
+                            (c) => c.pattern.length > RULE_PATTERN_MAX_LENGTH,
                         ) && (
                             <p role="alert">
-                                Use up to 500 characters per condition.
+                                Use up to {RULE_PATTERN_MAX_LENGTH} characters
+                                per condition.
                             </p>
                         )}
                         <div className="rule-condition-actions">
@@ -452,33 +461,30 @@ export function RuleForm({
                                 aria-describedby="rule-action-description"
                             >
                                 <legend className="sr-only">Rule action</legend>
-                                {(["hide", "keep", "mark_read"] as const).map(
-                                    (value) => (
-                                        <label
-                                            className="rule-action-option"
-                                            key={value}
-                                        >
-                                            <input
-                                                type="radio"
-                                                aria-label={
-                                                    RULE_ACTION_COPY[value]
-                                                        .label
-                                                }
-                                                name="rule-action"
-                                                value={value}
-                                                checked={action === value}
-                                                onChange={() =>
-                                                    setArticleAction(value)
-                                                }
-                                            />
-                                            <RuleActionIcon
-                                                action={value}
-                                                size={16}
-                                            />
-                                            {RULE_ACTION_COPY[value].shortLabel}
-                                        </label>
-                                    ),
-                                )}
+                                {ARTICLE_ACTIONS.map((value) => (
+                                    <label
+                                        className="rule-action-option"
+                                        key={value}
+                                    >
+                                        <input
+                                            type="radio"
+                                            aria-label={
+                                                RULE_ACTION_COPY[value].label
+                                            }
+                                            name="rule-action"
+                                            value={value}
+                                            checked={action === value}
+                                            onChange={() =>
+                                                setArticleAction(value)
+                                            }
+                                        />
+                                        <RuleActionIcon
+                                            action={value}
+                                            size={16}
+                                        />
+                                        {RULE_ACTION_COPY[value].shortLabel}
+                                    </label>
+                                ))}
                             </fieldset>
                             <p id="rule-action-description">
                                 {Object.entries(RULE_ACTION_COPY).map(
@@ -513,7 +519,7 @@ export function RuleForm({
                             </span>
                             <input
                                 aria-label="Rule name"
-                                maxLength={200}
+                                maxLength={RULE_NAME_MAX_LENGTH}
                                 value={name}
                                 placeholder={defaultName || "Use matching text"}
                                 onChange={(event) =>

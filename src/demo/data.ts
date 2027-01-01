@@ -6,13 +6,8 @@ import type {
 } from "../shared/api/operations.js";
 import type { FeedChoices } from "../shared/feed-preview.js";
 import type { LocalAccount } from "../shared/local-account.js";
-import type {
-    AppSettings,
-    Article,
-    Feed,
-    Folder,
-    Rule,
-} from "../shared/types.js";
+import type { Rule } from "../shared/rules.js";
+import type { AppSettings, Article, Feed, Folder } from "../shared/types.js";
 
 export type DemoHandlers = {
     [K in ApiOperation]: (payload: ApiInput<K>) => ApiOutput<K>;

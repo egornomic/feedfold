@@ -1,13 +1,13 @@
-import {
-    assertRuleAction,
-    previewRule,
-    type RuleArticle,
-    ruleDefinitionChanges,
-    ruleMatcher,
-} from "../shared/article-rules.js";
 import { articleSearchText } from "../shared/article-search.js";
 import { changedFolderScopes, ruleScope } from "../shared/folder-tree.js";
-import type { Article, Rule } from "../shared/types.js";
+import {
+    previewRule,
+    type RuleArticle,
+    ruleMatcher,
+} from "../shared/rule-matching.js";
+import type { Rule, RuleScope } from "../shared/rules.js";
+import { assertRuleAction, ruleDefinitionChanges } from "../shared/rules.js";
+import type { Article } from "../shared/types.js";
 import { hideShortsRule, isShortsRule } from "../shared/youtube.js";
 
 import { type DemoData, type DemoHandlers, idAfter } from "./data.js";
@@ -69,7 +69,7 @@ export function demoRules(data: DemoData) {
         return { hiddenRuleIds, withHiddenRules };
     }
 
-    function matchesScope(rule: Pick<Rule, "feedId" | "folderId">) {
+    function matchesScope(rule: RuleScope) {
         const applies = ruleScope(rule, data.folders);
         return (article: Article): article is Article & { feedId: number } =>
             article.feedId !== null && applies(article);

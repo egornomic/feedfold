@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
+import type { Rule, RuleCondition } from "../../../shared/rules";
+import type { BootstrapData } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { folderTree } from "../../library/folders";

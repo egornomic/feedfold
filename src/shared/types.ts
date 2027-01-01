@@ -40,24 +40,6 @@ export type FeedErrorKind =
     | "javascript_timeout"
     | "unsupported_content"
     | "selection_broken";
-export type RuleField =
-    "title" | "author" | "summary" | "content" | "media" | "any";
-export type RuleAction = "hide" | "keep" | "mark_read" | "hide_content";
-export type RuleConditionOperator = "and" | "or";
-export interface ArticleCondition {
-    field: RuleField;
-    pattern: string;
-}
-
-export interface ParagraphCondition {
-    field: "paragraph";
-    pattern: string;
-    wholeWords: boolean;
-    target: "paragraph" | "section";
-}
-
-export type RuleCondition = ArticleCondition | ParagraphCondition;
-
 export interface ArticleMedia {
     provider: "youtube";
     type: "video" | "short";
@@ -243,31 +225,6 @@ export interface Article {
     isRead: boolean;
     isSaved: boolean;
     hiddenByRuleIds?: number[] | undefined;
-}
-
-export interface RulePreview {
-    // Only the first page scans the entire selection to count matches.
-    total?: number;
-    matchedCount?: number;
-    nextCursor?: { feedId: number; articleId: number };
-    blockCount?: number;
-    matches: (Pick<Article, "id" | "title" | "feedTitle"> & {
-        excerpt?: string;
-    })[];
-}
-
-export interface Rule {
-    id: number;
-    name: string;
-    feedId: number | null;
-    folderId: number | null;
-    conditions: RuleCondition[];
-    conditionOperator: RuleConditionOperator;
-    action: RuleAction;
-    enabled: boolean;
-    matchedCount: number;
-    createdAt: string;
-    updatedAt: string;
 }
 
 export interface YouTubeStatus {

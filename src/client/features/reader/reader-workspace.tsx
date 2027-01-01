@@ -5,7 +5,8 @@ import {
     DEFAULT_READER_ROUTE,
     feedScope,
 } from "../../../shared/app-routes";
-import type { BootstrapData, Rule } from "../../../shared/types";
+import type { Rule } from "../../../shared/rules";
+import type { BootstrapData } from "../../../shared/types";
 import { useReaderPreferences } from "../../session/provider";
 import { ContentFilters, useContentFilters } from "./article/content-rules";
 import type { ArticleActions } from "./article-actions";

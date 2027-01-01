@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
 import type { ApiInput } from "../../../shared/api/operations.js";
-import type { RuleArticle } from "../../../shared/article-rules.js";
-import type { Article, Rule, RuleCondition } from "../../../shared/types.js";
+import type { RuleArticle } from "../../../shared/rule-matching.js";
+import type { Rule, RuleCondition } from "../../../shared/rules.js";
+import type { Article } from "../../../shared/types.js";
 import { parseArticleMedia } from "../../queries/article-fields.js";
 import { folderBranchSql } from "../../queries/folder-branch.js";
 import { type Row, toBoolean } from "../../sqlite.js";

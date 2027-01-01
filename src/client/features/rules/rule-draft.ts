@@ -1,5 +1,6 @@
 import type { ReaderRoute } from "../../../shared/app-routes.js";
-import type { Article, RuleField } from "../../../shared/types.js";
+import type { RuleField } from "../../../shared/rules.js";
+import type { Article } from "../../../shared/types.js";
 import type { AnimationOrigin } from "../../ui/motion.js";
 
 export interface RuleFormDraft {

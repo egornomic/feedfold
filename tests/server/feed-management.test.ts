@@ -2,7 +2,8 @@ import type { InjectOptions } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import type { Feed, Folder, Rule } from "../../src/shared/types.js";
+import type { Rule } from "../../src/shared/rules.js";
+import type { Feed, Folder } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { registerReader } from "../helpers/session.js";
 

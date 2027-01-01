@@ -1,5 +1,5 @@
-import type { RuleInput } from "./api/inputs.js";
-import type { ArticleMedia, Rule, YouTubeStatus } from "./types.js";
+import type { Rule, RuleDefinition } from "./rules.js";
+import type { ArticleMedia, YouTubeStatus } from "./types.js";
 
 interface YouTubeMediaDetails {
     videoId?: string | null;
@@ -74,9 +74,10 @@ function shortsPattern(folderId: number | null) {
     return folderId === null ? "youtube short" : "short";
 }
 
-export function hideShortsRule(folderId: number | null): RuleInput {
+export function hideShortsRule(folderId: number | null): RuleDefinition {
     return {
         name: "Hide YouTube Shorts",
+        feedId: null,
         folderId,
         conditions: [{ field: "media", pattern: shortsPattern(folderId) }],
         conditionOperator: "and",

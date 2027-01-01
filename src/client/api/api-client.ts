@@ -16,9 +16,9 @@ import type {
     ApiOutput,
     PasskeySummary,
 } from "../../shared/api/operations.js";
+import type { Rule } from "../../shared/rules.js";
 import type {
     ImportResult,
-    Rule,
     SessionUser,
     WebFeedConfig,
 } from "../../shared/types.js";

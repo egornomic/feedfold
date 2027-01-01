@@ -1,4 +1,5 @@
-import type { Article, Feed, Rule } from "../../shared/types.js";
+import type { Rule } from "../../shared/rules.js";
+import type { Article, Feed } from "../../shared/types.js";
 import type { DemoData } from "../data.js";
 import { createDemoData } from "../fixtures.js";
 import { createStressAccount } from "./account.js";

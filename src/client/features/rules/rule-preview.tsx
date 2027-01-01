@@ -16,7 +16,7 @@ import {
     type ContentMatcher,
     escapeSearchPattern,
 } from "../../../shared/content-filter";
-import type { RulePreview as Preview, RuleAction } from "../../../shared/types";
+import type { RulePreview as Preview, RuleAction } from "../../../shared/rules";
 import { api } from "../../api/api";
 import { routeUrl } from "../../platform/app-url";
 import { isDesktopApp } from "../../platform/desktop";

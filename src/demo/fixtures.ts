@@ -7,13 +7,8 @@ import {
     DEFAULT_ARTICLE_ORDERING,
     DEFAULT_FEED_POLL_INTERVAL_MINUTES,
 } from "../shared/reading-options.js";
-import type {
-    AppSettings,
-    Article,
-    Feed,
-    Folder,
-    Rule,
-} from "../shared/types.js";
+import type { Rule } from "../shared/rules.js";
+import type { AppSettings, Article, Feed, Folder } from "../shared/types.js";
 import { youtubeMediaFromUrl } from "../shared/youtube.js";
 import { createDemoFeed, type DemoData } from "./data.js";
 

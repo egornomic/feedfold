@@ -1,4 +1,5 @@
-import type { Article, Folder, Rule } from "./types.js";
+import type { RuleScope } from "./rules.js";
+import type { Article, Folder } from "./types.js";
 
 type FolderNode = Pick<Folder, "id" | "parentId">;
 
@@ -58,7 +59,7 @@ export function validFolderParent(
 }
 
 export function ruleScope(
-    { feedId, folderId }: Pick<Rule, "feedId" | "folderId">,
+    { feedId, folderId }: RuleScope,
     folders: readonly FolderNode[],
 ) {
     const branch =

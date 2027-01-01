@@ -4,7 +4,8 @@ import {
     normalizeSearchText,
 } from "./article-search.js";
 import { contentMatcher, matchArticleContent } from "./content-filter.js";
-import type { Article, Rule, RuleCondition, RulePreview } from "./types.js";
+import type { Rule, RuleCondition, RulePreview } from "./rules.js";
+import type { Article } from "./types.js";
 
 export type RuleArticle = Record<
     (typeof articleSearchColumns)[number],
@@ -57,57 +58,6 @@ export function previewRule<
         }
     }
     return countMatches ? { ...page, total, matchedCount } : page;
-}
-
-export function assertRuleAction(
-    { action, conditions }: Pick<Rule, "action" | "conditions">,
-    RuleError: new (message: string) => Error = Error,
-) {
-    if (
-        conditions.some(
-            ({ field }) =>
-                (action === "hide_content") !== (field === "paragraph"),
-        )
-    ) {
-        throw new RuleError(
-            "Choose a paragraph condition to hide content, or an article condition to filter articles.",
-        );
-    }
-}
-
-type RuleDefinition = Criteria & Pick<Rule, "action" | "feedId" | "folderId">;
-
-// Names and the enabled switch don't change what matches. A scope is one
-// choice, so a change always replaces both IDs together.
-export function ruleDefinitionChanges(rule: Rule, next: RuleDefinition) {
-    const changes: Partial<RuleDefinition> = {};
-    if (next.feedId !== rule.feedId || next.folderId !== rule.folderId) {
-        changes.feedId = next.feedId;
-        changes.folderId = next.folderId;
-    }
-    if (next.action !== rule.action) {
-        changes.action = next.action;
-    }
-    if (next.conditionOperator !== rule.conditionOperator) {
-        changes.conditionOperator = next.conditionOperator;
-    }
-    if (
-        next.conditions.length !== rule.conditions.length ||
-        next.conditions.some((condition, index) => {
-            const previous = rule.conditions[index];
-            return (
-                condition.field !== previous?.field ||
-                condition.pattern !== previous.pattern ||
-                (condition.field === "paragraph" &&
-                    previous.field === "paragraph" &&
-                    (condition.target !== previous.target ||
-                        condition.wholeWords !== previous.wholeWords))
-            );
-        })
-    ) {
-        changes.conditions = next.conditions;
-    }
-    return Object.keys(changes).length ? changes : null;
 }
 
 export function ruleMatcher(rule: Criteria) {
