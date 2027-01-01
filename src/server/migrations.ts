@@ -6,6 +6,7 @@ import { reader } from "./migrations/006-reader.js";
 import { sharedSources } from "./migrations/037-shared-sources.js";
 import { pollingAndSearch } from "./migrations/053-polling-and-search.js";
 import { library } from "./migrations/069-library.js";
+import { writeTransaction } from "./sqlite.js";
 
 const migrations = [
     ...accounts,
@@ -39,7 +40,7 @@ export function migrateDatabase(
         if (appliedVersions.has(version)) {
             continue;
         }
-        const apply = database.transaction(() => {
+        const apply = () => {
             // A second process may have upgraded this file while we waited for the writer.
             if (
                 database
@@ -64,12 +65,12 @@ export function migrateDatabase(
                     "INSERT INTO migrations (version, applied_at) VALUES (?, ?)",
                 )
                 .run(version, new Date().toISOString());
-        });
+        };
         if (migration.foreignKeysOff) {
             database.pragma("foreign_keys = OFF");
         }
         try {
-            apply.immediate();
+            writeTransaction(database, apply);
         } finally {
             if (migration.foreignKeysOff) {
                 database.pragma("foreign_keys = ON");

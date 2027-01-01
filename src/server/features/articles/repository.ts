@@ -15,7 +15,7 @@ import type { Article, ArticlePage } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
 import { articleSummaryColumns } from "../../queries/article-fields.js";
 import { hiddenRuleIds, visibleClause } from "../../queries/visibility.js";
-import { now, type Row } from "../../sqlite.js";
+import { now, type Row, writeTransaction } from "../../sqlite.js";
 import { loadReadingOrder } from "./reading-order.js";
 import { mapArticle } from "./records.js";
 import {
@@ -148,7 +148,7 @@ export class ArticleRepository {
         id: number,
         input: { isRead?: boolean; isSaved?: boolean },
     ): Article | null {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const existing = this.getArticle(userId, id);
             if (!existing) {
                 return null;
@@ -180,7 +180,7 @@ export class ArticleRepository {
                     });
             }
             return { ...existing, isRead, isSaved };
-        })();
+        });
     }
 
     previewMarkRead(
@@ -210,7 +210,7 @@ export class ArticleRepository {
             | (OlderArticleQuery & { confirmedCount: number })
             | { articleIds: number[]; opened?: true },
     ): number {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const { selection, values } =
                 "articleIds" in input
                     ? {
@@ -237,6 +237,6 @@ export class ArticleRepository {
                 throw new ApplicationApiError(409, MARK_READ_COUNT_CHANGED);
             }
             return changes;
-        })();
+        });
     }
 }

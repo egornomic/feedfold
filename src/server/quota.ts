@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type Sqlite from "better-sqlite3";
 import { ApplicationApiError } from "./errors.js";
 import type { ServicePolicy } from "./service-policy.js";
+import { writeTransaction } from "./sqlite.js";
 
 type DailyResource =
     | "article_extraction"
@@ -94,7 +95,7 @@ export class QuotaService {
             return;
         }
         const day = this.now().toISOString().slice(0, 10);
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare(
                     "DELETE FROM quota_daily_usage WHERE day < date(?, '-2 days')",
@@ -132,7 +133,7 @@ export class QuotaService {
            ON CONFLICT(scope, resource, day) DO UPDATE SET count = count + 1`,
                 )
                 .run(scope, resource, day);
-        })();
+        });
     }
 
     private acquire(resource: ConcurrentResource): (() => void) | null {
@@ -143,7 +144,7 @@ export class QuotaService {
         const id = randomUUID();
         const leaseUntil = () =>
             new Date(this.now().getTime() + LEASE_MS).toISOString();
-        const acquired = this.sqlite.transaction(() => {
+        const acquired = writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare("DELETE FROM quota_leases WHERE expires_at <= ?")
                 .run(this.now().toISOString());
@@ -164,7 +165,7 @@ export class QuotaService {
                 )
                 .run(id, resource, leaseUntil());
             return true;
-        })();
+        });
         if (!acquired) {
             return null;
         }

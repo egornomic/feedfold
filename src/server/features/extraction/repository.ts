@@ -1,6 +1,6 @@
 import type Sqlite from "better-sqlite3";
-
 import type { QuotaService } from "../../quota.js";
+import { writeTransaction } from "../../sqlite.js";
 import type { RuleMatches } from "../rules/matches.js";
 import {
     type ExtractionOutcome,
@@ -39,7 +39,7 @@ export class ExtractionRepository {
     }
 
     requestExtraction(userId: number, id: number): boolean {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const requested =
                 this.sqlite
                     .prepare(
@@ -64,14 +64,14 @@ export class ExtractionRepository {
             );
             this.quotas.assertGlobalStorage(MAX_EXTRACTED_ARTICLE_BYTES);
             return true;
-        })();
+        });
     }
 
     completeExtraction(
         { id, attempt }: ExtractionJob,
         input: ExtractionOutcome,
     ): void {
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             const updated = this.sqlite
                 .prepare(
                     `UPDATE articles
@@ -99,6 +99,6 @@ export class ExtractionRepository {
                 this.matches.updateArticles([id]);
                 this.quotas.assertGlobalStorage();
             }
-        })();
+        });
     }
 }

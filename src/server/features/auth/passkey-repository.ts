@@ -1,4 +1,5 @@
 import type Sqlite from "better-sqlite3";
+import { writeTransaction } from "../../sqlite.js";
 
 export interface NewPasskey {
     id: string;
@@ -133,7 +134,7 @@ export class PasskeyRepository {
         userId: number,
         id: string,
     ): "deleted" | "missing" | "last-sign-in-method" {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const passkey = this.sqlite
                 .prepare("SELECT 1 FROM passkeys WHERE user_id = ? AND id = ?")
                 .get(userId, id);
@@ -154,11 +155,11 @@ export class PasskeyRepository {
                 .prepare("DELETE FROM passkeys WHERE user_id = ? AND id = ?")
                 .run(userId, id);
             return "deleted" as const;
-        })();
+        });
     }
 
     storeChallenge(challenge: StoredAuthChallenge): void {
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare("DELETE FROM auth_challenges WHERE expires_at <= ?")
                 .run(new Date().toISOString());
@@ -180,7 +181,7 @@ export class PasskeyRepository {
                     challenge.rpId,
                     challenge.expiresAt,
                 );
-        })();
+        });
     }
 
     consumeChallenge(
@@ -188,7 +189,7 @@ export class PasskeyRepository {
         kind: StoredAuthChallenge["kind"],
         at: string,
     ): StoredAuthChallenge | null {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const row = this.sqlite
                 .prepare(
                     `SELECT id_hash AS idHash, challenge, kind, user_id AS userId,
@@ -201,6 +202,6 @@ export class PasskeyRepository {
                 .prepare("DELETE FROM auth_challenges WHERE id_hash = ?")
                 .run(idHash);
             return row ?? null;
-        })();
+        });
     }
 }

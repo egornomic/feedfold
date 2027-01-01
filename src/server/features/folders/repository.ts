@@ -8,7 +8,7 @@ import {
 import type { Folder } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
 import { unreadInFolder } from "../../queries/counts.js";
-import { now } from "../../sqlite.js";
+import { now, writeTransaction } from "../../sqlite.js";
 import type { RuleMatches } from "../rules/matches.js";
 
 type FolderDetails = Omit<Folder, "unreadCount">;
@@ -117,7 +117,7 @@ export class FolderRepository {
         id: number,
         input: Partial<FolderInput>,
     ): Folder | null {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const existing = this.getFolderDetails(userId, id);
             if (!existing) {
                 return null;
@@ -134,7 +134,7 @@ export class FolderRepository {
                 );
             }
             return this.getFolder(userId, id);
-        })();
+        });
     }
 
     private saveFolder(
@@ -177,7 +177,7 @@ export class FolderRepository {
     }
 
     deleteFolder(userId: number, id: number): boolean {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const deleted = this.sqlite
                 .prepare<[number, number], { parentId: number | null }>(
                     "DELETE FROM folders WHERE id = ? AND user_id = ? RETURNING parent_id AS parentId",
@@ -191,7 +191,7 @@ export class FolderRepository {
                 this.updateRuleScopes(userId, deleted.parentId, null);
             }
             return true;
-        })();
+        });
     }
 
     updateRuleScopes(

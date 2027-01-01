@@ -2,7 +2,7 @@ import type Sqlite from "better-sqlite3";
 import { cleanArticleHtml } from "../../content/html.js";
 import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
-import { now } from "../../sqlite.js";
+import { now, writeTransaction } from "../../sqlite.js";
 import type { RuleMatches } from "../rules/matches.js";
 import { FeedContentRepository } from "./content-repository.js";
 import type { LoadedFeedSource } from "./source-loader.js";
@@ -55,7 +55,7 @@ export class FeedIngestionService {
         let added: number[] = [];
         try {
             // Roll back only new ownership for the account that ran out of room.
-            added = this.sqlite.transaction(() => {
+            added = writeTransaction(this.sqlite, () => {
                 const delivered = this.content.deliverNew(
                     subscription,
                     sourceId,
@@ -66,7 +66,7 @@ export class FeedIngestionService {
                 }
                 this.sources.markSubscriptionInitialized(feedId, now());
                 return delivered;
-            })();
+            });
         } catch (error) {
             if (!(error instanceof QuotaExceededError)) {
                 throw error;
@@ -107,7 +107,7 @@ export class FeedIngestionService {
               }
             : undefined;
 
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             if (
                 input.refreshId !== undefined &&
                 !this.sources.isCurrentRefresh(sourceId, input.refreshId)
@@ -144,6 +144,6 @@ export class FeedIngestionService {
             }
             this.matches.updateArticles(changedArticleIds);
             return changedArticleIds;
-        })();
+        });
     }
 }

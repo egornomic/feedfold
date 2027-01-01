@@ -9,7 +9,7 @@ import {
 } from "../../../shared/article-rules.js";
 import type { Rule } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
-import { now } from "../../sqlite.js";
+import { now, writeTransaction } from "../../sqlite.js";
 import { RuleMatches } from "./matches.js";
 import {
     type CountedRule,
@@ -61,7 +61,7 @@ export class RuleRepository {
             ? "setup"
             : "reader",
     ): Rule {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             this.assertRuleScope(userId, input.feedId, input.folderId);
             assertRuleAction(input, InvalidRequestError);
             const timestamp = now();
@@ -90,7 +90,7 @@ export class RuleRepository {
             const rule = this.getRule(userId, id);
             assert(rule, "The new rule is missing");
             return rule;
-        })();
+        });
     }
 
     updateRule(
@@ -98,7 +98,7 @@ export class RuleRepository {
         id: number,
         input: Partial<RuleInput>,
     ): Rule | null {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const existing = this.getRule(userId, id);
             if (!existing) {
                 return null;
@@ -131,7 +131,7 @@ export class RuleRepository {
                 this.matches.applyRule(id);
             }
             return this.getRule(userId, id);
-        })();
+        });
     }
 
     deleteRule(userId: number, id: number): boolean {

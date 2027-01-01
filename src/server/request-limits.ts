@@ -1,4 +1,5 @@
 import type Sqlite from "better-sqlite3";
+import { writeTransaction } from "./sqlite.js";
 
 export interface RequestLimit {
     attempts: number;
@@ -13,7 +14,7 @@ export class RequestLimits {
         { attempts: limit, windowMs }: RequestLimit,
         currentMs = Date.now(),
     ): number | null {
-        const consume = this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare("DELETE FROM auth_rate_limits WHERE reset_at <= ?")
                 .run(currentMs);
@@ -46,11 +47,10 @@ export class RequestLimits {
             }
             return null;
         });
-        return consume.immediate();
     }
 
     refund(keyHash: string): void {
-        const reduce = this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare(
                     "DELETE FROM auth_rate_limits WHERE key_hash = ? AND attempts <= 1",
@@ -63,7 +63,6 @@ export class RequestLimits {
                 )
                 .run(keyHash);
         });
-        reduce.immediate();
     }
 
     clear(keyHash: string): void {

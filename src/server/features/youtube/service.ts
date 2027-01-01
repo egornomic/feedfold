@@ -9,6 +9,7 @@ import {
 import type { AppDatabase } from "../../database.js";
 import { ApplicationApiError } from "../../errors.js";
 import type { ReaderChanges } from "../../reader-changes.js";
+import { writeTransaction } from "../../sqlite.js";
 import type { YouTubeConfig } from "./config.js";
 import { digest, YouTubeTokenCipher } from "./crypto.js";
 import { type YouTubeChannel, YouTubeGoogleClient } from "./google.js";
@@ -126,7 +127,7 @@ export class YouTubeService {
         await this.exclusive(userId, async () => {
             const tokens = await this.google.exchange(code, verifier);
             const channel = await this.google.channel(tokens.accessToken);
-            this.database.connection.transaction(() => {
+            writeTransaction(this.database.connection, () => {
                 this.repository.saveConnection(
                     userId,
                     channel,
@@ -135,7 +136,7 @@ export class YouTubeService {
                 if (filterShorts) {
                     this.createShortsRule(userId);
                 }
-            })();
+            });
             await this.performSync(userId, tokens.accessToken);
         });
     }
@@ -148,7 +149,7 @@ export class YouTubeService {
     }
 
     createShortsRule(userId: number): void {
-        this.database.connection.transaction(() => {
+        writeTransaction(this.database.connection, () => {
             const folderId = this.youtubeFolderId(userId);
             const existing = this.database.rules
                 .listRules(userId)
@@ -160,28 +161,26 @@ export class YouTubeService {
                     "youtube",
                 );
             }
-        })();
+        });
     }
 
     // Called only with the complete, validated subscription snapshot. All feed
     // changes commit together.
     reconcile(userId: number, channels: YouTubeChannel[]): void {
-        this.database.connection
-            .transaction(() => {
-                const pending = new Map(
-                    channels.map((channel) => [channel.id, channel]),
-                );
-                const managed = this.repository.managedFeeds(userId);
-                for (const { channelId, feedId } of managed) {
-                    if (!pending.delete(channelId)) {
-                        this.database.feeds.deleteFeed(userId, feedId);
-                    }
+        writeTransaction(this.database.connection, () => {
+            const pending = new Map(
+                channels.map((channel) => [channel.id, channel]),
+            );
+            const managed = this.repository.managedFeeds(userId);
+            for (const { channelId, feedId } of managed) {
+                if (!pending.delete(channelId)) {
+                    this.database.feeds.deleteFeed(userId, feedId);
                 }
+            }
 
-                const added = this.subscribe(userId, pending);
-                this.repository.finishSync(userId, added);
-            })
-            .immediate();
+            const added = this.subscribe(userId, pending);
+            this.repository.finishSync(userId, added);
+        });
         this.readers.publish(userId);
     }
 
@@ -255,7 +254,7 @@ export class YouTubeService {
     }
 
     private removeConnection(userId: number, removeFeeds: boolean): void {
-        this.database.connection.transaction(() => {
+        writeTransaction(this.database.connection, () => {
             if (removeFeeds) {
                 for (const { feedId } of this.repository.managedFeeds(userId)) {
                     this.database.feeds.deleteFeed(userId, feedId);
@@ -263,7 +262,7 @@ export class YouTubeService {
                 this.database.rules.deleteYouTubeRules(userId);
             }
             this.repository.removeConnection(userId);
-        })();
+        });
         this.readers.publish(userId);
     }
 

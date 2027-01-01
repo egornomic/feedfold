@@ -8,6 +8,7 @@ import { publicXLinks } from "../../content/x-links.js";
 import { InvalidRequestError } from "../../errors.js";
 import { nitterTimelineUrl, xSubscription } from "../../network/nitter.js";
 import type { QuotaService } from "../../quota.js";
+import { writeTransaction } from "../../sqlite.js";
 import { type FeedService, publishedFeedUrl } from "../feeds/service.js";
 import type { FolderRepository } from "../folders/repository.js";
 
@@ -61,9 +62,9 @@ export class OpmlService {
         this.quotas.assertOpmlUpload(source, countFeeds(outlines));
         // A bad subscription only affects that entry. A storage failure must
         // roll back the file, including its folders, so it can be retried.
-        return this.sqlite
-            .transaction(() => this.apply(userId, outlines))
-            .immediate();
+        return writeTransaction(this.sqlite, () =>
+            this.apply(userId, outlines),
+        );
     }
 
     private apply(

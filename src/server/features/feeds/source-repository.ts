@@ -4,7 +4,7 @@ import type { FeedPollIntervalMinutes } from "../../../shared/reading-options.js
 import type { FeedErrorKind, WebFeedConfig } from "../../../shared/types.js";
 import { accountActivityCutoff } from "../../account-activity.js";
 import { parseArticleMedia } from "../../queries/article-fields.js";
-import { now } from "../../sqlite.js";
+import { now, writeTransaction } from "../../sqlite.js";
 import { FeedPollingPolicy } from "./polling-policy.js";
 import {
     failureRetryAt,
@@ -336,7 +336,7 @@ export class FeedSourceRepository {
             refreshId?: string;
         },
     ): void {
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             if (
                 input.refreshId !== undefined &&
                 !this.isCurrentRefresh(sourceId, input.refreshId)
@@ -382,6 +382,6 @@ export class FeedSourceRepository {
                     input.errorKind,
                     sourceId,
                 );
-        })();
+        });
     }
 }

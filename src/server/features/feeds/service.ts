@@ -16,6 +16,7 @@ import {
 import { xSubscription } from "../../network/nitter.js";
 import type { FeedCounts } from "../../queries/counts.js";
 import type { ServicePolicy } from "../../service-policy.js";
+import { writeTransaction } from "../../sqlite.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { FeedIngestionService } from "./ingestion-service.js";
 import type {
@@ -149,16 +150,14 @@ export class FeedService {
     }
 
     createFeed(userId: number, input: PublishedFeedInput): Feed {
-        return this.sqlite
-            .transaction(() => {
-                const feedUrl = publishedFeedUrl(input.feedUrl);
-                this.assertNewChannel(userId, feedUrl);
-                const id = this.subscribe(userId, { ...input, feedUrl });
-                const feed = this.repository.getFeed(userId, id);
-                assert(feed, "The new feed is missing");
-                return feed;
-            })
-            .immediate();
+        return writeTransaction(this.sqlite, () => {
+            const feedUrl = publishedFeedUrl(input.feedUrl);
+            this.assertNewChannel(userId, feedUrl);
+            const id = this.subscribe(userId, { ...input, feedUrl });
+            const feed = this.repository.getFeed(userId, id);
+            assert(feed, "The new feed is missing");
+            return feed;
+        });
     }
 
     // OPML and YouTube compare the entire batch by canonical URL before
@@ -167,7 +166,9 @@ export class FeedService {
         userId: number,
         input: PublishedFeedInput & { importedFrom: ImportSource },
     ): number {
-        return this.sqlite.transaction(() => this.subscribe(userId, input))();
+        return writeTransaction(this.sqlite, () =>
+            this.subscribe(userId, input),
+        );
     }
 
     private subscribe(userId: number, input: NewSubscription) {
@@ -198,25 +199,23 @@ export class FeedService {
         const config = webSelection(input.config, input.parsed);
 
         // Serialize the lookup and creation of a shared page selection.
-        return this.sqlite
-            .transaction(() => {
-                this.assertCanCreateFeed(userId, "web");
-                this.folders.assertFolderExists(userId, input.folderId);
-                const { id, sourceId } = this.repository.createWebFeedRecord(
-                    userId,
-                    { ...input, config },
-                );
-                this.ingestion.completeRefresh(sourceId, {
-                    httpStatus: 200,
-                    etag: null,
-                    parsed: input.parsed,
-                    webMatchCount: input.parsed.articles.length,
-                });
-                const feed = this.repository.getFeed(userId, id);
-                assert(feed, "The new web feed is missing");
-                return feed;
-            })
-            .immediate();
+        return writeTransaction(this.sqlite, () => {
+            this.assertCanCreateFeed(userId, "web");
+            this.folders.assertFolderExists(userId, input.folderId);
+            const { id, sourceId } = this.repository.createWebFeedRecord(
+                userId,
+                { ...input, config },
+            );
+            this.ingestion.completeRefresh(sourceId, {
+                httpStatus: 200,
+                etag: null,
+                parsed: input.parsed,
+                webMatchCount: input.parsed.articles.length,
+            });
+            const feed = this.repository.getFeed(userId, id);
+            assert(feed, "The new web feed is missing");
+            return feed;
+        });
     }
 
     requireWebFeed(userId: number, id: number): void {
@@ -240,23 +239,21 @@ export class FeedService {
         this.requireWebFeed(userId, id);
         const config = webSelection(configInput, parsed);
 
-        return this.sqlite
-            .transaction(() => {
-                const sourceId = this.repository.updateWebFeedSelectionRecord(
-                    userId,
-                    id,
-                    config,
-                    parsed,
-                );
-                this.ingestion.completeRefresh(sourceId, {
-                    httpStatus: 200,
-                    etag: null,
-                    parsed,
-                    webMatchCount: parsed.articles.length,
-                });
-                return this.repository.getFeed(userId, id);
-            })
-            .immediate();
+        return writeTransaction(this.sqlite, () => {
+            const sourceId = this.repository.updateWebFeedSelectionRecord(
+                userId,
+                id,
+                config,
+                parsed,
+            );
+            this.ingestion.completeRefresh(sourceId, {
+                httpStatus: 200,
+                etag: null,
+                parsed,
+                webMatchCount: parsed.articles.length,
+            });
+            return this.repository.getFeed(userId, id);
+        });
     }
 
     private updatedUrl(userId: number, feed: Feed, address?: string): string {
@@ -290,7 +287,7 @@ export class FeedService {
         id: number,
         input: FeedUpdateInput,
     ): Feed | null {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const existing = this.repository.getFeed(userId, id);
             if (!existing) {
                 return null;
@@ -316,7 +313,7 @@ export class FeedService {
                 this.ingestion.deliverSnapshot(userId, id, resumedSource);
             }
             return this.repository.getFeed(userId, id);
-        })();
+        });
     }
 
     deleteFeed(userId: number, id: number): boolean {

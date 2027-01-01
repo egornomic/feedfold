@@ -8,7 +8,7 @@ import {
 } from "../../../shared/settings.js";
 import type { AppSettings } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
-import { type Row, toBoolean } from "../../sqlite.js";
+import { type Row, toBoolean, writeTransaction } from "../../sqlite.js";
 import type { AiRepository } from "../ai/repository.js";
 
 export class SettingsRepository {
@@ -68,7 +68,7 @@ export class SettingsRepository {
         userId: number,
         input: ApiInput<"updateSettings">,
     ): AppSettings {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             const current = this.getSettings(userId);
             const next = applySettings(current, input);
             if (!next) {
@@ -83,7 +83,7 @@ export class SettingsRepository {
                 this.ai.deleteArticleTranslations(userId);
             }
             return next;
-        })();
+        });
     }
 
     private saveSettings(userId: number, settings: AppSettings): void {

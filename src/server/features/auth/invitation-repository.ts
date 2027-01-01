@@ -4,6 +4,7 @@ import type {
     InvitationAllowance,
     InvitationSummary,
 } from "../../../shared/types.js";
+import { writeTransaction } from "../../sqlite.js";
 
 type CreateInvitationResult =
     | { status: "created"; number: number }
@@ -80,61 +81,55 @@ export class InvitationRepository {
         hash: string,
         replaceId?: string,
     ): CreateInvitationResult {
-        return this.sqlite
-            .transaction((): CreateInvitationResult => {
-                const access = this.allowance(userId);
-                if (!access) {
-                    return { status: "account-unavailable" };
-                }
-                const { publicId, allowance } = access;
-                if (allowance.kind === "limited" && allowance.remaining === 0) {
-                    return { status: "allowance-used" };
-                }
-                if (
-                    this.sqlite
-                        .prepare(
-                            "SELECT 1 FROM invitations WHERE code_hash = ?",
-                        )
-                        .get(hash)
-                ) {
-                    return { status: "code-conflict" };
-                }
-                const at = new Date().toISOString();
-                if (replaceId && !this.revokeForCreator(publicId, replaceId)) {
-                    return { status: "replacement-unavailable" };
-                }
-                if (
-                    allowance.kind === "limited" &&
-                    this.sqlite
-                        .prepare(`SELECT 1 FROM invitations WHERE creator_id = ?
-        AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > ?`)
-                        .get(publicId, at)
-                ) {
-                    return { status: "active-invite" };
-                }
-                const number = this.sqlite
-                    .prepare(
-                        "SELECT COALESCE(MAX(number), 0) + 1 FROM invitations WHERE creator_id = ?",
-                    )
-                    .pluck()
-                    .get(publicId) as number;
+        return writeTransaction(this.sqlite, (): CreateInvitationResult => {
+            const access = this.allowance(userId);
+            if (!access) {
+                return { status: "account-unavailable" };
+            }
+            const { publicId, allowance } = access;
+            if (allowance.kind === "limited" && allowance.remaining === 0) {
+                return { status: "allowance-used" };
+            }
+            if (
                 this.sqlite
-                    .prepare(`INSERT INTO invitations
+                    .prepare("SELECT 1 FROM invitations WHERE code_hash = ?")
+                    .get(hash)
+            ) {
+                return { status: "code-conflict" };
+            }
+            const at = new Date().toISOString();
+            if (replaceId && !this.revokeForCreator(publicId, replaceId)) {
+                return { status: "replacement-unavailable" };
+            }
+            if (
+                allowance.kind === "limited" &&
+                this.sqlite
+                    .prepare(`SELECT 1 FROM invitations WHERE creator_id = ?
+        AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > ?`)
+                    .get(publicId, at)
+            ) {
+                return { status: "active-invite" };
+            }
+            const number = this.sqlite
+                .prepare(
+                    "SELECT COALESCE(MAX(number), 0) + 1 FROM invitations WHERE creator_id = ?",
+                )
+                .pluck()
+                .get(publicId) as number;
+            this.sqlite
+                .prepare(`INSERT INTO invitations
                         (id, number, code_hash, creator_id, created_at, expires_at)
         VALUES (?, ?, ?, ?, ?, ?)`)
-                    .run(
-                        id,
-                        number,
-                        hash,
-                        publicId,
-                        at,
-                        new Date(
-                            Date.now() + INVITE_EXPIRATION_MS,
-                        ).toISOString(),
-                    );
-                return { status: "created", number };
-            })
-            .immediate();
+                .run(
+                    id,
+                    number,
+                    hash,
+                    publicId,
+                    at,
+                    new Date(Date.now() + INVITE_EXPIRATION_MS).toISOString(),
+                );
+            return { status: "created", number };
+        });
     }
 
     private revokeForCreator(publicId: string, id: string): boolean {
@@ -175,20 +170,18 @@ export function setInvitationOwner(
     sqlite: Sqlite.Database,
     publicId: string,
 ): void {
-    sqlite
-        .transaction(() => {
-            if (
-                !sqlite
-                    .prepare(
-                        "SELECT 1 FROM users WHERE public_id = ? AND enabled = 1",
-                    )
-                    .get(publicId)
-            ) {
-                throw new Error("No active account has that public ID.");
-            }
-            sqlite
-                .prepare("UPDATE users SET unlimited_invites = (public_id = ?)")
-                .run(publicId);
-        })
-        .immediate();
+    writeTransaction(sqlite, () => {
+        if (
+            !sqlite
+                .prepare(
+                    "SELECT 1 FROM users WHERE public_id = ? AND enabled = 1",
+                )
+                .get(publicId)
+        ) {
+            throw new Error("No active account has that public ID.");
+        }
+        sqlite
+            .prepare("UPDATE users SET unlimited_invites = (public_id = ?)")
+            .run(publicId);
+    });
 }

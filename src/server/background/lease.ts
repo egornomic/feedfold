@@ -1,4 +1,5 @@
 import type Sqlite from "better-sqlite3";
+import { writeTransaction } from "../sqlite.js";
 
 const WORKER_LEASE_MS = 120_000;
 
@@ -26,7 +27,7 @@ export class WorkerLease {
     }
 
     private register(id: number | null) {
-        return this.connection.transaction(() => {
+        return writeTransaction(this.connection, () => {
             const now = Date.now();
             // A null ID asks SQLite for a new worker on the first call.
             const worker = this.connection
@@ -52,7 +53,7 @@ export class WorkerLease {
                 id: Number(worker.lastInsertRowid),
                 requeued: pending.changes > 0,
             };
-        })();
+        });
     }
 
     close(): void {

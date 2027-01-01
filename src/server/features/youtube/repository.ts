@@ -1,7 +1,7 @@
 import type Sqlite from "better-sqlite3";
 import type { YouTubeStatus } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";
-import { now } from "../../sqlite.js";
+import { now, writeTransaction } from "../../sqlite.js";
 import { digest, type YouTubeTokenCipher } from "./crypto.js";
 import type { YouTubeChannel } from "./google.js";
 
@@ -33,7 +33,7 @@ export class YouTubeRepository {
         verifier: string,
         filterShorts: boolean,
     ): void {
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare(
                     "DELETE FROM youtube_oauth_states WHERE expires_at <= ? OR user_id = ?",
@@ -53,7 +53,7 @@ export class YouTubeRepository {
                     after(10 * 60_000),
                     Number(filterShorts),
                 );
-        })();
+        });
     }
 
     consumeState(userId: number, sessionToken: string, state: string) {

@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import Sqlite from "better-sqlite3";
 import { parseOpml } from "feedsmith";
 import { expect, it, onTestFinished } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
@@ -61,12 +62,59 @@ it("downloads each queued article once when two servers resume the same library 
   expect(peak).toBe(1);
 });
 
-async function libraryWithMovingFeed() {
-  const dir = await mkdtemp(join(tmpdir(), "feedfold-sidebar-"));
+async function library() {
+  const dir = await mkdtemp(join(tmpdir(), "feedfold-library-"));
   const file = join(dir, "feedfold.db");
   const database = new AppDatabase(file);
   const { app, close } = await createTestApp(database, new AuthService(database.auth));
-  const cookie = await registerReader(app);
+  onTestFinished(async () => {
+    await close();
+    database.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  return { file, database, app, cookie: await registerReader(app) };
+}
+
+it("reads the last committed settings while another server is writing", async () => {
+  const { file, database, app, cookie } = await library();
+  database.connection.pragma("busy_timeout = 50");
+  const settings = () => app.inject({ url: "/api/bootstrap", headers: { cookie } });
+  const before = (await settings()).json<BootstrapData>().settings;
+  const writer = new Sqlite(file);
+  try {
+    writer.exec("BEGIN IMMEDIATE");
+    writer.prepare("UPDATE settings SET translation_language = ? WHERE user_id = 1").run("Swedish");
+    const whileEditing = await settings();
+    expect(whileEditing.statusCode).toBe(200);
+    expect(whileEditing.json<BootstrapData>().settings).toEqual(before);
+    writer.exec("COMMIT");
+    expect((await settings()).json<BootstrapData>().settings.translationLanguage).toBe("Swedish");
+  } finally {
+    writer.close();
+  }
+});
+
+it("keeps both changes when one device saves an article as another marks it read", async () => {
+  const { database, file } = await library();
+  await addJournal(database, "https://journal.test");
+  const story = database.articles.listArticlePage(1, { state: "unread" }).articles[0];
+  if (!story) throw new Error("Missing journal entry");
+  const writer = new Worker(new URL("../helpers/read-article.ts", import.meta.url), {
+    execArgv: [],
+    workerData: { file, articleId: story.id },
+  });
+  const finished = once(writer, "exit");
+  onTestFinished(async () => {
+    await finished;
+  });
+  await once(writer, "message");
+  expect(() => database.articles.updateArticleState(1, story.id, { isSaved: true })).not.toThrow();
+  await finished;
+  expect(database.articles.getArticle(1, story.id)).toMatchObject({ isRead: true, isSaved: true });
+});
+
+async function libraryWithMovingFeed() {
+  const { file, database, app, cookie } = await library();
   const folders = ["Current", "Archive"].map(
     (name) => database.folders.createFolder(1, { name }).id,
   );
@@ -79,9 +127,6 @@ async function libraryWithMovingFeed() {
     const stopped = once(writer, "exit");
     writer.postMessage("stop");
     await stopped;
-    await close();
-    database.close();
-    await rm(dir, { recursive: true, force: true });
   });
   await once(writer, "message");
   return { app, cookie, folders, database };

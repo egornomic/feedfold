@@ -7,6 +7,7 @@ import {
 import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
 import type { QuotaService } from "../../quota.js";
 import type { RequestLimits } from "../../request-limits.js";
+import { writeTransaction } from "../../sqlite.js";
 import { InvitationRepository } from "./invitation-repository.js";
 import { type NewPasskey, PasskeyRepository } from "./passkey-repository.js";
 
@@ -236,42 +237,36 @@ export class AuthRepository {
         registration: Registration,
     ): StoredRegistrationResult {
         const { inviteHash, session, signup, maxAccounts } = registration;
-        const register = this.sqlite.transaction(
-            (): StoredRegistrationResult => {
-                if (
-                    inviteHash &&
-                    !this.invitations.available(inviteHash, session.createdAt)
-                ) {
-                    return { status: "invite-unavailable" };
-                }
-                this.quotas.assertCanRegisterAccount();
-                const account =
-                    signup.kind === "passkey"
-                        ? this.consumeRegistration(
-                              signup.idHash,
-                              session.createdAt,
-                          )
-                        : signup;
-                if (
-                    !account ||
-                    !this.hasAccountSlot(maxAccounts) ||
-                    this.usernameTaken(account.username) ||
-                    (signup.kind === "passkey" &&
-                        this.passkeys.exists(signup.passkey.id))
-                ) {
-                    return { status: "unavailable" };
-                }
-                const user = this.createUser(account, registration);
-                if (signup.kind === "passkey") {
-                    this.passkeys.insert(user.id, signup.passkey);
-                }
-                this.invitations.redeem(inviteHash, user.publicId);
-                this.insertSession(user.id, session);
-                this.quotas.assertGlobalStorage();
-                return { status: "created", user };
-            },
-        );
-        return register.immediate();
+        return writeTransaction(this.sqlite, (): StoredRegistrationResult => {
+            if (
+                inviteHash &&
+                !this.invitations.available(inviteHash, session.createdAt)
+            ) {
+                return { status: "invite-unavailable" };
+            }
+            this.quotas.assertCanRegisterAccount();
+            const account =
+                signup.kind === "passkey"
+                    ? this.consumeRegistration(signup.idHash, session.createdAt)
+                    : signup;
+            if (
+                !account ||
+                !this.hasAccountSlot(maxAccounts) ||
+                this.usernameTaken(account.username) ||
+                (signup.kind === "passkey" &&
+                    this.passkeys.exists(signup.passkey.id))
+            ) {
+                return { status: "unavailable" };
+            }
+            const user = this.createUser(account, registration);
+            if (signup.kind === "passkey") {
+                this.passkeys.insert(user.id, signup.passkey);
+            }
+            this.invitations.redeem(inviteHash, user.publicId);
+            this.insertSession(user.id, session);
+            this.quotas.assertGlobalStorage();
+            return { status: "created", user };
+        });
     }
 
     private consumeRegistration(idHash: string, at: string) {
@@ -286,7 +281,7 @@ export class AuthRepository {
         pending: StoredPendingRegistration,
         maxAccounts: number,
     ): StorePendingRegistrationResult {
-        const store = this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             if (
                 pending.inviteHash &&
                 !this.invitations.available(
@@ -325,7 +320,6 @@ export class AuthRepository {
                 );
             return "stored";
         });
-        return store.immediate();
     }
 
     pendingRegistration(
@@ -364,7 +358,7 @@ export class AuthRepository {
     }
 
     insertSession(userId: number, session: StoredSession): void {
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare(
                     `INSERT INTO sessions (
@@ -382,10 +376,26 @@ export class AuthRepository {
             this.sqlite
                 .prepare("UPDATE users SET last_active_at = ? WHERE id = ?")
                 .run(session.lastSeenAt, userId);
-        })();
+        });
     }
 
-    touchUserActivity(userId: number, at: string, touchBefore: string): void {
+    touchUserActivity(
+        userId: number,
+        at: string,
+        touchBefore: string,
+        lastActiveAt?: string,
+    ): void {
+        const lastActivity =
+            lastActiveAt ??
+            this.sqlite
+                .prepare<[number], string>(
+                    "SELECT last_active_at FROM users WHERE id = ?",
+                )
+                .pluck()
+                .get(userId);
+        if (!lastActivity || lastActivity > touchBefore) {
+            return;
+        }
         this.sqlite
             .prepare(
                 "UPDATE users SET last_active_at = ? WHERE id = ? AND last_active_at <= ?",
@@ -402,6 +412,7 @@ export class AuthRepository {
         const row = this.sqlite
             .prepare(
                 `SELECT sessions.token_hash AS tokenHash, sessions.recent_auth_at AS recentAuthAt,
+                sessions.last_seen_at AS lastSeenAt, users.last_active_at AS lastActiveAt,
                 users.id, users.public_id AS publicId, users.username,
                 users.password_hash AS passwordHash, users.has_password AS hasPassword,
                 users.password_enrolled_at AS passwordEnrolledAt,
@@ -414,19 +425,24 @@ export class AuthRepository {
             | (Omit<StoredUser, "hasPassword"> & {
                   tokenHash: string;
                   recentAuthAt: string | null;
+                  lastSeenAt: string;
+                  lastActiveAt: string;
                   hasPassword: number;
               })
             | undefined;
         if (!row) {
             return null;
         }
-        const { tokenHash, recentAuthAt, ...user } = row;
-        this.sqlite
-            .prepare(
-                "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at <= ?",
-            )
-            .run(at, hash, touchBefore);
-        this.touchUserActivity(user.id, at, touchBefore);
+        const { tokenHash, recentAuthAt, lastSeenAt, lastActiveAt, ...user } =
+            row;
+        if (lastSeenAt <= touchBefore) {
+            this.sqlite
+                .prepare(
+                    "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at <= ?",
+                )
+                .run(at, hash, touchBefore);
+        }
+        this.touchUserActivity(user.id, at, touchBefore, lastActiveAt);
         return { tokenHash, recentAuthAt, user: booleanRow(user) };
     }
 
@@ -437,7 +453,7 @@ export class AuthRepository {
     }
 
     deleteAccount(userId: number): boolean {
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             this.invitations.deleteForUser(userId);
             this.sqlite
                 .prepare("DELETE FROM quota_daily_usage WHERE scope = ?")
@@ -447,7 +463,7 @@ export class AuthRepository {
                     .prepare("DELETE FROM users WHERE id = ? AND enabled = 1")
                     .run(userId).changes > 0
             );
-        })();
+        });
     }
 
     markSessionRecentlyAuthenticated(hash: string, at: string): boolean {
@@ -466,7 +482,7 @@ export class AuthRepository {
         currentSessionHash: string,
         at: string,
     ): void {
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare(
                     `UPDATE users SET password_hash = ?, has_password = 1,
@@ -478,7 +494,7 @@ export class AuthRepository {
                     "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
                 )
                 .run(userId, currentSessionHash);
-        })();
+        });
     }
 
     /** Returns false when the password is the account's only sign-in method. */
@@ -511,7 +527,7 @@ export class AuthRepository {
     }
 
     storeAuthOperation(operation: StoredAuthOperation): void {
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare("DELETE FROM auth_operations WHERE expires_at <= ?")
                 .run(operation.startedAt);
@@ -531,7 +547,7 @@ export class AuthRepository {
                     JSON.stringify(operation.passkeyIds),
                     operation.expiresAt,
                 );
-        })();
+        });
     }
 
     authOperation(
