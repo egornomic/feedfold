@@ -666,7 +666,7 @@ describe("Reader navigation", () => {
 
   it("prepares neighboring articles and their images before the reader moves to them", async () => {
     const { database, expect, open, origin } = getReader();
-    const sample = seedReaderBacklog(database, "Prepared neighbors", 6, origin);
+    const sample = seedReaderBacklog(database, "Prepared neighbors", 6);
     for (const [index, { title }] of sample.articles.entries())
       database.connection
         .prepare("UPDATE articles SET feed_content_html = ? WHERE title = ?")

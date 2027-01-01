@@ -616,7 +616,7 @@ describe("Article content", () => {
 
   it("shows post media and article text in their final form on the first frame", async () => {
     const { database, expect, open, origin } = getReader();
-    const sample = seedReaderBacklog(database, "Prepared media", 3, origin);
+    const sample = seedReaderBacklog(database, "Prepared media", 3);
     const posts = [
       ["https://example.test/plain", "<p>Plain opening post.</p>"],
       [
