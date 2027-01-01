@@ -75,3 +75,25 @@ it("keeps the saved article in view when another device removes the selected fee
   expect(new URL(page.url()).searchParams.get("q")).toBe("spring");
   await row.waitFor();
 });
+
+it("leaves a selected-text filter behind when Back exits the editor and Rules is opened separately", async () => {
+  const { page, feed } = await openLibrary();
+  await page.goto(`/feeds/${feed.id}/all`);
+  await page.getByRole("button", { name: "Open spring" }).click();
+  await page
+    .getByText("Journal report for spring.", { exact: true })
+    .dblclick({ position: { x: 12, y: 10 } });
+  await page.getByRole("button", { name: "Filter articles", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Back to article" }).last().waitFor();
+  await page.goBack();
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  await page.getByRole("button", { name: /^Rules/ }).click();
+  await page
+    .getByText("Filter articles or hide parts of them while you read.", { exact: true })
+    .waitFor();
+  expect(await dialog.isVisible()).toBe(false);
+  await page.getByRole("button", { name: "Add rule", exact: true }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).waitFor();
+  expect(await dialog.getByRole("button", { name: "Back to article" }).count()).toBe(0);
+});

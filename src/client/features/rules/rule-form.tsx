@@ -59,7 +59,7 @@ export function RuleForm({
 }) {
     const source = initial ?? preset;
     const [name, setName] = useState(() => {
-        const savedName = source?.name;
+        const savedName = initial?.name;
         const phrase = initial?.conditions[0]?.pattern ?? preset?.pattern;
         return savedName && (!phrase || filterRuleName(phrase) !== savedName)
             ? savedName

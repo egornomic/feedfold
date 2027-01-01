@@ -89,7 +89,6 @@ function RulesPage({
     draft,
     mutations,
     onShowHidden,
-    onClearDraft,
     onReturnToArticle,
     onRetry,
     showToast,
@@ -101,7 +100,6 @@ function RulesPage({
     draft: RuleFormDraft | null;
     mutations: LibraryMutations;
     onShowHidden: () => void;
-    onClearDraft: () => void;
     onReturnToArticle: (draft: RuleFormDraft) => void;
     onRetry: () => Promise<void> | void;
     showToast: (message: string) => void;
@@ -126,7 +124,6 @@ function RulesPage({
     const dialog = useDialog(
         () => {
             if (draft) {
-                onClearDraft();
                 onReturnToArticle(draft);
             }
         },
@@ -177,7 +174,15 @@ function RulesPage({
                 <RuleForm
                     bootstrap={bootstrap}
                     initial={editing ?? undefined}
-                    preset={draft ?? undefined}
+                    preset={
+                        draft
+                            ? {
+                                  feedId: draft.article.feedId,
+                                  pattern: draft.pattern,
+                                  field: "any",
+                              }
+                            : undefined
+                    }
                     mutations={mutations}
                     onCancel={dialog.close}
                     onSaved={(rule) => {

@@ -87,7 +87,7 @@ export async function addJournal(
       publishedAt: null,
       summary: "",
       imageUrl: null,
-      feedContentHtml: null,
+      feedContentHtml: `<p>Journal report for ${name}.</p>`,
     })),
   }));
   return database.feeds.createFeed(1, { feedUrl, folderId });

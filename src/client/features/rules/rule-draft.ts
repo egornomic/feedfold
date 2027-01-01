@@ -1,20 +1,17 @@
+import type { ReaderRoute } from "../../../shared/app-routes.js";
 import type { Article, RuleField } from "../../../shared/types.js";
 import type { AnimationOrigin } from "../../ui/motion.js";
 
 export interface RuleFormDraft {
-    id: number;
-    name: string;
     article: Article;
     articleIndex: number;
+    returnRoute: ReaderRoute;
     origin: AnimationOrigin;
-    feedId: number | null;
-    field: RuleField;
     pattern: string;
 }
 
 export interface RuleFormPreset {
     content?: { article: Article; full: boolean; sourceLine: string };
-    name?: string;
     feedId?: number | null;
     folderId?: number;
     field?: RuleField;

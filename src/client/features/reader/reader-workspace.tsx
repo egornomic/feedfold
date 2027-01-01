@@ -28,11 +28,6 @@ interface ReaderWorkspaceProps {
     route: ReaderNavigation;
     readingWorkspaceRef: RefObject<HTMLDivElement | null>;
     refresh: (feedId?: number, forceAll?: boolean) => Promise<void>;
-    filterSelectedText: (
-        article: Article,
-        text: string,
-        origin: AnimationOrigin,
-    ) => void;
 }
 
 export function ReaderWorkspace({
@@ -44,7 +39,6 @@ export function ReaderWorkspace({
     route,
     readingWorkspaceRef,
     refresh,
-    filterSelectedText,
 }: ReaderWorkspaceProps) {
     const filters = useContentFilters(rules, bootstrap.folders);
     // A Latin preview can hide a Cyrillic post. Prepare both faces before navigation.
@@ -75,6 +69,26 @@ export function ReaderWorkspace({
         bootstrap,
         displayedReaderRoute,
     );
+
+    function filterSelectedText(
+        article: Article,
+        text: string,
+        origin: AnimationOrigin,
+    ) {
+        const pattern = text.replace(/\s+/g, " ").trim();
+        if (pattern) {
+            route.openRulesFromArticle({
+                article,
+                origin,
+                pattern,
+                articleIndex: Math.max(
+                    0,
+                    queue.articles.findIndex((item) => item.id === article.id),
+                ),
+                returnRoute: route.readerRoute,
+            });
+        }
+    }
 
     function clearSearch() {
         route.setSearchInput("");

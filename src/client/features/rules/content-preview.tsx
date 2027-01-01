@@ -8,9 +8,9 @@ import {
 } from "../../../shared/content-filter";
 import type { Article } from "../../../shared/types";
 import { articleQuery } from "../../library/queries";
+import { routeUrl } from "../../platform/app-url";
 import { isDesktopApp } from "../../platform/desktop";
 import { PassageToggle } from "../../ui/passage-fold";
-import { routeUrl } from "../navigation/route";
 import { RuleSwitch } from "./rule-switch";
 
 type Example = NonNullable<ReturnType<typeof matchContent>>;

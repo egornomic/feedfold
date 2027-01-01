@@ -1,22 +1,15 @@
-import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    useTransition,
-} from "react";
-import type { AppView } from "../../../shared/app-routes";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
     type AppRoute,
+    type AppView,
     appRoutePath,
-    appRouteUrl,
     DEFAULT_READER_ROUTE,
     parseAppRoute,
     type ReaderRoute,
 } from "../../../shared/app-routes";
-import { appBasePath, appUrl } from "../../platform/app-url";
+import { appBasePath, appUrl, routeUrl } from "../../platform/app-url";
 import type { ArticleFilter } from "../../session/preferences";
+import type { RuleFormDraft } from "../rules/rule-draft";
 
 interface AppHistoryState {
     feedfold?: true;
@@ -27,20 +20,6 @@ interface AppHistoryState {
 
 function historyState(): AppHistoryState {
     return (window.history.state ?? {}) as AppHistoryState;
-}
-
-export function routeUrl(route: AppRoute): string {
-    const path = appRouteUrl(route, appBasePath);
-    if (!import.meta.env.DEV) {
-        return path;
-    }
-    const data = new URLSearchParams(window.location.search).get("data");
-    if (!data) {
-        return path;
-    }
-    const url = new URL(path, window.location.origin);
-    url.searchParams.set("data", data);
-    return `${url.pathname}${url.search}`;
 }
 
 function readerRouteFromReturnPath(
@@ -55,29 +34,22 @@ function readerRouteFromReturnPath(
     return route.kind === "reader" ? route : null;
 }
 
-export interface AppRouteController {
-    route: AppRoute;
-    readerRoute: ReaderRoute;
-    view: AppView;
-    pending: boolean;
-    routedArticleId: number | null;
-    searchInput: string;
-    setSearchInput: (value: string) => void;
-    navigate: (
-        route: AppRoute,
-        historyMode?: "push" | "replace",
-        articleIndex?: number,
-    ) => void;
-    navigateToView: (view: AppView) => void;
-    setArticleContext: (route: ReaderRoute, articleIndex?: number) => void;
-    openRulesFromArticle: (returnRoute: ReaderRoute) => void;
-    returnToContextArticle: (
-        articleId: number,
-        returnRoute: ReaderRoute,
-    ) => void;
-    returnToArticleList: () => void;
-    articleContext: () => { route: ReaderRoute; articleIndex?: number } | null;
-    current: () => AppRoute;
+export type AppRouteController = ReturnType<typeof useAppRoute>;
+type HistoryMode = "push" | "replace";
+
+// Only the in-memory page owns the selected text and article. The URL and
+// browser history carry the return path without storing article content.
+type Screen = AppRoute | { kind: "rules"; draft: RuleFormDraft };
+
+function locationFor(route: Screen, previous: ReaderRoute) {
+    if (route.kind === "reader") {
+        return { route, readerRoute: route };
+    }
+    const from =
+        route.kind === "article"
+            ? readerRouteFromReturnPath(historyState().returnTo)
+            : null;
+    return { route, readerRoute: from ?? previous };
 }
 
 export function startupRoute(filter: ArticleFilter): AppRoute {
@@ -90,82 +62,65 @@ export function startupRoute(filter: ArticleFilter): AppRoute {
     return route === DEFAULT_READER_ROUTE ? { ...route, state: filter } : route;
 }
 
-export function useAppRoute(filter: ArticleFilter): AppRouteController {
-    const [initialRoute] = useState(() => startupRoute(filter));
-    const initialArticleReturnRoute = useRef(
-        initialRoute.kind === "article"
-            ? readerRouteFromReturnPath(historyState().returnTo)
-            : null,
-    ).current;
-    const initialReaderRoute = useRef<ReaderRoute>(
-        initialRoute.kind === "reader"
-            ? initialRoute
-            : initialRoute.kind === "article"
-              ? (initialArticleReturnRoute ?? {
-                    ...DEFAULT_READER_ROUTE,
-                    state: "all",
-                })
-              : { ...DEFAULT_READER_ROUTE, state: filter },
-    ).current;
-    const [route, setRoute] = useState<AppRoute>(initialRoute);
+export function useAppRoute(filter: ArticleFilter) {
+    const [location, setLocation] = useState(() => {
+        const route = startupRoute(filter);
+        return locationFor(route, {
+            ...DEFAULT_READER_ROUTE,
+            state: route.kind === "article" ? "all" : filter,
+        });
+    });
+    const { route, readerRoute } = location;
+    // The address and keyboard commands advance immediately, even while
+    // React keeps the previous screen visible during a page transition.
+    const latest = useRef(location);
     const [pending, startTransition] = useTransition();
-    const [historyRevision, setHistoryRevision] = useState(0);
-    const [searchInput, setSearchInput] = useState(initialReaderRoute.search);
-    const currentRoute = useRef<AppRoute>(initialRoute);
-    const lastReaderRoute = useRef<ReaderRoute>(initialReaderRoute);
+    const [searchInput, setSearchInput] = useState(readerRoute.search);
 
-    const applyRoute = useCallback((nextRoute: AppRoute) => {
-        currentRoute.current = nextRoute;
+    const applyRoute = useCallback((nextRoute: Screen) => {
+        const next = locationFor(nextRoute, latest.current.readerRoute);
+        latest.current = next;
         if (nextRoute.kind === "reader") {
-            lastReaderRoute.current = nextRoute;
             setSearchInput(nextRoute.search);
         }
-        startTransition(() => {
-            setRoute(nextRoute);
-            setHistoryRevision((current) => current + 1);
-        });
+        startTransition(() => setLocation(next));
     }, []);
 
-    const navigate = useCallback(
-        (
-            nextRoute: AppRoute,
-            historyMode: "push" | "replace" = "push",
-            articleIndex?: number,
-        ) => {
-            const url = routeUrl(nextRoute);
-            const currentUrl = `${window.location.pathname}${window.location.search}`;
-            const previousState = historyState();
-            if (currentUrl === url) {
-                window.history.replaceState(
-                    { ...previousState, feedfold: true },
-                    "",
-                    url,
-                );
+    const visit = useCallback(
+        (next: Screen, mode: HistoryMode, state: AppHistoryState) => {
+            const url = routeUrl(next);
+            if (url === window.location.pathname + window.location.search) {
                 return;
             }
+            const data = { ...state, feedfold: true };
+            if (mode === "replace") {
+                window.history.replaceState(data, "", url);
+            } else {
+                window.history.pushState(data, "", url);
+            }
+            applyRoute(next);
+        },
+        [applyRoute],
+    );
 
-            const state: AppHistoryState = { feedfold: true };
-            if (nextRoute.kind === "article") {
-                state.returnTo = appRoutePath(lastReaderRoute.current);
+    const navigate = useCallback(
+        (next: AppRoute, mode: HistoryMode = "push", articleIndex?: number) => {
+            const state: AppHistoryState = {};
+            if (next.kind === "article") {
+                const from = latest.current;
+                state.returnTo = appRoutePath(from.readerRoute);
+                state.returnsWithBack =
+                    mode === "push"
+                        ? from.route.kind === "reader"
+                        : from.route.kind === "article" &&
+                          historyState().returnsWithBack === true;
                 if (articleIndex !== undefined && articleIndex >= 0) {
                     state.articleIndex = articleIndex;
                 }
-                state.returnsWithBack =
-                    (historyMode === "push" &&
-                        currentRoute.current.kind === "reader") ||
-                    (historyMode === "replace" &&
-                        currentRoute.current.kind === "article" &&
-                        previousState.returnsWithBack === true);
             }
-
-            if (historyMode === "replace") {
-                window.history.replaceState(state, "", url);
-            } else {
-                window.history.pushState(state, "", url);
-            }
-            applyRoute(nextRoute);
+            visit(next, mode, state);
         },
-        [applyRoute],
+        [visit],
     );
 
     useEffect(() => {
@@ -195,23 +150,8 @@ export function useAppRoute(filter: ArticleFilter): AppRouteController {
         return () => window.removeEventListener("popstate", restoreRoute);
     }, [applyRoute, filter]);
 
-    const readerRoute = useMemo(() => {
-        void historyRevision;
-        if (route.kind === "reader") {
-            return route;
-        }
-        if (route.kind === "article") {
-            return (
-                readerRouteFromReturnPath(historyState().returnTo) ??
-                lastReaderRoute.current
-            );
-        }
-        return lastReaderRoute.current;
-    }, [historyRevision, route]);
-
     const setArticleContext = useCallback(
         (nextReaderRoute: ReaderRoute, articleIndex?: number) => {
-            lastReaderRoute.current = nextReaderRoute;
             const previous = historyState();
             const returnTo = appRoutePath(nextReaderRoute);
             const nextState: AppHistoryState = {
@@ -224,7 +164,9 @@ export function useAppRoute(filter: ArticleFilter): AppRouteController {
                 ...(articleIndex === undefined ? {} : { articleIndex }),
             };
             window.history.replaceState(nextState, "");
-            setHistoryRevision((current) => current + 1);
+            const next = { ...latest.current, readerRoute: nextReaderRoute };
+            latest.current = next;
+            setLocation(next);
             setSearchInput(nextReaderRoute.search);
         },
         [],
@@ -234,7 +176,7 @@ export function useAppRoute(filter: ArticleFilter): AppRouteController {
         (nextView: AppView) => {
             navigate(
                 nextView === "reader"
-                    ? lastReaderRoute.current
+                    ? latest.current.readerRoute
                     : nextView === "settings"
                       ? { kind: "settings", category: "appearance" }
                       : { kind: nextView },
@@ -244,40 +186,35 @@ export function useAppRoute(filter: ArticleFilter): AppRouteController {
     );
 
     const openRulesFromArticle = useCallback(
-        (returnRoute: ReaderRoute) => {
-            const fromReaderRoute = currentRoute.current.kind === "reader";
-            const returnsWithBack =
-                fromReaderRoute ||
-                (currentRoute.current.kind === "article" &&
-                    historyState().returnsWithBack === true);
-            navigate({ kind: "rules" }, fromReaderRoute ? "push" : "replace");
-            window.history.replaceState(
+        (draft: RuleFormDraft) => {
+            const from = latest.current.route.kind;
+            visit(
+                { kind: "rules", draft },
+                from === "reader" ? "push" : "replace",
                 {
-                    ...historyState(),
-                    returnTo: appRoutePath(returnRoute),
-                    returnsWithBack,
+                    returnTo: appRoutePath(draft.returnRoute),
+                    returnsWithBack:
+                        from === "reader" ||
+                        (from === "article" &&
+                            historyState().returnsWithBack === true),
                 },
-                "",
             );
         },
-        [navigate],
+        [visit],
     );
 
     const returnToContextArticle = useCallback(
         (articleId: number, returnRoute: ReaderRoute) => {
             const returnTo = appRoutePath(returnRoute);
-            const returnsWithBack =
-                historyState().returnTo === returnTo &&
-                historyState().returnsWithBack === true;
-            navigate({ kind: "article", articleId }, "replace");
-            window.history.replaceState(
-                { ...historyState(), returnTo, returnsWithBack },
-                "",
-            );
-            lastReaderRoute.current = returnRoute;
-            setHistoryRevision((current) => current + 1);
+            const previous = historyState();
+            visit({ kind: "article", articleId }, "replace", {
+                returnTo,
+                returnsWithBack:
+                    previous.returnTo === returnTo &&
+                    previous.returnsWithBack === true,
+            });
         },
-        [navigate],
+        [visit],
     );
 
     const returnToArticleList = useCallback(() => {
@@ -287,7 +224,7 @@ export function useAppRoute(filter: ArticleFilter): AppRouteController {
             return;
         }
         const returnRoute = readerRouteFromReturnPath(state.returnTo);
-        navigate(returnRoute ?? lastReaderRoute.current, "replace");
+        navigate(returnRoute ?? latest.current.readerRoute, "replace");
     }, [navigate]);
 
     const articleContext = useCallback(() => {
@@ -302,15 +239,16 @@ export function useAppRoute(filter: ArticleFilter): AppRouteController {
         };
     }, []);
 
+    const view: AppView =
+        route.kind === "article"
+            ? "reader"
+            : route.kind === "add-feed"
+              ? "feeds"
+              : route.kind;
     return {
         route,
         readerRoute,
-        view:
-            route.kind === "article"
-                ? "reader"
-                : route.kind === "add-feed"
-                  ? "feeds"
-                  : route.kind,
+        view,
         pending,
         routedArticleId: route.kind === "article" ? route.articleId : null,
         searchInput,
@@ -318,10 +256,11 @@ export function useAppRoute(filter: ArticleFilter): AppRouteController {
         navigate,
         navigateToView,
         setArticleContext,
+        ruleDraft: "draft" in route ? route.draft : null,
         openRulesFromArticle,
         returnToContextArticle,
         returnToArticleList,
         articleContext,
-        current: useCallback(() => currentRoute.current, []),
+        current: useCallback(() => latest.current.route, []),
     };
 }

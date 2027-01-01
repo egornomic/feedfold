@@ -14,9 +14,8 @@ import {
     appRoutePath,
     DEFAULT_READER_ROUTE,
     feedScope,
-    type ReaderRoute,
 } from "../../shared/app-routes";
-import type { Article, Feed, SessionUser } from "../../shared/types";
+import type { Feed, SessionUser } from "../../shared/types";
 import { errorMessage } from "../api/api-contract";
 import { JumpDialog } from "../features/navigation/jump-dialog";
 import { Sidebar } from "../features/navigation/sidebar";
@@ -27,7 +26,6 @@ import { useReaderNavigation } from "../features/reader/navigation";
 import { refreshFeedIds } from "../features/reader/reader-state";
 import { ReaderWorkspace } from "../features/reader/reader-workspace";
 import type { RuleFormDraft } from "../features/rules/rule-draft";
-import { filterRuleName } from "../features/rules/rule-draft";
 import { folderTree } from "../library/folders";
 import { useLibrary, usePendingSettings } from "../library/use-library";
 import { isDesktopApp } from "../platform/desktop";
@@ -37,7 +35,7 @@ import {
     useReaderPreferences,
 } from "../session/provider";
 import { useDelayedPending } from "../ui/loading";
-import { type AnimationOrigin, interactionMotionIsInstant } from "../ui/motion";
+import { interactionMotionIsInstant } from "../ui/motion";
 import { SessionLoading, StartupError } from "../ui/startup";
 import { useMediaQuery } from "../ui/use-media-query";
 import { ReaderToaster } from "./reader-toaster";
@@ -116,9 +114,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const rulesError = rulesResult.error
         ? errorMessage(rulesResult.error)
         : null;
-    const [ruleDraft, setRuleDraft] = useState<RuleFormDraft | null>(null);
-    const ruleDraftId = useRef(0);
-    const ruleReturnRoute = useRef<ReaderRoute | null>(null);
     const bootstrapRef = useRef(bootstrap);
     const mainRef = useRef<HTMLElement>(null);
     const readingWorkspaceRef = useRef<HTMLDivElement>(null);
@@ -210,35 +205,9 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         }
     }, [loading, route.route.kind]);
 
-    const filterSelectedText = useCallback(
-        (article: Article, text: string, origin: AnimationOrigin) => {
-            const pattern = text.replace(/\s+/g, " ").trim();
-            if (!pattern) {
-                return;
-            }
-            ruleDraftId.current += 1;
-            setRuleDraft({
-                id: ruleDraftId.current,
-                name: filterRuleName(pattern),
-                article,
-                origin,
-                articleIndex: Math.max(
-                    0,
-                    queue.articles.findIndex((item) => item.id === article.id),
-                ),
-                feedId: article.feedId,
-                field: "any",
-                pattern,
-            });
-            ruleReturnRoute.current = route.readerRoute;
-            route.openRulesFromArticle(route.readerRoute);
-        },
-        [queue.articles, route],
-    );
-
     const returnToContextArticle = useCallback(
         (draft: RuleFormDraft) => {
-            const returnRoute = ruleReturnRoute.current ?? route.readerRoute;
+            const { returnRoute } = draft;
             queue.preserveContextArticle(
                 draft.article,
                 draft.articleIndex,
@@ -467,7 +436,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         route={route}
                         readingWorkspaceRef={readingWorkspaceRef}
                         refresh={refresh}
-                        filterSelectedText={filterSelectedText}
                     />
                 ) : route.route.kind === "add-feed" ? (
                     <AddFeedPage
@@ -496,7 +464,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         rules={rules}
                         loading={rulesLoading}
                         error={rulesError}
-                        draft={ruleDraft}
+                        draft={route.ruleDraft}
                         mutations={dataResource}
                         onShowHidden={() =>
                             route.navigate({
@@ -504,7 +472,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                                 state: "hidden",
                             })
                         }
-                        onClearDraft={() => setRuleDraft(null)}
                         onReturnToArticle={returnToContextArticle}
                         onRetry={() => dataResource.reload()}
                         showToast={showToast}
