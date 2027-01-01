@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { afterEach, assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ImportResult } from "../../src/shared/opml.js";
@@ -9,12 +9,8 @@ import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
 import { listen } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -29,12 +25,12 @@ describe("live API, OPML, and filtering rules", () => {
     "rolls back a failed rule %s and commits its article changes on retry",
     async (operation) => {
       const database = new AppDatabase(":memory:");
-      cleanups.push(() => database.close());
+      afterTest(() => database.close());
       const auth = new AuthService(database.auth);
       const session = await auth.register("rule-reader", "reader-password");
       if (!session) throw new Error("Account was not created");
       const server = await createTestApp(database, auth);
-      cleanups.push(() => server.close());
+      afterTest(() => server.close());
       const origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
       const feed = database.feeds.createFeed(session.user.id, {
         title: "Rule save feed",
@@ -139,7 +135,8 @@ describe("live API, OPML, and filtering rules", () => {
       database,
       new AuthService(database.auth, 20, { maxAccounts: 2 }),
     );
-    cleanups.push(() => database.close(), close);
+    afterTest(() => database.close());
+    afterTest(close);
     async function signUp(username: string) {
       const cookie = await registerReader(app, username);
       return (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: object) =>
@@ -323,7 +320,7 @@ describe("live API, OPML, and filtering rules", () => {
       fetchSource: fetch,
     });
     const apiBase = await app.listen({ host: "127.0.0.1", port: 0 });
-    cleanups.push(async () => {
+    afterTest(async () => {
       await close();
       database.close();
     });

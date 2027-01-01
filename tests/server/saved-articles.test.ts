@@ -1,19 +1,14 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { DESKTOP_POLICY, serverPolicy } from "../../src/server/service-policy.js";
 import type { Article, ArticlePage, BootstrapData } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { afterTest } from "../helpers/resources.js";
 
 async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
   const database = new AppDatabase(path, 30, policy);
@@ -22,7 +17,8 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
   const stranger = await auth.register("other-reader", "reader-password");
   if (!reader || !stranger) throw new Error("Accounts were not created");
   const { app, close } = await createTestApp(database, auth);
-  cleanups.push(() => database.close(), close);
+  afterTest(() => database.close());
+  afterTest(close);
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
   const request = (path: string, method = "GET", body?: unknown, token = reader.token) =>
     fetch(origin + path, {
@@ -781,7 +777,7 @@ describe("account-owned Saved", () => {
 
   it("preserves retained content and save dates when the database is reopened", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-saved-"));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
+    afterTest(() => rm(directory, { recursive: true, force: true }));
     const path = join(directory, "reader.db");
     const { database, reader, feed, saved, request } = await savedReader(path);
     const before = await saved();
@@ -790,7 +786,7 @@ describe("account-owned Saved", () => {
       .all();
     expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);
     const reopened = new AppDatabase(path);
-    cleanups.push(() => reopened.close());
+    afterTest(() => reopened.close());
     expect(reopened.articles.listArticlePage(reader.user.id, { state: "saved" }).articles).toEqual(
       before.map((article) => ({ ...article, feedId: null, folderId: null })),
     );

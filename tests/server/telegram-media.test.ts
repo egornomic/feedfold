@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -8,12 +8,7 @@ import { createTestApp } from "../helpers/app.js";
 import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { afterTest } from "../helpers/resources.js";
 
 const EMBED_HTML = `<!doctype html><html><body>
   <div class="tgme_widget_message" data-post="Example_Channel/42">
@@ -75,7 +70,8 @@ describe("Telegram article media", () => {
     const { app, close, services } = await createTestApp(database, authService, {
       fetchSource: fetchFrom(origin),
     });
-    cleanups.push(() => database.close(), close);
+    afterTest(() => database.close());
+    afterTest(close);
     const readerCookie = `feedfold_session=${reader.token}`;
     const request = (url: string) =>
       app.inject({ method: "GET", url, headers: { cookie: readerCookie } });

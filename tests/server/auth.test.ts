@@ -1,16 +1,11 @@
-import { afterEach, assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { ApiError } from "../../src/client/api/api-contract.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { type AuthOptions, AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { webReader } from "../helpers/reader-api.js";
+import { afterTest } from "../helpers/resources.js";
 import { cookieFrom, registerReader } from "../helpers/session.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 async function authApp(publicOrigin?: string, options?: AuthOptions) {
   const database = new AppDatabase(":memory:");
@@ -20,7 +15,8 @@ async function authApp(publicOrigin?: string, options?: AuthOptions) {
     authService,
     publicOrigin ? { publicOrigin } : {},
   );
-  cleanups.push(() => database.close(), close);
+  afterTest(() => database.close());
+  afterTest(close);
   return { app, database };
 }
 

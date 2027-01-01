@@ -1,11 +1,12 @@
 import type { ReadableStreamDefaultReader } from "node:stream/web";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
 import { cookieFrom, registerReader } from "../helpers/session.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -23,12 +24,6 @@ const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
     </item>
   </channel>
 </rss>`;
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 function publisher() {
   return serve((_request, response) =>
@@ -79,10 +74,8 @@ describe("feed refresh delivery events", () => {
       folderId: null,
     });
     const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1_000), 1);
-    cleanups.push(
-      () => database.close(),
-      () => refresh.stop(),
-    );
+    afterTest(() => database.close());
+    afterTest(() => refresh.stop());
 
     const firstUserUnreadCounts: number[] = [];
     let secondUserNotifications = 0;
@@ -108,11 +101,9 @@ describe("feed refresh delivery events", () => {
       fetchSource: fetch,
     });
     const controller = new AbortController();
-    cleanups.push(
-      () => database.close(),
-      close,
-      () => controller.abort(),
-    );
+    afterTest(() => database.close());
+    afterTest(close);
+    afterTest(() => controller.abort());
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
 
     const unauthorized = await fetch(`${origin}/api/refresh/events`);

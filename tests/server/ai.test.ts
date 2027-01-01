@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 import { decryptAiKey, encryptAiKey } from "../../src/client/api/ai-vault.js";
 import { AppDatabase } from "../../src/server/database.js";
 import {
@@ -21,6 +21,7 @@ import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { liveOpenAiProvider, liveProviderEndpoint } from "../helpers/ai-provider.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
+import { afterTest } from "../helpers/resources.js";
 
 async function databaseWithUsers(): Promise<{
   database: AppDatabase;
@@ -28,7 +29,7 @@ async function databaseWithUsers(): Promise<{
   partnerId: number;
 }> {
   const database = new AppDatabase(":memory:");
-  onTestFinished(() => database.close());
+  afterTest(() => database.close());
   const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
   const reader = (await auth.register("reader", "reader-password"))?.user;
   const partner = (await auth.register("partner", "partner-password"))?.user;

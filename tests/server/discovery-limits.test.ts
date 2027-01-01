@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
@@ -6,6 +6,7 @@ import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { Feed } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 
 async function startReader(outboundRequestsPerDay: number) {
@@ -22,7 +23,7 @@ async function startReader(outboundRequestsPerDay: number) {
       webFeed: { allowPrivateNetworks: true, settleQuietMs: 50, settleTimeoutMs: 500 },
     },
   );
-  onTestFinished(async () => {
+  afterTest(async () => {
     await close();
     database.close();
   });
@@ -250,7 +251,7 @@ it.each([2, 3])(
 
 it("defers a web feed's live connection during a publisher cooldown and reconnects afterward", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  onTestFinished(() => {
+  afterTest(() => {
     vi.useRealTimers();
   });
   const requests: string[] = [];

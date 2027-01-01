@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -17,13 +17,8 @@ import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { webReader } from "../helpers/reader-api.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 function testRuntime(options: Partial<ApplicationRuntimeOptions> = {}): ApplicationServices {
   return createApplicationRuntime({
@@ -42,7 +37,7 @@ function testRuntime(options: Partial<ApplicationRuntimeOptions> = {}): Applicat
 
 function desktopServices(options?: Partial<ApplicationRuntimeOptions>) {
   const services = testRuntime(options);
-  cleanups.push(services.close);
+  afterTest(services.close);
   return services;
 }
 
@@ -59,7 +54,7 @@ async function transportClient(
     ...services,
     authService: new AuthService(services.database.auth),
   });
-  cleanups.push(() => app.close());
+  afterTest(() => app.close());
   const cookie = await registerReader(app, "contract-reader");
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
   return { services, client: webReader(origin, cookie) };
@@ -114,7 +109,7 @@ describe("local application API", () => {
 
   it("starts with no subscriptions and keeps the library empty on restart", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-default-feed-"));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
+    afterTest(() => rm(directory, { recursive: true, force: true }));
     const path = join(directory, "feedfold.db");
     for (const launch of ["first launch", "restart"]) {
       const runtime = createApplicationRuntime({
@@ -289,7 +284,7 @@ describe("local application API", () => {
         );
       });
       await new Promise<void>((resolve) => source.listen(0, "127.0.0.1", resolve));
-      cleanups.push(
+      afterTest(
         () =>
           new Promise<void>((resolve) => {
             source.closeAllConnections();

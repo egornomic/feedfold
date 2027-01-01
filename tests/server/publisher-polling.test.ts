@@ -12,10 +12,10 @@ import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
 import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
 
 const start = Date.parse("2026-09-28T12:00:00.000Z");
 const minute = 60_000;
-const cleanups: Array<() => void | Promise<void>> = [];
 const at = (time: number) => vi.setSystemTime(time);
 const rss = (hints = "") => `<rss version="2.0"><channel><title>News</title>
   <link>https://example.test</link><description>News</description>${hints}
@@ -30,13 +30,13 @@ async function publisher(handler: (path: string, response: ServerResponse) => vo
     handler(request.url ?? "/", response);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  afterTest(() => new Promise<void>((resolve) => server.close(() => resolve())));
   return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, requests };
 }
 
 async function reader(webFeedService?: WebFeedService, maxPending?: number) {
   const directory = await mkdtemp(join(tmpdir(), "feedfold-polling-"));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  afterTest(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "feedfold.db");
   let database = new AppDatabase(path, 10);
   const service = () =>
@@ -47,7 +47,7 @@ async function reader(webFeedService?: WebFeedService, maxPending?: number) {
       maxPending,
     );
   let refresh = service();
-  cleanups.push(async () => {
+  afterTest(async () => {
     await refresh.stop();
     database.close();
   });
@@ -72,8 +72,7 @@ async function reader(webFeedService?: WebFeedService, maxPending?: number) {
   };
 }
 
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
@@ -160,9 +159,9 @@ describe("publisher-aware polling over HTTP", () => {
     const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
     expect(app.refresh.request([feed.id])).toEqual({ requested: 1, refreshingFeedIds: [feed.id] });
     const second = new AppDatabase(app.database.connection.name);
-    cleanups.push(() => second.close());
+    afterTest(() => second.close());
     const worker = new FeedRefreshService(second, localFeedClients(second.quotas));
-    cleanups.push(() => worker.stop());
+    afterTest(() => worker.stop());
     expect(worker.request([feed.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
     await Promise.all([app.refresh.waitForIdle(), worker.waitForIdle()]);
     expect(site.requests).toHaveLength(1);
@@ -192,7 +191,7 @@ describe("publisher-aware polling over HTTP", () => {
     if (!job || !refresh) throw new Error("Missing work");
 
     const second = new AppDatabase(connection.name);
-    cleanups.push(() => second.close());
+    afterTest(() => second.close());
     expect(second.extractions.claimExtraction(article.id)).toBeUndefined();
     at(start + minute);
     app.database.worker.renew();
@@ -584,7 +583,7 @@ describe("staggering and shared publisher restrictions", () => {
       serverPolicy({ outboundRequestsConcurrent: 1 }),
     );
     const refresh = new FeedRefreshService(app.database, localFeedClients(quotas), 3);
-    cleanups.push(() => refresh.stop());
+    afterTest(() => refresh.stop());
     const feeds = ["one", "two"].map((path) =>
       app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/${path}` }),
     );
@@ -794,7 +793,7 @@ describe("publisher policy at the actual request destination", () => {
         settleQuietMs: 50,
         settleTimeoutMs: 1_000,
       });
-      cleanups.push(() => web.close());
+      afterTest(() => web.close());
       const app = await reader(web);
       const config: WebFeedConfig = {
         pageUrl: `${source.origin}/start`,
@@ -991,7 +990,7 @@ it("checks a redirect against a cooldown received during the initial request", a
   });
   const app = await reader();
   const refresh = new FeedRefreshService(app.database, localFeedClients(app.database.quotas), 2);
-  cleanups.push(() => refresh.stop());
+  afterTest(() => refresh.stop());
   const redirected = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed` });
   const limited = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/limited` });
   refresh.request([redirected.id, limited.id]);

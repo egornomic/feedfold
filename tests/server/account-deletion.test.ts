@@ -1,8 +1,9 @@
 import { request } from "playwright-core";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 import { startRevocationProvider } from "../helpers/youtube.js";
 
@@ -11,7 +12,7 @@ it("keeps a reader's connected channels and filters if account deletion cannot c
   const { app, youtube, close } = await createTestApp(database, new AuthService(database.auth), {
     youtubeOrigin: "http://localhost",
   });
-  onTestFinished(async () => {
+  afterTest(async () => {
     await close();
     database.close();
   });
@@ -28,7 +29,7 @@ it("keeps a reader's connected channels and filters if account deletion cannot c
     .prepare("INSERT INTO youtube_feeds (user_id, channel_id, feed_id) VALUES (1, ?, ?)")
     .run(channel, feed.id);
   let revocations = 0;
-  onTestFinished(
+  afterTest(
     await startRevocationProvider(() => {
       revocations++;
     }),
@@ -80,7 +81,7 @@ it("keeps a new login when the previous account's YouTube revocation finishes", 
     revoking.resolve();
     return finish.promise;
   });
-  onTestFinished(async () => {
+  afterTest(async () => {
     finish.resolve();
     await browser.dispose();
     await close();

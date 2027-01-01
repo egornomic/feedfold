@@ -1,25 +1,22 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { createTestApp } from "../helpers/app.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 import { createTestYouTube } from "../helpers/youtube.js";
 
 const channel = "UCsXVk37bltHxD1rDPwtNM8Q";
 const feed = `https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`;
 const alternate = `https://youtube.com/feeds/videos.xml?channel_id=${channel}`;
-const cleanup: Array<() => Promise<void> | void> = [];
-afterEach(async () => {
-  for (const close of cleanup.splice(0).reverse()) await close();
-});
 
 function openReader(limit: number | null = null) {
   const database = new AppDatabase(":memory:", 30, {
     ...DESKTOP_POLICY,
     maxFeedsPerAccount: limit,
   });
-  cleanup.push(() => database.close());
+  afterTest(() => database.close());
   return database;
 }
 
@@ -64,7 +61,7 @@ describe("subscription identity", () => {
   it("refuses a second subscription or a change to an already followed channel", async () => {
     const database = openReader();
     const { app, close } = await createTestApp(database, new AuthService(database.auth));
-    cleanup.push(close);
+    afterTest(close);
     const headers = { cookie: await registerReader(app) };
     const subscribe = (feedUrl: string) =>
       app.inject({

@@ -1,20 +1,15 @@
 import { chromium, type Page } from "playwright-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
+import { afterTest } from "../helpers/resources.js";
 import { limitStorage } from "../helpers/storage.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 async function signup(registrationMode: "open" | "invite") {
   const database = new AppDatabase(":memory:");
-  cleanups.push(() => database.close());
+  afterTest(() => database.close());
   const auth = new AuthService(database.auth, 20, {
     registrationMode,
     maxAccounts: registrationMode === "invite" ? 2 : 1,
@@ -26,10 +21,10 @@ async function signup(registrationMode: "open" | "invite") {
     inviteCode = auth.invitations.create(owner.user.id).code;
   }
   const { app, close } = await createTestApp(database, auth);
-  cleanups.push(close);
+  afterTest(close);
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
   const browser = await chromium.launch({ headless: true });
-  cleanups.push(() => browser.close());
+  afterTest(() => browser.close());
   const page = await browser.newPage({ baseURL: origin.replace("127.0.0.1", "localhost") });
   const addAuthenticator = await enableVirtualPasskeys(page);
   await page.goto("/health");

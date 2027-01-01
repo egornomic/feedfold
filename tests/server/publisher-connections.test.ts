@@ -1,7 +1,8 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 
 it("disconnects the publisher's live updates after collecting the web feed", async () => {
   const database = new AppDatabase(":memory:");
@@ -14,7 +15,7 @@ it("disconnects the publisher's live updates after collecting the web feed", asy
       settleTimeoutMs: 1000,
     },
   });
-  onTestFinished(async () => {
+  afterTest(async () => {
     await webFeedService.close();
     database.close();
   });

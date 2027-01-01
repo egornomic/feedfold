@@ -17,19 +17,18 @@ import { completeFeedRefresh, previewFeed } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
 
-const cleanups: Array<() => void | Promise<void>> = [];
 const POST_ID = "2095678312773554533";
 const FEED_URL = "https://x.com/banteg/rss";
 
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+afterEach(() => {
   vi.unstubAllEnvs();
 });
 
 function openReader() {
   const database = new AppDatabase(":memory:");
-  cleanups.push(() => database.close());
+  afterTest(() => database.close());
   return database;
 }
 
@@ -50,7 +49,7 @@ async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) 
 function readerWithRefresh() {
   const database = openReader();
   const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 500), 1);
-  cleanups.push(() => refresh.stop());
+  afterTest(() => refresh.stop());
   return { database, refresh };
 }
 
@@ -158,7 +157,7 @@ describe("X video lookup on configured feed servers", () => {
     );
     vi.stubEnv("NITTER_BASE_URLS", instance);
     const db = new AppDatabase(":memory:", 10, serverPolicy({ outboundRequestsPerDay: 1 }));
-    cleanups.push(() => db.close());
+    afterTest(() => db.close());
     const service = new XMediaService(new PublisherClient(fetchThrough(api), db.quotas), 2000);
     await expect(service.mediaForPost(POST_ID)).rejects.toBeInstanceOf(QuotaExceededError);
   });
@@ -969,7 +968,7 @@ describe("X subscriptions and Balanced Unread", () => {
   it("brings in the skipped original with a self-reply missing from both timelines", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
-    cleanups.push(() => {
+    afterTest(() => {
       vi.useRealTimers();
     });
     const root = "2135235886707003500";

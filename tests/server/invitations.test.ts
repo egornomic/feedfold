@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { setInvitationOwner } from "../../src/server/features/auth/invitation-repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -10,19 +10,16 @@ import { DEFAULT_SERVER_POLICY, registrationMode } from "../../src/server/servic
 import type { InvitationOverview, RegistrationMode } from "../../src/shared/auth.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
+import { afterTest } from "../helpers/resources.js";
 
-const cleanups: Array<() => Promise<void> | void> = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 const password = "reader-password";
 
 async function fixture() {
   const directory = mkdtempSync(join(tmpdir(), "feedfold-invitations-"));
-  cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+  afterTest(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, "feedfold.db");
   const database = new AppDatabase(path, 20, DEFAULT_SERVER_POLICY);
-  cleanups.push(() => database.close());
+  afterTest(() => database.close());
   const setup = new AuthService(database.auth, 20, { registrationMode: "open" });
   const owner = await setup.register("owner", password);
   if (!owner) throw new Error("Owner setup failed");
@@ -42,7 +39,7 @@ async function fixture() {
         },
       });
       const { app, close } = await createTestApp(database, auth);
-      cleanups.push(close);
+      afterTest(close);
       const origin = (await app.listen({ host: "127.0.0.1", port: 0 })).replace(
         "127.0.0.1",
         "localhost",
@@ -90,7 +87,7 @@ describe("invitation registration through HTTP", () => {
       const api = await server("invite");
       const issued = await api.create();
       const browser = await chromium.launch({ headless: true });
-      cleanups.push(() => browser.close());
+      afterTest(() => browser.close());
       const page = await browser.newPage();
       await enableVirtualPasskeys(page);
       await page.goto(`${api.origin}/health`);

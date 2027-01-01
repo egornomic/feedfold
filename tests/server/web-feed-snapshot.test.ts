@@ -1,11 +1,12 @@
 import { JSDOM } from "jsdom";
-import { assert, describe, expect, it, onTestFinished } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { analyzeWebFeedDocument } from "../../src/server/features/feeds/web/dom.js";
 import { createWebFeedSnapshot } from "../../src/server/features/feeds/web/snapshot.js";
 import {
   parseWebFeedSelectionMessage,
   webFeedHighlightMessage,
 } from "../../src/shared/api/web-feeds.js";
+import { afterTest } from "../helpers/resources.js";
 
 describe("web-feed snapshot sanitization", () => {
   it("creates an inert, selectable copy of an analyzed document", async () => {
@@ -48,7 +49,7 @@ describe("web-feed snapshot sanitization", () => {
       runScripts: "dangerously",
       url: "https://preview.invalid/",
     });
-    onTestFinished(() => {
+    afterTest(() => {
       preview.window.close();
       source.window.close();
     });

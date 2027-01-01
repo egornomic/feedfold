@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
@@ -10,13 +10,8 @@ import type { Feed } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { desktopReader } from "../helpers/desktop.js";
 import { serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 describe("feed subscription workflow", () => {
   it("accepts the third web feed over HTTP and rejects the fourth before fetching", async () => {
@@ -29,13 +24,13 @@ describe("feed subscription workflow", () => {
       );
     });
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
     const { app, close } = await createTestApp(database, auth, {
       webFeed: { allowPrivateNetworks: true, settleQuietMs: 100 },
       fetchSource: fetch,
     });
-    cleanups.push(close);
+    afterTest(close);
     const address = await app.listen({ port: 0, host: "127.0.0.1" });
     const registration = await fetch(`${address}/api/auth/register`, {
       method: "POST",
@@ -134,7 +129,7 @@ describe("feed subscription workflow", () => {
           </channel></rss>`);
       });
       const database = new AppDatabase(":memory:");
-      cleanups.push(() => database.close());
+      afterTest(() => database.close());
       const services = createApplicationServices({
         credentialCipher: null,
         database,
@@ -144,7 +139,7 @@ describe("feed subscription workflow", () => {
       const { refreshService } = services;
       const reader = desktopReader(new DesktopApi(services));
       const app = await createApp({ ...services, authService: new AuthService(database.auth) });
-      cleanups.push(() => app.close());
+      afterTest(() => app.close());
       const cookie = await registerReader(app, "subscriber");
       const createFeed = async (input: FeedInput): Promise<Feed> => {
         if (transport === "desktop") {
@@ -216,7 +211,7 @@ describe("feed subscription workflow", () => {
         },
       };
       const deliveredTitles: string[][] = [];
-      cleanups.push(
+      afterTest(
         database.readers.subscribe(1, () => {
           deliveredTitles.push(
             database.articles

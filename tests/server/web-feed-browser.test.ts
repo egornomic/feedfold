@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { type Browser, chromium } from "playwright-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import type { FeedReadError } from "../../src/server/features/feeds/error.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
@@ -8,12 +8,7 @@ import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/ne
 import { serverPolicy } from "../../src/server/service-policy.js";
 import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
 import { listen } from "../helpers/publisher.js";
-
-const cleanups: Array<() => Promise<void>> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { afterTest } from "../helpers/resources.js";
 
 function savedArticleConfig(pageUrl: string): WebFeedConfig {
   return {
@@ -93,7 +88,7 @@ describe("web-feed browser loading and network security", () => {
       20,
       serverPolicy({ outboundRequestsConcurrent: 2 }),
     );
-    cleanups.push(async () => database.close());
+    afterTest(() => database.close());
     let active = 0;
     let peak = 0;
     let completed = 0;
@@ -124,7 +119,7 @@ describe("web-feed browser loading and network security", () => {
     });
     const baseUrl = await listen(server);
     const service = new WebFeedService({ allowPrivateNetworks: true, quotas: database.quotas });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
     const analysis = await service.analyze(1, baseUrl);
     expect(analysis.candidates.some((candidate) => candidate.itemCount === 12)).toBe(true);
     expect(completed).toBe(12);
@@ -138,7 +133,7 @@ describe("web-feed browser loading and network security", () => {
       20,
       serverPolicy({ outboundRequestsConcurrent: 1 }),
     );
-    cleanups.push(async () => database.close());
+    afterTest(() => database.close());
     let scriptRequests = 0;
     let scriptStarted: () => void = () => {};
     const started = new Promise<void>((resolve) => {
@@ -160,7 +155,7 @@ describe("web-feed browser loading and network security", () => {
     });
     const baseUrl = await listen(server);
     const service = new WebFeedService({ allowPrivateNetworks: true, quotas: database.quotas });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
     const analysis = service.analyze(1, baseUrl);
     const rejected = expect(analysis).rejects.toBeInstanceOf(Error);
     await started;
@@ -208,7 +203,7 @@ describe("web-feed browser loading and network security", () => {
       settleTimeoutMs: 3_000,
       snapshotTtlMs: 1_000,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     const analysis = await service.analyze(1, baseUrl);
     expect(analysis).toMatchObject({
@@ -246,7 +241,7 @@ describe("web-feed browser loading and network security", () => {
         throw new Error("The browser should not launch");
       },
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     await expect(service.analyze(1, "http://127.0.0.1/private")).rejects.toMatchObject({
       kind: "inaccessible",
@@ -278,7 +273,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 500,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     const analysis = await service.analyze(1, baseUrl);
     expect(analysis.candidates[0]).toMatchObject({
@@ -302,7 +297,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 500,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     const refreshed = await service.extract(savedArticleConfig(baseUrl));
 
@@ -332,7 +327,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 6_500,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     const refreshed = await service.extract(savedArticleConfig(baseUrl));
 
@@ -369,7 +364,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 500,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     await expect(service.extract(savedArticleConfig(baseUrl))).rejects.toMatchObject({
       kind: "javascript_timeout",
@@ -396,7 +391,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 500,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     await expect(service.extract(savedArticleConfig(baseUrl))).rejects.toMatchObject({
       kind: "http",
@@ -426,7 +421,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 500,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     await service.extract(savedArticleConfig(baseUrl));
     const firstBrowser = browsers[0];
@@ -460,7 +455,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 500,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     await expect(service.analyze(1, `http://example.com:${port}`)).rejects.toBeInstanceOf(Error);
     expect(internalHits).toBe(0);
@@ -499,7 +494,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 500,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     await expect(service.analyze(1, `http://public.test:${pagePort}`)).rejects.toMatchObject({
       kind: "unsupported_content",
@@ -531,7 +526,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 300,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     const config = savedArticleConfig(baseUrl);
     await service.extract(config);
@@ -560,7 +555,7 @@ describe("web-feed browser loading and network security", () => {
       settleQuietMs: 100,
       settleTimeoutMs: 1_000,
     });
-    cleanups.push(() => service.close());
+    afterTest(() => service.close());
 
     await expect(service.analyze(1, baseUrl)).rejects.toMatchObject({
       kind: "access_blocked",

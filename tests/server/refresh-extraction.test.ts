@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { JSDOM } from "jsdom";
 import katex from "katex";
-import { afterEach, assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { extractArticle } from "../../src/server/features/extraction/article.js";
@@ -20,17 +20,13 @@ import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { listen } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
 
-const cleanups: Array<() => Promise<void> | void> = [];
 const TEST_USER_ID = 1;
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 async function temporaryDatabase(): Promise<AppDatabase> {
   const directory = await mkdtemp(join(tmpdir(), "feedfold-test-"));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  afterTest(() => rm(directory, { recursive: true, force: true }));
   return new AppDatabase(join(directory, "feedfold.db"));
 }
 
@@ -51,7 +47,7 @@ describe("feed refresh and full-text extraction", () => {
     const feedUrl = await listen(server);
     const database = await temporaryDatabase();
     const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 5_000), 1);
-    cleanups.push(async () => {
+    afterTest(async () => {
       await refresh.stop();
       database.close();
     });
@@ -133,7 +129,7 @@ describe("feed refresh and full-text extraction", () => {
   it("limits initial subscriptions to 10 articles and delivers newly qualifying older entries", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-07-12T12:00:00Z"));
-    cleanups.push(() => {
+    afterTest(() => {
       vi.useRealTimers();
     });
     let latestArticle = 12;
@@ -167,7 +163,7 @@ describe("feed refresh and full-text extraction", () => {
     const feedUrl = await listen(server);
     const database = await temporaryDatabase();
     const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
-    cleanups.push(async () => {
+    afterTest(async () => {
       await refresh.stop();
       database.close();
     });
@@ -292,7 +288,7 @@ describe("feed refresh and full-text extraction", () => {
     const { app, refresh, extraction, close } = await createTestApp(database, authService, {
       fetchSource: fetch,
     });
-    cleanups.push(async () => {
+    afterTest(async () => {
       await close();
       database.close();
     });
@@ -474,7 +470,7 @@ describe("feed refresh and full-text extraction", () => {
       const feedUrl = (await listen(server)) + path;
       const database = await temporaryDatabase();
       const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
-      cleanups.push(async () => {
+      afterTest(async () => {
         await refresh.stop();
         database.close();
       });
@@ -510,7 +506,7 @@ describe("feed refresh and full-text extraction", () => {
 
   it("stores large feed batches without scheduling publisher extraction", async () => {
     const database = await temporaryDatabase();
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       feedUrl: "https://example.test/feed",
       title: "Batch",
@@ -582,7 +578,7 @@ describe("feed refresh and full-text extraction", () => {
 
   it("skips exact URL or title duplicates across feeds within the configured window", async () => {
     const database = await temporaryDatabase();
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const reader = (await authService.register("reader", "reader-password"))?.user;
     const partner = (await authService.register("partner", "partner-password"))?.user;
@@ -702,7 +698,7 @@ describe("feed refresh and full-text extraction", () => {
 
   it("does not deliver skipped duplicates when the window expires, even on an unchanged feed", async () => {
     const database = await temporaryDatabase();
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/news" });
     const story = (externalId: string) => ({
       externalId,
@@ -733,7 +729,7 @@ describe("feed refresh and full-text extraction", () => {
 
   it("preserves an extracted thumbnail when feed metadata changes", async () => {
     const database = await temporaryDatabase();
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       feedUrl: "https://example.test/feed",
       title: "Feed",
@@ -788,7 +784,7 @@ describe("feed refresh and full-text extraction", () => {
     "rejects an obsolete extraction after a publisher edit (replacement in progress: %s)",
     async (restart) => {
       const database = await temporaryDatabase();
-      cleanups.push(() => database.close());
+      afterTest(() => database.close());
       const feed = database.feeds.createFeed(TEST_USER_ID, {
         feedUrl: "https://example.test/feed",
         title: "Feed",
@@ -869,7 +865,7 @@ describe("feed refresh and full-text extraction", () => {
 
   it("stores playable media without text extraction and filters Shorts by media type", async () => {
     const database = await temporaryDatabase();
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample",
       title: "Video feed",
@@ -971,7 +967,7 @@ describe("feed refresh and full-text extraction", () => {
     const { app, extraction, close } = await createTestApp(database, authService, {
       fetchSource: fetch,
     });
-    cleanups.push(async () => {
+    afterTest(async () => {
       releaseFirst?.();
       await close();
       database.close();
@@ -1038,7 +1034,7 @@ describe("feed refresh and full-text extraction", () => {
     const baseUrl = await listen(server);
 
     const proxy = new PinnedPublicProxy();
-    onTestFinished(() => proxy.close());
+    afterTest(() => proxy.close());
     const outcome = await extractArticle(baseUrl, 2000, new PublisherClient(proxy.fetch));
 
     expect(outcome).toMatchObject({

@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Sqlite from "better-sqlite3";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { ArticleRepository } from "../../src/server/features/articles/repository.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -14,11 +14,7 @@ import type { ArticlePageRequest } from "../../src/shared/api/inputs.js";
 import type { ArticlePage } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { afterTest } from "../helpers/resources.js";
 
 function article(externalId: string, changes: Partial<ParsedArticle> = {}): ParsedArticle {
   return {
@@ -41,7 +37,8 @@ async function reader(path = ":memory:") {
   const stranger = await auth.register("other-reader", "reader-password");
   if (!session || !stranger) throw new Error("Accounts were not created");
   const server = await createTestApp(database, auth);
-  cleanups.push(() => database.close(), server.close);
+  afterTest(() => database.close());
+  afterTest(server.close);
   const origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   const feed = database.feeds.createFeed(session.user.id, {
     title: "Search feed",
@@ -293,7 +290,7 @@ describe("indexed article search", () => {
 
   it("corrects stored rule matches without marking existing articles as read on upgrade", () => {
     const connection = new Sqlite(":memory:");
-    cleanups.push(() => {
+    afterTest(() => {
       connection.close();
     });
     migrateDatabase(connection, 60);
@@ -331,7 +328,7 @@ describe("indexed article search", () => {
 
   it("backfills existing text and maintains the index after reopening the database", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-search-migration-"));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
+    afterTest(() => rm(directory, { recursive: true, force: true }));
     const path = join(directory, "feedfold.db");
     const connection = new Sqlite(path);
     migrateDatabase(connection, 58);
@@ -354,7 +351,7 @@ describe("indexed article search", () => {
     ).toHaveLength(1);
     connection.close();
     const reopened = new AppDatabase(path);
-    cleanups.push(() => reopened.close());
+    afterTest(() => reopened.close());
     reopened.connection
       .prepare("UPDATE articles SET feed_content_html = '<p>Reopenedneedle</p>' WHERE id = 1")
       .run();

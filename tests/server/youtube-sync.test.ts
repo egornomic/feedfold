@@ -2,9 +2,10 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import { afterTest } from "../helpers/resources.js";
 import { createTestYouTube, startYouTubeProvider } from "../helpers/youtube.js";
 
 it.each(["authorization", "sync", "sync failure", "disconnect"] as const)(
@@ -45,7 +46,7 @@ it.each(["authorization", "sync", "sync failure", "disconnect"] as const)(
         response.writeHead(404).end();
       }
     });
-    onTestFinished(async () => {
+    afterTest(async () => {
       release.resolve();
       await service.stop();
       await closeProvider();
@@ -105,7 +106,7 @@ it("syncs each account once when another server finishes the second account firs
     }
     response.end(JSON.stringify({ items: [] }));
   });
-  onTestFinished(async () => {
+  afterTest(async () => {
     release.resolve();
     await Promise.all([service.stop(), partner.stop()]);
     await closeProvider();

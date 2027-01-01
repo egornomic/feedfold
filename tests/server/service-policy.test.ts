@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
@@ -16,6 +16,7 @@ import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 
 async function publisher() {
@@ -27,16 +28,10 @@ async function publisher() {
   return { origin, requests };
 }
 
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
 describe("service policy", () => {
   it("allows registration only when the mode and account cap permit it", () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const available = (mode?: string, cap?: string) =>
       new AuthService(database.auth, 20, {
         registrationMode: registrationMode(mode),
@@ -54,9 +49,9 @@ describe("service policy", () => {
 
   it("limits registration to five attempts per address and twenty across the server each hour", () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     vi.useFakeTimers({ toFake: ["Date"] });
-    cleanups.push(() => {
+    afterTest(() => {
       vi.useRealTimers();
     });
     const auth = new AuthService(database.auth);
@@ -113,7 +108,7 @@ describe("service policy", () => {
   it("allows unlimited feed discovery while enforcing the daily web analysis limit", () => {
     const policy = serverPolicy({ feedDiscoveriesPerDay: null, webAnalysesPerDay: 1 });
     const database = new AppDatabase(":memory:", 20, policy);
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     for (let i = 0; i < 101; i++) database.quotas.consume("feed_discovery", 1);
     database.quotas.consume("web_analysis", 1);
     expect(() => database.quotas.consume("web_analysis", 1)).toThrow("web-page analysis limit");
@@ -147,7 +142,8 @@ describe("service policy", () => {
     const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
     const { requests, origin } = await publisher();
     const { app, refresh, close } = await createTestApp(database, auth, { fetchSource: fetch });
-    cleanups.push(() => database.close(), close);
+    afterTest(() => database.close());
+    afterTest(close);
     const cookie = await registerReader(app, "public-reader");
     const bootstrap = await app.inject({
       method: "GET",
@@ -192,7 +188,8 @@ describe("service policy", () => {
     );
     const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
     const { app, close } = await createTestApp(database, auth);
-    cleanups.push(() => database.close(), close);
+    afterTest(() => database.close());
+    afterTest(close);
     const cookie = await registerReader(app, "quota-reader");
 
     const requestTwice = async (url: string) => {
@@ -226,7 +223,7 @@ describe("service policy", () => {
 
   it("skips paused subscriptions on refresh all and rejects mixed selections", () => {
     const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const active = database.feeds.createFeed(1, { feedUrl: "https://example.test/active.xml" });
     const paused = database.feeds.createFeed(1, {
       feedUrl: "https://example.test/paused.xml",
@@ -249,7 +246,8 @@ describe("service policy", () => {
     const auth = new AuthService(database.auth);
     const { requests, origin } = await publisher();
     const { app, refresh, close } = await createTestApp(database, auth, { fetchSource: fetch });
-    cleanups.push(() => database.close(), close);
+    afterTest(() => database.close());
+    afterTest(close);
     const cookie = await registerReader(app, "private-reader");
     const registeredUser = database.auth.findEnabledUser("private-reader");
     if (!registeredUser) throw new Error("Registration did not create an account");
@@ -381,9 +379,9 @@ describe("service policy", () => {
     });
     const first = new AppDatabase(path, 20, policy);
     const second = new AppDatabase(path, 20, policy);
-    cleanups.push(() => rmSync(directory, { force: true, recursive: true }));
-    cleanups.push(() => first.close());
-    cleanups.push(() => second.close());
+    afterTest(() => rmSync(directory, { force: true, recursive: true }));
+    afterTest(() => first.close());
+    afterTest(() => second.close());
 
     first.quotas.consume("feed_discovery", 1);
     expect(() => second.quotas.consume("feed_discovery", 1)).toThrow(
@@ -418,9 +416,9 @@ describe("service policy", () => {
     });
     const first = new AppDatabase(join(directory, "feedfold.db"), 20, policy);
     const second = new AppDatabase(join(directory, "feedfold.db"), 20, policy);
-    cleanups.push(() => rmSync(directory, { force: true, recursive: true }));
-    cleanups.push(() => first.close());
-    cleanups.push(() => second.close());
+    afterTest(() => rmSync(directory, { force: true, recursive: true }));
+    afterTest(() => first.close());
+    afterTest(() => second.close());
     const releaseFirst = await first.quotas.startOutboundRequest();
     const cancelled = new AbortController();
     const waiting = second.quotas.startOutboundRequest(cancelled.signal);
@@ -447,11 +445,11 @@ describe("service policy", () => {
 
   it("keeps a concurrency slot for work that runs longer than the crash-recovery lease", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    cleanups.push(() => {
+    afterTest(() => {
       vi.useRealTimers();
     });
     const database = new AppDatabase(":memory:", 20, serverPolicy({ chromiumConcurrent: 1 }));
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     let finishLongPage: (() => void) | undefined;
     const longPage = database.quotas.runChromium(
       () =>

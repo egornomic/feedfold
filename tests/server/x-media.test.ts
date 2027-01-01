@@ -1,4 +1,4 @@
-import { afterEach, assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { DesktopApi } from "../../src/desktop/api.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -13,8 +13,8 @@ import { createTestApp } from "../helpers/app.js";
 import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 
-const cleanups: Array<() => Promise<void> | void> = [];
 const VIDEO_POST_ID = "2086315104472383847";
 const OUTER_POST_ID = "2086315619226681697";
 const VIDEO_URL = "https://video.twimg.com/amplify_video/fixture/vid/544x960/video.mp4";
@@ -35,10 +35,6 @@ const PAYLOAD = {
     },
   ],
 };
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 describe("X article media", () => {
   it("parses the highest-quality trusted MP4 and its dimensions", () => {
@@ -162,7 +158,8 @@ describe("X article media", () => {
     const { app, close, services } = await createTestApp(database, authService, {
       fetchSource: fetchFrom(origin),
     });
-    cleanups.push(() => database.close(), close);
+    afterTest(() => database.close());
+    afterTest(close);
     const cookie = `feedfold_session=${reader.token}`;
     const request = (url: string) => app.inject({ method: "GET", url, headers: { cookie } });
 

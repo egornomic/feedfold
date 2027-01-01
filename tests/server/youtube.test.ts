@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
@@ -20,13 +20,10 @@ import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import type { Rule } from "../../src/shared/rules.js";
 import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
+import { afterTest } from "../helpers/resources.js";
 import { cookieFrom } from "../helpers/session.js";
 import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
 
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-});
 const first = { id: `UC${"a".repeat(22)}`, title: "First channel" };
 const second = { id: `UC${"b".repeat(22)}`, title: "Second channel" };
 const third = { id: `UC${"c".repeat(22)}`, title: "Third channel" };
@@ -35,7 +32,7 @@ const url = (id: string) => `https://www.youtube.com/feeds/videos.xml?channel_id
 describe("YouTube configuration", () => {
   it("loads local credentials or a complete secrets file without mixing their keys", () => {
     const directory = mkdtempSync(join(tmpdir(), "youtube-config-"));
-    cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+    afterTest(() => rmSync(directory, { recursive: true, force: true }));
     const file = join(directory, "secrets.json");
     const key = randomBytes(32);
     const environment = {
@@ -77,7 +74,7 @@ function setup(limit: number | null = null, origin = "http://localhost:45173") {
     ...DESKTOP_POLICY,
     maxFeedsPerAccount: limit,
   });
-  cleanups.push(() => database.close());
+  afterTest(() => database.close());
   const youtube = createTestYouTube(database, origin);
   youtube.connect(1);
   return { database, ...youtube };
@@ -438,6 +435,7 @@ describe("YouTube data retention", () => {
 
   it("migrates existing generated-rule ownership without claiming personal rules", async () => {
     const directory = mkdtempSync(join(tmpdir(), "feedfold-filters-"));
+    afterTest(() => rmSync(directory, { recursive: true, force: true }));
     const path = join(directory, "library.db");
     const previous = new Sqlite(path);
     try {
@@ -460,10 +458,7 @@ describe("YouTube data retention", () => {
       previous.close();
     }
     const database = new AppDatabase(path);
-    cleanups.push(
-      () => database.close(),
-      () => rmSync(directory, { recursive: true, force: true }),
-    );
+    afterTest(() => database.close());
     const { service, connect } = createTestYouTube(database, "http://localhost");
     connect(1);
     await service.disconnect(1, false);
@@ -687,7 +682,7 @@ describe("YouTube backup privacy", () => {
     database.articles.updateArticleState(owner.user.id, video.id, { isRead: true, isSaved: true });
 
     const directory = mkdtempSync(join(tmpdir(), "feedfold-synced-backup-"));
-    cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+    afterTest(() => rmSync(directory, { recursive: true, force: true }));
     const path = join(directory, "restore.db");
     await database.connection.backup(path);
     const snapshot = new Sqlite(path);

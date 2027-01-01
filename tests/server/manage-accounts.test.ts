@@ -3,18 +3,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Sqlite from "better-sqlite3";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
+import { afterTest } from "../helpers/resources.js";
 
-const paths: string[] = [];
-afterEach(() => {
-  for (const path of paths.splice(0)) rmSync(path, { recursive: true, force: true });
-});
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), "feedfold-owner-"));
-  paths.push(directory);
+  afterTest(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, "feedfold.db");
   return {
     path,

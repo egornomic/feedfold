@@ -1,9 +1,10 @@
 import type { ServerResponse } from "node:http";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
 
 async function setup(maxPending?: number) {
   const requests: string[] = [];
@@ -19,7 +20,7 @@ async function setup(maxPending?: number) {
     1,
     maxPending,
   );
-  onTestFinished(async () => {
+  afterTest(async () => {
     const stopping = refresh.stop();
     for (const response of waiting) response.end();
     await stopping;

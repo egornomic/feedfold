@@ -2,21 +2,15 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { InjectOptions } from "fastify";
 import { chromium } from "playwright-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { WebFeedPage } from "../../src/shared/api/web-feeds.js";
 import type { Article, ArticlePage, Feed, RefreshResult } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
-
 import { serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 type FixtureMode = "initial" | "updated" | "http_error" | "changed";
 
@@ -78,7 +72,7 @@ describe("authenticated web-feed API", () => {
       response.end(`<!doctype html><title>News</title>${fixtureItems("initial")}`);
     });
     const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     let executablePath: string | undefined = "/missing/feedfold/chromium";
     const { app, close } = await createTestApp(database, new AuthService(database.auth), {
       webFeed: {
@@ -87,7 +81,7 @@ describe("authenticated web-feed API", () => {
         browserFactory: () => chromium.launch(executablePath ? { executablePath } : {}),
       },
     });
-    cleanups.push(close);
+    afterTest(close);
     const cookie = await registerReader(app);
     const subscribe = () =>
       app.inject({
@@ -161,7 +155,7 @@ describe("authenticated web-feed API", () => {
     </html>`);
     });
     await new Promise<void>((resolve) => fixtureServer.listen(0, "127.0.0.1", resolve));
-    cleanups.push(
+    afterTest(
       () =>
         new Promise<void>((resolve) => {
           fixtureServer.closeAllConnections();
@@ -171,7 +165,7 @@ describe("authenticated web-feed API", () => {
     const pageUrl = `http://127.0.0.1:${(fixtureServer.address() as AddressInfo).port}`;
 
     const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
+    afterTest(() => database.close());
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const {
       app,
@@ -180,12 +174,12 @@ describe("authenticated web-feed API", () => {
     } = await createTestApp(database, authService, {
       webFeed: { allowPrivateNetworks: true, settleQuietMs: 150, settleTimeoutMs: 3_000 },
     });
-    cleanups.push(close);
+    afterTest(close);
 
     const readerCookie = await registerReader(app);
     const otherCookie = await registerReader(app, "other-reader");
     const directDeliveryCounts: number[] = [];
-    cleanups.push(
+    afterTest(
       database.readers.subscribe(1, () => {
         directDeliveryCounts.push(database.getBootstrap(1).counts.unread);
       }),
@@ -225,7 +219,7 @@ describe("authenticated web-feed API", () => {
 
     const applicationUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const browser = await chromium.launch();
-    cleanups.push(() => browser.close());
+    afterTest(() => browser.close());
     const context = await browser.newContext();
     await context.addCookies([
       {

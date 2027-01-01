@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import Sqlite from "better-sqlite3";
 import { parseOpml } from "feedsmith";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
@@ -16,6 +16,7 @@ import { liveOpenAiProvider } from "../helpers/ai-provider.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
 import { addJournal } from "../helpers/reader-backlog.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 
 it("downloads each queued article once when two servers resume the same library with one slot", async () => {
@@ -43,7 +44,7 @@ it("downloads each queued article once when two servers resume the same library 
   const first = open();
   const second = open();
   const { database } = first;
-  onTestFinished(async () => {
+  afterTest(async () => {
     for (const worker of [first, second]) {
       await worker.extractionQueue.stop();
       worker.database.close();
@@ -69,7 +70,7 @@ async function library(options?: Parameters<typeof createTestApp>[2]) {
   const file = join(dir, "feedfold.db");
   const database = new AppDatabase(file);
   const { app, close } = await createTestApp(database, new AuthService(database.auth), options);
-  onTestFinished(async () => {
+  afterTest(async () => {
     await close();
     database.close();
     await rm(dir, { recursive: true, force: true });
@@ -128,7 +129,7 @@ async function editLibrary(file: string, sql: string, ...values: (string | numbe
     workerData: { file, sql, values },
   });
   const finished = once(writer, "exit");
-  onTestFinished(async () => {
+  afterTest(async () => {
     await finished;
   });
   await once(writer, "message");
@@ -200,7 +201,7 @@ async function runWriter(url: URL, workerData: object) {
     execArgv: [],
     workerData,
   });
-  onTestFinished(async () => {
+  afterTest(async () => {
     const stopped = once(writer, "exit");
     writer.postMessage("stop");
     await stopped;

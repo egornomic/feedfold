@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import Sqlite from "better-sqlite3";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
 import { createTestApp } from "../helpers/app.js";
+import { afterTest } from "../helpers/resources.js";
 import { registerReader } from "../helpers/session.js";
 import { startRevocationProvider } from "../helpers/youtube.js";
 
@@ -15,7 +16,7 @@ it.each(["disconnect", "backup"])(
     const { app, youtube, close } = await createTestApp(database, new AuthService(database.auth), {
       youtubeOrigin: "http://localhost",
     });
-    onTestFinished(async () => {
+    afterTest(async () => {
       await close();
       database.close();
     });
@@ -60,7 +61,7 @@ it.each(["disconnect", "backup"])(
       }
       return;
     }
-    onTestFinished(await startRevocationProvider());
+    afterTest(await startRevocationProvider());
     const disconnect = await app.inject({
       method: "DELETE",
       url: "/api/youtube",

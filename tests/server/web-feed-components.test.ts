@@ -1,6 +1,7 @@
-import { assert, expect, it, onTestFinished } from "vitest";
+import { assert, expect, it } from "vitest";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 
 async function publisher(body: () => string) {
   const url = await serve((request, response) => {
@@ -17,7 +18,7 @@ async function publisher(body: () => string) {
     settleQuietMs: 50,
     settleTimeoutMs: 500,
   });
-  onTestFinished(() => reader.close());
+  afterTest(() => reader.close());
   return { url, reader };
 }
 

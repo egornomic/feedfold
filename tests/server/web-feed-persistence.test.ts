@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
@@ -11,24 +11,18 @@ import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
 import type { Feed } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
 import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
 
 function selection(feed: Feed, config: WebFeedConfig) {
   if (!feed.webSelectionId) throw new Error("Missing current selection");
   return { savedSelectionId: feed.webSelectionId, config };
 }
 
-const directories: string[] = [];
 const TEST_USER_ID = 1;
-
-afterEach(async () => {
-  for (const directory of directories.splice(0)) {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
 
 async function temporaryDatabase(): Promise<AppDatabase> {
   const directory = await mkdtemp(join(tmpdir(), "feedfold-web-feed-test-"));
-  directories.push(directory);
+  afterTest(() => rm(directory, { recursive: true, force: true }));
   return new AppDatabase(join(directory, "feedfold.db"));
 }
 
@@ -559,7 +553,7 @@ describe("web feed persistence", () => {
 
   it("uses settings only as the starting interval for new feeds", async () => {
     const directory = await mkdtemp(join(tmpdir(), "feedfold-web-feed-schedule-test-"));
-    directories.push(directory);
+    afterTest(() => rm(directory, { recursive: true, force: true }));
     const path = join(directory, "feedfold.db");
     const pageUrl = "https://example.test/publications";
     const database = new AppDatabase(path);
