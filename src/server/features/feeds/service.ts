@@ -214,7 +214,6 @@ export class FeedService {
                 httpStatus: 200,
                 etag: null,
                 parsed: input.parsed,
-                webMatchCount: input.parsed.articles.length,
             });
             const feed = this.getFeed(userId, id);
             assert(feed, "The new web feed is missing");
@@ -262,7 +261,6 @@ export class FeedService {
                 httpStatus: 200,
                 etag: null,
                 parsed,
-                webMatchCount: parsed.articles.length,
             });
             return requireResource(this.getFeed(userId, id), "Feed");
         });

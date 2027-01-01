@@ -467,7 +467,6 @@ describe("web feed persistence", () => {
           siteUrl: pageUrl,
           articles: [article("web:stale", "Stale article", "https://example.test/releases/stale")],
         },
-        webMatchCount: 1,
         refreshId,
       });
       expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
@@ -512,7 +511,6 @@ describe("web feed persistence", () => {
         httpStatus: 200,
         etag: null,
         parsed: revised,
-        webMatchCount: 2,
       });
       expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
         lastErrorKind: null,

@@ -18,7 +18,6 @@ export interface LoadedFeedSource {
     httpStatus: number | null;
     etag: string | null;
     parsed?: ParsedFeed;
-    webMatchCount?: number;
 }
 
 export interface FeedClients {
@@ -40,7 +39,6 @@ export async function loadFeedSource(
                 httpStatus: result.httpStatus,
                 etag: null,
                 parsed: result.parsed,
-                webMatchCount: result.matchCount,
             };
         }
 

@@ -39,13 +39,9 @@ it("discovers and refreshes the event list inside nested web components", async 
   expect(events.articles.map((item) => item.title)).toEqual(["Jazz night", "Dance class"]);
   expect(reader.snapshot(1, analysis.snapshotId)).toContain("Dance class");
   highlights = "";
-  const updating = reader.extract(events.config);
-  await expect(updating).resolves.toMatchObject({ matchCount: 2 });
-  const refreshed = await updating;
-  expect(refreshed.parsed.articles.map((item) => item.url)).toEqual([
-    `${url}/jazz`,
-    `${url}/dance`,
-  ]);
+  await expect(reader.extract(events.config)).resolves.toMatchObject({
+    parsed: { articles: [{ url: `${url}/jazz` }, { url: `${url}/dance` }] },
+  });
 });
 
 it("excludes hidden cards and whole hidden lists from suggestions and subsequent updates", async () => {

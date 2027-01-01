@@ -10,18 +10,12 @@ import {
     sourcePollInterval,
     staggeredPollAt,
 } from "./schedule.js";
-import type { FeedRecord, ParsedFeed, RefreshCandidate } from "./types.js";
+import type { FeedRecord, RefreshCandidate } from "./types.js";
 
 type RefreshRow = Pick<FeedRecord, "id" | "feedUrl" | "etag"> & {
     feedIds: string;
     webConfig: string | null;
 };
-
-export interface SourceSubscription {
-    feedId: number;
-    userId: number;
-    initialized: boolean;
-}
 
 export class FeedSourceRepository {
     readonly polling: FeedPollingPolicy;
@@ -144,29 +138,6 @@ export class FeedSourceRepository {
             ) as number[];
     }
 
-    listDeliverableSourceSubscriptions(sourceId: number): SourceSubscription[] {
-        return this.sqlite
-            .prepare(
-                `SELECT id AS feedId, user_id AS userId, initialized_at IS NOT NULL AS initialized
-                 FROM feeds WHERE source_id = ? AND paused = 0 ORDER BY id`,
-            )
-            .all(sourceId) as SourceSubscription[];
-    }
-
-    recordDeliveryError(feedId: number, message: string): void {
-        this.sqlite
-            .prepare("UPDATE feeds SET delivery_error = ? WHERE id = ?")
-            .run(message, feedId);
-    }
-
-    markSubscriptionInitialized(feedId: number, initializedAt: string): void {
-        this.sqlite
-            .prepare(
-                "UPDATE feeds SET delivery_error = NULL, initialized_at = COALESCE(initialized_at, ?) WHERE id = ?",
-            )
-            .run(initializedAt, feedId);
-    }
-
     subscriptionNeedsRefresh(feedId: number): boolean {
         return (
             this.sqlite
@@ -184,50 +155,12 @@ export class FeedSourceRepository {
         );
     }
 
-    updateFromParsedFeed(sourceId: number, parsed: ParsedFeed): void {
-        const timestamp = now();
-        if (parsed.siteUrl) {
-            this.sqlite
-                .prepare(
-                    "UPDATE feeds SET site_url = NULL WHERE source_id = ? AND site_url IS NOT NULL",
-                )
-                .run(sourceId);
-        }
-        this.sqlite
-            .prepare(
-                `UPDATE feeds
-         SET title = ?, updated_at = ?
-         WHERE source_id = ?
-           AND title = (SELECT feed_url FROM feed_sources WHERE id = ?)`,
-            )
-            .run(parsed.title, timestamp, sourceId, sourceId);
-        this.sqlite
-            .prepare(
-                `UPDATE feed_sources
-         SET title = ?, site_url = COALESCE(?, site_url),
-             updated_at = ?, publisher_hints = ?
-         WHERE id = ?`,
-            )
-            .run(
-                parsed.title,
-                parsed.siteUrl,
-                timestamp,
-                JSON.stringify({
-                    ttl: parsed.ttl,
-                    skipHours: parsed.skipHours,
-                    skipDays: parsed.skipDays,
-                }),
-                sourceId,
-            );
-    }
-
     completeSuccessfulRefresh(
         sourceId: number,
         input: {
             httpStatus: number;
             etag: string | null;
             scheduled: boolean;
-            webMatchCount?: number;
         },
     ): void {
         const completedAt = now();
@@ -270,8 +203,7 @@ export class FeedSourceRepository {
          SET refresh_id = NULL, refresh_worker = NULL, last_success_at = ?,
              last_attempt_at = COALESCE(last_attempt_at, ?),
              last_http_status = ?, last_error_kind = NULL, last_error = NULL,
-             poll_interval_minutes = ?, next_poll_at = ?,
-             last_match_count = COALESCE(?, last_match_count) WHERE id = ?`,
+             poll_interval_minutes = ?, next_poll_at = ? WHERE id = ?`,
             )
             .run(
                 completedAt,
@@ -279,7 +211,6 @@ export class FeedSourceRepository {
                 input.httpStatus,
                 pollIntervalMinutes,
                 nextPollAt,
-                input.webMatchCount ?? null,
                 sourceId,
             );
         if (input.httpStatus === 304 && input.etag !== null) {

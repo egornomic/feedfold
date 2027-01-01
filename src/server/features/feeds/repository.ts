@@ -281,11 +281,7 @@ export class FeedRepository {
         input: WebSubscription,
     ): { id: number; sourceId: number } {
         const timestamp = now();
-        const sourceId = this.ensureWebFeedSource(
-            userId,
-            input.config,
-            input.parsed,
-        );
+        const sourceId = this.ensureWebFeedSource(userId, input.config);
         const result = this.sqlite
             .prepare(
                 `INSERT INTO feeds (
@@ -308,7 +304,6 @@ export class FeedRepository {
     private ensureWebFeedSource(
         userId: number,
         config: WebFeedConfig,
-        parsed: ParsedFeed,
         feedId: number | null = null,
     ): number {
         const { pageUrl } = config;
@@ -333,19 +328,14 @@ export class FeedRepository {
                 `INSERT INTO feed_sources (
            feed_url, site_url, source_kind, web_config, last_match_count, title,
            poll_interval_minutes, next_poll_at, created_at, updated_at
-         ) VALUES (?, ?, 'web', ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (@pageUrl, @pageUrl, 'web', @configJson, 0, @pageUrl, @interval, @timestamp, @timestamp, @timestamp)`,
             )
-            .run(
+            .run({
                 pageUrl,
-                parsed.siteUrl ?? pageUrl,
                 configJson,
-                parsed.articles.length,
-                parsed.title.trim() || pageUrl,
-                WEB_FEED_POLL_INTERVAL_MINUTES,
+                interval: WEB_FEED_POLL_INTERVAL_MINUTES,
                 timestamp,
-                timestamp,
-                timestamp,
-            );
+            });
         return Number(result.lastInsertRowid);
     }
 
@@ -356,12 +346,7 @@ export class FeedRepository {
         parsed: ParsedFeed,
     ): number {
         const oldSourceId = this.sources.sourceIdForFeed(feedId);
-        const newSourceId = this.ensureWebFeedSource(
-            userId,
-            config,
-            parsed,
-            feedId,
-        );
+        const newSourceId = this.ensureWebFeedSource(userId, config, feedId);
         this.sqlite
             .prepare(
                 "UPDATE feeds SET source_id = ?, site_url = NULL, initialized_at = NULL, " +

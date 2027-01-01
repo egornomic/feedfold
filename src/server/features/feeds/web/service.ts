@@ -28,7 +28,6 @@ export interface WebFeedServiceOptions extends WebFeedBrowserLoaderOptions {
 
 interface WebFeedExtraction {
     parsed: ParsedFeed;
-    matchCount: number;
     httpStatus: number | null;
 }
 
@@ -185,7 +184,6 @@ export class WebFeedService {
                         siteUrl: loaded.pageUrl,
                         articles: extracted.articles,
                     },
-                    matchCount: extracted.articles.length,
                     httpStatus: loaded.httpStatus,
                 };
             },
