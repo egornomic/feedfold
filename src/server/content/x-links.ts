@@ -1,5 +1,5 @@
+import type { Article } from "../../shared/types.js";
 import { NITTER_HOSTS, xTimeline } from "../../shared/x.js";
-import type { ParsedArticle } from "../features/feeds/types.js";
 
 // These mirrors serve RSS but ask for human verification on status pages.
 export const RSS_ONLY = [
@@ -128,7 +128,9 @@ export function xContentUrl(value: string | null, instanceUrl: string) {
 }
 
 // Ordinary feeds can also link to a post, or quote the URL in their text.
-export function publicArticleFields(article: ParsedArticle) {
+export function publicArticleFields(
+    article: Pick<Article, "title" | "url" | "author" | "summary" | "imageUrl">,
+) {
     return {
         title: publicXLinks(article.title),
         url: publicXLinks(article.url),

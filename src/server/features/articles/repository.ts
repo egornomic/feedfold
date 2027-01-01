@@ -4,185 +4,37 @@ import type {
     ArticlePageRequest,
     ArticleQuery,
 } from "../../../shared/api/inputs.js";
-import type { StoryHeadline } from "../../../shared/article-ordering.js";
-import {
-    articleOrdering,
-    type FolderOrder,
-    type ReadingOrder,
-    savedStream,
-} from "../../../shared/article-ordering.js";
 import { ArticleSnapshots } from "../../../shared/article-page.js";
 import {
     MARK_READ_COUNT_CHANGED,
     markReadCutoff,
     type OlderArticleQuery,
 } from "../../../shared/article-query.js";
-import {
-    articleSearchColumns,
-    normalizeSearchText,
-} from "../../../shared/article-search.js";
-import { averagePostingGap } from "../../../shared/posting-frequency.js";
 import type { MarkReadAgeDays } from "../../../shared/reading-options.js";
-import type {
-    AppSettings,
-    Article,
-    ArticlePage,
-    Feed,
-} from "../../../shared/types.js";
+import type { Article, ArticlePage } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
-import { folderBranchSql } from "../../queries/folder-branch.js";
+import { articleSummaryColumns } from "../../queries/article-fields.js";
 import { hiddenRuleIds, visibleClause } from "../../queries/visibility.js";
-import { now, type Row, toBoolean } from "../../sqlite.js";
-import { articleSummaryColumns } from "../ai/records.js";
-import { recentSourcePosts } from "../feeds/schedule.js";
+import { now, type Row } from "../../sqlite.js";
+import { loadReadingOrder } from "./reading-order.js";
 import { mapArticle } from "./records.js";
-
-const firstMembership = `SELECT feed_id FROM feed_articles JOIN feeds ON feeds.id = feed_articles.feed_id
-    WHERE feed_articles.user_id = library.user_id AND article_id = library.article_id
-    ORDER BY (${visibleClause}) DESC, feed_id LIMIT 1`;
-
-const articleDateSql =
-    "COALESCE(articles.x_repost_sort_at, articles.published_at, articles.discovered_at)";
-
-const headlineColumns = `articles.id, articles.title, articles.url,
-    articles.source_id AS sourceId, ${articleDateSql} AS date,
-    CASE WHEN articles.published_at IS NOT NULL THEN articles.x_post_kind END AS xPostKind,
-    articles.x_quoted_id AS xQuotedId, articles.x_thread_id AS xThreadId,
-    articles.media_json IS NOT NULL AS hasMedia`;
+import {
+    firstMembership,
+    olderUnreadSelection,
+    selectArticles,
+} from "./selection.js";
 
 export class ArticleRepository {
     readonly snapshots = new ArticleSnapshots();
 
     constructor(private readonly sqlite: Sqlite.Database) {}
 
-    private selection(userId: number, query: ArticleQuery, ids?: number[]) {
-        const saved = query.state === "saved";
-        const anchor = query.state === "hidden" ? undefined : query.anchorId;
-        const scope: string[] = [];
-        const values: Array<number | string> = [];
-        if (query.feedId !== undefined) {
-            scope.push("feeds.id = ?");
-            values.push(query.feedId);
-        }
-        if (query.folderId !== undefined) {
-            scope.push(`feeds.folder_id IN (${folderBranchSql})`);
-            values.push(query.folderId, userId, userId);
-        }
-        let membership = "min(feed_articles.feed_id)";
-        if (!saved) {
-            if (anchor !== undefined) {
-                // A direct link can open a hidden item. Prefer a visible
-                // delivery when the same item also matches this queue.
-                membership = `coalesce(
-                    min(feed_articles.feed_id) FILTER (WHERE ${visibleClause}),
-                    min(feed_articles.feed_id) FILTER (WHERE feed_articles.article_id = @anchorId)
-                )`;
-            } else {
-                scope.push(
-                    query.state === "hidden"
-                        ? `NOT (${visibleClause})`
-                        : visibleClause,
-                );
-            }
-        }
-        const scopeFilter = scope.length ? `AND ${scope.join(" AND ")}` : "";
-
-        // Choose one matching subscription before ordering or paging. A
-        // detached save needs no subscription, even if its old rules hid it.
-        let feed = "";
-        const scoped =
-            query.feedId !== undefined || query.folderId !== undefined;
-        if (scoped && !ids) {
-            // Start with the requested subscriptions, not the whole library.
-            feed = `JOIN (
-                SELECT feed_articles.article_id, ${membership} AS feed_id FROM feeds
-                JOIN feed_articles ON feed_articles.feed_id = feeds.id
-                WHERE feeds.user_id = @userId ${scopeFilter}
-                GROUP BY feed_articles.article_id
-              ) chosen ON chosen.article_id = library.article_id
-              JOIN feeds ON feeds.id = chosen.feed_id`;
-        } else if (scoped || !saved) {
-            feed = `JOIN feeds ON feeds.id = (
-                SELECT ${membership} FROM feed_articles JOIN feeds ON feeds.id = feed_articles.feed_id
-                WHERE feed_articles.user_id = library.user_id AND feed_articles.article_id = library.article_id
-                  ${scopeFilter}
-            )`;
-        } else if (query.groupBy === "feed") {
-            feed = `LEFT JOIN feeds ON feeds.id = (${firstMembership})`;
-        }
-        const queueWhere: string[] = [];
-        if (ids) {
-            queueWhere.push(
-                "library.article_id IN (SELECT value FROM json_each(@ids))",
-            );
-        }
-        if (saved) {
-            queueWhere.push("library.saved_at IS NOT NULL");
-        }
-        if (query.state === "unread") {
-            queueWhere.push("library.is_read = 0");
-        }
-        if (query.state === "read") {
-            queueWhere.push("library.is_read = 1");
-        }
-        if (query.search) {
-            const search = normalizeSearchText(query.search);
-            const indexedSearch = search.split("\0", 1)[0] ?? "";
-            const escaped = search.replace(/[\\%_]/g, "\\$&");
-            const textMatch = `(${articleSearchColumns
-                .map(
-                    (column) =>
-                        `COALESCE(${column}, '') LIKE ? ESCAPE '\\' COLLATE NOCASE`,
-                )
-                .join(" OR ")})`;
-            // Trigrams find candidates; LIKE preserves SQLite case rules and literal substrings.
-            const patterns = Array<string>(articleSearchColumns.length).fill(
-                `%${escaped}%`,
-            );
-            if (!ids && [...indexedSearch].length >= 3) {
-                queueWhere.push(`articles.id IN (
-                    SELECT rowid FROM article_search
-                    WHERE article_search MATCH ? AND ${textMatch}
-                )`);
-                values.push(`"${indexedSearch.replaceAll('"', '""')}"`);
-            } else {
-                queueWhere.push(`EXISTS (
-                    SELECT 1 FROM article_search WHERE rowid = articles.id AND ${textMatch}
-                )`);
-            }
-            values.push(...patterns);
-        }
-        let filter = "";
-        if (queueWhere.length) {
-            filter = `AND (${queueWhere.join(" AND ")}`;
-            if (anchor !== undefined) {
-                filter += " OR library.article_id = @anchorId";
-            }
-            filter += ")";
-        }
-        return {
-            feedId: feed ? "feeds.id" : "NULL",
-            sql: `FROM library_articles library
-                  JOIN articles INDEXED BY article_stats_idx ON articles.id = library.article_id
-                  ${feed}
-                  WHERE library.user_id = @userId ${filter}`,
-            values: [
-                {
-                    userId,
-                    anchorId: anchor ?? null,
-                    ids: ids ? JSON.stringify(ids) : null,
-                },
-                ...values,
-            ],
-        };
-    }
-
     listArticlePage(userId: number, request: ArticlePageRequest): ArticlePage {
         return this.sqlite.transaction(() => {
             const { query, entries, ...page } = this.snapshots.page(
                 userId,
                 request,
-                (query) => this.readingOrder(userId, query),
+                (query) => loadReadingOrder(this.sqlite, userId, query),
                 (query, ids) => this.pageEntries(userId, query, ids),
             );
             return {
@@ -201,95 +53,13 @@ export class ArticleRepository {
     private pageEntries(userId: number, query: ArticleQuery, ids: number[]) {
         // Recheck the page against this account's current subscriptions,
         // article state, rules and search text before loading any bodies.
-        const { sql, values, feedId } = this.selection(userId, query, ids);
+        const { sql, values, feedId } = selectArticles(userId, query, ids);
         return this.sqlite
             .prepare(`SELECT articles.id, ${feedId} AS feedId ${sql}`)
-            .all(...values) as {
+            .all(values) as {
             id: number;
             feedId: number | null;
         }[];
-    }
-
-    private readingOrder(userId: number, query: ArticleQuery): ReadingOrder {
-        const savedOrder = query.state === "saved";
-        const { sql, values, feedId } = this.selection(userId, query);
-        const orderColumns = savedOrder
-            ? "library.saved_at AS sortAt"
-            : `${articleDateSql} AS sortAt,
-               feeds.source_id AS sourceId, feeds.folder_id AS folderId, feeds.sort_direction AS sortDirection`;
-        const positions = this.sqlite
-            .prepare(
-                `SELECT articles.id, ${feedId} AS feedId, ${orderColumns} ${sql}`,
-            )
-            .all(...values) as Array<{
-            id: number;
-            sortAt: string | null;
-            feedId: number | null;
-            sourceId: number;
-            folderId: number | null;
-            sortDirection: Feed["sortDirection"];
-        }>;
-        const defaults = this.sqlite
-            .prepare(
-                `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles
-                 FROM settings WHERE user_id = ?`,
-            )
-            .get(userId) as Pick<AppSettings, "ordering" | "sortDirection"> & {
-            groupRelatedArticles: number;
-        };
-        const folders = this.sqlite
-            .prepare(
-                "SELECT id, parent_id AS parentId, ordering, sort_direction AS sortDirection FROM folders WHERE user_id = ?",
-            )
-            .all(userId) as FolderOrder[];
-        const { orderFeed, direction } = articleOrdering(
-            defaults,
-            folders,
-            query,
-        );
-        const posts = recentSourcePosts(this.sqlite, now());
-        const entries = positions.map(
-            ({ id, feedId, sortAt, sourceId, folderId, sortDirection }) => ({
-                id,
-                feedId,
-                sortAt:
-                    sortAt === null
-                        ? Number.MIN_SAFE_INTEGER
-                        : Date.parse(sortAt),
-                order:
-                    savedOrder || feedId === null
-                        ? savedStream
-                        : orderFeed(
-                              { id: feedId, folderId, sortDirection },
-                              () =>
-                                  averagePostingGap(
-                                      posts(sourceId).map(Date.parse),
-                                  ),
-                          ),
-            }),
-        );
-        return {
-            entries,
-            direction,
-            groupRelatedArticles: toBoolean(defaults.groupRelatedArticles),
-            loadHeadlines: (ids) =>
-                this.sqlite
-                    .prepare(`SELECT ${headlineColumns} FROM articles
-                        WHERE articles.id IN (SELECT value FROM json_each(?))`)
-                    .all(JSON.stringify(ids)) as StoryHeadline[],
-            recentReads: () => {
-                const time = Date.now();
-                const since = new Date(time - 3 * 86_400_000).toISOString();
-                const history = this.selection(userId, { state: "read" });
-                return {
-                    now: time,
-                    read: this.sqlite
-                        .prepare(`SELECT ${headlineColumns} ${history.sql}
-                            AND library.read_at >= ? ORDER BY library.read_at DESC, articles.id DESC LIMIT 400`)
-                        .all(...history.values, since) as StoryHeadline[],
-                };
-            },
-        };
     }
 
     getArticle(userId: number, id: number): Article | null {
@@ -400,15 +170,6 @@ export class ArticleRepository {
         })();
     }
 
-    private olderUnreadSelection(userId: number, query: OlderArticleQuery) {
-        const { sql, values } = this.selection(userId, query);
-        return {
-            selection: `SELECT library.article_id ${sql}
-              AND library.is_read = 0 AND ${articleDateSql} < ?`,
-            values: [...values, query.olderThan],
-        };
-    }
-
     previewMarkRead(
         userId: number,
         {
@@ -417,7 +178,7 @@ export class ArticleRepository {
         }: ArticleFilters & { olderThanDays: MarkReadAgeDays },
     ): { count: number; olderThan: string } {
         const olderThan = markReadCutoff(olderThanDays);
-        const { selection, values } = this.olderUnreadSelection(userId, {
+        const { selection, values } = olderUnreadSelection(userId, {
             ...filters,
             olderThan,
         });
@@ -425,7 +186,7 @@ export class ArticleRepository {
             this.sqlite
                 .prepare(`SELECT count(*) FROM (${selection})`)
                 .pluck()
-                .get(...values),
+                .get(values),
         );
         return { count, olderThan };
     }
@@ -440,18 +201,21 @@ export class ArticleRepository {
             const { selection, values } =
                 "articleIds" in input
                     ? {
-                          selection: "SELECT value FROM json_each(?)",
-                          values: [JSON.stringify(input.articleIds)],
+                          selection: "SELECT value FROM json_each(@ids)",
+                          values: {
+                              userId,
+                              ids: JSON.stringify(input.articleIds),
+                          },
                       }
-                    : this.olderUnreadSelection(userId, input);
+                    : olderUnreadSelection(userId, input);
             // A scroll or bulk clear is not evidence that the reader opened a story.
             const readAt = "opened" in input && input.opened ? now() : null;
             const { changes } = this.sqlite
                 .prepare(
-                    `UPDATE library_articles SET is_read = 1, read_at = ?
-                 WHERE user_id = ? AND is_read = 0 AND article_id IN (${selection})`,
+                    `UPDATE library_articles SET is_read = 1, read_at = @readAt
+                 WHERE user_id = @userId AND is_read = 0 AND article_id IN (${selection})`,
                 )
-                .run(readAt, userId, ...values);
+                .run({ ...values, readAt });
             if (
                 changes > 0 &&
                 "confirmedCount" in input &&

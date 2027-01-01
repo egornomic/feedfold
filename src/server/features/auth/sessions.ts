@@ -4,6 +4,7 @@ import {
     accountActivityTouchBefore,
 } from "../../account-activity.js";
 import { ApplicationApiError } from "../../errors.js";
+import { SESSION_SECONDS } from "../../service-policy.js";
 import { now } from "../../sqlite.js";
 import { verifyPassword } from "./password.js";
 import type {
@@ -12,7 +13,6 @@ import type {
     StoredUser,
 } from "./repository.js";
 
-export const SESSION_SECONDS = 60 * 60 * 24 * 30;
 export interface LoginSession {
     token: string;
     user: AuthenticatedUser;

@@ -1,5 +1,7 @@
 import type { RegistrationMode } from "../shared/types.js";
 
+export const SESSION_SECONDS = 60 * 60 * 24 * 30;
+
 export interface ResourceQuotas {
     feedDiscoveriesPerDay: number | null;
     webAnalysesPerDay: number | null;

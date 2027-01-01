@@ -6,11 +6,13 @@ import type {
     AiUsage,
 } from "../../../shared/ai.js";
 import { publicXLinks } from "../../content/x-links.js";
+import {
+    articleSummaryColumns,
+    parseArticleMedia,
+} from "../../queries/article-fields.js";
 import { now, type Row } from "../../sqlite.js";
-import { parseArticleMedia } from "../articles/records.js";
 import {
     type AiArticleRecord,
-    articleSummaryColumns,
     mapStoredArticleAiSummary,
     mapStoredArticleAiTranslation,
     type StoredArticleAiSummary,

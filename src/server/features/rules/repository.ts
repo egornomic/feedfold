@@ -11,9 +11,9 @@ import {
 } from "../../../shared/article-rules.js";
 import type { Article, Rule, RuleCondition } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
+import { parseArticleMedia } from "../../queries/article-fields.js";
 import { folderBranchSql } from "../../queries/folder-branch.js";
 import { now, type Row, toBoolean } from "../../sqlite.js";
-import { parseArticleMedia } from "../articles/records.js";
 
 const ruleColumns = `id, name, feed_id AS feedId, folder_id AS folderId,
     conditions_json AS conditionsJson, condition_operator AS conditionOperator,
@@ -71,7 +71,9 @@ export class RuleRepository {
              WHERE articles.id = ?`,
         );
         this.folderIds = sqlite
-            .prepare<[number, number, number], number>(folderBranchSql)
+            .prepare<[{ userId: number; folderId: number }], number>(
+                folderBranchSql,
+            )
             .pluck();
         this.findRule = sqlite.prepare<[number], RuleRow & { userId: number }>(
             `SELECT ${ruleColumns}, user_id AS userId FROM rules WHERE id = ?`,
@@ -142,32 +144,25 @@ export class RuleRepository {
         input: ApiInput<"previewRule">,
         mode: "preview" | "apply" = "apply",
     ) {
-        const filters = ["feeds.user_id = ?"];
-        const values = [userId];
+        const filters = ["feeds.user_id = @userId"];
         if (input.ruleId !== undefined) {
             filters.push(
-                `EXISTS (SELECT 1 FROM rules WHERE id = ? AND ${ruleAppliesToFeed})`,
+                `EXISTS (SELECT 1 FROM rules WHERE id = @ruleId AND ${ruleAppliesToFeed})`,
             );
-            values.push(input.ruleId);
         }
         if (input.feedId !== null) {
-            filters.push("feeds.id = ?");
-            values.push(input.feedId);
+            filters.push("feeds.id = @feedId");
         }
         if (input.folderId !== null) {
             filters.push(`feeds.folder_id IN (${folderBranchSql})`);
-            values.push(input.folderId, userId, userId);
         }
 
         // The preview counts articles. Applying the rule records every
         // matching subscription so each feed can filter independently.
         const preview = mode === "preview";
         const cursor = input.cursor
-            ? "WHERE (scope.feedId,scope.articleId) >= (?, ?)"
+            ? "WHERE (scope.feedId,scope.articleId) >= (@startFeed,@startArticle)"
             : "";
-        if (input.cursor) {
-            values.push(input.cursor.feedId, input.cursor.articleId);
-        }
         // Leave article bodies in SQLite for title, author and media rules.
         const fields = new Set(input.conditions.map(({ field }) => field));
         const content =
@@ -194,7 +189,14 @@ export class RuleRepository {
              ${cursor}
              ${preview ? "ORDER BY scope.feedId, scope.articleId" : ""}`,
             )
-            .iterate(...values) as Iterable<
+            .iterate({
+                userId,
+                ruleId: input.ruleId,
+                feedId: input.feedId,
+                folderId: input.folderId,
+                startFeed: input.cursor?.feedId,
+                startArticle: input.cursor?.articleId,
+            }) as Iterable<
             ArticleRow &
                 Pick<Article, "title" | "feedTitle"> & { feedId: number }
         >;
@@ -494,7 +496,7 @@ export class RuleRepository {
             folderIds:
                 folderId === null
                     ? null
-                    : new Set(this.folderIds.all(folderId, userId, userId)),
+                    : new Set(this.folderIds.all({ folderId, userId })),
         };
     }
 

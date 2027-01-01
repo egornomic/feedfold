@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { ApplicationApiError, InvalidRequestError } from "../errors.js";
-import { SESSION_SECONDS } from "../features/auth/sessions.js";
+import { SESSION_SECONDS } from "../service-policy.js";
 
 const SESSION_COOKIE = "feedfold_session";
 

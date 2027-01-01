@@ -46,7 +46,7 @@ export function unreadInFolder(
                 `SELECT count(DISTINCT article_id) FROM (${visibleDeliveries(filter)})`,
             )
             .pluck()
-            .get({ userId }, folderId, userId, userId),
+            .get({ userId, folderId }),
     );
 }
 

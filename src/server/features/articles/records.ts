@@ -1,16 +1,11 @@
 import { telegramPostIdentity } from "../../../shared/telegram.js";
-import type {
-    Article,
-    ArticleMedia,
-    FeedSourceKind,
-} from "../../../shared/types.js";
+import type { Article, FeedSourceKind } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
+import {
+    mapArticleAiSummary,
+    parseArticleMedia,
+} from "../../queries/article-fields.js";
 import { type Row, toBoolean } from "../../sqlite.js";
-import { mapArticleAiSummary } from "../ai/records.js";
-
-export function parseArticleMedia(value: unknown): ArticleMedia | null {
-    return value === null ? null : (JSON.parse(String(value)) as ArticleMedia);
-}
 
 export function mapArticle(row: Row): Article {
     const id = Number(row.id);

@@ -1,10 +1,10 @@
 import type Sqlite from "better-sqlite3";
 import {
     averagePostingGap,
-    POSTING_GAP_LIMIT,
     recentPostTimes,
 } from "../../../shared/posting-frequency.js";
 import type { FeedPollIntervalMinutes } from "../../../shared/reading-options.js";
+import { recentSourcePosts } from "../../queries/source-posts.js";
 
 export const WEB_FEED_POLL_INTERVAL_MINUTES = 180;
 
@@ -96,19 +96,4 @@ export function sourcePollInterval(
 ): FeedPollIntervalMinutes {
     const postedAt = recentSourcePosts(database, completedAt)(sourceId);
     return pollIntervalForPosts(postedAt, currentInterval, completedAt);
-}
-
-export function recentSourcePosts(
-    database: Sqlite.Database,
-    completedAt: string,
-) {
-    const statement = database
-        .prepare(
-            `SELECT posted_at FROM source_posts
-       WHERE source_id = ? AND posted_at <= ?
-       ORDER BY posted_at DESC LIMIT ?`,
-        )
-        .pluck();
-    return (sourceId: number) =>
-        statement.all(sourceId, completedAt, POSTING_GAP_LIMIT + 1) as string[];
 }
