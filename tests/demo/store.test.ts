@@ -97,6 +97,35 @@ describe("static demo data", () => {
     expect(fallback.html).toContain(store.invoke("article", { id: id }).contentHtml);
   });
 
+  it("repairs a demo web feed with its own entries and keeps saved articles", () => {
+    const data = createDemoData(DEMO_NOW);
+    const feed = data.feeds.find((item) => item.sourceKind === "web");
+    if (!feed) throw new Error("Missing sample web feed");
+    const { id } = feed;
+    const story = data.articles.find((article) => article.feedId === id);
+    if (!story) throw new Error("Missing sample article");
+    story.isSaved = true;
+    feed.lastErrorKind = "selection_broken";
+    feed.lastError = "Choose a new group";
+    const store = new DemoStore(DEMO_NOW, data);
+    const analysis = store.invoke("analyzeWebFeed", { id });
+    const group = analysis.candidates[0];
+    if (!group) throw new Error("Missing article group");
+    expect(group.articles.map((article) => article.title)).toContain(story.title);
+    expect(analysis.savedSelectionMatched).toBe(false);
+    const updated = store.invoke("updateWebFeedSelection", { id, input: { config: group.config } });
+    expect(updated).toMatchObject({
+      lastErrorKind: null,
+      lastError: null,
+      webSelectionId: group.id,
+    });
+    expect(store.invoke("analyzeWebFeed", { id })).toMatchObject({
+      savedSelectionMatched: true,
+      selectedCandidateId: group.id,
+    });
+    expect(store.invoke("article", { id: story.id }).isSaved).toBe(true);
+  });
+
   it("keeps a reader's X and YouTube choices after adding feeds and opening them again", () => {
     const store = new DemoStore(DEMO_NOW);
     const xPosts = { includeReplies: true, includeRetweets: false };

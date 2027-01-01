@@ -56,6 +56,7 @@ import {
 import { useDelayedPending, usePreloadOnIntent } from "../ui/loading";
 import { type AnimationOrigin, interactionMotionIsInstant } from "../ui/motion";
 import { SessionLoading, StartupError } from "../ui/startup";
+import { useMediaQuery } from "../ui/use-media-query";
 import { ReaderToaster } from "./reader-toaster";
 import { useAppShortcuts } from "./shortcuts";
 
@@ -158,24 +159,15 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const readingWorkspaceRef = useRef<HTMLDivElement>(null);
     bootstrapRef.current = bootstrap;
 
-    const [compact, setCompact] = useState(
-        () => window.matchMedia("(max-width: 1020px)").matches,
-    );
+    const compact = useMediaQuery("(max-width: 1020px)");
     const drawerOpen = compact && navOpen;
     const drawerLocation = useRef<string | null>(null);
 
     useEffect(() => {
-        const viewport = window.matchMedia("(max-width: 1020px)");
-        const update = () => {
-            setCompact(viewport.matches);
-            if (!viewport.matches) {
-                setNavOpen(false);
-            }
-        };
-        viewport.addEventListener("change", update);
-        update();
-        return () => viewport.removeEventListener("change", update);
-    }, [setNavOpen]);
+        if (!compact) {
+            setNavOpen(false);
+        }
+    }, [compact, setNavOpen]);
 
     useLayoutEffect(() => {
         if (drawerOpen) {

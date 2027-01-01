@@ -197,16 +197,22 @@ export interface WebFeedCandidate {
     articles: FeedPreviewArticle[];
 }
 
-export interface WebFeedAnalysis {
+interface WebFeedGroups {
     pageUrl: string;
     title: string;
-    snapshotId: string;
-    messageToken: string;
     candidates: WebFeedCandidate[];
     suggestedCandidateIds: string[];
     selectedCandidateId: string | null;
     savedSelectionMatched: boolean;
 }
+
+export interface WebFeedPage extends WebFeedGroups {
+    snapshotId: string;
+    messageToken: string;
+}
+
+export type WebFeedAnalysis =
+    WebFeedPage | (WebFeedGroups & { snapshotId: null });
 
 export interface Article {
     xPostKind?: XPostKind;

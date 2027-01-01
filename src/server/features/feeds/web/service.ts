@@ -1,9 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { JSDOM } from "jsdom";
-import type {
-    WebFeedAnalysis,
-    WebFeedConfig,
-} from "../../../../shared/types.js";
+import type { WebFeedConfig, WebFeedPage } from "../../../../shared/types.js";
 import { BoundedMap } from "../../../bounded-map.js";
 import type { QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
@@ -65,7 +62,7 @@ export class WebFeedService {
         userId: string,
         inputUrl: string,
         savedConfig: WebFeedConfig | null = null,
-    ): Promise<WebFeedAnalysis> {
+    ): Promise<WebFeedPage> {
         this.#quotas?.consume("web_analysis", Number(userId));
         const load = () => this.#loader.load(inputUrl, savedConfig);
         const loaded = this.#quotas

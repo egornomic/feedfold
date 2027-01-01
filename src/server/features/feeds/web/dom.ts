@@ -1,9 +1,7 @@
-import { FEED_PREVIEW_ARTICLE_LIMIT } from "../../../../shared/feed-preview.js";
+import { webFeedPreview } from "../../../../shared/feed-preview.js";
 import type {
-    FeedPreviewArticle,
     WebFeedCandidate,
     WebFeedConfig,
-    WebFeedField,
     WebFeedSelectors,
 } from "../../../../shared/types.js";
 import { imageThumbnailUrl } from "../../../content/images.js";
@@ -345,37 +343,6 @@ export function extractWebFeedSelection(
     return { articles: [...articlesByUrl.values()], elements: items };
 }
 
-function previewArticle(article: ParsedArticle): FeedPreviewArticle {
-    return {
-        title: article.title,
-        url: article.url,
-        author: article.author,
-        publishedAt: article.publishedAt,
-        summary: article.summary,
-        imageUrl: article.imageUrl,
-    };
-}
-
-function availableFields(articles: ParsedArticle[]): WebFeedField[] {
-    const fields: WebFeedField[] = ["link"];
-    if (articles.some((article) => article.title.length > 0)) {
-        fields.unshift("title");
-    }
-    if (articles.some((article) => article.publishedAt)) {
-        fields.push("date");
-    }
-    if (articles.some((article) => article.author)) {
-        fields.push("author");
-    }
-    if (articles.some((article) => article.summary)) {
-        fields.push("summary");
-    }
-    if (articles.some((article) => article.imageUrl)) {
-        fields.push("image");
-    }
-    return fields;
-}
-
 function elementSegment(element: Element): string {
     const tag = element.tagName.toLowerCase();
     const id = element.getAttribute("id");
@@ -527,7 +494,8 @@ function rankedCandidate(
         pageUrl,
         selectors,
     };
-    const fields = availableFields(extracted.articles);
+    const preview = webFeedPreview(extracted.articles);
+    const fields = preview.availableFields;
     const first = elements[0];
     const firstTag = first?.tagName.toLowerCase();
     let score = Math.min(elements.length, 30) * 2 + fields.length * 6;
@@ -564,12 +532,8 @@ function rankedCandidate(
     const candidate: WebFeedCandidate = {
         id: webSelectionId(JSON.stringify(config)),
         label: groupLabel(parent, elements),
-        itemCount: extracted.articles.length,
-        availableFields: fields,
         config,
-        articles: extracted.articles
-            .slice(0, FEED_PREVIEW_ARTICLE_LIMIT)
-            .map(previewArticle),
+        ...preview,
     };
     return {
         candidate,
@@ -600,17 +564,12 @@ function candidateFromConfig(
             return null;
         }
         const config: WebFeedConfig = { ...savedConfig, pageUrl };
-        const fields = availableFields(extracted.articles);
         return {
             candidate: {
                 id: webSelectionId(JSON.stringify(config)),
                 label: "Saved selection",
-                itemCount: extracted.articles.length,
-                availableFields: fields,
                 config,
-                articles: extracted.articles
-                    .slice(0, FEED_PREVIEW_ARTICLE_LIMIT)
-                    .map(previewArticle),
+                ...webFeedPreview(extracted.articles),
             },
             elements: extracted.elements,
             articleUrls: extracted.articles

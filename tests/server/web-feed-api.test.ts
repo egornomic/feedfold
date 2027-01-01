@@ -16,7 +16,7 @@ import type {
   ArticlePage,
   Feed,
   RefreshResult,
-  WebFeedAnalysis,
+  WebFeedPage,
 } from "../../src/shared/types.js";
 
 import { registerReader } from "../helpers/session.js";
@@ -188,7 +188,7 @@ describe("authenticated web-feed API", () => {
       payload: { url: pageUrl },
     });
     expect(analysisResponse.statusCode, analysisResponse.body).toBe(200);
-    const analysis = analysisResponse.json<WebFeedAnalysis>();
+    const analysis = analysisResponse.json<WebFeedPage>();
     expect(analysis).toMatchObject({
       pageUrl: `${pageUrl}/`,
       title: "JavaScript updates",
@@ -354,7 +354,7 @@ describe("authenticated web-feed API", () => {
       url: `/api/feeds/${created.id}/web-feed/analyze`,
     });
     expect(repairAnalysisResponse.statusCode).toBe(200);
-    const repairAnalysis = repairAnalysisResponse.json<WebFeedAnalysis>();
+    const repairAnalysis = repairAnalysisResponse.json<WebFeedPage>();
     expect(repairAnalysis.savedSelectionMatched).toBe(false);
     const replacement = repairAnalysis.candidates.find(
       ({ label }) => label === "Replacement updates",

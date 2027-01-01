@@ -2,7 +2,9 @@ import type {
     Feed,
     FeedEntryDate,
     FeedPreview,
+    FeedPreviewArticle,
     FeedPreviewEntries,
+    WebFeedField,
 } from "./types.js";
 
 export const FEED_PREVIEW_ARTICLE_LIMIT = 3;
@@ -43,5 +45,45 @@ export function selectedPreview(
             .flatMap((section) => section.articles)
             .sort(byNewestEntry)
             .slice(0, FEED_PREVIEW_ARTICLE_LIMIT),
+    };
+}
+
+export function sampleEntries(articles: FeedPreviewArticle[]) {
+    return articles
+        .slice(0, FEED_PREVIEW_ARTICLE_LIMIT)
+        .map(({ title, url, author, publishedAt, summary, imageUrl }) => ({
+            title,
+            url,
+            author,
+            publishedAt,
+            summary,
+            imageUrl,
+        }));
+}
+
+export function webFeedPreview(articles: FeedPreviewArticle[]) {
+    const fields: WebFeedField[] = [];
+    if (articles.some((article) => article.title.length > 0)) {
+        fields.push("title");
+    }
+    if (articles.some((article) => article.url)) {
+        fields.push("link");
+    }
+    if (articles.some((article) => article.publishedAt)) {
+        fields.push("date");
+    }
+    if (articles.some((article) => article.author)) {
+        fields.push("author");
+    }
+    if (articles.some((article) => article.summary)) {
+        fields.push("summary");
+    }
+    if (articles.some((article) => article.imageUrl)) {
+        fields.push("image");
+    }
+    return {
+        availableFields: fields,
+        itemCount: articles.length,
+        articles: sampleEntries(articles),
     };
 }

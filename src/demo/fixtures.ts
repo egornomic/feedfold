@@ -181,14 +181,17 @@ function createFeed(
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "");
+    const siteUrl =
+        options.source?.siteUrl ?? `https://example.com/${feedSlug}`;
     const feedUrl =
-        options.source?.feedUrl ?? `https://example.com/${feedSlug}/feed.xml`;
+        options.source?.feedUrl ??
+        (options.webMatches === undefined ? `${siteUrl}/feed.xml` : siteUrl);
     return createDemoFeed({
         id,
         folderId: options.folderId ?? null,
         title,
         feedUrl,
-        siteUrl: options.source?.siteUrl ?? `https://example.com/${feedSlug}`,
+        siteUrl,
         sourceKind: options.webMatches === undefined ? "published" : "web",
         lastMatchCount: options.webMatches ?? null,
         createdAt,

@@ -1,5 +1,9 @@
 import type { FeedUpdateInput } from "../shared/api/inputs.js";
-import { FEED_PREVIEW_ARTICLE_LIMIT } from "../shared/feed-preview.js";
+import {
+    FEED_PREVIEW_ARTICLE_LIMIT,
+    sampleEntries,
+    webFeedPreview,
+} from "../shared/feed-preview.js";
 import { folderBranchIds, validFolderParent } from "../shared/folder-tree.js";
 import type {
     Article,
@@ -34,17 +38,8 @@ function titleFromUrl(value: string): string {
     }
 }
 
-function sampleEntries(articles: Article[]) {
-    return articles
-        .slice(0, FEED_PREVIEW_ARTICLE_LIMIT)
-        .map(({ title, url, author, publishedAt, summary, imageUrl }) => ({
-            title,
-            url,
-            author,
-            publishedAt,
-            summary,
-            imageUrl,
-        }));
+function demoSelectionId(url: string) {
+    return `demo-articles:${url}`;
 }
 
 function discoverDemoFeed(
@@ -83,6 +78,9 @@ export function demoSubscriptions(
             .at(-1);
         return {
             ...feed,
+            ...(feed.sourceKind === "web" && {
+                webSelectionId: demoSelectionId(feed.feedUrl),
+            }),
             unreadCount: visible.filter((article) => !article.isRead).length,
             totalCount: visible.length,
             lastPostAt: lastPostAt ?? null,
@@ -137,29 +135,22 @@ export function demoSubscriptions(
         };
     }
 
-    function analyzeWebPage(
-        url: string,
-        selectedCandidateId: string | null = null,
-    ): WebFeedAnalysis {
-        const candidateId = "demo-articles";
+    function analyzeWebPage(url: string, feed?: Feed): WebFeedAnalysis {
+        const candidateId = demoSelectionId(url);
+        const savedSelectionMatched =
+            !!feed && feed.lastErrorKind !== "selection_broken";
+        const articles = feed
+            ? data.articles.filter((article) => article.feedId === feed.id)
+            : data.articles;
         return {
             pageUrl: url,
-            title: titleFromUrl(url),
-            snapshotId: "demo-snapshot",
-            messageToken: "demo-message",
+            title: feed?.title ?? titleFromUrl(url),
+            snapshotId: null,
             candidates: [
                 {
                     id: candidateId,
                     label: "Articles",
-                    itemCount: FEED_PREVIEW_ARTICLE_LIMIT,
-                    availableFields: [
-                        "title",
-                        "link",
-                        "date",
-                        "author",
-                        "summary",
-                        "image",
-                    ],
+                    ...webFeedPreview(articles),
                     config: {
                         pageUrl: url,
                         selectors: {
@@ -172,12 +163,11 @@ export function demoSubscriptions(
                             image: "img",
                         },
                     },
-                    articles: sampleEntries(data.articles),
                 },
             ],
             suggestedCandidateIds: [candidateId],
-            selectedCandidateId,
-            savedSelectionMatched: selectedCandidateId !== null,
+            selectedCandidateId: savedSelectionMatched ? candidateId : null,
+            savedSelectionMatched,
         };
     }
 
@@ -309,19 +299,29 @@ export function demoSubscriptions(
                 }),
             });
             data.feeds.push(feed);
-            return feed;
+            return getFeed(feed.id);
         },
         feed: ({ id }) => getFeed(id),
         updateFeed: ({ id, input }) => updateFeed(id, input),
         deleteFeed: ({ id }) => deleteFeed(id),
         analyzeWebFeed: ({ id }) => {
             const feed = requireFeed(id);
-            return analyzeWebPage(
-                feed.siteUrl ?? feed.feedUrl,
-                "demo-articles",
-            );
+            return analyzeWebPage(feed.feedUrl, feed);
         },
-        updateWebFeedSelection: ({ id }) => getFeed(id),
+        updateWebFeedSelection: ({ id, input: { config } }) => {
+            const feed = requireFeed(id);
+            feed.feedUrl = config.pageUrl;
+            feed.siteUrl = config.pageUrl;
+            feed.lastAttemptAt = new Date().toISOString();
+            feed.lastSuccessAt = feed.lastAttemptAt;
+            feed.lastHttpStatus = 200;
+            feed.lastErrorKind = null;
+            feed.lastError = null;
+            feed.lastMatchCount = data.articles.filter(
+                (article) => article.feedId === id,
+            ).length;
+            return getFeed(id);
+        },
         createFolder: (input) => {
             const parentId = input.parentId ?? null;
             if (parentId !== null) {
