@@ -151,6 +151,20 @@ export async function firstUnseenArticlePage(
     }
 }
 
+// A bookmark or another device can refer to a subscription that is gone.
+export function availableReaderRoute(
+    route: ReaderRoute,
+    library: { feeds: { id: number }[]; folders: { id: number }[] },
+): ReaderRoute {
+    if (route.scope === "all") {
+        return route;
+    }
+    const items = route.scope === "feed" ? library.feeds : library.folders;
+    return items.some((item) => item.id === route.scopeId)
+        ? route
+        : { ...route, scope: "all", scopeId: null };
+}
+
 export function readerRouteForSelection(
     state: ArticleState,
     feedId: number | null,

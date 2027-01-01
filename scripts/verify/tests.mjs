@@ -71,7 +71,10 @@ export async function fastTests(source, directory) {
             /auth|session|browser-api|sidebar|settings\/(account|security|passkeys)/,
             ["account-session"],
         ],
-        [/navigation|sidebar/, ["reader-navigation"]],
+        [
+            /navigation|sidebar|app-shell|reader-state|library-dialog|feed-actions/,
+            ["reader-navigation", "library-navigation"],
+        ],
         [/settings|library-dialog|editor\.css|pages\.css/, ["settings"]],
         [
             /feeds|folders|feed-drag|dropdown|overlays\.css/,

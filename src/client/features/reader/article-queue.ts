@@ -85,7 +85,6 @@ type ListAnchor =
 interface ArticleQueueOptions {
     route: AppRouteController;
     mutationRevision: number;
-    enabled: boolean;
     groupRelatedArticles: boolean;
     readingMode: ReadingMode;
     onReadingModeChange: (mode: ReadingMode) => void;
@@ -95,7 +94,6 @@ interface ArticleQueueOptions {
 export function useArticleQueue({
     route,
     mutationRevision,
-    enabled,
     groupRelatedArticles,
     readingMode,
     onReadingModeChange,
@@ -154,7 +152,7 @@ export function useArticleQueue({
         ) > 0;
     const detail = useQuery({
         ...articleQuery(route.routedArticleId ?? 0),
-        enabled: enabled && route.routedArticleId !== null && !changingCounters,
+        enabled: route.routedArticleId !== null && !changingCounters,
         refetchInterval: ({ state }) => {
             const status = state.data?.extractionStatus;
             return status === "pending" || status === "processing"
@@ -167,7 +165,6 @@ export function useArticleQueue({
     const pages = useInfiniteQuery({
         ...options,
         enabled:
-            enabled &&
             listAnchor.phase !== "awaiting-article" &&
             route.view === "reader" &&
             !changingCounters,
@@ -475,9 +472,6 @@ export function useArticleQueue({
                 index,
                 route: returnRoute,
             };
-        },
-        invalidate: () => {
-            void client.invalidateQueries({ queryKey: readerKeys.lists });
         },
         retryRoutedArticle: () => {
             void detail.refetch();

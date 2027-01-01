@@ -19,6 +19,7 @@ import type { useArticleActions } from "./article-actions";
 import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
 import {
+    availableReaderRoute,
     readerRouteForSelection,
     readerScopeLabel,
     readerScopeUnreadCount,
@@ -101,21 +102,16 @@ export function ReaderWorkspace({
         displayedReaderRoute.state,
     );
 
-    // A bookmarked filter can outlive its subscription.
     useLayoutEffect(() => {
         const current = route.route;
-        if (
-            current.kind === "reader" &&
-            current.state === "hidden" &&
-            current.scope === "feed" &&
-            !bootstrap.feeds.some((feed) => feed.id === current.scopeId)
-        ) {
-            route.navigate(
-                { ...current, scope: "all", scopeId: null },
-                "replace",
-            );
+        if (current.kind !== "reader" || route.pending) {
+            return;
         }
-    }, [bootstrap.feeds, route.navigate, route.route]);
+        const next = availableReaderRoute(current, bootstrap);
+        if (next !== current) {
+            route.navigate(next, "replace");
+        }
+    }, [bootstrap, route.navigate, route.pending, route.route]);
 
     const readerPath = appRoutePath(displayedReaderRoute);
     const openFeed = (id: number) =>

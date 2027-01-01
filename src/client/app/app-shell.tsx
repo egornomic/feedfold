@@ -16,7 +16,6 @@ import {
     appRoutePath,
     DEFAULT_READER_ROUTE,
     type ReaderRoute,
-    routeAfterFeedDeletion,
 } from "../../shared/app-routes";
 import type { ArticleState } from "../../shared/article-query";
 import type {
@@ -185,7 +184,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const queue = useArticleQueue({
         route,
         mutationRevision,
-        enabled: true,
         groupRelatedArticles: bootstrap?.settings.groupRelatedArticles === true,
         readingMode,
         onReadingModeChange: setReadingMode,
@@ -418,20 +416,13 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
             try {
                 await dataResource.deleteFeed(feed.id);
                 showToast(`Unsubscribed from ${feed.title}`);
-                const currentRoute = route.current();
-                const readerRoute =
-                    currentRoute.kind === "reader" ||
-                    currentRoute.kind === "article"
-                        ? route.readerRoute
-                        : DEFAULT_READER_ROUTE;
-                const nextRoute = routeAfterFeedDeletion(
-                    currentRoute,
-                    readerRoute,
-                    feed.id,
-                );
-                queue.invalidate();
-                if (nextRoute) {
-                    route.navigate(nextRoute, "replace");
+                const current = route.current();
+                if (
+                    current.kind === "article" &&
+                    queue.activeArticle?.id === current.articleId &&
+                    queue.activeArticle.feedId === feed.id
+                ) {
+                    route.navigate(route.readerRoute, "replace");
                 }
                 return true;
             } catch (error) {

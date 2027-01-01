@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { availableReaderRoute } from "../../src/client/features/reader/reader-state.js";
 import {
   type AppRoute,
   appRoutePath,
@@ -6,7 +7,6 @@ import {
   DEFAULT_READER_ROUTE,
   matchAppRoute,
   parseAppRoute,
-  routeAfterFeedDeletion,
 } from "../../src/shared/app-routes.js";
 
 const BASE_PATH = "/";
@@ -126,7 +126,8 @@ describe("application routes", () => {
       search: "sqlite",
     } satisfies AppRoute;
 
-    expect(routeAfterFeedDeletion(selectedFeedRoute, selectedFeedRoute, 7)).toEqual({
+    const subscriptions = { feeds: [{ id: 12 }], folders: [] };
+    expect(availableReaderRoute(selectedFeedRoute, subscriptions)).toEqual({
       kind: "reader",
       scope: "all",
       scopeId: null,
@@ -134,12 +135,12 @@ describe("application routes", () => {
       search: "sqlite",
     });
     const hidden = { ...selectedFeedRoute, state: "hidden" } as const;
-    expect(routeAfterFeedDeletion(hidden, hidden, 7)).toEqual({
+    expect(availableReaderRoute(hidden, subscriptions)).toEqual({
       ...DEFAULT_READER_ROUTE,
       state: "hidden",
       search: "sqlite",
     });
-    expect(routeAfterFeedDeletion(DEFAULT_READER_ROUTE, DEFAULT_READER_ROUTE, 7)).toBeNull();
-    expect(routeAfterFeedDeletion({ kind: "feeds" }, DEFAULT_READER_ROUTE, 7)).toBeNull();
+    const remaining = { ...selectedFeedRoute, scopeId: 12 };
+    expect(availableReaderRoute(remaining, subscriptions)).toEqual(remaining);
   });
 });

@@ -70,6 +70,29 @@ export function readerArticle(overrides: Partial<Article> = {}): Article {
   };
 }
 
+export async function addJournal(
+  database: AppDatabase,
+  origin: string,
+  folderId: number | null = null,
+) {
+  const feedUrl = `${origin}/feed`;
+  await database.feeds.previewSubscription(1, feedUrl, async () => ({
+    title: "News",
+    siteUrl: origin,
+    articles: ["spring", "summer", "autumn"].map((name) => ({
+      externalId: name,
+      title: name,
+      url: `${origin}/${name}`,
+      author: null,
+      publishedAt: null,
+      summary: "",
+      imageUrl: null,
+      feedContentHtml: null,
+    })),
+  }));
+  return database.feeds.createFeed(1, { feedUrl, folderId });
+}
+
 export function createReaderFeed(database: AppDatabase, title: string, feedUrl: string) {
   const feed = database.feeds.createFeed(1, { title, feedUrl });
   // This reader subscribed before the September 2026 stories arrived.

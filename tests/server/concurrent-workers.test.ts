@@ -12,26 +12,8 @@ import { serverPolicy } from "../../src/server/service-policy.js";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
+import { addJournal } from "../helpers/reader-backlog.js";
 import { registerReader } from "../helpers/session.js";
-
-async function subscribe(database: AppDatabase, origin: string, folderId: number | null = null) {
-  const feedUrl = `${origin}/feed`;
-  await database.feeds.previewSubscription(1, feedUrl, async () => ({
-    title: "News",
-    siteUrl: origin,
-    articles: ["spring", "summer", "autumn"].map((name) => ({
-      externalId: name,
-      title: name,
-      url: `${origin}/${name}`,
-      author: null,
-      publishedAt: null,
-      summary: "",
-      imageUrl: null,
-      feedContentHtml: null,
-    })),
-  }));
-  return database.feeds.createFeed(1, { feedUrl, folderId });
-}
 
 it("downloads each queued article once when two servers resume the same library with one slot", async () => {
   const requests: string[] = [];
@@ -66,7 +48,7 @@ it("downloads each queued article once when two servers resume the same library 
     await rm(dir, { recursive: true, force: true });
   });
 
-  await subscribe(database, origin);
+  await addJournal(database, origin);
   const stories = () => database.articles.listArticlePage(1, { state: "all" }).articles;
   for (const article of stories()) {
     database.extractions.requestExtraction(1, article.id);
@@ -88,7 +70,7 @@ async function libraryWithMovingFeed() {
   const folders = ["Current", "Archive"].map(
     (name) => database.folders.createFolder(1, { name }).id,
   );
-  const feed = await subscribe(database, "https://journal.test", folders[0]);
+  const feed = await addJournal(database, "https://journal.test", folders[0]);
   const writer = new Worker(new URL("../helpers/move-feed.ts", import.meta.url), {
     execArgv: [],
     workerData: { file, folders, feedId: feed.id },
