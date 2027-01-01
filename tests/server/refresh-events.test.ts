@@ -1,8 +1,8 @@
-import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { describe, expect, it } from "vitest";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
+import { readerEvents, within } from "../helpers/reader-events.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest } from "../helpers/resources.js";
 import { cookieFrom, createTestAuth, registerReader } from "../helpers/session.js";
@@ -28,36 +28,6 @@ function publisher() {
   return serve((_request, response) =>
     response.writeHead(200, { "Content-Type": "application/rss+xml" }).end(FEED_SOURCE),
   );
-}
-
-async function within<T>(promise: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("The operation timed out.")), 1_000);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-function eventReader(reader: ReadableStreamDefaultReader<Uint8Array>): () => Promise<string> {
-  const decoder = new TextDecoder();
-  let buffered = "";
-  return async () => {
-    while (!buffered.includes("\n\n")) {
-      const result = await reader.read();
-      if (result.done) throw new Error("The event stream ended before the next event.");
-      buffered += decoder.decode(result.value, { stream: true });
-    }
-    const boundary = buffered.indexOf("\n\n");
-    const event = buffered.slice(0, boundary);
-    buffered = buffered.slice(boundary + 2);
-    return event;
-  };
 }
 
 describe("feed refresh delivery events", () => {
@@ -131,10 +101,8 @@ describe("feed refresh delivery events", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("The event stream did not return a response body");
-    const nextEvent = eventReader(reader);
-    expect(await within(nextEvent())).toBe(`event: connected\ndata: ${readerVersion}`);
+    const updates = readerEvents(response);
+    expect(await updates.next()).toBe(`event: connected\ndata: ${readerVersion}`);
 
     const folderResponse = await fetch(`${origin}/api/folders`, {
       method: "POST",
@@ -143,7 +111,7 @@ describe("feed refresh delivery events", () => {
     });
     expect(folderResponse.status).toBe(200);
     const folder = (await folderResponse.json()) as { id: number };
-    expect(await within(nextEvent())).toBe("data: changed");
+    expect(await updates.next()).toBe("data: changed");
     expect(database.folders.getFolder(accountId, folder.id)?.name).toBe("Created in another tab");
     const afterCreate = await version();
     expect(afterCreate).not.toBe(readerVersion);
@@ -175,23 +143,21 @@ describe("feed refresh delivery events", () => {
       body: JSON.stringify({ name: "Renamed in another tab" }),
     });
     expect(rename.status).toBe(200);
-    expect(await within(nextEvent())).toBe("data: changed");
+    expect(await updates.next()).toBe("data: changed");
     expect(database.folders.getFolder(accountId, folder.id)?.name).toBe("Renamed in another tab");
 
     refresh.request([feed.id]);
     await refresh.waitForIdle();
 
-    expect(await within(nextEvent())).toBe("data: changed");
+    expect(await updates.next()).toBe("data: changed");
     expect(database.getBootstrap(accountId).counts.unread).toBe(1);
 
     const sourceResponse = await fetch(`${origin}/api/refresh/events?reader=source-tab`, {
       headers: { Cookie: cookie },
       signal: controller.signal,
     });
-    const sourceReader = sourceResponse.body?.getReader();
-    if (!sourceReader) throw new Error("The source tab's event stream has no response body");
-    const nextSourceEvent = eventReader(sourceReader);
-    expect(await within(nextSourceEvent())).toBe(`event: connected\ndata: ${await version()}`);
+    const sourceUpdates = readerEvents(sourceResponse);
+    expect(await sourceUpdates.next()).toBe(`event: connected\ndata: ${await version()}`);
     const providerChange = await fetch(`${origin}/api/ai/features/article_summary`, {
       method: "PATCH",
       headers: {
@@ -202,7 +168,7 @@ describe("feed refresh delivery events", () => {
       body: JSON.stringify({ provider: "openai" }),
     });
     expect(providerChange.status).toBe(200);
-    expect(await within(nextEvent())).toBe("data: changed");
+    expect(await updates.next()).toBe("data: changed");
 
     const device = await app.inject({
       method: "POST",
@@ -214,26 +180,24 @@ describe("feed refresh delivery events", () => {
       headers: { Cookie: cookieFrom(device.headers["set-cookie"]) },
       signal: controller.signal,
     });
-    const otherReader = otherStream.body?.getReader();
-    if (!otherReader) throw new Error("Missing active stream");
-    const deviceEvent = eventReader(otherReader);
-    expect(await within(deviceEvent())).toContain("event: connected");
+    const deviceUpdates = readerEvents(otherStream);
+    expect(await deviceUpdates.next()).toContain("event: connected");
 
     const logout = await fetch(`${origin}/api/auth/logout`, {
       method: "POST",
       headers: { Cookie: cookie },
     });
     expect(logout.status).toBe(204);
-    expect((await within(reader.read())).done).toBe(true);
+    expect(await updates.next()).toBeUndefined();
 
     // The tab that made the edit must reach the end of its stream without receiving an echo.
-    expect((await within(sourceReader.read())).done).toBe(true);
+    expect(await sourceUpdates.next()).toBeUndefined();
 
     // The independently signed-in device can still receive new stories.
     refresh.request([feed.id]);
     await refresh.waitForIdle();
-    expect(await within(deviceEvent())).toBe("data: changed");
+    expect(await deviceUpdates.next()).toBe("data: changed");
     await within(app.close());
-    expect((await within(otherReader.read())).done).toBe(true);
+    expect(await deviceUpdates.next()).toBeUndefined();
   });
 });

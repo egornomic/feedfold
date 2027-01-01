@@ -1,15 +1,28 @@
-import type { InjectOptions } from "fastify";
+import type { FastifyInstance, InjectOptions } from "fastify";
 import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type { WebFeedPage } from "../../src/shared/api/web-feeds.js";
-import type { Article, ArticlePage, Feed, RefreshResult } from "../../src/shared/types.js";
+import type {
+  Article,
+  ArticlePage,
+  BootstrapData,
+  Feed,
+  RefreshResult,
+} from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
+import { readerEvents } from "../helpers/reader-events.js";
 import { afterTest } from "../helpers/resources.js";
 import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 type FixtureMode = "initial" | "updated" | "http_error" | "changed";
+
+async function library(app: FastifyInstance, cookie: string) {
+  const response = await app.inject({ url: "/api/bootstrap", headers: { cookie } });
+  expect(response.statusCode).toBe(200);
+  return response.json<BootstrapData>();
+}
 
 function updateCard(
   slug: string,
@@ -143,14 +156,14 @@ describe("authenticated web-feed API", () => {
     expect(failed.json()).toEqual({
       error: "Web feed loading is unavailable. Check the server's Chromium setup.",
     });
-    expect(database.feeds.listFeeds(1)).toEqual([]);
+    expect((await library(app, cookie)).feeds).toEqual([]);
 
     executablePath = undefined;
     expect((await subscribe()).statusCode).toBe(200);
-    expect(database.feeds.listFeeds(1)).toMatchObject([{ totalCount: 3 }]);
+    expect((await library(app, cookie)).feeds).toMatchObject([{ totalCount: 3 }]);
   });
 
-  it("creates, refreshes, diagnoses, and repairs a JavaScript-rendered web feed", async () => {
+  it("reports publisher status and delivers stories once when creating or repairing a JavaScript feed", async () => {
     let mode: FixtureMode = "initial";
     const pageUrl = await serve((request, response) => {
       if (mode === "changed" && request.url === "/") {
@@ -200,12 +213,6 @@ describe("authenticated web-feed API", () => {
 
     const readerCookie = await registerReader(app);
     const otherCookie = await registerReader(app, "other-reader");
-    const directDeliveryCounts: number[] = [];
-    afterTest(
-      database.readers.subscribe(1, () => {
-        directDeliveryCounts.push(database.getBootstrap(1).counts.unread);
-      }),
-    );
     const request = (cookie: string, options: InjectOptions) =>
       app.inject({ ...options, headers: { ...options.headers, cookie } });
 
@@ -279,6 +286,16 @@ describe("authenticated web-feed API", () => {
     expect(otherSnapshot.statusCode).toBe(404);
     expect(otherSnapshot.json()).toMatchObject({ code: "inaccessible" });
 
+    const watchDelivery = async () => {
+      const response = await fetch(`${applicationUrl}/api/refresh/events`, {
+        headers: { cookie: readerCookie },
+      });
+      const updates = readerEvents(response);
+      expect(await updates.next()).toContain("event: connected");
+      return updates;
+    };
+
+    const creation = await watchDelivery();
     const createResponse = await request(readerCookie, {
       method: "POST",
       url: "/api/feeds",
@@ -300,7 +317,8 @@ describe("authenticated web-feed API", () => {
       lastMatchCount: 3,
       totalCount: 3,
     });
-    expect(directDeliveryCounts).toEqual([3]);
+    expect(await creation.next()).toBe("data: changed");
+    expect((await library(app, readerCookie)).counts.unread).toBe(3);
 
     const invalidEdit = await request(readerCookie, {
       method: "PATCH",
@@ -311,8 +329,7 @@ describe("authenticated web-feed API", () => {
     expect(invalidEdit.json()).toEqual({
       error: "To change a web feed URL, edit its page selection.",
     });
-    expect(database.feeds.getFeed(1, created.id)).toEqual(created);
-    expect(directDeliveryCounts).toEqual([3]);
+    expect((await library(app, readerCookie)).feeds[0]).toEqual(created);
 
     const listArticles = async (): Promise<Article[]> => {
       const response = await request(readerCookie, {
@@ -336,6 +353,9 @@ describe("authenticated web-feed API", () => {
       payload: { isRead: true, isSaved: true },
     });
     expect(stateResponse.statusCode).toBe(200);
+    // Duplicate deliveries and the rejected edit must not cause another library update.
+    expect(await creation.next()).toContain("event: article");
+    await creation.close();
 
     const refresh = async (): Promise<void> => {
       const response = await request(readerCookie, {
@@ -363,7 +383,7 @@ describe("authenticated web-feed API", () => {
       isRead: true,
       isSaved: true,
     });
-    expect(database.feeds.getFeed(1, created.id)).toMatchObject({
+    expect((await library(app, readerCookie)).feeds[0]).toMatchObject({
       lastErrorKind: null,
       lastHttpStatus: 200,
       lastMatchCount: 3,
@@ -372,7 +392,7 @@ describe("authenticated web-feed API", () => {
 
     mode = "http_error";
     await refresh();
-    expect(database.feeds.getFeed(1, created.id)).toMatchObject({
+    expect((await library(app, readerCookie)).feeds[0]).toMatchObject({
       lastErrorKind: "http",
       lastHttpStatus: 503,
       lastMatchCount: 3,
@@ -381,7 +401,7 @@ describe("authenticated web-feed API", () => {
 
     mode = "changed";
     await refresh();
-    expect(database.feeds.getFeed(1, created.id)).toMatchObject({
+    expect((await library(app, readerCookie)).feeds[0]).toMatchObject({
       lastErrorKind: "selection_broken",
       lastHttpStatus: 203,
       lastMatchCount: 0,
@@ -403,7 +423,7 @@ describe("authenticated web-feed API", () => {
     if (!replacement) throw new Error("Expected the replacement-layout suggestion");
     expect(replacement.config.pageUrl).toBe(`${pageUrl}/changelog`);
 
-    directDeliveryCounts.length = 0;
+    const repair = await watchDelivery();
     const repairResponse = await request(readerCookie, {
       method: "PATCH",
       url: `/api/feeds/${created.id}/web-feed`,
@@ -418,7 +438,8 @@ describe("authenticated web-feed API", () => {
       lastMatchCount: 3,
       totalCount: 7,
     });
-    expect(directDeliveryCounts).toEqual([6]);
+    expect(await repair.next()).toBe("data: changed");
+    expect((await library(app, readerCookie)).counts.unread).toBe(6);
     const repairedArticles = await listArticles();
     expect(repairedArticles.map(({ title }) => title).sort()).toEqual([
       "Alpha release revised",
@@ -434,5 +455,7 @@ describe("authenticated web-feed API", () => {
       isRead: true,
       isSaved: true,
     });
+    await close();
+    expect(await repair.next()).toBeUndefined();
   }, 30_000);
 });
