@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished } from "vitest";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { subscribeToFeed } from "../helpers/reader-backlog.js";
@@ -110,10 +111,14 @@ it("navigates the photos inside the post when J follows Enter immediately", asyn
   }
 }, 15000);
 
-async function openPhotoEssay(feedContentHtml: string) {
+async function openArticle(feedContentHtml: string) {
   const requests: string[] = [];
   const source = await serve((request, response) => {
     requests.push(request.url ?? "");
+    if (request.url === "/film.mp4") {
+      const film = readFileSync(new URL("../fixtures/article-video.mp4", import.meta.url));
+      return response.writeHead(200, { "Content-Type": "video/mp4" }).end(film);
+    }
     if (request.url === "/visit")
       return response
         .writeHead(200, { "Content-Type": "text/html" })
@@ -122,6 +127,7 @@ async function openPhotoEssay(feedContentHtml: string) {
   });
   const reader = await startHostedReader();
   onTestFinished(() => reader.close());
+  reader.database.settings.updateSettings(1, { singleKeyShortcuts: true });
   const page = await reader.reader("visitor");
   const { id } = await subscribeToFeed(reader.database, `${source}/arts.xml`, {
     title: "Exhibition",
@@ -144,9 +150,46 @@ async function openPhotoEssay(feedContentHtml: string) {
   return { page, source, requests };
 }
 
+it("scrolls a wide price list with the arrow keys and skips the publisher's link grid", async () => {
+  const { page } = await openArticle(`<table>
+    <tr><td><a href="/news">News</a></td><td><a href="/reviews">Reviews</a></td></tr>
+    <tr><td><a href="/jobs">Jobs</a></td><td><a href="/about">About</a></td></tr>
+  </table>
+  <table>
+    <tr><td><a href="/daily">Daily</a></td><td><strong>$3</strong></td><td>DAILY_CROSSWORD_SUBSCRIPTION_2026</td></tr>
+    <tr><td><a href="/weekly">Weekly</a></td><td><strong>$5</strong></td><td>WEEKLY_PUZZLES_SUBSCRIPTION_2026</td></tr>
+  </table>`);
+  await page.setViewportSize({ width: 320, height: 800 });
+  const prices = page.getByRole("region", { name: "Scrollable table" });
+  await prices.waitFor();
+  expect(await prices.count()).toBe(1);
+  expect(await page.getByRole("link", { name: "Jobs", exact: true }).isVisible()).toBe(true);
+  expect(await prices.textContent()).toContain("Weekly$5");
+  await page.getByRole("link", { name: "About", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  expect(await prices.evaluate((table) => table === document.activeElement)).toBe(true);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => prices.evaluate((table) => table.scrollLeft)).toBeGreaterThan(0);
+});
+
+it("plays a focused video with Space without scrolling the article past it", async () => {
+  const { page } = await openArticle(
+    `<video src="/film.mp4" controls></video>${"<p>Text below the video.</p>".repeat(50)}`,
+  );
+  const video = page.locator("video");
+  await video.focus();
+  const top = () => video.evaluate((element) => element.getBoundingClientRect().top);
+  const position = await top();
+  await page.keyboard.press("Space");
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.paused))
+    .toBe(false);
+  expect(await top()).toBe(position);
+});
+
 it("opens a photo supplied only in several sizes and selects later pictures on demand", async () => {
   const { page, source, requests } =
-    await openPhotoEssay(`<img srcset="/detail.svg 640w, /full.svg 1600w" sizes="320px" alt="Mural">
+    await openArticle(`<img srcset="/detail.svg 640w, /full.svg 1600w" sizes="320px" alt="Mural">
         ${"<p>Along the river.</p>".repeat(240)}
         <picture><source media="(min-width: 800px)" srcset="/river.svg">
           <img alt="River" src="/fallback.svg"></picture>
@@ -176,7 +219,7 @@ it("opens a photo supplied only in several sizes and selects later pictures on d
 });
 
 it("follows a linked photo's caption with Enter and enlarges just the image on click", async () => {
-  const { page, source } = await openPhotoEssay(
+  const { page, source } = await openArticle(
     '<p><a href="/visit"><img src="/gallery.svg" alt="Mural">Visit the gallery</a></p>',
   );
   const link = page.getByRole("link", { name: /Visit the gallery/ });
@@ -194,7 +237,7 @@ it("follows a linked photo's caption with Enter and enlarges just the image on c
 });
 
 it("enlarges a photo in a footnote preview and returns to the reference", async () => {
-  const { page } = await openPhotoEssay(
+  const { page } = await openArticle(
     `<p>Gallery plan<sup><a href="#fn:1">1</a></sup></p>
        <ol><li id="fn:1"><p>North entrance.<img src="/gallery.svg" alt="Plan"></p></li></ol>`,
   );
@@ -210,7 +253,7 @@ it("enlarges a photo in a footnote preview and returns to the reference", async 
 });
 
 it("copies code from a footnote preview before visiting the endnote", async () => {
-  const { page } = await openPhotoEssay(
+  const { page } = await openArticle(
     `<p>Query the exhibition index.<sup><a href="#fn:1">1</a></sup></p>
       <ol><li id="fn:1"><pre><code>SELECT title FROM exhibits</code></pre></li></ol>`,
   );
@@ -223,7 +266,7 @@ it("copies code from a footnote preview before visiting the endnote", async () =
 });
 
 it("keeps an equation visible while moving between two references to the same footnote", async () => {
-  const { page } = await openPhotoEssay(
+  const { page } = await openArticle(
     String.raw`<p>First sketch<sup><a href="#fn:1">1</a></sup> and a later sketch by the same artist<sup><a href="#fn:1">1</a></sup></p>
       <ol><li id="fn:1">Area \(x^2\)</li></ol>`,
   );

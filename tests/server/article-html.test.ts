@@ -112,25 +112,6 @@ native dev
     expect(cleanedAgain.querySelectorAll(".article-table-scroll")).toHaveLength(1);
   });
 
-  it("makes a headerless price list keyboard scrollable and skips the publisher's link grid", () => {
-    const source = `<table>
-      <tr><td><a href="/news">News</a></td><td><a href="/reviews">Reviews</a></td></tr>
-      <tr><td><a href="/jobs">Jobs</a></td><td><a href="/about">About</a></td></tr>
-    </table>
-    <table>
-      <tr><td><a href="/daily">Daily</a></td><td><strong>$3</strong></td></tr>
-      <tr><td><a href="/weekly">Weekly</a></td><td><strong>$5</strong></td></tr>
-    </table>`;
-    const body = articleBody(cleanArticleHtml(source, "https://press.example.test/"));
-    const regions = body.querySelectorAll('[role="region"][tabindex="0"]');
-
-    expect(regions).toHaveLength(1);
-    expect(regions[0]?.textContent).toContain("Weekly$5");
-    expect(
-      body.querySelector('a[href="https://press.example.test/jobs"]')?.closest('[role="region"]'),
-    ).toBeNull();
-  });
-
   it("associates the marked Torvalds attribution without absorbing Daring Fireball commentary", () => {
     const html = cleanArticleHtml(
       `<blockquote><p>I realize that some people really dislike AI, but this is an area where I'm willing to absolutely put my foot down as the top-level maintainer.</p></blockquote>
