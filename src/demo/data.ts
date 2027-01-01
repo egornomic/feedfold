@@ -4,6 +4,7 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../shared/api/operations.js";
+import { WEB_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
 import type { FeedChoices } from "../shared/feed-preview.js";
 import type { LocalAccount } from "../shared/local-account.js";
 import type { Rule } from "../shared/rules.js";
@@ -49,6 +50,10 @@ export function createDemoFeed(
 ): Feed {
     return {
         ...source,
+        pollIntervalMinutes:
+            source.sourceKind === "web"
+                ? WEB_FEED_POLL_INTERVAL_MINUTES
+                : source.pollIntervalMinutes,
         sortDirection: null,
         deliveryError: null,
         lastErrorKind: null,

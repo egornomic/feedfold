@@ -1,13 +1,19 @@
 import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
-} from "../../../shared/reading-options";
+    MAX_FEED_POLL_INTERVAL_MINUTES,
+    WEB_FEED_POLL_INTERVAL_MINUTES,
+} from "../../../shared/feed-options";
 import { DropdownSelect } from "../../ui/dropdown";
 import { formatRefreshInterval } from "../feeds/feed-format";
 import { OpmlActions } from "../feeds/opml";
 import type { SettingsPreferencesProps } from "./fields";
 import { SettingsSection } from "./fields";
 import { YouTubeSettings } from "./youtube";
+
+const webInterval = formatRefreshInterval(WEB_FEED_POLL_INTERVAL_MINUTES);
+const shortest = formatRefreshInterval(FEED_POLL_INTERVAL_MINUTES[0]);
+const longest = formatRefreshInterval(MAX_FEED_POLL_INTERVAL_MINUTES);
 
 export function FeedSettingsSection({
     settings,
@@ -20,9 +26,10 @@ export function FeedSettingsSection({
                     <label htmlFor="poll-interval">
                         <strong>New feed interval</strong>
                         <p>
-                            Published feeds start here, then adapt between 5
-                            minutes and 12 hours based on their usual time
-                            between posts.
+                            Published feeds start at this interval. Web feeds
+                            start at {webInterval}. Feedfold then adjusts the
+                            interval between {shortest} and {longest} based on
+                            how often the feed updates.
                         </p>
                     </label>
                     <DropdownSelect
@@ -41,8 +48,9 @@ export function FeedSettingsSection({
                     <label htmlFor="duplicate-article-window">
                         <strong>Duplicate article window</strong>
                         <p>
-                            Skip a new article when its exact URL or exact title
-                            appeared in any feed during this period.
+                            Skip articles with a URL that appeared in any feed
+                            during this period. For published feeds, also skip
+                            articles with an exact title match.
                         </p>
                     </label>
                     <DropdownSelect

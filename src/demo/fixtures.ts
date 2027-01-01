@@ -1,12 +1,10 @@
 import type { AiSettings } from "../shared/ai.js";
 import { AI_PROVIDER_IDS, AI_PROVIDER_LABELS } from "../shared/ai.js";
 import { assert } from "../shared/assert.js";
+import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
 import { publishedFeedChoices } from "../shared/feed-preview.js";
 import { localAccount } from "../shared/local-account.js";
-import {
-    DEFAULT_ARTICLE_ORDERING,
-    DEFAULT_FEED_POLL_INTERVAL_MINUTES,
-} from "../shared/reading-options.js";
+import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
 import type { Rule } from "../shared/rules.js";
 import type { AppSettings, Article, Feed, Folder } from "../shared/types.js";
 import { youtubeMediaFromUrl } from "../shared/youtube.js";

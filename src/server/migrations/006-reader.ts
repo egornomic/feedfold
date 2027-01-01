@@ -1,10 +1,10 @@
 import type Sqlite from "better-sqlite3";
+import { WEB_FEED_POLL_INTERVAL_MINUTES } from "../../shared/feed-options.js";
 import {
     cleanArticleHtml,
     removeGeneratedArticleQuoteMarkers,
     removeStoredSrcsetsWithFallback,
 } from "../content/html.js";
-import { WEB_FEED_POLL_INTERVAL_MINUTES } from "../features/feeds/schedule.js";
 import { removeTelegramFeedImages } from "../features/feeds/telegram/feed.js";
 import {
     addFactcheck,

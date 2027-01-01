@@ -1,9 +1,9 @@
 import { inputs } from "../../shared/api/inputs.js";
-import { POSTING_GAP_LIMIT } from "../../shared/posting-frequency.js";
 import {
     type FeedPollIntervalMinutes,
     normalizeFeedPollInterval,
-} from "../../shared/reading-options.js";
+} from "../../shared/feed-options.js";
+import { POSTING_GAP_LIMIT } from "../../shared/posting-frequency.js";
 import { firstSafeImageUrl } from "../content/images.js";
 import {
     pollIntervalForPosts,

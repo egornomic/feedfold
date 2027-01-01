@@ -1,5 +1,5 @@
 import type Sqlite from "better-sqlite3";
-import type { FeedPollIntervalMinutes } from "../../../shared/reading-options.js";
+import type { FeedPollIntervalMinutes } from "../../../shared/feed-options.js";
 import type { QuotaService } from "../../quota.js";
 import type { RequestLimits } from "../../request-limits.js";
 import { writeTransaction } from "../../sqlite.js";

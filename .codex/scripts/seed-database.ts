@@ -6,7 +6,7 @@ import { createDemoData } from "../../src/demo/fixtures.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
-import { normalizeFeedPollInterval } from "../../src/shared/reading-options.js";
+import { normalizeFeedPollInterval } from "../../src/shared/feed-options.js";
 import type { Feed } from "../../src/shared/types.js";
 
 // A full page plus a continuation, with older items for bulk read and search.

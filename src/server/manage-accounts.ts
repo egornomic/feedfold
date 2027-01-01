@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import Sqlite from "better-sqlite3";
 import { isValidUsername } from "../shared/auth.js";
-import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/reading-options.js";
+import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
 
 import { setInvitationOwner } from "./features/auth/invitation-repository.js";
 import { hashPassword } from "./features/auth/password.js";

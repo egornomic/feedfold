@@ -5,7 +5,7 @@ import {
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
     DEFAULT_CUSTOM_PROMPTS,
 } from "../../../shared/ai-prompts.js";
-import type { FeedPollIntervalMinutes } from "../../../shared/reading-options.js";
+import type { FeedPollIntervalMinutes } from "../../../shared/feed-options.js";
 import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
 
 const LEGACY_OWNER = "__legacy_owner__";

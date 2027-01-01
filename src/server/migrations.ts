@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import Sqlite from "better-sqlite3";
 import { articleSearchText } from "../shared/article-search.js";
 import {
-    DEFAULT_ARTICLE_ORDERING,
     DEFAULT_FEED_POLL_INTERVAL_MINUTES,
     normalizeFeedPollInterval,
-} from "../shared/reading-options.js";
+} from "../shared/feed-options.js";
+import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
 import { accounts } from "./migrations/001-accounts.js";
 import { reader } from "./migrations/006-reader.js";
 import { sharedSources } from "./migrations/037-shared-sources.js";

@@ -1,4 +1,4 @@
-import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../../shared/reading-options.js";
+import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../../shared/feed-options.js";
 export const RUNTIME_CONFIGURATION = {
     pollIntervalMinutes: DEFAULT_FEED_POLL_INTERVAL_MINUTES,
     feedFetchTimeoutMs: 15_000,

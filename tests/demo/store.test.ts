@@ -98,6 +98,26 @@ describe("static demo data", () => {
     expect(fallback.html).toContain(store.invoke("article", { id: id }).contentHtml);
   });
 
+  it("applies the new feed interval only to published subscriptions added after the change", () => {
+    const store = new DemoStore(DEMO_NOW);
+    const feedUrl = "https://weekly.example.test/releases";
+    const [group] = store.invoke("analyzeWebPage", { url: feedUrl }).candidates;
+    if (!group) throw new Error("Missing page selection");
+    store.invoke("updateSettings", { pollIntervalMinutes: 360 });
+    const page = store.invoke("createFeed", {
+      sourceKind: "web",
+      feedUrl,
+      webConfig: group.config,
+    });
+    const published = store.invoke("createFeed", {
+      sourceKind: "published",
+      feedUrl: `${feedUrl}/feed.xml`,
+    });
+    store.invoke("updateSettings", { pollIntervalMinutes: 5 });
+    expect(store.invoke("feed", { id: published.id }).pollIntervalMinutes).toBe(360);
+    expect(store.invoke("feed", { id: page.id }).pollIntervalMinutes).toBe(180);
+  });
+
   it("repairs a demo web feed with its own entries and keeps saved articles", () => {
     const data = createDemoData(DEMO_NOW);
     const feed = data.feeds.find((item) => item.sourceKind === "web");

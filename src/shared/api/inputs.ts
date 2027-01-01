@@ -2,10 +2,12 @@ import { z } from "zod";
 import { AI_PROVIDER_IDS } from "../ai.js";
 import { AI_PROMPT_MAX_LENGTH } from "../ai-prompts.js";
 import {
-    ARTICLE_ORDERINGS,
-    ARTICLE_SEARCH_MAX_LENGTH,
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
+} from "../feed-options.js";
+import {
+    ARTICLE_ORDERINGS,
+    ARTICLE_SEARCH_MAX_LENGTH,
     MARK_READ_AGE_DAYS,
     MARK_READ_BATCH_SIZE,
     MAX_ARTICLE_PAGE_SIZE,

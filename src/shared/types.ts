@@ -1,10 +1,9 @@
 import type { AiCustomPrompt, AiSettings, ArticleAiSummary } from "./ai.js";
 import type {
-    ArticleOrdering,
     DuplicateArticleWindowDays,
     FeedPollIntervalMinutes,
-    SortDirection,
-} from "./reading-options.js";
+} from "./feed-options.js";
+import type { ArticleOrdering, SortDirection } from "./reading-options.js";
 import type { XPostKind, XPostOptions } from "./x.js";
 
 export type RegistrationMode = "closed" | "invite" | "open";

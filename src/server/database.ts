@@ -1,5 +1,5 @@
 import Sqlite from "better-sqlite3";
-import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/reading-options.js";
+import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
 import type { BootstrapData } from "../shared/types.js";
 import { WorkerLease } from "./background/lease.js";
 import { AiRepository } from "./features/ai/repository.js";
