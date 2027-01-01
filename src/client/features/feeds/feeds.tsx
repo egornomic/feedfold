@@ -13,9 +13,10 @@ import { useInterfaceState } from "../../session/provider";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
 import { FeedDragProvider, type FeedDropTarget } from "./feed-drag";
+import { defaultFilters } from "./feed-filters";
 import { FeedFolders } from "./feed-folders";
 import { AnchoredPopover } from "./feed-management";
-import { defaultFilters, FeedSubscriptions } from "./feed-subscriptions";
+import { FeedSubscriptions } from "./feed-subscriptions";
 import { OpmlActions } from "./opml";
 import "./feeds.css";
 

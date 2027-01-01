@@ -6,24 +6,21 @@ import {
     Plus,
     RefreshCw,
     Rss,
-    Search,
-    X,
 } from "lucide-react";
 import { memo, useState } from "react";
 import { feedScope } from "../../../shared/app-routes";
 import type { Feed } from "../../../shared/types";
-import {
-    FEED_STATUS_LABELS,
-    feedStatusLabel,
-    visibleFeedStatus,
-} from "../../library/feed-status";
+import { feedStatusLabel, visibleFeedStatus } from "../../library/feed-status";
 import { useInterfaceState } from "../../session/provider";
-import { DropdownSelect } from "../../ui/dropdown";
 import { Menu, MenuPopup } from "../../ui/menu";
 import { triggerCenter } from "../../ui/motion";
-import { formatNumber } from "../../ui/number-format";
 import { FeedSourceIcon } from "./feed-favicon";
-import { FEED_STATUSES, type FeedFilters, filterFeeds } from "./feed-filters";
+import {
+    defaultFilters,
+    FeedFilterBar,
+    type FeedFilters,
+    filterFeeds,
+} from "./feed-filters";
 import {
     feedHost,
     formatDate,
@@ -32,12 +29,6 @@ import {
 } from "./feed-format";
 import { FeedActionMenuItems } from "./feed-management";
 import { useRefreshFeeds } from "./refresh";
-
-export const defaultFilters: FeedFilters = {
-    query: "",
-    type: "all",
-    status: "all",
-};
 
 export function FeedSubscriptions({
     feeds,
@@ -55,21 +46,7 @@ export function FeedSubscriptions({
     setFilters: (next: FeedFilters) => void;
 }) {
     const [subscriptionMenu] = useState(Menu.createHandle<Feed>);
-    const [filtersOpen, setFiltersOpen] = useState(false);
-    const {
-        query: searchQuery,
-        type: feedTypeFilter,
-        status: feedStatusFilter,
-    } = filters;
     const filteredFeeds = new Set(filterFeeds(feeds, folderLabel, filters));
-    const activeFilterCount =
-        Number(feedTypeFilter !== "all") + Number(feedStatusFilter !== "all");
-    const publishedFeedCount = feeds.filter(
-        (feed) => feed.sourceKind === "published",
-    ).length;
-    const webFeedCount = feeds.length - publishedFeedCount;
-    const feedsByStatus = Map.groupBy(feeds, visibleFeedStatus);
-    const filtersActive = searchQuery.trim() !== "" || activeFilterCount > 0;
     return (
         <div
             id="subscriptions-panel"
@@ -85,149 +62,14 @@ export function FeedSubscriptions({
                     Subscriptions
                 </h2>
 
-                {feeds.length > 0 ? (
-                    <div className="feed-tools">
-                        <label className="management-search feed-search-field">
-                            <Search aria-hidden="true" size={16} />
-                            <span className="sr-only">
-                                Search feeds or folders
-                            </span>
-                            <input
-                                type="search"
-                                value={searchQuery}
-                                placeholder="Search feeds or folders"
-                                onChange={(event) =>
-                                    setFilters({
-                                        ...filters,
-                                        query: event.target.value,
-                                    })
-                                }
-                            />
-                        </label>
-                        <button
-                            className={`secondary-button feed-filter-toggle${
-                                activeFilterCount > 0
-                                    ? " has-active-filters"
-                                    : ""
-                            }`}
-                            type="button"
-                            aria-expanded={filtersOpen}
-                            aria-controls="feed-filter-panel"
-                            onClick={() =>
-                                setFiltersOpen((current) => !current)
-                            }
-                        >
-                            <ListFilter aria-hidden="true" size={16} />
-                            Filters
-                            {activeFilterCount > 0 ? (
-                                <span className="filter-count">
-                                    {activeFilterCount}
-                                </span>
-                            ) : null}
-                        </button>
-                        <fieldset
-                            id="feed-filter-panel"
-                            className="feed-filter-panel"
-                            data-open={filtersOpen || undefined}
-                        >
-                            <legend className="sr-only">
-                                Filter subscriptions
-                            </legend>
-                            <div className="feed-filter-field">
-                                <span>Type</span>
-                                <DropdownSelect
-                                    ariaLabel="Feed type"
-                                    value={feedTypeFilter}
-                                    options={[
-                                        {
-                                            value: "all",
-                                            label:
-                                                "All types (" +
-                                                `${formatNumber(feeds.length)}` +
-                                                ")",
-                                        },
-                                        {
-                                            value: "published",
-                                            label:
-                                                "Published (" +
-                                                `${formatNumber(publishedFeedCount)}` +
-                                                ")",
-                                        },
-                                        {
-                                            value: "web",
-                                            label: `Web (${formatNumber(webFeedCount)})`,
-                                        },
-                                    ]}
-                                    onChange={(value) =>
-                                        setFilters({
-                                            ...filters,
-                                            type: value,
-                                        })
-                                    }
-                                />
-                            </div>
-                            <div className="feed-filter-field">
-                                <span>Status</span>
-                                <DropdownSelect
-                                    ariaLabel="Feed status"
-                                    value={feedStatusFilter}
-                                    options={[
-                                        {
-                                            value: "all",
-                                            label:
-                                                "All statuses (" +
-                                                `${formatNumber(feeds.length)}` +
-                                                ")",
-                                        },
-                                        ...FEED_STATUSES.map((status) => ({
-                                            value: status,
-                                            label: `${FEED_STATUS_LABELS[status]} (${formatNumber(feedsByStatus.get(status)?.length ?? 0)})`,
-                                        })),
-                                    ]}
-                                    onChange={(value) =>
-                                        setFilters({
-                                            ...filters,
-                                            status: value,
-                                        })
-                                    }
-                                />
-                            </div>
-                            {activeFilterCount > 0 ? (
-                                <button
-                                    className="quiet-button feed-filter-clear"
-                                    type="button"
-                                    onClick={() => {
-                                        setFilters({
-                                            ...defaultFilters,
-                                            query: searchQuery,
-                                        });
-                                    }}
-                                >
-                                    <X aria-hidden="true" size={14} />
-                                    Clear
-                                </button>
-                            ) : null}
-                        </fieldset>
-                        <p className="feed-result-count" aria-live="polite">
-                            {filtersActive ? (
-                                <>
-                                    <strong>
-                                        {formatNumber(filteredFeeds.size)}
-                                    </strong>{" "}
-                                    of {formatNumber(feeds.length)}
-                                </>
-                            ) : (
-                                <>
-                                    <strong>
-                                        {formatNumber(feeds.length)}
-                                    </strong>{" "}
-                                    {feeds.length === 1 ? "feed" : "feeds"}
-                                </>
-                            )}
-                        </p>
-                    </div>
-                ) : null}
-
+                {feeds.length > 0 && (
+                    <FeedFilterBar
+                        feeds={feeds}
+                        filters={filters}
+                        setFilters={setFilters}
+                        count={filteredFeeds.size}
+                    />
+                )}
                 {feeds.length === 0 ? (
                     <div className="section-empty">
                         <Rss aria-hidden="true" size={22} />
@@ -253,9 +95,7 @@ export function FeedSubscriptions({
                         <button
                             className="secondary-button"
                             type="button"
-                            onClick={() => {
-                                setFilters(defaultFilters);
-                            }}
+                            onClick={() => setFilters(defaultFilters)}
                         >
                             Reset view
                         </button>
@@ -333,6 +173,7 @@ const FeedRowContent = memo(function FeedRowContent({
     const open = useInterfaceState((state) => state.setManagementRequest);
     const refresh = useRefreshFeeds();
     const pollInterval = feed.pollIntervalMinutes;
+    const intervalLabel = `Updates every ${formatRefreshInterval(pollInterval)}`;
     const status = visibleFeedStatus(feed);
     const sourceUrl = feed.siteUrl ?? feed.feedUrl;
     const lastPost = formatRelativeDate(feed.lastPostAt);
@@ -403,14 +244,8 @@ const FeedRowContent = memo(function FeedRowContent({
                         </button>
                     ) : null}
                 </div>
-                <span
-                    className="feed-update-interval"
-                    title={`Updates every ${formatRefreshInterval(feed.pollIntervalMinutes)}`}
-                >
-                    <span className="sr-only">
-                        Updates every{" "}
-                        {formatRefreshInterval(feed.pollIntervalMinutes)}
-                    </span>
+                <span className="feed-update-interval" title={intervalLabel}>
+                    <span className="sr-only">{intervalLabel}</span>
                     <span aria-hidden="true">
                         <span className="feed-mobile-meta-label">every </span>
                         {pollInterval < 60

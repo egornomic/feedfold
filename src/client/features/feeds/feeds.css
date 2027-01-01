@@ -21,7 +21,7 @@
 }
 
 .management-tabs button[aria-selected="true"] .management-tab-count,
-.feed-filter-toggle.has-active-filters .filter-count {
+.feed-filter-toggle .filter-count {
     background: rgb(from var(--accent) r g b / 14%);
     color: var(--accent);
 }
