@@ -46,6 +46,23 @@ export interface StoryGroup {
     kind: "video" | "commit" | "article" | "post";
 }
 
+const storyTime = {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+} as const;
+const storyDate = new Intl.DateTimeFormat(undefined, storyTime);
+const postDate = new Intl.DateTimeFormat(undefined, {
+    ...storyTime,
+    second: "2-digit",
+});
+
+export function storyTimeLabel(date: string, kind: StoryGroup["kind"]) {
+    const format = kind === "post" ? postDate : storyDate;
+    return format.format(new Date(date));
+}
+
 export function storyLabel({ articles, source, kind }: StoryGroup) {
     return `${articles.length} ${source ? "" : "related "}${kind}s`;
 }

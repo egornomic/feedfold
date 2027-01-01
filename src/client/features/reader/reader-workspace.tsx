@@ -182,41 +182,20 @@ export function ReaderWorkspace({
                     <>
                         {(!readerOpen || displayedMode === "grouped") && (
                             <ArticleList
-                                feeds={bootstrap.feeds}
+                                key={readerPath}
+                                bootstrap={bootstrap}
+                                queue={queue}
+                                actions={articleActions}
                                 singleFeed={
                                     displayedReaderRoute.scope === "feed"
                                 }
-                                key={readerPath}
-                                onOpenFeed={
-                                    queue.readingMode === "grouped"
-                                        ? openFeed
-                                        : undefined
-                                }
+                                onOpenFeed={openFeed}
                                 enabled={!queue.loading && !readerOpen}
-                                loadMoreError={queue.loadMoreError}
-                                articles={queue.articles}
-                                stories={queue.stories}
-                                onMarkStoryRead={articleActions.markVisibleRead}
                                 focusArticleId={returnArticle?.id}
-                                onFocusArticle={clearKeyboardFocus}
-                                markReadOnScroll={
-                                    bootstrap.settings.markReadOnScroll
-                                }
-                                showYouTubeDescriptions={
-                                    bootstrap.settings.showYouTubeDescriptions
-                                }
                                 hasMore={
                                     queue.nextCursor !== null &&
                                     queue.readingMode === readingMode
                                 }
-                                loadingMore={queue.loadingMore}
-                                onLoadMore={() => void queue.loadMoreArticles()}
-                                onOpen={articleActions.openArticle}
-                                onMarkPassedRead={
-                                    articleActions.markPassedArticlesRead
-                                }
-                                onToggleRead={articleActions.toggleRead}
-                                onToggleSave={articleActions.toggleSave}
                             />
                         )}
                         {queue.activeArticle && (
