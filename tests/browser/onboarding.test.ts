@@ -3,6 +3,25 @@ import { it } from "vitest";
 import { backlogArticles, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { openTestReader, register } from "./hosted-reader.js";
 
+it("explains invalid usernames and accepts a pasted name with surrounding spaces", async ({
+  expect,
+}) => {
+  const host = await openTestReader();
+  const page = await host.guest();
+  await page.goto("/join");
+  const name = page.getByLabel("Username");
+  const create = page.getByRole("button", { name: "Create account", exact: true });
+  await name.fill("reader@example.test");
+  await page.getByLabel("Password", { exact: true }).fill(crypto.randomUUID());
+  await create.click();
+  expect(await name.evaluate((field: HTMLInputElement) => field.validationMessage)).toMatch(
+    /letters.*digits.*underscores/i,
+  );
+  await name.fill("  Weekly.Reader_7  ");
+  await create.click();
+  await page.getByRole("button", { name: "Skip for now" }).waitFor();
+});
+
 it.for(["cookie removal", "an account switch"])(
   "returns to sign-in when setup loses the session after %s in another tab",
   { timeout: 20000 },

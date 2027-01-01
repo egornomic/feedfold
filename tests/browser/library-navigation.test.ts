@@ -71,6 +71,7 @@ it("edits a feed outside the first screen and shows its new position when the fi
   await page.getByRole("tab", { name: /^Folders/ }).click();
   await page.getByRole("tabpanel").getByRole("button", { name: "Expand Journals" }).click();
   await page.keyboard.press("Control+f");
+  await expect.poll(() => search.and(page.locator(":focus")).count()).toBe(1);
   await page.keyboard.type("Publication 199");
   expect(await search.inputValue()).toBe("Publication 199");
   await list.getByRole("button", { name: "Publication 199 actions" }).click();
@@ -498,7 +499,9 @@ it("returns from a missing article link on a phone without downloading it again"
   await page.goto("/articles/999999999");
   const alert = page.getByRole("alert");
   await alert.getByText("Article was not found.").waitFor();
-  await alert.getByRole("button", { name: "Back to articles" }).click();
+  const back = alert.getByRole("button", { name: "Back to articles" });
+  expect(await back.isVisible()).toBe(true);
+  await back.click();
   await page.getByRole("button", { name: "Open spring" }).waitFor();
   expect(requests).toHaveLength(1);
 });
@@ -546,8 +549,8 @@ it("replaces a previous article search when the reader uses Find again", async (
   await page.keyboard.press("Meta+f");
   await page.keyboard.type("summer");
   await page.keyboard.press("Enter");
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("summer");
   await page.getByRole("button", { name: "Open summer" }).waitFor();
-  expect(new URL(page.url()).searchParams.get("q")).toBe("summer");
 });
 
 it("lets J open the first search result after returning from Settings with G A", async ({

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { fetchFrom, serve } from "../helpers/publisher.js";
-import { seedReaderBacklog, subscribeToFeed } from "../helpers/reader-backlog.js";
+import { backlogArticles, subscribeToFeed } from "../helpers/reader-backlog.js";
 import { openTestReader } from "./hosted-reader.js";
 
 const mural =
@@ -10,10 +10,14 @@ const mural =
 it("offers link actions only on articles with a source URL", async () => {
   const host = await openTestReader();
   const page = await host.reader("links");
-  const { feed } = seedReaderBacklog(host.database, "Journal", [
-    { title: "Local bulletin", url: null },
-    { title: "Privacy overview", url: `${host.origin}privacy` },
-  ]);
+  const feed = await subscribeToFeed(host.database, "https://journal.test/feed", {
+    title: "Journal",
+    siteUrl: "https://journal.test",
+    articles: backlogArticles("Journal", [
+      { title: "Local bulletin", url: null },
+      { title: "Privacy overview", url: `${host.origin}privacy` },
+    ]),
+  });
   await page.goto(`/feeds/${feed.id}/all`);
   await page.getByRole("button", { name: "Open Local bulletin" }).click();
   const next = page.getByRole("button", { name: /^Next article/ });

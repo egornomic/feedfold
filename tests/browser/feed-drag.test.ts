@@ -1,7 +1,6 @@
 import type { BrowserContext, Locator, Page } from "playwright-core";
 import { describe, expect, it, type TestContext } from "vitest";
 import type { BootstrapData, Feed, Folder } from "../../src/shared/types.js";
-import { seedReaderBacklog } from "../helpers/reader-backlog.js";
 import { openTestReader } from "./hosted-reader.js";
 
 type Input = "mouse" | "touch" | "keyboard";
@@ -167,14 +166,17 @@ async function drag(
 it("opens a feed with Space until there is a folder to move it to", async () => {
   const host = await openTestReader();
   const page = await host.reader("drag-reader");
-  const { feed } = seedReaderBacklog(host.database, "Dispatch", 3);
+  const feed = host.database.feeds.createFeed(1, {
+    title: "Dispatch",
+    feedUrl: "https://news.test/dispatch.xml",
+  });
   await page.goto("/articles/all");
   const sidebar = page.getByRole("complementary", { name: "Primary navigation" });
   const source = sidebar
     .getByRole("button")
     .filter({ has: page.getByTitle("Dispatch", { exact: true }) });
   await source.press("Space");
-  await page.waitForURL(`**/feeds/${feed.id}/unread`);
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/feeds/${feed.id}/unread`);
   await source.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rename feed" }).waitFor();
   expect(await page.getByRole("menuitem", { name: "Move to folder" }).count()).toBe(0);

@@ -114,13 +114,14 @@ it("identifies each failed subscription and lets the reader retry the same file"
       await page.getByRole("tab", { name: /^Folders/ }).click();
       pending.release();
     }
-    await report.getByText("Archive", { exact: true }).waitFor();
-    expect(await report.getByRole("listitem").allTextContents()).toEqual([
-      expect.stringMatching(/Archive.*ftp:\/\/archive\.test\/feed.*https/),
-      expect.stringMatching(/Sports.*sports\.test\/rss.*https/),
-      expect.stringMatching(/Sports.*sports\.test\/local.*https/),
-      expect.stringMatching(/Sports.*sports\.test\/rss.*https/),
-    ]);
+    await expect
+      .poll(() => report.getByRole("listitem").allTextContents())
+      .toEqual([
+        expect.stringMatching(/Archive.*ftp:\/\/archive\.test\/feed.*https/),
+        expect.stringMatching(/Sports.*sports\.test\/rss.*https/),
+        expect.stringMatching(/Sports.*sports\.test\/local.*https/),
+        expect.stringMatching(/Sports.*sports\.test\/rss.*https/),
+      ]);
     expect(await report.innerText()).toContain("1 duplicate");
     await page.keyboard.press("Escape");
     await report.waitFor({ state: "hidden" });

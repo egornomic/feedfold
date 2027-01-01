@@ -74,6 +74,7 @@ it("jumps to a feed from Manage feeds after closing the import menu", async () =
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
   await page.keyboard.press("Control+k");
+  await expect.poll(() => jump.isVisible()).toBe(true);
   await jump.fill("News");
   await page.getByRole("option", { name: /News/ }).click();
   await page.waitForURL(`**/feeds/${feed.id}/unread`);
