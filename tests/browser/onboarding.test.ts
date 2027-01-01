@@ -17,6 +17,7 @@ it.for(["cookie removal", "an account switch"])(
     await expect
       .poll(() => page.getByRole("button", { name: "Import OPML" }).isEnabled())
       .toBe(true);
+    await page.getByRole("button", { name: "YouTube channel" }).focus();
     if (change === "cookie removal") {
       await page.context().clearCookies();
       expect((await page.request.get("/api/auth/session")).status()).toBe(401);
@@ -26,8 +27,10 @@ it.for(["cookie removal", "an account switch"])(
       });
       expect(session.status()).toBe(201);
     }
-    await page.getByRole("button", { name: "YouTube channel" }).click();
-    await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+    const signIn = page.getByRole("heading", { name: "Sign in", exact: true });
+    // A background refresh can detect the expired session before the next action.
+    if (!(await signIn.isVisible())) await page.keyboard.press("Enter");
+    await signIn.waitFor();
     expect(await page.getByRole("button", { name: "Skip for now" }).isVisible()).toBe(false);
     await page.getByRole("button", { name: "Back to landing page" }).waitFor();
     await page.keyboard.press("Escape");
