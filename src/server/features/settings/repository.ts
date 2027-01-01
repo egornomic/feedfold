@@ -1,6 +1,13 @@
 import type Sqlite from "better-sqlite3";
 import type { AiCustomPrompt } from "../../../shared/ai.js";
+import {
+    DEFAULT_ARTICLE_SUMMARY_PROMPT,
+    DEFAULT_ARTICLE_TRANSLATION_PROMPT,
+    DEFAULT_CUSTOM_PROMPTS,
+} from "../../../shared/ai-prompts.js";
 import type { ApiInput } from "../../../shared/api/operations.js";
+import type { FeedPollIntervalMinutes } from "../../../shared/feed-options.js";
+import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
 import {
     applySettings,
     changedSummaryPromptIds,
@@ -24,6 +31,38 @@ type SettingsRow = Omit<
     showYouTubeDescriptions: number;
     customPrompts: string;
 };
+
+// Only a new library already has a settings row at this point. It comes
+// from the first migration and has the defaults from that release.
+export function createReaderSettings(
+    sqlite: Sqlite.Database,
+    userId: number,
+    pollIntervalMinutes: FeedPollIntervalMinutes,
+) {
+    sqlite
+        .prepare(
+            `INSERT OR REPLACE INTO settings (
+                user_id, ordering, poll_interval_minutes, single_key_shortcuts, mark_read_on_scroll,
+                show_youtube_descriptions, translation_language, summary_prompt,
+                translation_prompt, custom_prompts_json
+             ) VALUES (?, ?, ?, 1, 1, 0, 'English', ?, ?, ?)`,
+        )
+        .run(
+            userId,
+            DEFAULT_ARTICLE_ORDERING,
+            pollIntervalMinutes,
+            DEFAULT_ARTICLE_SUMMARY_PROMPT,
+            DEFAULT_ARTICLE_TRANSLATION_PROMPT,
+            JSON.stringify(DEFAULT_CUSTOM_PROMPTS),
+        );
+}
+
+export function claimReaderSettings(sqlite: Sqlite.Database, userId: number) {
+    // An unclaimed server can predate the current signup default.
+    sqlite
+        .prepare("UPDATE settings SET ordering = ? WHERE user_id = ?")
+        .run(DEFAULT_ARTICLE_ORDERING, userId);
+}
 
 export class SettingsRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}

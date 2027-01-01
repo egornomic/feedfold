@@ -5,8 +5,8 @@ import {
     DEFAULT_FEED_POLL_INTERVAL_MINUTES,
     type FeedPollIntervalMinutes,
 } from "../shared/feed-options.js";
-import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
 import { XMirrors } from "./content/x-mirrors.js";
+import { createReaderSettings } from "./features/settings/repository.js";
 import { accounts } from "./migrations/001-accounts.js";
 import { reader } from "./migrations/006-reader.js";
 import { sharedSources } from "./migrations/037-shared-sources.js";
@@ -77,11 +77,7 @@ export function migrateDatabase(
             for (const migration of migrations) {
                 apply(migration);
             }
-            database
-                .prepare(
-                    "UPDATE settings SET ordering = ?, poll_interval_minutes = ? WHERE user_id = 1",
-                )
-                .run(DEFAULT_ARTICLE_ORDERING, pollIntervalMinutes);
+            createReaderSettings(database, 1, pollIntervalMinutes);
             return true;
         });
         if (created) {
