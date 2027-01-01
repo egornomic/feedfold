@@ -231,6 +231,35 @@ describe("balanced unread stories", () => {
     expect(db.articles.listArticlePage(1, { state: "unread" }).articles).toEqual(preview.articles);
   });
 
+  it("reports a removed story member even when another article takes its place", async () => {
+    const db = await previewLibrary([
+      { title: "Budget vote", publishedAt: "2026-09-22T13:00:00.000Z" },
+      { title: "Orion crew capsule lands", publishedAt: "2026-09-22T12:00:00.000Z" },
+      { title: "Orion crew capsule lands safely", publishedAt: "2026-09-22T11:00:00.000Z" },
+      { title: "Weather forecast", publishedAt: "2026-09-22T10:00:00.000Z" },
+    ]);
+    const [budget, lead, member] = db.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!budget || !lead || !member) throw new Error("Missing articles");
+    db.articles.updateArticleState(1, budget.id, { isRead: true });
+    const query = { state: "unread", limit: 1 } as const;
+    const first = db.articles.listArticlePage(1, query);
+    expect(first.continuesStory).toBe(true);
+    if (!first.snapshotId) throw new Error("Missing reading list");
+
+    // On another device, the reader puts one item back and finishes another.
+    db.articles.updateArticleState(1, budget.id, { isRead: false });
+    db.articles.updateArticleState(1, member.id, { isRead: true });
+    const refreshed = db.articles.listArticlePage(1, {
+      ...query,
+      previousSnapshot: first.snapshotId,
+    });
+    expect(refreshed.removedIds).toEqual([member.id]);
+    expect(refreshed.articles).toEqual([budget]);
+    if (!refreshed.nextCursor) throw new Error("Missing next page");
+    const next = db.articles.listArticlePage(1, { cursor: refreshed.nextCursor });
+    expect(next.articles).toEqual([lead]);
+  });
+
   it("keeps a linked story together and limits only Balanced Unread previews by story", () => {
     const { db, deliver } = balancedReader();
     const [first, second, lead, member, earlier] = deliver("project", [

@@ -166,6 +166,25 @@ function readPage<T extends PageEntry>(
     return { entries, end };
 }
 
+// Each article occurs once. When a refresh changes the front of the list,
+// the IDs that still match at the end cannot occur in either remaining part.
+function removedArticles(previous: Float64Array, current: Float64Array) {
+    let oldEnd = previous.length;
+    let newEnd = current.length;
+    while (oldEnd && newEnd && previous[oldEnd - 1] === current[newEnd - 1]) {
+        oldEnd--;
+        newEnd--;
+    }
+    const matches = new Set(current.subarray(0, newEnd));
+    const removed = [];
+    for (const id of previous.subarray(0, oldEnd)) {
+        if (!matches.has(id)) {
+            removed.push(id);
+        }
+    }
+    return removed;
+}
+
 export class ArticleSnapshots {
     private readonly snapshots = new Map<string, Snapshot>();
     private bytes = 0;
@@ -300,10 +319,7 @@ export class ArticleSnapshots {
         // list onto a later page. Only the complete orders tell us what left.
         let removedIds: number[] | undefined;
         if (more && previous?.userId === userId && !groupsByFeed(query)) {
-            const matches = new Set(ids);
-            removedIds = Array.from(
-                previous.ids.filter((id) => !matches.has(id)),
-            );
+            removedIds = removedArticles(previous.ids, ids);
         }
         return {
             query,
