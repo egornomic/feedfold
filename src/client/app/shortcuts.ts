@@ -4,7 +4,7 @@ import { ALL_FEEDS } from "../../shared/app-routes";
 import type { BootstrapData } from "../../shared/types";
 import { useRefreshFeeds } from "../features/feeds/refresh";
 import { goToShortcuts } from "../features/navigation/jump";
-import type { useArticleActions } from "../features/reader/article-actions";
+import type { ArticleActions } from "../features/reader/article-actions";
 import type { ArticleEnrichmentController } from "../features/reader/article-enrichment";
 import type { ArticleQueueController } from "../features/reader/article-queue";
 import { scrollArticlePage } from "../features/reader/interaction/reading-progress";
@@ -17,7 +17,7 @@ interface AppShortcuts {
     drawerOpen: boolean;
     route: ReaderNavigation;
     queue: ArticleQueueController;
-    articleActions: ReturnType<typeof useArticleActions>;
+    articleActions: ArticleActions;
     articleEnrichment: ArticleEnrichmentController;
     readingWorkspaceRef: RefObject<HTMLDivElement | null>;
 }

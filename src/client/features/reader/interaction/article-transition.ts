@@ -11,15 +11,30 @@ import {
     useRef,
     useState,
 } from "react";
+import type { Article } from "../../../../shared/types";
 import { interactionMotionIsInstant, swipeSpring } from "../../../ui/motion";
 import type { SwipeDirection } from "../../../ui/swipe";
-import type { ArticleView } from "../article/article-document";
+import type {
+    ArticleSummaryViewState,
+    ArticleTranslationViewState,
+} from "../article/article-ai-state";
+import type { StoryGroup } from "../article/article-format";
 
-export interface ArticleNavigation {
+// Preserve what each page displayed until it leaves the swipe surface.
+export interface ArticleView {
+    article: Article;
+    story: StoryGroup | undefined;
+    contentLoaded: boolean;
+    contentError: string | null;
+    fullContentVisible: boolean;
+    summaryState: ArticleSummaryViewState;
+    translationState: ArticleTranslationViewState;
+}
+
+interface ArticleNavigation {
     canNext: boolean;
     canPrevious: boolean;
-    onNext: () => Promise<boolean>;
-    onPrevious: () => Promise<boolean>;
+    moveArticle: (direction: 1 | -1) => Promise<boolean>;
 }
 
 function slide(view: ArticleView, x = 0, opacity = 1) {
@@ -188,13 +203,15 @@ export function useArticleTransition(
         }
         const request = { direction, velocity, reduced };
         setPending(request);
-        const move =
-            direction === "next" ? navigation.onNext : navigation.onPrevious;
-        void move().then((moved) => {
-            if (!moved) {
-                setPending((current) => (current === request ? null : current));
-            }
-        });
+        void navigation
+            .moveArticle(direction === "next" ? 1 : -1)
+            .then((moved) => {
+                if (!moved) {
+                    setPending((current) =>
+                        current === request ? null : current,
+                    );
+                }
+            });
     }
 
     return {
@@ -202,6 +219,8 @@ export function useArticleTransition(
         reduced,
         slides,
         activeView: changing ? current.current : view,
+        canNext: navigation.canNext,
+        canPrevious: navigation.canPrevious,
         pending: !!pending,
         startDrag,
         release,

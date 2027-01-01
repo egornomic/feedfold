@@ -253,3 +253,5 @@ export function useArticleActions({ queue, route }: ArticleActionsOptions) {
         markVisibleRead,
     };
 }
+
+export type ArticleActions = ReturnType<typeof useArticleActions>;

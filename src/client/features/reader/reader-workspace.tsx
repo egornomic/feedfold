@@ -5,11 +5,10 @@ import {
     DEFAULT_READER_ROUTE,
     feedScope,
 } from "../../../shared/app-routes";
-import type { Article, BootstrapData, Rule } from "../../../shared/types";
+import type { BootstrapData, Rule } from "../../../shared/types";
 import { useReaderPreferences } from "../../session/provider";
-import type { AnimationOrigin } from "../../ui/motion";
 import { ContentFilters, useContentFilters } from "./article/content-rules";
-import type { useArticleActions } from "./article-actions";
+import type { ArticleActions } from "./article-actions";
 import type { ArticleEnrichmentController } from "./article-enrichment";
 import type { ArticleQueueController } from "./article-queue";
 import type { ReaderNavigation } from "./navigation";
@@ -24,7 +23,7 @@ interface ReaderWorkspaceProps {
     bootstrap: BootstrapData;
     rules: Rule[] | null;
     queue: ArticleQueueController;
-    articleActions: ReturnType<typeof useArticleActions>;
+    articleActions: ArticleActions;
     articleEnrichment: ArticleEnrichmentController;
     route: ReaderNavigation;
     readingWorkspaceRef: RefObject<HTMLDivElement | null>;
@@ -60,26 +59,6 @@ export function ReaderWorkspace({
         !readerOpen && !queue.showLoading && !queue.error
             ? (queue.loadedReaderRoute ?? route.readerRoute)
             : route.readerRoute;
-    function filterSelectedText(
-        article: Article,
-        text: string,
-        origin: AnimationOrigin,
-    ) {
-        const pattern = text.replace(/\s+/g, " ").trim();
-        if (pattern) {
-            route.openRulesFromArticle({
-                article,
-                origin,
-                pattern,
-                articleIndex: Math.max(
-                    0,
-                    queue.articles.findIndex((item) => item.id === article.id),
-                ),
-                returnRoute: route.readerRoute,
-            });
-        }
-    }
-
     useLayoutEffect(() => {
         const current = route.route;
         if (current.kind !== "reader" || route.pending) {
@@ -242,89 +221,12 @@ export function ReaderWorkspace({
                         )}
                         {queue.activeArticle && (
                             <ReaderPane
-                                view={{
-                                    article: queue.activeArticle,
-                                    story: queue.activeStory,
-                                    contentLoaded: queue.contentLoaded,
-                                    contentError: queue.contentError,
-                                    fullContentVisible:
-                                        articleEnrichment.fullContentVisible,
-                                    summaryState:
-                                        articleEnrichment.summaryState,
-                                    translationState:
-                                        articleEnrichment.translationState,
-                                }}
-                                previousArticle={
-                                    queue.articles[queue.activeArticleIndex - 1]
-                                }
-                                nextArticle={
-                                    queue.articles[queue.activeArticleIndex + 1]
-                                }
-                                focusHeading={
-                                    !route.pending &&
-                                    keyboardFocus?.kind === "article" &&
-                                    keyboardFocus.articleId ===
-                                        route.routedArticleId
-                                        ? keyboardFocus.articleId
-                                        : undefined
-                                }
-                                onFocusHeading={clearKeyboardFocus}
-                                onRetryContent={queue.retryRoutedArticle}
-                                canPrevious={queue.activeArticleIndex > 0}
-                                canNext={
-                                    queue.queueReady &&
-                                    !queue.loading &&
-                                    !queue.loadingMore
-                                }
-                                translationLanguage={
-                                    bootstrap.settings.translationLanguage
-                                }
-                                customPrompts={bootstrap.settings.customPrompts}
-                                showYouTubeDescriptions={
-                                    bootstrap.settings.showYouTubeDescriptions
-                                }
-                                onBack={articleActions.returnToQueue}
-                                singleKeyShortcuts={
-                                    bootstrap.settings.singleKeyShortcuts
-                                }
-                                onOpen={articleActions.openArticle}
-                                hasNext={
-                                    queue.activeArticleIndex + 1 <
-                                        queue.articles.length ||
-                                    !!queue.nextCursor
-                                }
-                                onAdvance={articleActions.moveArticle}
-                                onPrevious={() =>
-                                    articleActions.moveArticle(-1)
-                                }
-                                onNext={() => articleActions.moveArticle(1)}
-                                onToggleRead={articleActions.toggleRead}
-                                onToggleSave={articleActions.toggleSave}
-                                onCopy={(article) =>
-                                    void articleActions.copyArticleUrl(article)
-                                }
-                                onOpenSource={articleActions.openArticleSource}
-                                onToggleFullContent={(article) =>
-                                    void articleEnrichment.toggleFullContent(
-                                        article,
-                                    )
-                                }
-                                onRunSummaryPrompt={
-                                    articleEnrichment.runArticleSummaryPrompt
-                                }
-                                onToggleTranslation={
-                                    articleEnrichment.toggleArticleTranslation
-                                }
-                                onRegenerateSummary={
-                                    articleEnrichment.regenerateArticleSummary
-                                }
-                                onOpenAiSettings={() =>
-                                    route.navigate({
-                                        kind: "settings",
-                                        category: "ai",
-                                    })
-                                }
-                                onFilterSelection={filterSelectedText}
+                                article={queue.activeArticle}
+                                queue={queue}
+                                actions={articleActions}
+                                enrichment={articleEnrichment}
+                                settings={bootstrap.settings}
+                                route={route}
                             />
                         )}
                     </>

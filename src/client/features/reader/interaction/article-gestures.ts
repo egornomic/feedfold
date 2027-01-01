@@ -38,6 +38,8 @@ interface Drag {
 
 export function useArticleGestures(
     {
+        canNext,
+        canPrevious,
         activeView,
         stage,
         pending,
@@ -45,8 +47,6 @@ export function useArticleGestures(
         startDrag,
         release,
     }: ReturnType<typeof useArticleTransition>,
-    canPrevious: boolean,
-    canNext: boolean,
     pullFullText: (() => void) | undefined,
 ) {
     const drag = useRef<Drag | null>(null);
