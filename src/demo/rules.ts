@@ -33,20 +33,39 @@ export function demoRules(data: DemoData) {
         applyReadRule(rule, data.articles);
     }
 
-    function hiddenRuleIds(article: Article): number[] {
-        const rules = data.rules.filter(
-            (rule) => rule.enabled && matchesScope(rule)(article),
-        );
-        const values = searchableArticle(article);
-        const keep = rules.filter((rule) => rule.action === "keep");
-        const kept = keep.some((rule) => ruleMatcher(rule)(values));
-        return rules
-            .filter((rule) =>
-                rule.action === "keep"
-                    ? !kept
-                    : rule.action === "hide" && ruleMatcher(rule)(values),
+    function visibility() {
+        const filters = data.rules
+            .filter(
+                (rule) =>
+                    rule.enabled &&
+                    (rule.action === "hide" || rule.action === "keep"),
             )
-            .map((rule) => rule.id);
+            .map((rule) => ({
+                id: rule.id,
+                action: rule.action,
+                applies: matchesScope(rule),
+                matches: ruleMatcher(rule),
+            }));
+
+        function hiddenRuleIds(article: Article) {
+            const applicable = filters.filter((rule) => rule.applies(article));
+            const values = searchableArticle(article);
+            const kept = applicable.some(
+                (rule) => rule.action === "keep" && rule.matches(values),
+            );
+            return applicable
+                .filter((rule) =>
+                    rule.action === "keep" ? !kept : rule.matches(values),
+                )
+                .map((rule) => rule.id);
+        }
+
+        function withHiddenRules(article: Article): Article {
+            const ids = hiddenRuleIds(article);
+            return ids.length ? { ...article, hiddenByRuleIds: ids } : article;
+        }
+
+        return { hiddenRuleIds, withHiddenRules };
     }
 
     function matchesScope(rule: Pick<Rule, "feedId" | "folderId">) {
@@ -160,5 +179,5 @@ export function demoRules(data: DemoData) {
         },
     } satisfies Partial<DemoHandlers>;
 
-    return { hiddenRuleIds, applyNewFolderRules, handlers };
+    return { visibility, applyNewFolderRules, handlers };
 }

@@ -54,6 +54,7 @@ export function demoArticles(
         } = snapshots.page(1, request, readingOrder, (query, ids) =>
             filteredArticles(query, new Set(ids)),
         );
+        const { withHiddenRules } = rules.visibility();
         return {
             articles: entries.map((article) => ({
                 ...withHiddenRules(article),
@@ -130,7 +131,7 @@ export function demoArticles(
     }
 
     function article(id: number): Article {
-        return withHiddenRules(requireArticle(id));
+        return rules.visibility().withHiddenRules(requireArticle(id));
     }
 
     function updateArticleState(
@@ -157,7 +158,7 @@ export function demoArticles(
         if (article.feedId === null && !article.isSaved) {
             data.articles.splice(data.articles.indexOf(article), 1);
         }
-        return withHiddenRules(article);
+        return rules.visibility().withHiddenRules(article);
     }
 
     function previewMarkRead({
@@ -210,17 +211,11 @@ export function demoArticles(
         );
     }
 
-    function withHiddenRules(article: Article): Article {
-        const hiddenByRuleIds = rules.hiddenRuleIds(article);
-        return hiddenByRuleIds.length
-            ? { ...article, hiddenByRuleIds }
-            : article;
-    }
-
     function filteredArticles(
         query: ArticleQuery,
         ids?: ReadonlySet<number>,
     ): Article[] {
+        const { hiddenRuleIds } = rules.visibility();
         const folderIds =
             query.folderId === undefined
                 ? null
@@ -246,7 +241,7 @@ export function demoArticles(
                 return true;
             }
             if (query.state !== "saved") {
-                const hidden = rules.hiddenRuleIds(article).length > 0;
+                const hidden = hiddenRuleIds(article).length > 0;
                 if (hidden !== (query.state === "hidden")) {
                     return false;
                 }

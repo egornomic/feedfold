@@ -104,22 +104,24 @@ export function demoSubscriptions(
                 allByFeed.get(feed.id) ?? [],
             ),
         );
-        const folders = data.folders.map((folder) => {
-            const folderIds = folderBranchIds(folder.id, data.folders);
-            return {
-                ...folder,
-                unreadCount: visibleArticles.filter(
-                    (article) =>
-                        !article.isRead &&
-                        article.folderId !== null &&
-                        folderIds.has(article.folderId),
-                ).length,
-            };
-        });
-
+        const folders = new Map(
+            data.folders.map((folder) => [
+                folder.id,
+                { ...folder, unreadCount: 0 },
+            ]),
+        );
+        const parent = (id: number | null) =>
+            id === null ? undefined : folders.get(id);
+        for (const feed of feeds) {
+            let folder = parent(feed.folderId);
+            while (folder) {
+                folder.unreadCount += feed.unreadCount;
+                folder = parent(folder.parentId);
+            }
+        }
         return {
             feeds,
-            folders,
+            folders: [...folders.values()],
             settings: data.settings,
             aiSettings: data.aiSettings,
             counts: {
