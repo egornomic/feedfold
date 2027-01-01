@@ -24,6 +24,17 @@ export const critical = [
 
 const testFile = /\.test\.tsx?$/;
 
+// These tests run a script, start a worker or build a separate browser bundle.
+// Vitest sees the test, but cannot follow the import across that boundary.
+const externalInputs = {
+    "tests/demo/seed.test.ts": /^\.codex\/scripts\/seed-database\.ts$/,
+    "tests/server/manage-accounts.test.ts":
+        /^src\/server\/manage-accounts\.ts$/,
+    "tests/server/concurrent-workers.test.ts":
+        /^tests\/helpers\/(commit-edit|move-feed|publish-report)\.ts$/,
+    "tests/client/browser-ai-keys.test.ts": /^src\/client\/api\//,
+};
+
 // Vitest cannot follow imports through a separate Vite server and browser.
 // Each flow names the application paths that affect it. Run new flows on
 // application changes until their scope is known.
@@ -130,6 +141,11 @@ export async function fastTests(source, directory) {
             /^tests\/(browser|helpers)\//.test(file) && !testFile.test(file),
     );
     const files = new Set(global ? critical : []);
+    for (const [file, input] of Object.entries(externalInputs)) {
+        if (source.changed.some((path) => input.test(path))) {
+            files.add(file);
+        }
+    }
     for (const test of read(list)) {
         const file = relative(process.cwd(), test.file);
         if (
