@@ -101,16 +101,13 @@ export class YouTubeRepository {
         }
     }
 
-    refreshToken(userId: number) {
-        const encrypted = this.sqlite
+    encryptedRefreshToken(userId: number) {
+        return this.sqlite
             .prepare<[number], string>(
                 "SELECT refresh_token FROM youtube_connections WHERE user_id = ?",
             )
             .pluck()
             .get(userId);
-        return encrypted === undefined
-            ? null
-            : this.cipher.decrypt(userId, encrypted);
     }
 
     startSync(userId: number) {

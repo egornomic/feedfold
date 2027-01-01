@@ -29,7 +29,7 @@ export function createTestYouTube(database: AppDatabase, origin: string) {
   return { service, cipher, connect };
 }
 
-export async function startRevocationProvider() {
+export async function startRevocationProvider(onRevoke?: () => void) {
   // Send revocation requests to a local provider for this suite only.
   const provider = createServer(async (request, response) => {
     const body = new URLSearchParams(await text(request));
@@ -38,6 +38,7 @@ export async function startRevocationProvider() {
       request.url === "/revoke" &&
       body.get("token") === refreshToken
     ) {
+      onRevoke?.();
       response.end("{}");
     } else {
       response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }));

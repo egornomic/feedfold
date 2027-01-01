@@ -23,7 +23,7 @@ export interface AccountRouteOptions {
     closeExpiredSessions: (request: FastifyRequest) => void;
     beforeLogout: (id: number, deviceId: string) => void;
     configuredOrigin?: string;
-    beforeDeleteAccount: (userId: number) => Promise<void>;
+    deleteAccount: (userId: number) => Promise<boolean>;
 }
 
 export function accountRoutes(
@@ -33,7 +33,7 @@ export function accountRoutes(
         session,
         closeExpiredSessions,
         beforeLogout,
-        beforeDeleteAccount,
+        deleteAccount,
         configuredOrigin,
     }: AccountRouteOptions,
 ) {
@@ -147,8 +147,7 @@ export function accountRoutes(
 
     app.delete("/api/auth/account", recentAuthRoute, async (request, reply) => {
         const { user } = session(request);
-        await beforeDeleteAccount(user.id);
-        if (!authService.deleteAccount(user.id)) {
+        if (!(await deleteAccount(user.id))) {
             return reply.code(401).send({ error: "Sign in to continue." });
         }
         return clearSession(request, reply);

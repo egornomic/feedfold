@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from "vitest";
 import { startRevocationProvider } from "../helpers/youtube.js";
 import { context, database, origin, readerApi, server } from "./reader-browser-fixture.js";
 
-beforeAll(startRevocationProvider);
+beforeAll(() => startRevocationProvider());
 
 const withYouTube = { meta: { youtube: true } };
 

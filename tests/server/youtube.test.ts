@@ -425,7 +425,7 @@ describe("YouTube subscription sync", () => {
 });
 
 describe("YouTube data retention", () => {
-  beforeAll(startRevocationProvider);
+  beforeAll(() => startRevocationProvider());
 
   it("keeps the connection, feeds and Shorts rule when revocation fails", async () => {
     const { database, service, connect } = setup();

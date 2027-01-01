@@ -87,21 +87,34 @@ export async function createApp(
         app.addHook("onReady", async () => youtube.start());
         app.addHook("onClose", async () => youtube.stop());
     }
+    const removeAccount = services.database.connection.transaction(
+        (id: number) => {
+            const revoke = services.youtubeService?.prepareRevocation(id);
+            const deleted = services.authService.deleteAccount(id);
+            return { deleted, revoke };
+        },
+    );
+
     await app.register(authRoutes, {
         session,
         closeExpiredSessions,
         beforeLogout: (id: number, deviceId: string) =>
             ai.models.deleteDeviceKeys(id, deviceId),
         readerVersion: (id: number) => services.database.readers.version(id),
-        beforeDeleteAccount: async (id: number) => {
+        deleteAccount: async (id: number) => {
+            const { deleted, revoke } = removeAccount.immediate(id);
+            if (!deleted) {
+                return false;
+            }
             try {
-                await services.youtubeService?.disconnect(id, true);
+                await revoke?.();
             } catch {
                 app.log.warn(
                     { event: "youtube_revocation_failed" },
-                    "Google access could not be revoked; local account deletion will continue",
+                    "The local account was deleted. Google access could not be revoked.",
                 );
             }
+            return true;
         },
         authService: services.authService,
         ...(services.publicOrigin === undefined

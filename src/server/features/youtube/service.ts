@@ -18,6 +18,7 @@ import { YouTubeRepository } from "./repository.js";
 export class YouTubeService {
     private readonly repository: YouTubeRepository;
     private readonly google: YouTubeGoogleClient;
+    private readonly cipher: YouTubeTokenCipher;
     private readonly active = new Map<number, Promise<unknown>>();
     private timer: NodeJS.Timeout | undefined;
     private sweep: Promise<void> | undefined;
@@ -37,9 +38,10 @@ export class YouTubeService {
         config: YouTubeConfig,
     ) {
         const { encryptionKey, ...google } = config;
+        this.cipher = new YouTubeTokenCipher(encryptionKey);
         this.repository = new YouTubeRepository(
             database.connection,
-            new YouTubeTokenCipher(encryptionKey),
+            this.cipher,
         );
         this.google = new YouTubeGoogleClient(google, database.quotas);
     }
@@ -265,12 +267,19 @@ export class YouTubeService {
         this.readers.publish(userId);
     }
 
+    // Account deletion removes the connection by cascade. Keep only the
+    // encrypted token until the transaction has committed.
+    prepareRevocation(userId: number) {
+        const encrypted = this.repository.encryptedRefreshToken(userId);
+        if (encrypted === undefined) {
+            return;
+        }
+        return () => this.google.revoke(this.cipher.decrypt(userId, encrypted));
+    }
+
     async disconnect(userId: number, removeFeeds: boolean): Promise<void> {
         await this.exclusive(userId, async () => {
-            const token = this.repository.refreshToken(userId);
-            if (token) {
-                await this.google.revoke(token);
-            }
+            await this.prepareRevocation(userId)?.();
             this.removeConnection(userId, removeFeeds);
         });
     }
