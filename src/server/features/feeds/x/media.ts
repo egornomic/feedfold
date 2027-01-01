@@ -5,17 +5,12 @@ import { nitterConfig } from "../../../network/nitter.js";
 import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
 
-const CACHE_TTL_MS = 60_000;
+import { cachedPostMedia } from "../post-media.js";
 
 export interface XPostMedia {
     url: string;
     posterUrl: string | null;
     aspectRatio: number | null;
-}
-
-interface CachedXMedia {
-    expiresAt: number;
-    media: XPostMedia;
 }
 
 export interface XVideoResponse {
@@ -165,50 +160,44 @@ function nitterPostMedia(
 }
 
 export class XMediaService {
-    private readonly cache = new Map<string, CachedXMedia>();
-
     constructor(
         private readonly publisher: PublisherClient,
         private readonly timeoutMs = 15_000,
     ) {}
 
-    async mediaForPost(postId: string): Promise<XPostMedia> {
-        const cached = this.cache.get(postId);
-        if (cached && cached.expiresAt > Date.now()) {
-            return cached.media;
-        }
-        const token = xSyndicationToken(postId);
-        const apiUrl =
-            `https://cdn.syndication.twimg.com/tweet-result?id=${postId}` +
-            `&lang=en&token=${token}`;
-        for (const instance of [null, ...nitterConfig().urls]) {
-            const url = instance ? `${instance}/i/status/${postId}` : apiUrl;
-            try {
-                const response = await this.publisher.read(url, {
-                    accept: instance ? "text/html" : "application/json",
-                    signal: AbortSignal.timeout(this.timeoutMs),
-                });
-                if (!response.ok) {
-                    continue;
-                }
-                const media = instance
-                    ? nitterPostMedia(response.source, response.url, postId)
-                    : parseXPostMedia(JSON.parse(response.source));
-                if (media) {
-                    this.cache.set(postId, {
-                        expiresAt: Date.now() + CACHE_TTL_MS,
-                        media,
+    readonly mediaForPost = cachedPostMedia(
+        async (postId): Promise<XPostMedia> => {
+            const token = xSyndicationToken(postId);
+            const apiUrl =
+                `https://cdn.syndication.twimg.com/tweet-result?id=${postId}` +
+                `&lang=en&token=${token}`;
+            for (const instance of [null, ...nitterConfig().urls]) {
+                const url = instance
+                    ? `${instance}/i/status/${postId}`
+                    : apiUrl;
+                try {
+                    const response = await this.publisher.read(url, {
+                        accept: instance ? "text/html" : "application/json",
+                        signal: AbortSignal.timeout(this.timeoutMs),
                     });
-                    return media;
-                }
-            } catch (error) {
-                if (error instanceof QuotaExceededError) {
-                    throw error;
+                    if (!response.ok) {
+                        continue;
+                    }
+                    const media = instance
+                        ? nitterPostMedia(response.source, response.url, postId)
+                        : parseXPostMedia(JSON.parse(response.source));
+                    if (media) {
+                        return media;
+                    }
+                } catch (error) {
+                    if (error instanceof QuotaExceededError) {
+                        throw error;
+                    }
                 }
             }
-        }
-        throw new Error("X post did not expose a playable MP4");
-    }
+            throw new Error("X post did not expose a playable MP4");
+        },
+    );
 
     async videoResponse(
         media: XPostMedia,

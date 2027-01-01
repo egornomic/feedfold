@@ -12,6 +12,7 @@ import {
 } from "../../../shared/ai-prompts.js";
 import type { AppSettings } from "../../../shared/types.js";
 import type { AppDatabase } from "../../database.js";
+import { shareRequest } from "../../network/share-request.js";
 import {
     ARTICLE_GROUNDED_MAX_OUTPUT_TOKENS,
     ARTICLE_SUMMARY_MAX_OUTPUT_TOKENS,
@@ -82,22 +83,6 @@ interface AiServiceOptions {
     credentialCipher: CredentialCipherLike | null;
     currentDate?: () => Date;
     providers?: ReadonlyMap<AiProvider, AiProviderAdapter>;
-}
-
-function shareRequest<T>(
-    requests: Map<string, Promise<T>>,
-    key: string,
-    start: () => Promise<T>,
-): Promise<T> {
-    const current = requests.get(key);
-    if (current !== undefined) {
-        return current;
-    }
-    const result = start().finally(() => {
-        requests.delete(key);
-    });
-    requests.set(key, result);
-    return result;
 }
 
 function publicSummary(summary: StoredArticleAiSummary): ArticleAiSummary {

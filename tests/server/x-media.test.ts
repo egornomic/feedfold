@@ -137,9 +137,12 @@ describe("X article media", () => {
     const article = database.articles.listArticlePage(reader.user.id, { state: "all" }).articles[0];
     if (!article) throw new Error("Expected a stored article");
 
+    let lookups = 0;
     const origin = await serve((request, response) => {
       const url = new URL(request.url ?? "/", "http://localhost");
       if (url.pathname === "/tweet-result" && url.searchParams.get("id") === VIDEO_POST_ID) {
+        lookups++;
+        if (lookups === 1) return response.writeHead(503).end();
         return response
           .writeHead(200, { "Content-Type": "application/json" })
           .end(JSON.stringify(PAYLOAD));
@@ -168,7 +171,14 @@ describe("X article media", () => {
     const cookie = `feedfold_session=${reader.token}`;
     const request = (url: string) => app.inject({ method: "GET", url, headers: { cookie } });
 
-    const metadata = await request(`/api/articles/${article.id}/x-media/${VIDEO_POST_ID}`);
+    const mediaUrl = `/api/articles/${article.id}/x-media/${VIDEO_POST_ID}`;
+    expect((await request(mediaUrl)).statusCode).toBe(502);
+    const [metadata, poster] = await Promise.all([
+      request(mediaUrl),
+      request(`${mediaUrl}/poster`),
+    ]);
+    expect(poster.headers.location).toBe(POSTER_URL);
+
     expect(metadata.statusCode).toBe(200);
     expect(metadata.json<XArticleMedia>()).toEqual({
       sourceUrl: `/api/articles/${article.id}/x-media/${VIDEO_POST_ID}/source`,
@@ -195,10 +205,7 @@ describe("X article media", () => {
     });
     expect(unsatisfiable.statusCode).toBe(416);
     expect(unsatisfiable.headers["content-range"]).toBe("bytes */200");
-    expect(
-      (await request(`/api/articles/${article.id}/x-media/${VIDEO_POST_ID}/poster`)).headers
-        .location,
-    ).toBe(POSTER_URL);
+    expect(lookups).toBe(2);
 
     expect((await request(`/api/articles/${article.id}/x-media/${OUTER_POST_ID}`)).statusCode).toBe(
       404,

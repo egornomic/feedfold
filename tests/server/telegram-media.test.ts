@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
+import { serverPolicy } from "../../src/server/service-policy.js";
 import type { TelegramArticleMedia } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
@@ -26,7 +27,7 @@ const EMBED_HTML = `<!doctype html><html><body>
 
 describe("Telegram article media", () => {
   it("resolves fresh media for an owned article and exposes stable authenticated URLs", async () => {
-    const database = new AppDatabase(":memory:");
+    const database = new AppDatabase(":memory:", 20, serverPolicy({ outboundRequestsPerDay: 1 }));
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const reader = await authService.register("reader", "reader-password");
     const otherReader = await authService.register("other", "reader-password");
@@ -82,7 +83,13 @@ describe("Telegram article media", () => {
       imageUrl: `/api/articles/${article.id}/telegram-media-preview`,
     });
 
-    const metadataResponse = await request(`/api/articles/${article.id}/telegram-media`);
+    // The preview and the open article have one publisher request left between them.
+    const [previewResponse, metadataResponse] = await Promise.all([
+      request(`/api/articles/${article.id}/telegram-media-preview`),
+      request(`/api/articles/${article.id}/telegram-media`),
+    ]);
+    expect(previewResponse.statusCode).toBe(302);
+    expect(previewResponse.headers.location).toBe("https://cdn.example.test/photo-current.jpg");
     expect(metadataResponse.statusCode).toBe(200);
     expect(metadataResponse.json<TelegramArticleMedia>()).toEqual({
       items: [
@@ -100,10 +107,6 @@ describe("Telegram article media", () => {
         },
       ],
     });
-
-    const previewResponse = await request(`/api/articles/${article.id}/telegram-media-preview`);
-    expect(previewResponse.statusCode).toBe(302);
-    expect(previewResponse.headers.location).toBe("https://cdn.example.test/photo-current.jpg");
 
     const videoResponse = await request(`/api/articles/${article.id}/telegram-media/1/source`);
     expect(videoResponse.statusCode).toBe(302);
