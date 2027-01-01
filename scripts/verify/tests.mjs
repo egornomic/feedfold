@@ -68,7 +68,7 @@ export async function fastTests(source, directory) {
         [/gesture|motion|transition|swipe/, ["reader-motion"]],
         [/auth|session|onboarding/, ["sign-in"]],
         [
-            /auth|session|browser-api|sidebar|settings\/account/,
+            /auth|session|browser-api|sidebar|settings\/(account|security|passkeys)/,
             ["account-session"],
         ],
         [/navigation|sidebar/, ["reader-navigation"]],

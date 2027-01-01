@@ -1,3 +1,7 @@
+export const PASSWORD_MIN_LENGTH = 15;
+export const PASSWORD_MAX_LENGTH = 128;
+export const PASSKEY_NAME_MAX_LENGTH = 80;
+export const LOGIN_USERNAME_MAX_LENGTH = 80;
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 32;
 export const USERNAME_PATTERN_SOURCE =

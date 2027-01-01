@@ -1,6 +1,10 @@
 import { z } from "zod";
 import {
     INVITE_CODE_INPUT_MAX_LENGTH,
+    LOGIN_USERNAME_MAX_LENGTH,
+    PASSKEY_NAME_MAX_LENGTH,
+    PASSWORD_MAX_LENGTH,
+    PASSWORD_MIN_LENGTH,
     USERNAME_MAX_LENGTH,
     USERNAME_MIN_LENGTH,
     USERNAME_PATTERN,
@@ -22,12 +26,18 @@ const username = z
         "Use letters, numbers, dots, hyphens, or underscores; start and " +
             "end with a letter or number.",
     );
-const loginUsername = z.string().trim().min(1).max(80);
+const loginUsername = z.string().trim().min(1).max(LOGIN_USERNAME_MAX_LENGTH);
 const password = z
     .string()
-    .min(15, "Use at least 15 characters for the password.")
-    .max(128, "Use no more than 128 characters for the password.");
-const currentPassword = z.string().min(1).max(128);
+    .min(
+        PASSWORD_MIN_LENGTH,
+        `Use at least ${PASSWORD_MIN_LENGTH} characters for the password.`,
+    )
+    .max(
+        PASSWORD_MAX_LENGTH,
+        `Use no more than ${PASSWORD_MAX_LENGTH} characters for the password.`,
+    );
+const currentPassword = z.string().min(1).max(PASSWORD_MAX_LENGTH);
 const loginCredentials = z.object({
     username: loginUsername,
     password: currentPassword,
@@ -63,7 +73,10 @@ const passkeyRename = z.object({
         .string()
         .trim()
         .min(1, "Enter a name for the passkey.")
-        .max(80, "Use no more than 80 characters for the passkey name."),
+        .max(
+            PASSKEY_NAME_MAX_LENGTH,
+            `Use no more than ${PASSKEY_NAME_MAX_LENGTH} characters for the passkey name.`,
+        ),
 });
 
 const invitationId = z.string().regex(/^[a-f0-9]{32}$/);

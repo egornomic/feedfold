@@ -14,7 +14,9 @@ export async function startHostedReader(options?: Parameters<typeof createTestAp
   const auth = new AuthService(database.auth, 20, { registrationMode: "open", maxAccounts: 8 });
   const server = await createTestApp(database, auth, options);
   const api = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  const { vite, origin } = await startBrowserServer(directory, api);
+  const { vite, origin: address } = await startBrowserServer(directory, api);
+  // Chromium accepts passkeys on localhost but rejects an IP address.
+  const origin = address.replace("127.0.0.1", "localhost");
   const browser = await launchBrowser();
 
   async function readerContext(username: string, viewport = { width: 1280, height: 900 }) {

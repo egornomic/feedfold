@@ -1,6 +1,6 @@
 import { startAuthentication } from "@simplewebauthn/browser";
-import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, KeyRound, LoaderCircle, X } from "lucide-react";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
+import { KeyRound, LoaderCircle, X } from "lucide-react";
 import {
     type FormEvent,
     type SubmitEvent,
@@ -8,11 +8,30 @@ import {
     useRef,
     useState,
 } from "react";
+import { PASSWORD_MAX_LENGTH } from "../../../shared/auth";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
-import { useRequestMutation } from "../../api/use-request-mutation";
-import { Modal, useDialog } from "../../ui/dialog";
+import { DialogError, Modal, useDialog } from "../../ui/dialog";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
+
+export const passkeysQuery = queryOptions({
+    queryKey: ["passkeys"],
+    queryFn: api.passkeys,
+    staleTime: 0,
+    gcTime: 0,
+});
+
+export const accountMutationKey = ["account"];
+
+export function useCredentialChange() {
+    const client = useQueryClient();
+    return {
+        mutationKey: accountMutationKey,
+        // A different device can change the other sign-in methods at any time.
+        onSettled: () =>
+            client.invalidateQueries({ queryKey: passkeysQuery.queryKey }),
+    };
+}
 
 export type SensitiveAction = <T>(
     action: () => Promise<T>,
@@ -38,7 +57,6 @@ type StepUpState =
     | { phase: "checking"; request: StepUpRequest };
 
 export function useSensitiveAction() {
-    const { run: mutateRequest } = useRequestMutation();
     const queryClient = useQueryClient();
     const [stepUp, setStepUp] = useState<StepUpState>({ phase: "idle" });
     const [stepUpPassword, setStepUpPassword] = useState("");
@@ -63,11 +81,7 @@ export function useSensitiveAction() {
                 ) {
                     throw caught;
                 }
-                const credentials = await queryClient.fetchQuery({
-                    queryKey: ["passkeys"],
-                    queryFn: api.passkeys,
-                    staleTime: 0,
-                });
+                const credentials = await queryClient.fetchQuery(passkeysQuery);
                 setStepUpPassword("");
                 await new Promise<void>((resolve, reject) => {
                     setStepUp({
@@ -118,21 +132,19 @@ export function useSensitiveAction() {
             return;
         }
         await finishStepUp((request) =>
-            mutateRequest(() =>
-                api.stepUpPassword(request.operationId, stepUpPassword),
-            ),
+            api.stepUpPassword(request.operationId, stepUpPassword),
         );
     };
 
     const authenticateWithPasskey = async () => {
         await finishStepUp(async (request) => {
-            const { ceremonyId, options } = await mutateRequest(() =>
-                api.stepUpPasskeyOptions(request.operationId),
+            const { ceremonyId, options } = await api.stepUpPasskeyOptions(
+                request.operationId,
             );
             const response = await startAuthentication({
                 optionsJSON: options,
             });
-            await mutateRequest(() => api.stepUpPasskey(ceremonyId, response));
+            await api.stepUpPasskey(ceremonyId, response);
         });
     };
 
@@ -193,7 +205,7 @@ export function useSensitiveAction() {
                                     type="password"
                                     autoComplete="current-password"
                                     value={stepUpPassword}
-                                    maxLength={128}
+                                    maxLength={PASSWORD_MAX_LENGTH}
                                     required
                                     disabled={checking}
                                     onChange={(event) => {
@@ -219,13 +231,7 @@ export function useSensitiveAction() {
                             </button>
                         ) : null}
                         {stepUpError ? (
-                            <div
-                                className="management-dialog-error"
-                                role="alert"
-                            >
-                                <AlertTriangle aria-hidden="true" size={16} />
-                                <span>{stepUpError}</span>
-                            </div>
+                            <DialogError message={stepUpError} />
                         ) : null}
                     </div>
                     <footer className="management-dialog-footer">

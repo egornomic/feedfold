@@ -86,7 +86,7 @@ it("lets a reader follow two different groups on one page and blocks the same gr
     expect(feeds).toContainEqual(expect.objectContaining({ id: feed.id, totalCount: 4 }));
     expect(feeds).toContainEqual(expect.objectContaining({ feedUrl: pageUrl, totalCount: 3 }));
   } finally {
-    await page.close();
+    await page.context().close();
   }
 }, 20000);
 
@@ -133,7 +133,7 @@ it("keeps a manually selected group when retrying a failed web feed repair", asy
       expect.arrayContaining(["Alpha", "Beta", "Gamma"]),
     );
   } finally {
-    await page.close();
+    await page.context().close();
   }
 }, 20000);
 
@@ -161,7 +161,7 @@ it("explains and preserves saved articles when unsubscribing from a feed", async
     const { articles } = await (await page.request.get("/api/articles?state=saved")).json();
     expect(articles).toMatchObject([{ id: entry.id, title: entry.title }]);
   } finally {
-    await page.close();
+    await page.context().close();
   }
 }, 20000);
 
@@ -195,6 +195,6 @@ it("checks for changes from another session each time a reader opens feed settin
       .poll(() => dialog.getByRole("button", { name: "Resume feed" }).isVisible())
       .toBe(true);
   } finally {
-    await page.close();
+    await page.context().close();
   }
 }, 20000);

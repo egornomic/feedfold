@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { enableVirtualPasskeys } from "../helpers/passkeys.js";
 import { startHostedReader } from "./hosted-reader.js";
 
 let host: Awaited<ReturnType<typeof startHostedReader>>;
@@ -33,7 +34,7 @@ it("keeps the saved AI key when the reader cancels verification for account dele
     expect(await replace.isVisible()).toBe(true);
     expect((await page.request.get("/api/auth/session")).status()).toBe(200);
   } finally {
-    await page.close();
+    await page.context().close();
   }
 }, 20000);
 
@@ -58,6 +59,36 @@ it("shows a failed logout and lets the reader retry after reconnecting", async (
     await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
     expect((await page.request.get("/api/auth/session")).status()).toBe(401);
   } finally {
-    await page.close();
+    await page.context().close();
+  }
+}, 20000);
+
+it("shows the current passkey after another device renames it and the reader removes the password", async () => {
+  const page = await host.reader("passkey-reader");
+  try {
+    await enableVirtualPasskeys(page);
+    await page.goto("/settings/account");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Add passkey").click();
+    await page.getByText("Passkey added", { exact: true }).waitFor();
+    const { passkeys } = await (await page.request.get("/api/auth/passkeys")).json();
+    expect(passkeys).toHaveLength(1);
+    const response = await page.request.patch(
+      `/api/auth/passkeys/${encodeURIComponent(passkeys[0].id)}`,
+      { data: { name: "Office laptop" } },
+    );
+    expect(response.status()).toBe(200);
+    await button("Remove password").click();
+    await button("Add password").waitFor();
+    await expect.poll(() => button("Rename Office laptop").isVisible()).toBe(true);
+    expect(await button("Remove Office laptop").isVisible()).toBe(false);
+    await button("Rename Office laptop").click();
+    await page.getByLabel("Passkey name", { exact: true }).fill("Home laptop");
+    await button("Save passkey name").click();
+    await button("Rename Home laptop").waitFor();
+    const saved = await (await page.request.get("/api/auth/passkeys")).json();
+    expect(saved).toMatchObject({ hasPassword: false, passkeys: [{ name: "Home laptop" }] });
+  } finally {
+    await page.context().close();
   }
 }, 20000);

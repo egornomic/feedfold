@@ -11,7 +11,10 @@ import {
     INVITE_CODE_INPUT_MAX_LENGTH,
     INVITE_CODE_LENGTH,
     INVITE_CODE_PATTERN_SOURCE,
+    LOGIN_USERNAME_MAX_LENGTH,
     normalizeInviteCode,
+    PASSWORD_MAX_LENGTH,
+    PASSWORD_MIN_LENGTH,
     USERNAME_MAX_LENGTH,
     USERNAME_MIN_LENGTH,
     USERNAME_PATTERN_SOURCE,
@@ -191,7 +194,11 @@ export function LoginForm({
                             minLength={
                                 registering ? USERNAME_MIN_LENGTH : undefined
                             }
-                            maxLength={registering ? USERNAME_MAX_LENGTH : 80}
+                            maxLength={
+                                registering
+                                    ? USERNAME_MAX_LENGTH
+                                    : LOGIN_USERNAME_MAX_LENGTH
+                            }
                             pattern={
                                 registering
                                     ? USERNAME_PATTERN_SOURCE
@@ -233,7 +240,7 @@ export function LoginForm({
                         <span id="password-label">Password</span>
                         {registering && (
                             <small id="password-hint">
-                                15 characters minimum
+                                {PASSWORD_MIN_LENGTH} characters minimum
                             </small>
                         )}
                     </span>
@@ -249,8 +256,10 @@ export function LoginForm({
                             registering ? "new-password" : "current-password"
                         }
                         required
-                        minLength={registering ? 15 : undefined}
-                        maxLength={128}
+                        minLength={
+                            registering ? PASSWORD_MIN_LENGTH : undefined
+                        }
+                        maxLength={PASSWORD_MAX_LENGTH}
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
                     />
