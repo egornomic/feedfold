@@ -1,7 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { toast } from "sonner";
-import { appRoutePath } from "../../../shared/app-routes";
 import {
     MARK_READ_BATCH_SIZE,
     type MarkReadAgeDays,
@@ -9,7 +8,6 @@ import {
 import type { Article } from "../../../shared/types";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
-import { useRequestMutation } from "../../api/use-request-mutation";
 import {
     type ArticleEdit,
     type ArticleStateChange,
@@ -21,21 +19,13 @@ import { articleQuery, articleStates, readerKeys } from "../../library/queries";
 import { copyText } from "../../platform/clipboard";
 import { useReaderPreferences } from "../../session/provider";
 import type { AppRouteController } from "../navigation/route";
+import { useArticleNavigation } from "./article-navigation";
 import type { ArticleQueueController } from "./article-queue";
-import {
-    articleFiltersForReaderRoute,
-    shouldAutoMarkRoutedArticleRead,
-} from "./reader-state";
+import { articleFiltersForReaderRoute } from "./reader-state";
 
 interface ArticleActionsOptions {
     queue: ArticleQueueController;
     route: AppRouteController;
-}
-
-interface QueueFocus {
-    path: string;
-    articleId: number;
-    index: number;
 }
 
 function articleUpdateFailure(change: ArticleStateChange) {
@@ -59,22 +49,32 @@ function markedReadMessage(count: number, showCounts: boolean) {
         : "Articles marked as read";
 }
 
+async function copyArticleUrl(article: Article | null) {
+    if (!article?.url) {
+        toast("This article has no source link.");
+        return;
+    }
+    try {
+        await copyText(article.url);
+        toast("Article link copied");
+    } catch {
+        toast(
+            "Could not copy the article link. Copy it from the source page instead.",
+        );
+    }
+}
+
+function openArticleSource(article: Article | null) {
+    if (!article?.url) {
+        toast("This article has no source link.");
+        return;
+    }
+    window.open(article.url, "_blank", "noopener,noreferrer");
+}
+
 export function useArticleActions({ queue, route }: ArticleActionsOptions) {
     const showCounts = useReaderPreferences((state) => state.showUnreadCounts);
-    const filter = useReaderPreferences(
-        (state) => state.articleFilters[queue.readingMode],
-    );
     const client = useQueryClient();
-    const { run: mutateRequest, isPending: markReadPending } =
-        useRequestMutation();
-    const openedArticleId = useRef<number | null>(null);
-    const queueOrigin = useRef<QueueFocus | null>(null);
-    const [keyboardFocus, setKeyboardFocus] = useState<
-        | { kind: "article"; articleId: number }
-        | ({ kind: "queue" } & QueueFocus)
-        | null
-    >(null);
-    const clearKeyboardFocus = useCallback(() => setKeyboardFocus(null), []);
     const loadArticles = queue.loadArticles;
     const editArticles = useEditArticles();
     const save = useCallback(
@@ -166,186 +166,12 @@ export function useArticleActions({ queue, route }: ArticleActionsOptions) {
         });
     }
 
-    const openArticle = useCallback(
-        (article: Article, keyboard = false) => {
-            const current = route.current();
-            const index = queue
-                .getArticles()
-                .findIndex((item) => item.id === article.id);
-            if (current.kind === "reader") {
-                queueOrigin.current = {
-                    path: appRoutePath(current),
-                    articleId: article.id,
-                    index,
-                };
-            }
-            setKeyboardFocus(
-                keyboard ? { kind: "article", articleId: article.id } : null,
-            );
-            openedArticleId.current = article.id;
-            if (!article.isRead) {
-                markOpenedArticleRead(article);
-            }
-            route.navigate(
-                { kind: "article", articleId: article.id },
-                current.kind === "article" ? "replace" : "push",
-                index,
-            );
-        },
-        [markOpenedArticleRead, queue.getArticles, route],
-    );
-
-    useEffect(() => {
-        if (
-            route.route.kind !== "article" &&
-            route.current().kind !== "article"
-        ) {
-            queueOrigin.current = null;
-        }
-    }, [route.route.kind, route.current]);
-
-    function returnToQueue(keyboard: boolean) {
-        const current = route.current();
-        if (keyboard && current.kind === "article") {
-            const path = appRoutePath(route.readerRoute);
-            const origin = queueOrigin.current;
-            setKeyboardFocus({
-                kind: "queue",
-                ...(origin?.path === path
-                    ? origin
-                    : {
-                          path,
-                          articleId: current.articleId,
-                          index:
-                              route.articleContext()?.articleIndex ??
-                              queue.activeArticleIndex,
-                      }),
-            });
-        } else {
-            clearKeyboardFocus();
-        }
-        route.returnToArticleList();
-    }
-
-    // Returning from settings or the rule editor resumes the same article.
-    // Only the list or a different article ends this visit.
-    useEffect(() => {
-        const article = queue.activeArticle;
-        const current = route.current();
-        if (current.kind === "reader") {
-            openedArticleId.current = null;
-        }
-        if (current.kind !== "article" || article?.id !== current.articleId) {
-            return;
-        }
-        const shouldRead = shouldAutoMarkRoutedArticleRead(
-            article,
-            openedArticleId.current,
-        );
-        openedArticleId.current = article.id;
-        if (shouldRead) {
-            markOpenedArticleRead(article);
-        }
-    }, [markOpenedArticleRead, queue.activeArticle, route]);
-
-    async function moveArticle(
-        direction: 1 | -1 | "skip",
-        keyboard = false,
-    ): Promise<boolean> {
-        const currentRoute = route.current();
-        if (currentRoute.kind !== "article") {
-            const first = queue.articles[0];
-            if (!first || direction === "skip") {
-                return false;
-            }
-            openArticle(first, keyboard);
-            return true;
-        }
-        const currentId = currentRoute.articleId;
-        const currentIndex = queue.articles.findIndex(
-            (article) => article.id === currentId,
-        );
-        if (currentIndex < 0) {
-            return false;
-        }
-        let nextIndex = currentIndex + (direction === -1 ? -1 : 1);
-        if (direction === "skip") {
-            const story = queue.activeStory;
-            if (
-                !story ||
-                story.end === nextIndex ||
-                queue.activeArticle?.id !== currentId
-            ) {
-                return false;
-            }
-            const skipped = queue.articles
-                .slice(nextIndex, story.end)
-                .filter((article) => !article.isRead);
-            nextIndex = story.end;
-            void markArticlesRead(
-                skipped,
-                "Could not mark skipped articles as read",
-            );
-            if (nextIndex === queue.articles.length && !queue.nextCursor) {
-                returnToQueue(keyboard);
-                return true;
-            }
-        }
-        const adjacent = queue.articles[nextIndex];
-        if (adjacent) {
-            openArticle(adjacent, keyboard);
-            return true;
-        }
-        if (direction === -1) {
-            return false;
-        }
-        if (
-            !queue.nextCursor &&
-            (queue.loading || queue.loadingMore || !queue.queueReady)
-        ) {
-            return false;
-        }
-        const next = await queue.loadMoreArticles();
-        if (route.current() !== currentRoute) {
-            return false;
-        }
-        if (next) {
-            openArticle(next, keyboard);
-        } else if (queue.nextCursor) {
-            return false;
-        } else {
-            route.navigate(
-                filter === "all" && route.readerRoute.state === "all"
-                    ? route.readerRoute
-                    : { ...route.readerRoute, state: "unread" },
-                "replace",
-            );
-        }
-        return true;
-    }
-
-    const copyArticleUrl = useCallback(async (article: Article | null) => {
-        if (!article?.url) {
-            toast("This article has no source link.");
-            return;
-        }
-        try {
-            await copyText(article.url);
-            toast("Article link copied");
-        } catch {
-            toast(
-                "Could not copy the article link. Copy it from the source page instead.",
-            );
-        }
-    }, []);
-
-    const openArticleSource = useCallback((article: Article | null) => {
-        if (!article?.url) {
-            toast("This article has no source link.");
-            return;
-        }
-        window.open(article.url, "_blank", "noopener,noreferrer");
-    }, []);
+    const navigation = useArticleNavigation({
+        queue,
+        route,
+        markOpenedArticleRead,
+        markArticlesRead,
+    });
 
     const markVisibleRead = useCallback(
         async (articles = queue.articles) => {
@@ -363,70 +189,66 @@ export function useArticleActions({ queue, route }: ArticleActionsOptions) {
         [markArticlesRead, queue.articles, showCounts],
     );
 
-    const markOlderArticlesRead = useCallback(
-        async (days: MarkReadAgeDays) => {
-            try {
-                const filters = articleFiltersForReaderRoute(route.readerRoute);
-                await mutateRequest(async () => {
-                    const noMatchesMessage = "No matching unread articles";
-                    const { count, olderThan } = await api.previewMarkRead({
-                        ...filters,
-                        olderThanDays: days,
-                    });
-                    if (count === 0) {
-                        toast(noMatchesMessage);
-                        return;
-                    }
-                    if (
-                        !window.confirm(
-                            showCounts
-                                ? `Mark ${articleQuantity(count)} as read?`
-                                : `Mark all articles older than ${days === 1 ? "a day" : `${days} days`} in this view as read?`,
-                        )
-                    ) {
-                        return;
-                    }
-                    const { updated } = await api.markRead({
-                        ...filters,
-                        olderThan,
-                        confirmedCount: count,
-                    });
-                    await Promise.all([
-                        client.invalidateQueries({
-                            queryKey: readerKeys.bootstrap,
-                        }),
-                        loadArticles(),
-                    ]);
-                    toast(
-                        updated === 0
-                            ? noMatchesMessage
-                            : markedReadMessage(updated, showCounts),
-                    );
-                });
-            } catch (caught) {
-                toast(
-                    `Could not mark older articles as read: ${errorMessage(caught)}`,
-                );
+    const markOlder = useMutation({
+        async mutationFn(days: MarkReadAgeDays) {
+            const filters = articleFiltersForReaderRoute(route.readerRoute);
+            const noMatchesMessage = "No matching unread articles";
+            const { count, olderThan } = await api.previewMarkRead({
+                ...filters,
+                olderThanDays: days,
+            });
+            // "This view" must still refer to the list the reader chose.
+            if (route.current() !== route.route) {
+                return;
             }
+            if (count === 0) {
+                toast(noMatchesMessage);
+                return;
+            }
+            if (
+                !window.confirm(
+                    showCounts
+                        ? `Mark ${articleQuantity(count)} as read?`
+                        : `Mark all articles older than ${days === 1 ? "a day" : `${days} days`} in this view as read?`,
+                )
+            ) {
+                return;
+            }
+            const { updated } = await api.markRead({
+                ...filters,
+                olderThan,
+                confirmedCount: count,
+            });
+            await Promise.all([
+                client.invalidateQueries({
+                    queryKey: readerKeys.bootstrap,
+                }),
+                loadArticles(),
+            ]);
+            toast(
+                updated === 0
+                    ? noMatchesMessage
+                    : markedReadMessage(updated, showCounts),
+            );
         },
-        [loadArticles, client, route.readerRoute, showCounts, mutateRequest],
-    );
+        onError(caught) {
+            toast(
+                `Could not mark older articles as read: ${errorMessage(caught)}`,
+            );
+        },
+    });
 
     return {
-        markReadPending,
+        ...navigation,
+        markReadPending: markOlder.isPending,
+        markOlderArticlesRead: markOlder.mutate,
         toggleRead: (article: Article, notify = false) =>
             toggleState(article, "isRead", notify),
         toggleSave: (article: Article, notify = false) =>
             toggleState(article, "isSaved", notify),
-        openArticle,
-        returnToQueue,
-        keyboardFocus,
-        clearKeyboardFocus,
-        moveArticle,
         copyArticleUrl,
         openArticleSource,
         markPassedArticlesRead: markArticlesRead,
         markVisibleRead,
-        markOlderArticlesRead,
     };
 }

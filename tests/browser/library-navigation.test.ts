@@ -12,7 +12,7 @@ async function openLibrary() {
   const {
     articles: [story],
   } = await (await page.request.get("/api/articles?state=all&search=spring")).json();
-  return { page, feed, story, folder };
+  return { page, feed, story, folder, host };
 }
 
 async function requestUnsubscribe(page: Page, title: string) {
@@ -165,3 +165,32 @@ it("protects the rule draft from page shortcuts while a dialog button has focus"
   await page.keyboard.press("f");
   await page.getByRole("heading", { name: "Manage feeds" }).waitFor();
 });
+
+it("cancels the bulk read confirmation when the reader leaves the feed before the count arrives", async () => {
+  const { page, feed, host } = await openLibrary();
+  host.database.connection.exec("UPDATE articles SET published_at='2025-11-02T09:00:00.000Z'");
+  await page.goto(`/feeds/${feed.id}/all`);
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  const confirmations: string[] = [];
+  page.on("dialog", async (dialog) => {
+    confirmations.push(dialog.message());
+    await dialog.accept();
+  });
+  const held = host.holdResponse("/api/articles/mark-read/preview");
+  const count = page.waitForResponse("**/api/articles/mark-read/preview");
+  await page.getByRole("button", { name: "Mark older articles as read", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Older than a day", exact: true }).click();
+  expect(await held.ready).toBe(200);
+  try {
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    await page.getByRole("tab", { name: "Reading" }).waitFor();
+  } finally {
+    held.release();
+  }
+  expect(await (await count).json()).toMatchObject({ count: 3 });
+  await page.getByRole("tab", { name: "Reading" }).click();
+  expect(
+    (await (await page.request.get("/api/articles?state=unread")).json()).articles,
+  ).toHaveLength(3);
+  expect(confirmations).toEqual([]);
+}, 20000);
