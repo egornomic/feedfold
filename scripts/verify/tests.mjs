@@ -105,7 +105,7 @@ export async function fastTests(source, directory) {
             ["opml"],
         ],
         [/youtube/, ["youtube-settings"]],
-        [/content-filter|rules/, ["content-filters"]],
+        [/content-filter|rules/, ["content-filters", "rule-editor"]],
         [
             /\/ai[/-]|prompt|settings|article-(ai|enrichment)|use-(summaries|translations|article-panels)/,
             ["reader-ai-actions", "ai-prompts"],

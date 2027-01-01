@@ -179,15 +179,7 @@ function RulesPage({
                               }
                             : undefined
                     }
-                    onCancel={dialog.close}
-                    onSaved={(rule) => {
-                        toast(
-                            editing
-                                ? `Saved ${rule.name}`
-                                : `Added ${rule.name}`,
-                        );
-                        dialog.close();
-                    }}
+                    onClose={dialog.close}
                 />
             </Modal>
 

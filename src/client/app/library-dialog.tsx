@@ -94,11 +94,7 @@ function editorFor(
                 <RuleForm
                     bootstrap={bootstrap}
                     preset={preset}
-                    onCancel={close}
-                    onSaved={(saved) => {
-                        toast(`Added ${saved.name}`);
-                        close();
-                    }}
+                    onClose={close}
                 />
             ),
         };

@@ -1,0 +1,69 @@
+import { expect, it, onTestFinished } from "vitest";
+import { addJournal } from "../helpers/reader-backlog.js";
+import { startHostedReader } from "./hosted-reader.js";
+
+async function openRuleEditor() {
+  const host = await startHostedReader();
+  onTestFinished(() => host.close());
+  const page = await host.reader("rules");
+  await addJournal(host.database, "https://journal.test");
+  await page.goto("/rules");
+  await page.getByText("No rules yet", { exact: true }).waitFor();
+  const add = page.getByRole("button", { name: "Add rule", exact: true });
+  await add.click();
+  const dialog = page.getByRole("dialog");
+  const condition = dialog.getByLabel("Text to match for condition 1");
+  const save = dialog.getByRole("button", { name: "Save rule", exact: true });
+  await condition.fill("spring");
+  await dialog.getByText("1 match", { exact: true }).waitFor();
+  return { host, page, add, dialog, condition, save };
+}
+
+it("keeps the next draft open when the previous rule finishes saving", async () => {
+  const { host, page, add, dialog, condition, save } = await openRuleEditor();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const pending = host.holdResponse("/api/rules");
+  try {
+    await save.click();
+    expect(await pending.ready).toBe(200);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await add.click();
+    await condition.fill("autumn");
+  } finally {
+    pending.release();
+  }
+  await page.getByText("Added Filter: spring", { exact: true }).waitFor();
+  await page.keyboard.type(" sale");
+  expect(await dialog.isVisible()).toBe(true);
+  expect(await condition.inputValue()).toBe("autumn sale");
+  await save.click();
+  await dialog.waitFor({ state: "detached" });
+  await page.getByRole("row").filter({ hasText: "autumn" }).waitFor();
+  expect((await (await page.request.get("/api/rules")).json()).rules).toMatchObject([
+    { conditions: [{ pattern: "autumn sale" }] },
+    { conditions: [{ pattern: "spring" }] },
+  ]);
+}, 30_000);
+
+it("keeps the save error and the draft together until the reader retries", async () => {
+  const { page, dialog, save, condition } = await openRuleEditor();
+  await page.context().setOffline(true);
+  await save.click();
+  await page
+    .getByText(/Could not save the rule/)
+    .first()
+    .waitFor();
+  await page.waitForTimeout(3300);
+  expect(await dialog.getByRole("alert").allTextContents()).toEqual([
+    expect.stringContaining("Check your connection and try again"),
+  ]);
+  expect(await condition.inputValue()).toBe("spring");
+  await page.context().setOffline(false);
+  await save.click();
+  await dialog.waitFor({ state: "detached" });
+  await page.getByRole("row").filter({ hasText: "spring" }).waitFor();
+  expect((await (await page.request.get("/api/rules")).json()).rules).toMatchObject([
+    { conditions: [{ pattern: "spring" }] },
+  ]);
+}, 30_000);

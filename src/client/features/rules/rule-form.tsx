@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -16,6 +17,7 @@ import type {
 } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
+import { DialogError } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
 import { collapseWhileExiting, motionExitDuration } from "../../ui/motion";
 import { PassageFold } from "../../ui/passage-fold";
@@ -45,14 +47,12 @@ export function RuleForm({
     bootstrap,
     initial,
     preset,
-    onCancel,
-    onSaved,
+    onClose,
 }: {
     bootstrap: BootstrapData;
     initial?: Rule | undefined;
     preset?: RuleFormPreset | undefined;
-    onCancel: () => void;
-    onSaved: (rule: Rule) => Promise<void> | void;
+    onClose: () => void;
 }) {
     const edits = useLibraryEdits();
     const source = initial ?? preset;
@@ -109,7 +109,15 @@ export function RuleForm({
               };
     });
     const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-    const [saving, setSaving] = useState(false);
+    const save = useMutation({
+        mutationFn: (input: RuleInput) =>
+            initial
+                ? edits.updateRule(initial.id, input)
+                : edits.createRule(input),
+        onSuccess: (rule) => {
+            toast(initial ? `Saved ${rule.name}` : `Added ${rule.name}`);
+        },
+    });
 
     useEffect(
         () => () => {
@@ -164,7 +172,7 @@ export function RuleForm({
             : null;
     }, [selection, complete, feedId, folderId, bootstrap.folders, filter]);
     const firstPattern = criteria.conditions[0]?.pattern;
-    const canSave = complete && !saving;
+    const canSave = complete && !save.isPending;
     const saveLabel = preset?.pattern ? "Save and return" : "Save rule";
     function changeMode(content: boolean) {
         if (content === contentMode) {
@@ -320,24 +328,15 @@ export function RuleForm({
                 if (!canSave) {
                     return;
                 }
-                const input: RuleInput = {
-                    ...criteria,
-                    name: name.trim() || defaultName,
-                    action,
-                    enabled,
-                };
-                setSaving(true);
-                const save = initial
-                    ? edits.updateRule(initial.id, input)
-                    : edits.createRule(input);
-                void save
-                    .then(onSaved)
-                    .catch((error) =>
-                        toast(
-                            `Could not save the rule: ${errorMessage(error)}`,
-                        ),
-                    )
-                    .finally(() => setSaving(false));
+                save.mutate(
+                    {
+                        ...criteria,
+                        name: name.trim() || defaultName,
+                        action,
+                        enabled,
+                    },
+                    { onSuccess: onClose },
+                );
             }}
         >
             <div className="management-dialog-heading">
@@ -376,7 +375,7 @@ export function RuleForm({
                 <button
                     className="icon-button"
                     type="button"
-                    onClick={onCancel}
+                    onClick={onClose}
                     aria-label={
                         preset?.pattern ? "Back to article" : "Close rule form"
                     }
@@ -532,6 +531,11 @@ export function RuleForm({
                 />
             </div>
             <div className="form-actions">
+                {save.error && (
+                    <DialogError
+                        message={`Could not save the rule: ${errorMessage(save.error)}`}
+                    />
+                )}
                 <label className="rule-enabled-field">
                     <button
                         className={enabled ? "switch is-on" : "switch"}
@@ -547,19 +551,19 @@ export function RuleForm({
                 <button
                     className="secondary-button"
                     type="button"
-                    onClick={onCancel}
+                    onClick={onClose}
                 >
                     {preset?.pattern ? "Back to article" : "Cancel"}
                 </button>
                 <button
                     className="primary-button"
                     type="submit"
-                    aria-busy={saving}
+                    aria-busy={save.isPending}
                     disabled={!canSave}
                     aria-label={saveLabel}
                     aria-keyshortcuts="Meta+Enter Control+Enter"
                 >
-                    {saving ? (
+                    {save.isPending ? (
                         <LoaderCircle
                             className="spin"
                             aria-hidden="true"

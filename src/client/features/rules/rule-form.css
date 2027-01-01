@@ -302,7 +302,7 @@
     opacity: 1;
 }
 
-.rule-form p {
+.rule-form p:not(.management-dialog-error) {
     margin: var(--space-8) 0 0;
     color: var(--muted);
     line-height: var(--leading-compact);
@@ -448,6 +448,11 @@
     padding: var(--space-12) var(--space-24);
     border-block-start: var(--rule);
     flex-wrap: wrap;
+}
+
+.rule-form .management-dialog-error {
+    flex-basis: 100%;
+    margin: 0;
 }
 
 .rule-enabled-field {
