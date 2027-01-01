@@ -313,25 +313,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         [bootstrap, dataResource, route.readerRoute],
     );
 
-    const scrollArticlePage = useCallback(
-        (direction: 1 | -1): boolean => {
-            const workspace = readingWorkspaceRef.current;
-            if (!workspace || route.view !== "reader") {
-                return false;
-            }
-            const scrollContainer = workspace.querySelector<HTMLElement>(
-                ".article-swipe-layer.is-active",
-            );
-            if (!scrollContainer) {
-                return false;
-            }
-            scrollContainer.scrollTop +=
-                direction * scrollContainer.clientHeight * 0.85;
-            return true;
-        },
-        [route.view],
-    );
-
     useAppShortcuts({
         bootstrap,
         drawerOpen,
@@ -340,7 +321,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         articleActions,
         articleEnrichment,
         refresh,
-        scrollArticlePage,
+        readingWorkspaceRef,
     });
 
     if (loading) {

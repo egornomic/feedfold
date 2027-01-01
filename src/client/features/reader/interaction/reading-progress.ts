@@ -7,6 +7,20 @@ import {
     fullContentToggleAction,
 } from "../article/article-content";
 
+export function scrollArticlePage(
+    workspace: HTMLElement | null,
+    direction: 1 | -1,
+) {
+    const pane = workspace?.querySelector<HTMLElement>(
+        ".article-swipe-layer.is-active",
+    );
+    if (!pane) {
+        return false;
+    }
+    pane.scrollTop += direction * pane.clientHeight * 0.85;
+    return true;
+}
+
 // Anchor to the text instead of the page height. Images above the reader
 // and line wrapping can change between visits.
 function blocks(root: HTMLElement) {

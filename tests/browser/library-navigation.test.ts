@@ -97,3 +97,47 @@ it("leaves a selected-text filter behind when Back exits the editor and Rules is
   await dialog.getByRole("button", { name: "Cancel" }).waitFor();
   expect(await dialog.getByRole("button", { name: "Back to article" }).count()).toBe(0);
 });
+
+it("keeps arrow keys on Rules from opening and marking a previous article as read", async () => {
+  const { page, feed, story } = await openLibrary();
+  await page.goto(`/feeds/${feed.id}/all?q=spring`);
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  await page.keyboard.press("g");
+  await page.keyboard.press("r");
+  await page.getByRole("button", { name: "Add rule" }).press("ArrowRight");
+  expect(new URL(page.url()).pathname).toBe("/rules");
+  const isRead = async () => {
+    const response = await page.request.get(`/api/articles/${story.id}`);
+    return (await response.json()).isRead;
+  };
+  expect(await isRead()).toBe(false);
+
+  await page.keyboard.press("g");
+  await page.keyboard.press("u");
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("heading", { name: /spring/i }).waitFor();
+  expect(new URL(page.url()).pathname).toBe(`/articles/${story.id}`);
+  await expect.poll(isRead).toBe(true);
+});
+
+it("protects the rule draft from page shortcuts while a dialog button has focus", async () => {
+  const { page } = await openLibrary();
+  await page.goto("/rules");
+  await page.getByRole("button", { name: "Add rule" }).click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByRole("textbox", { name: "Rule name" });
+  await name.fill("Hide event announcements");
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await cancel.focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("f");
+  expect(new URL(page.url()).pathname).toBe("/rules");
+  expect(await name.inputValue()).toBe("Hide event announcements");
+
+  await cancel.click();
+  await dialog.waitFor({ state: "detached" });
+  await page.keyboard.press("g");
+  await page.keyboard.press("f");
+  await page.getByRole("heading", { name: "Manage feeds" }).waitFor();
+});

@@ -4,7 +4,7 @@ import { readingViews } from "../../library/reading-views";
 import { Kbd } from "../../ui/controls";
 import { Modal } from "../../ui/dialog";
 import type { AnimationOrigin } from "../../ui/motion";
-import { jumpShortcut } from "./jump";
+import { goToShortcuts, jumpShortcut } from "./jump";
 import "./shortcut-help.css";
 
 const shortcuts = [
@@ -66,42 +66,14 @@ export function ShortcutReference({
                         </dt>
                         <dd>Jump to a feed or folder</dd>
                     </div>
-                    <div>
-                        <dt>
-                            <Kbd>g u</Kbd>
-                        </dt>
-                        <dd>Unread</dd>
-                    </div>
-                    <div>
-                        <dt>
-                            <Kbd>g s</Kbd>
-                        </dt>
-                        <dd>Saved</dd>
-                    </div>
-                    <div>
-                        <dt>
-                            <Kbd>g a</Kbd>
-                        </dt>
-                        <dd>All articles</dd>
-                    </div>
-                    <div>
-                        <dt>
-                            <Kbd>g f</Kbd>
-                        </dt>
-                        <dd>Manage feeds</dd>
-                    </div>
-                    <div>
-                        <dt>
-                            <Kbd>g r</Kbd>
-                        </dt>
-                        <dd>Rules</dd>
-                    </div>
-                    <div>
-                        <dt>
-                            <Kbd>g ,</Kbd>
-                        </dt>
-                        <dd>Settings</dd>
-                    </div>
+                    {goToShortcuts.map(({ key, label }) => (
+                        <div key={key}>
+                            <dt>
+                                <Kbd>g {key}</Kbd>
+                            </dt>
+                            <dd>{label}</dd>
+                        </div>
+                    ))}
                 </dl>
             </div>
         </div>
