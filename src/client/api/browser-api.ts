@@ -20,7 +20,7 @@ import {
 } from "./api-client.js";
 import { ApiError, AUTH_REQUIRED_EVENT } from "./api-contract.js";
 import { browserRequests } from "./browser-requests.js";
-import type { httpRequest } from "./http-request.js";
+import { type BrowserFetch, httpRequest } from "./http-request.js";
 import { subscribeToReader } from "./reader-events.js";
 
 const STARTUP_ACCOUNT = "feedfold-startup-account";
@@ -40,7 +40,7 @@ interface StartupRead {
     version: () => Promise<string | undefined>;
 }
 
-export function browserRuntime(send: typeof httpRequest): ApiRuntime {
+export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
     // The server omits this tab's own edits from its update stream.
     const tabId = Math.random().toString(36).slice(2);
     let session: ApiOutput<"session"> | undefined;
@@ -96,7 +96,8 @@ export function browserRuntime(send: typeof httpRequest): ApiRuntime {
 
         async function sendRequest<T>(url: string, init?: RequestInit) {
             try {
-                const data = await send<T>(
+                const data = await httpRequest<T>(
+                    fetcher,
                     url,
                     { ...init, headers, signal },
                     startup?.version,

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, assert, describe, expect, it } from "vitest";
+import { ApiError } from "../../src/client/api/api-contract.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { type AuthOptions, AuthService } from "../../src/server/features/auth/service.js";
 import { createTestApp } from "../helpers/app.js";
@@ -266,17 +267,15 @@ describe("hosted account authentication", () => {
       .prepare("UPDATE sessions SET recent_auth_at = ?")
       .run("2000-01-01T00:00:00.000Z");
 
-    const blocked = await app.inject({
-      method: "POST",
-      url: "/api/auth/passkeys/options",
-      headers: { cookie },
-    });
-    expect(blocked.statusCode).toBe(428);
-    expect(blocked.json()).toMatchObject({
-      code: "RECENT_AUTH_REQUIRED",
-      operationId: expect.any(String),
-    });
-    const operationId = blocked.json<{ operationId: string }>().operationId;
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const reader = webReader(origin, cookie);
+    const blocked = await reader.passkeyRegistrationOptions().catch((error: unknown) => error);
+    if (!(blocked instanceof ApiError))
+      throw new Error("Passkey enrollment did not require a fresh sign-in");
+    expect(blocked.status).toBe(428);
+    expect(blocked.code).toBe("RECENT_AUTH_REQUIRED");
+    const { operationId } = blocked;
+    assert(operationId, "The password check needs the operation that requested it");
     const blockedAiCredential = await app.inject({
       method: "PUT",
       url: "/api/ai/providers/openai/key",
@@ -286,35 +285,12 @@ describe("hosted account authentication", () => {
     expect(blockedAiCredential.statusCode).toBe(428);
     expect(blockedAiCredential.json()).toMatchObject({ code: "RECENT_AUTH_REQUIRED" });
 
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/step-up/password",
-          headers: { cookie },
-          payload: { operationId, password: "wrong-password" },
-        })
-      ).statusCode,
-    ).toBe(401);
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/step-up/password",
-          headers: { cookie },
-          payload: { operationId, password: "reader-password" },
-        })
-      ).statusCode,
-    ).toBe(204);
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/passkeys/options",
-          headers: { cookie },
-        })
-      ).statusCode,
-    ).toBe(200);
+    await expect(reader.stepUpPassword(operationId, "wrong-password")).rejects.toMatchObject({
+      status: 401,
+    });
+    await reader.stepUpPassword(operationId, "reader-password");
+    const { options } = await reader.passkeyRegistrationOptions();
+    expect(options.user.name).toBe("reader");
   });
 
   it("requires recent authentication for encoded password-change URLs", async () => {

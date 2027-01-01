@@ -2,17 +2,23 @@ import { OPML_MEDIA_TYPE } from "../../shared/opml.js";
 import { appUrl } from "../platform/app-url.js";
 import { ApiError } from "./api-contract.js";
 
+export type BrowserFetch = (
+    url: string,
+    init: RequestInit,
+) => Promise<Response>;
+
 export async function httpRequest<T>(
+    fetcher: BrowserFetch,
     path: string,
-    init?: RequestInit,
+    init: RequestInit,
     startupVersion?: () => Promise<string | undefined>,
 ): Promise<T> {
-    const headers = new Headers(init?.headers);
-    if (init?.body && !(init.body instanceof FormData)) {
+    const headers = new Headers(init.headers);
+    if (init.body) {
         headers.set("Content-Type", "application/json");
     }
 
-    const response = await fetch(appUrl(path), {
+    const response = await fetcher(appUrl(path), {
         ...init,
         headers,
         credentials: "same-origin",
@@ -57,7 +63,7 @@ export async function httpRequest<T>(
             response.headers.get("X-Feedfold-Reader-Version")
     ) {
         // This read preceded a change that the update stream will not replay.
-        return httpRequest<T>(path, init);
+        return httpRequest<T>(fetcher, path, init);
     }
     return data;
 }
