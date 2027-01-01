@@ -10,7 +10,7 @@ import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import type { BootstrapData } from "../../src/shared/types.js";
+import type { BootstrapData, Feed, FeedPreview } from "../../src/shared/types.js";
 import { liveOpenAiProvider } from "../helpers/ai-provider.js";
 import { createTestApp } from "../helpers/app.js";
 import { serve } from "../helpers/publisher.js";
@@ -194,15 +194,10 @@ it("keeps both changes when one device saves an article as another marks it read
   expect(database.articles.getArticle(1, story.id)).toMatchObject({ isRead: true, isSaved: true });
 });
 
-async function libraryWithMovingFeed() {
-  const { file, database, app, cookie } = await library();
-  const folders = ["Current", "Archive"].map(
-    (name) => database.folders.createFolder(1, { name }).id,
-  );
-  const feed = await addJournal(database, "https://journal.test", folders[0]);
-  const writer = new Worker(new URL("../helpers/move-feed.ts", import.meta.url), {
+async function runWriter(url: URL, workerData: object) {
+  const writer = new Worker(url, {
     execArgv: [],
-    workerData: { file, folders, feedId: feed.id },
+    workerData,
   });
   onTestFinished(async () => {
     const stopped = once(writer, "exit");
@@ -210,7 +205,20 @@ async function libraryWithMovingFeed() {
     await stopped;
   });
   await once(writer, "message");
-  return { app, cookie, folders, database };
+}
+
+async function libraryWithMovingFeed() {
+  const { file, database, app, cookie } = await library();
+  const folders = ["Current", "Archive"].map(
+    (name) => database.folders.createFolder(1, { name }).id,
+  );
+  const feed = await addJournal(database, "https://journal.test", folders[0]);
+  await runWriter(new URL("../helpers/move-feed.ts", import.meta.url), {
+    file,
+    folders,
+    feedId: feed.id,
+  });
+  return { app, cookie, folders, database, feed };
 }
 
 it("keeps the sidebar counts and feed location consistent while another server moves a feed", async () => {
@@ -236,4 +244,63 @@ it("exports each subscription under its current folder during a library reorgani
     const current = folders?.find((folder) => folder.text === "Current");
     expect(current?.outlines?.map((feed) => feed.xmlUrl)).toEqual(["https://journal.test/feed"]);
   }
+});
+
+it("shows counts for the current feed folder while the other server moves it", async () => {
+  const { app, cookie, feed, folders, database } = await libraryWithMovingFeed();
+  const [winter] = folders;
+  if (!winter) throw new Error("Missing winter folder");
+  database.rules.createRule(1, {
+    name: "Winter only",
+    folderId: winter,
+    action: "keep",
+    conditionOperator: "and",
+    conditions: [{ field: "title", pattern: "winter" }],
+  });
+  const counts = new Set<number>();
+  for (let i = 0; i < 300; i++) {
+    const response = await app.inject({ url: `/api/feeds/${feed.id}`, headers: { cookie } });
+    const { folderId, unreadCount } = response.json<Feed>();
+    expect(unreadCount).toBe(folderId === winter ? 0 : 3);
+    counts.add(unreadCount);
+  }
+  expect(counts).toEqual(new Set([0, 3]));
+});
+
+it("previews the channel name and latest report from the same refresh", async () => {
+  const { file, database, app, cookie } = await library();
+  const feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q";
+  await database.feeds.previewSubscription(1, feedUrl, async () => ({
+    title: "Morning",
+    siteUrl: null,
+    articles: ["Morning", "Evening"].map((name) => ({
+      title: `${name} news`,
+      externalId: name,
+      url: `https://reports.test/${name}`,
+      author: null,
+      summary: "",
+      imageUrl: null,
+      publishedAt: null,
+      feedContentHtml: null,
+    })),
+  }));
+  const feed = database.feeds.createFeed(1, { feedUrl });
+  await runWriter(new URL("../helpers/publish-report.ts", import.meta.url), {
+    file,
+    feedId: feed.id,
+  });
+  const seen = new Set<string>();
+  for (let i = 0; i < 500; i++) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/feeds/discover",
+      headers: { cookie },
+      payload: { url: feedUrl },
+    });
+    expect(response.statusCode).toBe(200);
+    const { preview } = response.json<{ preview: FeedPreview }>();
+    expect(preview.articles[0]?.title).toEqual(`${preview.title} news`);
+    seen.add(preview.title);
+  }
+  expect(seen).toEqual(new Set(["Morning", "Evening"]));
 });

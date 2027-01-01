@@ -8,13 +8,10 @@ import type { Feed, WebFeedConfig } from "../../../shared/types.js";
 import { applyXPostOptions } from "../../../shared/x.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { publicXLinks } from "../../content/x-links.js";
-import { xSubscription } from "../../network/nitter.js";
-import { type FeedCounts, feedCounts } from "../../queries/counts.js";
-import { now, toBoolean } from "../../sqlite.js";
+import { now } from "../../sqlite.js";
 import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./schedule.js";
 import type { FeedSourceRepository } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
-import { webSelectionId } from "./web/selection.js";
 
 export type ImportSource = "opml" | "youtube";
 export type NewSubscription = PublishedFeedInput & {
@@ -41,27 +38,11 @@ function youtubeShorts(
     return input.includeShorts ? "include" : "exclude";
 }
 
-type FeedRow = Omit<
-    Feed,
-    "paused" | "refreshing" | "totalCount" | "unreadCount"
-> & {
-    paused: number;
-    refreshing: number;
-    webConfig: string | null;
-    xReplies: number;
-    xRetweets: number;
-    shorts: "include" | "exclude" | "sync" | null;
-};
-
 export class FeedRepository {
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly sources: FeedSourceRepository,
     ) {}
-
-    listFeeds(userId: number, counts?: FeedCounts): Feed[] {
-        return this.selectFeeds(userId, undefined, counts);
-    }
 
     publishedFeedAddresses(userId: number) {
         return this.sqlite
@@ -89,77 +70,6 @@ export class FeedRepository {
                         : [userId, sourceKind]),
                 ),
         );
-    }
-
-    private selectFeeds(
-        userId: number,
-        feedId?: number,
-        counts: FeedCounts = feedCounts(this.sqlite, userId, feedId),
-    ): Feed[] {
-        const feedIdClause = feedId === undefined ? "" : "AND feeds.id = ?";
-        const rows = this.sqlite
-            .prepare<number[], FeedRow>(
-                `SELECT feeds.id, feeds.folder_id AS folderId, feeds.title,
-                feeds.sort_direction AS sortDirection, feeds.delivery_error AS deliveryError,
-                feed_sources.feed_url AS feedUrl, COALESCE(feeds.site_url, feed_sources.site_url) AS siteUrl,
-                feed_sources.source_kind AS sourceKind, feed_sources.web_config AS webConfig,
-                feed_sources.last_error_kind AS lastErrorKind,
-                feed_sources.last_match_count AS lastMatchCount,
-                feeds.created_at AS createdAt,
-                feed_sources.poll_interval_minutes AS pollIntervalMinutes,
-                feeds.paused, feed_sources.refresh_id IS NOT NULL AS refreshing,
-                feeds.x_replies AS xReplies, feeds.x_retweets AS xRetweets, feeds.youtube_shorts AS shorts,
-                (SELECT MAX(COALESCE(articles.published_at, feed_articles.delivered_at))
-                   FROM feed_articles JOIN articles INDEXED BY article_stats_idx ON articles.id = feed_articles.article_id
-                   WHERE feed_articles.feed_id = feeds.id) AS lastPostAt,
-                feed_sources.last_attempt_at AS lastAttemptAt,
-                feed_sources.last_success_at AS lastSuccessAt,
-                feed_sources.last_http_status AS lastHttpStatus,
-                feed_sources.last_error AS lastError,
-                feed_sources.next_poll_at AS nextPollAt
-         FROM feeds
-         JOIN feed_sources ON feed_sources.id = feeds.source_id
-         WHERE feeds.user_id = ? ${feedIdClause}
-         ORDER BY feeds.title COLLATE NOCASE`,
-            )
-            .all(...(feedId === undefined ? [userId] : [userId, feedId]));
-        return rows.map(
-            ({ xReplies, xRetweets, shorts, webConfig, ...row }) => {
-                // Two old sources can refer to the same X account. Keep both
-                // histories even if only one can own the canonical source URL.
-                const timeline =
-                    row.sourceKind === "published"
-                        ? xSubscription(row.feedUrl)
-                        : null;
-                return {
-                    ...row,
-                    ...(webConfig && {
-                        webSelectionId: webSelectionId(webConfig),
-                    }),
-                    feedUrl: timeline?.feedUrl ?? publicXLinks(row.feedUrl),
-                    ...((shorts === "include" || shorts === "exclude") && {
-                        includeShorts: shorts === "include",
-                    }),
-                    ...(timeline && {
-                        siteUrl: row.siteUrl ?? timeline.profileUrl,
-                        xPosts: {
-                            includeReplies: toBoolean(xReplies),
-                            includeRetweets: toBoolean(xRetweets),
-                        },
-                    }),
-                    paused: toBoolean(row.paused),
-                    refreshing: toBoolean(row.refreshing),
-                    ...(counts.get(row.id) ?? {
-                        unreadCount: 0,
-                        totalCount: 0,
-                    }),
-                };
-            },
-        );
-    }
-
-    getFeed(userId: number, id: number): Feed | null {
-        return this.selectFeeds(userId, id)[0] ?? null;
     }
 
     private publishedSource(feedUrl: string, userId: number) {

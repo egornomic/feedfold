@@ -19,6 +19,7 @@ import type { ServicePolicy } from "../../service-policy.js";
 import { writeTransaction } from "../../sqlite.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { FeedIngestionService } from "./ingestion-service.js";
+import { publishedSnapshot, selectFeeds } from "./queries.js";
 import type {
     FeedRepository,
     ImportSource,
@@ -61,11 +62,11 @@ export class FeedService {
     ) {}
 
     listFeeds(userId: number, counts?: FeedCounts): Feed[] {
-        return this.repository.listFeeds(userId, counts);
+        return selectFeeds(this.sqlite, userId, undefined, counts);
     }
 
     getFeed(userId: number, id: number): Feed | null {
-        return this.repository.getFeed(userId, id);
+        return selectFeeds(this.sqlite, userId, id)[0] ?? null;
     }
 
     publishedFeedIds(userId: number): Map<string, number> {
@@ -136,7 +137,7 @@ export class FeedService {
         feedUrl: string,
         load: () => Promise<ParsedFeed>,
     ) {
-        const shared = this.sources.publishedSnapshot(feedUrl);
+        const shared = publishedSnapshot(this.sqlite, feedUrl);
         if (shared) {
             return shared;
         }
@@ -154,7 +155,7 @@ export class FeedService {
             const feedUrl = publishedFeedUrl(input.feedUrl);
             this.assertNewChannel(userId, feedUrl);
             const id = this.subscribe(userId, { ...input, feedUrl });
-            const feed = this.repository.getFeed(userId, id);
+            const feed = this.getFeed(userId, id);
             assert(feed, "The new feed is missing");
             return feed;
         });
@@ -212,17 +213,14 @@ export class FeedService {
                 parsed: input.parsed,
                 webMatchCount: input.parsed.articles.length,
             });
-            const feed = this.repository.getFeed(userId, id);
+            const feed = this.getFeed(userId, id);
             assert(feed, "The new web feed is missing");
             return feed;
         });
     }
 
     requireWebFeed(userId: number, id: number): void {
-        const feed = requireResource(
-            this.repository.getFeed(userId, id),
-            "Feed",
-        );
+        const feed = requireResource(this.getFeed(userId, id), "Feed");
         if (feed.sourceKind !== "web") {
             throw new InvalidRequestError(
                 "Choose a web feed before editing a page selection.",
@@ -252,7 +250,7 @@ export class FeedService {
                 parsed,
                 webMatchCount: parsed.articles.length,
             });
-            return this.repository.getFeed(userId, id);
+            return this.getFeed(userId, id);
         });
     }
 
@@ -288,7 +286,7 @@ export class FeedService {
         input: FeedUpdateInput,
     ): Feed | null {
         return writeTransaction(this.sqlite, () => {
-            const existing = this.repository.getFeed(userId, id);
+            const existing = this.getFeed(userId, id);
             if (!existing) {
                 return null;
             }
@@ -312,7 +310,7 @@ export class FeedService {
             if (resumedSource !== null) {
                 this.ingestion.deliverSnapshot(userId, id, resumedSource);
             }
-            return this.repository.getFeed(userId, id);
+            return this.getFeed(userId, id);
         });
     }
 

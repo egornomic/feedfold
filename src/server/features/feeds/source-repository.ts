@@ -3,7 +3,6 @@ import type Sqlite from "better-sqlite3";
 import type { FeedPollIntervalMinutes } from "../../../shared/reading-options.js";
 import type { FeedErrorKind, WebFeedConfig } from "../../../shared/types.js";
 import { accountActivityCutoff } from "../../account-activity.js";
-import { parseArticleMedia } from "../../queries/article-fields.js";
 import { now, writeTransaction } from "../../sqlite.js";
 import { FeedPollingPolicy } from "./polling-policy.js";
 import {
@@ -11,12 +10,7 @@ import {
     sourcePollInterval,
     staggeredPollAt,
 } from "./schedule.js";
-import type {
-    FeedRecord,
-    ParsedArticle,
-    ParsedFeed,
-    RefreshCandidate,
-} from "./types.js";
+import type { FeedRecord, ParsedFeed, RefreshCandidate } from "./types.js";
 
 type RefreshRow = Pick<FeedRecord, "id" | "feedUrl" | "etag"> & {
     feedIds: string;
@@ -188,36 +182,6 @@ export class FeedSourceRepository {
                 .prepare("SELECT 1 FROM source_snapshots WHERE source_id = ?")
                 .get(sourceId) !== undefined
         );
-    }
-
-    publishedSnapshot(feedUrl: string): ParsedFeed | null {
-        const source = this.sqlite
-            .prepare<
-                [string],
-                { id: number; title: string; siteUrl: string | null }
-            >(
-                `SELECT id, title, site_url AS siteUrl FROM feed_sources
-                 JOIN source_snapshots ON source_id = feed_sources.id
-                 WHERE source_kind = 'published' AND feed_url = ?`,
-            )
-            .get(feedUrl);
-        if (!source) {
-            return null;
-        }
-        const articles = this.sqlite
-            .prepare<[number], ParsedArticle & { mediaJson: string | null }>(
-                `SELECT external_id AS externalId, title, url, author, published_at AS publishedAt,
-                    summary, image_url AS imageUrl, media_json AS mediaJson, NULL AS feedContentHtml,
-                    x_post_kind AS xPostKind, x_thread_id AS xThreadId, x_repost_sort_at AS xRepostSortAt
-                 FROM source_entries JOIN articles ON articles.id = source_entries.article_id
-                 WHERE source_entries.source_id = ? ORDER BY source_entries.position`,
-            )
-            .all(source.id)
-            .map(({ mediaJson, ...article }) => ({
-                ...article,
-                media: parseArticleMedia(mediaJson),
-            }));
-        return { title: source.title, siteUrl: source.siteUrl, articles };
     }
 
     updateFromParsedFeed(sourceId: number, parsed: ParsedFeed): void {
