@@ -2,6 +2,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronDown, Folder, Layers, Rss, Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+import type { RuleScope } from "../../../shared/rules";
 import type { BootstrapData } from "../../../shared/types";
 import { byFolderName, folderTree } from "../../library/folders";
 import { feedHost } from "../feeds/feed-format";
@@ -17,14 +18,14 @@ function scopeOptions({ feeds, folders }: Scopes) {
     });
     return [
         {
-            value: "all",
+            scope: { feedId: null, folderId: null },
             label: "All feeds",
             icon: Layers,
             detail: "",
             search: "",
         },
         ...Array.from(paths, ([id, path]) => ({
-            value: `folder:${id}`,
+            scope: { feedId: null, folderId: id },
             label: path,
             icon: Folder,
             detail: "",
@@ -41,7 +42,7 @@ function scopeOptions({ feeds, folders }: Scopes) {
                         : feedHost(feed.feedUrl) +
                           new URL(feed.feedUrl).pathname;
                 return {
-                    value: `feed:${feed.id}`,
+                    scope: { feedId: feed.id, folderId: null },
                     label: feed.title,
                     icon: Rss,
                     detail: path ? `${path} · ${source}` : source,
@@ -54,6 +55,10 @@ function scopeOptions({ feeds, folders }: Scopes) {
 }
 
 type ScopeOption = ReturnType<typeof scopeOptions>[number];
+
+function scopeKey({ scope }: ScopeOption) {
+    return `${scope.feedId}/${scope.folderId}`;
+}
 
 function filterScopes(options: ScopeOption[], query: string) {
     if (!query.trim()) {
@@ -79,7 +84,7 @@ export function RuleScopeSelect({
     folders,
     value,
     onChange,
-}: Scopes & { value: string; onChange: (value: string) => void }) {
+}: Scopes & { value: RuleScope; onChange: (value: RuleScope) => void }) {
     const options = useMemo(
         () => scopeOptions({ feeds, folders }),
         [feeds, folders],
@@ -90,14 +95,17 @@ export function RuleScopeSelect({
         () => filterScopes(options, query),
         [options, query],
     );
-    const selectedIndex = options.findIndex((option) => option.value === value);
+    const selectedIndex = options.findIndex(
+        ({ scope }) =>
+            scope.feedId === value.feedId && scope.folderId === value.folderId,
+    );
     const selected = options[selectedIndex];
     const virtualized = filtered.length > 12;
 
     function renderOption(option: ScopeOption, index: number) {
         return (
             <Combobox.Item
-                key={option.value}
+                key={scopeKey(option)}
                 aria-posinset={index + 1}
                 aria-setsize={filtered.length}
                 index={index}
@@ -117,12 +125,12 @@ export function RuleScopeSelect({
     }
 
     return (
-        <Combobox.Root
+        <Combobox.Root<ScopeOption>
             items={options}
             value={selected ?? null}
             onValueChange={(option) => {
                 if (option) {
-                    onChange(option.value);
+                    onChange(option.scope);
                 }
             }}
             inputValue={query}
@@ -184,7 +192,9 @@ export function RuleScopeSelect({
                                               }
                                     }
                                     tabIndex={-1}
-                                    computeItemKey={(_, option) => option.value}
+                                    computeItemKey={(_, option) =>
+                                        scopeKey(option)
+                                    }
                                     itemContent={(index, option) =>
                                         renderOption(option, index)
                                     }

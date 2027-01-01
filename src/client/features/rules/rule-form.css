@@ -355,24 +355,10 @@
     align-items: center;
     gap: var(--space-12);
     margin-block-start: var(--space-8);
-    transition:
-        opacity var(--duration-surface) var(--ease-out),
-        transform var(--duration-surface) var(--ease-out);
 }
-
-.rule-condition-row[data-motion-state="closed"] {
+.rule-condition-row[inert] {
     overflow: clip;
-    opacity: 0;
-    transform: translateY(4px);
     pointer-events: none;
-    transition-duration: var(--duration-fast);
-}
-
-@starting-style {
-    .rule-condition-row[data-motion-state="open"] {
-        opacity: 0;
-        transform: translateY(4px);
-    }
 }
 
 .rule-condition-control,
@@ -720,18 +706,6 @@
         transition:
             background-color var(--duration-reduced) ease,
             border-color var(--duration-reduced) ease;
-    }
-
-    .rule-condition-row,
-    .rule-condition-row[data-motion-state="closed"] {
-        transition: opacity var(--duration-reduced) ease;
-        transform: none;
-    }
-
-    @starting-style {
-        .rule-condition-row[data-motion-state="open"] {
-            transform: none;
-        }
     }
 }
 
