@@ -1,11 +1,9 @@
-import { randomBytes } from "node:crypto";
 import {
     type Browser,
     type BrowserContext,
     chromium,
     type Page,
     errors as playwrightErrors,
-    type Request,
 } from "playwright-core";
 import type { WebFeedConfig } from "../../../../shared/types.js";
 import { singleLine } from "../../../content/text.js";
@@ -16,13 +14,11 @@ import {
     publicProxyUrl,
     resolvePublicAddress,
 } from "../../../network/public.js";
-import { QuotaExceededError, type QuotaService } from "../../../quota.js";
+import type { QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
-import {
-    FeedRequestDeferred,
-    type FeedRequestPolicy,
-} from "../polling-policy.js";
+import type { FeedRequestPolicy } from "../polling-policy.js";
 import { capturePage } from "./capture.js";
+import { PageRequests } from "./requests.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_SETTLE_QUIET_MS = 500;
@@ -31,8 +27,6 @@ const DEFAULT_MAX_DOCUMENT_BYTES = 5 * 1_024 * 1_024;
 const DEFAULT_MAX_RESOURCE_BYTES = 32 * 1_024 * 1_024;
 const DEFAULT_MAX_ELEMENTS = 50_000;
 const DEFAULT_MAX_REQUESTS = 300;
-const CONTENT_REQUEST_TYPES = new Set(["fetch", "script", "xhr"]);
-
 type HostValidationCache = Map<string, Promise<void>>;
 
 export interface WebFeedBrowserLoaderOptions {
@@ -55,12 +49,7 @@ export interface LoadedWebFeedPage {
     title: string;
     httpStatus: number | null;
     domContentLoaded: boolean;
-    contentRequestFailure: ContentRequestFailure | null;
-}
-
-interface ContentRequestFailure {
-    kind: "http" | "network";
-    httpStatus: number | null;
+    contentError: FeedReadError | null;
 }
 
 function finitePositive(value: number | undefined, fallback: number): number {
@@ -153,27 +142,6 @@ async function readPageText(page: Page, status: number) {
             new URL(page.url()).hostname.replace(/^www\./, ""),
         hasText,
     };
-}
-
-export function webFeedContentRequestError(
-    loaded: LoadedWebFeedPage,
-): FeedReadError | null {
-    const failure = loaded.contentRequestFailure;
-    if (!failure) {
-        return null;
-    }
-    if (failure.kind === "http" && failure.httpStatus !== null) {
-        return new FeedReadError(
-            "This page could not finish loading its entries because one " +
-                `request returned HTTP ${failure.httpStatus}. Try again.`,
-            "http",
-            failure.httpStatus,
-        );
-    }
-    return new FeedReadError(
-        "This page could not finish loading its entries because one request failed. Try again.",
-        "network",
-    );
 }
 
 function browserFailure(error: unknown): FeedReadError {
@@ -388,21 +356,7 @@ export class WebFeedBrowserLoader {
         );
         const browser = await this.#browser();
         let context: BrowserContext | null = null;
-        let page: Page | null = null;
-        let fatalError: Error | null = null;
-        let requestCount = 0;
-        let declaredResourceBytes = 0;
-        let transferredResourceBytes = 0;
-        let contentRequestFailure: ContentRequestFailure | null = null;
-        const pendingContentRequests = new Set<Request>();
-        const requests = new AbortController();
-        const outboundRequests = new Map<Request, () => void>();
-        const releaseOutbound = (request: Request): void => {
-            const release = outboundRequests.get(request);
-            outboundRequests.delete(request);
-            release?.();
-        };
-        const pendingRequestBinding = `__feedfoldPending${randomBytes(12).toString("hex")}`;
+        let requests: PageRequests | undefined;
         try {
             context = await browser.newContext({
                 acceptDownloads: false,
@@ -414,207 +368,30 @@ export class WebFeedBrowserLoader {
                 serviceWorkers: "block",
                 viewport: { width: 900, height: 900 },
             });
-            page = await context.newPage();
-            page.once("close", () => requests.abort());
-            await page.exposeFunction(
-                pendingRequestBinding,
-                () => pendingContentRequests.size,
-            );
-            page.on("request", (request) => {
-                if (CONTENT_REQUEST_TYPES.has(request.resourceType())) {
-                    pendingContentRequests.add(request);
-                }
-            });
-            page.on("requestfinished", (request) => {
-                pendingContentRequests.delete(request);
-                releaseOutbound(request);
-            });
-            page.on("requestfailed", (request) => {
-                releaseOutbound(request);
-                if (CONTENT_REQUEST_TYPES.has(request.resourceType())) {
-                    pendingContentRequests.delete(request);
-                    contentRequestFailure ??= {
-                        kind: "network",
-                        httpStatus: null,
-                    };
-                }
-            });
-            const devtools = await context.newCDPSession(page);
-            await devtools.send("Network.enable");
-            devtools.on("Network.dataReceived", (event) => {
-                transferredResourceBytes += event.dataLength;
-                if (
-                    transferredResourceBytes > this.#maxResourceBytes &&
-                    !fatalError
-                ) {
-                    fatalError = new FeedReadError(
-                        "This page loads too much data to become a " +
-                            "reliable web feed. Choose another page.",
-                        "unsupported_content",
-                    );
-                    void page?.close();
-                }
-            });
+            const page = await context.newPage();
             page.on("dialog", (dialog) => void dialog.dismiss());
             page.on("download", (download) => void download.cancel());
             page.on("popup", (popup) => void popup.close());
-            page.on("response", (response) => {
-                policy?.afterResponse(
-                    response.url(),
-                    response.status(),
-                    response.headers()["retry-after"] ?? null,
-                );
-                if (
-                    CONTENT_REQUEST_TYPES.has(
-                        response.request().resourceType(),
-                    ) &&
-                    response.status() >= 400
-                ) {
-                    contentRequestFailure ??= {
-                        kind: "http",
-                        httpStatus: response.status(),
-                    };
-                }
-                const length = Number(response.headers()["content-length"]);
-                if (!Number.isFinite(length) || length <= 0) {
-                    return;
-                }
-                declaredResourceBytes += length;
-                if (
-                    declaredResourceBytes > this.#maxResourceBytes &&
-                    !fatalError
-                ) {
-                    fatalError = new FeedReadError(
-                        "This page loads too much data to become a " +
-                            "reliable web feed. Choose another page.",
-                        "unsupported_content",
-                    );
-                    void page?.close();
-                }
-            });
-            await context.route("**/*", async (route) => {
-                requestCount += 1;
-                if (requestCount > this.#maxRequests) {
-                    fatalError ??= new FeedReadError(
-                        "This page makes too many requests to become a " +
-                            "reliable web feed. Choose another page.",
-                        "unsupported_content",
-                    );
-                    await route.abort("blockedbyclient");
-                    return;
-                }
-                const request = route.request();
-                if (request.resourceType() === "media") {
-                    await route.abort("blockedbyclient");
-                    return;
-                }
-                try {
-                    const requestUrl = request.url();
-                    if (!/^(?:about|blob|data):/i.test(requestUrl)) {
-                        await assertPublicPageUrl(
-                            requestUrl,
-                            this.#allowPrivateNetworks,
-                            validationCache,
-                            this.#addressResolver,
-                        );
-                        const release =
-                            await this.#quotas?.startOutboundRequest(
-                                requests.signal,
-                            );
-                        if (release) {
-                            outboundRequests.set(request, release);
-                        }
-                        requests.signal.throwIfAborted();
-                        policy?.beforeRequest(requestUrl);
-                    }
-                    await route.continue();
-                } catch (error) {
-                    releaseOutbound(request);
-                    if (
-                        error instanceof QuotaExceededError ||
-                        error instanceof FeedRequestDeferred
-                    ) {
-                        fatalError = error;
-                        void page?.close();
-                    } else if (
-                        request.isNavigationRequest() &&
-                        request.frame() === page?.mainFrame()
-                    ) {
-                        fatalError = browserFailure(error);
-                    }
-                    await route.abort("blockedbyclient");
-                }
-            });
-            if (policy) {
-                // Playwright skips route handlers after redirects. Chromium pauses every hop.
-                devtools.on("Fetch.requestPaused", async (event) => {
-                    try {
-                        if (event.redirectedRequestId) {
-                            policy.beforeRequest(event.request.url);
-                        }
-                        await devtools.send("Fetch.continueRequest", {
-                            requestId: event.requestId,
-                        });
-                    } catch (error) {
-                        if (requests.signal.aborted) {
-                            return;
-                        }
-                        fatalError =
-                            error instanceof FeedRequestDeferred
-                                ? error
-                                : browserFailure(error);
-                        await devtools.send("Fetch.failRequest", {
-                            requestId: event.requestId,
-                            errorReason: "BlockedByClient",
-                        });
-                        await page?.close();
-                    }
-                });
-                await devtools.send("Fetch.enable", {
-                    patterns: [{ urlPattern: "*", requestStage: "Request" }],
-                });
-            }
-            await context.routeWebSocket(/.*/, async (socket) => {
-                try {
-                    const socketUrl = socket
-                        .url()
-                        .replace(/^ws:/i, "http:")
-                        .replace(/^wss:/i, "https:");
-                    await assertPublicPageUrl(
-                        socketUrl,
+            requests = new PageRequests(page, {
+                quotas: this.#quotas,
+                policy,
+                maxRequests: this.#maxRequests,
+                maxResourceBytes: this.#maxResourceBytes,
+                validate: (url) =>
+                    assertPublicPageUrl(
+                        url,
                         this.#allowPrivateNetworks,
                         validationCache,
                         this.#addressResolver,
-                    );
-                    const release = await this.#quotas?.startOutboundRequest(
-                        requests.signal,
-                    );
-                    release?.();
-                    requests.signal.throwIfAborted();
-                    socket.connectToServer();
-                } catch {
-                    await socket.close({
-                        code: 1008,
-                        reason: "Private network connections are blocked",
-                    });
-                }
+                    ),
             });
-
-            let response: Awaited<ReturnType<Page["goto"]>>;
-            try {
-                response = await page.goto(pageUrl(inputUrl).toString(), {
-                    timeout: this.#timeoutMs,
-                    waitUntil: "commit",
-                });
-            } catch (error) {
-                if (fatalError) {
-                    throw fatalError;
-                }
-                throw browserFailure(error);
-            }
-            if (fatalError) {
-                throw fatalError;
-            }
+            await requests.install();
+            const pendingRequestBinding = requests.pendingBinding;
+            const response = await page.goto(pageUrl(inputUrl).toString(), {
+                timeout: this.#timeoutMs,
+                waitUntil: "commit",
+            });
+            requests.check();
             if (!response) {
                 throw new FeedReadError(
                     "Could not load this page. Check the address, then try again.",
@@ -891,9 +668,7 @@ export class WebFeedBrowserLoader {
                     status,
                 );
             }
-            if (fatalError) {
-                throw fatalError;
-            }
+            requests.check();
             const { title, hasText } = await readPageText(page, status);
             const { html, hasShadowText } = await capturePage(
                 page,
@@ -922,22 +697,13 @@ export class WebFeedBrowserLoader {
                 title,
                 httpStatus: status,
                 domContentLoaded,
-                contentRequestFailure,
+                contentError: requests.contentError,
             };
         } catch (error) {
-            if (fatalError) {
-                throw fatalError;
-            }
-            if (error instanceof QuotaExceededError) {
-                throw error;
-            }
+            requests?.check();
             throw browserFailure(error);
         } finally {
-            requests.abort();
-            for (const release of outboundRequests.values()) {
-                release();
-            }
-            outboundRequests.clear();
+            requests?.close();
             await context?.close().catch(() => undefined);
         }
     }

@@ -215,6 +215,10 @@ export class QuotaService {
         }
     }
 
+    countOutboundRequest() {
+        this.consumeDaily("outbound_request", "global");
+    }
+
     async startOutboundRequest(signal?: AbortSignal): Promise<() => void> {
         const timeout = AbortSignal.timeout(120_000);
         const waiting = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -233,7 +237,7 @@ export class QuotaService {
             release = this.acquire("outbound_request");
         }
         try {
-            this.consumeDaily("outbound_request", "global");
+            this.countOutboundRequest();
             return release;
         } catch (error) {
             release();

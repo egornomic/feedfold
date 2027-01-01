@@ -98,6 +98,10 @@ describe("web-feed browser loading and network security", () => {
     let peak = 0;
     let completed = 0;
     const server = createServer((request, response) => {
+      if (request.url?.startsWith("/latest/")) {
+        response.writeHead(302, { Location: request.url.replace("/latest/", "/script/") }).end();
+        return;
+      }
       if (request.url?.startsWith("/script/")) {
         active += 1;
         peak = Math.max(peak, active);
@@ -114,7 +118,7 @@ describe("web-feed browser loading and network security", () => {
       response.end(
         `<title>Releases</title><main></main>${Array.from(
           { length: 12 },
-          (_, i) => `<script defer src="/script/${i}"></script>`,
+          (_, i) => `<script defer src="/${i % 2 ? "latest" : "script"}/${i}"></script>`,
         ).join("")}`,
       );
     });

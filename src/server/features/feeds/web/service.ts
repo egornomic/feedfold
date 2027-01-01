@@ -9,7 +9,6 @@ import type { ParsedFeed } from "../types.js";
 import {
     WebFeedBrowserLoader,
     type WebFeedBrowserLoaderOptions,
-    webFeedContentRequestError,
 } from "./browser.js";
 import {
     analyzeWebFeedDocument,
@@ -89,17 +88,15 @@ export class WebFeedService {
                 ? documentAnalysis.savedCandidateId
                 : null;
             if (savedConfig && !savedSelectionMatched) {
-                const loadingError = webFeedContentRequestError(loaded);
-                if (loadingError) {
-                    throw loadingError;
+                if (loaded.contentError) {
+                    throw loaded.contentError;
                 }
             }
             const suggestedCandidateIds =
                 suggestedWebFeedCandidateIds(candidates);
             if (candidates.length === 0 && !savedConfig) {
-                const loadingError = webFeedContentRequestError(loaded);
-                if (loadingError) {
-                    throw loadingError;
+                if (loaded.contentError) {
+                    throw loaded.contentError;
                 }
                 if (!loaded.domContentLoaded) {
                     throw new FeedReadError(
@@ -156,9 +153,8 @@ export class WebFeedService {
                 config.selectors,
             );
             if (extracted.articles.length === 0) {
-                const loadingError = webFeedContentRequestError(loaded);
-                if (loadingError) {
-                    throw loadingError;
+                if (loaded.contentError) {
+                    throw loaded.contentError;
                 }
                 if (!loaded.domContentLoaded) {
                     throw new FeedReadError(
