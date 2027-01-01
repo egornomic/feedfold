@@ -329,6 +329,23 @@ it("loads the selected folder after leaving a missing article through Settings",
   await expect.poll(() => page.getByRole("button", { name: "Open spring" }).count()).toBe(1);
 });
 
+it("returns from a missing article link on a phone without downloading it again", async ({
+  expect,
+}) => {
+  const { page } = await openLibrary();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/articles/999999999") requests.push(request.url());
+  });
+  await page.goto("/articles/999999999");
+  const alert = page.getByRole("alert");
+  await alert.getByText("Article was not found.").waitFor();
+  await alert.getByRole("button", { name: "Back to articles" }).click();
+  await page.getByRole("button", { name: "Open spring" }).waitFor();
+  expect(requests).toHaveLength(1);
+});
+
 it("removes a newly read article when returning to Unread through Settings", async ({ expect }) => {
   const { page, story, folder, host } = await openLibrary();
   await page.goto(`/folders/${folder.id}/unread`);

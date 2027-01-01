@@ -7,6 +7,10 @@ import { DemoStore } from "../../src/demo/store.js";
 const DEMO_NOW = new Date("2026-08-12T12:00:00.000Z");
 
 describe("static demo data", () => {
+  it("reports a missing article as unavailable when a visitor follows a stale link", async () => {
+    await expect(demoApi.article(999999999)).rejects.toMatchObject({ status: 404 });
+  });
+
   it("finds visible text in both feed and full content without matching markup", () => {
     const data = createDemoData(DEMO_NOW);
     const selected = data.articles[0];

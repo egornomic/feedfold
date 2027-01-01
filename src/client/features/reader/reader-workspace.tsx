@@ -149,16 +149,16 @@ export function ReaderWorkspace({
                       !queue.loadedReaderRoute) ? null : queue.error ? (
                     <InlineError
                         title={
-                            route.routedArticleId === null
-                                ? "Could not load articles"
-                                : "Could not load the article"
+                            readerOpen
+                                ? "Could not load the article"
+                                : "Could not load articles"
                         }
                         detail={queue.error}
-                        retry={() =>
-                            route.routedArticleId === null
-                                ? void queue.loadArticles()
-                                : queue.retryRoutedArticle()
-                        }
+                        {...(!readerOpen
+                            ? { retry: () => void queue.loadArticles() }
+                            : queue.missingArticle
+                              ? { back: articleActions.returnToQueue }
+                              : { retry: queue.retryRoutedArticle })}
                     />
                 ) : queue.articles.length === 0 ? (
                     <EmptyArticles

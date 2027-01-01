@@ -1,3 +1,4 @@
+import { ApiError } from "../client/api/api-contract.js";
 import type { ArticleAiSummary } from "../shared/ai.js";
 import type { ArticlePageRequest, ArticleQuery } from "../shared/api/inputs.js";
 import type { ApiInput, ApiOutput } from "../shared/api/operations.js";
@@ -265,7 +266,7 @@ export function demoArticles(
     function requireArticle(id: number): Article {
         const article = data.articles.find((candidate) => candidate.id === id);
         if (!article) {
-            throw new Error("The demo article no longer exists.");
+            throw new ApiError("The demo article no longer exists.", 404);
         }
         return article;
     }

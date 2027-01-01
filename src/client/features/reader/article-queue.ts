@@ -400,6 +400,7 @@ export function useArticleQueue({
         loadedReaderRoute,
         loadingMore: pages.isFetchingNextPage,
         error,
+        missingArticle: detail.missing,
         activeArticle: detail.activeArticle,
         contentLoaded: !!detail.body,
         contentError: detail.error,

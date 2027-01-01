@@ -1,5 +1,6 @@
 import {
     AlertTriangle,
+    ArrowLeft,
     CheckCheck,
     EyeOff,
     Inbox,
@@ -91,20 +92,27 @@ export function ReaderSkeleton({ mode }: { mode: ReadingMode | "article" }) {
 export function InlineError({
     title,
     detail,
-    retry,
+    ...action
 }: {
     title: string;
     detail: string;
-    retry: () => void;
-}) {
+} & ({ retry: () => void } | { back: (keyboard: boolean) => void })) {
+    const goBack = "back" in action;
+    const Icon = goBack ? ArrowLeft : RefreshCw;
     return (
         <section className="inline-state error-state" role="alert">
             <AlertTriangle aria-hidden="true" size={22} />
             <h2>{title}</h2>
             <p>{detail}</p>
-            <button className="secondary-button" type="button" onClick={retry}>
-                <RefreshCw aria-hidden="true" size={16} />
-                Try again
+            <button
+                className="secondary-button"
+                type="button"
+                onClick={(event) =>
+                    goBack ? action.back(event.detail === 0) : action.retry()
+                }
+            >
+                <Icon aria-hidden="true" size={16} />
+                {goBack ? "Back to articles" : "Try again"}
             </button>
         </section>
     );

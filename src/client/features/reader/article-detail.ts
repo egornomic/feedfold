@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { Article } from "../../../shared/types";
-import { errorMessage } from "../../api/api-contract";
+import { ApiError, errorMessage } from "../../api/api-contract";
 import { articleStates, readerKeys } from "../../library/cache";
 import { articleQuery } from "../../library/queries";
 
@@ -26,6 +26,10 @@ function detailInQueue(detail: Article, listed: Article): Article {
     };
 }
 
+function articleMissing(error: Error | null) {
+    return error instanceof ApiError && error.status === 404;
+}
+
 export function useArticleDetail(
     articleId: number | null,
     listed: Article | undefined,
@@ -36,6 +40,8 @@ export function useArticleDetail(
     const detail = useQuery({
         ...articleQuery(articleId ?? 0),
         enabled: articleId !== null && !changingCounters,
+        // The startup request may already have confirmed a stale link.
+        retryOnMount: ({ state }) => !articleMissing(state.error),
         refetchInterval: ({ state }) => {
             const status = state.data?.extractionStatus;
             return status === "pending" || status === "processing"
@@ -70,6 +76,7 @@ export function useArticleDetail(
         body,
         activeArticle,
         pending: !listed && detail.isPending,
+        missing: articleMissing(detail.error),
         error: !body && detail.error ? errorMessage(detail.error) : null,
         retry: () => {
             void detail.refetch();
