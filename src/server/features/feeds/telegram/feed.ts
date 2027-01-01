@@ -1,10 +1,10 @@
 import { JSDOM } from "jsdom";
+import { parseHttpUrl } from "../../../../shared/article-links.js";
 import {
     type TelegramPostMedia,
     telegramChannelName,
     telegramPostIdentity,
 } from "../../../../shared/telegram.js";
-import { firstSafeImageUrl } from "../../../content/images.js";
 import { plainText } from "../../../content/text.js";
 import type { ParsedArticle, ParsedFeed } from "../publication.js";
 
@@ -45,29 +45,7 @@ function backgroundImageUrl(
             style,
         );
     const candidate = match?.[1] ?? match?.[2] ?? match?.[3]?.trim();
-    if (!candidate) {
-        return null;
-    }
-    const image = element?.ownerDocument.createElement("img");
-    if (!image) {
-        return null;
-    }
-    image.setAttribute("src", candidate);
-    return firstSafeImageUrl(image.outerHTML, baseUrl);
-}
-
-function mediaUrl(value: string | null, baseUrl: string): string | null {
-    if (!value) {
-        return null;
-    }
-    try {
-        const url = new URL(value, baseUrl);
-        return url.protocol === "http:" || url.protocol === "https:"
-            ? url.toString()
-            : null;
-    } catch {
-        return null;
-    }
+    return parseHttpUrl(candidate, baseUrl)?.href ?? null;
 }
 
 function messageMedia(message: Element, baseUrl: string): TelegramPostMedia[] {
@@ -89,7 +67,7 @@ function messageMedia(message: Element, baseUrl: string): TelegramPostMedia[] {
         }
 
         const video = element.querySelector("video[src]");
-        const url = mediaUrl(video?.getAttribute("src") ?? null, baseUrl);
+        const url = parseHttpUrl(video?.getAttribute("src"), baseUrl)?.href;
         if (!url) {
             continue;
         }

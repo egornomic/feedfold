@@ -1,3 +1,14 @@
+export function parseHttpUrl(
+    value: string | null | undefined,
+    baseUrl?: string,
+): URL | null {
+    if (!value) {
+        return null;
+    }
+    const url = URL.parse(value, baseUrl);
+    return url?.protocol === "http:" || url?.protocol === "https:" ? url : null;
+}
+
 interface TextLink {
     href: string;
     label: string;
@@ -22,20 +33,15 @@ export function extractHttpLinks(text: string): TextLink[] {
             )?.[1];
         previousMatchEnd = start + rawText.length;
 
-        try {
-            const url = new URL(linkText);
-            if (url.protocol !== "http:" && url.protocol !== "https:") {
-                continue;
-            }
+        const url = parseHttpUrl(linkText);
+        if (url) {
             links.push({
-                href: url.toString(),
+                href: url.href,
                 label: explicitLabel ?? url.hostname.replace(/^www\./, ""),
                 start,
                 end: start + linkText.length,
                 text: linkText,
             });
-        } catch {
-            // Invalid URLs do not become links.
         }
     }
 

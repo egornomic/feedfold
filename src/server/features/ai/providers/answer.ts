@@ -1,5 +1,10 @@
-import type { AiGrounding, AiUsage } from "../../../../shared/ai.js";
-import { AI_PROVIDER_LABELS, type AiProvider } from "../../../../shared/ai.js";
+import {
+    AI_PROVIDER_LABELS,
+    type AiGrounding,
+    type AiProvider,
+    type AiUsage,
+} from "../../../../shared/ai.js";
+import { parseHttpUrl } from "../../../../shared/article-links.js";
 import { AiError } from "../errors.js";
 import type { AiGenerationResult } from "../types.js";
 
@@ -39,8 +44,7 @@ export class Answer {
         if (typeof uri !== "string" || typeof title !== "string") {
             return null;
         }
-        const url = URL.parse(uri);
-        if (url?.protocol !== "http:" && url?.protocol !== "https:") {
+        if (!parseHttpUrl(uri)) {
             return null;
         }
         const existing = this.indices.get(uri);

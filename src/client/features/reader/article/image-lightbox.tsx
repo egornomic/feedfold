@@ -6,6 +6,7 @@ import {
     useRef,
     useState,
 } from "react";
+import { parseHttpUrl } from "../../../../shared/article-links.js";
 import { Modal, useDialog } from "../../../ui/dialog.js";
 
 export interface ImageLightboxItem {
@@ -36,20 +37,6 @@ interface Pinch {
 
 function clampZoom(zoom: number): number {
     return Math.min(4, Math.max(0.1, zoom));
-}
-
-function externalHttpUrl(value: string | null): string | null {
-    if (!value) {
-        return null;
-    }
-    try {
-        const url = new URL(value, window.location.href);
-        return url.protocol === "http:" || url.protocol === "https:"
-            ? url.toString()
-            : null;
-    } catch {
-        return null;
-    }
 }
 
 // Gallery shortcuts belong to the viewer as soon as the trigger opens it,
@@ -385,9 +372,11 @@ function PreviewPhoto({
                     onError={(event) =>
                         setState({
                             status: "error",
-                            url: externalHttpUrl(
-                                event.currentTarget.currentSrc || image.src,
-                            ),
+                            url:
+                                parseHttpUrl(
+                                    event.currentTarget.currentSrc || image.src,
+                                    window.location.href,
+                                )?.href ?? null,
                         })
                     }
                 />

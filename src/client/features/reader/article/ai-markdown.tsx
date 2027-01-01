@@ -2,6 +2,7 @@ import Markdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { parseHttpUrl } from "../../../../shared/article-links.js";
 import "katex/dist/katex.min.css";
 import type { AiGrounding } from "../../../../shared/ai.js";
 import { CodeBlock } from "./code-block.js";
@@ -101,15 +102,7 @@ export function AiMarkdown({
                     if (value.startsWith("#")) {
                         return value;
                     }
-                    try {
-                        const url = new URL(value);
-                        return url.protocol === "http:" ||
-                            url.protocol === "https:"
-                            ? url.toString()
-                            : null;
-                    } catch {
-                        return null;
-                    }
+                    return parseHttpUrl(value)?.href ?? null;
                 }}
             >
                 {citedText.replace(/^([ \t]{0,3})•(?=[ \t]|$)/gmu, "$1-")}

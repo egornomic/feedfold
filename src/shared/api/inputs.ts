@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AI_PROVIDER_IDS } from "../ai.js";
 import { AI_PROMPT_MAX_LENGTH } from "../ai-prompts.js";
+import { parseHttpUrl } from "../article-links.js";
 import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
@@ -28,14 +29,10 @@ export const httpUrl = z
     .string()
     .trim()
     .min(1)
-    .refine((value) => {
-        try {
-            const url = new URL(value);
-            return url.protocol === "http:" || url.protocol === "https:";
-        } catch {
-            return false;
-        }
-    }, "Enter a URL that begins with http:// or https://.");
+    .refine(
+        (value) => parseHttpUrl(value) !== null,
+        "Enter a URL that begins with http:// or https://.",
+    );
 const selector = z.string().trim().min(1).max(2_000);
 const webFeedConfig = z
     .object({

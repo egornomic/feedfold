@@ -1,30 +1,17 @@
 import parseSrcset from "parse-srcset";
 import sanitizeHtml from "sanitize-html";
+import { parseHttpUrl } from "../../shared/article-links.js";
 import {
     THUMBNAIL_HEIGHT,
     THUMBNAIL_WIDTH,
     thumbnailWidth,
 } from "../../shared/thumbnail.js";
 
-function safeHttpUrl(value: string, baseUrl?: string): string | null {
-    try {
-        const parsed = new URL(value, baseUrl);
-        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-            return null;
-        }
-        return parsed.toString();
-    } catch {
-        return null;
-    }
-}
-
 export function imageThumbnailUrl(
     attributes: Record<string, string | undefined>,
     baseUrl?: string,
 ): string | null {
-    const original = attributes.src
-        ? safeHttpUrl(attributes.src, baseUrl)
-        : null;
+    const original = parseHttpUrl(attributes.src, baseUrl)?.href;
     if (attributes.src && !original) {
         return null;
     }
@@ -35,9 +22,9 @@ export function imageThumbnailUrl(
     const candidates = parseSrcset(attributes.srcset ?? "")
         .map((candidate) => ({
             ...candidate,
-            url: safeHttpUrl(candidate.url, baseUrl),
+            url: parseHttpUrl(candidate.url, baseUrl)?.href,
         }))
-        .filter((candidate) => candidate.url !== null)
+        .filter((candidate) => candidate.url !== undefined)
         .sort(
             (left, right) =>
                 (left.w ?? left.d ?? 1) - (right.w ?? right.d ?? 1),

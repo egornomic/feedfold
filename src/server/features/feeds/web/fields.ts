@@ -1,4 +1,5 @@
 import type { WebFeedSelectors } from "../../../../shared/api/web-feeds.js";
+import { parseHttpUrl } from "../../../../shared/article-links.js";
 import { imageThumbnailUrl } from "../../../content/images.js";
 import { escapeHtml, singleLine } from "../../../content/text.js";
 import { FeedReadError } from "../error.js";
@@ -21,16 +22,12 @@ export function normalizedHttpUrl(
     value: string,
     baseUrl: string,
 ): string | null {
-    try {
-        const url = new URL(value, baseUrl);
-        if (url.protocol !== "http:" && url.protocol !== "https:") {
-            return null;
-        }
-        url.hash = "";
-        return url.toString();
-    } catch {
+    const url = parseHttpUrl(value, baseUrl);
+    if (!url) {
         return null;
     }
+    url.hash = "";
+    return url.href;
 }
 
 function imageUrl(element: Element | null, baseUrl: string): string | null {

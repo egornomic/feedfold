@@ -1,4 +1,5 @@
 import { JSDOM } from "jsdom";
+import { parseHttpUrl } from "../../../shared/article-links.js";
 import type { FeedDiscoveryResult } from "../../../shared/feed-preview.js";
 import { youtubeFeedChannelId } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";
@@ -55,17 +56,6 @@ function isFeedReference(value: string): boolean {
         /(^|[^a-z])(rss|atom|feed)([^a-z]|$)/i.test(value) ||
         /\.xml(?:[?#]|$)/i.test(value)
     );
-}
-
-function resolvedHttpUrl(value: string, baseUrl: string): string | null {
-    try {
-        const url = new URL(value, baseUrl);
-        return url.protocol === "http:" || url.protocol === "https:"
-            ? url.toString()
-            : null;
-    } catch {
-        return null;
-    }
 }
 
 async function fetchSource(
@@ -178,7 +168,8 @@ export async function discoverFeed(
 
     const candidates: string[] = [];
     const seen = new Set([new URL(page.url).toString()]);
-    const add = (value: string | null): void => {
+    const add = (href: string | null): void => {
+        const value = parseHttpUrl(href, page.url)?.href;
         if (!value || seen.has(value)) {
             return;
         }
@@ -198,7 +189,7 @@ export async function discoverFeed(
             ) {
                 continue;
             }
-            add(resolvedHttpUrl(link.getAttribute("href") ?? "", page.url));
+            add(link.getAttribute("href"));
         }
         for (const link of dom.window.document.querySelectorAll<HTMLAnchorElement>(
             "a[href]",
@@ -207,7 +198,7 @@ export async function discoverFeed(
             if (!isFeedReference(`${link.textContent ?? ""} ${href}`)) {
                 continue;
             }
-            add(resolvedHttpUrl(href, page.url));
+            add(href);
         }
     } finally {
         dom.window.close();
@@ -220,7 +211,7 @@ export async function discoverFeed(
         add(pageFeed.href);
     }
     for (const path of COMMON_FEED_PATHS) {
-        add(new URL(path, pageFeed.origin).toString());
+        add(path);
     }
 
     for (const candidate of candidates) {
