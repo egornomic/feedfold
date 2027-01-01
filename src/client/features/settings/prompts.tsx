@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Edit3, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import type { AiCustomPrompt } from "../../../shared/ai";
 import type { AppSettings } from "../../../shared/types";
 import { ApiError, errorMessage } from "../../api/api-contract";
@@ -20,11 +21,9 @@ type Editor = "defaults" | "new" | AiCustomPrompt;
 export function PromptSettings({
     settings,
     onSettings,
-    showToast,
 }: {
     settings: AppSettings;
     onSettings: (settings: AppSettings) => void;
-    showToast: (message: string) => void;
 }) {
     const client = useQueryClient();
     const [editor, setEditor] = useState<Editor | null>(null);
@@ -64,7 +63,7 @@ export function PromptSettings({
         change.mutate(
             { customPromptChanges: [{ remove: prompt }] },
             {
-                onSuccess: () => showToast("Custom prompt deleted"),
+                onSuccess: () => toast("Custom prompt deleted"),
             },
         );
     }
@@ -81,7 +80,7 @@ export function PromptSettings({
         save(values: SettingsChange, message: string) {
             change.mutate(values, {
                 onSuccess() {
-                    showToast(message);
+                    toast(message);
                     dialog.close();
                 },
             });

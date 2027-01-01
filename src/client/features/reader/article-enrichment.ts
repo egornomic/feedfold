@@ -1,5 +1,6 @@
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
     type AiSettings,
     type ArticleAiSummary,
@@ -38,7 +39,6 @@ interface ArticleEnrichmentOptions {
     bootstrap: BootstrapData | null;
     queue: ArticleQueueController;
     dataResource: LibraryData;
-    showToast: (message: string) => void;
 }
 
 function summaryQueryKey(article: Article, promptId: string | null) {
@@ -100,7 +100,6 @@ export function useArticleEnrichment({
     bootstrap,
     queue,
     dataResource,
-    showToast,
 }: ArticleEnrichmentOptions) {
     const client = useQueryClient();
     const { run: mutateRequest } = useRequestMutation();
@@ -205,7 +204,7 @@ export function useArticleEnrichment({
                 client.setQueryData(readerKeys.article(article.id), extracted);
             } catch (caught) {
                 setFullContentVisible(article.id, false);
-                showToast(
+                toast(
                     `Could not load the full article: ${errorMessage(caught)}`,
                 );
             }
@@ -217,7 +216,6 @@ export function useArticleEnrichment({
             setFullContentVisible,
             mutateRequest,
             updateArticleTranslationState,
-            showToast,
         ],
     );
 

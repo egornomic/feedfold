@@ -7,6 +7,7 @@ import {
     Sparkles,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { toast } from "sonner";
 import type { AiSettings } from "../../../shared/ai";
 import type { SettingsCategory } from "../../../shared/app-routes";
 import type { AppSettings } from "../../../shared/types";
@@ -49,7 +50,6 @@ function SettingsPage({
     onCategory,
     onSettings,
     onAiSettings,
-    showToast,
     onAccountDeleted,
 }: {
     userId: string;
@@ -64,7 +64,6 @@ function SettingsPage({
     ) => void;
     onSettings: (settings: AppSettings) => void;
     onAiSettings: (settings: AiSettings) => void;
-    showToast: (message: string) => void;
     onAccountDeleted: () => void;
 }) {
     const pageRef = useRef<HTMLDivElement>(null);
@@ -94,11 +93,11 @@ function SettingsPage({
         onSuccess(saved, change) {
             onSettings(saved);
             if (change.translationLanguage) {
-                showToast("Settings saved");
+                toast("Settings saved");
             }
         },
         onError(error) {
-            showToast(`Could not save settings: ${errorMessage(error)}`);
+            toast(`Could not save settings: ${errorMessage(error)}`);
         },
     });
 
@@ -145,11 +144,10 @@ function SettingsPage({
                     role="tabpanel"
                     aria-labelledby="settings-account-tab"
                 >
-                    <InvitationsSection showToast={showToast} />
+                    <InvitationsSection />
                     <AccountSettingsSection
                         userId={userId}
                         onAccountDeleted={onAccountDeleted}
-                        showToast={showToast}
                         runSensitive={runSensitive}
                     />
                 </div>
@@ -193,13 +191,11 @@ function SettingsPage({
                     <AiConnection
                         aiSettings={aiSettings}
                         onAiSettings={onAiSettings}
-                        showToast={showToast}
                         runSensitive={runSensitive}
                     />
                     <PromptSettings
                         settings={settings}
                         onSettings={onSettings}
-                        showToast={showToast}
                     />
                 </div>
             ) : null}
@@ -216,7 +212,6 @@ function SettingsPage({
                         settings={settings}
                         saveSettings={saveSettings}
                         mutations={mutations}
-                        showToast={showToast}
                     />
                 </div>
             ) : null}

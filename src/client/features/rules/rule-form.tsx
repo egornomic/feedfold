@@ -1,5 +1,6 @@
 import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import type { RuleInput } from "../../../shared/api/inputs";
 import { ruleDefinitionChanged } from "../../../shared/article-rules";
 import { contentMatcher, matchContent } from "../../../shared/content-filter";
@@ -47,7 +48,6 @@ export function RuleForm({
     mutations,
     onCancel,
     onSaved,
-    showToast,
 }: {
     bootstrap: BootstrapData;
     initial?: Rule | undefined;
@@ -55,7 +55,6 @@ export function RuleForm({
     mutations: LibraryMutations;
     onCancel: () => void;
     onSaved: (rule: Rule) => Promise<void> | void;
-    showToast: (message: string) => void;
 }) {
     const source = initial ?? preset;
     const [name, setName] = useState(() => {
@@ -335,7 +334,7 @@ export function RuleForm({
                 void save
                     .then(onSaved)
                     .catch((error) =>
-                        showToast(
+                        toast(
                             `Could not save the rule: ${errorMessage(error)}`,
                         ),
                     )

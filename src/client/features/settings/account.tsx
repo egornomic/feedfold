@@ -1,6 +1,7 @@
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { LoaderCircle, Trash2, X } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
+import { toast } from "sonner";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../../shared/auth";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
@@ -20,12 +21,10 @@ import {
 export function AccountSettingsSection({
     userId,
     onAccountDeleted,
-    showToast,
     runSensitive,
 }: {
     userId: string;
     onAccountDeleted: () => void;
-    showToast: (message: string) => void;
     runSensitive: SensitiveAction;
 }) {
     const credentials = useQuery(passkeysQuery);
@@ -33,7 +32,6 @@ export function AccountSettingsSection({
     const { hasPassword = false, passkeys = [] } = credentials.data ?? {};
     const actions = {
         busy: busy || !credentials.data,
-        showToast,
         runSensitive,
     };
     return (
@@ -65,13 +63,11 @@ function PasswordSettings({
     hasPassword,
     hasPasskey,
     busy,
-    showToast,
     runSensitive,
 }: {
     hasPassword: boolean;
     hasPasskey: boolean;
     busy: boolean;
-    showToast: (message: string) => void;
     runSensitive: SensitiveAction;
 }) {
     const [newPassword, setNewPassword] = useState("");
@@ -95,7 +91,7 @@ function PasswordSettings({
         onSuccess(_, { remove }) {
             setNewPassword("");
             setConfirmPassword("");
-            showToast(
+            toast(
                 remove
                     ? "Password removed"
                     : "Password changed. Other sessions were signed out",

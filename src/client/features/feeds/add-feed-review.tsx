@@ -15,6 +15,7 @@ import {
     useRef,
     useState,
 } from "react";
+import { toast } from "sonner";
 import type { FeedInput } from "../../../shared/api/inputs";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
 import {
@@ -148,7 +149,6 @@ export interface SubscriptionProps {
     createFeed: LibraryMutations["createFeed"];
     youtubeSuggestion: ReactNode;
     onExit: () => void;
-    showToast: (message: string) => void;
 }
 
 export function AddFeedReview({
@@ -162,7 +162,6 @@ export function AddFeedReview({
     youtubeSuggestion,
     onBack,
     onExit,
-    showToast,
 }: SubscriptionProps & {
     review: FeedReview;
     folderId: number | null;
@@ -200,7 +199,7 @@ export function AddFeedReview({
     }, []);
     const subscribe = useMutation({
         mutationFn: createFeed,
-        onSuccess: (feed) => showToast(`Subscribed to ${feed.title}`),
+        onSuccess: (feed) => toast(`Subscribed to ${feed.title}`),
     });
     const saving = subscribe.isPending;
     const selection = published

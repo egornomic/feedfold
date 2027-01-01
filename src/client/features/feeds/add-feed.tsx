@@ -33,7 +33,6 @@ export default function AddFeedPage({
     initialSourceType,
     createFeed,
     onBack,
-    showToast,
 }: {
     userId: string;
     bootstrap: BootstrapData;
@@ -41,7 +40,6 @@ export default function AddFeedPage({
     initialSourceType?: AddFeedSourceType | undefined;
     createFeed: LibraryMutations["createFeed"];
     onBack: () => void;
-    showToast: (message: string) => void;
 }) {
     return (
         <div className="management-page add-feed-page">
@@ -68,7 +66,6 @@ export default function AddFeedPage({
                 createFeed={createFeed}
                 onExit={onBack}
                 youtubeSuggestion={<YouTubeSyncSuggestion userId={userId} />}
-                showToast={showToast}
             />
         </div>
     );

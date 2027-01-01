@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { toast } from "sonner";
 import { INVITE_EXPIRATION_DAYS } from "../../../shared/auth";
 import type { InvitationSummary } from "../../../shared/types";
 import { api } from "../../api/api";
@@ -23,11 +24,7 @@ function invitationStatus(invitation: InvitationSummary): InvitationStatus {
     return "Available";
 }
 
-export function InvitationsSection({
-    showToast,
-}: {
-    showToast: (message: string) => void;
-}) {
+export function InvitationsSection() {
     const overviewQuery = useQuery({
         queryKey: ["invitations"],
         queryFn: api.invitations,
@@ -56,7 +53,7 @@ export function InvitationsSection({
     ) => {
         try {
             await navigator.clipboard.writeText(value);
-            showToast(confirmation);
+            toast(confirmation);
         } catch {
             setError("Could not copy. Select and copy the code below.");
         }
@@ -103,7 +100,7 @@ export function InvitationsSection({
                                     setCreatedInvitation(
                                         await api.createInvitation(),
                                     );
-                                    showToast("Invite created");
+                                    toast("Invite created");
                                 })
                             }
                         >
@@ -198,7 +195,7 @@ export function InvitationsSection({
                                                                     invitation.id,
                                                                 ),
                                                             );
-                                                            showToast(
+                                                            toast(
                                                                 "Invite replaced",
                                                             );
                                                         },
@@ -226,7 +223,7 @@ export function InvitationsSection({
                                                                     null,
                                                                 );
                                                             }
-                                                            showToast(
+                                                            toast(
                                                                 "Invite revoked",
                                                             );
                                                         },

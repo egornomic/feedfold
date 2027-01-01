@@ -1,9 +1,9 @@
 import { AlertTriangle, Keyboard, X } from "lucide-react";
 import { useRef } from "react";
 import { readingViews } from "../../library/reading-views";
+import { useInterfaceState } from "../../session/provider";
 import { Kbd } from "../../ui/controls";
 import { Modal } from "../../ui/dialog";
-import type { AnimationOrigin } from "../../ui/motion";
 import { goToShortcuts, jumpShortcut } from "./jump";
 import "./shortcut-help.css";
 
@@ -81,20 +81,19 @@ export function ShortcutReference({
 }
 
 function ShortcutHelp({
-    open,
     enabled,
     manualRefreshEnabled,
     groupRelatedArticles,
-    onOpenChange,
-    origin,
 }: {
-    open: boolean;
     enabled: boolean;
     manualRefreshEnabled: boolean;
     groupRelatedArticles: boolean;
-    onOpenChange: (open: boolean) => void;
-    origin?: AnimationOrigin | undefined;
 }) {
+    const open = useInterfaceState((state) => state.shortcutHelpOpen);
+    const origin = useInterfaceState((state) => state.shortcutHelpOrigin);
+    const onOpenChange = useInterfaceState(
+        (state) => state.setShortcutHelpOpen,
+    );
     const dialogRef = useRef<HTMLDivElement>(null);
     const close = () => onOpenChange(false);
 

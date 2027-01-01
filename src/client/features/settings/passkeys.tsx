@@ -5,6 +5,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, KeyRound, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import type { PasskeySummary } from "../../../shared/api/operations";
 import { PASSKEY_NAME_MAX_LENGTH } from "../../../shared/auth";
 import { api } from "../../api/api";
@@ -30,13 +31,11 @@ export function PasskeySettings({
     hasPassword,
     busy,
     runSensitive,
-    showToast,
 }: {
     passkeys: PasskeySummary[];
     hasPassword: boolean;
     busy: boolean;
     runSensitive: SensitiveAction;
-    showToast: (message: string) => void;
 }) {
     const config = useQuery(authConfigQuery);
     const passkeysAvailable =
@@ -64,7 +63,7 @@ export function PasskeySettings({
         },
         onSuccess(message) {
             setEditingPasskeyId(null);
-            showToast(message);
+            toast(message);
         },
     });
     const error = config.error ?? change.error;

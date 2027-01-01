@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { type FormEvent, type SubmitEvent, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
     AI_PROVIDER_LABELS,
     type AiProvider,
@@ -18,12 +19,10 @@ import { type SensitiveAction, submitOrigin } from "./security";
 export function AiConnection({
     aiSettings,
     onAiSettings,
-    showToast,
     runSensitive,
 }: {
     aiSettings: AiSettings;
     onAiSettings: (settings: AiSettings) => void;
-    showToast: (message: string) => void;
     runSensitive: SensitiveAction;
 }) {
     const activeFeature = aiSettings.features.articleSummary;
@@ -80,7 +79,7 @@ export function AiConnection({
         mutationFn: updateModel,
         onSuccess(settings) {
             onAiSettings(settings);
-            showToast("AI provider and model saved");
+            toast("AI provider and model saved");
         },
     });
     const key = useMutation({
@@ -98,7 +97,7 @@ export function AiConnection({
                 );
                 clearKey();
                 onAiSettings(updated);
-                showToast(`${providerLabel} API key removed`);
+                toast(`${providerLabel} API key removed`);
                 return;
             }
             const saved = await runSensitive(
@@ -109,7 +108,7 @@ export function AiConnection({
             try {
                 const updated = await updateModel();
                 onAiSettings(updated);
-                showToast(
+                toast(
                     `${providerLabel} API key saved for summaries and translations`,
                 );
             } catch (caught) {

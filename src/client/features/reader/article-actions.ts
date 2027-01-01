@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { appRoutePath } from "../../../shared/app-routes";
 import {
     MARK_READ_BATCH_SIZE,
@@ -30,7 +31,6 @@ interface ArticleActionsOptions {
     queue: ArticleQueueController;
     route: AppRouteController;
     dataResource: LibraryData;
-    showToast: (message: string) => void;
 }
 
 interface QueueFocus {
@@ -64,7 +64,6 @@ export function useArticleActions({
     queue,
     route,
     dataResource,
-    showToast,
 }: ArticleActionsOptions) {
     const showCounts = useReaderPreferences((state) => state.showUnreadCounts);
     const filter = useReaderPreferences(
@@ -108,11 +107,11 @@ export function useArticleActions({
                 }
                 return true;
             } catch (caught) {
-                showToast(`${failureMessage}. ${errorMessage(caught)}`);
+                toast(`${failureMessage}. ${errorMessage(caught)}`);
                 return false;
             }
         },
-        [dataResource, showToast],
+        [dataResource],
     );
     const changeArticleState = useCallback(
         (article: Article, change: ArticleStateChange) =>
@@ -208,13 +207,13 @@ export function useArticleActions({
         void changeArticleState(article, { [field]: next }).then((saved) => {
             if (saved && notify) {
                 if (field === "isRead") {
-                    showToast(
+                    toast(
                         next
                             ? "Article marked as read"
                             : "Article marked as unread",
                     );
                 } else {
-                    showToast(next ? "Article saved" : "Removed from Saved");
+                    toast(next ? "Article saved" : "Removed from Saved");
                 }
             }
         });
@@ -378,34 +377,28 @@ export function useArticleActions({
         return true;
     }
 
-    const copyArticleUrl = useCallback(
-        async (article: Article | null) => {
-            if (!article?.url) {
-                showToast("This article has no source link.");
-                return;
-            }
-            try {
-                await copyText(article.url);
-                showToast("Article link copied");
-            } catch {
-                showToast(
-                    "Could not copy the article link. Copy it from the source page instead.",
-                );
-            }
-        },
-        [showToast],
-    );
+    const copyArticleUrl = useCallback(async (article: Article | null) => {
+        if (!article?.url) {
+            toast("This article has no source link.");
+            return;
+        }
+        try {
+            await copyText(article.url);
+            toast("Article link copied");
+        } catch {
+            toast(
+                "Could not copy the article link. Copy it from the source page instead.",
+            );
+        }
+    }, []);
 
-    const openArticleSource = useCallback(
-        (article: Article | null) => {
-            if (!article?.url) {
-                showToast("This article has no source link.");
-                return;
-            }
-            window.open(article.url, "_blank", "noopener,noreferrer");
-        },
-        [showToast],
-    );
+    const openArticleSource = useCallback((article: Article | null) => {
+        if (!article?.url) {
+            toast("This article has no source link.");
+            return;
+        }
+        window.open(article.url, "_blank", "noopener,noreferrer");
+    }, []);
 
     const markVisibleRead = useCallback(
         async (articles = queue.articles) => {
@@ -413,14 +406,14 @@ export function useArticleActions({
                 (article) => !article.isRead,
             );
             if (unreadArticles.length === 0) {
-                showToast("This view has no unread articles.");
+                toast("This view has no unread articles.");
                 return;
             }
             if (await markArticlesRead(unreadArticles)) {
-                showToast(markedReadMessage(unreadArticles.length, showCounts));
+                toast(markedReadMessage(unreadArticles.length, showCounts));
             }
         },
-        [markArticlesRead, queue.articles, showCounts, showToast],
+        [markArticlesRead, queue.articles, showCounts],
     );
 
     const markOlderArticlesRead = useCallback(
@@ -434,7 +427,7 @@ export function useArticleActions({
                         olderThanDays: days,
                     });
                     if (count === 0) {
-                        showToast(noMatchesMessage);
+                        toast(noMatchesMessage);
                         return;
                     }
                     if (
@@ -452,14 +445,14 @@ export function useArticleActions({
                         confirmedCount: count,
                     });
                     await Promise.all([loadBootstrap(), loadArticles()]);
-                    showToast(
+                    toast(
                         updated === 0
                             ? noMatchesMessage
                             : markedReadMessage(updated, showCounts),
                     );
                 });
             } catch (caught) {
-                showToast(
+                toast(
                     `Could not mark older articles as read: ${errorMessage(caught)}`,
                 );
             }
@@ -469,7 +462,6 @@ export function useArticleActions({
             loadBootstrap,
             route.readerRoute,
             showCounts,
-            showToast,
             mutateRequest,
         ],
     );

@@ -1,5 +1,6 @@
 import { Check, LoaderCircle } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { folderBranchIds } from "../../../shared/folder-tree";
 import type { BootstrapData, Folder } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
@@ -15,7 +16,6 @@ export function FolderForm({
     mutations,
     onCancel,
     onSaved,
-    showToast,
 }: {
     bootstrap: BootstrapData;
     initial: Folder | undefined;
@@ -23,7 +23,6 @@ export function FolderForm({
     mutations: LibraryMutations;
     onCancel: () => void;
     onSaved: (folder: Folder) => Promise<void> | void;
-    showToast: (message: string) => void;
 }) {
     const { folders } = bootstrap;
     const [name, setName] = useState(initial?.name ?? "");
@@ -60,7 +59,7 @@ export function FolderForm({
                 void save
                     .then(onSaved)
                     .catch((error) =>
-                        showToast(
+                        toast(
                             `Could not save the folder: ${errorMessage(error)}`,
                         ),
                     )

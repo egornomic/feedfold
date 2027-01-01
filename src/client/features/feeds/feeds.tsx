@@ -23,13 +23,7 @@ import "./feeds.css";
 
 type FeedsPageTab = "subscriptions" | "folders";
 
-function FeedTransferMenu({
-    mutations,
-    showToast,
-}: {
-    mutations: LibraryMutations;
-    showToast: (message: string) => void;
-}) {
+function FeedTransferMenu({ mutations }: { mutations: LibraryMutations }) {
     return (
         <AnchoredPopover
             label="Import or export feeds"
@@ -42,11 +36,7 @@ function FeedTransferMenu({
             }
             variant="transfer"
         >
-            <ImportOpmlButton
-                menuItem
-                mutations={mutations}
-                showToast={showToast}
-            />
+            <ImportOpmlButton menuItem mutations={mutations} />
             <ExportOpmlLink menuItem />
         </AnchoredPopover>
     );
@@ -57,13 +47,11 @@ function FeedsPage({
     bootstrap,
     mutations,
     onAddFeed,
-    showToast,
 }: {
     bootstrap: BootstrapData;
     mutations: LibraryMutations;
     onAddFeed: () => void;
     onMoveFeed: MoveFeed;
-    showToast: (message: string) => void;
 }) {
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
@@ -93,10 +81,7 @@ function FeedsPage({
                 actions={
                     activeTab === "subscriptions" ? (
                         <div className="feed-page-actions">
-                            <FeedTransferMenu
-                                mutations={mutations}
-                                showToast={showToast}
-                            />
+                            <FeedTransferMenu mutations={mutations} />
                             <button
                                 className="primary-button"
                                 type="button"

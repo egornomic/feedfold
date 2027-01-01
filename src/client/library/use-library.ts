@@ -194,7 +194,6 @@ export function useLibrary() {
             ...mutations,
             loadBootstrap: () =>
                 client.invalidateQueries({ queryKey: readerKeys.bootstrap }),
-            reload: () => invalidateReader(client),
             mutateBootstrap: (
                 update: (current: BootstrapData) => BootstrapData,
             ) => {

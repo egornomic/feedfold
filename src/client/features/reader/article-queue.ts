@@ -15,6 +15,7 @@ import {
     useRef,
     useState,
 } from "react";
+import { toast } from "sonner";
 import {
     appRoutePath,
     feedScope,
@@ -91,14 +92,12 @@ interface ArticleQueueOptions {
     route: AppRouteController;
     mutationRevision: number;
     groupRelatedArticles: boolean;
-    showToast: (message: string) => void;
 }
 
 export function useArticleQueue({
     route,
     mutationRevision,
     groupRelatedArticles,
-    showToast,
 }: ArticleQueueOptions) {
     const readingMode = useReaderPreferences((state) => state.readingMode);
     const setReadingMode = useReaderPreferences(
@@ -363,7 +362,7 @@ export function useArticleQueue({
             loadedReaderRoute
         ) {
             setReadingMode(displayedReadingMode);
-            showToast(
+            toast(
                 `Could not change reading view: ${errorMessage(pages.error)}`,
             );
         }
@@ -374,7 +373,6 @@ export function useArticleQueue({
         displayedReadingMode,
         loadedReaderRoute,
         setReadingMode,
-        showToast,
     ]);
 
     const nextCursor = pages.data?.pages.at(-1)?.nextCursor ?? null;
@@ -412,7 +410,7 @@ export function useArticleQueue({
             );
             return page.articles[0];
         } catch (error) {
-            showToast(`Could not load more articles: ${errorMessage(error)}`);
+            toast(`Could not load more articles: ${errorMessage(error)}`);
             return;
         }
     }

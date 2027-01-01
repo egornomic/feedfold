@@ -577,7 +577,7 @@ describe("reader query coordination", () => {
       const { settled } = await refresh;
       await expect(settled).resolves.toEqual({ kind: "unconfirmed" });
       expect(fixture.titles).toEqual(["Article 1"]);
-      await act(async () => fixture.current.data.reload());
+      await act(async () => fixture.queries.invalidateReader(fixture.client));
       await waitFor("recovery", () => fixture.current.bootstrap.isSuccess);
     } finally {
       await fixture.close();

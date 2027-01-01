@@ -12,6 +12,7 @@ import {
     Trash2,
 } from "lucide-react";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import type { BootstrapData, Rule, RuleCondition } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { folderTree } from "../../library/folders";
@@ -91,7 +92,6 @@ function RulesPage({
     onShowHidden,
     onReturnToArticle,
     onRetry,
-    showToast,
 }: {
     bootstrap: BootstrapData;
     rules: Rule[] | null;
@@ -102,7 +102,6 @@ function RulesPage({
     onShowHidden: () => void;
     onReturnToArticle: (draft: RuleFormDraft) => void;
     onRetry: () => Promise<void> | void;
-    showToast: (message: string) => void;
 }) {
     const showLoading = useDelayedPending(rules === null && !error, "rules");
     const [query, setQuery] = useState("");
@@ -186,14 +185,13 @@ function RulesPage({
                     mutations={mutations}
                     onCancel={dialog.close}
                     onSaved={(rule) => {
-                        showToast(
+                        toast(
                             editing
                                 ? `Saved ${rule.name}`
                                 : `Added ${rule.name}`,
                         );
                         dialog.close();
                     }}
-                    showToast={showToast}
                 />
             </Modal>
 
@@ -321,7 +319,6 @@ function RulesPage({
                                             onEdit={(trigger) =>
                                                 openRuleForm(trigger, row.rule)
                                             }
-                                            showToast={showToast}
                                         />
                                     ))
                                 )}
@@ -339,13 +336,11 @@ function RuleRow({
     mutations,
     onDeleted,
     onEdit,
-    showToast,
 }: {
     row: ReturnType<typeof describeRule>;
     mutations: LibraryMutations;
     onDeleted: () => void;
     onEdit: (trigger: HTMLButtonElement) => void;
-    showToast: (message: string) => void;
 }) {
     const [busy, setBusy] = useState(false);
     const { rule, title, detail, action, scope, description } = row;
@@ -367,14 +362,14 @@ function RuleRow({
                             void mutations
                                 .updateRule(rule.id, { enabled: !rule.enabled })
                                 .then(() =>
-                                    showToast(
+                                    toast(
                                         rule.enabled
                                             ? `Disabled ${rule.name}`
                                             : `Enabled ${rule.name}`,
                                     ),
                                 )
                                 .catch((error) =>
-                                    showToast(
+                                    toast(
                                         `Could not update ${rule.name}: ${errorMessage(error)}`,
                                     ),
                                 )
@@ -434,10 +429,10 @@ function RuleRow({
                             .deleteRule(rule.id)
                             .then(() => {
                                 onDeleted();
-                                showToast(`Deleted ${rule.name}`);
+                                toast(`Deleted ${rule.name}`);
                             })
                             .catch((error) =>
-                                showToast(
+                                toast(
                                     `Could not delete ${rule.name}: ${errorMessage(error)}`,
                                 ),
                             )

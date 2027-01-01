@@ -1,5 +1,6 @@
 import { Download, LoaderCircle, Upload } from "lucide-react";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import type { LibraryMutations } from "../../library/use-library";
@@ -8,11 +9,9 @@ import { Menu as BaseMenu } from "../../ui/menu";
 export function ImportOpmlButton({
     menuItem = false,
     mutations,
-    showToast,
 }: {
     menuItem?: boolean;
     mutations: LibraryMutations;
-    showToast: (message: string) => void;
 }) {
     const [busy, setBusy] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -42,10 +41,10 @@ export function ImportOpmlButton({
                             if (result.failed.length > 0) {
                                 notes.push(`${result.failed.length} failed`);
                             }
-                            showToast(`OPML imported: ${notes.join(", ")}`);
+                            toast(`OPML imported: ${notes.join(", ")}`);
                         })
                         .catch((error) =>
-                            showToast(
+                            toast(
                                 `Could not import OPML: ${errorMessage(error)}`,
                             ),
                         )

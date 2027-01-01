@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
-import { toast as showToast } from "sonner";
+import { toast } from "sonner";
 import { ALL_FEEDS } from "../../shared/app-routes";
 import type { BootstrapData } from "../../shared/types";
 import { useRefreshFeeds } from "../features/feeds/refresh";
@@ -181,7 +181,7 @@ export function useAppShortcuts({
         const activeArticle = queue.activeArticle;
         const adjustTextSize = (step: number) => {
             const next = setArticleFontSize((current) => current + step);
-            showToast(`Article text size set to ${next}px`);
+            toast(`Article text size set to ${next}px`);
         };
         const actions: Record<string, () => void> = {
             j: () => {

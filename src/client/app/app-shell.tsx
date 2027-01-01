@@ -1,19 +1,10 @@
-import {
-    lazy,
-    Suspense,
-    useCallback,
-    useDeferredValue,
-    useEffect,
-    useLayoutEffect,
-    useRef,
-    useState,
-} from "react";
-import { toast as showToast } from "sonner";
+import { lazy, Suspense, useCallback, useDeferredValue, useRef } from "react";
 import { appRoutePath, DEFAULT_READER_ROUTE } from "../../shared/app-routes";
 import type { SessionUser } from "../../shared/types";
 import { errorMessage } from "../api/api-contract";
 import { useMoveFeed } from "../features/feeds/move-feed";
 import { JumpDialog } from "../features/navigation/jump-dialog";
+import { usePageFocus } from "../features/navigation/page-focus";
 import { Sidebar } from "../features/navigation/sidebar";
 import { useArticleActions } from "../features/reader/article-actions";
 import { useArticleEnrichment } from "../features/reader/article-enrichment";
@@ -29,9 +20,7 @@ import {
     useReaderPreferences,
 } from "../session/provider";
 import { useDelayedPending } from "../ui/loading";
-import { interactionMotionIsInstant } from "../ui/motion";
 import { SessionLoading, StartupError } from "../ui/startup";
-import { useMediaQuery } from "../ui/use-media-query";
 import { ReaderToaster } from "./reader-toaster";
 import { useAppShortcuts } from "./shortcuts";
 
@@ -75,17 +64,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const managementRequest = useInterfaceState(
         (state) => state.managementRequest,
     );
-    const shortcutHelpOpen = useInterfaceState(
-        (state) => state.shortcutHelpOpen,
-    );
-    const shortcutHelpOrigin = useInterfaceState(
-        (state) => state.shortcutHelpOrigin,
-    );
-    const navOpen = useInterfaceState((state) => state.navOpen);
-    const setNavOpen = useInterfaceState((state) => state.setNavOpen);
-    const setShortcutHelpOpen = useInterfaceState(
-        (state) => state.setShortcutHelpOpen,
-    );
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
     );
@@ -108,94 +86,35 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const rulesError = rulesResult.error
         ? errorMessage(rulesResult.error)
         : null;
-    const mainRef = useRef<HTMLElement>(null);
     const readingWorkspaceRef = useRef<HTMLDivElement>(null);
-
-    const compact = useMediaQuery("(max-width: 1020px)");
-    const drawerOpen = compact && navOpen;
-    const drawerLocation = useRef<string | null>(null);
-
-    useEffect(() => {
-        if (!compact) {
-            setNavOpen(false);
-        }
-    }, [compact, setNavOpen]);
-
-    useLayoutEffect(() => {
-        if (drawerOpen) {
-            drawerLocation.current = window.location.href;
-            return;
-        }
-        if (compact && drawerLocation.current === window.location.href) {
-            mainRef.current
-                ?.querySelector<HTMLButtonElement>(".menu-button")
-                ?.focus({ preventScroll: true });
-        }
-        drawerLocation.current = null;
-    }, [compact, drawerOpen]);
 
     const queue = useArticleQueue({
         route,
         mutationRevision,
         groupRelatedArticles: bootstrap?.settings.groupRelatedArticles === true,
-        showToast,
     });
     const articleEnrichment = useArticleEnrichment({
         // Reload the queue in its new order only after the server saves it.
         bootstrap: confirmedBootstrap,
         queue,
         dataResource,
-        showToast,
     });
     const articleActions = useArticleActions({
         queue,
         route,
         dataResource,
-        showToast,
     });
     const showRouteLoading = useDelayedPending(
         route.pending,
         appRoutePath(route.current()),
     );
     const readerOpen = route.routedArticleId !== null;
-    useEffect(() => {
-        if (route.route) {
-            setNavOpen(false);
-        }
-    }, [route.route, setNavOpen]);
-
     // Keep the loading screen mounted if the first route still needs a lazy
     // screen or the article filter parser. Later navigation has its own transition.
     const ready = useDeferredValue(!!bootstrap, false);
     const loading = !bootstrap || !ready;
-    const [focusQueue, setFocusQueue] = useState(false);
-    useLayoutEffect(() => {
-        if (focusQueue && !route.pending && !loading) {
-            mainRef.current?.focus();
-            setFocusQueue(false);
-        }
-    }, [focusQueue, loading, route.pending]);
-
-    const previousPage = useRef<string | null>(null);
-    useLayoutEffect(() => {
-        if (loading) {
-            return;
-        }
-        const previous = previousPage.current;
-        previousPage.current = route.route.kind;
-        if (
-            previous !== route.route.kind &&
-            interactionMotionIsInstant() &&
-            document.activeElement === document.body &&
-            route.route.kind !== "article"
-        ) {
-            const main = mainRef.current;
-            const selectedTab = main?.querySelector<HTMLButtonElement>(
-                '[role="tab"][aria-selected="true"]',
-            );
-            (selectedTab ?? main)?.focus();
-        }
-    }, [loading, route.route.kind]);
+    const { compact, drawerOpen, closeDrawer, mainRef, focusAfterJump } =
+        usePageFocus(route, loading);
 
     const returnToContextArticle = useCallback(
         (draft: RuleFormDraft) => {
@@ -260,7 +179,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
             <Sidebar
                 compact={compact}
                 drawerOpen={drawerOpen}
-                onClose={() => setNavOpen(false)}
+                onClose={closeDrawer}
                 bootstrap={bootstrap}
                 user={user}
                 localApp={isDesktopApp}
@@ -282,7 +201,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
             <JumpDialog
                 bootstrap={bootstrap}
                 onJump={(destination) => {
-                    setFocusQueue(true);
+                    focusAfterJump();
                     route.jumpTo(destination);
                 }}
             />
@@ -334,7 +253,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         onBack={() =>
                             route.navigate({ kind: "feeds" }, "replace")
                         }
-                        showToast={showToast}
                     />
                 ) : route.view === "feeds" ? (
                     <FeedsPage
@@ -342,7 +260,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         mutations={dataResource}
                         onAddFeed={() => route.addSubscription()}
                         onMoveFeed={moveFeed}
-                        showToast={showToast}
                     />
                 ) : route.view === "rules" ? (
                     <RulesPage
@@ -359,8 +276,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                             })
                         }
                         onReturnToArticle={returnToContextArticle}
-                        onRetry={() => dataResource.reload()}
-                        showToast={showToast}
+                        onRetry={() => void rulesResult.refetch()}
                     />
                 ) : (
                     <SettingsPage
@@ -383,21 +299,17 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         onSettings={articleEnrichment.applySettings}
                         onAiSettings={articleEnrichment.applyAiSettings}
                         onAccountDeleted={onSignedOut}
-                        showToast={showToast}
                     />
                 )}
             </main>
 
             <Suspense fallback={null}>
                 <ShortcutHelp
-                    open={shortcutHelpOpen}
-                    origin={shortcutHelpOrigin}
                     enabled={bootstrap.settings.singleKeyShortcuts}
                     groupRelatedArticles={
                         bootstrap.settings.groupRelatedArticles
                     }
                     manualRefreshEnabled={bootstrap.capabilities.manualRefresh}
-                    onOpenChange={setShortcutHelpOpen}
                 />
             </Suspense>
             {managementRequest ? (
@@ -408,9 +320,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                                 ? `${managementRequest.kind}:${managementRequest.feedId}`
                                 : "folderId" in managementRequest
                                   ? `${managementRequest.kind}:${managementRequest.folderId}`
-                                  : "parentId" in managementRequest
-                                    ? `${managementRequest.kind}:${managementRequest.parentId}`
-                                    : managementRequest.kind
+                                  : managementRequest.kind
                         }
                         request={managementRequest}
                         bootstrap={bootstrap}
@@ -418,7 +328,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                         onClose={() => setManagementRequest(null)}
                         onMoveFeed={moveFeed}
                         onUnsubscribed={onUnsubscribed}
-                        showToast={showToast}
                     />
                 </Suspense>
             ) : null}

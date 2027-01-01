@@ -1,5 +1,6 @@
 import { Folder, MousePointer2, Rss, Trash2, X } from "lucide-react";
 import { lazy, type ReactNode, useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import type { BootstrapData, Folder as FolderType } from "../../shared/types";
 import {
     AddFeedToFolderForm,
@@ -63,7 +64,6 @@ interface LibraryDialogProps {
     onClose: () => void;
     onMoveFeed: MoveFeed;
     onUnsubscribed: (feedId: number) => void;
-    showToast: (message: string) => void;
 }
 
 function editorFor(
@@ -73,11 +73,10 @@ function editorFor(
         mutations,
         onMoveFeed,
         onUnsubscribed,
-        showToast,
     }: LibraryDialogProps,
     close: () => void,
 ) {
-    const form = { mutations, onClose: close, showToast };
+    const form = { mutations, onClose: close };
 
     function editor(
         title: string,
@@ -111,10 +110,9 @@ function editorFor(
                     mutations={mutations}
                     onCancel={close}
                     onSaved={(saved) => {
-                        showToast(`Added ${saved.name}`);
+                        toast(`Added ${saved.name}`);
                         close();
                     }}
-                    showToast={showToast}
                 />
             ),
         };
@@ -133,12 +131,9 @@ function editorFor(
                     mutations={mutations}
                     onCancel={close}
                     onSaved={(saved) => {
-                        showToast(
-                            `${initial ? "Saved" : "Created"} ${saved.name}`,
-                        );
+                        toast(`${initial ? "Saved" : "Created"} ${saved.name}`);
                         close();
                     }}
-                    showToast={showToast}
                 />
             </div>
         );

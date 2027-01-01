@@ -7,6 +7,7 @@ import {
     Trash2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { toast } from "sonner";
 import type { Feed, Folder as FolderType } from "../../../shared/types";
 import { errorMessage } from "../../api/api-contract";
 import { folderOptions } from "../../library/folders";
@@ -103,12 +104,10 @@ export function RenameFeedForm({
     feed,
     mutations,
     onClose,
-    showToast,
 }: {
     feed: Feed;
     mutations: LibraryMutations;
     onClose: () => void;
-    showToast: (message: string) => void;
 }) {
     const [title, setTitle] = useState(feed.title);
     return (
@@ -121,7 +120,7 @@ export function RenameFeedForm({
                 const updated = await mutations.updateFeed(feed.id, {
                     title: title.trim(),
                 });
-                showToast(`Renamed feed to ${updated.title}`);
+                toast(`Renamed feed to ${updated.title}`);
             }}
         >
             <label className="field">
@@ -239,13 +238,11 @@ export function UnsubscribeForm({
     onClose,
     mutations,
     onUnsubscribed,
-    showToast,
 }: {
     feed: Feed;
     onClose: () => void;
     mutations: LibraryMutations;
     onUnsubscribed: (feedId: number) => void;
-    showToast: (message: string) => void;
 }) {
     return (
         <ActionForm
@@ -255,7 +252,7 @@ export function UnsubscribeForm({
             submit="Unsubscribe from feed"
             onSubmit={async () => {
                 await mutations.deleteFeed(feed.id);
-                showToast(`Unsubscribed from ${feed.title}`);
+                toast(`Unsubscribed from ${feed.title}`);
                 onUnsubscribed(feed.id);
             }}
         >
@@ -271,12 +268,10 @@ export function DeleteFolderForm({
     folder,
     mutations,
     onClose,
-    showToast,
 }: {
     folder: FolderType;
     mutations: LibraryMutations;
     onClose: () => void;
-    showToast: (message: string) => void;
 }) {
     return (
         <ActionForm
@@ -286,7 +281,7 @@ export function DeleteFolderForm({
             submit="Delete folder"
             onSubmit={async () => {
                 await mutations.deleteFolder(folder.id);
-                showToast(`Deleted folder ${folder.name}`);
+                toast(`Deleted folder ${folder.name}`);
             }}
         >
             <p>

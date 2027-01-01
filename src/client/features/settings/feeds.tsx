@@ -19,11 +19,9 @@ export function FeedSettingsSection({
     settings,
     saveSettings,
     mutations,
-    showToast,
 }: SettingsPreferencesProps & {
     userId: string;
     mutations: LibraryMutations;
-    showToast: (message: string) => void;
 }) {
     return (
         <>
@@ -92,10 +90,7 @@ export function FeedSettingsSection({
                         </p>
                     </div>
                     <div className="settings-actions">
-                        <ImportOpmlButton
-                            mutations={mutations}
-                            showToast={showToast}
-                        />
+                        <ImportOpmlButton mutations={mutations} />
                         <ExportOpmlLink />
                     </div>
                 </div>

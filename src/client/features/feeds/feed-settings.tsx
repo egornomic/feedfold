@@ -7,6 +7,7 @@ import {
     Play,
     RefreshCw,
 } from "lucide-react";
+import { toast } from "sonner";
 import { feedScope } from "../../../shared/app-routes";
 import type { BootstrapData, Feed } from "../../../shared/types";
 import type { XPostOptions } from "../../../shared/x";
@@ -29,13 +30,11 @@ export function FeedSettingsPanel({
     mutations,
     bootstrap,
     onClose,
-    showToast,
 }: {
     feed: Feed;
     mutations: LibraryMutations;
     bootstrap: BootstrapData;
     onClose: () => void;
-    showToast: (message: string) => void;
 }) {
     const refresh = useRefreshFeeds();
     const details = useQuery({
@@ -64,19 +63,19 @@ export function FeedSettingsPanel({
                 change === "togglePause" ? { paused: !feed.paused } : change;
             const updated = await mutations.updateFeed(feed.id, input);
             if ("paused" in input) {
-                showToast(
+                toast(
                     updated.paused
                         ? `Paused ${updated.title}`
                         : `Resumed ${updated.title}`,
                 );
             } else if ("includeShorts" in input) {
-                showToast(
+                toast(
                     input.includeShorts
                         ? "New Shorts included"
                         : "New Shorts excluded",
                 );
             } else {
-                showToast(
+                toast(
                     "xPosts" in input
                         ? "Post preferences saved"
                         : "Direction saved",

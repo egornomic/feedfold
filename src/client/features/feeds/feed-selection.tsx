@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Check, LoaderCircle, RefreshCw } from "lucide-react";
 import { lazy, useEffect, useState } from "react";
+import { toast } from "sonner";
 import type { Feed, WebFeedConfig } from "../../../shared/types";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
@@ -15,12 +16,10 @@ export function WebFeedSelectionPanel({
     feed,
     mutations,
     onClose,
-    showToast,
 }: {
     feed: Feed;
     mutations: LibraryMutations;
     onClose: () => void;
-    showToast: (message: string) => void;
 }) {
     const [selectedCandidateId, select] = useState<string | null>(null);
     const load = useMutation({
@@ -37,7 +36,7 @@ export function WebFeedSelectionPanel({
         mutationFn: (config: WebFeedConfig) =>
             mutations.updateWebFeedSelection(feed.id, config),
         onSuccess: (updated) => {
-            showToast(`Page selection updated for ${updated.title}`);
+            toast(`Page selection updated for ${updated.title}`);
             onClose();
         },
     });
