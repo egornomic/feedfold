@@ -36,7 +36,8 @@
     padding-inline: var(--reader-gutter);
 }
 
-.reader-action-divider {
+.reader-action-divider,
+.article-actions .action-divider {
     width: 1px;
     height: 22px;
     flex: 0 0 auto;
@@ -107,28 +108,7 @@
 
 .summary-action-chevron {
     opacity: 0.72;
-}
-
-.article-actions :is(.summary-prompt-menu, .article-more-menu) > button {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    height: auto;
-    min-height: var(--control-height);
-    flex: 0 0 auto;
-    justify-content: flex-start;
-    gap: var(--space-8);
-    padding: var(--space-8);
-    color: var(--muted);
-    font-size: var(--type-supporting);
-}
-
-:where(.article-actions :is(.summary-prompt-menu, .article-more-menu) > button)
-    > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    transition: transform var(--duration-fast) var(--ease-out);
 }
 
 .summary-prompt-menu kbd,
@@ -145,31 +125,19 @@
     }
 }
 
-.article-actions .action-divider {
-    width: 1px;
-    height: 22px;
-    flex: 0 0 auto;
-    margin-inline: var(--space-4);
-    background: rgb(from var(--text) r g b / 14%);
-}
-
 .summary-prompt-menu {
-    width: min(214px, calc(100vw - 16px));
+    width: 214px;
 }
 
 .article-more-menu {
-    width: min(224px, calc(100vw - 16px));
+    width: 224px;
 }
 
 .summary-prompt-menu,
 .article-more-menu {
+    max-width: calc(100vw - 16px);
     max-height: min(420px, var(--available-height));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
-.summary-action-chevron {
-    transition: transform var(--duration-fast) var(--ease-out);
+    overflow-wrap: anywhere;
 }
 
 .summary-action[aria-expanded="true"] .summary-action-chevron {
@@ -225,9 +193,6 @@
         justify-content: space-between;
         gap: 0;
         padding: 0;
-    }
-    .article-actions :is(.summary-prompt-menu, .article-more-menu) > button {
-        min-height: var(--control-size-touch);
     }
     .reader-back-button > svg,
     .article-actions > button > svg:not(.summary-action-chevron) {

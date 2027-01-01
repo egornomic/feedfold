@@ -417,3 +417,33 @@ it.each(["pending", "finished"])(
   },
   30000,
 );
+
+it.each([320, 1280])(
+  "keeps a long custom prompt inside the article menu at %i px",
+  async (width) => {
+    const prompt = {
+      id: crypto.randomUUID(),
+      name: "InternationalFinancialReportingStandards_2026_AnnualComparison",
+      prompt: "Compare this report to last year's findings.",
+    };
+    database.settings.updateSettings(1, { customPromptChanges: [{ add: prompt }] });
+    const page = await openArticle(0);
+    try {
+      await page.setViewportSize({ width, height: 844 });
+      await page.getByRole("button", { name: "Choose an AI action" }).click();
+      const menu = page.getByRole("menu", { name: "AI actions" });
+      await menu.getByRole("menuitem", { name: prompt.name }).waitFor();
+      const bounds = await menu.evaluate((popup) => {
+        const { left, right } = popup.getBoundingClientRect();
+        return {
+          insideScreen: left >= 0 && right <= window.innerWidth,
+          scrollsHorizontally: popup.scrollWidth > popup.clientWidth,
+        };
+      });
+      expect(bounds).toEqual({ insideScreen: true, scrollsHorizontally: false });
+    } finally {
+      await page.close();
+      database.settings.updateSettings(1, { customPromptChanges: [{ remove: prompt }] });
+    }
+  },
+);
