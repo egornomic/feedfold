@@ -127,7 +127,7 @@ export class DesktopApi {
         }
         try {
             const { database } = this.services;
-            database.auth.activity.record(LOCAL_USER_ID);
+            database.activity.record(LOCAL_USER_ID);
             const value = await this.#handlers[request.operation](
                 {
                     userId: LOCAL_USER_ID,

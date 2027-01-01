@@ -4,6 +4,7 @@ import {
     normalizeFeedPollInterval,
 } from "../shared/feed-options.js";
 import type { BootstrapData } from "../shared/types.js";
+import { AccountActivity } from "./account-activity.js";
 import { WorkerLease } from "./background/lease.js";
 import { XMirrors } from "./content/x-mirrors.js";
 import { AiRepository } from "./features/ai/repository.js";
@@ -22,6 +23,7 @@ import { initializeDatabase } from "./migrations.js";
 import { articleCounts } from "./queries/counts.js";
 import { QuotaService } from "./quota.js";
 import { ReaderChanges } from "./reader-changes.js";
+import { RequestDatabase } from "./request-database.js";
 import { RequestLimits } from "./request-limits.js";
 import { DESKTOP_POLICY, type ServicePolicy } from "./service-policy.js";
 
@@ -32,7 +34,9 @@ export class AppDatabase {
     readonly ai: AiRepository;
     readonly articles: ArticleRepository;
     readonly auth: AuthRepository;
+    private readonly requests: RequestDatabase;
     readonly requestLimits: RequestLimits;
+    readonly activity: AccountActivity;
     readonly extractions: ExtractionRepository;
     readonly feeds: FeedService;
     readonly sources: FeedSourceRepository;
@@ -96,9 +100,12 @@ export class AppDatabase {
             this.ingestion,
             xMirrors,
         );
-        this.requestLimits = new RequestLimits(this.connection);
+        this.requests = new RequestDatabase(this.connection);
+        this.requestLimits = new RequestLimits(this.requests);
+        this.activity = new AccountActivity(this.requests);
         this.auth = new AuthRepository(
             this.connection,
+            this.activity,
             this.quotas,
             pollIntervalMinutes,
             servicePolicy.quotas.registeredAccounts,
@@ -132,9 +139,9 @@ export class AppDatabase {
     }
 
     close(): void {
-        this.auth.activity.close();
+        this.activity.close();
         this.worker.close();
-        this.requestLimits.close();
+        this.requests.close();
         this.connection.close();
     }
 }

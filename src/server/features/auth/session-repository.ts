@@ -41,6 +41,7 @@ export class SessionRepository {
     ) {}
 
     deleteExpired(at: string, idleCutoff: string): void {
+        this.activity.flush();
         this.sqlite
             .prepare(
                 "DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?",
@@ -68,16 +69,17 @@ export class SessionRepository {
         at: string,
         idleCutoff: string,
     ): AuthenticatedSession | null {
+        const pending = this.activity.pendingSession(hash, idleCutoff);
         const row = this.sqlite
-            .prepare<[string, string, string], SessionRow>(
+            .prepare<[string, string, string, string | null], SessionRow>(
                 `SELECT sessions.recent_auth_at AS recentAuthAt, sessions.last_seen_at AS lastSeenAt,
                         users.last_active_at AS lastActiveAt, users.id, users.public_id AS publicId,
                         users.username, users.has_password AS hasPassword, users.password_enrolled_at AS passwordEnrolledAt
                    FROM sessions JOIN users ON users.id = sessions.user_id
                   WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-                    AND sessions.last_seen_at > ? AND users.enabled = 1`,
+                    AND (sessions.last_seen_at > ? OR sessions.last_seen_at = ?) AND users.enabled = 1`,
             )
-            .get(hash, at, idleCutoff);
+            .get(hash, at, idleCutoff, pending ?? null);
         if (!row) {
             return null;
         }
@@ -88,7 +90,13 @@ export class SessionRepository {
             lastActiveAt,
             ...user
         } = row;
-        this.activity.record(user.id, at, { hash, lastSeenAt, lastActiveAt });
+        if (lastSeenAt !== pending) {
+            this.activity.record(user.id, at, {
+                hash,
+                lastSeenAt,
+                lastActiveAt,
+            });
+        }
         return {
             tokenHash: hash,
             recentAuthAt,

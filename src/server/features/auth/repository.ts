@@ -1,6 +1,6 @@
 import type Sqlite from "better-sqlite3";
 import type { FeedPollIntervalMinutes } from "../../../shared/feed-options.js";
-import { AccountActivity } from "../../account-activity.js";
+import type { AccountActivity } from "../../account-activity.js";
 import type { QuotaService } from "../../quota.js";
 import { toBoolean, writeTransaction } from "../../sqlite.js";
 import { InvitationRepository } from "./invitation-repository.js";
@@ -45,20 +45,19 @@ type StorePendingRegistrationResult =
     "stored" | "unavailable" | "invite-unavailable";
 
 export class AuthRepository {
-    readonly activity: AccountActivity;
     readonly sessions: SessionRepository;
     readonly invitations: InvitationRepository;
     readonly passkeys: PasskeyRepository;
     constructor(
         private readonly sqlite: Sqlite.Database,
+        activity: AccountActivity,
         private readonly quotas: QuotaService,
         private readonly pollIntervalMinutes: FeedPollIntervalMinutes,
         private readonly registeredAccounts: number | null,
     ) {
         this.invitations = new InvitationRepository(sqlite);
         this.passkeys = new PasskeyRepository(sqlite);
-        this.activity = new AccountActivity(sqlite);
-        this.sessions = new SessionRepository(sqlite, this.activity);
+        this.sessions = new SessionRepository(sqlite, activity);
     }
 
     authHashSecret(): Buffer {

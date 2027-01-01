@@ -1,16 +1,16 @@
-import type Sqlite from "better-sqlite3";
 import {
     BUSY,
     BUSY_RETRY_MS,
     tryMaintenanceWrite,
     tryWrite,
 } from "./background/writes.js";
+import type { RequestDatabase } from "./request-database.js";
 import { now, writeTransaction } from "./sqlite.js";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-const ACCOUNT_ACTIVITY_TOUCH_MINUTES = 5;
+const TOUCH_INTERVAL_MS = 5 * MINUTE_MS;
 
 function before(at: string, milliseconds: number): string {
     return new Date(Date.parse(at) - milliseconds).toISOString();
@@ -26,90 +26,141 @@ interface VerifiedVisit {
     lastActiveAt: string;
 }
 
+interface Visit {
+    userId: number;
+    key: string;
+    lastSeenAt: string | null;
+    at: string;
+}
+
 export class AccountActivity {
-    private readonly pending = new Map<number | string, () => void>();
     private retry: NodeJS.Timeout | undefined;
 
-    constructor(private readonly sqlite: Sqlite.Database) {}
+    constructor(private readonly database: RequestDatabase) {}
 
-    // Hosted checks already read both timestamps. The Mac app has a local
-    // account but no login session, so only its account clock needs a lookup.
-    record(userId: number, at = now(), visit?: VerifiedVisit) {
-        const cutoff = before(at, ACCOUNT_ACTIVITY_TOUCH_MINUTES * MINUTE_MS);
+    // A verified visit can cross the idle deadline before it reaches the
+    // library. It counts only for the exact session timestamp we observed.
+    pendingSession(hash: string, idleCutoff: string) {
+        const previous = this.database.connection
+            .prepare<[string, string], string>(
+                "SELECT last_seen_at FROM pending_activity WHERE visit_key = ? AND visited_at > ?",
+            )
+            .pluck()
+            .get(hash, idleCutoff);
+        if (previous) {
+            // The server that recorded the visit may have stopped.
+            this.retryPending();
+        }
+        return previous;
+    }
+
+    record(userId: number, at = now(), session?: VerifiedVisit) {
+        const { library } = this.database;
+        const cutoff = before(at, TOUCH_INTERVAL_MS);
         const lastActiveAt =
-            visit?.lastActiveAt ??
-            this.sqlite
+            session?.lastActiveAt ??
+            library
                 .prepare<[number], string>(
                     "SELECT last_active_at FROM users WHERE id = ?",
                 )
                 .pluck()
                 .get(userId);
+        const sessionDue = session && session.lastSeenAt <= cutoff;
         const accountDue = lastActiveAt && lastActiveAt <= cutoff;
-        const sessionDue = visit && visit.lastSeenAt <= cutoff;
-        if (!accountDue && !sessionDue) {
+        if (!sessionDue && !accountDue) {
             return;
         }
 
-        // Defer only timestamps, never the authentication decision. Keep the
-        // original request time when several checks meet the same writer.
-        const key = visit?.hash ?? userId;
-        if (this.pending.has(key)) {
-            return;
-        }
-        const touch = () => {
-            if (sessionDue) {
-                this.sqlite
-                    .prepare(
-                        "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at = ?",
-                    )
-                    .run(at, visit.hash, visit.lastSeenAt);
-            }
-            if (accountDue) {
-                this.sqlite
-                    .prepare(
-                        "UPDATE users SET last_active_at = ? WHERE id = ? AND last_active_at <= ?",
-                    )
-                    .run(at, userId, cutoff);
-            }
+        const visit = {
+            userId,
+            // An account-only touch must not displace a later session touch.
+            key: sessionDue ? session.hash : `user:${userId}`,
+            lastSeenAt: sessionDue ? session.lastSeenAt : null,
+            at,
         };
         if (!this.retry) {
-            const result = tryWrite(this.sqlite, () =>
-                writeTransaction(this.sqlite, touch),
+            const result = tryWrite(library, () =>
+                writeTransaction(library, () => this.save(visit)),
             );
             if (result !== BUSY) {
                 return;
             }
-            this.retry = setInterval(
-                () => this.flush("background"),
-                BUSY_RETRY_MS,
-            ).unref();
         }
-        this.pending.set(key, touch);
+
+        // Keep the first visit during the lock, even across a server restart.
+        this.database.connection
+            .prepare(
+                `INSERT OR IGNORE INTO pending_activity (user_id, visit_key, last_seen_at, visited_at)
+                 VALUES (@userId, @key, @lastSeenAt, @at)`,
+            )
+            .run(visit);
+        this.retryPending();
+    }
+
+    private retryPending() {
+        this.retry ??= setInterval(() => {
+            const result = tryMaintenanceWrite(this.database.library, () =>
+                this.flush(),
+            );
+            if (result === undefined) {
+                clearInterval(this.retry);
+                this.retry = undefined;
+            }
+        }, BUSY_RETRY_MS).unref();
+    }
+
+    private save({ userId, key, lastSeenAt, at }: Visit) {
+        const { library } = this.database;
+        if (lastSeenAt) {
+            library
+                .prepare(
+                    "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at = ?",
+                )
+                .run(at, key, lastSeenAt);
+        }
+        library
+            .prepare(
+                "UPDATE users SET last_active_at = ? WHERE id = ? AND last_active_at <= ?",
+            )
+            .run(at, userId, before(at, TOUCH_INTERVAL_MS));
+    }
+
+    // Commit the visits before removing them. The timestamp guards make
+    // it safe for another server to finish the same batch.
+    flush() {
+        const { connection, library } = this.database;
+        const visits = connection
+            .prepare<[], Visit>(
+                `SELECT user_id AS userId, visit_key AS key, last_seen_at AS lastSeenAt,
+                        visited_at AS at FROM pending_activity ORDER BY visited_at`,
+            )
+            .all();
+        if (!visits.length) {
+            return;
+        }
+        writeTransaction(library, () => {
+            for (const visit of visits) {
+                this.save(visit);
+            }
+        });
+        writeTransaction(connection, () => {
+            const remove = connection.prepare(
+                "DELETE FROM pending_activity WHERE visit_key = ? AND visited_at = ?",
+            );
+            for (const visit of visits) {
+                remove.run(visit.key, visit.at);
+            }
+        });
     }
 
     close() {
-        this.flush("shutdown");
-    }
-
-    private flush(mode: "background" | "shutdown") {
-        if (!this.retry) {
-            return;
+        if (this.retry) {
+            clearInterval(this.retry);
+            tryMaintenanceWrite(
+                this.database.library,
+                () => this.flush(),
+                "shutdown",
+            );
         }
-        const result = tryMaintenanceWrite(
-            this.sqlite,
-            () =>
-                writeTransaction(this.sqlite, () => {
-                    for (const touch of this.pending.values()) {
-                        touch();
-                    }
-                }),
-            mode,
-        );
-        if (result !== undefined && mode === "background") {
-            return;
-        }
-        clearInterval(this.retry);
-        this.retry = undefined;
-        this.pending.clear();
     }
 }

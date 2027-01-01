@@ -1,6 +1,6 @@
 import { xTimeline } from "../../shared/x.js";
 import { xContentHtml } from "../features/feeds/x/post.js";
-import { requestLimitSchema } from "../request-limits.js";
+import { requestLimitSchema } from "../request-database.js";
 import {
     addFactcheck,
     updateAnthropic,

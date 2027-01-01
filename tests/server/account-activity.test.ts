@@ -85,7 +85,7 @@ describe("account activity", () => {
       setActivity.run("2026-08-25T00:00:00.000Z", second.id);
       expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
 
-      database.auth.activity.record(first.id, "2026-09-01T00:00:00.000Z");
+      database.activity.record(first.id, "2026-09-01T00:00:00.000Z");
       expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([firstFeed.id]);
 
       setActivity.run("2026-08-20T00:00:00.000Z", first.id);

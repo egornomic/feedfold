@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { Worker } from "node:worker_threads";
 import Sqlite from "better-sqlite3";
 import { parseOpml } from "feedsmith";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { BootstrapData, Feed } from "../../src/shared/types.js";
@@ -276,6 +276,40 @@ it("opens the reader immediately and records the visit when the writer finishes"
      WHERE last_seen_at BETWEEN ? AND ? AND last_active_at BETWEEN ? AND ?`,
   );
   await expect.poll(() => activity.get(start, end, start, end)).toBeDefined();
+});
+
+it("keeps a visit just before the idle deadline when another server takes over", async () => {
+  const { database, file, app, cookie } = await library();
+  const other = new AppDatabase(file);
+  other.connection.pragma("busy_timeout = 25");
+  const first = await createTestApp(other, createTestAuth(other));
+  const writer = new Sqlite(file);
+  const visit = { url: "/api/auth/session", headers: { cookie } };
+  const idleDeadline = Date.now();
+  const expires = idleDeadline + 200;
+  database.connection
+    .prepare("UPDATE sessions SET last_seen_at = ?, expires_at = ?")
+    .run(new Date(idleDeadline - 7 * 86_400_000).toISOString(), new Date(expires).toISOString());
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    writer.exec("BEGIN IMMEDIATE");
+    vi.setSystemTime(idleDeadline - 100);
+    try {
+      expect((await first.app.inject(visit)).statusCode).toBe(200);
+    } finally {
+      await first.close();
+      other.close();
+    }
+    vi.setSystemTime(idleDeadline + 100);
+    expect((await app.inject(visit)).statusCode).toBe(200);
+    vi.setSystemTime(expires);
+    expect((await app.inject(visit)).statusCode).toBe(401);
+  } finally {
+    writer.close();
+    vi.useRealTimers();
+  }
+  const lastVisit = database.connection.prepare("SELECT last_seen_at FROM sessions").pluck();
+  await expect.poll(() => lastVisit.get()).toBe(new Date(idleDeadline - 100).toISOString());
 });
 
 it("records the last visit when a reader quits during a library write", async () => {
