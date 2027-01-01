@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
@@ -42,12 +42,7 @@ async function reader(webFeedService?: WebFeedService, maxPending?: number) {
   const service = () =>
     new FeedRefreshService(
       database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        2_000,
-        webFeedService,
-        fetch,
-      ),
+      new FeedSourceLoader(database.quotas, 2_000, webFeedService, fetch),
       1,
       maxPending,
     );
@@ -168,7 +163,7 @@ describe("publisher-aware polling over HTTP", () => {
     cleanups.push(() => second.close());
     const worker = new FeedRefreshService(
       second,
-      new DefaultFeedSourceLoader((task) => task(), 2_000, undefined, fetch),
+      new FeedSourceLoader(second.quotas, 2_000, undefined, fetch),
     );
     cleanups.push(() => worker.stop());
     expect(worker.request([feed.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
@@ -588,7 +583,7 @@ describe("staggering and shared publisher restrictions", () => {
     );
     const refresh = new FeedRefreshService(
       app.database,
-      new DefaultFeedSourceLoader((task) => quotas.runOutbound(task), 2_000, undefined, fetch),
+      new FeedSourceLoader(quotas, 2_000, undefined, fetch),
       3,
     );
     cleanups.push(() => refresh.stop());
@@ -999,12 +994,7 @@ it("checks a redirect against a cooldown received during the initial request", a
   const app = await reader();
   const refresh = new FeedRefreshService(
     app.database,
-    new DefaultFeedSourceLoader(
-      (task) => app.database.quotas.runOutbound(task),
-      2_000,
-      undefined,
-      fetch,
-    ),
+    new FeedSourceLoader(app.database.quotas, 2_000, undefined, fetch),
     2,
   );
   cleanups.push(() => refresh.stop());

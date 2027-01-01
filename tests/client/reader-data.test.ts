@@ -3,12 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { ArticleStateChange } from "../../src/client/library/queries.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { saveSummary } from "../helpers/prompts.js";
+import { fetchFrom, serve } from "../helpers/publisher.js";
 import { seedCommitGroups } from "../helpers/reader-backlog.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
 async function dataFixture(count = 1) {
-  const fixture: ReturnType<typeof readerFixture> = readerFixture("/articles/all", count);
+  const origin = await serve((_request, response) => response.writeHead(304).end());
+  const fixture: ReturnType<typeof readerFixture> = readerFixture(
+    "/articles/all",
+    count,
+    fetchFrom(origin),
+  );
   const { QueryClientProvider, useInfiniteQuery, useIsMutating } = await import(
     "@tanstack/react-query"
   );

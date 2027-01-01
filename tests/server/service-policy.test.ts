@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import {
   DEFAULT_SERVER_POLICY,
@@ -15,7 +15,17 @@ import {
 } from "../../src/server/service-policy.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { serve } from "../helpers/publisher.js";
 import { registerReader } from "../helpers/session.js";
+
+async function publisher() {
+  const requests: string[] = [];
+  const origin = await serve((request, response) => {
+    requests.push(request.url ?? "");
+    response.writeHead(304).end();
+  });
+  return { origin, requests };
+}
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -135,13 +145,8 @@ describe("service policy", () => {
   it("disables the default server manual refresh API and capability", async () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
-    const requests: string[] = [];
-    const { app, close } = await createTestApp(database, auth, {
-      fetchSource: async (url) => {
-        requests.push(url);
-        return new Response(null, { status: 304 });
-      },
-    });
+    const { requests, origin } = await publisher();
+    const { app, refresh, close } = await createTestApp(database, auth, { fetchSource: fetch });
     cleanups.push(() => database.close(), close);
     const cookie = await registerReader(app, "public-reader");
     const bootstrap = await app.inject({
@@ -153,7 +158,7 @@ describe("service policy", () => {
     const registeredUser = database.auth.findEnabledUser("public-reader");
     if (!registeredUser) throw new Error("Registration did not create an account");
     const feed = database.feeds.createFeed(registeredUser.id, {
-      feedUrl: "https://publisher.example.test/paused.xml",
+      feedUrl: `${origin}/paused.xml`,
       paused: true,
     });
     const response = await app.inject({
@@ -172,6 +177,7 @@ describe("service policy", () => {
     });
     expect(perFeedResponse.statusCode).toBe(403);
     expect(perFeedResponse.json()).toEqual({ error: "Manual refresh is unavailable." });
+    await refresh.waitForIdle();
     expect(requests).toEqual([]);
   });
 
@@ -241,13 +247,8 @@ describe("service policy", () => {
       manualRefresh: true,
     });
     const auth = new AuthService(database.auth);
-    const requests: string[] = [];
-    const { app, close } = await createTestApp(database, auth, {
-      fetchSource: async (url) => {
-        requests.push(url);
-        return new Response(null, { status: 304 });
-      },
-    });
+    const { requests, origin } = await publisher();
+    const { app, refresh, close } = await createTestApp(database, auth, { fetchSource: fetch });
     cleanups.push(() => database.close(), close);
     const cookie = await registerReader(app, "private-reader");
     const registeredUser = database.auth.findEnabledUser("private-reader");
@@ -256,7 +257,7 @@ describe("service policy", () => {
       database.feeds.deleteFeed(registeredUser.id, initialFeed.id);
     }
     const feed = database.feeds.createFeed(registeredUser.id, {
-      feedUrl: "https://publisher.example.test/paused-private.xml",
+      feedUrl: `${origin}/paused-private.xml`,
       paused: true,
     });
 
@@ -276,6 +277,7 @@ describe("service policy", () => {
     });
     expect(all.statusCode).toBe(200);
     expect(all.json()).toEqual({ requested: 0, refreshingFeedIds: [] });
+    await refresh.waitForIdle();
     expect(requests).toEqual([]);
   });
 
@@ -348,18 +350,10 @@ describe("service policy", () => {
       maxFeedsPerAccount: null,
       maxPendingRefreshes: 2,
     });
-    let requests = 0;
+    const { requests, origin } = await publisher();
     const refresh = new FeedRefreshService(
       database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        1_000,
-        undefined,
-        async () => {
-          requests += 1;
-          return new Response(null, { status: 304 });
-        },
-      ),
+      new FeedSourceLoader(database.quotas, 1000, undefined, fetch),
       1,
     );
     try {
@@ -367,12 +361,12 @@ describe("service policy", () => {
         { length: 3 },
         (_, index) =>
           database.feeds.createFeed(1, {
-            feedUrl: `https://publisher.example.test/queue-${index}.xml`,
+            feedUrl: `${origin}/queue-${index}.xml`,
           }).id,
       );
       expect(refresh.requestScheduled(feedIds)).toMatchObject({ requested: 2 });
       await refresh.waitForIdle();
-      expect(requests).toBe(2);
+      expect(requests).toEqual(["/queue-0.xml", "/queue-1.xml"]);
       expect(database.feeds.listFeeds(1).every((feed) => !feed.refreshing)).toBe(true);
     } finally {
       await refresh.stop();

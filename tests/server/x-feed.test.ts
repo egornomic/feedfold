@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
 import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { fetchXFeed, xContentHtml } from "../../src/server/features/feeds/x/feed.js";
 import { XMediaService } from "../../src/server/features/feeds/x/media.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+import { PublisherClient } from "../../src/server/network/publisher.js";
 import { QuotaExceededError } from "../../src/server/quota.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
@@ -40,7 +41,7 @@ async function openReaders(count: number) {
 }
 
 async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) {
-  const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+  const parsed = await fetchXFeed(FEED_URL, 2_000, new PublisherClient(fetch), [origin]);
   completeFeedRefresh(db, feedId, { httpStatus: 200, etag: null, parsed });
 }
 
@@ -48,7 +49,7 @@ function readerWithRefresh() {
   const database = openReader();
   const refresh = new FeedRefreshService(
     database,
-    new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task), 500, undefined, fetch),
+    new FeedSourceLoader(database.quotas, 500, undefined, fetch),
     1,
   );
   cleanups.push(() => refresh.stop());
@@ -100,7 +101,7 @@ describe("X video lookup on configured feed servers", () => {
       reply.end();
     });
     vi.stubEnv("NITTER_BASE_URLS", instance);
-    const service = new XMediaService(2_000, fetchThrough(api));
+    const service = new XMediaService(new PublisherClient(fetchThrough(api)), 2000);
     await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ url: videoUrl });
     expect(views).toBe(0);
   });
@@ -124,7 +125,7 @@ describe("X video lookup on configured feed servers", () => {
       );
     });
     vi.stubEnv("NITTER_BASE_URLS", [blocked, working].join(","));
-    const service = new XMediaService(2_000, fetchThrough(api));
+    const service = new XMediaService(new PublisherClient(fetchThrough(api)), 2000);
     const media = await service.mediaForPost(POST_ID);
     expect(media).toEqual({
       url: videoUrl,
@@ -148,7 +149,7 @@ describe("X video lookup on configured feed servers", () => {
       pages.map((page) => serve((_request, reply) => reply.end(page))),
     );
     vi.stubEnv("NITTER_BASE_URLS", instances.join(","));
-    const service = new XMediaService(2_000, fetchThrough(api));
+    const service = new XMediaService(new PublisherClient(fetchThrough(api)), 2000);
     await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ url: videoUrl });
   });
 
@@ -160,7 +161,7 @@ describe("X video lookup on configured feed servers", () => {
     vi.stubEnv("NITTER_BASE_URLS", instance);
     const db = new AppDatabase(":memory:", 10, serverPolicy({ outboundRequestsPerDay: 1 }));
     cleanups.push(() => db.close());
-    const service = new XMediaService(2_000, fetchThrough(api), db.quotas);
+    const service = new XMediaService(new PublisherClient(fetchThrough(api), db.quotas), 2000);
     await expect(service.mediaForPost(POST_ID)).rejects.toBeInstanceOf(QuotaExceededError);
   });
 
@@ -181,7 +182,7 @@ describe("X video lookup on configured feed servers", () => {
       );
     });
     vi.stubEnv("NITTER_BASE_URLS", instance);
-    const service = new XMediaService(2_000, fetchThrough(api));
+    const service = new XMediaService(new PublisherClient(fetchThrough(api)), 2000);
     await expect(service.mediaForPost(POST_ID)).rejects.toThrow("playable MP4");
     available = true;
     await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({
@@ -199,7 +200,7 @@ describe("X RSS instances", () => {
       response.writeHead(302, { Location: `${destination}/banteg/rss` }).end(),
     );
 
-    const feed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [original]);
+    const feed = await fetchXFeed(FEED_URL, 2_000, new PublisherClient(fetch), [original]);
     expect(feed.siteUrl).toBe("https://x.com/banteg");
     expect(feed.articles[0]).toMatchObject({
       url: `https://x.com/banteg/status/${POST_ID}#m`,
@@ -224,7 +225,7 @@ describe("X RSS instances", () => {
         </item></channel></rss>`),
     );
 
-    const feed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+    const feed = await fetchXFeed(FEED_URL, 2_000, new PublisherClient(fetch), [origin]);
     const article = feed.articles[0];
     expect(article?.title).toBe("");
     expect(article?.summary).toContain("About piped.video/");
@@ -306,9 +307,12 @@ describe("X RSS instances", () => {
         </item></channel></rss>`),
     );
 
-    const parsed = await fetchXFeed("https://x.com/VitalikButerin/rss", 500, fetch, undefined, [
-      origin,
-    ]);
+    const parsed = await fetchXFeed(
+      "https://x.com/VitalikButerin/rss",
+      500,
+      new PublisherClient(fetch),
+      [origin],
+    );
     const imageUrl =
       "https://pbs.twimg.com/card_img/2095563548252368896/8Ls6L-DN?format=png&name=386x202";
     expect(parsed.articles[0]?.imageUrl).toBe(imageUrl);
@@ -336,7 +340,7 @@ describe("X RSS instances", () => {
       "https://first.example/private/path",
     ]) {
       vi.stubEnv("NITTER_BASE_URLS", invalid);
-      expect(() => new DefaultFeedSourceLoader((task) => task())).toThrow("NITTER_BASE_URLS");
+      expect(() => new FeedSourceLoader(db.quotas)).toThrow("NITTER_BASE_URLS");
     }
   });
 
@@ -423,7 +427,7 @@ describe("X RSS instances", () => {
     });
     let working = "";
     working = await serve((_request, response) => response.end(rss(working)));
-    const parsed = await fetchXFeed(FEED_URL, 100, fetch, undefined, [stalled, working]);
+    const parsed = await fetchXFeed(FEED_URL, 100, new PublisherClient(fetch), [stalled, working]);
     expect(parsed.articles).toHaveLength(1);
     expect(xVideoPostIds(parsed.articles[0]?.url, parsed.articles[0]?.feedContentHtml)).toEqual([
       POST_ID,
@@ -819,7 +823,7 @@ describe("X subscriptions and Balanced Unread", () => {
       else if (request.url?.endsWith(ids[10])) reply.end(later);
       else reply.writeHead(404).end();
     });
-    const parsed = await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]);
+    const parsed = await fetchXFeed(FEED_URL, 2000, new PublisherClient(fetch), [origin]);
     const byId = new Map(parsed.articles.map((article) => [article.externalId, article]));
     expect(parsed.articles).toHaveLength(14);
     expect(byId.get(ids[0])).toMatchObject({

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
+import { serve } from "../helpers/publisher.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -44,28 +45,21 @@ describe("account activity", () => {
     const second = (await auth.register("second-reader", "reader-password"))?.user;
     if (!first || !second) throw new Error("Test accounts were not created");
     let requests = 0;
-    const refresh = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        1_000,
-        undefined,
-        async () => {
-          requests += 1;
-          return new Response(
-            `<?xml version="1.0"?><rss version="2.0"><channel>
+    const feedUrl = await serve((_request, response) => {
+      requests += 1;
+      response
+        .writeHead(200, { "content-type": "application/rss+xml" })
+        .end(`<?xml version="1.0"?><rss version="2.0"><channel>
            <title>Shared source</title><link>https://publisher.example.test/</link>
            <item><guid>one</guid><title>One</title>
              <link>https://publisher.example.test/one</link></item>
-         </channel></rss>`,
-            { status: 200, headers: { "content-type": "application/rss+xml" } },
-          );
-        },
-      ),
-      1,
+         </channel></rss>`);
+    });
+    const refresh = new FeedRefreshService(
+      database,
+      new FeedSourceLoader(database.quotas, 1000, undefined, fetch),
     );
     try {
-      const feedUrl = "https://publisher.example.test/feed.xml";
       const firstFeed = database.feeds.createFeed(first.id, { feedUrl });
       const secondFeed = database.feeds.createFeed(second.id, { feedUrl });
       database.connection

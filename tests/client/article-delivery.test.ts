@@ -2,6 +2,7 @@ import { act } from "react";
 import { describe, expect, it } from "vitest";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { fetchFrom, serve } from "../helpers/publisher.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
@@ -290,19 +291,16 @@ describe("live article delivery", () => {
   });
 
   it("appends a manual refresh to the reading queue without moving the open article", async () => {
-    const fixture = readerFixture(
-      "/articles/unread",
-      2,
-      async () =>
-        new Response(
-          `<rss version="2.0"><channel>
+    const origin = await serve((_request, response) =>
+      response
+        .writeHead(200, { "Content-Type": "application/rss+xml" })
+        .end(`<rss version="2.0"><channel>
         <title>Reading queue</title><link>https://example.test/</link>
         <item><guid>new</guid><title>Breaking news</title>
           <pubDate>${new Date().toUTCString()}</pubDate></item>
-      </channel></rss>`,
-          { headers: { "Content-Type": "application/rss+xml" } },
-        ),
+      </channel></rss>`),
     );
+    const fixture = readerFixture("/articles/unread", 2, fetchFrom(origin));
     const { container, database, dom } = fixture;
     try {
       await fixture.mount();
@@ -314,6 +312,14 @@ describe("live article delivery", () => {
       await act(async () =>
         container.querySelector<HTMLButtonElement>('[aria-label="Refresh this view (R)"]')?.click(),
       );
+      await act(async () => {
+        await fixture.services.refreshService.waitForIdle();
+      });
+      expect(database.feeds.getFeed(1, fixture.feed.id)).toMatchObject({
+        lastError: null,
+        lastHttpStatus: 200,
+        totalCount: 3,
+      });
       await waitFor("successful refresh", () =>
         dom.window.document.body.textContent.includes("Feed refreshed"),
       );

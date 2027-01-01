@@ -5,14 +5,11 @@ import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { FeedInput } from "../../src/shared/api/inputs.js";
 import type { Feed } from "../../src/shared/types.js";
+import { createTestApp } from "../helpers/app.js";
 import { desktopReader } from "../helpers/desktop.js";
 import { registerReader } from "../helpers/session.js";
 
@@ -44,31 +41,11 @@ describe("feed subscription workflow", () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     cleanups.push(() => database.close());
     const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
-    const extractionQueue = new ExtractionQueue(database.extractions, 1, 2_000);
-    cleanups.push(() => extractionQueue.stop());
-    const webFeedService = new WebFeedService({ allowPrivateNetworks: true, settleQuietMs: 100 });
-    cleanups.push(() => webFeedService.close());
-    const refreshService = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        2_000,
-        webFeedService,
-        fetch,
-      ),
-    );
-    cleanups.push(() => refreshService.stop());
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue,
-        refreshService,
-        webFeedService,
-      }),
-      authService: auth,
+    const { app, close } = await createTestApp(database, auth, {
+      webFeed: { allowPrivateNetworks: true, settleQuietMs: 100 },
+      fetchSource: fetch,
     });
-    cleanups.push(() => app.close());
+    cleanups.push(close);
     const address = await app.listen({ port: 0, host: "127.0.0.1" });
     const registration = await fetch(`${address}/api/auth/register`, {
       method: "POST",
@@ -176,33 +153,14 @@ describe("feed subscription workflow", () => {
       const origin = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}`;
       const database = new AppDatabase(":memory:");
       cleanups.push(() => database.close());
-      const extractionQueue = new ExtractionQueue(database.extractions, 1, 2_000);
-      cleanups.push(() => extractionQueue.stop());
-      const webFeedService = new WebFeedService({
-        allowPrivateNetworks: true,
-        timeoutMs: 4_000,
-        settleQuietMs: 100,
-        settleTimeoutMs: 1_000,
-      });
-      cleanups.push(() => webFeedService.close());
-      const refreshService = new FeedRefreshService(
-        database,
-        new DefaultFeedSourceLoader(
-          (task) => database.quotas.runOutbound(task),
-          2_000,
-          webFeedService,
-          fetch,
-        ),
-        1,
-      );
-      cleanups.push(() => refreshService.stop());
       const services = createApplicationServices({
         credentialCipher: null,
         database,
-        extractionQueue,
-        refreshService,
-        webFeedService,
+        feedFetcher: fetch,
+        webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 1_000 },
       });
+      const { refreshService } = services;
+      cleanups.push(services.stop);
       const reader = desktopReader(new DesktopApi(services));
       const app = await createApp({ ...services, authService: new AuthService(database.auth) });
       cleanups.push(() => app.close());

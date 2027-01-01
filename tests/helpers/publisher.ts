@@ -14,3 +14,11 @@ export async function listen(server: Server): Promise<string> {
 export function serve(handler: RequestListener): Promise<string> {
   return listen(createServer(handler));
 }
+
+// Keep the publisher's path, query and request headers when serving a fixed host locally.
+export function fetchFrom(origin: string) {
+  return (address: string, options: RequestInit) => {
+    const { pathname, search } = new URL(address);
+    return fetch(origin + pathname + search, options);
+  };
+}

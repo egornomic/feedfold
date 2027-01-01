@@ -13,9 +13,6 @@ import { AppDatabase } from "../../src/server/database.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { AiService } from "../../src/server/features/ai/service.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { productionLogger } from "../../src/server/http/logging.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
@@ -58,24 +55,17 @@ describe("browser-held AI keys", () => {
     const providerUrl = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
     const database = new AppDatabase(join(directory, "app.db"));
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const extractionQueue = new ExtractionQueue(database.extractions, 1, 1_000);
-    const refreshService = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task), 1_000),
-      1,
-    );
     let logs = "";
-    const app = await createApp({
-      ...createApplicationServices({
+    const services = createApplicationServices({
+      credentialCipher: null,
+      database,
+      aiService: new AiService(database, {
         credentialCipher: null,
-        database,
-        extractionQueue,
-        refreshService,
-        aiService: new AiService(database, {
-          credentialCipher: null,
-          providers: createAiProviders({ openai: providerUrl }),
-        }),
+        providers: createAiProviders({ openai: providerUrl }),
       }),
+    });
+    const app = await createApp({
+      ...services,
       authService,
       logger: productionLogger({
         write: (line) => {
@@ -304,7 +294,7 @@ describe("browser-held AI keys", () => {
     } finally {
       await Promise.all(contexts.map((context) => context.close()));
       await app.close();
-      await Promise.all([refreshService.stop(), extractionQueue.stop()]);
+      await services.stop();
       database.close();
       await new Promise<void>((resolve, reject) =>
         provider.close((error) => (error ? reject(error) : resolve())),

@@ -2,9 +2,10 @@ import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { createTestApp } from "../helpers/app.js";
+import { serve } from "../helpers/publisher.js";
 import { registerReader } from "../helpers/session.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -29,11 +30,10 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-function feedResponse(): Response {
-  return new Response(FEED_SOURCE, {
-    status: 200,
-    headers: { "Content-Type": "application/rss+xml" },
-  });
+function publisher() {
+  return serve((_request, response) =>
+    response.writeHead(200, { "Content-Type": "application/rss+xml" }).end(FEED_SOURCE),
+  );
 }
 
 async function within<T>(promise: Promise<T>): Promise<T> {
@@ -75,17 +75,12 @@ describe("feed refresh delivery events", () => {
     if (!firstUser || !secondUser) throw new Error("Test accounts were not created");
     const feed = database.feeds.createFeed(firstUser.id, {
       title: "First reader's feed",
-      feedUrl: "https://example.test/first.xml",
+      feedUrl: await publisher(),
       folderId: null,
     });
     const refresh = new FeedRefreshService(
       database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        1_000,
-        undefined,
-        async () => feedResponse(),
-      ),
+      new FeedSourceLoader(database.quotas, 1_000, undefined, fetch),
       1,
     );
     cleanups.push(
@@ -114,7 +109,7 @@ describe("feed refresh delivery events", () => {
     const database = new AppDatabase(":memory:");
     const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const { app, refresh, close } = await createTestApp(database, auth, {
-      fetchSource: async () => feedResponse(),
+      fetchSource: fetch,
     });
     const controller = new AbortController();
     cleanups.push(
@@ -134,7 +129,7 @@ describe("feed refresh delivery events", () => {
     const accountId = account.id;
     const feed = database.feeds.createFeed(accountId, {
       title: "Streamed feed",
-      feedUrl: "https://example.test/stream.xml",
+      feedUrl: await publisher(),
       folderId: null,
     });
 

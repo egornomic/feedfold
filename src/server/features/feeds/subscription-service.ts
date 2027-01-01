@@ -68,7 +68,7 @@ export class FeedSubscriptionService {
             url,
             this.discovery?.timeoutMs,
             this.discovery?.fetcher,
-            (task) => this.quotas.runOutbound(task),
+            this.quotas,
             (feedUrl, load) =>
                 this.feeds.previewSubscription(userId, feedUrl, load),
         );

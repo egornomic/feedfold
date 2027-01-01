@@ -38,7 +38,6 @@ export function exposeBrowserGlobals(window: JSDOM["window"]): () => void {
   expose("DOMException", window.DOMException);
   expose("MutationObserver", window.MutationObserver);
   expose("AbortController", window.AbortController);
-  expose("AbortSignal", window.AbortSignal);
   if (window.requestAnimationFrame) {
     expose("requestAnimationFrame", window.requestAnimationFrame.bind(window));
     expose("cancelAnimationFrame", window.cancelAnimationFrame.bind(window));

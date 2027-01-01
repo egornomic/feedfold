@@ -1,4 +1,5 @@
 import type Sqlite from "better-sqlite3";
+import type { PublisherPolicy } from "../../network/publisher.js";
 import type { PublisherHints } from "./types.js";
 
 const HOUR_MS = 3_600_000;
@@ -20,11 +21,6 @@ export class FeedRequestDeferred extends Error {
         );
         this.name = "FeedRequestDeferred";
     }
-}
-
-export interface FeedRequestPolicy {
-    beforeRequest(url: string): void;
-    afterResponse(url: string, status: number, retryAfter: string | null): void;
 }
 
 export function retryAfterDeadline(
@@ -135,7 +131,7 @@ export class FeedPollingPolicy {
         }
     }
 
-    forSource(sourceId: number): FeedRequestPolicy {
+    forSource(sourceId: number): PublisherPolicy {
         return {
             beforeRequest: (url) => {
                 this.assertAllowed(sourceId, url);

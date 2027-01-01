@@ -1,8 +1,7 @@
 import { JSDOM } from "jsdom";
 import { xPostId } from "../../../../shared/x.js";
 import { BoundedMap } from "../../../bounded-map.js";
-import type { fetchPublic } from "../../../network/public.js";
-import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
+import type { PublisherClient } from "../../../network/publisher.js";
 import { QuotaExceededError } from "../../../quota.js";
 
 // Nitter shows minutes on the page and whole seconds in RSS. X IDs
@@ -164,7 +163,7 @@ async function fetchPage(
     instance: string,
     account: string,
     postId: string,
-    fetcher: typeof fetchPublic,
+    publisher: PublisherClient,
     signal: AbortSignal,
 ) {
     const url = `${instance}/${account}/status/${postId}`;
@@ -176,20 +175,14 @@ async function fetchPage(
         return null;
     }
     try {
-        const response = await fetcher(url, {
-            headers: { Accept: "text/html", "User-Agent": USER_AGENT },
-            redirect: "follow",
+        const response = await publisher.read(url, {
+            accept: "text/html",
             signal,
         });
         if (!response.ok) {
-            await response.body?.cancel();
             return null;
         }
-        const page = parseXThread(
-            await readFeedResponse(response),
-            account,
-            postId,
-        );
+        const page = parseXThread(response.source, account, postId);
         if (page) {
             const now = Date.now();
             const latest = page.posts.at(-1)?.publishedAt;
@@ -213,7 +206,7 @@ export async function fetchXThread(
     account: string,
     postId: string,
     instances: string[],
-    fetcher: typeof fetchPublic,
+    publisher: PublisherClient,
     signal: AbortSignal,
 ) {
     for (const instance of instances) {
@@ -225,7 +218,7 @@ export async function fetchXThread(
                 instance,
                 account,
                 id,
-                fetcher,
+                publisher,
                 signal,
             );
             if (!page) {

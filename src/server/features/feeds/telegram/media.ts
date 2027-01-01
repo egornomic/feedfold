@@ -1,6 +1,4 @@
-import { fetchPublic } from "../../../network/public.js";
-import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
-import type { QuotaService } from "../../../quota.js";
+import type { PublisherClient } from "../../../network/publisher.js";
 import {
     parseTelegramPostMedia,
     type TelegramPostMedia,
@@ -18,9 +16,8 @@ export class TelegramMediaService {
     private readonly cache = new Map<string, CachedTelegramMedia>();
 
     constructor(
+        private readonly publisher: PublisherClient,
         private readonly timeoutMs = 15_000,
-        private readonly fetcher: typeof fetchPublic = fetchPublic,
-        private readonly quotas?: QuotaService,
     ) {}
 
     async mediaForPost(postUrl: string): Promise<TelegramPostMedia[]> {
@@ -33,26 +30,15 @@ export class TelegramMediaService {
         if (!embedUrl) {
             throw new Error("Invalid Telegram post URL");
         }
-        const fetchMedia = () =>
-            this.fetcher(embedUrl, {
-                headers: {
-                    Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
-                    "User-Agent": USER_AGENT,
-                },
-                redirect: "follow",
-                signal: AbortSignal.timeout(this.timeoutMs),
-            });
-        const response = this.quotas
-            ? await this.quotas.runOutbound(fetchMedia)
-            : await fetchMedia();
+        const response = await this.publisher.read(embedUrl, {
+            accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+            signal: AbortSignal.timeout(this.timeoutMs),
+        });
         if (!response.ok) {
             throw new Error(`Telegram post returned HTTP ${response.status}`);
         }
 
-        const items = parseTelegramPostMedia(
-            await readFeedResponse(response),
-            postUrl,
-        );
+        const items = parseTelegramPostMedia(response.source, postUrl);
         this.cache.set(postUrl, {
             expiresAt: Date.now() + CACHE_TTL_MS,
             items,

@@ -1,17 +1,10 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { TelegramMediaService } from "../../src/server/features/feeds/telegram/media.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { TelegramArticleMedia } from "../../src/shared/types.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { fetchFrom, serve } from "../helpers/publisher.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -33,8 +26,7 @@ const EMBED_HTML = `<!doctype html><html><body>
 
 describe("Telegram article media", () => {
   it("resolves fresh media for an owned article and exposes stable authenticated URLs", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-telegram-media-test-"));
-    const database = new AppDatabase(join(directory, "feedfold.db"));
+    const database = new AppDatabase(":memory:");
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const reader = await authService.register("reader", "reader-password");
     const otherReader = await authService.register("other", "reader-password");
@@ -67,31 +59,20 @@ describe("Telegram article media", () => {
     const article = database.articles.listArticlePage(reader.user.id, { state: "all" }).articles[0];
     if (!article) throw new Error("Expected a stored article");
 
-    const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
-    const refresh = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task), 1_000),
-      1,
-    );
-    const telegramMedia = new TelegramMediaService(1_000, async () =>
-      Promise.resolve(new Response(EMBED_HTML, { status: 200 })),
-    );
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-        telegramMediaService: telegramMedia,
-      }),
-      authService,
+    const origin = await serve((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      if (
+        url.pathname.toLowerCase() !== "/example_channel/42" ||
+        url.searchParams.get("embed") !== "1"
+      ) {
+        return response.writeHead(404).end();
+      }
+      return response.writeHead(200, { "Content-Type": "text/html" }).end(EMBED_HTML);
     });
-    cleanups.push(
-      () => rm(directory, { recursive: true, force: true }),
-      () => database.close(),
-      () => Promise.all([refresh.stop(), extraction.stop()]).then(() => undefined),
-      () => app.close(),
-    );
+    const { app, close } = await createTestApp(database, authService, {
+      fetchSource: fetchFrom(origin),
+    });
+    cleanups.push(() => database.close(), close);
     const readerCookie = `feedfold_session=${reader.token}`;
     const request = (url: string) =>
       app.inject({ method: "GET", url, headers: { cookie: readerCookie } });

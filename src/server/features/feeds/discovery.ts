@@ -13,7 +13,9 @@ import {
 } from "../../content/x-links.js";
 import { ApplicationApiError } from "../../errors.js";
 import { fetchPublic, PublicNetworkError } from "../../network/public.js";
-import { readFeedResponse, USER_AGENT } from "../../network/response.js";
+import { PublisherClient } from "../../network/publisher.js";
+import { ResponseTooLarge } from "../../network/response.js";
+import type { QuotaService } from "../../quota.js";
 import { FeedReadError, feedHttpError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
 import {
@@ -144,64 +146,61 @@ function resolvedHttpUrl(value: string, baseUrl: string): string | null {
 async function fetchSource(
     url: string,
     signal: AbortSignal,
-    fetcher: typeof fetchPublic,
-    runOutbound: <T>(task: () => Promise<T>) => Promise<T>,
+    publisher: PublisherClient,
 ) {
-    const response = await runOutbound(async () => {
-        try {
-            return await fetcher(url, {
-                headers: { Accept: FEED_ACCEPT, "User-Agent": USER_AGENT },
-                redirect: "follow",
-                signal,
-            });
-        } catch (error) {
-            if (signal.aborted) {
-                throw new FeedReadError(
-                    "This address did not respond in time. Try again.",
-                    "timeout",
-                );
-            }
-            if (error instanceof PublicNetworkError) {
-                throw new FeedReadError(error.message, error.kind);
-            }
+    try {
+        const response = await publisher.read(url, {
+            accept: FEED_ACCEPT,
+            signal,
+        });
+        if (!response.ok) {
+            throw feedHttpError(response.status);
+        }
+        return response;
+    } catch (error) {
+        if (
+            error instanceof ApplicationApiError ||
+            error instanceof FeedReadError
+        ) {
+            throw error;
+        }
+        if (signal.aborted) {
             throw new FeedReadError(
-                "Could not reach this address. Check it, then try again.",
-                "network",
+                "This address did not respond in time. Try again.",
+                "timeout",
             );
         }
-    });
-    if (!response.ok) {
-        await response.body?.cancel();
-        throw feedHttpError(response.status);
+        if (error instanceof PublicNetworkError) {
+            throw new FeedReadError(error.message, error.kind);
+        }
+        throw new FeedReadError(
+            "Could not reach this address. Check it, then try again.",
+            "network",
+        );
     }
-    return {
-        source: await readFeedResponse(response),
-        url: response.url || url,
-        contentType: response.headers.get("content-type"),
-    };
 }
 
 export async function discoverFeed(
     inputUrl: string,
     timeoutMs = 15_000,
     fetcher: typeof fetchPublic = fetchPublic,
-    runOutbound: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
+    quotas?: QuotaService,
     loadPreview: (
         feedUrl: string,
         load: () => Promise<ParsedFeed>,
     ) => Promise<ParsedFeed> = (_, load) => load(),
 ): Promise<FeedDiscoveryResult> {
+    const publisher = new PublisherClient(fetcher, quotas);
     const input = new URL(inputUrl);
     const xUrl = xSubscription(input)?.feedUrl;
     if (xUrl) {
         const parsed = await loadPreview(xUrl, () =>
-            fetchXFeed(xUrl, timeoutMs, fetcher, runOutbound),
+            fetchXFeed(xUrl, timeoutMs, publisher),
         );
         return { kind: "published", preview: preview(parsed, xUrl) };
     }
     const signal = AbortSignal.timeout(timeoutMs);
-    const loadSource = (url: string) =>
-        fetchSource(url, signal, fetcher, runOutbound);
+    const loadSource = (url: string) => fetchSource(url, signal, publisher);
 
     async function channel(url: string): Promise<FeedDiscoveryResult> {
         const parsed = await loadPreview(url, async () => {
@@ -312,18 +311,15 @@ export async function discoverFeed(
             ) {
                 continue;
             }
-            if (
-                !channelId &&
-                error instanceof ApplicationApiError &&
-                error.code === "unsupported_content"
-            ) {
+            if (!channelId && error instanceof ResponseTooLarge) {
                 continue;
             }
             throw error;
         }
     }
 
-    const contentType = page.contentType
+    const contentType = page.headers
+        .get("content-type")
         ?.split(";", 1)[0]
         ?.trim()
         .toLowerCase();

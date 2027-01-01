@@ -1,12 +1,7 @@
 import { createServer } from "node:http";
 import { afterEach, assert, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { Article, BootstrapData, ImportResult, Rule } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
@@ -365,30 +360,12 @@ describe("live API, OPML, and filtering rules", () => {
 
     const database = new AppDatabase(":memory:");
     const authService = new AuthService(database.auth);
-    const extraction = new ExtractionQueue(database.extractions, 2, 2_000, fetch);
-    const refresh = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        2_000,
-        undefined,
-        fetch,
-      ),
-      2,
-    );
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-      }),
-      authService,
+    const { app, refresh, extraction, close } = await createTestApp(database, authService, {
+      fetchSource: fetch,
     });
     const apiBase = await app.listen({ host: "127.0.0.1", port: 0 });
     cleanups.push(async () => {
-      await app.close();
-      await Promise.all([refresh.stop(), extraction.stop()]);
+      await close();
       database.close();
     });
 

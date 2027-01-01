@@ -15,9 +15,9 @@ import {
     publicProxyUrl,
     resolvePublicAddress,
 } from "../../../network/public.js";
+import type { PublisherPolicy } from "../../../network/publisher.js";
 import type { QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
-import type { FeedRequestPolicy } from "../polling-policy.js";
 import type { RankedWebFeedCandidate } from "./dom.js";
 import { type RenderTiming, renderPage } from "./render.js";
 import { PageRequests } from "./requests.js";
@@ -195,7 +195,7 @@ export class WebFeedBrowserLoader {
     async load(
         inputUrl: string,
         expectedConfig: WebFeedConfig | null = null,
-        policy?: FeedRequestPolicy,
+        policy?: PublisherPolicy,
     ): Promise<LoadedWebFeedPage> {
         const validate = urlValidator(this.options);
         const url = await validate(inputUrl);

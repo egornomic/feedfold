@@ -15,9 +15,8 @@ import {
     RSS_ONLY,
     xContentUrl,
 } from "../../../content/x-links.js";
-import { ApplicationApiError } from "../../../errors.js";
-import { fetchPublic } from "../../../network/public.js";
-import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
+import type { PublisherClient } from "../../../network/publisher.js";
+import { ResponseTooLarge } from "../../../network/response.js";
 import { QuotaExceededError } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
 import { feedSummary, parseAndNormalizeFeed } from "../parser.js";
@@ -237,7 +236,7 @@ function parseTimeline(
 async function fetchTimeline(
     feedUrl: string,
     timeoutMs: number,
-    fetcher: typeof fetchPublic,
+    publisher: PublisherClient,
     baseUrls: string[],
     bodies: PostBodies,
 ): Promise<ParsedFeed> {
@@ -250,27 +249,22 @@ async function fetchTimeline(
         status = null;
         kind = "network";
         try {
-            const response = await fetcher(
+            const response = await publisher.read(
                 nitterTimelineUrl(feedUrl, baseUrl),
                 {
-                    headers: {
-                        Accept: "application/rss+xml",
-                        "User-Agent": USER_AGENT,
-                    },
-                    redirect: "follow",
+                    accept: "application/rss+xml",
                     signal,
                 },
             );
             status = response.status;
             if (!response.ok) {
-                await response.body?.cancel();
                 kind =
                     response.status === 401 || response.status === 403
                         ? "access_blocked"
                         : "http";
                 throw new Error(`HTTP ${response.status}`);
             }
-            const source = await readFeedResponse(response);
+            const { source } = response;
             kind = "parse";
             return parseTimeline(
                 source,
@@ -283,11 +277,9 @@ async function fetchTimeline(
             if (error instanceof QuotaExceededError) {
                 throw error;
             }
-            if (
-                error instanceof ApplicationApiError &&
-                error.code === "unsupported_content"
-            ) {
+            if (error instanceof ResponseTooLarge) {
                 kind = "unsupported_content";
+                status = error.publisherStatus;
             }
             if (
                 error instanceof FeedRequestDeferred &&
@@ -395,7 +387,7 @@ async function completeThreads(
     posts: Map<string, ParsedArticle>,
     account: string,
     baseUrls: string[],
-    fetcher: typeof fetchPublic,
+    publisher: PublisherClient,
     timeoutMs: number,
 ) {
     const candidates = threadCandidates(posts.values());
@@ -407,7 +399,7 @@ async function completeThreads(
         const batch = candidates.slice(i, i + 3);
         const pages = await Promise.all(
             batch.map(({ externalId }) =>
-                fetchXThread(account, externalId, baseUrls, fetcher, signal),
+                fetchXThread(account, externalId, baseUrls, publisher, signal),
             ),
         );
         threads.push(...pages);
@@ -444,17 +436,14 @@ async function completeThreads(
 
 export async function fetchXFeed(
     feedUrl: string,
-    timeoutMs = 15_000,
-    fetcher: typeof fetchPublic = fetchPublic,
-    runOutbound: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
+    timeoutMs: number,
+    publisher: PublisherClient,
     baseUrls = nitterConfig().urls,
 ): Promise<ParsedFeed> {
-    const request: typeof fetchPublic = (url, options) =>
-        runOutbound(() => fetcher(url, options));
     const account = new URL(feedUrl).pathname.match(/^\/(\w+)\/rss$/)?.[1];
     const bodies: PostBodies = new Map();
     const load = (url: string) =>
-        fetchTimeline(url, timeoutMs, request, baseUrls, bodies);
+        fetchTimeline(url, timeoutMs, publisher, baseUrls, bodies);
     if (!account) {
         return load(feedUrl);
     }
@@ -490,7 +479,7 @@ export async function fetchXFeed(
         throw failure;
     }
     const mirrors = baseUrls.filter((base) => !RSS_ONLY.includes(base));
-    await completeThreads(posts, account, mirrors, request, timeoutMs);
+    await completeThreads(posts, account, mirrors, publisher, timeoutMs);
     const articles = [...posts.values()];
     if (articles.every((article) => article.publishedAt)) {
         articles.sort(newestFirst);

@@ -1,5 +1,5 @@
 import type { FeedErrorKind } from "../../../shared/types.js";
-import { ApplicationApiError } from "../../errors.js";
+import { ResponseTooLarge } from "../../network/response.js";
 
 export class FeedReadError extends Error {
     constructor(
@@ -33,12 +33,15 @@ export function feedReadError(
         return error;
     }
     let kind: FeedErrorKind = httpStatus === null ? "network" : "parse";
+    if (error instanceof ResponseTooLarge) {
+        return new FeedReadError(
+            error.message,
+            "unsupported_content",
+            error.publisherStatus,
+            { cause: error },
+        );
+    }
     if (
-        error instanceof ApplicationApiError &&
-        error.code === "unsupported_content"
-    ) {
-        kind = "unsupported_content";
-    } else if (
         error instanceof DOMException &&
         (error.name === "TimeoutError" || error.name === "AbortError")
     ) {

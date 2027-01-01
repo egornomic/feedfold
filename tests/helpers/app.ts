@@ -33,14 +33,11 @@ export async function createTestApp(
   return {
     app,
     refresh: services.refreshService,
+    extraction: services.extractionQueue,
     youtube,
     async close() {
       await app.close();
-      await Promise.all([
-        services.refreshService.stop(),
-        services.extractionQueue.stop(),
-        services.webFeedService.close(),
-      ]);
+      await services.stop();
     },
   };
 }

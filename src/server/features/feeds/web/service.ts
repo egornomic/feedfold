@@ -2,9 +2,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { JSDOM } from "jsdom";
 import type { WebFeedConfig, WebFeedPage } from "../../../../shared/types.js";
 import { BoundedMap } from "../../../bounded-map.js";
+import type { PublisherPolicy } from "../../../network/publisher.js";
 import type { QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
-import type { FeedRequestPolicy } from "../polling-policy.js";
 import type { ParsedFeed } from "../types.js";
 import {
     type LoadedWebFeedPage,
@@ -56,7 +56,7 @@ export class WebFeedService {
         inputUrl: string,
         config: WebFeedConfig | null,
         read: (document: Document, page: LoadedWebFeedPage) => Promise<T>,
-        policy?: FeedRequestPolicy,
+        policy?: PublisherPolicy,
     ): Promise<T> {
         const load = () => this.#loader.load(inputUrl, config, policy);
         const page = this.#quotas
@@ -145,7 +145,7 @@ export class WebFeedService {
 
     async extract(
         config: WebFeedConfig,
-        policy?: FeedRequestPolicy,
+        policy?: PublisherPolicy,
     ): Promise<WebFeedExtraction> {
         return this.#withPage(
             config.pageUrl,

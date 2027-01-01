@@ -1,12 +1,13 @@
 import { nitterConfig, xSubscription } from "../../content/x-links.js";
 import { fetchPublic } from "../../network/public.js";
-import { readFeedResponse, USER_AGENT } from "../../network/response.js";
+import {
+    PublisherClient,
+    type PublisherPolicy,
+} from "../../network/publisher.js";
+import type { QuotaService } from "../../quota.js";
 import { FeedReadError, feedHttpError, feedReadError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
-import {
-    FeedRequestDeferred,
-    type FeedRequestPolicy,
-} from "./polling-policy.js";
+import { FeedRequestDeferred } from "./polling-policy.js";
 import {
     parseAndNormalizeTelegramFeed,
     telegramChannelUrls,
@@ -22,16 +23,9 @@ export interface LoadedFeedSource {
     webMatchCount?: number;
 }
 
-export interface FeedSourceLoader {
-    load(
-        feed: FeedRecord,
-        policy: FeedRequestPolicy,
-    ): Promise<LoadedFeedSource>;
-}
-
-export class DefaultFeedSourceLoader implements FeedSourceLoader {
+export class FeedSourceLoader {
     constructor(
-        private readonly runOutbound: <T>(task: () => Promise<T>) => Promise<T>,
+        private readonly quotas: QuotaService,
         private readonly timeoutMs = 15_000,
         private readonly webFeedService?: WebFeedService,
         private readonly feedFetcher: typeof fetchPublic = fetchPublic,
@@ -41,7 +35,7 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
 
     async load(
         feed: FeedRecord,
-        policy: FeedRequestPolicy,
+        policy: PublisherPolicy,
     ): Promise<LoadedFeedSource> {
         let httpStatus: number | null = null;
         try {
@@ -65,12 +59,17 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
                 };
             }
 
+            const publisher = new PublisherClient(
+                this.feedFetcher,
+                this.quotas,
+                policy,
+            );
             const xUrl = xSubscription(feed.feedUrl)?.feedUrl;
             if (xUrl) {
                 const parsed = await fetchXFeed(
                     xUrl,
                     this.timeoutMs,
-                    (url, options) => this.fetch(url, options, policy),
+                    publisher,
                 );
                 return {
                     httpStatus: 200,
@@ -80,25 +79,14 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
             }
             const telegram = telegramChannelUrls(feed.feedUrl);
             const sourceUrl = telegram?.previewUrl ?? feed.feedUrl;
-            const headers = new Headers({
-                Accept:
+            const response = await publisher.read(sourceUrl, {
+                accept:
                     "application/atom+xml,application/rss+xml,application/" +
                     "feed+json,application/json;q=0.9,application/" +
                     "xml;q=0.8,text/xml;q=0.8,*/*;q=0.5",
-                "User-Agent": USER_AGENT,
+                ...(feed.etag && { headers: { "If-None-Match": feed.etag } }),
+                signal: AbortSignal.timeout(this.timeoutMs),
             });
-            if (feed.etag) {
-                headers.set("If-None-Match", feed.etag);
-            }
-            const response = await this.fetch(
-                sourceUrl,
-                {
-                    headers,
-                    redirect: "follow",
-                    signal: AbortSignal.timeout(this.timeoutMs),
-                },
-                policy,
-            );
             httpStatus = response.status;
             const metadata = {
                 httpStatus,
@@ -108,14 +96,13 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
                 return metadata;
             }
             if (!response.ok) {
-                await response.body?.cancel();
                 throw feedHttpError(httpStatus);
             }
 
-            const source = await readFeedResponse(response);
+            const { source } = response;
             const parsed = telegram
                 ? parseAndNormalizeTelegramFeed(source, telegram.channelUrl)
-                : parseAndNormalizeFeed(source, response.url || sourceUrl);
+                : parseAndNormalizeFeed(source, response.url);
             return { ...metadata, parsed };
         } catch (error) {
             if (error instanceof FeedRequestDeferred) {
@@ -123,38 +110,5 @@ export class DefaultFeedSourceLoader implements FeedSourceLoader {
             }
             throw feedReadError(error, httpStatus);
         }
-    }
-
-    private async fetch(
-        url: string,
-        options: RequestInit,
-        policy: FeedRequestPolicy,
-    ): Promise<Response> {
-        for (let redirects = 0; redirects <= 20; redirects += 1) {
-            const response = await this.runOutbound(async () => {
-                // Check after waiting for outbound capacity, immediately before every request.
-                policy.beforeRequest(url);
-                const response = await this.feedFetcher(url, {
-                    ...options,
-                    redirect: "manual",
-                });
-                policy.afterResponse(
-                    response.url || url,
-                    response.status,
-                    response.headers.get("retry-after"),
-                );
-                return response;
-            });
-            const location = response.headers.get("location");
-            if (
-                ![301, 302, 303, 307, 308].includes(response.status) ||
-                !location
-            ) {
-                return response;
-            }
-            await response.body?.cancel();
-            url = new URL(location, url).toString();
-        }
-        throw new Error("The feed redirected too many times.");
     }
 }

@@ -1,5 +1,13 @@
-import manifest from "../../../package.json" with { type: "json" };
 import { ApplicationApiError } from "../errors.js";
+
+export class ResponseTooLarge extends ApplicationApiError {
+    constructor(
+        message: string,
+        readonly publisherStatus: number,
+    ) {
+        super(422, message, "unsupported_content");
+    }
+}
 
 export async function readResponseText(
     response: Response,
@@ -8,7 +16,7 @@ export async function readResponseText(
 ): Promise<string> {
     if (Number(response.headers.get("content-length")) > maxBytes) {
         await response.body?.cancel();
-        throw new ApplicationApiError(422, limitMessage, "unsupported_content");
+        throw new ResponseTooLarge(limitMessage, response.status);
     }
     if (!response.body) {
         return "";
@@ -25,11 +33,7 @@ export async function readResponseText(
             totalBytes += value.byteLength;
             if (totalBytes > maxBytes) {
                 await reader.cancel();
-                throw new ApplicationApiError(
-                    422,
-                    limitMessage,
-                    "unsupported_content",
-                );
+                throw new ResponseTooLarge(limitMessage, response.status);
             }
             chunks.push(value);
         }
@@ -37,14 +41,4 @@ export async function readResponseText(
     } finally {
         reader.releaseLock();
     }
-}
-
-export const USER_AGENT = `feedfold/${manifest.version} (+self-hosted feed reader)`;
-
-export function readFeedResponse(response: Response): Promise<string> {
-    return readResponseText(
-        response,
-        10 * 1024 * 1024,
-        "The source is larger than the 10 MiB feed limit.",
-    );
 }

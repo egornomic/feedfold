@@ -6,12 +6,10 @@ import type {
     Route,
     WebSocketRoute,
 } from "playwright-core";
+import type { PublisherPolicy } from "../../../network/publisher.js";
 import { QuotaExceededError, type QuotaService } from "../../../quota.js";
 import { FeedReadError } from "../error.js";
-import {
-    FeedRequestDeferred,
-    type FeedRequestPolicy,
-} from "../polling-policy.js";
+import { FeedRequestDeferred } from "../polling-policy.js";
 
 const MAX_RESOURCE_BYTES = 32 * 1_024 * 1_024;
 const MAX_REQUESTS = 300;
@@ -20,7 +18,7 @@ const CONTENT_REQUEST_TYPES = new Set(["fetch", "script", "xhr"]);
 interface RequestOptions {
     validate: (url: string) => Promise<string>;
     quotas: QuotaService | undefined;
-    policy: FeedRequestPolicy | undefined;
+    policy: PublisherPolicy | undefined;
 }
 
 export class PageRequests {

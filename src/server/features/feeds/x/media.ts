@@ -1,9 +1,8 @@
 import { JSDOM } from "jsdom";
 import { xPostId } from "../../../../shared/x.js";
 import { nitterConfig, xContentUrl } from "../../../content/x-links.js";
-import { fetchPublic } from "../../../network/public.js";
-import { readFeedResponse, USER_AGENT } from "../../../network/response.js";
-import { QuotaExceededError, type QuotaService } from "../../../quota.js";
+import type { PublisherClient } from "../../../network/publisher.js";
+import { QuotaExceededError } from "../../../quota.js";
 
 const CACHE_TTL_MS = 60_000;
 
@@ -168,9 +167,8 @@ export class XMediaService {
     private readonly cache = new Map<string, CachedXMedia>();
 
     constructor(
+        private readonly publisher: PublisherClient,
         private readonly timeoutMs = 15_000,
-        private readonly fetcher: typeof fetchPublic = fetchPublic,
-        private readonly quotas?: QuotaService,
     ) {}
 
     async mediaForPost(postId: string): Promise<XPostMedia> {
@@ -184,28 +182,17 @@ export class XMediaService {
             `&lang=en&token=${token}`;
         for (const instance of [null, ...nitterConfig().urls]) {
             const url = instance ? `${instance}/i/status/${postId}` : apiUrl;
-            const fetchMedia = async () => {
-                const response = await this.fetcher(url, {
-                    headers: {
-                        Accept: instance ? "text/html" : "application/json",
-                        "User-Agent": USER_AGENT,
-                    },
-                    redirect: "follow",
+            try {
+                const response = await this.publisher.read(url, {
+                    accept: instance ? "text/html" : "application/json",
                     signal: AbortSignal.timeout(this.timeoutMs),
                 });
                 if (!response.ok) {
-                    await response.body?.cancel();
-                    return null;
+                    continue;
                 }
-                const source = await readFeedResponse(response);
-                return instance
-                    ? nitterPostMedia(source, response.url || instance, postId)
-                    : parseXPostMedia(JSON.parse(source));
-            };
-            try {
-                const media = this.quotas
-                    ? await this.quotas.runOutbound(fetchMedia)
-                    : await fetchMedia();
+                const media = instance
+                    ? nitterPostMedia(response.source, response.url, postId)
+                    : parseXPostMedia(JSON.parse(response.source));
                 if (media) {
                     this.cache.set(postId, {
                         expiresAt: Date.now() + CACHE_TTL_MS,
@@ -228,29 +215,29 @@ export class XMediaService {
     ): Promise<XVideoResponse> {
         const controller = new AbortController();
         let timeout: ReturnType<typeof setTimeout>;
-        const armTimeout = () => {
+        let release: (() => void) | undefined;
+        const finish = () => {
             clearTimeout(timeout);
-            timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+            release?.();
+            release = undefined;
         };
         const cancel = () => {
-            clearTimeout(timeout);
+            finish();
             controller.abort();
+        };
+        const armTimeout = () => {
+            clearTimeout(timeout);
+            timeout = setTimeout(cancel, this.timeoutMs);
         };
         armTimeout();
         try {
-            const fetchMedia = () =>
-                this.fetcher(media.url, {
-                    headers: {
-                        Accept: "video/mp4",
-                        "User-Agent": USER_AGENT,
-                        ...(range ? { Range: range } : {}),
-                    },
-                    redirect: "follow",
-                    signal: controller.signal,
-                });
-            const response = this.quotas
-                ? await this.quotas.runOutbound(fetchMedia)
-                : await fetchMedia();
+            const download = await this.publisher.open(media.url, {
+                accept: "video/mp4",
+                ...(range && { headers: { Range: range } }),
+                signal: controller.signal,
+            });
+            release = download.release;
+            const { response } = download;
             if (!response.ok && response.status !== 416) {
                 throw new Error(`X video returned HTTP ${response.status}`);
             }
@@ -260,11 +247,12 @@ export class XMediaService {
                         armTimeout();
                         stream.enqueue(chunk);
                     },
-                    flush() {
-                        clearTimeout(timeout);
-                    },
+                    flush: finish,
                 }),
             );
+            if (!body) {
+                finish();
+            }
             return {
                 response: body
                     ? new Response(body, {

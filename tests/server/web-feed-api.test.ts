@@ -3,14 +3,8 @@ import type { AddressInfo } from "node:net";
 import type { InjectOptions } from "fastify";
 import { chromium } from "playwright-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
-import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type {
   Article,
   ArticlePage,
@@ -18,6 +12,7 @@ import type {
   RefreshResult,
   WebFeedPage,
 } from "../../src/shared/types.js";
+import { createTestApp } from "../helpers/app.js";
 
 import { registerReader } from "../helpers/session.js";
 
@@ -130,36 +125,14 @@ describe("authenticated web-feed API", () => {
     const database = new AppDatabase(":memory:");
     cleanups.push(() => database.close());
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const extractionQueue = new ExtractionQueue(database.extractions, 1, 4_000);
-    cleanups.push(() => extractionQueue.stop());
-    const webFeedService = new WebFeedService({
-      allowPrivateNetworks: true,
-      timeoutMs: 4_000,
-      settleQuietMs: 150,
-      settleTimeoutMs: 3_000,
+    const {
+      app,
+      close,
+      refresh: refreshService,
+    } = await createTestApp(database, authService, {
+      webFeed: { allowPrivateNetworks: true, settleQuietMs: 150, settleTimeoutMs: 3_000 },
     });
-    cleanups.push(() => webFeedService.close());
-    const refreshService = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        4_000,
-        webFeedService,
-      ),
-      1,
-    );
-    cleanups.push(() => refreshService.stop());
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue,
-        refreshService,
-        webFeedService,
-      }),
-      authService,
-    });
-    cleanups.push(() => app.close());
+    cleanups.push(close);
 
     const readerCookie = await registerReader(app);
     const otherCookie = await registerReader(app, "other-reader");

@@ -6,17 +6,17 @@ import { gzipSync } from "node:zlib";
 import { JSDOM } from "jsdom";
 import katex from "katex";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
-import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue, extractArticle } from "../../src/server/features/extraction/queue.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
+import { extractArticle } from "../../src/server/features/extraction/article.js";
+import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import type { ParsedFeed } from "../../src/server/features/feeds/types.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { sessionCookie } from "../../src/server/http/session.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { PublisherClient } from "../../src/server/network/publisher.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { listen } from "../helpers/publisher.js";
 
@@ -51,12 +51,7 @@ describe("feed refresh and full-text extraction", () => {
     const database = await temporaryDatabase();
     const refresh = new FeedRefreshService(
       database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        5_000,
-        undefined,
-        fetch,
-      ),
+      new FeedSourceLoader(database.quotas, 5_000, undefined, fetch),
       1,
     );
     cleanups.push(async () => {
@@ -69,6 +64,7 @@ describe("feed refresh and full-text extraction", () => {
     await refresh.waitForIdle();
     expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
       lastErrorKind: "unsupported_content",
+      lastHttpStatus: 200,
     });
     expect(database.articles.listArticlePage(TEST_USER_ID, { state: "all" }).articles).toEqual([]);
 
@@ -96,7 +92,11 @@ describe("feed refresh and full-text extraction", () => {
         </article></body></html>`);
     });
     const baseUrl = await listen(server);
-    const outcome = await extractArticle({ id: 1, url: baseUrl }, 2_000, fetch);
+    const outcome = await extractArticle(
+      { id: 1, url: baseUrl },
+      2_000,
+      new PublisherClient(fetch),
+    );
     expect(outcome.status).toBe("complete");
     const text = JSDOM.fragment(outcome.contentHtml ?? "").textContent;
     expect(text).toContain(`The function is \\(${inline}\\).`);
@@ -122,7 +122,7 @@ describe("feed refresh and full-text extraction", () => {
         </footer></body></html>`);
     });
     const url = await listen(server);
-    const outcome = await extractArticle({ id: 1, url }, 2_000, fetch);
+    const outcome = await extractArticle({ id: 1, url }, 2_000, new PublisherClient(fetch));
     expect(outcome.status).toBe("complete");
     const content = JSDOM.fragment(outcome.contentHtml ?? "");
     expect(content.textContent).not.toContain("Unrelated footer text.");
@@ -175,12 +175,7 @@ describe("feed refresh and full-text extraction", () => {
     const database = await temporaryDatabase();
     const refresh = new FeedRefreshService(
       database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        2_000,
-        undefined,
-        fetch,
-      ),
+      new FeedSourceLoader(database.quotas, 2_000, undefined, fetch),
       1,
     );
     cleanups.push(async () => {
@@ -301,33 +296,15 @@ describe("feed refresh and full-text extraction", () => {
     baseUrl = await listen(server);
 
     const database = await temporaryDatabase();
-    const extraction = new ExtractionQueue(database.extractions, 2, 2_000, fetch);
-    const refresh = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        2_000,
-        undefined,
-        fetch,
-      ),
-      2,
-    );
     const authService = new AuthService(database.auth);
     const session = await authService.register("reader", "reader-password");
     if (!session) throw new Error("Missing reader");
     const cookie = sessionCookie(session.token, false);
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-      }),
-      authService,
+    const { app, refresh, extraction, close } = await createTestApp(database, authService, {
+      fetchSource: fetch,
     });
     cleanups.push(async () => {
-      await app.close();
-      await Promise.all([refresh.stop(), extraction.stop()]);
+      await close();
       database.close();
     });
 
@@ -337,7 +314,7 @@ describe("feed refresh and full-text extraction", () => {
         url: `${baseUrl}/video`,
       },
       20_000,
-      fetch,
+      new PublisherClient(fetch),
     );
     expect(media).toMatchObject({
       status: "failed",
@@ -350,7 +327,7 @@ describe("feed refresh and full-text extraction", () => {
         url: `${baseUrl}/oversized`,
       },
       20_000,
-      fetch,
+      new PublisherClient(fetch),
     );
     expect(oversized).toMatchObject({
       status: "failed",
@@ -520,12 +497,7 @@ describe("feed refresh and full-text extraction", () => {
       const database = await temporaryDatabase();
       const refresh = new FeedRefreshService(
         database,
-        new DefaultFeedSourceLoader(
-          (task) => database.quotas.runOutbound(task),
-          2_000,
-          undefined,
-          fetch,
-        ),
+        new FeedSourceLoader(database.quotas, 2_000, undefined, fetch),
         1,
       );
       cleanups.push(async () => {
@@ -1024,35 +996,21 @@ describe("feed refresh and full-text extraction", () => {
       response.end(articleBody);
     });
     const baseUrl = await listen(server);
-    const database = new AppDatabase(":memory:", 30, serverPolicy({ articleExtractionsPerDay: 3 }));
-    const extraction = new ExtractionQueue(database.extractions, 1, 2_000, fetch);
-    const refresh = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader(
-        (task) => database.quotas.runOutbound(task),
-        2_000,
-        undefined,
-        fetch,
-      ),
-      1,
+    const database = new AppDatabase(
+      ":memory:",
+      30,
+      serverPolicy({ articleExtractionsPerDay: 3, articleExtractionsConcurrent: 1 }),
     );
     const authService = new AuthService(database.auth);
     const session = await authService.register("reader", "reader-password");
     if (!session) throw new Error("Missing reader");
     const cookie = sessionCookie(session.token, false);
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-      }),
-      authService,
+    const { app, extraction, close } = await createTestApp(database, authService, {
+      fetchSource: fetch,
     });
     cleanups.push(async () => {
       releaseFirst?.();
-      await app.close();
-      await Promise.all([refresh.stop(), extraction.stop()]);
+      await close();
       database.close();
     });
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApplicationApiError } from "../../errors.js";
+import type { QuotaService } from "../../quota.js";
 import type { YouTubeConfig } from "./config.js";
 
 const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
@@ -40,7 +41,7 @@ class GoogleAccessExpired extends ApplicationApiError {
 export class YouTubeGoogleClient {
     constructor(
         private readonly config: Omit<YouTubeConfig, "encryptionKey">,
-        private readonly runOutbound: <T>(task: () => Promise<T>) => Promise<T>,
+        private readonly quotas: QuotaService,
     ) {}
 
     authorizationUrl(state: string, challenge: string): string {
@@ -59,14 +60,19 @@ export class YouTubeGoogleClient {
         return url.href;
     }
 
-    private async request(url: string, init: RequestInit): Promise<Response> {
-        return this.runOutbound(() =>
-            fetch(url, {
+    private request(url: string, init: RequestInit) {
+        return this.quotas.runOutbound(async () => {
+            const response = await fetch(url, {
                 ...init,
                 redirect: "error",
                 signal: AbortSignal.timeout(20_000),
-            }),
-        );
+            });
+            return {
+                ok: response.ok,
+                status: response.status,
+                body: await response.text(),
+            };
+        });
     }
 
     private async token(parameters: Record<string, string>) {
@@ -81,8 +87,8 @@ export class YouTubeGoogleClient {
                 }),
             },
         );
+        const result = JSON.parse(response.body);
         if (!response.ok) {
-            const result = (await response.json()) as { error?: string };
             if (result.error === "invalid_grant") {
                 throw new GoogleAccessExpired();
             }
@@ -91,7 +97,7 @@ export class YouTubeGoogleClient {
                 "Google could not authorize this connection. Try again.",
             );
         }
-        return tokenResponse.parse(await response.json());
+        return tokenResponse.parse(result);
     }
 
     async exchange(code: string, verifier: string) {
@@ -144,7 +150,7 @@ export class YouTubeGoogleClient {
                     "changed. Try again later.",
             );
         }
-        return response.json();
+        return JSON.parse(response.body);
     }
 
     async channel(accessToken: string): Promise<YouTubeChannel> {
@@ -218,7 +224,7 @@ export class YouTubeGoogleClient {
         );
         // Google returns invalid_token when access has already been revoked.
         if (!response.ok) {
-            const body = (await response.json()) as { error?: string };
+            const body = JSON.parse(response.body);
             if (response.status === 400 && body.error === "invalid_token") {
                 return;
             }

@@ -25,11 +25,12 @@ async function startReader(outboundRequestsPerDay: number) {
   });
   onTestFinished(async () => {
     await app.close();
+    await services.refreshService.stop();
     await services.webFeedService.close();
     database.close();
   });
   const cookie = await registerReader(app);
-  return { app, cookie };
+  return { app, cookie, services };
 }
 
 it("reports the server limit when it runs out of requests while finding a feed", async () => {
@@ -57,6 +58,56 @@ it("reports the server limit when it runs out of requests while finding a feed",
     });
   }
   expect(requests).toEqual(["/"]);
+});
+
+const news =
+  '<rss version="2.0"><channel><title>Arts</title><link>https://example.test/</link><item><title>Jazz</title><guid>jazz</guid><link>https://example.test/jazz</link></item></channel></rss>';
+
+it("counts an RSS redirect before requesting the new address during discovery", async () => {
+  const requests: string[] = [];
+  const origin = await serve((request, response) => {
+    requests.push(request.url ?? "");
+    if (request.url === "/old") return response.writeHead(301, { Location: "/new.xml" }).end();
+    return response.writeHead(200, { "Content-Type": "application/rss+xml" }).end(news);
+  });
+  const { app, cookie } = await startReader(1);
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/feeds/discover",
+    headers: { cookie },
+    payload: { url: `${origin}/old` },
+  });
+  expect(response.statusCode).toBe(429);
+  expect(requests).toEqual(["/old"]);
+});
+
+it("keeps a slow refresh and a feed preview within one download slot until the body arrives", async () => {
+  let active = 0;
+  let peak = 0;
+  const origin = await serve((_request, response) => {
+    peak = Math.max(peak, ++active);
+    response.writeHead(200, { "Content-Type": "application/rss+xml" });
+    response.write(news.slice(0, 20));
+    setTimeout(() => {
+      active--;
+      response.end(news.slice(20));
+    }, 150);
+  });
+  const { app, cookie, services } = await startReader(2);
+  const { refreshService, database } = services;
+  const feed = database.feeds.createFeed(1, { feedUrl: `${origin}/following.xml` });
+  refreshService.request([feed.id]);
+  const preview = await app.inject({
+    method: "POST",
+    url: "/api/feeds/discover",
+    headers: { cookie },
+    payload: { url: `${origin}/preview.xml` },
+  });
+  await refreshService.waitForIdle();
+  expect(preview.statusCode).toBe(200);
+  expect(preview.json()).toMatchObject({ kind: "published", preview: { title: "Arts" } });
+  expect(database.feeds.getFeed(1, feed.id)).toMatchObject({ totalCount: 1, lastError: null });
+  expect(peak).toBe(1);
 });
 
 it.each([2, 3])(

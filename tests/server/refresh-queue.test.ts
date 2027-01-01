@@ -1,56 +1,51 @@
-import { afterEach, describe, expect, it } from "vitest";
+import type { ServerResponse } from "node:http";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import type {
-  FeedSourceLoader,
-  LoadedFeedSource,
-} from "../../src/server/features/feeds/source-loader.js";
+import { FeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
+import { serve } from "../helpers/publisher.js";
 
-const TEST_USER_ID = 1;
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-// Holds every load open until the test finishes it, so the queue can be observed mid-refresh.
-function heldLoader() {
-  const loads: Array<{ feedUrl: string; finish: () => void }> = [];
-  const loader: FeedSourceLoader = {
-    load: (feed) =>
-      new Promise<LoadedFeedSource>((resolve) => {
-        loads.push({
-          feedUrl: feed.feedUrl,
-          finish: () => resolve({ httpStatus: 200, etag: null }),
-        });
-      }),
-  };
-  return { loader, loads };
-}
-
-function setup(concurrency: number, maxPending?: number) {
+async function setup(maxPending?: number) {
+  const requests: string[] = [];
+  const waiting: ServerResponse[] = [];
+  const origin = await serve((request, response) => {
+    requests.push(request.url ?? "");
+    waiting.push(response);
+  });
   const database = new AppDatabase(":memory:");
-  const { loader, loads } = heldLoader();
-  const refresh = new FeedRefreshService(database, loader, concurrency, maxPending);
-  cleanups.push(async () => {
-    for (const load of loads) load.finish();
-    await refresh.stop();
+  const refresh = new FeedRefreshService(
+    database,
+    new FeedSourceLoader(database.quotas, 3_000, undefined, fetch),
+    1,
+    maxPending,
+  );
+  onTestFinished(async () => {
+    const stopping = refresh.stop();
+    for (const response of waiting) response.end();
+    await stopping;
     database.close();
   });
   return {
     database,
     refresh,
-    loads,
-    feed: (name: string) =>
-      database.feeds.createFeed(TEST_USER_ID, { feedUrl: `https://example.test/${name}.xml` }),
-    loadedUrls: () => loads.map(({ feedUrl }) => feedUrl),
-    flush: () => new Promise((resolve) => setImmediate(resolve)),
+    requests,
+    feed: (name: string) => database.feeds.createFeed(1, { feedUrl: `${origin}/${name}.xml` }),
+    async reply(path: string) {
+      await expect.poll(() => waiting.length).toBe(1);
+      const response = waiting.shift();
+      expect(response?.req.url).toBe(path);
+      response
+        ?.writeHead(200, { "Content-Type": "application/rss+xml" })
+        .end(
+          '<rss version="2.0"><channel><title>Arts</title><item><title>Jazz</title><guid>jazz</guid></item></channel></rss>',
+        );
+    },
   };
 }
 
 describe("feed refresh queue", () => {
   it("limits waiting and running refreshes and ignores feeds that are already queued", async () => {
-    const { refresh, loads, feed, loadedUrls, flush } = setup(1, 1);
+    const { refresh, feed, requests, reply } = await setup(1);
     const first = feed("first");
     const second = feed("second");
     const third = feed("third");
@@ -64,47 +59,39 @@ describe("feed refresh queue", () => {
       refreshingFeedIds: [second.id],
     });
     expect(refresh.request([third.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
-    expect(loadedUrls()).toEqual([first.feedUrl]);
-
-    loads[0]?.finish();
-    await flush();
-    expect(loadedUrls()).toEqual([first.feedUrl, second.feedUrl]);
+    await reply("/first.xml");
+    await expect.poll(() => requests).toEqual(["/first.xml", "/second.xml"]);
     expect(refresh.request([first.id])).toEqual({ requested: 1, refreshingFeedIds: [first.id] });
 
-    loads[1]?.finish();
-    await flush();
-    loads[2]?.finish();
+    await reply("/second.xml");
+    await reply("/first.xml");
     await refresh.waitForIdle();
-    expect(loadedUrls()).toEqual([first.feedUrl, second.feedUrl, first.feedUrl]);
+    expect(requests).toEqual(["/first.xml", "/second.xml", "/first.xml"]);
   });
 
   it("finishes running refreshes on shutdown, fails queued ones, and refuses new work", async () => {
-    const { database, refresh, loads, feed, loadedUrls } = setup(1);
+    const { database, refresh, feed, requests, reply } = await setup();
     const running = feed("running");
     const queued = feed("queued");
     refresh.request([running.id, queued.id]);
+    await expect.poll(() => requests).toEqual(["/running.xml"]);
 
-    let stopped = false;
-    const stopping = refresh.stop().then(() => {
-      stopped = true;
-    });
-    expect(database.feeds.getFeed(TEST_USER_ID, queued.id)).toMatchObject({
+    const stopping = refresh.stop();
+    expect(database.feeds.getFeed(1, queued.id)).toMatchObject({
       refreshing: false,
       lastErrorKind: "network",
       lastError: "The refresh stopped because the server shut down. Refresh the feed again.",
     });
     expect(refresh.request([queued.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(stopped).toBe(false);
 
-    loads[0]?.finish();
+    await reply("/running.xml");
     await stopping;
-    expect(database.feeds.getFeed(TEST_USER_ID, running.id)).toMatchObject({
+    expect(database.feeds.getFeed(1, running.id)).toMatchObject({
       refreshing: false,
       lastErrorKind: null,
+      totalCount: 1,
     });
-
     refresh.start();
-    expect(loadedUrls()).toEqual([running.feedUrl]);
+    expect(requests).toEqual(["/running.xml"]);
   });
 });

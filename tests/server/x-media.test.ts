@@ -1,21 +1,16 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
-import { createApp } from "../../src/server/app.js";
+import { afterEach, assert, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { DefaultFeedSourceLoader } from "../../src/server/features/feeds/source-loader.js";
 import {
   parseXPostMedia,
   XMediaService,
   xSyndicationToken,
 } from "../../src/server/features/feeds/x/media.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { PublisherClient } from "../../src/server/network/publisher.js";
 import type { XArticleMedia } from "../../src/shared/types.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { fetchFrom, serve } from "../helpers/publisher.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 const VIDEO_POST_ID = "2086315104472383847";
@@ -63,78 +58,53 @@ describe("X article media", () => {
   });
 
   it("aborts an X video body that stalls past the media timeout", async () => {
-    vi.useFakeTimers();
+    const url = await serve((_request, response) => {
+      response.writeHead(200, { "Content-Type": "video/mp4" });
+      response.write(Buffer.from([0]));
+    });
+    const service = new XMediaService(new PublisherClient(fetch), 400);
+    const { response, cancel } = await service.videoResponse(
+      { url, posterUrl: null, aspectRatio: null },
+      "bytes=0-",
+    );
     try {
-      const service = new XMediaService(100, async (_url, options) => {
-        const signal = options?.signal as AbortSignal;
-        let streamController: ReadableStreamDefaultController<Uint8Array>;
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            streamController = controller;
-            controller.enqueue(new Uint8Array([0]));
-          },
-        });
-        signal.addEventListener("abort", () => streamController.error(signal.reason), {
-          once: true,
-        });
-        return new Response(stream, { status: 200, headers: { "Content-Type": "video/mp4" } });
-      });
-
-      const { response, cancel } = await service.videoResponse(
-        { url: VIDEO_URL, posterUrl: null, aspectRatio: null },
-        "bytes=0-",
-      );
       const reader = response.body?.getReader();
-      expect((await reader?.read())?.done).toBe(false);
-      const stalledRead = reader?.read().catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(101);
-      await expect(stalledRead).resolves.toMatchObject({ name: "AbortError" });
-      cancel();
+      assert.isDefined(reader);
+      expect((await reader.read()).done).toBe(false);
+      await expect(reader.read()).rejects.toMatchObject({ name: "AbortError" });
     } finally {
-      vi.useRealTimers();
+      cancel();
     }
   });
 
   it("keeps an active X video body open beyond one media timeout", async () => {
-    vi.useFakeTimers();
+    const url = await serve((_request, response) => {
+      response.writeHead(200, { "Content-Type": "video/mp4" });
+      let sent = 0;
+      response.write(Buffer.from([sent]));
+      const timer = setInterval(() => {
+        response.write(Buffer.from([++sent]));
+        if (sent === 6) response.end();
+      }, 100);
+      response.on("close", () => clearInterval(timer));
+    });
+    const service = new XMediaService(new PublisherClient(fetch), 400);
+    const { response, cancel } = await service.videoResponse({
+      url,
+      posterUrl: null,
+      aspectRatio: null,
+    });
     try {
-      let streamController!: ReadableStreamDefaultController<Uint8Array>;
-      const service = new XMediaService(100, async (_url, options) => {
-        const signal = options?.signal as AbortSignal;
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            streamController = controller;
-            controller.enqueue(new Uint8Array([0]));
-          },
-        });
-        signal.addEventListener("abort", () => streamController.error(signal.reason), {
-          once: true,
-        });
-        return new Response(stream, { status: 200, headers: { "Content-Type": "video/mp4" } });
-      });
-
-      const { response, cancel } = await service.videoResponse({
-        url: VIDEO_URL,
-        posterUrl: null,
-        aspectRatio: null,
-      });
-      const reader = response.body?.getReader();
-      expect((await reader?.read())?.done).toBe(false);
-      await vi.advanceTimersByTimeAsync(60);
-      streamController.enqueue(new Uint8Array([1]));
-      expect((await reader?.read())?.done).toBe(false);
-      await vi.advanceTimersByTimeAsync(60);
-      streamController.close();
-      expect((await reader?.read())?.done).toBe(true);
-      cancel();
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+        new Uint8Array([0, 1, 2, 3, 4, 5, 6]),
+      );
     } finally {
-      vi.useRealTimers();
+      cancel();
     }
   });
 
   it("resolves a quoted video for an owned article and exposes authenticated URLs", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-x-media-test-"));
-    const database = new AppDatabase(join(directory, "feedfold.db"));
+    const database = new AppDatabase(":memory:");
     const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
     const reader = await authService.register("reader", "reader-password");
     const otherReader = await authService.register("other", "reader-password");
@@ -167,55 +137,34 @@ describe("X article media", () => {
     const article = database.articles.listArticlePage(reader.user.id, { state: "all" }).articles[0];
     if (!article) throw new Error("Expected a stored article");
 
-    const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
-    const refresh = new FeedRefreshService(
-      database,
-      new DefaultFeedSourceLoader((task) => database.quotas.runOutbound(task), 1_000),
-      1,
-    );
-    const xMedia = new XMediaService(1_000, async (url, options) => {
-      if (url.startsWith("https://cdn.syndication.twimg.com/")) {
-        expect(url).toContain(`id=${VIDEO_POST_ID}`);
-        return new Response(JSON.stringify(PAYLOAD), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
+    const origin = await serve((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      if (url.pathname === "/tweet-result" && url.searchParams.get("id") === VIDEO_POST_ID) {
+        return response
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify(PAYLOAD));
       }
-      expect(url).toBe(VIDEO_URL);
-      const range = (options?.headers as Record<string, string> | undefined)?.Range;
-      if (range === "bytes=300-400") {
-        return new Response(null, {
-          status: 416,
-          headers: { "Content-Range": "bytes */200" },
-        });
+      if (url.pathname === new URL(VIDEO_URL).pathname) {
+        if (request.headers.range === "bytes=300-400") {
+          return response.writeHead(416, { "Content-Range": "bytes */200" }).end();
+        }
+        if (request.headers.range === "bytes=0-1") {
+          return response
+            .writeHead(206, {
+              "Accept-Ranges": "bytes",
+              "Content-Length": "2",
+              "Content-Range": "bytes 0-1/200",
+              "Content-Type": "video/mp4",
+            })
+            .end(Buffer.from([0, 1]));
+        }
       }
-      expect(range).toBe("bytes=0-1");
-      return new Response(new Uint8Array([0, 1]), {
-        status: 206,
-        headers: {
-          "Accept-Ranges": "bytes",
-          "Content-Length": "2",
-          "Content-Range": "bytes 0-1/200",
-          "Content-Type": "video/mp4",
-        },
-      });
+      return response.writeHead(404).end();
     });
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-        xMediaService: xMedia,
-      }),
-      authService,
+    const { app, close } = await createTestApp(database, authService, {
+      fetchSource: fetchFrom(origin),
     });
-    cleanups.push(
-      () => rm(directory, { recursive: true, force: true }),
-      () => database.close(),
-      () => Promise.all([refresh.stop(), extraction.stop()]).then(() => undefined),
-      () => app.close(),
-    );
+    cleanups.push(() => database.close(), close);
     const cookie = `feedfold_session=${reader.token}`;
     const request = (url: string) => app.inject({ method: "GET", url, headers: { cookie } });
 

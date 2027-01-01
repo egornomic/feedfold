@@ -18,7 +18,7 @@ import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
 export function readerFixture(
   path = "/articles/unread",
   count = 10,
-  fetchSource: typeof fetchPublic = async () => new Response(null, { status: 304 }),
+  fetchSource?: typeof fetchPublic,
 ) {
   // Each window starts a new application with its own desktop bridge.
   vi.resetModules();
@@ -46,7 +46,7 @@ export function readerFixture(
   const services = createApplicationServices({
     database,
     credentialCipher: null,
-    feedFetcher: fetchSource,
+    ...(fetchSource && { feedFetcher: fetchSource }),
   });
   const application = new DesktopApi(services);
   const gates = new Map<
@@ -140,8 +140,7 @@ export function readerFixture(
         root.unmount();
         await vi.dynamicImportSettled();
       });
-      await Promise.all([services.refreshService.stop(), services.extractionQueue.stop()]);
-      await services.webFeedService.close();
+      await services.stop();
       database.close();
       dom.window.close();
       restore();

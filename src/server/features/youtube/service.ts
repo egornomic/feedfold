@@ -41,9 +41,7 @@ export class YouTubeService {
             database.connection,
             new YouTubeTokenCipher(encryptionKey),
         );
-        this.google = new YouTubeGoogleClient(google, (task) =>
-            database.quotas.runOutbound(task),
-        );
+        this.google = new YouTubeGoogleClient(google, database.quotas);
     }
 
     status(userId: number): YouTubeStatus {

@@ -47,10 +47,6 @@ export class ExtractionService {
         return this.quotas.runArticleExtraction(task);
     }
 
-    runOutbound<T>(task: () => Promise<T>): Promise<T> {
-        return this.quotas.runOutbound(task);
-    }
-
     completeExtraction(job: ExtractionJob, input: ExtractionOutcome): void {
         this.sqlite.transaction(() => {
             if (this.repository.completeExtraction(job, input)) {
