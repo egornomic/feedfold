@@ -231,12 +231,16 @@ describe("account-owned Saved", () => {
     });
     const queue = `/api/articles?state=all&folderId=${root.id}&limit=1`;
     const page = (await (await request(queue)).json()) as ArticlePage;
-    const next = (await (
-      await request(`/api/articles?cursor=${page.nextCursor}`)
-    ).json()) as ArticlePage;
+    const nextPage = async () =>
+      (await (await request(`/api/articles?cursor=${page.nextCursor}`)).json()) as ArticlePage;
+    const next = await nextPage();
     expect([...page.articles, ...next.articles].map(({ id }) => id)).toEqual(
       articles.map(({ id }) => id),
     );
+    expect(next.articles[0]?.memberships).toEqual([
+      { feedId: feed.id, visible: true },
+      { feedId: returned.id, visible: true },
+    ]);
     expect(next.nextCursor).toBeNull();
 
     // Hide the article only in the first subscription. The other delivery
@@ -251,17 +255,18 @@ describe("account-owned Saved", () => {
         })
       ).status,
     ).toBe(200);
-    expect(await (await request("/api/articles?state=unread")).json()).toMatchObject({
-      articles: [
-        {
-          id: first.id,
-          feedId: returned.id,
-          memberships: [
-            { feedId: feed.id, visible: false },
-            { feedId: returned.id, visible: true },
-          ],
-        },
+    const visibleDelivery = {
+      feedId: returned.id,
+      memberships: [
+        { feedId: feed.id, visible: false },
+        { feedId: returned.id, visible: true },
       ],
+    };
+    expect((await nextPage()).articles).toMatchObject([
+      { id: next.articles[0]?.id, ...visibleDelivery },
+    ]);
+    expect(await (await request("/api/articles?state=unread")).json()).toMatchObject({
+      articles: [{ id: first.id, ...visibleDelivery }],
     });
     expect(
       await (await request(`/api/articles?state=hidden&feedId=${feed.id}`)).json(),

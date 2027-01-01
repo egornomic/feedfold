@@ -7,9 +7,22 @@ import type { OlderArticleQuery } from "../../../shared/reading/query.js";
 import { folderBranchSql } from "../../queries/folder-branch.js";
 import { visibleClause } from "../../queries/visibility.js";
 
-export const firstMembership = `SELECT feed_id FROM feed_articles JOIN feeds ON feeds.id = feed_articles.feed_id
-    WHERE feed_articles.user_id = library.user_id AND article_id = library.article_id
-    ORDER BY (${visibleClause}) DESC, feed_id LIMIT 1`;
+export interface ArticleReader {
+    userId: number;
+    // Outside a page transaction, always evaluate the rules in the query.
+    hasVisibilityRules?: boolean;
+}
+
+export function firstMembership(hasVisibilityRules: boolean) {
+    if (!hasVisibilityRules) {
+        return `SELECT feed_id FROM feed_articles
+                WHERE user_id = library.user_id AND article_id = library.article_id
+                ORDER BY feed_id LIMIT 1`;
+    }
+    return `SELECT feed_id FROM feed_articles JOIN feeds ON feeds.id = feed_articles.feed_id
+            WHERE feed_articles.user_id = library.user_id AND article_id = library.article_id
+            ORDER BY (${visibleClause}) DESC, feed_id LIMIT 1`;
+}
 
 function membershipJoin(
     query: ArticleQuery,
@@ -30,11 +43,7 @@ function membershipJoin(
     // With no visibility rules, the first delivery in the ownership index
     // is the preferred subscription. Detached saves still have no delivery.
     if (!scoped && !saved && !filterVisibility) {
-        return `JOIN feeds ON feeds.id = (
-                SELECT feed_id FROM feed_articles
-                WHERE user_id = library.user_id AND article_id = library.article_id
-                ORDER BY feed_id LIMIT 1
-            )`;
+        return `JOIN feeds ON feeds.id = (${firstMembership(hasVisibilityRules)})`;
     }
     let membership = "min(feed_articles.feed_id)";
     if (!saved && filterVisibility) {
@@ -75,7 +84,7 @@ function membershipJoin(
             )`;
     }
     if (query.groupBy === "feed") {
-        return `LEFT JOIN feeds ON feeds.id = (${firstMembership})`;
+        return `LEFT JOIN feeds ON feeds.id = (${firstMembership(hasVisibilityRules)})`;
     }
     return "";
 }
@@ -107,12 +116,9 @@ function searchFilter(search: string, page: boolean) {
 }
 
 export function selectArticles(
-    userId: number,
+    { userId, hasVisibilityRules = true }: ArticleReader,
     query: ArticleQuery,
-    {
-        ids,
-        hasVisibilityRules = true,
-    }: { ids?: number[]; hasVisibilityRules?: boolean } = {},
+    ids?: number[],
 ) {
     const anchor = query.state === "hidden" ? undefined : query.anchorId;
     const feed = membershipJoin(
@@ -169,7 +175,7 @@ export function selectArticles(
 }
 
 export function olderUnreadSelection(userId: number, query: OlderArticleQuery) {
-    const { sql, values } = selectArticles(userId, query);
+    const { sql, values } = selectArticles({ userId }, query);
     return {
         selection: `SELECT library.article_id ${sql}
               AND library.is_read = 0 AND articles.sort_at_ms < @olderThan`,

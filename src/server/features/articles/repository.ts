@@ -19,6 +19,7 @@ import { now, writeTransaction } from "../../sqlite.js";
 import { loadReadingOrder } from "./reading-order.js";
 import { type ArticleRow, mapArticle } from "./records.js";
 import {
+    type ArticleReader,
     firstMembership,
     olderUnreadSelection,
     selectArticles,
@@ -31,14 +32,25 @@ export class ArticleRepository {
 
     listArticlePage(userId: number, request: ArticlePageRequest): ArticlePage {
         return this.sqlite.transaction(() => {
+            // A rule may change between pages. Check once in the same read
+            // transaction as the queue, the page recheck and its deliveries.
+            const reader = {
+                userId,
+                hasVisibilityRules: !!this.sqlite
+                    .prepare(
+                        `SELECT 1 FROM rules WHERE user_id = ? AND enabled = 1
+                         AND action IN ('hide', 'keep') LIMIT 1`,
+                    )
+                    .get(userId),
+            };
             const { query, entries, ...page } = this.snapshots.page(
                 userId,
                 request,
-                (query) => loadReadingOrder(this.sqlite, userId, query),
-                (query, ids) => this.pageEntries(userId, query, ids),
+                (query) => loadReadingOrder(this.sqlite, reader, query),
+                (query, ids) => this.pageEntries(reader, query, ids),
             );
             return {
-                articles: this.loadArticles(userId, entries, {
+                articles: this.loadArticles(reader, entries, {
                     detail: false,
                     includeRules:
                         query.state === "hidden" ||
@@ -50,10 +62,14 @@ export class ArticleRepository {
         })();
     }
 
-    private pageEntries(userId: number, query: ArticleQuery, ids: number[]) {
+    private pageEntries(
+        reader: ArticleReader,
+        query: ArticleQuery,
+        ids: number[],
+    ) {
         // Recheck the page against this account's current subscriptions,
         // article state, rules and search text before loading any bodies.
-        const { sql, values, feedId } = selectArticles(userId, query, { ids });
+        const { sql, values, feedId } = selectArticles(reader, query, ids);
         return this.sqlite
             .prepare(`SELECT articles.id, ${feedId} AS feedId ${sql}`)
             .all(values) as {
@@ -64,7 +80,7 @@ export class ArticleRepository {
 
     getArticle(userId: number, id: number): Article | null {
         return (
-            this.loadArticles(userId, [{ id }], {
+            this.loadArticles({ userId }, [{ id }], {
                 detail: true,
                 includeRules: true,
             })[0] ?? null
@@ -85,7 +101,7 @@ export class ArticleRepository {
     }
 
     private loadArticles(
-        userId: number,
+        { userId, hasVisibilityRules = true }: ArticleReader,
         entries: { id: number; feedId?: number | null; storyId?: number }[],
         { detail, includeRules }: { detail: boolean; includeRules: boolean },
     ): Article[] {
@@ -124,17 +140,17 @@ export class ArticleRepository {
                 library.is_read AS isRead,
                 library.saved_at IS NOT NULL AS isSaved,
                 (SELECT CASE WHEN count(*) > 1 THEN
-                    json_group_array(json_object('feedId', feeds.id, 'visible', ${visibleClause}))
+                    json_group_array(json_object('feedId', feeds.id, 'visible', ${hasVisibilityRules ? visibleClause : 1}))
                  END FROM feed_articles JOIN feeds ON feeds.id = feed_articles.feed_id
                  WHERE feed_articles.article_id = library.article_id AND feed_articles.user_id = library.user_id
                 ) AS memberships,
-                ${includeRules ? `${hiddenRuleIds} AS hiddenByRuleIds,` : ""}
+                ${includeRules && hasVisibilityRules ? `${hiddenRuleIds} AS hiddenByRuleIds,` : ""}
                 ${content}
              FROM json_each(?) page
              CROSS JOIN library_articles library ON library.user_id = @userId AND library.article_id = page.value ->> 'id'
              JOIN articles ON articles.id = library.article_id
              JOIN feed_sources ON feed_sources.id = articles.source_id
-             LEFT JOIN feeds ON feeds.id = coalesce(page.value ->> 'feedId', (${firstMembership}))
+             LEFT JOIN feeds ON feeds.id = coalesce(page.value ->> 'feedId', (${firstMembership(hasVisibilityRules)}))
                  AND feeds.user_id = library.user_id
              ${summaries}
              ORDER BY page.key`,

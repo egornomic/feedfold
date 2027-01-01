@@ -11,7 +11,7 @@ import {
 import type { AppSettings, Feed } from "../../../shared/types.js";
 import { recentSourcePosts } from "../../queries/source-posts.js";
 import { now, toBoolean } from "../../sqlite.js";
-import { selectArticles } from "./selection.js";
+import { type ArticleReader, selectArticles } from "./selection.js";
 
 const headlineColumns = `articles.id, articles.title, articles.url,
     articles.source_id AS sourceId, articles.sort_at_ms AS time,
@@ -30,25 +30,20 @@ function headline(row: HeadlineRow): StoryHeadline {
 
 export function loadReadingOrder(
     sqlite: Sqlite.Database,
-    userId: number,
+    reader: ArticleReader,
     query: ArticleQuery,
 ): ReadingOrder {
+    const { userId } = reader;
     const defaults = sqlite
         .prepare(
-            `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles,
-                    EXISTS (SELECT 1 FROM rules WHERE user_id = settings.user_id
-                            AND enabled = 1 AND action IN ('hide', 'keep')) AS hasVisibilityRules
+            `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles
                FROM settings WHERE user_id = ?`,
         )
         .get(userId) as Pick<AppSettings, "ordering" | "sortDirection"> & {
         groupRelatedArticles: number;
-        hasVisibilityRules: number;
     };
-    const hasVisibilityRules = toBoolean(defaults.hasVisibilityRules);
     const savedOrder = query.state === "saved";
-    const { sql, values, feedId } = selectArticles(userId, query, {
-        hasVisibilityRules,
-    });
+    const { sql, values, feedId } = selectArticles(reader, query);
     const date = savedOrder
         ? "round(unixepoch(library.saved_at, 'subsec') * 1000)"
         : "articles.sort_at_ms";
@@ -110,11 +105,7 @@ export function loadReadingOrder(
         recentReads: () => {
             const time = Date.now();
             const since = new Date(time - 3 * 86_400_000).toISOString();
-            const history = selectArticles(
-                userId,
-                { state: "read" },
-                { hasVisibilityRules },
-            );
+            const history = selectArticles(reader, { state: "read" });
             return {
                 now: time,
                 read: sqlite
