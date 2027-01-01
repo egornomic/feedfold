@@ -1,4 +1,10 @@
-import { cpSync, existsSync, readFileSync, symlinkSync } from "node:fs";
+import {
+    cpSync,
+    existsSync,
+    readdirSync,
+    readFileSync,
+    symlinkSync,
+} from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { run } from "../run-command.mjs";
 import { changedLines, exportTree } from "./source.mjs";
@@ -17,6 +23,59 @@ export const critical = [
 ];
 
 const testFile = /\.test\.tsx?$/;
+
+// Vitest cannot follow imports through a separate Vite server and browser.
+// Each flow names the application paths that affect it. Run new flows on
+// application changes until their scope is known.
+const navigation =
+    /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail|search)|library-dialog|feed-actions|ui\/dialog|reader-toolbar|library\/(cache|folders|edits)/;
+const feedDrag =
+    /feeds|folders|feed-drag|dropdown|(?:menus|overlays)\.css|sidebar/;
+const filters = /content-filter|rules|rule-matching/;
+const browserFlows = {
+    "reader-state":
+        /reader|shared\/reading|client\/(api|app|library|session)|server\/features\/articles/,
+    "reader-content":
+        /reader\/article\/|article-detail|reader\.css|overlays\.css|shared\/x\.ts|server\/content\//,
+    "article-controls":
+        /article-(images|html|media|body|preload|enrichment)|footnotes|image-lightbox|code-block|post-media|telegram|server\/content\/|platform\/clipboard|reader\/interaction\//,
+    "reader-appearance":
+        /preferences|appearance|browser-storage|(?:reader|ui|app)\/.*\.css|client\/styles\//,
+    "reader-virtualization": /reader\/views\/|reading-position|article-queue/,
+    "reader-download":
+        /extraction|article-(content|detail|enrichment|action-bar|body)|shortcuts/,
+    "reader-sync":
+        /sync|delivery|reader-events|refresh|library\/(article-state|article-edits)/,
+    "reader-motion":
+        /gesture|motion|transition|swipe|(?:navigation|reader)\/.*\.css/,
+    "reader-navigation": navigation,
+    "library-navigation": navigation,
+    "keyboard-shortcuts":
+        /shortcut|navigation\/jump|preferences|settings\/(reading|appearance)|reader-toolbar|article-(action-bar|group)|service-policy/,
+    "sign-in": /auth|session|onboarding|feeds/,
+    onboarding: /auth|session|onboarding|rules|youtube|use-library|opml/,
+    invitations:
+        /auth|invitation|settings\/(account|settings)|library\/settings/,
+    "account-session":
+        /auth|session|onboarding|browser-api|browser-storage|reader-events|sidebar|settings\/(account|security|passkeys)/,
+    settings:
+        /settings|library-dialog|(?:menus|dialog|pages|segmented-control)\.css/,
+    "feed-drag-sidebar": feedDrag,
+    "feed-drag-folders": feedDrag,
+    "add-feed": /feeds|onboarding|feed-(options|preview|identity)/,
+    "web-feed-repair": /feeds|onboarding|web-feed/,
+    "feed-settings": /feeds|feed-settings|shared\/x\.ts|feed-options/,
+    opml: /opml|browser-api|http-request|settings\/feeds|feeds\/feeds/,
+    "youtube-settings": /youtube/,
+    "content-filters": filters,
+    "rule-editor": filters,
+    "reader-ai-actions":
+        /\/ai[/.-]|prompt|settings\/(account|settings)|article-(ai|enrichment|action-bar)|use-(summaries|translations|article-panels)/,
+    "ai-prompts":
+        /\/ai[/.-]|prompt|settings\/(account|settings)|library\/settings/,
+    "pwa-update":
+        /client\/(worker|platform\/updates|app\/(entry|application-boundary))|static-files|vite\.config/,
+};
 
 export async function fastTests(source, directory) {
     const list = join(directory, "affected.json");
@@ -50,80 +109,19 @@ export async function fastTests(source, directory) {
             files.add(file);
         }
     }
-    // Vitest cannot trace imports across the Vite server and browser boundary.
-    const areas = [
-        [
-            /reader|shared\/reading\/|client\/(api|app|library|session)|server\/features\/articles/,
-            ["reader-state"],
-        ],
-        [
-            /reader\/article\/|article-detail|reader\.css|overlays\.css|shared\/x\.ts/,
-            ["reader-content"],
-        ],
-        [
-            /preferences|browser-storage|(?:reader|ui|app)\/.*\.css|client\/styles\//,
-            ["reader-appearance"],
-        ],
-        [
-            /reader\/views\/|reading-position|article-queue/,
-            ["reader-virtualization"],
-        ],
-        [
-            /extraction|article-(content|detail|enrichment|action-bar|body)|shortcuts/,
-            ["reader-download"],
-        ],
-        [/sync|delivery|reader-events|refresh/, ["reader-sync"]],
-        [
-            /gesture|motion|transition|swipe|(?:navigation|reader)\/.*\.css/,
-            ["reader-motion"],
-        ],
-        [/auth|session|onboarding/, ["sign-in"]],
-        [
-            /auth|session|onboarding|rules|youtube|use-library|opml/,
-            ["onboarding"],
-        ],
-        [/auth|invitation|settings/, ["invitations"]],
-        [
-            /auth|session|onboarding|browser-api|browser-storage|reader-events|sidebar|settings\/(account|security|passkeys)/,
-            ["account-session"],
-        ],
-        [
-            /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail|search)|library-dialog|feed-actions|ui\/dialog/,
-            ["reader-navigation", "library-navigation"],
-        ],
-        [
-            /settings|library-dialog|(?:menus|dialog|pages|segmented-control)\.css/,
-            ["settings"],
-        ],
-        [
-            /feeds|folders|feed-drag|dropdown|(?:menus|overlays)\.css/,
-            ["feed-drag-sidebar", "feed-drag-folders"],
-        ],
-        [/feeds|onboarding/, ["add-feed", "web-feed-repair", "sign-in"]],
-        [/web-feed/, ["web-feed-repair"]],
-        [/feeds|feed-settings|shared\/x\.ts/, ["feed-settings"]],
-        [
-            /opml|browser-api|http-request|settings\/feeds|feeds\/feeds/,
-            ["opml"],
-        ],
-        [/youtube/, ["youtube-settings"]],
-        [/content-filter|rules/, ["content-filters", "rule-editor"]],
-        [
-            /\/ai[/-]|prompt|settings|article-(ai|enrichment)|use-(summaries|translations|article-panels)/,
-            ["reader-ai-actions", "ai-prompts"],
-        ],
-        [/worker|static-files|vite\.config/, ["pwa-update"]],
-    ];
     const inputs = source.changed.filter(
         (file) =>
             file.startsWith("src/") ||
             file === "vite.config.ts" ||
             file.endsWith("-scenarios.ts"),
     );
-    for (const [pattern, suites] of areas) {
-        if (inputs.some((file) => pattern.test(file))) {
-            for (const name of suites) {
-                files.add(`tests/browser/${name}.test.ts`);
+    if (inputs.length) {
+        for (const file of readdirSync("tests/browser").filter((name) =>
+            testFile.test(name),
+        )) {
+            const pattern = browserFlows[file.replace(testFile, "")];
+            if (!pattern || inputs.some((input) => pattern.test(input))) {
+                files.add(`tests/browser/${file}`);
             }
         }
     }
