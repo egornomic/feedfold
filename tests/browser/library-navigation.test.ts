@@ -47,7 +47,7 @@ it("shows the top of the selected tab after scrolling through a long subscriptio
   expect((await search.boundingBox())?.y).toBeGreaterThan(0);
 });
 
-it("keeps feed controls visible when tabbing back through a long subscription list", async () => {
+async function openLongSubscriptionList() {
   const { host, page, folder } = await openLibrary();
   await page.setViewportSize({ width: 1280, height: 720 });
   for (let index = 100; index < 200; index++) {
@@ -60,6 +60,31 @@ it("keeps feed controls visible when tabbing back through a long subscription li
   await page.goto("/feeds");
   const list = page.getByRole("list", { name: "Subscriptions" });
   await list.getByRole("listitem").first().waitFor();
+  return { page, list };
+}
+
+it("edits a feed outside the first screen and shows its new position when the filter is cleared", async () => {
+  const { page, list } = await openLongSubscriptionList();
+  const search = page.getByRole("searchbox", { name: "Search feeds or folders" });
+  await search.fill("Publication 199");
+  await list.getByRole("button", { name: "Publication 199 actions" }).click();
+  await page.getByRole("menuitem", { name: "Rename feed" }).click();
+  await page.getByRole("textbox", { name: /^Feed name/ }).fill("Arts weekly");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("heading", { name: "No matching feeds" }).waitFor();
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await list
+    .getByRole("listitem")
+    .first()
+    .getByRole("button", { name: "Arts weekly actions" })
+    .waitFor();
+  await search.fill("Publication 198");
+  await list.getByRole("button", { name: "Publication 198 actions" }).waitFor();
+  expect(await list.getByRole("listitem").count()).toBe(1);
+});
+
+it("keeps feed controls visible when tabbing back through a long subscription list", async () => {
+  const { page, list } = await openLongSubscriptionList();
   await page.mouse.move(900, 600);
   await page.mouse.wheel(0, 10000);
   await list.getByRole("button", { name: "Publication 199 actions" }).focus();

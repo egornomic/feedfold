@@ -8,6 +8,12 @@ import {
     Rss,
 } from "lucide-react";
 import { memo, useState } from "react";
+import {
+    type ContextProp,
+    type ItemProps,
+    type ListProps,
+    Virtuoso,
+} from "react-virtuoso";
 import { feedScope } from "../../../shared/app-routes";
 import type { Feed } from "../../../shared/types";
 import { feedStatusLabel, visibleFeedStatus } from "../../library/feed-status";
@@ -30,7 +36,37 @@ import {
 import { FeedActionMenuItems } from "./feed-management";
 import { useRefreshFeeds } from "./refresh";
 
+function FeedRows({
+    context: _context,
+    ...props
+}: ListProps<HTMLUListElement> & ContextProp<number>) {
+    return (
+        <ul
+            {...props}
+            className="feed-management-rows"
+            aria-label="Subscriptions"
+        />
+    );
+}
+
+function FeedRow({
+    item,
+    context,
+    ...props
+}: ItemProps<Feed> & ContextProp<number>) {
+    return (
+        <li
+            {...props}
+            className="feed-management-row"
+            data-feed-status={visibleFeedStatus(item)}
+            aria-posinset={props["data-item-index"] + 1}
+            aria-setsize={context}
+        />
+    );
+}
+
 export function FeedSubscriptions({
+    scrollParent,
     feeds,
     folderLabel,
     manualRefresh,
@@ -38,6 +74,7 @@ export function FeedSubscriptions({
     filters,
     setFilters,
 }: {
+    scrollParent: HTMLElement | null;
     feeds: Feed[];
     folderLabel: (id: number | null) => string;
     manualRefresh: boolean;
@@ -46,7 +83,7 @@ export function FeedSubscriptions({
     setFilters: (next: FeedFilters) => void;
 }) {
     const [subscriptionMenu] = useState(Menu.createHandle<Feed>);
-    const filteredFeeds = new Set(filterFeeds(feeds, folderLabel, filters));
+    const filteredFeeds = filterFeeds(feeds, folderLabel, filters);
     return (
         <div
             id="subscriptions-panel"
@@ -67,7 +104,7 @@ export function FeedSubscriptions({
                         feeds={feeds}
                         filters={filters}
                         setFilters={setFilters}
-                        count={filteredFeeds.size}
+                        count={filteredFeeds.length}
                     />
                 )}
                 {feeds.length === 0 ? (
@@ -87,7 +124,7 @@ export function FeedSubscriptions({
                             Add your first feed
                         </button>
                     </div>
-                ) : filteredFeeds.size === 0 ? (
+                ) : filteredFeeds.length === 0 ? (
                     <div className="section-empty filtered-empty">
                         <ListFilter aria-hidden="true" size={22} />
                         <h3>No matching feeds</h3>
@@ -101,11 +138,8 @@ export function FeedSubscriptions({
                         </button>
                     </div>
                 ) : null}
-                {feeds.length > 0 && (
-                    <div
-                        className="feed-management-list"
-                        hidden={!filteredFeeds.size}
-                    >
+                {scrollParent && filteredFeeds.length > 0 && (
+                    <div className="feed-management-list">
                         <div
                             className="feed-management-list-header"
                             aria-hidden="true"
@@ -117,26 +151,26 @@ export function FeedSubscriptions({
                             <span>Last Post</span>
                             <span />
                         </div>
-                        <ul
-                            className="feed-management-rows"
-                            aria-label="Subscriptions"
-                        >
-                            {feeds.map((feed) => (
-                                <li
-                                    key={feed.id}
-                                    className="feed-management-row"
-                                    data-feed-status={visibleFeedStatus(feed)}
-                                    hidden={!filteredFeeds.has(feed)}
-                                >
-                                    <FeedRowContent
-                                        feed={feed}
-                                        folderLabel={folderLabel(feed.folderId)}
-                                        manualRefreshEnabled={manualRefresh}
-                                        menu={subscriptionMenu}
-                                    />
-                                </li>
-                            ))}
-                        </ul>
+                        <Virtuoso
+                            customScrollParent={scrollParent}
+                            components={{ List: FeedRows, Item: FeedRow }}
+                            data={filteredFeeds}
+                            context={filteredFeeds.length}
+                            computeItemKey={(_, feed) => feed.id}
+                            initialItemCount={Math.min(
+                                12,
+                                filteredFeeds.length,
+                            )}
+                            minOverscanItemCount={5}
+                            itemContent={(_, feed) => (
+                                <FeedRowContent
+                                    feed={feed}
+                                    folderLabel={folderLabel(feed.folderId)}
+                                    manualRefreshEnabled={manualRefresh}
+                                    menu={subscriptionMenu}
+                                />
+                            )}
+                        />
                         <Menu.Root handle={subscriptionMenu} modal={false}>
                             {({ payload: feed }) =>
                                 feed && (

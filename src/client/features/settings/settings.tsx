@@ -58,7 +58,7 @@ function SettingsPage({
     ) => void;
     onAccountDeleted: () => void;
 }) {
-    const pageRef = useTabbedPage(`settings-${category}-tab`);
+    const { pageRef } = useTabbedPage(`settings-${category}-tab`);
     const visibleCategories = isDesktopApp
         ? SETTINGS_CATEGORIES.filter((option) => option.id !== "account")
         : SETTINGS_CATEGORIES;

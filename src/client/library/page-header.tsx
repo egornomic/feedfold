@@ -3,7 +3,7 @@ import {
     type KeyboardEvent as ReactKeyboardEvent,
     type ReactNode,
     useLayoutEffect,
-    useRef,
+    useState,
 } from "react";
 import { useInterfaceState } from "../session/provider";
 
@@ -39,9 +39,8 @@ export function PageHeader({
 }
 
 export function useTabbedPage(selectedTabId: string) {
-    const pageRef = useRef<HTMLDivElement>(null);
+    const [page, pageRef] = useState<HTMLDivElement | null>(null);
     useLayoutEffect(() => {
-        const page = pageRef.current;
         page?.scrollTo({ top: 0 });
         const tab = page?.querySelector(`#${selectedTabId}`);
         if (!tab?.parentElement) {
@@ -53,8 +52,8 @@ export function useTabbedPage(selectedTabId: string) {
         observer.observe(tab.parentElement);
         observer.observe(tab);
         return () => observer.disconnect();
-    }, [selectedTabId]);
-    return pageRef;
+    }, [page, selectedTabId]);
+    return { page, pageRef };
 }
 
 export function handleTabListKeyDown(event: ReactKeyboardEvent<HTMLElement>) {

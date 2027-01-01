@@ -61,7 +61,7 @@ function FeedsPage({
         });
     const [filters, setFilters] = useState(defaultFilters);
     const [activeTab, setActiveTab] = useState<FeedsPageTab>("subscriptions");
-    const pageRef = useTabbedPage(`${activeTab}-tab`);
+    const { page, pageRef } = useTabbedPage(`${activeTab}-tab`);
     const tree = useMemo(
         () =>
             folderTree(
@@ -147,6 +147,7 @@ function FeedsPage({
 
             {activeTab === "subscriptions" ? (
                 <FeedSubscriptions
+                    scrollParent={page}
                     feeds={bootstrap.feeds}
                     folderLabel={tree.label}
                     manualRefresh={bootstrap.capabilities.manualRefresh}
