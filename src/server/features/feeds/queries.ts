@@ -1,6 +1,7 @@
 import type Sqlite from "better-sqlite3";
 import type { Feed } from "../../../shared/types.js";
 import { publicXLinks } from "../../content/x-links.js";
+import { requireResource } from "../../errors.js";
 import { xSubscription } from "../../network/nitter.js";
 import { parseArticleMedia } from "../../queries/article-fields.js";
 import { type FeedCounts, feedCounts } from "../../queries/counts.js";
@@ -126,4 +127,33 @@ export function publishedSnapshot(
             }));
         return { title: source.title, siteUrl: source.siteUrl, articles };
     })();
+}
+
+export interface SourceSubscription {
+    feedId: number;
+    userId: number;
+    sourceId: number;
+    initializedAt: string | null;
+}
+
+const subscriptionQuery = `SELECT id AS feedId, user_id AS userId, source_id AS sourceId,
+         initialized_at AS initializedAt FROM feeds`;
+
+export function feedSubscription(sqlite: Sqlite.Database, feedId: number) {
+    return requireResource(
+        sqlite
+            .prepare<[number], SourceSubscription>(
+                `${subscriptionQuery} WHERE id = ?`,
+            )
+            .get(feedId),
+        "Feed",
+    );
+}
+
+export function activeSubscriptions(sqlite: Sqlite.Database, sourceId: number) {
+    return sqlite
+        .prepare<[number], SourceSubscription>(
+            `${subscriptionQuery} WHERE source_id = ? AND paused = 0 ORDER BY id`,
+        )
+        .all(sourceId);
 }

@@ -3,12 +3,7 @@ import { INITIAL_ARTICLE_LIMIT } from "../../../shared/feed-preview.js";
 import type { FeedSourceKind } from "../../../shared/types.js";
 import type { XPostKind } from "../../../shared/x.js";
 import { now } from "../../sqlite.js";
-
-export interface SourceSubscription {
-    feedId: number;
-    userId: number;
-    initialized: boolean;
-}
+import type { SourceSubscription } from "./queries.js";
 
 const currentEntries = `FROM source_entries entry
     JOIN articles ON articles.id = entry.article_id
@@ -41,15 +36,6 @@ const eligibleEntries = `WHERE ${matchesSubscription} AND ((${eligiblePost}) OR 
 
 export class FeedDeliveryRepository {
     constructor(private readonly sqlite: Sqlite.Database) {}
-
-    activeSubscriptions(sourceId: number): SourceSubscription[] {
-        return this.sqlite
-            .prepare<[number], SourceSubscription>(
-                `SELECT id AS feedId, user_id AS userId, initialized_at IS NOT NULL AS initialized
-                 FROM feeds WHERE source_id = ? AND paused = 0 ORDER BY id`,
-            )
-            .all(sourceId);
-    }
 
     recordDeliveryError(feedId: number, message: string): void {
         this.sqlite
@@ -149,8 +135,7 @@ export class FeedDeliveryRepository {
     }
 
     deliverNew(
-        { userId, feedId }: SourceSubscription,
-        sourceId: number,
+        { userId, feedId, sourceId }: SourceSubscription,
         initialIds?: number[],
     ): number[] {
         const added: number[] = [];

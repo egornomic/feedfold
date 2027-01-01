@@ -21,14 +21,13 @@ import type { ServicePolicy } from "../../service-policy.js";
 import { writeTransaction } from "../../sqlite.js";
 import type { FolderRepository } from "../folders/repository.js";
 import type { FeedIngestionService } from "./ingestion-service.js";
-import { publishedSnapshot, selectFeeds } from "./queries.js";
+import { feedSubscription, publishedSnapshot, selectFeeds } from "./queries.js";
 import type {
     FeedRepository,
     ImportSource,
     NewSubscription,
     WebSubscription,
 } from "./repository.js";
-import type { FeedSourceRepository } from "./source-repository.js";
 import type { ParsedFeed } from "./types.js";
 import { webSelectionId } from "./web/selection.js";
 
@@ -60,7 +59,6 @@ export class FeedService {
         private readonly repository: FeedRepository,
         private readonly folders: FolderRepository,
         private readonly servicePolicy: ServicePolicy,
-        private readonly sources: FeedSourceRepository,
         private readonly ingestion: FeedIngestionService,
     ) {}
 
@@ -178,22 +176,16 @@ export class FeedService {
     private subscribe(userId: number, input: NewSubscription) {
         this.assertCanCreateFeed(userId);
         this.folders.assertFolderExists(userId, input.folderId);
-        const { id, sourceId } = this.repository.createFeed(userId, input);
+        const id = this.repository.createFeed(userId, input);
         if (!input.paused) {
             const preview = this.previews.get(userId);
-            if (
+            this.ingestion.deliverSnapshot(
+                id,
                 preview?.feedUrl === input.feedUrl &&
-                preview.expiresAt > Date.now() &&
-                !this.sources.hasSnapshot(sourceId)
-            ) {
-                this.ingestion.completeRefresh(sourceId, {
-                    parsed: preview.parsed,
-                    httpStatus: 200,
-                    etag: null,
-                });
-            } else {
-                this.ingestion.deliverSnapshot(userId, id, sourceId);
-            }
+                    preview.expiresAt > Date.now()
+                    ? preview.parsed
+                    : undefined,
+            );
             this.previews.delete(userId);
         }
         return id;
@@ -304,7 +296,7 @@ export class FeedService {
             }
             const feedUrl = this.updatedUrl(userId, existing, input.feedUrl);
             this.folders.assertFolderExists(userId, input.folderId);
-            const resumedSource = this.repository.updateFeed(userId, existing, {
+            const resume = this.repository.updateFeed(userId, existing, {
                 ...input,
                 feedUrl,
             });
@@ -319,8 +311,8 @@ export class FeedService {
                     id,
                 );
             }
-            if (resumedSource !== null) {
-                this.ingestion.deliverSnapshot(userId, id, resumedSource);
+            if (resume) {
+                this.ingestion.deliverSnapshot(id);
             }
             return this.getFeed(userId, id);
         });
@@ -331,7 +323,7 @@ export class FeedService {
     }
 
     subscriptionNeedsRefresh(feedId: number): boolean {
-        return this.sources.subscriptionNeedsRefresh(feedId);
+        return feedSubscription(this.sqlite, feedId).initializedAt === null;
     }
 
     subscriptionsForExport(userId: number) {

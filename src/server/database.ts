@@ -83,7 +83,6 @@ export class AppDatabase {
             feedRepository,
             this.folders,
             servicePolicy,
-            this.sources,
             this.ingestion,
         );
         this.requestLimits = new RequestLimits(this.connection);

@@ -4,13 +4,16 @@ import { publicArticleFields, publicXLinks } from "../../content/x-links.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
 import { writeTransaction } from "../../sqlite.js";
 import type { RuleMatches } from "../rules/matches.js";
+import { FeedDeliveryRepository } from "./delivery-repository.js";
 import {
-    FeedDeliveryRepository,
+    activeSubscriptions,
+    feedSubscription,
     type SourceSubscription,
-} from "./delivery-repository.js";
+} from "./queries.js";
 import { storeSnapshot } from "./snapshot.js";
 import type { LoadedFeedSource } from "./source-loader.js";
 import type { FeedSourceRepository } from "./source-repository.js";
+import type { ParsedFeed } from "./types.js";
 
 interface SuccessfulFeedRefresh extends LoadedFeedSource {
     httpStatus: number;
@@ -29,29 +32,30 @@ export class FeedIngestionService {
         this.deliveries = new FeedDeliveryRepository(sqlite);
     }
 
-    deliverSnapshot(userId: number, feedId: number, sourceId: number): void {
+    deliverSnapshot(feedId: number, preview?: ParsedFeed): void {
+        const subscription = feedSubscription(this.sqlite, feedId);
+        const { sourceId } = subscription;
+        // A shared snapshot can have advanced since discovery.
         if (this.sources.hasSnapshot(sourceId)) {
-            this.deliver(
-                sourceId,
-                {
-                    userId,
-                    feedId,
-                    initialized: !this.sources.subscriptionNeedsRefresh(feedId),
-                },
-                new Set(),
-            );
+            this.deliver(subscription, new Set());
+        } else if (preview) {
+            this.completeRefresh(sourceId, {
+                httpStatus: 200,
+                etag: null,
+                parsed: preview,
+            });
         }
     }
 
     private deliver(
-        sourceId: number,
         subscription: SourceSubscription,
         changed: ReadonlySet<number>,
     ): void {
-        const { userId, feedId, initialized } = subscription;
-        const initialIds = initialized
-            ? undefined
-            : this.deliveries.initialArticleIds(feedId);
+        const { userId, feedId, initializedAt } = subscription;
+        const initialIds =
+            initializedAt !== null
+                ? undefined
+                : this.deliveries.initialArticleIds(feedId);
         const linked = this.deliveries.linkExisting(subscription, initialIds);
         let added: number[] = [];
         try {
@@ -59,7 +63,6 @@ export class FeedIngestionService {
             added = writeTransaction(this.sqlite, () => {
                 const delivered = this.deliveries.deliverNew(
                     subscription,
-                    sourceId,
                     initialIds,
                 );
                 if (delivered.length) {
@@ -135,10 +138,11 @@ export class FeedIngestionService {
             });
             // A refresh commits the snapshot, account deliveries and rule
             // matches together. Each subscriber has its own quota savepoint.
-            for (const subscription of this.deliveries.activeSubscriptions(
+            for (const subscription of activeSubscriptions(
+                this.sqlite,
                 sourceId,
             )) {
-                this.deliver(sourceId, subscription, changedArticleIds);
+                this.deliver(subscription, changedArticleIds);
             }
             this.matches.updateArticles(changedArticleIds);
             return changedArticleIds;

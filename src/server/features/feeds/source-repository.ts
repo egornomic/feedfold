@@ -5,6 +5,7 @@ import type { FeedErrorKind, WebFeedConfig } from "../../../shared/types.js";
 import { accountActivityCutoff } from "../../account-activity.js";
 import { now, writeTransaction } from "../../sqlite.js";
 import { FeedPollingPolicy } from "./polling-policy.js";
+import { feedSubscription } from "./queries.js";
 import {
     failureRetryAt,
     sourcePollInterval,
@@ -29,11 +30,7 @@ export class FeedSourceRepository {
     }
 
     sourceIdForFeed(feedId: number): number {
-        const value = this.sqlite
-            .prepare("SELECT source_id FROM feeds WHERE id = ?")
-            .pluck()
-            .get(feedId);
-        return value === undefined ? 0 : Number(value);
+        return feedSubscription(this.sqlite, feedId).sourceId;
     }
 
     getRefreshCandidates(feedIds: number[]): RefreshCandidate[] {
@@ -136,15 +133,6 @@ export class FeedSourceRepository {
                 sourceId,
                 changed?.size ? JSON.stringify([...changed]) : "[]",
             ) as number[];
-    }
-
-    subscriptionNeedsRefresh(feedId: number): boolean {
-        return (
-            this.sqlite
-                .prepare("SELECT initialized_at FROM feeds WHERE id = ?")
-                .pluck()
-                .get(feedId) === null
-        );
     }
 
     hasSnapshot(sourceId: number): boolean {

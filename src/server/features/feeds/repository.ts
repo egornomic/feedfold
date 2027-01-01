@@ -92,10 +92,7 @@ export class FeedRepository {
             .get(feedUrl) as { id: number; title: string };
     }
 
-    createFeed(
-        userId: number,
-        input: NewSubscription,
-    ): { id: number; sourceId: number } {
+    createFeed(userId: number, input: NewSubscription): number {
         const timestamp = now();
         const { feedUrl } = input;
         const source = this.publishedSource(feedUrl, userId);
@@ -119,7 +116,7 @@ export class FeedRepository {
                 input.xPosts?.includeRetweets ? 1 : 0,
                 youtubeShorts(feedUrl, input),
             );
-        return { id: Number(result.lastInsertRowid), sourceId: source.id };
+        return Number(result.lastInsertRowid);
     }
 
     isSyncedChannel(userId: number, feedId: number): boolean {
@@ -136,7 +133,7 @@ export class FeedRepository {
         userId: number,
         existing: Feed,
         input: FeedUpdateInput,
-    ): number | null {
+    ): boolean {
         const { id } = existing;
         const feedUrl = input.feedUrl ?? existing.feedUrl;
         const oldSourceId = this.sources.sourceIdForFeed(id);
@@ -226,9 +223,9 @@ export class FeedRepository {
                     "UPDATE feed_sources SET next_poll_at = ? WHERE id = ?",
                 )
                 .run(now(), sourceId);
-            return sourceId;
+            return true;
         }
-        return null;
+        return false;
     }
 
     deleteFeed(userId: number, id: number): boolean {
