@@ -1,10 +1,19 @@
 import { ExternalLink, X } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+    type Ref,
+    useCallback,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { Modal, useDialog } from "../../../ui/dialog.js";
 
 export interface ImageLightboxItem {
     src: string;
     alt: string;
+    srcSet?: string;
+    sizes?: string;
+    sources?: { srcSet: string; media: string; type: string; sizes: string }[];
 }
 
 export interface ImageLightboxState {
@@ -59,9 +68,6 @@ export function ImageLightbox({
     const [index, setIndex] = useState(state.index);
     const zoom = useRef<number | null>(null);
     const fittedSize = useRef<{ width: number; height: number } | null>(null);
-    const [loadState, setLoadState] = useState<"loading" | "loaded" | "error">(
-        "loading",
-    );
     const stageRef = useRef<HTMLDivElement>(null);
     const imageRef = useRef<HTMLImageElement>(null);
     const wheelDelta = useRef(0);
@@ -118,12 +124,6 @@ export function ImageLightbox({
             }
             const normalizedIndex = (nextIndex + count) % count;
             if (normalizedIndex !== index) {
-                if (
-                    state.images[normalizedIndex]?.src !==
-                    state.images[index]?.src
-                ) {
-                    setLoadState("loading");
-                }
                 setIndex(normalizedIndex);
             }
             resetView();
@@ -261,7 +261,6 @@ export function ImageLightbox({
     if (!image) {
         return null;
     }
-    const imageUrl = externalHttpUrl(image.src);
     return (
         <Modal
             dialog={dialog}
@@ -322,45 +321,77 @@ export function ImageLightbox({
                 <X aria-hidden="true" size={22} />
             </button>
             <div ref={attachStage} className="image-lightbox-stage">
-                {loadState === "loading" ? (
-                    <div className="sr-only" role="status">
-                        Loading image…
-                    </div>
-                ) : null}
-                {loadState !== "error" ? (
-                    <img
-                        key={image.src}
-                        referrerPolicy="no-referrer"
-                        ref={imageRef}
-                        className={
-                            zoom.current === null ? "is-fit" : "is-zoomed"
-                        }
-                        data-loading={
-                            loadState === "loading" ? "true" : undefined
-                        }
-                        src={image.src}
-                        alt={image.alt}
-                        draggable={false}
-                        onLoad={() => setLoadState("loaded")}
-                        onError={() => setLoadState("error")}
-                    />
-                ) : (
-                    <div className="image-lightbox-error" role="alert">
-                        <strong>Image unavailable</strong>
-                        <span>The source may no longer be available.</span>
-                        {imageUrl ? (
-                            <a
-                                href={imageUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                Try the original image
-                                <ExternalLink aria-hidden="true" size={15} />
-                            </a>
-                        ) : null}
-                    </div>
-                )}
+                <PreviewPhoto key={index} ref={imageRef} image={image} />
             </div>
         </Modal>
+    );
+}
+
+function PreviewPhoto({
+    image,
+    ref,
+}: {
+    image: ImageLightboxItem;
+    ref: Ref<HTMLImageElement>;
+}) {
+    const [state, setState] = useState<
+        | { status: "loading" | "loaded" }
+        | { status: "error"; url: string | null }
+    >({ status: "loading" });
+    if (state.status === "error") {
+        return (
+            <div className="image-lightbox-error" role="alert">
+                <strong>Image unavailable</strong>
+                <span>The source may no longer be available.</span>
+                {state.url ? (
+                    <a
+                        href={state.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        Try the original image
+                        <ExternalLink aria-hidden="true" size={15} />
+                    </a>
+                ) : null}
+            </div>
+        );
+    }
+    const loading = state.status === "loading";
+    return (
+        <>
+            {loading ? (
+                <div className="sr-only" role="status">
+                    Loading image…
+                </div>
+            ) : null}
+            <picture>
+                {image.sources?.map((source) => (
+                    <source
+                        key={`${source.media} ${source.type} ${source.srcSet}`}
+                        {...source}
+                    />
+                ))}
+                <img
+                    referrerPolicy="no-referrer"
+                    ref={ref}
+                    className="is-fit"
+                    data-loading={loading ? "true" : undefined}
+                    sizes={image.sizes || undefined}
+                    srcSet={image.srcSet || undefined}
+                    src={image.src || undefined}
+                    alt={image.alt}
+                    draggable={false}
+                    onLoad={() => setState({ status: "loaded" })}
+                    onError={(event) =>
+                        setState({
+                            status: "error",
+                            url: externalHttpUrl(
+                                event.currentTarget.currentSrc || image.src,
+                            ),
+                        })
+                    }
+                />
+            </picture>
+        </>
     );
 }

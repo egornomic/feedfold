@@ -95,6 +95,10 @@ img[data-image-lightbox-trigger],
     touch-action: pan-x pan-y;
 }
 
+.image-lightbox-stage picture {
+    display: contents;
+}
+
 .image-lightbox-stage img {
     display: block;
     cursor: zoom-out;

@@ -2,7 +2,6 @@ import {
     createElement,
     Fragment,
     memo,
-    useCallback,
     useEffect,
     useLayoutEffect,
     useRef,
@@ -11,61 +10,12 @@ import {
 import { createPortal } from "react-dom";
 import { preloadMathFonts } from "../../../fonts/preload.js";
 import { PassageToggle } from "../../../ui/passage-fold.js";
+import { loadImage, prepareArticleImages } from "./article-images.js";
 import { CopyCodeButton } from "./code-block.js";
 import { type Footnote, FootnotePreview, linkFootnotes } from "./footnotes.js";
-import {
-    ImageLightbox,
-    type ImageLightboxItem,
-    type ImageLightboxState,
-} from "./image-lightbox.js";
+import { ImageLightbox, type ImageLightboxState } from "./image-lightbox.js";
 
 const MATH_DELIMITER = /\$\$|\\[([]|\\begin\{/;
-const ARTICLE_IMAGES = "img[src], img[data-original-src]";
-const TRACKING_PIXEL_SIZE = 1;
-
-function loadImage(image: HTMLImageElement) {
-    image.loading = "eager";
-    if (image.dataset.originalSrc) {
-        image.src = image.dataset.originalSrc;
-        delete image.dataset.originalSrc;
-    }
-}
-
-function imageLabel(image: HTMLImageElement): string {
-    return (
-        image.alt.trim() ||
-        image
-            .closest("figure")
-            ?.querySelector("figcaption")
-            ?.textContent?.trim() ||
-        image.title.trim()
-    );
-}
-
-function isPreviewableImage(image: HTMLImageElement): boolean {
-    const declaredWidth = Number.parseFloat(image.getAttribute("width") ?? "");
-    const declaredHeight = Number.parseFloat(
-        image.getAttribute("height") ?? "",
-    );
-    const isDeclaredTrackingPixel =
-        declaredWidth > 0 &&
-        declaredHeight > 0 &&
-        declaredWidth <= TRACKING_PIXEL_SIZE &&
-        declaredHeight <= TRACKING_PIXEL_SIZE;
-    const isLoadedTrackingPixel =
-        image.complete &&
-        image.naturalWidth > 0 &&
-        image.naturalHeight > 0 &&
-        image.naturalWidth <= TRACKING_PIXEL_SIZE &&
-        image.naturalHeight <= TRACKING_PIXEL_SIZE;
-    return !isDeclaredTrackingPixel && !isLoadedTrackingPixel;
-}
-
-function previewableImages(container: HTMLElement) {
-    return Array.from(
-        container.querySelectorAll<HTMLImageElement>(ARTICLE_IMAGES),
-    ).filter(isPreviewableImage);
-}
 
 export function HiddenPassage({
     unit,
@@ -142,46 +92,6 @@ export const ArticleHtml = memo(function ArticleHtml({
         setPassages((current) =>
             hidden.length || current.length ? hidden : current,
         );
-        // Native lazy loading can request several screens at once on slow links.
-        // Leave picture and srcset selection to the browser.
-        const pending: HTMLImageElement[] = [];
-        for (const image of template.content.querySelectorAll("img")) {
-            if (!image.hasAttribute("alt")) {
-                image.alt = imageLabel(image);
-            }
-            image.referrerPolicy = "no-referrer";
-            image.decoding = "async";
-            image.loading = "lazy";
-            if (
-                !image.src ||
-                image.srcset ||
-                image.closest("picture") ||
-                !isPreviewableImage(image)
-            ) {
-                continue;
-            }
-            // A linked image can be one of several inline images in the
-            // same paragraph. Only reserve a photo-sized box for a block.
-            const wrapper = image.closest("a") ?? image;
-            if (
-                !image.hasAttribute("height") &&
-                (wrapper.parentNode === template.content ||
-                    image.closest("figure") ||
-                    (wrapper.parentElement?.childElementCount === 1 &&
-                        !wrapper.parentElement.textContent?.trim()))
-            ) {
-                image.dataset.pendingSize = "";
-                const clearSize = () =>
-                    image.removeAttribute("data-pending-size");
-                image.addEventListener("load", clearSize, { once: true });
-                image.addEventListener("error", clearSize, { once: true });
-            }
-            if (typeof IntersectionObserver !== "undefined") {
-                image.dataset.originalSrc = image.src;
-                pending.push(image);
-                image.removeAttribute("src");
-            }
-        }
         setFootnote(null);
         if (sanitizedHtml.includes("data-reader-note-ref")) {
             linkFootnotes(template.content, (preview) => {
@@ -194,31 +104,13 @@ export const ArticleHtml = memo(function ArticleHtml({
                 setFootnote(preview);
             });
         }
-        container.replaceChildren(template.content);
-        if (!pending.length) {
-            return;
-        }
-        const observer = new IntersectionObserver(
-            (entries) => {
-                for (const entry of entries) {
-                    if (entry.isIntersecting) {
-                        const image = entry.target as HTMLImageElement;
-                        observer.unobserve(image);
-                        loadImage(image);
-                    }
-                }
-            },
-            {
-                root: container.closest(
-                    ".article-swipe-layer, .article-preload",
-                ),
-                rootMargin: "320px 0px",
-            },
+        const stopObserving = prepareArticleImages(
+            template.content,
+            container,
+            setLightbox,
         );
-        for (const image of pending) {
-            observer.observe(image);
-        }
-        return () => observer.disconnect();
+        container.replaceChildren(template.content);
+        return stopObserving;
     }, [sanitizedHtml]);
 
     useEffect(() => {
@@ -294,109 +186,6 @@ export const ArticleHtml = memo(function ArticleHtml({
             }
         };
     }, [sanitizedHtml]);
-
-    const openImage = useCallback(
-        (image: HTMLImageElement, returnFocus: HTMLElement) => {
-            const container = containerRef.current;
-            if (!container) {
-                return;
-            }
-            const imageElements = previewableImages(container);
-            const index = imageElements.indexOf(image);
-            if (index < 0) {
-                return;
-            }
-            setLightbox({
-                images: imageElements.map(
-                    (image): ImageLightboxItem => ({
-                        src:
-                            image.dataset.originalSrc ||
-                            image.currentSrc ||
-                            image.src,
-                        alt: imageLabel(image),
-                    }),
-                ),
-                index,
-                returnFocus,
-            });
-        },
-        [],
-    );
-
-    useLayoutEffect(() => {
-        const container = containerRef.current;
-        if (!container || !sanitizedHtml.includes("<img")) {
-            return;
-        }
-        const cleanups: Array<() => void> = [];
-        for (const [index, image] of previewableImages(container).entries()) {
-            const label = imageLabel(image) || `Image ${index + 1}`;
-            const link = image.closest<HTMLAnchorElement>("a[href]");
-            const content = image.closest("picture") ?? image;
-            let trigger: HTMLElement;
-            if (link) {
-                trigger = link;
-            } else {
-                const button = document.createElement("button");
-                button.type = "button";
-                content.before(button);
-                button.append(content);
-                if (!image.alt) {
-                    image.addEventListener(
-                        "error",
-                        () => {
-                            image.hidden = true;
-                            button.append(label);
-                            button.title = "Open to retry loading this image";
-                        },
-                        { once: true },
-                    );
-                }
-                trigger = button;
-            }
-            const originalLabel = trigger.getAttribute("aria-label");
-            trigger.dataset.imageLightboxTrigger = "";
-            if (!originalLabel && !trigger.textContent?.trim()) {
-                trigger.setAttribute("aria-label", `Enlarge image: ${label}`);
-            }
-            const activate = (event: MouseEvent) => {
-                if (
-                    event.target !== image &&
-                    event.target !== content &&
-                    event.target !== trigger
-                ) {
-                    return;
-                }
-                event.preventDefault();
-                event.stopPropagation();
-                openImage(image, trigger);
-            };
-            const cleanup = () => {
-                trigger.removeEventListener("click", activate);
-                image.removeEventListener("load", checkSize);
-                delete trigger.dataset.imageLightboxTrigger;
-                if (originalLabel === null) {
-                    trigger.removeAttribute("aria-label");
-                }
-                if (!link) {
-                    trigger.replaceWith(content);
-                }
-            };
-            const checkSize = () => {
-                if (!isPreviewableImage(image)) {
-                    cleanup();
-                }
-            };
-            trigger.addEventListener("click", activate);
-            image.addEventListener("load", checkSize);
-            cleanups.push(cleanup);
-        }
-        return () => {
-            for (const cleanup of cleanups) {
-                cleanup();
-            }
-        };
-    }, [sanitizedHtml, openImage]);
 
     return createElement(
         Fragment,

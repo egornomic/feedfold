@@ -90,7 +90,16 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
             "data-reader-note-ref",
             "data-reader-note-back",
         ],
-        img: ["src", "srcset", "alt", "title", "width", "height", "loading"],
+        img: [
+            "src",
+            "srcset",
+            "sizes",
+            "alt",
+            "title",
+            "width",
+            "height",
+            "loading",
+        ],
         video: [
             "src",
             "poster",
