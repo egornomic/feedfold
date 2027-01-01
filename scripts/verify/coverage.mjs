@@ -1,14 +1,16 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { changedLines } from "./source.mjs";
 
 export function coverage(source) {
     const result = {};
     const lcov = readFileSync("coverage/lcov.info", "utf8");
-    for (const file of source.changed.filter((path) =>
-        /^src\/.*\.tsx?$/.test(path),
-    )) {
-        result[file] = { measured: false };
+    // Keep uninstrumented sources visible without reporting deleted files
+    // or the old names of files that moved.
+    for (const file of source.changed) {
+        if (/^src\/.*\.tsx?$/.test(file) && existsSync(file)) {
+            result[file] = { measured: false };
+        }
     }
     for (const record of lcov.split("end_of_record")) {
         const path = record.match(/^SF:(.+)$/m)?.[1];

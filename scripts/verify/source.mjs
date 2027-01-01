@@ -65,7 +65,6 @@ export function source(mode, ref, baseRef) {
     return { commit, base, tree, dirty, changed };
 }
 
-// LCOV only counts instrumented lines. List omitted sources separately.
 export function changedLines({ base, tree }, file) {
     if (
         !tree &&
