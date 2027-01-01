@@ -215,6 +215,20 @@ describe("web-feed DOM analysis", () => {
     expect(labels).toEqual(["This week"]);
   });
 
+  it("offers separate lists when a publisher uses periods inside a class name", () => {
+    const document = documentFor(`
+      <section>
+        <div class="story.top"><a href="/news">Morning news</a></div>
+        <div class="story top"><a href="/debate">Debate</a></div>
+        <div class="story.top"><a href="/culture">Culture</a></div>
+        <div class="story top"><a href="/opinion">Opinion</a></div>
+      </section>`);
+    const { candidates } = analyzeWebFeedDocument(document, PAGE_URL);
+    const titles = candidates.map(({ candidate }) => candidate.articles.map(({ title }) => title));
+    expect(titles).toContainEqual(["Morning news", "Culture"]);
+    expect(titles).toContainEqual(["Debate", "Opinion"]);
+  });
+
   it("reports malformed saved selectors without involving a browser", () => {
     const document = documentFor(`
       <main>

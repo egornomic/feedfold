@@ -8,35 +8,16 @@ import { singleLine } from "../../../content/text.js";
 import { FeedReadError } from "../error.js";
 import {
     extractEntries,
-    invalidSelection,
-    normalizedHttpUrl,
     selectorsFor,
     truncated,
     type WebFeedEntry,
 } from "./fields.js";
+import { matchingItems, repeatedGroups } from "./items.js";
 import { webSelectionId } from "./selection.js";
 
-const MAX_MATCHED_ITEMS = 2_000;
 const MAX_SUGGESTIONS = 8;
 const MAX_SELECTABLE_CANDIDATES = 100;
 const MIN_CANDIDATE_SCORE = 28;
-
-export const REPEATED_ITEM_TAGS = [
-    "a",
-    "article",
-    "div",
-    "li",
-    "section",
-    "tr",
-];
-const HIDDEN_SELECTOR = '[aria-hidden="true"], [hidden]';
-export const EXCLUDED_REGION_SELECTOR =
-    'nav, header, footer, aside, [role="navigation"], [role="menu"], ' +
-    HIDDEN_SELECTOR;
-const EXCLUDED_REGION_NAME =
-    /(?:^|[-_\s])(header|footer|nav|menu|sidebar)(?:$|[-_\s])/i;
-const STATE_CLASS_PATTERN =
-    /^(?:active|current|disabled|expanded|focus|focused|hidden|hover|open|selected)$/i;
 
 interface ExtractedWebFeedSelection {
     articles: WebFeedEntry[];
@@ -51,37 +32,6 @@ export interface RankedWebFeedCandidate {
     score: number;
 }
 
-function cssString(value: string): string {
-    return value
-        .replaceAll("\\", "\\\\")
-        .replaceAll('"', '\\"')
-        .replaceAll("\n", "\\a ")
-        .replaceAll("\r", "\\d ")
-        .replaceAll("\f", "\\c ");
-}
-
-function stableClasses(element: Element): string[] {
-    return [...element.classList]
-        .filter((name) => name.length <= 80 && !STATE_CLASS_PATTERN.test(name))
-        .sort();
-}
-
-function matchingItems(document: Document, selector: string): Element[] {
-    let matches: NodeListOf<Element>;
-    try {
-        matches = document.querySelectorAll(selector);
-    } catch {
-        throw invalidSelection();
-    }
-    if (matches.length > MAX_MATCHED_ITEMS) {
-        throw new FeedReadError(
-            "This selection matches too many page elements. Choose a smaller entry group.",
-            "unsupported_content",
-        );
-    }
-    return [...matches].filter((item) => !item.closest(HIDDEN_SELECTOR));
-}
-
 export function extractWebFeedSelection(
     document: Document,
     pageUrl: string,
@@ -89,83 +39,6 @@ export function extractWebFeedSelection(
 ): ExtractedWebFeedSelection {
     const elements = matchingItems(document, selectors.item);
     return { elements, articles: extractEntries(elements, pageUrl, selectors) };
-}
-
-function elementSegment(element: Element): string {
-    const tag = element.tagName.toLowerCase();
-    const id = element.getAttribute("id");
-    if (id) {
-        return `${tag}[id="${cssString(id)}"]`;
-    }
-    const classes = stableClasses(element).slice(0, 3);
-    const classPart = classes
-        .map((name) => `[class~="${cssString(name)}"]`)
-        .join("");
-    const base = `${tag}${classPart}`;
-    const parent = element.parentElement;
-    if (!parent) {
-        return base;
-    }
-    const peers = [...parent.children].filter((peer) => {
-        if (peer.tagName !== element.tagName) {
-            return false;
-        }
-        return classes.every((name) => peer.classList.contains(name));
-    });
-    if (peers.length <= 1) {
-        return base;
-    }
-    const sameTag = [...parent.children].filter(
-        (peer) => peer.tagName === element.tagName,
-    );
-    return `${base}:nth-of-type(${sameTag.indexOf(element) + 1})`;
-}
-
-function uniqueSelector(element: Element, document: Document): string {
-    const id = element.getAttribute("id");
-    if (id) {
-        const selector = `[id="${cssString(id)}"]`;
-        if (document.querySelectorAll(selector).length === 1) {
-            return selector;
-        }
-    }
-    const path: string[] = [];
-    let current: Element | null = element;
-    while (current && current.tagName.toLowerCase() !== "html") {
-        path.unshift(elementSegment(current));
-        const selector = path.join(" > ");
-        if (document.querySelectorAll(selector).length === 1) {
-            return selector;
-        }
-        current = current.parentElement;
-    }
-    return `html > ${path.join(" > ")}`;
-}
-
-function sharedClasses(elements: Element[]): string[] {
-    const [first, ...remaining] = elements;
-    if (!first) {
-        return [];
-    }
-    const rest = remaining.map((element) => new Set(stableClasses(element)));
-    return stableClasses(first).filter((name) =>
-        rest.every((classes) => classes.has(name)),
-    );
-}
-
-function isExcludedRegion(element: Element): boolean {
-    let current: Element | null = element;
-    while (current) {
-        if (current.matches(EXCLUDED_REGION_SELECTOR)) {
-            return true;
-        }
-        const name = `${current.id} ${current.getAttribute("class") ?? ""}`;
-        if (EXCLUDED_REGION_NAME.test(name)) {
-            return true;
-        }
-        current = current.parentElement;
-    }
-    return false;
 }
 
 function groupLabel(parent: Element, elements: Element[]): string {
@@ -213,39 +86,18 @@ function groupLabel(parent: Element, elements: Element[]): string {
 }
 
 function rankedCandidate(
-    document: Document,
     pageUrl: string,
     parent: Element,
+    selector: string,
     elements: Element[],
-    seen: Set<string>,
 ): RankedWebFeedCandidate | null {
-    const tag = elements[0]?.tagName.toLowerCase() ?? "div";
-    const classes = sharedClasses(elements).slice(0, 4);
-    const classPart = classes
-        .map((name) => `[class~="${cssString(name)}"]`)
-        .join("");
-    const selector = `${uniqueSelector(parent, document)} > ${tag}${classPart}`;
-    if (seen.has(selector)) {
-        return null;
-    }
-    seen.add(selector);
-    let selectedItems: Element[];
-    try {
-        selectedItems = matchingItems(document, selector);
-    } catch (error) {
-        // One oversized group must not hide smaller lists on the same page.
-        if (error instanceof FeedReadError) {
-            return null;
-        }
-        throw error;
-    }
-    const selectors = selectorsFor(selectedItems, selector);
+    const selectors = selectorsFor(elements, selector);
     if (!selectors) {
         return null;
     }
     const extracted = {
-        elements: selectedItems,
-        articles: extractEntries(selectedItems, pageUrl, selectors),
+        elements,
+        articles: extractEntries(elements, pageUrl, selectors),
     };
     if (extracted.articles.length < 2) {
         return null;
@@ -360,60 +212,10 @@ export function analyzeWebFeedDocument(
     savedConfig: WebFeedConfig | null = null,
 ): WebFeedDocumentAnalysis {
     const found: RankedWebFeedCandidate[] = [];
-    const seenSelectors = new Set<string>();
-    const parents = document.body
-        ? [document.body, ...document.querySelectorAll("body *")]
-        : [...document.querySelectorAll("*")];
-    for (const parent of parents) {
-        if (isExcludedRegion(parent)) {
-            continue;
-        }
-        const eligible = [...parent.children].filter((child) => {
-            if (!REPEATED_ITEM_TAGS.includes(child.tagName.toLowerCase())) {
-                return false;
-            }
-            if (isExcludedRegion(child)) {
-                return false;
-            }
-            const link = child.matches("a[href]")
-                ? child
-                : child.querySelector("a[href]");
-            const href = link?.getAttribute("href");
-            return Boolean(
-                href &&
-                    normalizedHttpUrl(href, pageUrl) &&
-                    singleLine(child.textContent).length >= 3,
-            );
-        });
-        if (eligible.length < 2) {
-            continue;
-        }
-        const groups = new Map<string, Element[]>();
-        for (const element of eligible) {
-            const tag = element.tagName.toLowerCase();
-            const exactKey = `${tag}|${stableClasses(element).join(".")}`;
-            const exact = groups.get(exactKey) ?? [];
-            exact.push(element);
-            groups.set(exactKey, exact);
-            const tagKey = `${tag}|*`;
-            const byTag = groups.get(tagKey) ?? [];
-            byTag.push(element);
-            groups.set(tagKey, byTag);
-        }
-        for (const elements of groups.values()) {
-            if (elements.length < 2) {
-                continue;
-            }
-            const candidate = rankedCandidate(
-                document,
-                pageUrl,
-                parent,
-                elements,
-                seenSelectors,
-            );
-            if (candidate) {
-                found.push(candidate);
-            }
+    for (const { parent, selector, elements } of repeatedGroups(document)) {
+        const candidate = rankedCandidate(pageUrl, parent, selector, elements);
+        if (candidate) {
+            found.push(candidate);
         }
     }
     found.sort(

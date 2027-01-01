@@ -2,15 +2,8 @@ import type { WebFeedSelectors } from "../../../../shared/api/web-feeds.js";
 import { parseHttpUrl } from "../../../../shared/article-links.js";
 import { imageThumbnailUrl } from "../../../content/images.js";
 import { escapeHtml, singleLine } from "../../../content/text.js";
-import { FeedReadError } from "../error.js";
 import type { ParsedArticle } from "../publication.js";
-
-export function invalidSelection() {
-    return new FeedReadError(
-        "This page has changed, so the saved selection is no longer valid. Edit the page selection to repair the feed.",
-        "selection_broken",
-    );
-}
+import { invalidSelection, querySelection } from "./selection.js";
 
 export function truncated(value: string, limit: number): string {
     return value.length <= limit
@@ -18,16 +11,19 @@ export function truncated(value: string, limit: number): string {
         : `${value.slice(0, limit - 1).trimEnd()}…`;
 }
 
-export function normalizedHttpUrl(
-    value: string,
-    baseUrl: string,
-): string | null {
-    const url = parseHttpUrl(value, baseUrl);
-    if (!url) {
-        return null;
+function entryLink(item: Element, selector: string, pageUrl: string) {
+    const links =
+        selector === ":scope" ? [item] : querySelection(item, selector);
+    for (const element of links) {
+        const href =
+            element.getAttribute("href") ?? element.getAttribute("data-href");
+        const url = parseHttpUrl(href, pageUrl);
+        if (url) {
+            url.hash = "";
+            return { element, url: url.href };
+        }
     }
-    url.hash = "";
-    return url.href;
+    return null;
 }
 
 function imageUrl(element: Element | null, baseUrl: string): string | null {
@@ -199,20 +195,20 @@ export function extractEntries(
 ): WebFeedEntry[] {
     const articlesByUrl = new Map<string, WebFeedEntry>();
     for (const item of items) {
-        const linkElement = selectedElement(item, selectors.link);
-        const titleElement = selectedElement(item, selectors.title);
+        const link = entryLink(item, selectors.link, pageUrl);
+        if (!link) {
+            continue;
+        }
+        const { element, url } = link;
+        const titleElement =
+            selectors.title === selectors.link
+                ? element
+                : selectedElement(item, selectors.title);
         const dateElement = selectedElement(item, selectors.date);
         const authorElement = selectedElement(item, selectors.author);
         const summaryElement = selectedElement(item, selectors.summary);
         const imageElement = selectedElement(item, selectors.image);
-        const rawLink =
-            linkElement?.getAttribute("href") ??
-            linkElement?.getAttribute("data-href");
-        const url = rawLink ? normalizedHttpUrl(rawLink, pageUrl) : null;
-        if (!url) {
-            continue;
-        }
-        const linkText = singleLine(linkElement?.textContent);
+        const linkText = singleLine(element.textContent);
         const title = truncated(
             singleLine(titleElement?.textContent) ||
                 linkText ||

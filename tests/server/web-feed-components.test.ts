@@ -68,3 +68,63 @@ it("excludes hidden cards and whole hidden lists from suggestions and subsequent
   const refreshed = await reader.extract(selection.config);
   expect(refreshed.parsed.articles.map((item) => item.title)).toEqual(["Monday", "Friday"]);
 });
+
+it("follows one section when a publisher repeats the same HTML id", async () => {
+  let featured = false;
+  const { url, reader } = await publisher(() => {
+    const dance = `<section id="events" aria-label="Dance">
+        <article><a href="/ballet">Ballet</a></article>
+        <article><a href="/tango">Tango</a></article>
+      </section>`;
+    const latest = featured ? "Opera" : "Jazz";
+    const music = `<section id="events" aria-label="Music">
+        <article><a href="/${latest}">${latest}</a></article>
+        <article><a href="/piano">Piano</a></article>
+      </section>`;
+    return `<main>${featured ? music + dance : dance + music}</main>`;
+  });
+  const analysis = await reader.analyze(1, url);
+  const music = analysis.candidates.find(({ label }) => label === "Music");
+  assert.isDefined(music);
+  expect(music.articles.map(({ title }) => title)).toEqual(["Jazz", "Piano"]);
+  featured = true;
+  const next = await reader.extract(music.config);
+  expect(next.parsed.articles.map(({ title }) => title)).toEqual(["Opera", "Piano"]);
+});
+
+it("keeps menu links out of the selected cards on preview and refresh", async () => {
+  const { url, reader } = await publisher(
+    () => `
+    <section aria-label="Events">
+      <div class="card"><a href="/dance">Ballet</a></div>
+      <div class="card" role="navigation"><a href="/tickets">Tickets</a></div>
+      <div class="card"><a href="/jazz">Jazz</a></div>
+      <div class="card sidebar"><a href="/contact">Contact us</a></div>
+    </section>`,
+  );
+  const { candidates } = await reader.analyze(1, url);
+  const events = candidates.find(({ label }) => label === "Events");
+  assert.isDefined(events);
+  expect(events.articles.map(({ title }) => title)).toEqual(["Ballet", "Jazz"]);
+  const next = await reader.extract(events.config);
+  expect(next.parsed.articles.map(({ title }) => title)).toEqual(["Ballet", "Jazz"]);
+});
+
+it("finds event titles linked after an email address", async () => {
+  const { url, reader } = await publisher(
+    () => `
+    <ul aria-label="Venues"><li><a href="/park">Park</a></li><li><a href="/hall">Hall</a></li></ul>
+    <section aria-label="Events">
+      <article><a href="mailto:ann@example.com">Contact Ann</a>
+        <h2><a href="/ballet">Ballet</a></h2></article>
+      <article><a href="mailto:mo@example.com">Contact Mo</a>
+        <a href="/jazz">Jazz</a></article>
+    </section>`,
+  );
+  const { candidates } = await reader.analyze(1, url);
+  const events = candidates.find(({ label }) => label === "Events");
+  assert.isDefined(events);
+  expect(events.articles.map(({ title }) => title)).toEqual(["Ballet", "Jazz"]);
+  const next = await reader.extract(events.config);
+  expect(next.parsed.articles.map(({ url }) => url)).toEqual([`${url}/ballet`, `${url}/jazz`]);
+});

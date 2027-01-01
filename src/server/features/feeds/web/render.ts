@@ -6,7 +6,7 @@ import type {
 import { singleLine } from "../../../content/text.js";
 import { FeedReadError } from "../error.js";
 import { capturePage, checkDocumentSize } from "./capture.js";
-import { EXCLUDED_REGION_SELECTOR, REPEATED_ITEM_TAGS } from "./dom.js";
+import { EXCLUDED_REGION_SELECTOR, REPEATED_ITEM_TAGS } from "./items.js";
 
 export interface RenderTiming {
     timeoutMs: number;
@@ -128,24 +128,30 @@ async function waitForEntries({
     // Keep the evaluated code self-contained. The development compiler
     // wraps nested function declarations in a Node-only name helper.
     const entries = {
-        linked(element: Element | null) {
-            const href =
-                element?.getAttribute("href") ??
-                element?.getAttribute("data-href");
-            const url = href && URL.parse(href, location.href);
-            return (
-                url && (url.protocol === "https:" || url.protocol === "http:")
-            );
+        linked(item: Element, selector: string) {
+            const links =
+                selector === ":scope"
+                    ? [item]
+                    : item.querySelectorAll(selector);
+            for (const link of links) {
+                const href =
+                    link.getAttribute("href") ?? link.getAttribute("data-href");
+                const url = href && URL.parse(href, location.href);
+                if (
+                    url &&
+                    (url.protocol === "https:" || url.protocol === "http:")
+                ) {
+                    return true;
+                }
+            }
+            return false;
         },
         hasSelection(tree: Document | ShadowRoot, selection: WebFeedSelectors) {
             try {
                 for (const item of tree.querySelectorAll(selection.item)) {
                     if (
-                        this.linked(
-                            selection.link === ":scope"
-                                ? item
-                                : item.querySelector(selection.link),
-                        )
+                        !item.closest(excludedRegion) &&
+                        this.linked(item, selection.link)
                     ) {
                         return true;
                     }
@@ -166,13 +172,13 @@ async function waitForEntries({
             const seen = new Set<string>();
             for (const child of parent.children) {
                 const tag = child.tagName.toLowerCase();
-                if (!itemTags.includes(tag)) {
+                if (!itemTags.includes(tag) || child.matches(excludedRegion)) {
                     continue;
                 }
-                const anchor = child.matches("a[href]")
-                    ? child
-                    : child.querySelector("a[href]");
-                if (!this.linked(anchor)) {
+                const selector = child.matches("a[href]")
+                    ? ":scope"
+                    : "a[href]";
+                if (!this.linked(child, selector)) {
                     continue;
                 }
                 if (seen.has(tag)) {
