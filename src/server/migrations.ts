@@ -12,6 +12,7 @@ import { reader } from "./migrations/006-reader.js";
 import { sharedSources } from "./migrations/037-shared-sources.js";
 import { pollingAndSearch } from "./migrations/053-polling-and-search.js";
 import { library } from "./migrations/069-library.js";
+import type { Migration } from "./migrations/migration.js";
 import { writeTransaction } from "./sqlite.js";
 
 const migrations = [
@@ -22,10 +23,20 @@ const migrations = [
     ...library,
 ];
 
+function rebuildTables<T>(database: Sqlite.Database, change: () => T): T {
+    database.pragma("foreign_keys = OFF");
+    try {
+        return writeTransaction(database, change);
+    } finally {
+        database.pragma("foreign_keys = ON");
+    }
+}
+
 export function migrateDatabase(
     database: Sqlite.Database,
     throughVersion = Infinity,
     xMirrors = XMirrors.configured(),
+    pollIntervalMinutes: FeedPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
 ): void {
     database.function(
         "article_text",
@@ -36,53 +47,69 @@ export function migrateDatabase(
         "CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY " +
             "KEY, applied_at TEXT NOT NULL)",
     );
-    const appliedVersions = new Set(
-        database.prepare("SELECT version FROM migrations").pluck().all(),
+
+    function apply(migration: Migration) {
+        const { version } = migration;
+        if (migration.sql) {
+            database.exec(migration.sql);
+        }
+        migration.after?.(database, xMirrors);
+        const violations = database.pragma("foreign_key_check") as unknown[];
+        assert(
+            violations.length === 0,
+            `Migration ${version} broke foreign keys`,
+        );
+        database
+            .prepare(
+                "INSERT INTO migrations (version, applied_at) VALUES (?, ?)",
+            )
+            .run(version, new Date().toISOString());
+    }
+
+    const versions = database.prepare("SELECT version FROM migrations").pluck();
+    if (throughVersion === Infinity && versions.get() === undefined) {
+        // Save the first library and its defaults together. If another process
+        // started first, resume its upgrades without resetting any preferences.
+        const created = rebuildTables(database, () => {
+            if (versions.get() !== undefined) {
+                return false;
+            }
+            for (const migration of migrations) {
+                apply(migration);
+            }
+            database
+                .prepare(
+                    "UPDATE settings SET ordering = ?, poll_interval_minutes = ? WHERE user_id = 1",
+                )
+                .run(DEFAULT_ARTICLE_ORDERING, pollIntervalMinutes);
+            return true;
+        });
+        if (created) {
+            return;
+        }
+    }
+
+    const applied = new Set(versions.all());
+    const recorded = database.prepare(
+        "SELECT 1 FROM migrations WHERE version = ?",
     );
     for (const migration of migrations) {
         const { version } = migration;
         if (version > throughVersion) {
             break;
         }
-        if (appliedVersions.has(version)) {
+        if (applied.has(version)) {
             continue;
         }
-        const apply = () => {
-            // A second process may have upgraded this file while we waited for the writer.
-            if (
-                database
-                    .prepare("SELECT 1 FROM migrations WHERE version = ?")
-                    .get(version)
-            ) {
-                return;
+        const write = migration.foreignKeysOff
+            ? rebuildTables
+            : writeTransaction;
+        write(database, () => {
+            // Another process may have upgraded this file while we waited.
+            if (!recorded.get(version)) {
+                apply(migration);
             }
-            if (migration.sql) {
-                database.exec(migration.sql);
-            }
-            migration.after?.(database, xMirrors);
-            const violations = database.pragma(
-                "foreign_key_check",
-            ) as unknown[];
-            assert(
-                violations.length === 0,
-                `Migration ${version} broke foreign keys`,
-            );
-            database
-                .prepare(
-                    "INSERT INTO migrations (version, applied_at) VALUES (?, ?)",
-                )
-                .run(version, new Date().toISOString());
-        };
-        if (migration.foreignKeysOff) {
-            database.pragma("foreign_keys = OFF");
-        }
-        try {
-            writeTransaction(database, apply);
-        } finally {
-            if (migration.foreignKeysOff) {
-                database.pragma("foreign_keys = ON");
-            }
-        }
+        });
     }
 }
 
@@ -107,18 +134,5 @@ export function initializeDatabase(
         connection.exec("BEGIN IMMEDIATE; COMMIT");
         connection.pragma("journal_mode = WAL");
     }
-    const wasNewDatabase =
-        connection
-            .prepare(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
-            )
-            .get() === undefined;
-    migrateDatabase(connection, Infinity, xMirrors);
-    if (wasNewDatabase) {
-        connection
-            .prepare(
-                "UPDATE settings SET ordering = ?, poll_interval_minutes = ? WHERE user_id = 1",
-            )
-            .run(DEFAULT_ARTICLE_ORDERING, pollIntervalMinutes);
-    }
+    migrateDatabase(connection, Infinity, xMirrors, pollIntervalMinutes);
 }
