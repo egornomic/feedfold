@@ -4,12 +4,10 @@ import {
     useMutationState,
 } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { ApiInput } from "../../shared/api/operations.js";
+import type { SettingsInput } from "../../shared/api/inputs.js";
 import type { AppSettings, BootstrapData } from "../../shared/types.js";
 import { api } from "../api/api.js";
 import { patchReaderData, readerKeys } from "./cache.js";
-
-type Change = ApiInput<"updateSettings">;
 
 export function readingDefaultsChanged(
     before: AppSettings,
@@ -42,7 +40,10 @@ export function applySavedSettings(
 // Each response includes all settings. Write changes from the different tabs in order.
 export const settingsMutation = {
     scope: { id: "settings" },
-    mutationFn: async (change: Change, { client }: MutationFunctionContext) => {
+    mutationFn: async (
+        change: SettingsInput,
+        { client }: MutationFunctionContext,
+    ) => {
         const settings = await api.updateSettings(change);
         const current = client.getQueryData<BootstrapData>(
             readerKeys.bootstrap,
@@ -68,7 +69,7 @@ export function usePendingSettings(
             mutationKey: settingsMutationKey(userId),
             status: "pending",
         },
-        select: ({ state }) => state.variables as Change,
+        select: ({ state }) => state.variables as SettingsInput,
     });
     const bootstrap = useMemo(() => {
         if (!saved || !pending.length) {

@@ -1,17 +1,14 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import type { ApiInput } from "../../../shared/api/operations";
+import type { RulePreviewInput } from "../../../shared/api/inputs";
 import { api } from "../../api/api";
 import { rulePreviewKey } from "../../library/cache";
 
-export function useRuleMatches(
-    criteria: ApiInput<"previewRule">,
-    complete: boolean,
-) {
+export function useRuleMatches(criteria: RulePreviewInput, complete: boolean) {
     const query = useInfiniteQuery({
         queryKey: [...rulePreviewKey, criteria],
         enabled: complete,
-        initialPageParam: undefined as ApiInput<"previewRule">["cursor"],
+        initialPageParam: undefined as RulePreviewInput["cursor"],
         queryFn: async ({ signal, pageParam }) => {
             if (pageParam === undefined) {
                 await new Promise((resolve) => window.setTimeout(resolve, 300));

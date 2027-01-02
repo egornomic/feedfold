@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link2, X } from "lucide-react";
 import { useRef } from "react";
-import { errorMessage } from "../../api/api-contract";
 import { Modal, useDialog } from "../../ui/dialog";
+import { errorMessage } from "../../ui/error-message.js";
 import "./connect.css";
 
 export function ConnectYouTube({

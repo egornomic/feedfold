@@ -8,9 +8,9 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import type { SettingsInput } from "../../../shared/api/inputs";
 import type { SettingsCategory } from "../../../shared/app-routes";
 import type { BootstrapData } from "../../../shared/types";
-import { errorMessage } from "../../api/api-contract";
 import {
     handleTabListKeyDown,
     PageHeader,
@@ -18,11 +18,12 @@ import {
 } from "../../library/page-header";
 import { settingsMutation, settingsMutationKey } from "../../library/settings";
 import { isDesktopApp } from "../../platform/desktop";
+import { errorMessage } from "../../ui/error-message.js";
 import { AccountSettingsSection } from "./account";
 import { AiConnection } from "./ai-connection";
 import { AppearanceSettingsSection } from "./appearance";
 import { FeedSettingsSection } from "./feeds";
-import { SavingLabel, type SettingsChange } from "./fields";
+import { SavingLabel } from "./fields";
 import { InvitationsSection } from "./invitations";
 import { PromptSettings } from "./prompts";
 import { ReadingSettingsSection } from "./reading";
@@ -51,7 +52,7 @@ function SettingsPage({
     userId: string;
     category: SettingsCategory;
     bootstrap: BootstrapData;
-    pending: SettingsChange[];
+    pending: SettingsInput[];
     onCategory: (
         category: SettingsCategory,
         historyMode?: "push" | "replace",

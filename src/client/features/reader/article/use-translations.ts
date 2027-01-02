@@ -1,9 +1,10 @@
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { AiProvider } from "../../../../shared/ai";
+import { ApiError } from "../../../../shared/api/error.js";
 import type { Article } from "../../../../shared/types";
 import { api } from "../../../api/api";
-import { ApiError, errorMessage } from "../../../api/api-contract";
+import { errorMessage } from "../../../ui/error-message.js";
 import {
     type ArticleTranslationViewState,
     EMPTY_ARTICLE_TRANSLATION_STATE,

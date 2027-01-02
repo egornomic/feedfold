@@ -8,10 +8,11 @@ import {
     useRef,
     useState,
 } from "react";
+import { ApiError } from "../../../shared/api/error.js";
 import { PASSWORD_MAX_LENGTH } from "../../../shared/auth";
 import { api } from "../../api/api";
-import { ApiError, errorMessage } from "../../api/api-contract";
 import { DialogError, DialogHeading, Modal, useDialog } from "../../ui/dialog";
+import { errorMessage } from "../../ui/error-message.js";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 
 export const passkeysQuery = queryOptions({

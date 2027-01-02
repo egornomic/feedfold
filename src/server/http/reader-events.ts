@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { ApiInput } from "../../shared/api/operations.js";
+import type { ArticleStateInput } from "../../shared/api/reading-inputs.js";
 import type { AuthSessions } from "../features/auth/sessions.js";
 import type { ReaderChanges } from "../reader-changes.js";
 import { checkReaderAccount, type RequestSession } from "./access.js";
@@ -127,7 +127,7 @@ export function registerReaderEvents(
 
     function notifyReaders(
         request: FastifyRequest,
-        change?: ApiInput<"updateArticleState">,
+        change?: ArticleStateInput,
     ) {
         readers.publish(
             session(request).user.id,

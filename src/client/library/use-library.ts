@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "../api/api.js";
 import { counterMutationKey } from "./article-edits.js";
 import { rulePreviewKey } from "./cache.js";
-import { bootstrapQuery, invalidateReader, rulesQuery } from "./queries.js";
+import { invalidateReader } from "./invalidation.js";
+import { bootstrapQuery, rulesQuery } from "./queries.js";
 
 export function useLibraryOverview() {
     const client = useQueryClient();

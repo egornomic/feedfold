@@ -10,6 +10,7 @@ import {
     DEFAULT_ARTICLE_SUMMARY_PROMPT,
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
 } from "../../../shared/ai-prompts.js";
+import type { AiRequestCredential } from "../../../shared/api/inputs.js";
 import type { AppSettings } from "../../../shared/types.js";
 import { shareRequest } from "../../network/share-request.js";
 import type { QuotaService } from "../../quota.js";
@@ -33,11 +34,7 @@ import {
 import { AiError } from "./errors.js";
 import { AiModels } from "./models.js";
 import type { AiRepository } from "./repository.js";
-import type {
-    AiCredentialCipher,
-    AiProviderAdapter,
-    AiRequestCredential,
-} from "./types.js";
+import type { AiCredentialCipher, AiProviderAdapter } from "./types.js";
 
 function summaryPrompt(settings: AppSettings, id: string | null) {
     return id === null

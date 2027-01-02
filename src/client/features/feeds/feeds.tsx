@@ -8,6 +8,7 @@ import {
 import { useCallback, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { BootstrapData } from "../../../shared/types";
+import { defaultFilters } from "../../library/feed-filters";
 import { byFolderName, folderTree } from "../../library/folders";
 import {
     handleTabListKeyDown,
@@ -17,9 +18,8 @@ import {
 import { useInterfaceState, useListFilters } from "../../session/provider";
 import { triggerCenter } from "../../ui/motion";
 import { formatNumber } from "../../ui/number-format";
-import { useFindShortcut } from "../navigation/shortcuts";
+import { useFindShortcut } from "../../ui/search-shortcuts";
 import { FeedDragProvider, type FeedDropTarget } from "./feed-drag";
-import { defaultFilters } from "./feed-filters";
 import { FeedFolders } from "./feed-folders";
 import { AnchoredPopover } from "./feed-management";
 import { FeedSubscriptions } from "./feed-subscriptions";

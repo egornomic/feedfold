@@ -1,7 +1,7 @@
-import type { ApiInput } from "../../shared/api/operations.js";
+import type { ArticleStateInput } from "../../shared/api/reading-inputs.js";
 import type { SessionResponse } from "../../shared/auth.js";
 import { appUrl } from "../platform/app-url.js";
-import type { ReaderDataInvalidation } from "./api-client.js";
+import type { ReaderDataInvalidation } from "./api-contract.js";
 
 const VERSION_CHECK_INTERVAL_MS = 2_000;
 const STREAM_RECONNECT_DELAY_MS = 5_000;
@@ -43,7 +43,7 @@ export function subscribeToReader(
         });
         events.addEventListener("message", () => listener("change"));
         events.addEventListener("article", (event) => {
-            listener(JSON.parse(event.data) as ApiInput<"updateArticleState">);
+            listener(JSON.parse(event.data) as ArticleStateInput);
         });
         events.addEventListener("error", () => {
             version = undefined;

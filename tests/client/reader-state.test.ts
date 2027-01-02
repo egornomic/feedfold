@@ -19,7 +19,7 @@ import {
   updateReaderArticleStates,
 } from "../../src/client/library/article-state.js";
 import { articleStates, readerKeys } from "../../src/client/library/cache.js";
-import { invalidateArticleSummaries } from "../../src/client/library/queries.js";
+import { invalidateArticleSummaries } from "../../src/client/library/invalidation.js";
 import { refreshFeedIds } from "../../src/client/library/refresh.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { ALL_FEEDS, feedScope, readerRoute } from "../../src/shared/app-routes.js";

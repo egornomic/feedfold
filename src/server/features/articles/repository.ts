@@ -1,21 +1,21 @@
 import type Sqlite from "better-sqlite3";
 import type {
-    ArticleFilters,
     ArticlePageRequest,
     ArticleQuery,
-} from "../../../shared/api/inputs.js";
+    ArticleStateInput,
+    MarkReadInput,
+    MarkReadPreviewInput,
+} from "../../../shared/api/reading-inputs.js";
 import {
     ArticleSnapshots,
     orderedArticleIds,
     type PageOrder,
 } from "../../../shared/reading/pages.js";
 import {
-    MARK_READ_COUNT_CHANGED,
+    markReadConflict,
     markReadCutoff,
-    type OlderArticleQuery,
 } from "../../../shared/reading/query.js";
 import type { FeedPreviews } from "../../../shared/reading/stories.js";
-import type { MarkReadAgeDays } from "../../../shared/reading-options.js";
 import type { Article, ArticlePage } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
 import { articleSummaryColumns } from "../../queries/article-fields.js";
@@ -188,7 +188,7 @@ export class ArticleRepository {
     updateArticleState(
         userId: number,
         id: number,
-        input: { isRead?: boolean; isSaved?: boolean },
+        input: ArticleStateInput["state"],
     ): Article | null {
         return writeTransaction(this.sqlite, () => {
             const existing = this.getArticle(userId, id);
@@ -227,10 +227,7 @@ export class ArticleRepository {
 
     previewMarkRead(
         userId: number,
-        {
-            olderThanDays,
-            ...filters
-        }: ArticleFilters & { olderThanDays: MarkReadAgeDays },
+        { olderThanDays, ...filters }: MarkReadPreviewInput,
     ): { count: number; olderThan: string } {
         const olderThan = markReadCutoff(olderThanDays);
         const { selection, values } = olderUnreadSelection(userId, {
@@ -246,12 +243,7 @@ export class ArticleRepository {
         return { count, olderThan };
     }
 
-    markArticlesRead(
-        userId: number,
-        input:
-            | (OlderArticleQuery & { confirmedCount: number })
-            | { articleIds: number[]; opened?: true },
-    ): number {
+    markArticlesRead(userId: number, input: MarkReadInput): number {
         return writeTransaction(this.sqlite, () => {
             const { selection, values } =
                 "articleIds" in input
@@ -271,12 +263,9 @@ export class ArticleRepository {
                  WHERE user_id = @userId AND is_read = 0 AND article_id IN (${selection})`,
                 )
                 .run({ ...values, readAt });
-            if (
-                changes > 0 &&
-                "confirmedCount" in input &&
-                changes !== input.confirmedCount
-            ) {
-                throw new ApplicationApiError(409, MARK_READ_COUNT_CHANGED);
+            const conflict = markReadConflict(input, changes);
+            if (conflict) {
+                throw new ApplicationApiError(409, conflict);
             }
             return changes;
         });

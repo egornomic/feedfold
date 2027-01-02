@@ -25,12 +25,13 @@ import { PageRequests } from "./requests.js";
 
 export interface WebFeedBrowserLoaderOptions extends Partial<RenderTiming> {
     allowPrivateNetworks?: boolean;
+    executablePath?: string;
     browserFactory?: () => Promise<Browser>;
     publicAddressResolver?: PublicAddressResolver;
     quotas?: QuotaService;
 }
 
-export async function launchWebFeedBrowser(executablePath?: string) {
+async function launchWebFeedBrowser(executablePath?: string) {
     // Playwright leaves a temporary profile behind when the packaged browser is missing.
     if (executablePath) {
         await access(executablePath);
@@ -168,7 +169,8 @@ export class WebFeedBrowserLoader {
         }
         if (!this.#browserPromise) {
             const browserPromise =
-                this.options.browserFactory?.() ?? launchWebFeedBrowser();
+                this.options.browserFactory?.() ??
+                launchWebFeedBrowser(this.options.executablePath);
             this.#browserPromise = browserPromise;
             const clear = () => {
                 if (this.#browserPromise === browserPromise) {

@@ -1,4 +1,4 @@
-import type { ArticleQuery } from "../api/inputs.js";
+import type { ArticleQuery } from "../api/reading-inputs.js";
 import type { ArticleOrdering, SortDirection } from "../reading-options.js";
 import type { AppSettings, Feed, Folder } from "../types.js";
 import type { XPostKind } from "../x.js";

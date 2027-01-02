@@ -5,7 +5,7 @@ import {
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
     DEFAULT_CUSTOM_PROMPTS,
 } from "../../../shared/ai-prompts.js";
-import type { ApiInput } from "../../../shared/api/operations.js";
+import type { SettingsInput } from "../../../shared/api/inputs.js";
 import type { FeedPollIntervalMinutes } from "../../../shared/feed-options.js";
 import { DEFAULT_ARTICLE_ORDERING } from "../../../shared/reading-options.js";
 import {
@@ -104,10 +104,7 @@ export class SettingsRepository {
         return settings;
     }
 
-    updateSettings(
-        userId: number,
-        input: ApiInput<"updateSettings">,
-    ): AppSettings {
+    updateSettings(userId: number, input: SettingsInput): AppSettings {
         return writeTransaction(this.sqlite, () => {
             const current = this.getSettings(userId);
             const next = applySettings(current, input);

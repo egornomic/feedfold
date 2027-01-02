@@ -1,4 +1,8 @@
-import type { ArticleFilters, ArticleQuery } from "../api/inputs.js";
+import type {
+    ArticleFilters,
+    ArticleQuery,
+    MarkReadInput,
+} from "../api/reading-inputs.js";
 import {
     MAX_ARTICLE_PAGE_SIZE,
     type MarkReadAgeDays,
@@ -10,8 +14,15 @@ export interface OlderArticleQuery extends ArticleFilters {
     olderThan: string;
 }
 
-export const MARK_READ_COUNT_CHANGED =
-    "The number of matching unread articles changed. Try again.";
+// An empty selection is already up to date. A different nonempty selection
+// needs a new confirmation before the reader loses any unread items.
+export function markReadConflict(input: MarkReadInput, matches: number) {
+    return "confirmedCount" in input &&
+        matches > 0 &&
+        matches !== input.confirmedCount
+        ? "The number of matching unread articles changed. Try again."
+        : null;
+}
 
 export function markReadCutoff(days: MarkReadAgeDays): string {
     return new Date(Date.now() - days * 86_400_000).toISOString();

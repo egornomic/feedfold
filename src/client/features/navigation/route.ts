@@ -8,7 +8,8 @@ import {
     type ReaderRoute,
 } from "../../../shared/app-routes";
 import { youtubeConnectionResult } from "../../../shared/youtube-sync";
-import { appBasePath, appUrl, routeUrl } from "../../platform/app-url";
+import { appBasePath, appUrl } from "../../platform/app-url";
+import { routeUrl } from "../../platform/route-url";
 import type { ArticleFilter } from "../../session/preferences";
 import type { RuleFormDraft } from "../rules/rule-draft";
 

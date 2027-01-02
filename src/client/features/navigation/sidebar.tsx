@@ -16,10 +16,10 @@ import {
 } from "lucide-react";
 import { type ReactNode, useLayoutEffect } from "react";
 import { toast } from "sonner";
+import { ApiError } from "../../../shared/api/error.js";
 import { ALL_FEEDS, type AppView } from "../../../shared/app-routes";
 import type { SessionUser } from "../../../shared/auth";
 import { api } from "../../api/api";
-import { ApiError, errorMessage } from "../../api/api-contract";
 import { visibleFeedStatus } from "../../library/feed-status";
 import { ArticleCount, UnreadIndicator } from "../../library/unread-indicator";
 import { currentArticleFilter } from "../../session/preferences";
@@ -29,6 +29,7 @@ import {
 } from "../../session/provider";
 import { BrandIdentity } from "../../ui/brand";
 import { IconButton, Kbd } from "../../ui/controls";
+import { errorMessage } from "../../ui/error-message.js";
 import { FeedDragProvider, useFeedDrag } from "../feeds/feed-drag";
 import { useDrawerSwipe } from "./drawer-swipe";
 import {

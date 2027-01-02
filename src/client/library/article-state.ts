@@ -3,7 +3,7 @@ import {
     useMutation,
     useQueryClient,
 } from "@tanstack/react-query";
-import type { ArticleQuery } from "../../shared/api/inputs.js";
+import type { ArticleQuery } from "../../shared/api/reading-inputs.js";
 import type { Article, BootstrapData } from "../../shared/types.js";
 import { api } from "../api/api.js";
 import {

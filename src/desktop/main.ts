@@ -12,7 +12,6 @@ import {
     safeStorage,
 } from "electron";
 import { ApplicationApiError } from "../server/errors.js";
-import { launchWebFeedBrowser } from "../server/features/feeds/web/browser.js";
 import { createApplicationRuntime } from "../server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../server/service-policy.js";
 import {
@@ -72,8 +71,7 @@ function createDesktopRuntime() {
                 smokeTest &&
                 process.env.FEEDFOLD_DESKTOP_SMOKE_ALLOW_PRIVATE_NETWORKS ===
                     "1",
-            browserFactory: () =>
-                launchWebFeedBrowser(desktopBrowserExecutable()),
+            executablePath: desktopBrowserExecutable(),
         },
     });
     const application = new DesktopApi(shared);

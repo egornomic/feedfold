@@ -4,10 +4,10 @@ import { useRef } from "react";
 import { toast } from "sonner";
 import type { ImportResult } from "../../../shared/opml";
 import { api } from "../../api/api";
-import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { useInterfaceState } from "../../session/provider";
 import { Modal, useDialog } from "../../ui/dialog";
+import { errorMessage } from "../../ui/error-message.js";
 import { MenuItem } from "../../ui/menu";
 import { OpmlFailures, OpmlInput } from "./opml-input";
 

@@ -280,6 +280,7 @@ async function verify() {
     ).browserVersion;
     await npm("typecheck");
     await npm("lint");
+    await npm("verify:architecture");
     await command(
         "ShellCheck and actionlint",
         "node",

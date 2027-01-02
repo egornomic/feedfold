@@ -1,9 +1,9 @@
 import { desktopBridge as bridge } from "../platform/desktop.js";
-import { type ApiRuntime, createApiClient } from "./api-client.js";
+import { createApiClient } from "./api-client.js";
 import { browserRuntime } from "./browser-api.js";
 import { desktopRuntime } from "./desktop-api.js";
 
-const runtime: ApiRuntime = bridge ? desktopRuntime(bridge) : browserRuntime();
+const runtime = bridge ? desktopRuntime(bridge) : browserRuntime();
 
 export const api = createApiClient({
     ...runtime,

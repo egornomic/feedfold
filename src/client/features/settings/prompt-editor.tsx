@@ -6,12 +6,13 @@ import {
     DEFAULT_ARTICLE_SUMMARY_PROMPT,
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
 } from "../../../shared/ai-prompts";
+import type { SettingsInput } from "../../../shared/api/inputs";
 import type { AppSettings } from "../../../shared/types";
 import { DialogError, DialogHeading } from "../../ui/dialog";
-import { type SettingsChange, useSettingDraft } from "./fields";
+import { useSettingDraft } from "./fields";
 
 interface PromptFormProps {
-    save: (values: SettingsChange, message: string) => void;
+    save: (values: SettingsInput, message: string) => void;
     close: () => void;
     clearError: () => void;
     busy: boolean;
@@ -115,7 +116,7 @@ export function DefaultPromptsForm({
     const [translationPrompt, setTranslationPrompt] = useSettingDraft(
         settings.translationPrompt,
     );
-    const promptChanges: SettingsChange = {};
+    const promptChanges: SettingsInput = {};
     if (summaryPrompt.trim() !== settings.summaryPrompt) {
         promptChanges.summaryPrompt = summaryPrompt.trim();
     }

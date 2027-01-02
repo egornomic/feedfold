@@ -8,8 +8,8 @@ import {
 } from "../../../shared/content-filter";
 import type { Article } from "../../../shared/types";
 import { articleQuery } from "../../library/queries";
-import { routeUrl } from "../../platform/app-url";
 import { isDesktopApp } from "../../platform/desktop";
+import { routeUrl } from "../../platform/route-url";
 import { PassageToggle } from "../../ui/passage-fold";
 import { RuleSwitch } from "./rule-switch";
 

@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
-import { ApiError } from "../../src/client/api/api-contract.js";
 import { AppDatabase } from "../../src/server/database.js";
 import type { AuthOptions } from "../../src/server/features/auth/service.js";
+import { ApiError } from "../../src/shared/api/error.js";
 import { createTestApp } from "../helpers/app.js";
 import { webReader } from "../helpers/reader-api.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";

@@ -1,4 +1,4 @@
-import type { ArticleQuery } from "../api/inputs.js";
+import type { ArticleQuery } from "../api/reading-inputs.js";
 import type { SortDirection } from "../reading-options.js";
 import { matchHeadlines, STORY_WINDOW } from "./headline-matching.js";
 import type { QueueEntry, ReadingOrder, StoryHeadline } from "./ordering.js";

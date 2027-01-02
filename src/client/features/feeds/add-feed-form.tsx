@@ -5,7 +5,7 @@ import type { AddFeedSourceType } from "../../../shared/app-routes";
 import type { WebPageFeedDiscovery } from "../../../shared/feed-preview";
 import { xTimeline } from "../../../shared/x";
 import { api } from "../../api/api";
-import { errorMessage } from "../../api/api-contract";
+import { errorMessage } from "../../ui/error-message.js";
 import {
     AddFeedReview,
     FeedDiscoveryError,

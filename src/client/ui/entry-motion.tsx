@@ -7,9 +7,9 @@ import {
     useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { assert } from "../../../shared/assert";
-import { BrandIdentity } from "../../ui/brand";
-import { interactionMotionIsInstant } from "../../ui/motion";
+import { assert } from "../../shared/assert";
+import { BrandIdentity } from "./brand";
+import { interactionMotionIsInstant } from "./motion";
 
 export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 

@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { assert } from "../../shared/assert.js";
 import { api } from "../api/api.js";
-import { invalidateReader } from "./queries.js";
+import { invalidateReader } from "./invalidation.js";
 
 type LibraryEdits = Pick<
     typeof api,

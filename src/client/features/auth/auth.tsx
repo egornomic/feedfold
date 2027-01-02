@@ -17,10 +17,10 @@ import {
     USERNAME_REQUIREMENTS,
 } from "../../../shared/auth.js";
 import { api } from "../../api/api.js";
-import { errorMessage } from "../../api/api-contract.js";
+import { AccountBrand } from "../../ui/entry-motion";
+import { errorMessage } from "../../ui/error-message.js";
 import { LegalLinks } from "../../ui/legal-links.js";
 import { interactionMotionIsInstant } from "../../ui/motion";
-import { AccountBrand } from "../landing/entry-motion";
 import "./authentication.css";
 
 const signIn = {

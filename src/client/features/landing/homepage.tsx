@@ -8,10 +8,14 @@ import {
     useState,
 } from "react";
 import { BrandIdentity } from "../../ui/brand";
+import {
+    EntryMotion,
+    onEntryClick,
+    useEntryMotionState,
+} from "../../ui/entry-motion";
 import { LegalLinks } from "../../ui/legal-links";
 import { screenQuery, useDelayedPending } from "../../ui/loading";
 import { interactionMotionIsInstant } from "../../ui/motion";
-import { EntryMotion, onEntryClick, useEntryMotionState } from "./entry-motion";
 import { type Geometry, observeLayout } from "./scene/drawing";
 import "./entry.css";
 

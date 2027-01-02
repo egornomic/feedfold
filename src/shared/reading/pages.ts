@@ -3,7 +3,7 @@ import type {
     ArticleListRequest,
     ArticlePageRequest,
     ArticleQuery,
-} from "../api/inputs.js";
+} from "../api/reading-inputs.js";
 import { MAX_ARTICLE_PAGE_SIZE } from "../reading-options.js";
 import {
     type QueueEntry,

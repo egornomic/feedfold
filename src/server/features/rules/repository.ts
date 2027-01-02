@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
-import type { RuleInput } from "../../../shared/api/inputs.js";
-import type { ApiInput } from "../../../shared/api/operations.js";
+import type {
+    RuleInput,
+    RulePreviewInput,
+} from "../../../shared/api/inputs.js";
 import { previewRule } from "../../../shared/rule-matching.js";
 import {
     assertRuleAction,
@@ -47,7 +49,7 @@ export class RuleRepository {
         return row ? mapRule(row) : null;
     }
 
-    previewRule(userId: number, input: ApiInput<"previewRule">) {
+    previewRule(userId: number, input: RulePreviewInput) {
         this.assertRuleScope(userId, input.feedId, input.folderId);
         return previewRule(
             this.articles.forRule(userId, input, "preview"),

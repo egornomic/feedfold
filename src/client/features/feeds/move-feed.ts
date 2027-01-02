@@ -2,10 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import type { BootstrapData, Feed } from "../../../shared/types";
-import { errorMessage } from "../../api/api-contract";
 import { readerKeys } from "../../library/cache";
 import { useLibraryEdits } from "../../library/edits";
 import { folderTree } from "../../library/folders";
+import { errorMessage } from "../../ui/error-message.js";
 
 export function useMoveFeed() {
     const { updateFeed } = useLibraryEdits();

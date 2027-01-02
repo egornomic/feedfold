@@ -1,6 +1,5 @@
 import type { AiCustomPrompt } from "./ai.js";
-import type { CustomPromptChange } from "./api/inputs.js";
-import type { ApiInput } from "./api/operations.js";
+import type { CustomPromptChange, SettingsInput } from "./api/inputs.js";
 import type { AppSettings } from "./types.js";
 
 export const PROMPT_CONFLICT =
@@ -61,7 +60,7 @@ export function changedSummaryPromptIds(
 
 export function applySettings(
     current: AppSettings,
-    { customPromptChanges, ...changes }: ApiInput<"updateSettings">,
+    { customPromptChanges, ...changes }: SettingsInput,
 ): AppSettings | null {
     const customPrompts = customPromptChanges
         ? applyCustomPromptChanges(current.customPrompts, customPromptChanges)

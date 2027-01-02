@@ -4,9 +4,9 @@ import "./fonts/plex.css";
 import { assert } from "../shared/assert";
 import { App, startSession } from "./app/app";
 import { ApplicationBoundary } from "./app/application-boundary";
-import { onPageSwap, skipTransition } from "./features/landing/entry-motion";
 import { isDesktopApp } from "./platform/desktop";
 import { registerUpdates } from "./platform/updates";
+import { onPageSwap, skipTransition } from "./ui/entry-motion";
 import "./styles/base.css";
 import "./ui/overlays.css";
 

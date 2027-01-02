@@ -1,4 +1,4 @@
-import { inputs } from "../../shared/api/inputs.js";
+import { httpUrl } from "../../shared/api/fields.js";
 import {
     type FeedPollIntervalMinutes,
     normalizeFeedPollInterval,
@@ -331,7 +331,7 @@ export const pollingAndSearch: Migration[] = [
                 "UPDATE feeds SET site_url = NULL WHERE site_url = ?",
             );
             for (const link of links) {
-                if (!inputs.url.shape.url.safeParse(link).success) {
+                if (!httpUrl.safeParse(link).success) {
                     clear.run(link);
                 }
             }

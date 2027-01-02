@@ -1,8 +1,7 @@
 import { realpathSync } from "node:fs";
 import Sqlite from "better-sqlite3";
-import { configureConnection } from "./migrations.js";
-import { requestLimitSchema } from "./request-limits.js";
-import { writeTransaction } from "./sqlite.js";
+import { requestLimitSchema } from "./migrations/request-limit-schema.js";
+import { configureConnection, writeTransaction } from "./sqlite.js";
 
 // Servers share the IP budget and visits waiting for a library writer.
 // Account cooldowns stay with the library, including in backups.

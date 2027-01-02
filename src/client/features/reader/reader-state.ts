@@ -1,7 +1,7 @@
 import type {
     ArticleFilters,
     ArticleQuery,
-} from "../../../shared/api/inputs.js";
+} from "../../../shared/api/reading-inputs.js";
 import { ALL_FEEDS, type ReaderRoute } from "../../../shared/app-routes.js";
 import {
     type ArticleState,

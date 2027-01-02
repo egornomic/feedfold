@@ -5,6 +5,7 @@ import {
     type AiSettings,
     YOUTUBE_SUMMARY_PROVIDER,
 } from "../../../shared/ai.js";
+import type { AiRequestCredential } from "../../../shared/api/inputs.js";
 import type { QuotaService } from "../../quota.js";
 import { AiError } from "./errors.js";
 import { createAiProviders } from "./providers.js";
@@ -13,7 +14,6 @@ import type {
     AiCredentialCipher,
     AiGenerationResult,
     AiProviderAdapter,
-    AiRequestCredential,
     TextRequest,
 } from "./types.js";
 

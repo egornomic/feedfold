@@ -9,12 +9,13 @@ import {
 import { memo, useState } from "react";
 import { feedScope } from "../../../shared/app-routes";
 import type { Feed } from "../../../shared/types";
+import { type FeedFilters, filterFeeds } from "../../library/feed-filters";
 import { feedStatusLabel, visibleFeedStatus } from "../../library/feed-status";
 import { useInterfaceState } from "../../session/provider";
 import { Menu, MenuPopup } from "../../ui/menu";
 import { triggerCenter } from "../../ui/motion";
 import { FeedSourceIcon } from "./feed-favicon";
-import { FeedFilterBar, type FeedFilters, filterFeeds } from "./feed-filters";
+import { FeedFilterBar } from "./feed-filters";
 import {
     feedHost,
     formatDate,

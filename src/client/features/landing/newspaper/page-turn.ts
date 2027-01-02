@@ -1,5 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
 import { assert } from "../../../../shared/assert";
+import { reducedMotion } from "../../../ui/entry-motion";
 import {
     cssTimeMilliseconds,
     interactionMotionIsInstant,
@@ -11,7 +12,6 @@ import {
     swipeIntent,
     swipeOffset,
 } from "../../../ui/swipe";
-import { reducedMotion } from "../entry-motion";
 import { stories } from "./stories";
 
 type Turn = (direction: SwipeDirection) => void;
